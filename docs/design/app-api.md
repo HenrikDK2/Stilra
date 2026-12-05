@@ -38,6 +38,26 @@ The first slice provides `paint!` for stateless views, `run!` for models and `sh
 
 ## Wiring inventory
 
+The current facade offers two entry points. Single-role clients use `App`, as in calibrate. Clients with a protocol queue and several outputs use `Runtime::new(source)?`, as in wallpaper. The runtime owns the poll. Use `runtime.after(delay, callback)?` for a resettable or cancellable deadline, `watch_directories` for directory changes and `run_with_idle` for one idle job per readiness check. The worker helper delivers results in order.
+
+With the config feature, `app.config::<Settings, _>(path)?` creates the default file, loads the initial snapshot and watches replacements. Implement `Config` for default contents and parsing, and `ConfigModel` to apply the snapshot. Invalid edits keep the previous state. Schema generation is pending.
+
+With system-services, `let network = runtime.system::<Network>(on_network)?;` attaches a typed model to a shared system bus. The callback receives the application and a typed handle. Use its `state` method to inspect a snapshot or `command` to send a request. For other sources, `runtime.attach(adapter, on_event)?` returns a typed handle. The adapter implements `EventService`, supplies one stable key per open file description, and publishes readable, writable and priority interest. The runner refreshes registrations after commands and readiness. Pulse, MPRIS and the ordered OSD command socket still need concrete adapters.
+
+Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewFrame::paint` acquires an available slot and presents the callback's damage. Each slot retains its own history. Wallpaper chooses the transition and prefetch deadline. The optional slideshow feature in stilra-image owns transition rendering and damage calculation. Session-lock roles, named popups and declarative themed views remain open.
+
+Measured physical Rust lines (including blanks and comments), from ab856d92 for the two ported clients:
+
+| Scope | Before | Current | Target |
+|---|---:|---:|---:|
+| Calibrate main | 111 | 95 | Full port |
+| Wallpaper, all src Rust files | 1318 | 626 | ≤659 |
+| OSD indicator.rs alone | 251 | 251 | ≤30 total |
+| Panel main.rs | 324 | 324 | ≤150 |
+| Lock, all src Rust files | 1320 | 1320 | ≤792 |
+
+Private headless calibrate, 100 alternating release samples per version and size, measured xdg configure acknowledgement to first surface commit in client protocol timestamps. At 1920×1080 p50/p99 went from 6633.5/12726 to 6648/13957 µs. At 5120×1440 they went from 20591/24922 to 20236.5/23664 µs. The 1080p tail exceeded baseline. These measurements include pattern generation and first buffer allocation.
+
 Baseline 647e5add. Counts below are matching non-comment source lines, grouped by API marker. Columns may overlap. Zero means no matching spelling. Files has a design and no package at this revision.
 
 | Package | Registry | Loop | Token | Scale | Buffers | Frame | Seat | Reload | Watch/attach |

@@ -1,8 +1,21 @@
 //! Single-surface shell clients with an optional raw keyboard.
 //! The app owns its model and may add protocol dispatch to its local driver.
 
+#[cfg(feature = "config")]
+mod config;
 mod driver;
+mod layers;
+#[cfg(feature = "config")]
+pub use config::{Config, ConfigModel};
+pub use layers::{LayerViews, OutputModel, ViewFrame};
+mod runtime;
 mod services;
+mod subscription;
+#[cfg(feature = "system-services")]
+pub mod system_bus;
+pub use subscription::{EventService, Interest, ServiceHandle};
+
+pub use runtime::{Runtime, Timeout, worker};
 
 pub use services::Service;
 #[doc(hidden)]
@@ -12,6 +25,33 @@ pub use stilra_sys::memory::OutputMemory;
 #[doc(hidden)]
 pub use stilra_wlclient as wl;
 pub use wl::{Size, layer::Layer};
+
+/// Reusable native pixel array for painters that require a mutable slice.
+///
+/// ```
+/// # use stilra_app::{PixelCanvas, Size, OutputMemory};
+/// # fn draw(memory: &mut OutputMemory) {
+/// PixelCanvas::default().paint(Size::new(1, 1), memory, |pixels| pixels.fill(0xffffff));
+/// # }
+/// ```
+#[derive(Default)]
+pub struct PixelCanvas(Vec<u32>);
+
+impl PixelCanvas {
+    pub fn paint(&mut self, size: Size, target: &mut OutputMemory, paint: impl FnOnce(&mut [u32])) {
+        self.0.resize(size.area(), 0);
+        paint(&mut self.0);
+        target.copy_pixels(0, &self.0);
+    }
+}
+
+/// Report a command failure with the program name and exit with status one.
+pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
+    if let Err(error) = run() {
+        eprintln!("{name}: {error}");
+        std::process::exit(1);
+    }
+}
 
 use wayland_client::protocol::wl_surface::WlSurface;
 use wl::{LayerSurface, Window, layer::LayerBuilder, xdg::WindowBuilder};
@@ -36,6 +76,12 @@ pub enum RoleBuilder<'a> {
 }
 
 impl<'a> App<'a> {
+    /// Fullscreen window with raw key input for keyboard-driven tools.
+    pub fn fullscreen_keyboard(id: &'a str, title: &'a str, fallback: Size) -> Self {
+        let window = Window::builder().app_id(id).title(title).fullscreen();
+        Self::window(window, fallback).raw_keyboard()
+    }
+
     pub fn window(builder: WindowBuilder<'a>, size: Size) -> Self {
         Self {
             role: RoleBuilder::Window(builder),

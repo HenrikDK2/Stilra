@@ -74,7 +74,12 @@ impl Timer {
 
     /// Drain the expiration count so the descriptor stops being readable.
     pub fn consume(&mut self) -> io::Result<()> {
-        self.0.read_exact(&mut [0; EXPIRATION_COUNT_SIZE])
+        self.consume_shared()
+    }
+
+    /// Drain an expiration when the timer is shared with a reset handle.
+    pub fn consume_shared(&self) -> io::Result<()> {
+        (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE])
     }
 }
 

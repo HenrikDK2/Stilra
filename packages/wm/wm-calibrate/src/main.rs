@@ -7,8 +7,7 @@ mod step;
 use std::error::Error;
 
 use step::Step;
-use stilra_app::{Action, App, Model, OutputMemory, Size};
-use stilra_wlclient::Window;
+use stilra_app::{Action, App, Model, OutputMemory, PixelCanvas, Size};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -23,7 +22,7 @@ const INITIAL_VALUES: [i32; 3] = [203, 1000, 50];
 stilra_app::shell_client!(State, Calibration);
 
 struct Calibration {
-    pixels: Vec<u32>,
+    canvas: PixelCanvas,
     save: bool,
     step: Step,
     /// Paper white nits, peak nits, and black level in thousandths of a nit.
@@ -57,17 +56,9 @@ impl Model for Calibration {
     fn paint(&mut self, size: Size, memory: &mut OutputMemory) {
         let (width, height) = (size.width as usize, size.height as usize);
 
-        self.pixels.resize(width * height, 0);
-        pattern::paint(
-            &mut self.pixels,
-            width,
-            height,
-            self.step,
-            self.values,
-            self.color.pq,
-        );
-
-        memory.copy_pixels(0, &self.pixels);
+        self.canvas.paint(size, memory, |pixels| {
+            pattern::paint(pixels, width, height, self.step, self.values, self.color.pq)
+        });
     }
 }
 
@@ -83,13 +74,9 @@ impl Calibration {
 
 fn run() -> Result<()> {
     let options = config::Options::parse()?;
-    let window = Window::builder()
-        .app_id("wm-calibrate")
-        .title("Output calibration")
-        .fullscreen();
-    let app = App::window(window, Size::new(640, 480)).raw_keyboard();
+    let app = App::fullscreen_keyboard("wm-calibrate", "Output calibration", Size::new(640, 480));
     let model = State::run(app, |globals, surface, queue| Calibration {
-        pixels: Vec::new(),
+        canvas: PixelCanvas::default(),
         save: false,
         step: Step::PaperWhite,
         values: INITIAL_VALUES,
@@ -104,8 +91,5 @@ fn run() -> Result<()> {
 }
 
 fn main() {
-    if let Err(error) = run() {
-        eprintln!("wm-calibrate: {error}");
-        std::process::exit(1);
-    }
+    stilra_app::command("wm-calibrate", run);
 }

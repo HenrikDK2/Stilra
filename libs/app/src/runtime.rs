@@ -1,0 +1,186 @@
+//! Readiness and deadlines for clients that own several Wayland surfaces.
+use std::{
+    error::Error,
+    io::{Read, Write},
+    os::{fd::AsFd, unix::net::UnixStream},
+    sync::mpsc::{self, Sender},
+    thread,
+};
+
+use std::path::PathBuf;
+use std::{io, rc::Rc, time::Duration};
+use stilra_sys::event::Timer;
+use stilra_sys::inotify::DirectoryWatch;
+use stilra_wlclient::{ClientWait, Poll, Source, Wake};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Callback<'a, M> = Box<dyn FnMut(&mut M, u32) -> Result<bool> + 'a>;
+
+/// Reset or cancel a callback registered with [`Runtime::after`].
+///
+/// ```no_run
+/// # use stilra_app::{Runtime, Timeout};
+/// # use std::time::Duration;
+/// # fn example(runtime: &mut Runtime<'_, bool>) -> Result<(), Box<dyn std::error::Error>> {
+/// let hide = runtime.after(Duration::from_secs(2), |visible| {
+///     *visible = false;
+///     Ok(())
+/// })?;
+/// hide.reset(Duration::from_secs(3))?;
+/// # Ok(()) }
+/// ```
+#[derive(Clone)]
+pub struct Timeout(Rc<Timer>);
+
+impl Timeout {
+    pub fn reset(&self, delay: Duration) -> io::Result<()> {
+        let nanos = u64::try_from(delay.as_nanos()).unwrap_or(u64::MAX);
+        self.0.set(nanos.max(1))
+    }
+
+    pub fn cancel(&self) -> io::Result<()> {
+        self.0.set(0)
+    }
+}
+
+/// Dispatch Wayland and typed readiness callbacks before each model update.
+///
+/// ```no_run
+/// # use stilra_app::{Runtime, wl::Source};
+/// # struct State;
+/// # stilra_app::wl::delegate_registry!(State);
+/// # fn example(source: Source<State>) -> Result<(), Box<dyn std::error::Error>> {
+/// Runtime::new(source)?.run(&mut State, |_| Ok(None))
+/// # }
+/// ```
+pub struct Runtime<'a, M> {
+    #[cfg(feature = "system-services")]
+    pub(crate) system_bus: Option<crate::system_bus::SystemBus<'a, M>>,
+    wait: ClientWait<M>,
+    pub(crate) poll: std::sync::Arc<Poll>,
+    pub(crate) callbacks: Vec<Callback<'a, M>>,
+}
+
+impl<'a, M: 'static> Runtime<'a, M> {
+    pub fn new(source: Source<M>) -> Result<Self> {
+        let poll = std::sync::Arc::new(Poll::new()?);
+        Ok(Self {
+            #[cfg(feature = "system-services")]
+            system_bus: None,
+            wait: ClientWait::with_poll(source, poll.clone())?,
+            poll,
+            callbacks: Vec::new(),
+        })
+    }
+
+    /// Keep a readable source registered for the lifetime of the loop.
+    /// Return false from the callback to finish before the next update.
+    pub fn on_readable<S: AsFd + 'a>(
+        &mut self,
+        mut source: S,
+        mut ready: impl FnMut(&mut M, &mut S) -> Result<bool> + 'a,
+    ) -> Result<()> {
+        let token = self.source_token()?;
+        self.wait.poll().watch(source.as_fd(), token)?;
+        self.callbacks
+            .push(Box::new(move |model, _| ready(model, &mut source)));
+        Ok(())
+    }
+
+    pub(crate) fn source_token(&self) -> io::Result<u64> {
+        let index = u32::try_from(self.callbacks.len())
+            .ok()
+            .filter(|index| *index != u32::MAX)
+            .ok_or_else(|| io::Error::other("too many event sources"))?;
+        Ok(u64::from(index) << u32::BITS)
+    }
+
+    /// Return the next absolute monotonic deadline in nanoseconds from update.
+    pub fn run(
+        self,
+        model: &mut M,
+        mut update: impl FnMut(&mut M) -> Result<Option<u64>>,
+    ) -> Result<()> {
+        self.run_with_idle(model, |model| Ok((update(model)?, false)), |_| Ok(()))
+    }
+
+    /// Run one idle item only when update requests it and no source is ready.
+    pub fn run_with_idle(
+        mut self,
+        model: &mut M,
+        mut update: impl FnMut(&mut M) -> Result<(Option<u64>, bool)>,
+        mut idle: impl FnMut(&mut M) -> Result<()>,
+    ) -> Result<()> {
+        loop {
+            self.wait.dispatch_pending(model)?;
+            let (deadline, pending_idle) = update(model)?;
+
+            match self.wait.next(deadline, pending_idle)? {
+                Wake::Idle => idle(model)?,
+                Wake::External(token) => {
+                    if !self.callbacks[(token >> u32::BITS) as usize](model, token as u32)? {
+                        return Ok(());
+                    }
+                }
+                Wake::Disconnected(_) => return Ok(()),
+                _ => {}
+            }
+        }
+    }
+
+    /// Coalesce one batch of application directory changes into one callback.
+    pub fn watch_directories(
+        &mut self,
+        paths: &[PathBuf],
+        mut changed: impl FnMut(&mut M) -> Result<()> + 'a,
+    ) -> Result<()> {
+        self.on_readable(DirectoryWatch::new(paths)?, move |model, watch| {
+            if watch.changed()? {
+                changed(model)?;
+            }
+
+            Ok(true)
+        })
+    }
+
+    /// Schedule a one-shot callback and return its reset handle.
+    pub fn after(
+        &mut self,
+        delay: Duration,
+        mut expired: impl FnMut(&mut M) -> Result<()> + 'a,
+    ) -> Result<Timeout> {
+        let timeout = Timeout(Rc::new(Timer::new()?));
+        timeout.reset(delay)?;
+        self.on_readable(timeout.0.clone(), move |model, timer| {
+            timer.consume_shared()?;
+            expired(model)?;
+            Ok(true)
+        })?;
+        Ok(timeout)
+    }
+}
+
+/// Run jobs serially off the event thread and deliver results in submission order.
+pub fn worker<M: 'static, J: Send + 'static, R: Send + 'static>(
+    runtime: &mut Runtime<'_, M>,
+    name: &str,
+    mut process: impl FnMut(J) -> R + Send + 'static,
+    mut receive: impl FnMut(&mut M, R) -> Result<()> + 'static,
+) -> Result<Sender<J>> {
+    let (jobs, requests) = mpsc::channel();
+    let (results, replies) = mpsc::channel();
+    let (reader, mut writer) = UnixStream::pair()?;
+    thread::Builder::new().name(name.into()).spawn(move || {
+        for job in requests {
+            if results.send(process(job)).is_err() || writer.write_all(&[1]).is_err() {
+                break;
+            }
+        }
+    })?;
+    runtime.on_readable(reader, move |model, reader| {
+        reader.read_exact(&mut [0])?;
+        receive(model, replies.recv()?)?;
+        Ok(true)
+    })?;
+    Ok(jobs)
+}

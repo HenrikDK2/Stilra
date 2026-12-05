@@ -1,4 +1,5 @@
 use crate::{Deadline, Error, Poll, Source};
+use std::sync::Arc;
 
 const WAYLAND: u64 = u64::MAX;
 const TIMER: u64 = u64::MAX - 1;
@@ -52,12 +53,17 @@ pub enum Wake {
 /// ```
 pub struct ClientWait<D> {
     source: Source<D>,
-    poll: Poll,
+    poll: Arc<Poll>,
     deadline: Option<Deadline>,
 }
 
 impl<D: 'static> ClientWait<D> {
-    pub fn new(mut source: Source<D>, poll: Poll) -> Result<Self, Error> {
+    pub fn new(source: Source<D>, poll: Poll) -> Result<Self, Error> {
+        Self::with_poll(source, Arc::new(poll))
+    }
+
+    /// Share the poll with service handles that update interests after a command.
+    pub fn with_poll(mut source: Source<D>, poll: Arc<Poll>) -> Result<Self, Error> {
         source.watch(&poll, WAYLAND)?;
 
         Ok(Self {

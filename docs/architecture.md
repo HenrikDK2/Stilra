@@ -46,7 +46,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
     files-ops/       lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
   libs/            code used by several packages
-    app/             lib `stilra-app`: optional shell client facade, model painting, keyboard input and fd services; used by wm-calibrate
+    app/             lib `stilra-app`: shell clients, model painting, keyboard input, readiness callbacks and worker delivery for calibrate and wallpaper
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -54,7 +54,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
-    image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling and opaque backdrop blur (`BackdropBlur`)
+    image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits

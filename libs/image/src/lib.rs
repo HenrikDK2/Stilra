@@ -15,6 +15,13 @@ pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
 pub use scale::{Mode, render};
 
+#[cfg(feature = "slideshow")]
+mod playlist;
+#[cfg(feature = "slideshow")]
+pub use playlist::Playlist;
+#[cfg(feature = "slideshow")]
+pub mod transition;
+
 /// Static description of why decoding or rendering failed.
 pub type Error = &'static str;
 
