@@ -50,6 +50,7 @@ pub mod foreign_toplevel;
 mod foreign_toplevel_list;
 mod image_capture_source;
 pub(crate) mod image_copy_capture;
+pub(crate) mod input_lock;
 mod layer_shell;
 pub(crate) mod linux_dmabuf;
 pub mod output;
@@ -87,6 +88,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     xwayland_shell::register(d);
     foreign_toplevel::register(d);
     image_capture_source::register(d);
+    input_lock::register(d);
     foreign_toplevel_list::register(d);
     image_copy_capture::register(d);
     wlr_screencopy::register(d);

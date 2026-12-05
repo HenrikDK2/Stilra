@@ -137,6 +137,7 @@ impl State {
 
         self.xwindows_changed = true;
         self.focused = next;
+        self.input_lock_focus();
         self.clipboard_focus();
         self.primary_focus();
         self.trace
@@ -205,12 +206,16 @@ impl State {
             key,
         };
 
-        let action = down
+        // A shortcut inhibitor on the focused surface takes every key, global keys included.
+        let shortcuts = down && !self.shortcuts_inhibited();
+        let action = shortcuts
             .then(|| self.keys.action(self.binding_mod, combo))
             .flatten();
         if down
             && (self.routes[i] == KeyRoute::Pass
-                || (!self.keys.pass.is_empty() && self.pass_press(time, combo, action.is_some())))
+                || (shortcuts
+                    && !self.keys.pass.is_empty()
+                    && self.pass_press(time, combo, action.is_some())))
         {
             self.routes[i] = KeyRoute::Pass;
             return;

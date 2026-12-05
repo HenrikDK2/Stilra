@@ -2,6 +2,7 @@ mod follow;
 
 pub(crate) use follow::PointerFocus;
 
+use crate::handlers::input_lock::Motion;
 use crate::state::State;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
@@ -69,11 +70,16 @@ impl State {
         }
 
         self.host.over = None;
+        self.input_lock_pointer_left();
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
+        let Motion::To(x, y) = self.constrain_motion(time, x, y) else {
+            return;
+        };
+
         self.host.position = (x, y);
 
         if self.drag_motion(x as i32, y as i32) {
