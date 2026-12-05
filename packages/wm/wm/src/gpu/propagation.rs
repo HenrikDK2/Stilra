@@ -66,7 +66,14 @@ impl Propagation {
                     continue;
                 };
 
-                let reach = expand(area, Grid::new(above.effects.blur).halo()).clip(tile);
+                // Samples clamp into the blur region: changes beside it never reach it.
+                let sampled = above.blur_bounds().map_or(area, |region| area.clip(region));
+
+                if !visible(sampled) {
+                    continue;
+                }
+
+                let reach = expand(sampled, Grid::new(above.effects.blur).halo()).clip(tile);
 
                 if visible(reach) {
                     state.dirty.add(reach);
