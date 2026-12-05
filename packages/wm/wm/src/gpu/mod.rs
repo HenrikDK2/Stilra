@@ -198,6 +198,19 @@ impl Renderer {
 
         Ok((hdr::submit(state, paint)?, refiltered))
     }
+
+    fn resize_headless(&mut self, state: &mut State) -> Result<()> {
+        if self
+            .canvas
+            .resize_offscreen(state.w as u32, state.h as u32)?
+        {
+            self.propagation.clear();
+            self.caches.clear();
+            state.dirty.add(state.bounds());
+        }
+
+        Ok(())
+    }
 }
 
 impl State {
@@ -294,7 +307,8 @@ impl State {
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
 
-                let (fd, refiltered) = match gpu.draw(self) {
+                let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
+                {
                     Ok(frame) => frame,
                     Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, measure),
                 };

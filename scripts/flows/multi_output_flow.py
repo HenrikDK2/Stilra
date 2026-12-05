@@ -155,7 +155,7 @@ def outputs_kms_layout():
         )
         config = root / "config"
         config.write_text(
-            "output DP-1 {\n mode = 1280x720@120\n position = 800,20\n}\n"
+            "output DP-1 {\n mode = 1280x720@120\n position = 800,20\n transform = 90\n}\n"
             "output HDMI-A-1 {\n position = 0,0\n}\n"
         )
         plan = sp.check_output(
@@ -173,6 +173,7 @@ def outputs_kms_layout():
         )
         assert "DP-1 1280x720@120.000 crtc-index=1 canvas 800,0 logical 800,20" in plan, plan
         assert "HDMI-A-1 800x600@60.000 crtc-index=0 canvas 0,0 logical 0,0" in plan, plan
+        assert "DP-1 transform=90 composition rotation" in plan, plan
 
 
 def outputs_mixed_hdr():

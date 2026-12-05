@@ -123,7 +123,6 @@ impl Selection {
 
         state.gpu_recovery = state.gpu.as_ref().map(|_| Recovery {
             selection: self,
-            size,
             retries_left: retry.count,
             delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
             timer: None,
@@ -136,7 +135,6 @@ impl Selection {
 /// What it takes to bring the renderer back after a loss.
 pub struct Recovery {
     selection: Selection,
-    size: (i32, i32),
     retries_left: u32,
     delay_ns: u64,
     timer: Option<Timer>,
@@ -234,7 +232,7 @@ impl State {
 
         recovery.retries_left = recovery.retries_left.saturating_sub(1);
 
-        match recovery.selection.open("headless", recovery.size) {
+        match recovery.selection.open("headless", (self.w, self.h)) {
             Ok(Some(renderer)) => {
                 eprintln!("gpu: Vulkan restored");
                 self.trace.push(Event::Number("gpu-restored", self.seq));

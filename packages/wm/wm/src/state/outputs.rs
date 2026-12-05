@@ -3,6 +3,7 @@
 //! Design: `docs/design/multi-output.md`.
 
 use crate::scale::Scale;
+use stilra_scale::Transform;
 use wayland_server::backend::GlobalId;
 use wm_core::layout::Rect;
 
@@ -19,6 +20,8 @@ pub struct Output {
     /// `output NAME { position }`; `None` places it right of the previous output.
     pub configured_position: Option<(i32, i32)>,
     pub scale: Scale,
+    /// Native panel coordinates to the upright composition canvas.
+    pub transform: Transform,
     pub refresh_mhz: i32,
     pub hdr: bool,
     /// The `wl_output` global, once registered.
@@ -35,10 +38,35 @@ impl Output {
             position: (0, 0),
             configured_position: None,
             scale: Scale::ONE,
+            transform: Transform::Normal,
             refresh_mhz: 60_000,
             hdr: false,
             global: None,
         }
+    }
+
+    pub fn native_size(&self) -> (i32, i32) {
+        self.transform.size((self.canvas.w, self.canvas.h))
+    }
+
+    pub fn set_native_size(&mut self, size: (i32, i32)) {
+        (self.canvas.w, self.canvas.h) = self.transform.size(size);
+    }
+
+    pub fn set_transform(&mut self, transform: Transform) {
+        let size = self.native_size();
+        self.transform = transform;
+        self.set_native_size(size);
+    }
+
+    /// Native output-local input coordinates to upright canvas coordinates.
+    pub fn native_to_canvas(&self, point: (f64, f64)) -> (f64, f64) {
+        let (width, height) = self.native_size();
+        let (x, y) = self
+            .transform
+            .point(point, (f64::from(width - 1), f64::from(height - 1)));
+
+        (x + f64::from(self.canvas.x), y + f64::from(self.canvas.y))
     }
 
     /// Size in logical units.
@@ -155,7 +183,8 @@ impl super::State {
         }
 
         let primary = &self.outputs[0];
-        let (w, h, refresh) = (primary.canvas.w, primary.canvas.h, primary.refresh_mhz);
+        let (w, h) = primary.native_size();
+        let refresh = primary.refresh_mhz;
 
         for _ in 0..count {
             let id = self
@@ -190,6 +219,15 @@ impl super::State {
                 output.scale.label(),
             );
             self.trace.push(crate::trace::Event::Text(text.into()));
+
+            if output.transform != Transform::Normal {
+                let text = format!(
+                    "output-transform {} {}",
+                    output.name,
+                    output.transform.label()
+                );
+                self.trace.push(crate::trace::Event::Text(text.into()));
+            }
         }
     }
 

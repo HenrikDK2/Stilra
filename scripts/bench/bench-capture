@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked|--per-output] [KIND ...]
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked|--per-output|--rotated] [KIND ...]
 KIND is shm, sealed or dmabuf for ext-image-copy-capture, or wlr-shm, wlr-sealed or wlr-dmabuf for
 wlr-screencopy copy_with_damage. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -78,7 +78,9 @@ def request(client):
     line(client.stderr, b"capture requested")
 
 
-def copies(size, content, kind, frames, source="output", vulkan=False, per_output=False):
+def copies(
+    size, content, kind, frames, source="output", vulkan=False, per_output=False, rotated=False
+):
     """Main-thread copy (and window composite) microseconds of each delivered frame."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
 
@@ -89,6 +91,13 @@ def copies(size, content, kind, frames, source="output", vulkan=False, per_outpu
 
     outputs = ("--outputs", "2") if per_output else ()
     config = "output WM-2 {\n scale = 2\n}\n" if per_output else ""
+    expected_size = size
+
+    if rotated:
+        width, height = size.split("x")
+        expected_size = f"{height}x{width}"
+        config = "output WM-1 {\n transform = 90\n}\n"
+        environment["WM_BENCH_SIZE"] = expected_size
 
     with session("--size", size, *outputs, *renderer, env=environment, config=config) as s:
         if per_output:
@@ -117,7 +126,12 @@ def copies(size, content, kind, frames, source="output", vulkan=False, per_outpu
 
     if per_output:
         assert ["output-focus", "WM-2"] in events
-        assert all(row[4] == f"crop={size}" for row in delivered), delivered
+
+    if rotated:
+        assert ["output-transform", "WM-1", "90"] in events
+
+    if per_output or rotated:
+        assert all(row[4] == f"crop={expected_size}" for row in delivered), delivered
 
     nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
 
@@ -324,14 +338,20 @@ def main():
         locked_table(frames)
         return
 
-    if "--per-output" in sys.argv:
+    if "--per-output" in sys.argv or "--rotated" in sys.argv:
+        rotated = "--rotated" in sys.argv
+        label = "WM-1 rotated 90" if rotated else "WM-2"
+
         for size in SIZES:
             for kind in ("shm", "wlr-shm"):
                 with scenario_deadline(120, label="capture benchmark"):
-                    row = stats(copies(size, "window", kind, frames, per_output=True))
+                    times = copies(
+                        size, "window", kind, frames, per_output=not rotated, rotated=rotated
+                    )
 
+                row = stats(times)
                 print(
-                    f"WM-2 {size} {kind} copy p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
+                    f"{label} {size} {kind} copy p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
                     flush=True,
                 )
 

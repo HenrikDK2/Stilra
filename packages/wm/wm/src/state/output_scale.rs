@@ -34,9 +34,17 @@ impl State {
             let scale = units.map_or(fallback, Scale::from_120);
             let position = settings.and_then(|o| o.position);
 
+            let transform = if self.output_transforms {
+                settings.map_or_default(|o| o.transform)
+            } else {
+                stilra_scale::Transform::Normal
+            };
+
             changed |= scale != output.scale || position != output.configured_position;
+            changed |= transform != output.transform;
             output.scale = scale;
             output.configured_position = position;
+            output.set_transform(transform);
         }
 
         self.configured_scale = named
@@ -53,7 +61,7 @@ impl State {
         self.trace_scale();
 
         if startup {
-            self.sync_output_gap_scales();
+            self.sync_output_monitors();
 
             if changed {
                 self.trace_outputs();
@@ -133,15 +141,14 @@ impl State {
             .configured_scale
             .map_or(self.host.output_scale(), Scale::from_120);
         let primary = &mut self.outputs[0];
-        let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
+        let resized = (width, height) != primary.native_size();
         let scale_changed = primary.scale != scale;
 
         if !resized && !scale_changed {
             return;
         }
 
-        primary.canvas.w = width;
-        primary.canvas.h = height;
+        primary.set_native_size((width, height));
         primary.scale = scale;
         self.repack_outputs();
 

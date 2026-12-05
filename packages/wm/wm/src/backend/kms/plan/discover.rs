@@ -19,6 +19,16 @@ impl Plan {
         reason = "quality backlog: simplify branches"
     )]
     pub fn discover(opts: &Options) -> Result<Self> {
+        if !opts.dry
+            && opts.named.iter().any(|output| {
+                output.enabled
+                    && output.transform != stilra_scale::Transform::Normal
+                    && opts.output.as_ref().is_none_or(|name| *name == output.name)
+            })
+        {
+            return Err("KMS output transforms require --dry-run".into());
+        }
+
         let input_check = readable_inputs(opts.dry);
 
         let dry_input_check = if opts.dry {
@@ -254,6 +264,11 @@ impl Plan {
 
                 if opts.dry {
                     color.print();
+                    super::rotation::print(
+                        &name,
+                        super::rotation::configured(opts, &name),
+                        plane.properties.get("rotation"),
+                    );
                     super::print_dpms(cp.get("ACTIVE"));
 
                     if opts.scanout {

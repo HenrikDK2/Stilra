@@ -60,17 +60,19 @@ pub(super) fn print(path: &Path, options: &Options) -> Result<()> {
 
     for head in heads {
         let output = head.output;
+        let (width, height) = output.native_size();
         println!(
             "{} {}x{}@{:.3} crtc-index={} canvas {},0 logical {},{}",
             output.name,
-            output.canvas.w,
-            output.canvas.h,
+            width,
+            height,
             f64::from(output.refresh_mhz) / 1000.,
             head.crtc,
             output.canvas.x,
             output.position.0,
             output.position.1,
         );
+        super::rotation::print(&output.name, output.transform, None);
     }
 
     Ok(())
@@ -121,6 +123,7 @@ fn read_head(row: &str, options: &Options) -> Result<Option<Head>> {
         .ok_or_else(|| format!("{name}: requested mode unavailable"))?;
     let mut output = Output::new(0, mode.width, mode.height);
     output.name = name.to_owned();
+    output.set_transform(super::rotation::configured(options, name));
     output.refresh_mhz = mode.refresh_mhz.ok_or("snapshot mode needs refresh rate")?;
     output.configured_position = config.and_then(|output| output.position);
     output.scale = Scale::from_120(

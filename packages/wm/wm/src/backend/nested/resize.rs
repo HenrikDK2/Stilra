@@ -85,10 +85,14 @@ pub(super) fn create_slots(
 impl Nested {
     /// Applies a size the host asked for, if it differs from the output.
     pub(super) fn follow_host_size(&mut self, state: &mut State) -> Result<()> {
-        let previous = (state.w, state.h);
         state.update_host_geometry();
+        self.resize_slots(state)
+    }
 
-        if previous == (state.w, state.h) {
+    pub(super) fn resize_slots(&mut self, state: &mut State) -> Result<()> {
+        let size = (state.w, state.h);
+
+        if self.slot_size == size {
             return Ok(());
         }
 
@@ -98,6 +102,7 @@ impl Nested {
         state.host.displayed = None;
 
         let slots = create_slots(&self.shm, &self.queue.handle(), state)?;
+        self.slot_size = size;
 
         for old in std::mem::replace(&mut self.slots, slots) {
             old.buffer.destroy();

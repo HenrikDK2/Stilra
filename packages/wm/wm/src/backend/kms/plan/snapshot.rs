@@ -44,6 +44,15 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
             (drm::VRR_CAPABLE, []) => drm::VRR_CAPABLE,
             (drm::VRR_ENABLED, []) => drm::VRR_ENABLED,
             ("ACTIVE", []) => "ACTIVE",
+            ("rotation", capabilities) => {
+                for entry in capabilities {
+                    let (name, index) =
+                        entry.split_once('=').ok_or("invalid rotation capability")?;
+                    p.enums.push((index.parse()?, name.into()));
+                }
+
+                "rotation"
+            }
             (key @ ("GAMMA_LUT" | "DEGAMMA_LUT" | "CTM"), []) => {
                 p.flags = drm::DRM_MODE_PROP_BLOB;
                 key
@@ -60,9 +69,14 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
 
     let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
     color.print();
+    let name = opts.output.as_deref().unwrap_or("snapshot");
+    super::rotation::print(
+        name,
+        super::rotation::configured(opts, name),
+        props.get("rotation"),
+    );
 
     if props.contains_key(drm::VRR_CAPABLE) || props.contains_key(drm::VRR_ENABLED) {
-        let name = opts.output.as_deref().unwrap_or("snapshot");
         super::vrr::Plan::new(opts, name, &props, &props).print();
     }
 

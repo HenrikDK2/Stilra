@@ -1,4 +1,4 @@
-use super::WmSharePickerV1;
+use super::{Resource, WmSharePickerV1};
 use crate::state::State;
 use stilra_share_protocol::picker::{Output, OutputMode, Outputs};
 
@@ -30,9 +30,11 @@ pub(super) fn sync(sent: &mut Outputs, state: &State, pickers: &[WmSharePickerV1
             hdr: output.hdr,
         };
 
+        let transform = output.transform as u32;
+
         if sent
             .named(&output.name)
-            .is_some_and(|known| known.mode == mode)
+            .is_some_and(|known| known.mode == mode && known.transform == transform)
         {
             continue;
         }
@@ -48,9 +50,17 @@ pub(super) fn sync(sent: &mut Outputs, state: &State, pickers: &[WmSharePickerV1
                 mode.refresh_mhz,
                 mode.hdr.into(),
             );
+
+            if picker.version() >= 4 {
+                picker.output_transform(output.name.clone(), transform);
+            }
         }
 
-        sent.set(Output::new(output.name.clone(), mode));
+        sent.set(Output {
+            name: output.name.clone(),
+            mode,
+            transform,
+        });
         changed = true;
     }
 

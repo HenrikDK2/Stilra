@@ -3,7 +3,7 @@
 
 use super::State;
 use wayland_server::DisplayHandle;
-use wm_core::config::NamedOutput;
+use wm_core::config::{Config, NamedOutput};
 
 impl State {
     /// Startup output set: `count` outputs at `refresh_mhz`, the disabled
@@ -13,11 +13,19 @@ impl State {
         display: &DisplayHandle,
         refresh_mhz: i32,
         count: usize,
-        named: &[NamedOutput],
+        config: &Config,
+        backend: &str,
     ) {
         self.outputs[0].refresh_mhz = refresh_mhz;
         self.add_outputs(count - 1);
-        self.apply_output_states(named);
+        self.apply_output_states(&config.named_outputs);
+        self.output_transforms = backend != "kms";
+        self.set_output_scales(
+            config.scale_120,
+            &config.named_outputs,
+            config.xwayland_scale,
+            true,
+        );
         crate::handlers::output::register(display, self);
     }
 

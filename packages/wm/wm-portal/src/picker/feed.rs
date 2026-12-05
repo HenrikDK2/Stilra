@@ -52,6 +52,9 @@ impl Dispatch<WmSharePickerV1, ()> for State {
                 },
             )),
             wm_share_picker_v1::Event::OutputRemoved { name } => feed.catalog.outputs.remove(&name),
+            wm_share_picker_v1::Event::OutputTransform { name, transform } => {
+                feed.catalog.outputs.set_transform(&name, transform);
+            }
             wm_share_picker_v1::Event::Toplevel {
                 handle,
                 focus_serial,

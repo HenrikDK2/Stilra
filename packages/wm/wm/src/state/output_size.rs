@@ -75,9 +75,13 @@ impl State {
             self.backdrop.damage(surface.id, bounds, &mut self.dirty);
         }
 
+        self.sync_output_monitors();
+        self.arrange();
+    }
+
+    pub(super) fn sync_output_monitors(&mut self) {
         let areas: Vec<_> = self.outputs.iter().map(|output| output.canvas).collect();
         self.model.set_monitors(&areas);
         self.sync_output_gap_scales();
-        self.arrange();
     }
 }

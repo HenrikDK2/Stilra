@@ -54,6 +54,7 @@ pub struct NamedOutput {
     /// `hdr = yes|no`; `None` follows the output's capabilities.
     pub hdr: Option<bool>,
     pub vrr: Option<Vrr>,
+    pub transform: stilra_scale::Transform,
 }
 
 impl NamedOutput {
@@ -66,6 +67,7 @@ impl NamedOutput {
             mode: None,
             hdr: None,
             vrr: None,
+            transform: Default::default(),
         }
     }
 }

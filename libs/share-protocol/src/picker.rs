@@ -47,6 +47,8 @@ impl OutputMode {
 pub struct Output {
     pub name: String,
     pub mode: OutputMode,
+    /// Native orientation as a wl_output.transform value.
+    pub transform: u32,
 }
 
 impl Output {
@@ -54,6 +56,7 @@ impl Output {
         Self {
             name: name.into(),
             mode,
+            transform: 0,
         }
     }
 }
@@ -88,6 +91,12 @@ impl Outputs {
 
     pub fn remove(&mut self, name: &str) {
         self.retain(|output| output.name != name);
+    }
+
+    pub fn set_transform(&mut self, name: &str, transform: u32) {
+        if let Some(output) = self.0.iter_mut().find(|output| output.name == name) {
+            output.transform = transform;
+        }
     }
 }
 

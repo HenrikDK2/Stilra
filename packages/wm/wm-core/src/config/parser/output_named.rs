@@ -5,7 +5,15 @@ use super::output::scale_120;
 use super::*;
 use crate::config::{Mode, NamedOutput};
 
-const NAMED_OUTPUT_SETTINGS: &[&str] = &["enabled", "scale", "position", "mode", "hdr", "vrr"];
+const NAMED_OUTPUT_SETTINGS: &[&str] = &[
+    "enabled",
+    "scale",
+    "position",
+    "mode",
+    "hdr",
+    "vrr",
+    "transform",
+];
 
 /// Largest logical coordinate accepted for `position`.
 const POSITION_LIMIT: i32 = 65_535;
@@ -38,6 +46,14 @@ pub(super) fn named_setting(
             .flag("an output state", "yes", "no")
             .map(|enabled| output.enabled = enabled),
         "vrr" => super::output::vrr(value).map(|policy| output.vrr = Some(policy)),
+        "transform" => stilra_scale::Transform::parse(value.text)
+            .ok_or_else(|| {
+                value.error(
+                    "Invalid transform.",
+                    "normal, 90, 180, 270, flipped, flipped-90, flipped-180 or flipped-270",
+                )
+            })
+            .map(|transform| output.transform = transform),
         "hdr" => value
             .flag("an HDR setting", "yes", "no")
             .map(|hdr| output.hdr = Some(hdr)),
