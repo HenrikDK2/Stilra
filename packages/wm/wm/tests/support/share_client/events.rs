@@ -185,6 +185,9 @@ impl Dispatch<WmShareSessionV1, String> for Portal {
                     state.events.push(format!("stopped:{name}:{reason}"));
                 }
             }
+            session::Event::StopViewer { viewer_id } => {
+                state.events.push(format!("stop-viewer:{name}:{viewer_id}"));
+            }
             _ => {}
         }
     }

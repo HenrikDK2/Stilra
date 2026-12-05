@@ -9,6 +9,7 @@ use stilra_ui::Rect;
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
     pub options: &'a Options,
+    pub live: &'a mut crate::live::Capture,
 }
 
 #[derive(Clone, PartialEq)]

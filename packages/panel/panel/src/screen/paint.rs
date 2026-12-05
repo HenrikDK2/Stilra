@@ -27,6 +27,7 @@ impl Screen {
             self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
             self.dirty[0] = true;
             self.rail = Some(rail);
+            self.apply_live();
             self.pixels.resize(len, 0);
         }
     }

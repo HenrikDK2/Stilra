@@ -192,7 +192,7 @@ impl Dispatch<Window, ()> for State {
 impl Dispatch<WmPanelV1, ()> for State {
     fn event(
         state: &mut Self,
-        _: &WmPanelV1,
+        object: &WmPanelV1,
         event: panel::Event,
         _: &(),
         _: &Connection,
@@ -253,7 +253,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                 state.desktop.modes = state.desktop.pending_modes;
                 state.desktop.changed = true;
             }
-            _ => {}
+            event => state.live.handle(object, event),
         }
     }
 }
@@ -273,7 +273,7 @@ pub fn bind(
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());
         }
         "wm_panel_v1" => {
-            registry.bind::<WmPanelV1, _, _>(name, 1, queue, ());
+            registry.bind::<WmPanelV1, _, _>(name, version.min(2), queue, ());
         }
         _ => {}
     }

@@ -34,6 +34,8 @@ pub struct Screen {
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub detail: Option<crate::popup::Detail>,
+    /// Live capture sessions, shown on the LIVE chip.
+    pub live_count: u16,
     pub popup: Option<crate::popup::Popup>,
     pub drawer: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
     output: WlOutput,
@@ -64,6 +66,7 @@ impl Screen {
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             detail: None,
+            live_count: 0,
             popup: None,
             drawer: None,
             output,

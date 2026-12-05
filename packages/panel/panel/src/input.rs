@@ -1,4 +1,4 @@
-use crate::State;
+use crate::{State, popup::Detail};
 use stilra_wlclient::{
     BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
@@ -40,12 +40,29 @@ impl SeatHandler for State {
             PointerEvent::Leave => self.hover(None),
             PointerEvent::Button {
                 button: BUTTON_LEFT,
-                pressed: true,
+                pressed,
                 ..
             } => {
                 let Some(screen) = self.screens.get_mut(&key.output) else {
                     return;
                 };
+
+                if key.popup
+                    && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
+                {
+                    let repaint = if pressed {
+                        self.live.press()
+                    } else {
+                        self.live.release()
+                    };
+
+                    popup.dirty |= repaint;
+                    return;
+                }
+
+                if !pressed {
+                    return;
+                }
 
                 if let Some(row) = screen.option_hover {
                     screen.options.selected = row;
@@ -87,6 +104,18 @@ impl State {
             .pointer_output()
             .and_then(|id| self.screens.get_mut(&id))
         {
+            if popup && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
+            {
+                let body = popup.bounds();
+                let at = position.map(|(x, y)| (x as i32 - body.x, y as i32 - body.y));
+
+                if self.live.point(at) {
+                    popup.dirty = true;
+                }
+
+                return;
+            }
+
             if popup || screen.inline_detail() {
                 let area = if popup {
                     screen.popup.as_ref().map(crate::popup::Popup::bounds)
@@ -184,6 +213,11 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
 
     let origin = match rail.widgets[index].kind {
         Kind::Clock => Origin::Clock,
+        Kind::Live(_) => {
+            let detail = crate::popup::Detail::Live;
+            screen.detail = (screen.detail != Some(detail)).then_some(detail);
+            return;
+        }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
             let Some(control) = crate::popup::Control::from_icon(indicator.icon) else {
                 return;

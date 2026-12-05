@@ -1,7 +1,9 @@
+mod colors;
+pub use colors::Colors;
+
 use crate::{config::Config, dock::AppIcon, providers::*};
-use stilra_color::Rgba;
 use stilra_ui::{
-    Rect, Theme,
+    Rect,
     interact::{Focus, Interact},
 };
 
@@ -10,13 +12,24 @@ pub const FIRST_DOCK_WIDGET: usize = 11;
 
 #[derive(Clone, Copy)]
 pub enum Kind {
-    Mode { floating: bool },
+    Mode {
+        floating: bool,
+    },
     Cell(Workspace),
     Dock(AppIcon, AppWindows),
     Launcher,
+    /// LIVE chip with its session count; 0 hides it.
+    Live(u16),
     Status(Indicator),
     Hidden,
     Clock,
+}
+
+impl Kind {
+    /// Not painted and not hit: a hidden status row or the LIVE chip without sessions.
+    pub fn invisible(self) -> bool {
+        matches!(self, Self::Hidden | Self::Live(0))
+    }
 }
 
 pub struct Widget {
@@ -31,6 +44,7 @@ pub struct Rail {
     pub separator: Rect,
     pub pointer: Interact,
     pub focus: Focus,
+    pub live_open: bool,
 }
 
 impl Rail {
@@ -86,6 +100,8 @@ impl Rail {
             rect(14, 227 + config.dock.len() as i32 * 52, 44, 32),
             Kind::Launcher,
         );
+        // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
+        add(rect(9, 0, 54, 44), Kind::Live(0));
         let base = h.max(minimum_height) - 377;
         let group = rect(9, base, 54, 287);
 
@@ -100,6 +116,7 @@ impl Rail {
             separator: rect(18, 214, 36, 1),
             pointer: Interact::default(),
             focus: Focus::default(),
+            live_open: false,
         };
 
         rail.update_status(status.indicators(), status.track_title(), |_| {});
@@ -178,6 +195,11 @@ impl Rail {
 
             dirty(index + 1);
         }
+
+        // The chip follows the status group's top edge; moving it repaints everything.
+        if self.reposition_live() {
+            dirty(0);
+        }
     }
 
     pub fn update_desktop(
@@ -214,17 +236,8 @@ impl Rail {
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
         self.widgets
             .iter()
-            .position(|w| !matches!(w.kind, Kind::Hidden) && w.rect.contains(x, y))
+            .position(|w| !w.kind.invisible() && w.rect.contains(x, y))
     }
-}
-
-#[derive(Default, PartialEq)]
-pub struct Colors {
-    pub fill: Rgba,
-    pub text: Rgba,
-    pub icon: Rgba,
-    pub detail: Rgba,
-    pub outline: Rgba,
 }
 
 impl Widget {
@@ -242,71 +255,5 @@ impl Widget {
         }
 
         bounds
-    }
-
-    pub fn colors(&self, theme: &Theme) -> Colors {
-        let mut colors = Colors::default();
-
-        match self.kind {
-            Kind::Hidden => {}
-            Kind::Mode { .. } => {
-                colors.fill = theme.card;
-                colors.icon = theme.accent_text;
-                colors.text = theme.text2;
-            }
-            Kind::Cell(state) => match state {
-                Workspace::Empty => {
-                    colors.fill = theme.empty;
-                    colors.text = theme.text3;
-                    colors.outline = theme.separator;
-                }
-                Workspace::Occupied => {
-                    colors.fill = theme.occupied;
-                    colors.text = theme.text1;
-                    colors.detail = theme.text2;
-                }
-                Workspace::Active => {
-                    colors.fill = theme.active;
-                    colors.text = theme.ink;
-                }
-            },
-            Kind::Dock(_, windows) => {
-                colors.fill = if windows.focused {
-                    theme.soft
-                } else {
-                    theme.card
-                };
-                colors.icon = if windows.focused {
-                    theme.accent
-                } else {
-                    theme.text2
-                };
-                colors.detail = theme.text2;
-            }
-            Kind::Launcher => {
-                colors.fill = theme.card;
-                colors.icon = theme.text3;
-                colors.outline = theme.separator;
-            }
-            Kind::Status(indicator) => {
-                colors.icon = if indicator.available {
-                    theme.text1
-                } else {
-                    theme.text3
-                };
-                colors.detail = theme.badge;
-                colors.text = if indicator.badge.is_some() {
-                    theme.ink
-                } else {
-                    theme.text2
-                };
-            }
-            Kind::Clock => {
-                colors.text = theme.text1;
-                colors.detail = theme.text2;
-            }
-        }
-
-        colors
     }
 }

@@ -74,6 +74,10 @@ palette! {
     track = "slider-track", 0xffffff24, 0x141e3221;
     badge = "badge", 0xf5a524ff, 0xe8930cff;
     danger = "danger", 0xff6b5eff, 0xff6b5eff;
+    /// Fill of the LIVE chip while a screen is shared.
+    rec = "rec", 0xf2555aff, 0xd23a40ff;
+    /// Text on a `rec` fill.
+    on_rec = "on-rec", 0xffffffff, 0xffffffff;
     success = "success", 0x4cc38aff, 0x4cc38aff;
 }
 

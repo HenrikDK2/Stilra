@@ -9,6 +9,7 @@ mod details;
 mod dock;
 mod drawer;
 mod input;
+mod live;
 mod paint;
 mod popup;
 mod protocol;
@@ -40,6 +41,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 struct State {
     blur: blur::Blur,
     desktop: desktop::Desktop,
+    live: live::Capture,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
@@ -237,14 +239,17 @@ fn run() -> Result<()> {
                 rail.update_desktop(&content.config, &state.desktop, &mut screen.dirty);
             }
 
+            screen.sync_live(&state.live);
+
             screen.sync_blur(&state.blur, &compositor, &handle);
             screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
-            screen.update_popup(id, &state.xdg, &compositor, &handle);
+            screen.update_popup(id, &state.xdg, &compositor, &handle, &mut state.live);
 
-            screen.paint_popup(&shm, &handle, &mut content, &state.desktop)?;
+            screen.paint_popup(&shm, &handle, &mut content, &state.desktop, &mut state.live)?;
         }
 
         state.desktop.changed = false;
+        state.live.changed = false;
         connection.flush()?;
         let Some(guard) = queue.prepare_read() else {
             continue;
@@ -285,6 +290,8 @@ fn run() -> Result<()> {
                 for screen in state.screens.values_mut() {
                     screen.invalidate_clock(old_date != content.clock.local_date);
                 }
+
+                state.live.tick();
             }
             Some(token) => {
                 drop(guard);
