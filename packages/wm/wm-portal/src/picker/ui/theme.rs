@@ -1,6 +1,7 @@
 //! Picker and region overlay colors: the panel's `theme { }` tokens, read from
 //! the same config file.
 use std::{env, fs, path::PathBuf};
+use stilra_color::Rgba;
 
 // Token values use straight RGBA in config order. Premultiply when painting.
 macro_rules! palette {
@@ -130,15 +131,9 @@ fn color(line: &str) -> Option<u32> {
     let value = line.split_once('=')?.1.trim_start().strip_prefix('#')?;
     let digits = value.split('#').next()?.trim_end();
 
-    if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if digits.len() != 6 && digits.len() != 8 {
         return None;
     }
 
-    let number = u32::from_str_radix(digits, 16).ok()?;
-
-    match digits.len() {
-        6 => Some(number << 8 | 255),
-        8 => Some(number),
-        _ => None,
-    }
+    Rgba::parse_hex(&format!("#{digits}")).map(Rgba::to_u32)
 }

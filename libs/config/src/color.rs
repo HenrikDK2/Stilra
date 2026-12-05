@@ -1,6 +1,7 @@
 //! `#rrggbb` and `#rrggbbaa` color values.
 
 use crate::{Diagnostic, Word};
+use stilra_color::Rgba;
 
 /// Which hex forms a color setting accepts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,35 +26,36 @@ pub enum Alpha {
 /// assert!(Color::parse("#10101080", Alpha::Never).is_none());
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Color(u32);
+pub struct Color(Rgba);
 
 impl Color {
     /// Parses `text`, which must be the whole value: `#` then 6 hex digits, or 8 when
     /// `alpha` allows. A missing alpha means opaque.
     pub fn parse(text: &str, alpha: Alpha) -> Option<Self> {
-        let digits = text.strip_prefix('#')?;
+        let digits = text.strip_prefix('#')?.len();
 
-        if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return None;
+        match digits {
+            6 => {}
+            8 if alpha == Alpha::Optional => {}
+            _ => return None,
         }
 
-        let value = u32::from_str_radix(digits, 16).ok()?;
-
-        match digits.len() {
-            6 => Some(Self(value << 8 | 0xff)),
-            8 if alpha == Alpha::Optional => Some(Self(value)),
-            _ => None,
-        }
+        Rgba::parse_hex(text).map(Self)
     }
 
     /// The color as `0xRRGGBBAA`.
     pub fn rgba(self) -> u32 {
-        self.0
+        self.0.to_u32()
     }
 
     /// The color as `0xRRGGBB`, alpha dropped.
     pub fn rgb(self) -> u32 {
-        self.0 >> 8
+        self.0.to_u32() >> 8
+    }
+
+    /// The color as a shared straight-alpha value.
+    pub fn as_rgba(self) -> Rgba {
+        self.0
     }
 }
 
