@@ -19,7 +19,7 @@ impl Host {
                     .find(|known| known.name == name)
             })
             .map(|known| &known.proxy);
-        let Some(surface) = link.overlay(Kind::Region, proxy) else {
+        let Some(surface) = link.overlay(Kind::Region, proxy, None) else {
             return;
         };
 
@@ -48,7 +48,8 @@ impl Host {
             return;
         };
 
-        active.surface = link.overlay(Kind::Picker, None);
+        let look = self.look.get_or_insert_with(stilra_ui::Look::load);
+        active.surface = link.overlay(Kind::Picker, None, Some(look.theme.overlay_scrim));
 
         if active.surface.is_some() {
             let _ = link.connection.flush();

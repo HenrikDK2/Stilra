@@ -1,0 +1,230 @@
+use std::{
+    fs,
+    io::Read,
+    os::unix::{ffi::OsStrExt, fs::MetadataExt},
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use stilra_os::{mountinfo, xdg};
+use stilra_sys::{fs::open_regular, time::monotonic_ns};
+
+use stilra_image::thumbnail::{DiskCache, Key};
+pub use stilra_image::thumbnail::{Tile, TileCache};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    None,
+    Local,
+    All,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub scope: Scope,
+    pub bytes: u64,
+    pub pixels: usize,
+    pub disk: u64,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            scope: Scope::Local,
+            bytes: 64_000_000,
+            pixels: 50_000_000,
+            disk: 256_000_000,
+        }
+    }
+}
+
+pub struct Request {
+    pub path: PathBuf,
+    pub size: (usize, usize),
+    pub limits: Limits,
+    pub policy_revision: u64,
+    pub generation: u64,
+    pub active_generation: Arc<AtomicU64>,
+}
+
+impl Request {
+    fn cancelled(&self) -> bool {
+        self.generation != self.active_generation.load(Ordering::Relaxed)
+    }
+}
+
+pub enum Result {
+    Cancelled,
+    Excluded,
+    Finished(Option<Ready>),
+}
+
+pub struct Ready {
+    pub tile: Tile,
+    pub hit: bool,
+    pub elapsed: u64,
+}
+
+struct Policy {
+    directory: PathBuf,
+    scope: Scope,
+    revision: u64,
+    allowed: bool,
+}
+
+/// Shared by the loader lanes. The app submits one tile at a time.
+#[derive(Default)]
+pub(crate) struct Loader {
+    policy: Option<Policy>,
+    disk: Option<Option<DiskCache>>,
+}
+
+impl Loader {
+    pub fn load(&mut self, request: Request) -> Result {
+        if request.cancelled() {
+            return Result::Cancelled;
+        }
+
+        let start = monotonic_ns();
+        let directory = request.path.parent().unwrap_or(Path::new("/"));
+
+        if !self.policy.as_ref().is_some_and(|policy| {
+            policy.directory == directory
+                && policy.scope == request.limits.scope
+                && policy.revision == request.policy_revision
+        }) {
+            self.policy = Some(Policy {
+                directory: directory.to_owned(),
+                scope: request.limits.scope,
+                revision: request.policy_revision,
+                allowed: allowed(directory, request.limits.scope),
+            });
+        }
+
+        if !self.policy.as_ref().unwrap().allowed {
+            return Result::Excluded;
+        }
+
+        let disk = self.disk.get_or_insert_with(|| {
+            xdg::cache_home().and_then(|path| DiskCache::open(path.join("wm/files/thumbs")).ok())
+        });
+        let tile = read(&request, disk.as_mut()).map(|(tile, hit)| Ready {
+            tile,
+            hit,
+            elapsed: monotonic_ns() - start,
+        });
+
+        if request.cancelled() {
+            Result::Cancelled
+        } else {
+            Result::Finished(tile)
+        }
+    }
+
+    pub fn flush(&mut self) {
+        if let Some(Some(disk)) = &mut self.disk {
+            let _ = disk.flush();
+        }
+    }
+}
+
+fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)> {
+    let Request {
+        path, size, limits, ..
+    } = request;
+    let file = open_regular(path).ok()?;
+    let metadata = file.metadata().ok()?;
+
+    if metadata.len() > limits.bytes || request.cancelled() {
+        return None;
+    }
+
+    let key = Key::new(&metadata, *size);
+    let mut disk = disk;
+
+    if let Some(cache) = disk.as_mut() {
+        let _ = cache.trim(limits.disk);
+
+        if limits.disk != 0
+            && let Some(tile) = cache.get(key, *size)
+        {
+            return (tile.source_pixels() <= limits.pixels).then_some((tile, true));
+        }
+    }
+
+    let mut bytes = Vec::new();
+    let mut reader = file.take(limits.bytes.saturating_add(1));
+    reader.read_to_end(&mut bytes).ok()?;
+
+    if bytes.len() as u64 > limits.bytes || request.cancelled() {
+        return None;
+    }
+
+    let tile = Tile::decode(&bytes, *size, limits.pixels).ok()?;
+
+    if !request.cancelled() && Key::new(&reader.get_ref().metadata().ok()?, *size) == key {
+        if let Some(cache) = disk {
+            let _ = cache.insert(key, &tile, limits.disk);
+        }
+
+        Some((tile, false))
+    } else {
+        None
+    }
+}
+
+fn allowed(directory: &Path, scope: Scope) -> bool {
+    let Ok(real) = directory.canonicalize() else {
+        return false;
+    };
+
+    if [directory, real.as_path()].into_iter().any(excluded) {
+        return false;
+    }
+
+    match scope {
+        Scope::None => false,
+        Scope::All => true,
+        Scope::Local => {
+            let Ok(source) = fs::read("/proc/self/mountinfo") else {
+                return false;
+            };
+
+            let mount = mountinfo::parse(&source)
+                .filter(|mount| real.starts_with(&mount.point))
+                .max_by_key(|mount| mount.point.as_os_str().len());
+
+            mount.is_some_and(|mount| {
+                let filesystem = mount.filesystem.as_str();
+                !filesystem.starts_with("fuse.")
+                    && !matches!(
+                        filesystem,
+                        "nfs" | "nfs4" | "cifs" | "smb3" | "sshfs" | "smbfs"
+                    )
+                    && fs::metadata(real)
+                        .is_ok_and(|metadata| !super::devices::removable(metadata.dev()))
+            })
+        }
+    }
+}
+
+fn excluded(directory: &Path) -> bool {
+    let trash = xdg::data_home().map(|path| path.join("Trash"));
+
+    [xdg::cache_home(), trash]
+        .into_iter()
+        .flatten()
+        .any(|root| {
+            directory.starts_with(&root)
+                || root
+                    .canonicalize()
+                    .is_ok_and(|path| directory.starts_with(path))
+        })
+        || directory.components().any(|part| {
+            let name = part.as_os_str().as_bytes();
+            name == b".Trash" || name.starts_with(b".Trash-")
+        })
+}

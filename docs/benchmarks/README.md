@@ -96,6 +96,8 @@ Viewport mode at 1080p had median startup/navigation/metadata of 103.044/10.187/
 
 Viewport mode had zero idle wakes in every run. Median Home/10k PSS was 8,952/14,533 KiB at 1080p and 28,640/50,605 KiB at 5120×1440. Navigation through metadata used 11.845/20.374/0 ms (main/loader/operations CPU) at 1080p and 21.459/26.850/0 ms wide. The checked release executable is 1,560,080 bytes, below panel's 2,269,368 bytes.
 
+`nix develop -c just bench-files --thumbnails` measures fill on private software outputs at 1920×1080 and 5120×1440. Each grid shows 48 files, half PNG design captures and half 6000×4000 baseline JPEG fixtures. A fresh client first fills an empty disk cache, then another client reads that cache. The runner compares the resulting frames, counts cache hits, and reports elapsed time to the last visible thumbnail frame, loader tile latency, process CPU, client PSS and idle switches.
+
 ## Desktop ranking
 
 ### Stage 2 rounds

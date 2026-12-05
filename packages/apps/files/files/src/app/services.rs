@@ -75,6 +75,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
+    let layout = Layout::new(window::DEFAULT_SIZE, 240, settings.grid);
     let mut watches = Watches {
         config: WatchedConfig::open(&config).ok(),
         mounts: File::open("/proc/self/mountinfo")?,
@@ -90,12 +91,13 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         text,
         trace,
         view_size: window::DEFAULT_SIZE,
-        layout: Layout::new(window::DEFAULT_SIZE, 240),
+        layout,
         damage: Default::default(),
         zone: TimeZone::utc(),
         sidebar: Default::default(),
         mounts: Default::default(),
         list: Default::default(),
+        thumbnails: Default::default(),
         navigation: Navigation::new(path.clone()),
         pathbar: Default::default(),
         input: Default::default(),
@@ -152,7 +154,8 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         if let Some(signals) = app.services.signals.as_mut() {
             while let Some(event) = signals.read()? {
                 if event == SignalEvent::Stop {
-                    return Ok(false);
+                    app.window.closed = true;
+                    break;
                 }
             }
         }
@@ -205,10 +208,17 @@ impl App {
         let now = monotonic_ns();
 
         if self.window.closed && !self.sidebar.edits.writing() {
-            return Ok(match self.finish_operations_on_close(now) {
-                Some(due) => ControlFlow::Continue(Some(due)),
-                None => ControlFlow::Break(()),
-            });
+            let operations = self.finish_operations_on_close(now);
+            let thumbnails = self.finish_thumbnails_on_close(now);
+
+            if let Some(due) = operations.into_iter().chain(thumbnails).min() {
+                let loader = self.lanes.advance(now)?;
+                return Ok(ControlFlow::Continue(Some(
+                    loader.map_or(due, |loader| due.min(loader)),
+                )));
+            }
+
+            return Ok(ControlFlow::Break(()));
         }
 
         let listing_due = self.slow_listing_due(now);
@@ -248,6 +258,7 @@ impl App {
             }
 
             self.queue_metadata();
+            self.queue_thumbnails(now);
         }
 
         if self.services.trim_due.is_some_and(|due| now >= due) {
@@ -298,6 +309,8 @@ impl App {
 
     fn update_mounts(&mut self, file: &mut File) -> io::Result<()> {
         self.services.pending_mounts = Some(self.mounts.read(file)?);
+        self.reset_thumbnails();
+
         Ok(())
     }
 
@@ -327,9 +340,10 @@ impl App {
 
         self.text = Text::from_look(&settings.look);
         self.settings = settings;
+        self.reset_thumbnails();
         self.apply_filter();
         self.queue_places();
-        self.invalidate();
+        self.relayout();
         self.trace.emit(format_args!("files-config-reloaded"));
     }
 

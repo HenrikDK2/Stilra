@@ -11,6 +11,7 @@ mod png;
 mod pnm;
 mod preview;
 mod scale;
+pub mod thumbnail;
 
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};

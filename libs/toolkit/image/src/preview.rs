@@ -61,7 +61,7 @@ impl Preview {
     }
 }
 
-fn png_size(bytes: &[u8]) -> Result<(usize, usize), Error> {
+pub(crate) fn png_size(bytes: &[u8]) -> Result<(usize, usize), Error> {
     let header = bytes
         .strip_prefix(PNG_SIGNATURE)
         .ok_or("unsupported preview image")?;

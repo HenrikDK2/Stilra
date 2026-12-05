@@ -57,6 +57,7 @@ MODULE_EXTRAS = {
     "files_app_flow": FILES,
     "files_ops_flow": FILES,
     "greeter_flow": GREETER,
+    "greeter_accounts_flow": GREETER,
     "lock_flow": LOCK + PANEL + WALLPAPER,
     "multi_output_flow": PANEL + WALLPAPER,
     "multi_output_scale_flow": WALLPAPER,

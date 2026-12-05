@@ -6,6 +6,7 @@ pub struct Scene<'a> {
     pub surfaces: &'a [Surface],
     pub model: &'a Desktop,
     pub bounds: Rect,
+    pub background: [u8; 4],
     pub pixel_pool: Option<&'a stilra_sys::pool::Pool>,
 }
 

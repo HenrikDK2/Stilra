@@ -58,6 +58,7 @@ pub(super) fn scene(state: &State) -> Scene<'_> {
         surfaces: &state.surfaces,
         model: &state.model,
         bounds: state.bounds(),
+        background: state.desktop_pixel(),
         pixel_pool: None,
     }
 }
@@ -70,6 +71,8 @@ struct Key {
     /// Bounds that samples clamp into.
     clamp: Rect,
     radius: u16,
+    background: [u8; 4],
+    inactive_outline: stilra_color::Rgba,
 }
 
 struct Entry {
@@ -205,6 +208,8 @@ impl Frame<'_, '_, '_> {
         let clamp = region.map_or(bounds, |region| region.clip(bounds));
         let shown = surface.buffer_rect().clip(surface.content());
         let key = Key {
+            background: self.state.desktop_pixel(),
+            inactive_outline: self.state.theme.outline_inactive,
             area: shown.clip(clamp),
             clamp,
             radius: surface.effects.blur,

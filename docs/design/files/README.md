@@ -1,6 +1,6 @@
 # Files: design
 
-Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
+Mockup: `mockup.html?state=<s>`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
 
 | State | File | Shows |
 | --- | --- | --- |
@@ -11,7 +11,6 @@ Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromiu
 | `menu-more` | `menu-more.png` | ⋯ menu open: New window, Show hidden files, Keyboard shortcuts |
 | `extract` | `extract.png` | extract sheet: progress paused on a name conflict, side-by-side compare, apply-to-all |
 | `compress` | `compress.png` | Compress dialog over the list: name field, zip / tar.gz / tar.xz / tar picker, Create |
-| `light` | `light.png` | `main` in the light theme |
 | `bookmark` | `bookmark.png` | dragging a folder into Bookmarks: insertion line, drop hint |
 | `menu-device` | `menu-device.png` | right-click on a USB drive: Unmount, Eject (popup flipped up) |
 | `filter` | `filter.png` | typing filters the folder: path bar becomes the filter field, matches marked |
@@ -142,14 +141,14 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 
 Block, keys and defaults: `phase1.md` `## Files`.
 
-- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
+- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, panel font settings and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
 - Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
 - wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
 - State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
 
 ## Colors
 
-Every color is a token of the shared `theme { }` block (`docs/phase1.md` Panel; `theme = dark|light` base, set tokens override). Panel and Files read the same block; no Files color block, no hardcoded colors. `mockup.html` defines one `:root` block per theme with the token names and uses only those variables (mock desktop wallpaper `--wall-*`/`--blob-*` excepted: not app UI).
+Every color is a token of the shared `theme { }` block (see Panel in `docs/phase1.md`). The mockup defines its colors in `:root` with the same token names.
 
 | Element | Token |
 | --- | --- |
@@ -234,10 +233,10 @@ Threads:
 
 - Scope (`thumbnails`): `local` = filesystems that are neither removable (`/sys/class/block/<disk>/removable`) nor network (nfs, cifs, smb3, sshfs, `fuse.*`); `all` adds those; `none` disables. Never inside `$XDG_CACHE_HOME` or Trash.
 - Requested only for rows/tiles in view plus one screen ahead in scroll direction; cancelled when scrolled out (job generation counter).
-- Target sizes (4:3, cover-cropped): list 22x22 → 24x24 tile; grid 96 → 96x72, 144 → 144x108, 192 → 192x144; all doubled at output scale 2. Largest tile 384x288 = 432 KiB.
-- Per image: cache hit → one `read` of the raw premultiplied tile (≤ 61 KiB at 144/scale 1, ≤ 432 KiB at 192/scale 2) → blit. Miss: JPEG EXIF thumbnail when it is at least the target (160x120 typical: list and grid 96/144 at scale 1 only), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the type glyph.
+- Target sizes (cover-cropped): list 22x22 → 24x24 tile; grid 96 → 96x72, 144 → 144x108, 192 → 192x144. Cache dimensions follow physical output scale. Grid 192 at scale 2 uses 384x288 = 432 KiB.
+- Per image: cache hit → one vectored read of the header and raw premultiplied tile (61 KiB at 144/scale 1) → blit. Miss: JPEG EXIF thumbnail when it is at least the target after orientation (160x120 typical: list and grid 96/144 at scale 1), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the type glyph.
 - `stilra-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
-- Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, w, h. Index file (key, bytes, last-use tick) loaded lazily on the loader, ticks updated in memory on hits, written back when idle or at exit, rebuilt by one directory scan if missing or corrupt. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
+- Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of format version and (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, width, height, source pixel count. One writer owns the index lock; concurrent clients can read tiles. The loader loads the index (key, bytes, last-use tick) lazily, updates ticks in memory on hits, removes it before changing the tile set, and publishes it when idle or at exit. A missing or corrupt index triggers one directory scan. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
 - Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
 - Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame), BMP, ICO, TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `libs/toolkit/image` and share its scaling, EXIF and premultiply code.
 

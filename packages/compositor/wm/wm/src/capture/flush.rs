@@ -73,8 +73,6 @@ impl State {
             lease: None,
         };
 
-        let sprite_size = self.capture.sprite_size;
-
         let sprite = Source {
             frame: &self.capture.sprite,
             stride: self.capture.sprite_size.0 as usize * 4,
@@ -90,6 +88,7 @@ impl State {
                 &self.capture.underlay,
                 &self.frame,
                 self.w,
+                self.desktop_pixel(),
             )
         };
 
@@ -108,7 +107,7 @@ impl State {
             let (source, bounds, cursor, overlay) = match session.content {
                 Content::Cursor => (
                     &sprite,
-                    session.content.area(bounds, sprite_size),
+                    session.content.area(bounds, self.capture.sprite_size),
                     None,
                     None,
                 ),

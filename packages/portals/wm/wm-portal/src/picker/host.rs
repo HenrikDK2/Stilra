@@ -221,7 +221,8 @@ impl Host {
         }
 
         let kind = if color { Kind::Color } else { Kind::Picker };
-        let Some(surface) = link.overlay(kind, None) else {
+        let scrim = (!color).then(|| self.look.get_or_insert_with(Look::load).theme.overlay_scrim);
+        let Some(surface) = link.overlay(kind, None, scrim) else {
             return;
         };
 

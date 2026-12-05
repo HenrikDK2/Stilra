@@ -18,7 +18,7 @@
     "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
     "HDMI-A-1" = { enabled = false; };
   };
-  panel = { dock = [ "foot" "firefox" "files" ]; enabled = true; theme = "dark"; };
+  panel = { dock = [ "foot" "firefox" "files" ]; enabled = true; };
   screenshare = {
     border = true;
     "exclude password-managers" = {};

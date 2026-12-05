@@ -41,7 +41,7 @@ def panel_at(name, hundredths):
     with session("--size", SIZE, config=config, env=env) as current:
         path = current.path / "panel-config"
         path.write_text(
-            f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    theme = light\n}}\n"
+            f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
             f"theme {{\n    ws-active = #{ACTIVE}\n}}\n"
         )
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")

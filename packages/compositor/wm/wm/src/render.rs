@@ -23,7 +23,7 @@ mod fill;
 mod first_buffer;
 mod frame_image;
 mod margins;
-use fill::{BACKGROUND, clear_around, fill};
+use fill::{clear_around, fill};
 pub(crate) use fill::{edges, strips};
 
 mod limited;
@@ -90,10 +90,12 @@ impl State {
         }
 
         let bounds = self.bounds();
+        let background = self.desktop_pixel();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
             model: &self.model,
             bounds,
+            background,
             pixel_pool: self.pixel_pool.as_ref(),
         };
 
@@ -188,10 +190,10 @@ impl State {
                 paint_tile_preview(
                     tile_highlight.filter(|_| layer == 1 && !covered),
                     self.scale,
-                    &mut self.frame,
-                    stride,
+                    (&mut self.frame, stride),
                     r,
                     &mut painted,
+                    background,
                 );
 
                 for s in scene.paint_stage(layer, split) {
@@ -230,10 +232,10 @@ impl State {
                             } else {
                                 Rect::default()
                             };
-                            clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
+                            clear_around(&mut self.frame, stride, r, cover, background);
                             r
                         });
-                        self.capture.stash(s.id, area, &self.frame, self.w, false);
+                        self.capture.stash(s.id, area, &self.frame, self.w, None);
                         animated::paint(
                             &mut self.frame,
                             stride,
@@ -251,14 +253,14 @@ impl State {
                         overlap.w == 0 || overlap.h == 0
                     } else {
                         if EFFECTS || first.is_none() {
-                            clear_background(&mut self.frame, stride, r, area, s);
+                            clear_background(&mut self.frame, stride, r, area, s, background);
                         }
 
                         true
                     };
 
-                    self.capture
-                        .stash(s.id, area, &self.frame, self.w, on_background);
+                    let under = on_background.then_some(background);
+                    self.capture.stash(s.id, area, &self.frame, self.w, under);
 
                     if EFFECTS && s.blur_limited() {
                         limited::Limited {
@@ -268,7 +270,7 @@ impl State {
                             stride,
                             trace: &mut self.trace,
                         }
-                        .paint(s, tile, area, on_background);
+                        .paint(s, tile, area, under);
                     } else if EFFECTS || !paint::reuses_frame(restored, painted, area, bounds, s) {
                         let prepared = EFFECTS
                             && (s.effects.blur != 0 || s.effects.frost != 0)
@@ -281,15 +283,7 @@ impl State {
                                 &mut self.trace,
                             )
                             || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
-                        paint::<EFFECTS>(
-                            &mut self.frame,
-                            stride,
-                            s,
-                            tile,
-                            area,
-                            on_background,
-                            prepared,
-                        );
+                        paint::<EFFECTS>(&mut self.frame, stride, s, tile, area, under, prepared);
                     }
 
                     painted = Some(painted.map_or(area, |prev| prev.union(area)));
@@ -305,7 +299,8 @@ impl State {
                             continue;
                         }
 
-                        let under = animated::beneath(&mut self.frame, stride, r, painted);
+                        let under =
+                            animated::beneath(&mut self.frame, stride, r, painted, background);
                         animated::paint(
                             &mut self.frame,
                             stride,
@@ -320,18 +315,18 @@ impl State {
             }
 
             if painted.is_none() {
-                fill(&mut self.frame, stride, r, BACKGROUND);
+                fill(&mut self.frame, stride, r, background);
             }
 
             if let Some(banner) = self.banner.as_ref().filter(|_| !self.session_lock.locked()) {
                 let area = banner.rect.clip(r);
                 self.capture
-                    .stash(crate::capture::BANNER, area, &self.frame, self.w, false);
+                    .stash(crate::capture::BANNER, area, &self.frame, self.w, None);
                 banner.paint(&mut self.frame, self.w, r);
             }
 
             let flash = self.bell_flash_rect();
-            paint::bell(&mut self.frame, stride, r, flash);
+            paint::bell(&mut self.frame, stride, r, flash, self.theme.bell_flash);
         }
         output_color::convert(self);
         self.host.record_damage(&self.dirty);

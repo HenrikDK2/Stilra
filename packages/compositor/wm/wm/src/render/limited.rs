@@ -16,7 +16,13 @@ pub(super) struct Limited<'a> {
 impl Limited<'_> {
     /// Plain composite everywhere, then the blurred composite over the region.
     /// A piece that covers the damage needs no plain pass.
-    pub fn paint(&mut self, surface: &Surface, tile: Rect, area: Rect, on_background: bool) {
+    pub fn paint(
+        &mut self,
+        surface: &Surface,
+        tile: Rect,
+        area: Rect,
+        background: Option<[u8; 4]>,
+    ) {
         if !surface.blur_covers(area) {
             paint::<true>(
                 self.frame,
@@ -24,7 +30,7 @@ impl Limited<'_> {
                 surface,
                 tile,
                 area,
-                on_background,
+                background,
                 false,
             );
         }
@@ -38,7 +44,7 @@ impl Limited<'_> {
                 self.stride,
                 self.trace,
             );
-            paint::<true>(self.frame, self.stride, surface, tile, piece, false, true);
+            paint::<true>(self.frame, self.stride, surface, tile, piece, None, true);
         }
     }
 }
