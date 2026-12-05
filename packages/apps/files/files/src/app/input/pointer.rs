@@ -74,15 +74,13 @@ impl App {
             return;
         }
 
-        let amount = self.input.scroll_rest + vertical;
-        let delta = amount.trunc() as i32;
-        self.input.scroll_rest = amount.fract();
         let previous = self.list.scroll;
-        let max = self
-            .layout
-            .list
-            .max_scroll(self.list.entries.visible().len());
-        self.list.scroll = previous.saturating_add(delta).clamp(0, max);
+        self.list.scroll = self.layout.list.scroll_by(
+            self.list.entries.visible().len(),
+            previous,
+            vertical,
+            &mut self.input.scroll_rest,
+        );
 
         if self.list.scroll != previous {
             self.list.hovered = self.list.hit(self.layout, x, y);

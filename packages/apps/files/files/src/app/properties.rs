@@ -144,12 +144,8 @@ impl App {
     }
 }
 
-pub(super) fn items(rows: &[String]) -> Vec<MenuItem<'_>> {
-    if rows.is_empty() {
-        vec![MenuItem::Label("Loading…")]
-    } else {
-        rows.iter().map(|row| MenuItem::Label(row)).collect()
-    }
+pub(super) fn item(rows: &[String], index: usize) -> MenuItem<'_> {
+    MenuItem::Label(rows.get(index).map_or("Loading…", String::as_str))
 }
 
 fn permissions(mode: u32) -> String {

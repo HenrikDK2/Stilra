@@ -62,6 +62,10 @@ pub fn own_name(connection: &mut Connection, name: &str, flags: u32) -> io::Resu
 }
 
 impl OwnedName {
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Whether the connection owns the name right now.
     pub fn owned(&self) -> bool {
         self.owned

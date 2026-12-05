@@ -92,31 +92,7 @@ impl Editor {
         if let Some((path, edit)) = &self.rename
             && *path == place.path
         {
-            let field = area.inset(3);
-            let style = Style::new(13, 500);
-            let value = edit.value();
-            let selection = edit.selection();
-            let left = brush
-                .text
-                .measure(&value[..selection.start], style)
-                .min(field.width - 12);
-            let right = brush
-                .text
-                .measure(&value[..selection.end], style)
-                .min(field.width - 12);
-            brush.painter.fill(field, 6, brush.theme.focus);
-            brush.painter.fill(field.inset(1), 5, brush.theme.popover);
-            brush.painter.fill(
-                Rect::new(
-                    field.x + 6 + left,
-                    field.y + 4,
-                    (right - left).max(1),
-                    field.height - 8,
-                ),
-                0,
-                brush.theme.soft,
-            );
-            brush.label_left(value, style, field.inset(6), brush.theme.text1);
+            edit.paint_field(brush, area.inset(3), Style::new(13, 500));
         } else {
             super::places::paint_row(
                 brush,

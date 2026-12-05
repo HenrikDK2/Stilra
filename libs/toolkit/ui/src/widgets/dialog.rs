@@ -65,14 +65,13 @@ impl DialogCard {
     }
 
     pub fn paint(self, brush: &mut Brush, title: &str) {
+        self.paint_title(brush, title, self.row(12, 28));
+    }
+
+    pub fn paint_title(self, brush: &mut Brush, title: &str, area: Rect) {
         brush.painter.fill(self.backdrop, 0, brush.theme.shadow);
         brush.painter.fill(self.card, 14, brush.theme.popover);
-        brush.label_left(
-            title,
-            Style::new(17, 650),
-            self.row(12, 28),
-            brush.theme.text1,
-        );
+        brush.label_left(title, Style::new(17, 650), area, brush.theme.text1);
     }
 }
 

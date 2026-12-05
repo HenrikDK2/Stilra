@@ -116,6 +116,30 @@ The shell survey ranked extraction candidates by app lines saved and likely call
 
 ## Migration slices
 
+Files uses `Runtime::connect`, `SeatBuilder::bind_with_versions` and
+`DesktopShell` on the runtime queue. Build a scaled toplevel with
+`shell.window(builder, key)`, or pass a popup builder to `shell.popup(builder, key)`.
+`shell.point_popup` supplies context-menu placement and accepts an optional grab.
+Files still chooses input serials, damage surfaces and buffer policies.
+`SessionInstance` claims the session bus name and forwards a launch call when
+needed. Files exports its FileManager1 methods and turns local URIs into window
+requests. `TextEdit::paint_field` draws a focused single-line editor.
+
+Use `ListView::new(geometry, count).position(scroll, hover).paint(brush, item, row)`
+for a borrowed list model. `GridView` takes the same positioning with tile
+previews and captions. `ScrollViewport` retains opaque rows and their hover
+overlay on Wayland child surfaces. The caller decides when the content is stable.
+
+`Breadcrumb` lays out ancestors from the current node. `SectionList` stacks
+borrowed rows and remembers collapsed sections. `Menu` can read rows by index
+directly from the model. `DamageSurface::paint_widgets` prepares a themed brush
+for damaged bands. `DialogCard` combines with `ButtonStrip`, `SuffixField`,
+`ConfirmDialog` and `OperationProgress` for modal forms and task progress.
+
+`app_keymap!` declares action names and default chords together. `Binding::resolve`
+applies user overrides. `PriorityLanes` schedules bounded queues and isolates slow
+affinities on spare workers. `Runtime::on_completions` dispatches their ordered replies.
+
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.
 2. Port the OSD after its BufferedSurface migration. Introduce typed service adapters that register sources once with ClientWait, dispatch readiness inline and update the earliest absolute deadline. Keep one poll and zero idle wakes. Give each attached source its own token range and remove registrations before dropping fds. Put Pulse Link and D-Bus name watching behind features. Share a bus between MPRIS, network and power when their connection semantics allow.
 3. Port panel and its transient popups after the service crates merge. Route focus by surface key, keep parent serials and role lifetimes together, release per-output resources on removal. Put desktop application discovery, icon lookup and local time formatting in the corresponding views. Keep OS file and clock helpers below the facade.

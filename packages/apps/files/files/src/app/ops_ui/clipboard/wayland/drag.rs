@@ -66,7 +66,7 @@ impl App {
 
         let drag_device = self.mounts.device(self.current());
         let clipboard = self.wayland_clipboard.as_mut().unwrap();
-        let source = clipboard.source(&self.window.queue, &paths, false);
+        let source = clipboard.source(&self.window.shell.queue, &paths, false);
         source.set_actions(ACTIONS);
         clipboard.device.start_drag(
             Some(&source),

@@ -19,32 +19,42 @@
 //! Toggle::new(Rect::new(8, 56, 36, 20), true).paint(&mut brush, State::default());
 //! ```
 
+mod breadcrumb;
 mod brush;
 mod button;
+mod capacity;
 mod choice;
 mod confirm;
 mod dialog;
+mod form;
 mod icon_button;
 mod indicator;
 mod menu;
 pub use menu::{Menu, MenuAction, MenuItem};
 mod password;
 mod row;
+mod section_list;
 mod slider;
 #[cfg(feature = "timed")]
 mod timed_indicator;
 mod toggle;
+mod views;
 
+pub use breadcrumb::Breadcrumb;
 pub use brush::Brush;
 pub use button::{BUTTON, Button, Kind};
+pub use capacity::{capacity_bar, capacity_outline};
 pub use choice::{Segmented, Tab, segments};
 pub use confirm::{ConfirmDialog, Decision};
 pub use dialog::{DialogCard, progress_bar};
+pub use form::{ButtonStrip, OperationProgress, SuffixField, option_row};
 pub use icon_button::IconButton;
 pub use indicator::Indicator;
 pub use password::{PasswordField, Secret};
 pub use row::Row;
+pub use section_list::SectionList;
 pub use slider::Slider;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
+pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};

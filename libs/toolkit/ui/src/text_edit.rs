@@ -1,3 +1,5 @@
+mod field;
+
 use std::ops::Range;
 
 /// Single-line UTF-8 editing state with a byte-range selection.

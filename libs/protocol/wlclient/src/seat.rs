@@ -170,8 +170,21 @@ impl SeatBuilder {
     where
         D: Dispatch<WlSeat, ()> + 'static,
     {
+        self.bind_with_versions(globals, queue, 1..=5)
+    }
+
+    /// Build and attach a seat within the app's supported protocol versions.
+    pub fn bind_with_versions<K, D>(
+        self,
+        globals: &crate::Globals,
+        queue: &QueueHandle<D>,
+        versions: std::ops::RangeInclusive<u32>,
+    ) -> Result<Seat<K>, crate::Error>
+    where
+        D: Dispatch<WlSeat, ()> + 'static,
+    {
         let mut seat = self.build();
-        seat.attach(globals.bind(queue, 5)?);
+        seat.attach(globals.bind_range(queue, versions)?);
         Ok(seat)
     }
 

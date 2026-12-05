@@ -6,7 +6,7 @@ use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
     ui::{
         Rect,
-        widgets::{ConfirmDialog, Decision},
+        widgets::{ButtonStrip, ConfirmDialog, Decision, DialogCard},
     },
     wl::KeyEvent,
 };
@@ -131,34 +131,12 @@ impl Dialog {
     }
 }
 
-pub(super) fn sheet(layout: Layout) -> Rect {
-    let list = layout.list.area();
-    let width = (list.width - 24).clamp(1, 600);
-
-    Rect::new(
-        list.x + (list.width - width) / 2,
-        list.y + (list.height - 210) / 2,
-        width,
-        210,
-    )
+pub(super) fn sheet(layout: Layout) -> DialogCard {
+    DialogCard::centered(layout.list.area(), 600, 210)
 }
 
-fn footer(card: Rect) -> Rect {
-    Rect::new(card.x + 16, card.bottom() - 50, card.width - 32, 34)
-}
-
-fn checkbox(card: Rect) -> Rect {
-    Rect::new(card.x + 16, card.y + 120, card.width - 32, 30)
-}
-
-fn choice_rect(footer: Rect, count: usize, index: usize) -> Rect {
-    let stride = footer.width / count as i32;
-    Rect::new(
-        footer.x + stride * index as i32,
-        footer.y,
-        stride - 4,
-        footer.height,
-    )
+fn checkbox(card: DialogCard) -> Rect {
+    card.row(120, 30)
 }
 
 impl App {
@@ -248,7 +226,7 @@ impl App {
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
             Some(Dialog::Delete(_, confirm)) => {
-                if let Some(decision) = confirm.hit(x, y, footer(card)) {
+                if let Some(decision) = confirm.hit(x, y, card.footer()) {
                     self.delete_decision(decision);
                 }
             }
@@ -261,14 +239,13 @@ impl App {
             Some(dialog) => {
                 let choices = dialog.choices();
 
-                if let Some((_, &(answer, _))) = choices.iter().enumerate().find(|(index, _)| {
-                    choice_rect(footer(card), choices.len(), *index).contains(x, y)
-                }) {
+                if let Some(index) = ButtonStrip::new(card.footer(), choices.len()).hit(x, y) {
+                    let answer = choices[index].0;
                     let all = dialog.all();
                     self.resume_operation(answer, all);
                 }
             }
-            None if footer(card).contains(x, y)
+            None if card.footer().contains(x, y)
                 && let Some(active) = &self.ops.active =>
             {
                 active.progress.cancel();

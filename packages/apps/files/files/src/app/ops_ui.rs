@@ -262,7 +262,7 @@ impl App {
 
         if self.ops.progress_due.is_some_and(|due| now >= due) {
             if self.ops.sheet {
-                self.damage.add(dialog::sheet(self.layout));
+                self.damage.add(dialog::sheet(self.layout).bounds());
             }
 
             if archive {

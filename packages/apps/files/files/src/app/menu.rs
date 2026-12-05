@@ -13,10 +13,7 @@ use stilra_app::{
         Damage, Rect, Shapes,
         widgets::{Menu, MenuAction, MenuItem},
     },
-    wl::{
-        KeyEvent, Popup, SurfaceScale,
-        xdg::{Anchor, ConstraintAdjustment, Gravity},
-    },
+    wl::{KeyEvent, Popup},
 };
 
 use super::{App, bindings::Action, open_with::OpenWith, window::Role};
@@ -110,11 +107,7 @@ impl PopupMenu {
         };
         let size = Size::new(width, height);
         let window = &app.window;
-        let mut builder = Popup::builder(window.role.xdg_surface(), size)
-            .anchor_rect(at.0, at.1, Size::new(1, 1))
-            .anchor(Anchor::BottomRight)
-            .gravity(Gravity::BottomRight)
-            .constraints(ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX);
+
         let serial = match kind {
             MenuKind::Archive(_, press) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
@@ -122,20 +115,15 @@ impl PopupMenu {
         };
 
         // Details can open from the keyboard or after a loader reply, with no pointer press.
-        if !matches!(kind, MenuKind::OpenWith | MenuKind::Properties)
-            && let Some(seat) = app.seat.wl_seat()
-            && serial != 0
-        {
-            builder = builder.grab(seat, serial);
-        }
-
-        let role = builder.build(
-            &window.compositor,
-            &window.wm_base,
-            &window.queue,
-            Role::Menu,
-        );
-        let scale = SurfaceScale::new(&window.scaling, role.surface(), &window.queue, Role::Menu);
+        let grab = app
+            .seat
+            .wl_seat()
+            .filter(|_| !matches!(kind, MenuKind::OpenWith | MenuKind::Properties));
+        let popup =
+            window
+                .shell
+                .point_popup(&window.role, size, at, grab.map(|seat| (seat, serial)));
+        let (role, scale) = window.shell.popup(popup, Role::Menu);
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let mut damage = Damage::default();
         damage.add(area);
@@ -174,7 +162,9 @@ impl PopupMenu {
             MenuKind::Properties => {
                 return self
                     .model
-                    .key(event.key, &super::properties::items(&self.properties));
+                    .key_indexed(event.key, self.properties.len().max(1), |index| {
+                        super::properties::item(&self.properties, index)
+                    });
             }
             _ => {}
         }

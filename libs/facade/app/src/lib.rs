@@ -2,16 +2,26 @@
 //! The app owns its model and may add protocol dispatch to its local driver.
 
 mod command_socket;
+mod desktop_shell;
+pub use desktop_shell::DesktopShell;
 #[cfg(feature = "ui")]
 mod cropped_surface;
 #[cfg(feature = "ui")]
 mod damage_surface;
+pub mod keymap;
 mod lane;
+pub mod priority_lanes;
+#[cfg(feature = "ui")]
+mod scroll_viewport;
+#[cfg(feature = "ui")]
+mod widget_surface;
 #[cfg(feature = "ui")]
 pub use cropped_surface::CroppedSurface;
 #[cfg(feature = "ui")]
 pub use damage_surface::DamageSurface;
 pub use lane::{Completions, Lane, WorkerPool};
+#[cfg(feature = "ui")]
+pub use scroll_viewport::{ScrollView, ScrollViewport};
 #[cfg(feature = "config")]
 mod config;
 #[cfg(feature = "config")]
