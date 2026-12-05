@@ -133,6 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
+    s.backdrop.set_prewarm(s.gpu_recovery.is_none());
     s.pixel_pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
     s.fake_kms_clock = fake_clock.is_some();
@@ -220,6 +221,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
                 handlers::commit_timing::TOKEN => s.timing_wake()?,
                 capture::TOKEN => s.capture_fence_ready(),
+                effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
                 token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
                 token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,

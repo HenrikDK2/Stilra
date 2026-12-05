@@ -22,13 +22,17 @@ impl<'a> Image<'a> {
 
         Some((
             surface.id,
-            Self {
-                pixels: surface.pixels.as_chunks::<4>().0,
-                width: surface.image_w as usize,
-                rect,
-                bounds,
-            },
+            Self::new(&surface.pixels, surface.image_w as usize, rect, bounds),
         ))
+    }
+
+    pub(super) fn new(bytes: &'a [u8], width: usize, rect: Rect, bounds: Rect) -> Self {
+        Self {
+            pixels: bytes.as_chunks::<4>().0,
+            width,
+            rect,
+            bounds,
+        }
     }
 
     pub fn repeated_rows(&self, id: u32, cached: &mut Option<(u32, bool)>) -> bool {

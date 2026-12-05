@@ -93,7 +93,8 @@ impl State {
         };
 
         if EFFECTS {
-            self.backdrop.geometry(scene, &mut self.dirty);
+            self.backdrop
+                .geometry(scene, &mut self.dirty, &self.dma_poll, &mut self.trace);
         }
 
         let mut changed = imported.is_some();

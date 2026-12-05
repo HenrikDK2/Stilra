@@ -15,6 +15,7 @@ mod cache;
 mod frost;
 use crate::state::State;
 pub use cache::Cache;
+pub(crate) use cache::TOKEN as PREWARM_TOKEN;
 use wm_core::config::Effects;
 
 impl State {
@@ -78,7 +79,7 @@ impl State {
         }
 
         if self.effects_enabled && !enabled {
-            self.backdrop = Cache::default();
+            self.backdrop.reset();
         }
 
         self.effects_enabled = enabled;

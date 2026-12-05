@@ -1,5 +1,6 @@
 mod batch;
 mod build;
+mod prewarm;
 use super::blur::{Grid, TILE};
 use super::sample::{opaque, sample, translucent};
 use super::tile::Entry;
@@ -8,6 +9,8 @@ use crate::{
     state::Surface,
     trace::{Event, Trace},
 };
+
+pub(crate) use prewarm::TOKEN;
 
 use std::collections::{HashMap, HashSet};
 use wm_core::layout::Rect;
@@ -41,6 +44,7 @@ pub struct Cache {
     invalidated_tiles: usize,
     pub build_ns: u64,
     tiles: HashMap<Key, std::rc::Rc<Entry>>,
+    prewarm: prewarm::Prewarm,
 }
 
 pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
@@ -49,11 +53,34 @@ pub(super) fn overlaps(a: Rect, b: Rect) -> bool {
 }
 
 impl Cache {
+    pub(crate) fn reset(&mut self) {
+        let mut prewarm = std::mem::take(&mut self.prewarm);
+        prewarm.discard();
+        *self = Self {
+            prewarm,
+            ..Self::default()
+        };
+    }
+
+    pub(crate) fn prewarm_ready(&mut self, dirty: &mut Damage) {
+        self.prewarm.ready(dirty);
+    }
+
+    pub(crate) fn set_prewarm(&mut self, enabled: bool) {
+        self.prewarm.disabled = !enabled;
+    }
+
     pub fn bytes(&self) -> usize {
         self.retained
     }
 
-    pub fn geometry(&mut self, scene: super::Scene, dirty: &mut Damage) {
+    pub fn geometry(
+        &mut self,
+        scene: super::Scene,
+        dirty: &mut Damage,
+        poll: &stilra_sys::event::Poll,
+        trace: &mut Trace,
+    ) {
         self.repeated = None;
         self.warmed.retain(|&(id, radius, frost)| {
             scene.surfaces.iter().any(|s| {
@@ -85,6 +112,11 @@ impl Cache {
                 }
             });
         });
+
+        if !self.prewarm.disabled {
+            self.prewarm.start(poll, scene.bounds);
+            self.publish_prewarm(scene, trace);
+        }
     }
 
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
@@ -134,7 +166,24 @@ impl Cache {
             self.reduced = true;
         }
 
-        let mut recomputed = self.cold_wallpaper(scene, s, area, tiles);
+        let (fallback, mut recomputed) = if self.defer_wallpaper(scene, s, area, tiles) {
+            trace.push(Event::Number("blur-prewarm-pending", s.id.into()));
+
+            let entry = Entry {
+                generation: 0,
+                displaced: Default::default(),
+                used: Default::default(),
+                build_ns: 0,
+                row_step: 1,
+                pixels: vec![BACKGROUND; TILE as usize],
+                sources: Vec::new(),
+                input: area,
+            };
+
+            (Some(entry), 0)
+        } else {
+            (None, self.cold_wallpaper(scene, s, area, tiles))
+        };
 
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -160,6 +209,11 @@ impl Cache {
                         }
                     }
 
+                    continue;
+                }
+
+                if let Some(entry) = &fallback {
+                    entry.blend(s, r, x, y, frame, stride);
                     continue;
                 }
 
