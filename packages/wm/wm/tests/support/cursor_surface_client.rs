@@ -98,9 +98,8 @@ pub(super) fn run(
                     cursor.attach(Some(&buffer), 0, 0);
                     cursor.damage_buffer(0, 0, DMA_SIDE as i32, DMA_SIDE as i32);
                     cursor.commit();
-                    // Dropping the attachment releases it after the queued copy.
-                    cursor.attach(None, 0, 0);
-                    cursor.commit();
+                    // The compositor keeps the copied pixels, so the client can reuse
+                    // this buffer without committing a replacement first.
                     let released = buffer.data::<std::sync::atomic::AtomicBool>().unwrap();
 
                     while !released.load(std::sync::atomic::Ordering::Relaxed) {

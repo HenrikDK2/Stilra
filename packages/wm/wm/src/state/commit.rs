@@ -156,6 +156,7 @@ impl State {
         if let Some(buffer) = s.pending.take() {
             s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();
+            let role = s.has_role();
             let next = buffer
                 .as_ref()
                 .filter(|b| b.data::<crate::handlers::linux_dmabuf::Image>().is_some())
@@ -164,6 +165,8 @@ impl State {
                 s.dma.leave_copy_path();
             }
 
+            let next = next.filter(|_| role);
+
             if s.dma.current != next {
                 self.dma_release
                     .retire(std::mem::replace(&mut s.dma.current, next));
@@ -171,9 +174,7 @@ impl State {
 
             match buffer {
                 Some(buf) => {
-                    let role = s.has_role();
-                    let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
-                    let imported = dma && self.import_dma(index, &buf, retain);
+                    let imported = role && self.import_dma(index, &buf, retain);
 
                     if let Some(attachment) = lease.as_ref().filter(|_| role)
                         && !self.import_shm(index, attachment, direct, retain)
