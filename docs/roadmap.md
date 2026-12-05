@@ -14,7 +14,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | API ergonomics 3: OSD caller lines 240 -> ≤30, lock 1228 -> ≤792 | libs |
-| GPU `lost-import` flow over 0.5 s budget | tests |
 | Structure moves: panel, portal (`design/structure-moves.md`) | structure |
 | Flow gaps: 38 untested `phase1.md` behaviors (portal respawn, lock protocol errors, ...) | tests |
 
@@ -42,7 +41,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **App facade:** `stilra-app` (layers/windows, scale, buffers, keys, `App::attach(service)`, LayerViews, LockViews, NamedView, `run_until`, Pulse LazyClient, settings/menu/timer/startup/headless helpers, `stilra_ui::RegionSelection`), calibrate and wallpaper ported, 1080p cold first commit p99 7.3 -> 5.0 ms ([design](design/app-api.md)).
 - **Panel on `stilra-app`:** Runtime, LayerViews, adapters; main 324 -> 138 lines.
 - **Apps on `stilra-app`:** OSD (1443 -> 1248 lines, NamedView, typed socket, lazy Pulse), lock (1352 -> 1228, LockViews), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
-- **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait).
+- **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`), cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
 - **Tests:** parser robustness (`stilra_test::robustness`, `just robustness`) on config, D-Bus, PipeWire, keymap, ICC, image, SVG: no failures. Teardown flows: screensaver and input-method disconnect, primary-select owner death, capture teardown on hotplug.
 - **Docs:** spec drift fixed (config, protocols, panel, OSD, lock, architecture, KMS); stale design docs removed.
