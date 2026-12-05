@@ -17,7 +17,10 @@ fn main() {
 
     let start = Instant::now();
     let found = applications.find("no-such-app-id").is_some();
-    println!("miss lookup, parses all (found {found}) {:.0} us", micros(start));
+    println!(
+        "miss lookup, parses all (found {found}) {:.0} us",
+        micros(start)
+    );
 
     let start = Instant::now();
     let count = applications.visible().len();
@@ -38,7 +41,10 @@ fn main() {
         }
     }
 
-    println!("raw read of {files} files, {bytes} B: {:.0} us", micros(start));
+    println!(
+        "raw read of {files} files, {bytes} B: {:.0} us",
+        micros(start)
+    );
 }
 
 fn micros(start: Instant) -> f64 {

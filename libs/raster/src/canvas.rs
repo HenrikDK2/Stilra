@@ -161,7 +161,9 @@ impl<'a> Canvas<'a> {
 /// Whether every byte of `run` equals `value`. An or-reduction over xors
 /// vectorizes; a slice comparison calls `bcmp` once per block.
 fn is_uniform(run: &[u8], value: u8) -> bool {
-    run.iter().fold(0, |difference, &byte| difference | (byte ^ value)) == 0
+    run.iter()
+        .fold(0, |difference, &byte| difference | (byte ^ value))
+        == 0
 }
 
 /// Blends `color` scaled by one uniform `coverage` over a run of pixels.

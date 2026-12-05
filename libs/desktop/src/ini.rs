@@ -89,12 +89,13 @@ pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) 
                     entries: Vec::new(),
                 });
             }
-        } else if let (Some(section), Some((key, value))) = (found.as_mut(), line.split_once('='))
-        {
+        } else if let (Some(section), Some((key, value))) = (found.as_mut(), line.split_once('=')) {
             let key = key.trim();
 
             if keep(key) {
-                section.entries.push((key.to_owned(), value.trim().to_owned()));
+                section
+                    .entries
+                    .push((key.to_owned(), value.trim().to_owned()));
             }
         }
     }
