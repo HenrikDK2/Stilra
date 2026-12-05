@@ -152,7 +152,7 @@ impl Overlay {
     pub fn menu(name: &str) -> Menu<'_> {
         Menu {
             name,
-            background: 0,
+            background: |_| stilra_ui::Rgba::TRANSPARENT,
             bounds: None,
         }
     }
@@ -162,17 +162,17 @@ impl Overlay {
 ///
 /// ```
 /// use stilra_app::overlay::Overlay;
-/// let menu = Overlay::menu("actions").background(stilra_ui::Rgba::from_u32(0x0000_0066));
+/// let menu = Overlay::menu("actions").background(|theme| theme.overlay_scrim);
 /// ```
 pub struct Menu<'a> {
     name: &'a str,
-    background: u32,
+    background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
 }
 
 impl Menu<'_> {
-    pub fn background(mut self, color: stilra_ui::Rgba) -> Self {
-        self.background = color.premultiplied_argb();
+    pub fn background(mut self, color: fn(&stilra_ui::Theme) -> stilra_ui::Rgba) -> Self {
+        self.background = color;
         self
     }
 
@@ -206,10 +206,11 @@ impl Menu<'_> {
             .anchor(Anchor::all())
             .exclusive_zone(-1)
             .keyboard(KeyboardInteractivity::Exclusive);
-        let mut session = Overlay::open(role, true, self.bounds.map(|_| self.background))?;
-        session.window.background = self.background;
-        let pid = session.compositor_pid;
         let look = stilra_ui::Look::load();
+        let background = (self.background)(&look.theme).premultiplied_argb();
+        let mut session = Overlay::open(role, true, self.bounds.map(|_| background))?;
+        session.window.background = background;
+        let pid = session.compositor_pid;
         let mut text = stilra_ui::Text::from_look(&look);
         session.run(|window| {
             let layout = layout(window.size());

@@ -31,6 +31,7 @@ Prefix `nix develop -c`.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
+- No from-scratch rewrites of what an existing tool or service does (subprocess, D-Bus, system helper) unless in-house gives meaningful measured performance; state the win in the brief or report.
 - Unsafe: only `libs/platform/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Follow repo conventions. Make smallest complete change, preserving out-of-scope behavior. Done means brief met, performance rules applied, targets reported, checks passed. Skip extra polish; report leftovers for other agents.
 - Each component builds, installs and runs alone. Flake packages: `wm` (compositor, screenshare portal, wallpaper, calibrate), `panel`, `files`, one per later app; `desktop` bundles all. wm works with components absent, disabling features quietly if binaries are missing. Components depend only on `libs/*/*` and `stilra-sys`, talk via protocols/D-Bus. Lint enforces graph. Small shared crates, one concern, optional heavy parts behind cargo features.

@@ -40,10 +40,8 @@ impl Block<'_> {
         config: &mut Config,
         errors: &mut Vec<Diagnostic>,
     ) {
-        let outline = self.outline(errors);
         let mut app = App {
             effects,
-            outline,
             pattern: self.label.text.into(),
             ..Default::default()
         };

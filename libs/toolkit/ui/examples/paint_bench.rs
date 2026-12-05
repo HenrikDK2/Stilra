@@ -46,7 +46,7 @@ fn frame(painter: &mut Painter, text: &mut Text, theme: &Theme) {
 }
 
 fn main() {
-    let theme = Theme::base(true);
+    let theme = Theme::default();
     let mut shapes = Shapes::default();
     let mut text = Text::new("Noto Sans", "Noto Sans Mono");
     let mut pixels = vec![0; (WIDTH * SCALE * HEIGHT * SCALE) as usize];

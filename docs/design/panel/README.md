@@ -1,6 +1,6 @@
 # wm side panel: final design
 
-Files: `mockup.html` (open with `?theme=light|dark`, `?state=expanded` or `?state=rail`), `dark.png` and `light.png` (drawer opened from the status group), and `expanded.png` (drawer opened from the clock, with a volume popover).
+Files: `mockup.html` (open with `?state=expanded` or `?state=rail`), `dark.png` (drawer opened from the status group), and `expanded.png` (drawer opened from the clock, with a volume popover).
 
 Interaction spec for status group, clock, calendar popup, dashboard and detail views: [dashboard.md](dashboard.md).
 Rail interaction design (switcher, apps, popups): [rail.md](rail.md).
@@ -18,13 +18,13 @@ The drawer is 332 px wide and sits 8 px right of the rail, anchored to the botto
 
 **Type.** Font order is Inter, Cantarell, Noto Sans (the only one installed here), then system-ui. Mono is Noto Sans Mono, used for numbers, workspace IDs and times. Sizes: drawer clock 46 px light with an accent colon; rail clock 20 px mono semibold; headings 13 to 14 px at weight 650; body 12.5 to 13 px; secondary text 11 to 11.5 px; labels 10 to 10.5 px.
 
-**Colour tokens (dark / light).**
-- Accent fill: `#f5a524` / `#e8930c`, with ink `#1c1200` on top.
-- Accent text: `#f7b54a` / `#965000`, which passes AA on the glass.
-- Accent soft: amber at 16% / 18% opacity.
-- Text levels 1, 2 and 3: `#eceef2 #b6bcc8 #8e95a3` / `#14161b #424856 #5d6473`. Level 3 is about 5.5:1 against the glass.
-- Glass: `rgba(20,22,28,.78)` / `rgba(250,250,252,.80)`. Popover glass: `.92` / `.94`.
-- Cards: white at 5.5% / 66%. Hover: 9% / 8% overlay. Separators: 9% / 10%.
+**Default color tokens.**
+- Accent fill: `#f5a524`, with ink `#1c1200` on top.
+- Accent text: `#f7b54a`, which passes AA on the glass.
+- Accent soft: amber at 16% opacity.
+- Text levels 1, 2 and 3: `#eceef2 #b6bcc8 #8e95a3`. Level 3 is about 5.5:1 against the glass.
+- Glass: `rgba(20,22,28,.78)`. Popover glass: `.92`.
+- Cards: white at 5.5%. Hover: 9% overlay. Separators: 9%.
 
 **Material.** Background blur is 28 px with saturation 1.5. Each surface has a 1 px hairline border and a 1 px inner top highlight. Shadows: `0 18px 50px` on surfaces and a smaller `0 14px 36px` on floats. Glass opacity is kept between 0.78 and 0.94 so text stays AA over busy windows, and frost comes from the blur, not from lowering the opacity.
 

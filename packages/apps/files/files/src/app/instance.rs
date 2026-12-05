@@ -72,6 +72,16 @@ impl WindowLoop {
     fn dispatch(&mut self) -> Result<bool> {
         self.runtime.dispatch_ready(&mut self.app, App::update)
     }
+
+    fn keep_running(&mut self) -> bool {
+        match self.dispatch() {
+            Ok(running) => running,
+            Err(error) => {
+                eprintln!("files: Window closed: {error}");
+                false
+            }
+        }
+    }
 }
 
 pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
@@ -98,9 +108,14 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
 
     let mut windows = BTreeMap::new();
     let mut next = FIRST_WINDOW;
+    let mut stopping = false;
 
     loop {
         while let Some(request) = take_opening(&shared) {
+            if stopping {
+                continue;
+            }
+
             awaiting_first_request = false;
 
             match WindowLoop::open(&config, request, shared.clone())
@@ -123,12 +138,21 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
 
         match poll.wait()? {
             SIGNAL => {
-                while let Some(signal) = shared.0.signals.borrow_mut().read()? {
-                    if signal == SignalEvent::Stop {
-                        return Ok(());
-                    }
+                let mut stop_requested = false;
 
-                    shared.reap();
+                while let Some(signal) = shared.0.signals.borrow_mut().read()? {
+                    stop_requested |= signal == SignalEvent::Stop;
+                }
+
+                shared.reap();
+
+                if stop_requested && !stopping {
+                    stopping = true;
+                    bus = None;
+                    windows.retain(|_, window| {
+                        window.app.window.closed = true;
+                        window.keep_running()
+                    });
                 }
             }
             BUS => {
@@ -147,13 +171,9 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                 }
             }
             token => {
-                if let Some(window) = windows.get_mut(&token) {
-                    match window.dispatch() {
-                        Ok(true) => continue,
-                        Ok(false) => {}
-                        Err(error) => eprintln!("files: Window closed: {error}"),
-                    }
-
+                if let Some(window) = windows.get_mut(&token)
+                    && !window.keep_running()
+                {
                     windows.remove(&token);
                 }
             }

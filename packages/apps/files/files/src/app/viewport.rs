@@ -125,7 +125,7 @@ impl ListViewport {
             let mut painter = Painter::in_region(pixels, clip, scale, shapes);
             painter.fill(clip, 0, background);
             let mut brush = Brush::new(&mut painter, text, theme);
-            list.paint_at(&mut brush, layout, ("", None), zone, position);
+            list.paint_at(&mut brush, layout, ("", None), (zone, None), position);
         };
 
         if changed || self.cache != Some((shown, top)) {

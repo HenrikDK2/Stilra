@@ -3,11 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
+use stilra_config::{block_header, default_path, uncomment};
 use stilra_ui::{
     Text, Theme,
     look::{DEFAULT_FONT, DEFAULT_MONO},
-    theme::Token,
 };
 
 impl crate::State {
@@ -99,7 +98,7 @@ pub fn load(path: Option<&Path>) -> Config {
 
 fn parse(source: &str) -> Config {
     let mut config = Config {
-        theme: Theme::base(false),
+        theme: Theme::parse(source, "panel"),
         dock: None,
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         font: DEFAULT_FONT.into(),
@@ -109,7 +108,6 @@ fn parse(source: &str) -> Config {
     };
 
     let mut blocks = Vec::new();
-    let mut overrides = Vec::new();
 
     let lines = DEFAULT
         .lines()
@@ -117,12 +115,7 @@ fn parse(source: &str) -> Config {
         .chain(source.lines().enumerate());
 
     for (i, line) in lines {
-        let code = if blocks == ["theme"] {
-            uncomment_color_value(line)
-        } else {
-            uncomment(line)
-        };
-        let text = code.trim();
+        let text = uncomment(line).trim();
 
         if let Some(header) = block_header(text) {
             if !text.ends_with('}') {
@@ -137,7 +130,7 @@ fn parse(source: &str) -> Config {
             continue;
         }
 
-        if !matches!(blocks.as_slice(), ["panel"] | ["theme"]) || text.is_empty() {
+        if blocks != ["panel"] || text.is_empty() {
             continue;
         }
 
@@ -150,26 +143,7 @@ fn parse(source: &str) -> Config {
         let key = key.trim();
         let v = value.trim();
 
-        if blocks == ["theme"] {
-            if v == "@default" {
-                continue;
-            }
-
-            if let Some(color) = Color::parse(v, Alpha::Optional) {
-                overrides.push(Token {
-                    key,
-                    rgba: color.as_rgba(),
-                    line: i + 1,
-                })
-            } else {
-                warn()
-            }
-
-            continue;
-        }
-
         match (key, v) {
-            ("theme", "dark" | "light") => config.theme = Theme::base(v == "light"),
             ("font", v) if !v.is_empty() => config.font = v.into(),
             ("mono", v) if !v.is_empty() => config.mono = v.into(),
             ("clock", "12h" | "24h") => config.clock12 = v == "12h",
@@ -182,13 +156,6 @@ fn parse(source: &str) -> Config {
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),
             _ => warn(),
         }
-    }
-
-    for unknown in config.theme.apply(&overrides) {
-        eprintln!(
-            "panel: line {}: unknown theme token {}",
-            unknown.line, unknown.key
-        )
     }
 
     config

@@ -26,9 +26,6 @@ pub fn scrim_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: R
 
 const PILL: Style = Style::new(12, 600);
 
-/// Rule-of-thirds guides while dragging.
-const THIRDS: Rgba = Rgba::new(255, 255, 255, 0x55);
-
 impl Painter<'_> {
     /// Border, thirds grid while dragging, handles and the size pill.
     pub fn region(&mut self, tool: &RegionSelection, readout: &str) {
@@ -59,8 +56,11 @@ impl Painter<'_> {
                 let y = rect.y + rect.height * third / 3;
                 let grid = Rect::new(x, rect.y, 1, rect.height);
 
-                self.ui.line(grid, THIRDS);
-                self.ui.line(Rect::new(rect.x, y, rect.width, 1), THIRDS);
+                self.ui.line(grid, self.theme.region_guides);
+                self.ui.line(
+                    Rect::new(rect.x, y, rect.width, 1),
+                    self.theme.region_guides,
+                );
             }
         }
 

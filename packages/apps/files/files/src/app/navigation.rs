@@ -186,6 +186,7 @@ impl App {
         let time = visit.start;
         self.navigation.show(visit);
         self.list.reset(entries);
+        self.reset_thumbnails();
         self.filter.clear();
         self.pathbar.edit = None;
         self.pathbar.failed = false;

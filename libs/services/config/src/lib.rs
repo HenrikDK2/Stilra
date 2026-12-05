@@ -21,6 +21,7 @@ mod duration;
 mod edit;
 mod file;
 mod lexer;
+mod theme;
 #[cfg(feature = "watch")]
 mod watch;
 mod word;
@@ -29,6 +30,7 @@ pub use color::{Alpha, Color};
 pub use diagnostic::Diagnostic;
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
 pub use edit::{EditError, set_block_settings};
+pub use theme::Theme;
 mod command;
 pub use command::command_words;
 pub use file::{create_default, default_path, edit_file, ensure_block, load_block};
