@@ -50,7 +50,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Damage and redraw
 
 - Cull covered or off-view work first (a35617a 9.95 -> 1.85 ms/frame).
-- Reuse the opaque full-output image already in the frame when the first overlay forces full damage. With a fullscreen window, software picker compose p50 fell from 4.718 to 2.777 ms at 1080p and from 9.243 to 5.380 ms at 5120×1440 (eight alternating pairs from `7cec187d`, CPUs 2,10). Reuse adds no retained pixel storage. The lead accepted 208 extra executable bytes within a 2,192 B allowance. Skipping resize padding alone did not reproduce a picker gain.
+- Reuse the opaque full-output image when the first overlay forces full damage. Fullscreen software picker compose p50 fell from 4.718 to 2.777 ms at 1080p and 9.243 to 5.380 ms at 5120×1440 (eight alternating pairs, base `7cec187d`, CPUs 2,10). Wide OSD p50/p99 repeated at 15.745/20.709 → 15.453/19.655 ms. The lead accepted +208 executable bytes under a 2,192 B allowance. Reuse retains no extra pixels. Skipping resize padding alone did not speed up the picker.
 - Skip background writes under opaque swipe pixels when capture needs no underlay. With a committing video client, software compose p50 fell from 348 to 217 µs at 1920x1080 and 2104 to 1259 µs at 5120x1440. The lead accepted 336 extra executable bytes for the 38–40% gain.
 - Merge overlapping translated damage when the union is exact and the renderer benefits (Vulkan swipe compose p99 5.82 → 5.28 ms at 5120x1440, eight pairs from bf795b3a). The wide Vulkan gain justified 864 extra executable bytes. The all-renderer trial widened the software frame-gap tail on repeat.
 - Process only what changed; a move or resize touches old + new area (d5e9bcf 170 -> 10 µs).
@@ -148,7 +148,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Time producer buffer creation separately from import (2ffd9788, resize ack to commit 36.5–40.9 ms, SHM copy 4.3–4.6 ms). Reuse pools and copy damage for unchanged layouts. Rounding capacity up did not reduce copy time.
 - Split each refresh interval at client commit and end it at flip completion. At 5120x1440 under CPU load, 1327 of 1524 missed first vblanks preceded the client commit. Only five had a repaint timer armed for that vblank.
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
-- Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.
+- Start idle samples after startup settles. The first frame callback can reach the client before the compositor parks. After a 100 ms warmup, eight wide software pairs all measured zero wakes per 2 s and median PSS of 62,401 → 62,405 KiB. Keep a peer connected when measuring subscriptions.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10); never build or lint during a bench (p99 1657 -> 14 µs).
 - Separate cold first use from steady work. Keep build artifacts for warm verification (7b10dd9a, 54.778 s cold and 0.045 s warm). Attribute launch costs with traces and time them untraced (d7011445, warm compiled keymap cache prototype: X11 connect-to-map 57.60/58.49 -> 46.41/46.80 ms at 1080p/5120x1440). Stock Xwayland 24.1.15 uses a build-time compiler path and exposes no compiled keymap input. Query pipelining and direct reads yielded no repeatable win (7b8d6d7f).
 - Report cost vs target; a miss becomes a leftover with a profile hint.

@@ -26,6 +26,7 @@ from desktop_zero_copy import game_fixed_input, game_latency, gpu_steps
 
 SAMPLES = 1000
 REPEATS = 3
+IDLE_SETTLE_SECONDS = 0.1
 IDLE_SECONDS = 2
 DIRECTORY = Path("docs/benchmarks")
 
@@ -94,7 +95,8 @@ def idle(_count):
     with bench.session() as session:
         client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
         bench.receive(client, "shown")
-        # Reset the counter boundary after the first frame.
+        # The first callback can reach the client before startup has drained.
+        time.sleep(IDLE_SETTLE_SECONDS)
         bench.resource_observer.get()(session.wm.pid, "start")
         time.sleep(IDLE_SECONDS)
         session.finish()
