@@ -10,6 +10,7 @@ mod audio;
 #[cfg(feature = "audio")]
 pub use stilra_pulse as pulse;
 mod driver;
+mod layer_dispatch;
 mod layers;
 mod lock_views;
 #[cfg(feature = "config")]
