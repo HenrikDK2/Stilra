@@ -13,10 +13,7 @@ impl SeatHandler for App {
     }
 
     fn focus_key(&self, surface: &WlSurface) -> Option<OutputId> {
-        self.screens
-            .iter()
-            .find(|(_, screen)| screen.surface() == surface)
-            .map(|(id, _)| *id)
+        self.screens.hit(surface)
     }
 
     fn key_event(&mut self, _: OutputId, event: KeyEvent) {

@@ -12,24 +12,18 @@ use crate::{
 };
 
 use std::{
-    collections::BTreeMap,
     error::Error,
     io::Read,
     os::{fd::AsFd, unix::net::UnixStream},
     sync::mpsc::{self, Receiver, Sender},
 };
 
+use stilra_app::{LockViews, lock_views};
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
 use stilra_wlclient::{
-    ClientWait, KeyEvent, LockHandler, OutputHandler, OutputId, Outputs, Poll, Seat, SessionLock,
-    Size, Source, Wake,
-    lock::ExtSessionLockManagerV1,
-    monotonic_ns,
-    wayland_client::{
-        QueueHandle,
-        protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm},
-    },
+    ClientWait, KeyEvent, OutputId, Poll, Seat, Source, Wake, monotonic_ns,
+    wayland_client::protocol::wl_seat::WlSeat,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -54,13 +48,9 @@ enum Stage {
 }
 
 pub struct App {
-    compositor: WlCompositor,
-    shm: WlShm,
-    lock: Option<SessionLock>,
     stage: Stage,
-    outputs: Outputs,
     seat: Seat<OutputId>,
-    screens: BTreeMap<OutputId, Screen>,
+    screens: LockViews<Self, Screen>,
     secret: Secret,
     auth: Auth,
     verdicts: Receiver<Verdict>,
@@ -73,15 +63,10 @@ pub struct App {
     shake_started: Option<u64>,
     /// The lock ended (unlocked or refused); the loop leaves with this status.
     exit: Option<i32>,
-    /// `drawn` was printed.
-    announced: bool,
-    queue: QueueHandle<App>,
 }
 
-stilra_wlclient::delegate_core!(App);
-stilra_wlclient::delegate_outputs!(App);
+lock_views!(App, screens, granted, finished);
 stilra_wlclient::delegate_seat!(App);
-stilra_wlclient::delegate_session_lock!(App);
 
 impl App {
     fn type_key(&mut self, event: KeyEvent) {
@@ -128,10 +113,7 @@ impl App {
 
         match verdict {
             Verdict::Granted => {
-                if let Some(lock) = self.lock.take() {
-                    lock.unlock();
-                }
-
+                self.screens.unlock();
                 self.exit = Some(0);
                 return;
             }
@@ -147,9 +129,7 @@ impl App {
     }
 
     fn redraw(&mut self) {
-        for screen in self.screens.values_mut() {
-            screen.dirty = true;
-        }
+        self.screens.invalidate();
     }
 
     /// Horizontal offset of the shake at `now`; ends the animation when it is over.
@@ -168,7 +148,7 @@ impl App {
     }
 
     /// Draws every dirty screen and returns when the loop must wake next.
-    fn update(&mut self, now: u64) -> Result<Option<u64>> {
+    fn update(&mut self, now: u64) -> Result<(u64, bool)> {
         let time = LocalTime::now();
         let shake = self.shake(now);
         let animating = self.shake_started.is_some();
@@ -187,24 +167,20 @@ impl App {
             shake,
         };
 
-        for screen in self.screens.values_mut() {
-            screen.draw(&self.shm, &self.queue, &mut self.painting, &view)?;
-        }
+        let painted = self.screens.paint(|_, screen, size, memory| {
+            screen.draw(size, memory, &mut self.painting, &view);
+        })?;
 
-        if animating {
-            return Ok(Some(now + shake::FRAME_NS));
-        }
+        let interval = if animating {
+            shake::FRAME_NS
+        } else {
+            (60 - u64::from(time.second)) * 1_000_000_000
+        };
 
-        let seconds_left = 60 - u64::from(time.second);
-
-        Ok(Some(now + seconds_left * 1_000_000_000))
+        Ok((now + interval, painted > 0))
     }
-}
 
-impl LockHandler for App {
-    type Key = OutputId;
-
-    fn lock_locked(&mut self) {
+    fn granted(&mut self) {
         self.stage = Stage::Ready;
 
         // `lock --watch` waits for this line before it lets the machine suspend.
@@ -212,46 +188,12 @@ impl LockHandler for App {
         self.redraw();
     }
 
-    fn lock_finished(&mut self) {
+    fn finished(&mut self) {
         if self.stage == Stage::Locking {
             eprintln!("lock: another client holds the session lock");
         }
 
         self.exit = Some(1);
-    }
-
-    fn lock_configure(&mut self, id: OutputId, size: Size) {
-        if let Some(screen) = self.screens.get_mut(&id) {
-            screen.resize(size);
-        }
-    }
-}
-
-impl OutputHandler for App {
-    fn outputs(&mut self) -> &mut Outputs {
-        &mut self.outputs
-    }
-
-    fn output_changed(&mut self, id: OutputId) {
-        let Some(lock) = &self.lock else {
-            return;
-        };
-
-        if self.screens.contains_key(&id) {
-            return;
-        }
-
-        let Some(output) = self.outputs.get(id) else {
-            return;
-        };
-
-        let surface = lock.surface(&self.compositor, output.wl_output(), &self.queue, id);
-
-        self.screens.insert(id, Screen::new(surface));
-    }
-
-    fn output_removed(&mut self, id: OutputId) {
-        self.screens.remove(&id);
     }
 }
 
@@ -259,7 +201,6 @@ impl OutputHandler for App {
 pub fn run() -> Result<i32> {
     let (source, globals) = Source::<App>::connect()?;
     let queue = source.handle();
-    let manager: ExtSessionLockManagerV1 = globals.bind(&queue, 1)?;
     let auth = Auth::from_env();
     let (verdict_sender, verdicts) = mpsc::channel();
     let (mut wake_reader, wake) = UnixStream::pair()?;
@@ -269,13 +210,9 @@ pub fn run() -> Result<i32> {
 
     let identity = Identity::load(auth.user());
     let mut app = App {
-        compositor: globals.bind(&queue, 4)?,
-        shm: globals.bind(&queue, 1)?,
-        lock: Some(SessionLock::request(&manager, &queue)),
         stage: Stage::Locking,
-        outputs: Outputs::new(&globals, &queue),
         seat,
-        screens: BTreeMap::new(),
+        screens: LockViews::request(&globals, &queue)?,
         secret: Secret::default(),
         auth,
         verdicts,
@@ -287,19 +224,12 @@ pub fn run() -> Result<i32> {
         note: None,
         shake_started: None,
         exit: None,
-        announced: false,
-        queue: queue.clone(),
     };
-
-    let ids: Vec<OutputId> = app.outputs.iter().map(|output| output.id()).collect();
-
-    for id in ids {
-        app.output_changed(id);
-    }
 
     let mut wait = ClientWait::new(source, Poll::new()?)?;
     wait.poll().watch(wake_reader.as_fd(), TOKEN_AUTH)?;
     let mut fingerprint = None;
+    let mut announced = false;
 
     loop {
         wait.dispatch_pending(&mut app)?;
@@ -310,14 +240,14 @@ pub fn run() -> Result<i32> {
             return Ok(status);
         }
 
-        let wake_at = app.update(monotonic_ns())?;
-        wait.set_deadline(wake_at)?;
+        let (wake_at, painted) = app.update(monotonic_ns())?;
+        wait.set_deadline(Some(wake_at))?;
 
         // `drawn` tells watchers (and flows) the compositor has the first frame.
-        if !app.announced && app.screens.values().any(|screen| screen.drawn) {
+        if !announced && painted {
             wait.roundtrip(&mut app)?;
             println!("drawn");
-            app.announced = true;
+            announced = true;
             fingerprint = Fingerprint::open(app.auth.user(), wait.poll(), TOKEN_FINGERPRINT).ok();
         }
 
