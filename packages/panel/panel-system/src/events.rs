@@ -23,10 +23,6 @@ impl System {
     fn owner_changed(&mut self, service: Change) -> io::Result<()> {
         self.pending.retain(|_, (target, _)| *target != service);
 
-        if service == Change::Bluetooth {
-            self.bluetooth_agent = Default::default();
-        }
-
         if service == Change::Brightness {
             self.session_path = None;
         }
@@ -81,10 +77,6 @@ impl System {
             if msg.kind == Kind::Error {
                 self.last_error = msg.error_name.take();
             }
-
-            if service == Change::Bluetooth {
-                self.sync_discovery();
-            }
         }
 
         Ok(handled)
@@ -102,6 +94,16 @@ impl System {
             return Ok(Some(Change::Network));
         }
 
+        if let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus)
+            && bluetooth.dispatch(bus, &mut msg)?
+        {
+            if msg.kind == Kind::Error {
+                self.last_error = bluetooth.take_error();
+            }
+
+            return Ok(Some(Change::Bluetooth));
+        }
+
         for service in SERVICES {
             if self.mirror_event(service, &mut msg)? {
                 return Ok(Some(service));
@@ -111,7 +113,14 @@ impl System {
         match msg.kind {
             Kind::Return | Kind::Error => self.reply(msg),
             Kind::Signal => Ok(None),
-            Kind::Call => self.agent_call(msg),
+            Kind::Call => {
+                let (Some(bluetooth), Some(bus)) = (&mut self.bluetooth, &mut self.bus) else {
+                    return Ok(None);
+                };
+                Ok(bluetooth
+                    .dispatch_agent_call(bus, msg)?
+                    .then_some(Change::Bluetooth))
+            }
         }
     }
 
@@ -138,20 +147,6 @@ impl System {
 
         let (service, pending) = self.pending.remove(&serial).unwrap();
 
-        if matches!(
-            pending,
-            Pending::RegisterAgent | Pending::Pair | Pending::Discovery(..)
-        ) {
-            let success = msg.kind == Kind::Return;
-
-            if !success {
-                self.last_error = msg.error_name;
-            }
-
-            self.bluetooth_reply(pending, success)?;
-            return Ok(Some(service));
-        }
-
         if msg.kind == Kind::Error {
             self.last_error = msg.error_name;
 
@@ -159,10 +154,6 @@ impl System {
         }
 
         let value = msg.body.pop();
-
-        if matches!(pending, Pending::Command) {
-            return Ok(None);
-        }
 
         self.apply_reply(service, pending, value)?;
 

@@ -123,6 +123,7 @@ dependencies = [
 name = "panel-system"
 version = "0.1.0"
 dependencies = [
+ "stilra-bluetooth",
  "stilra-dbus",
  "stilra-network",
  "stilra-sys",
@@ -194,6 +195,13 @@ dependencies = [
  "stilra-sys",
  "stilra-wlclient",
  "wayland-client",
+]
+
+[[package]]
+name = "stilra-bluetooth"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
 ]
 
 [[package]]

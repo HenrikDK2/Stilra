@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 stilra-dbus = { workspace = true, features = ["object-manager"] }
 stilra-network = { workspace = true }
+stilra-bluetooth = { workspace = true }
 stilra-time = { workspace = true }
 
 [lints]

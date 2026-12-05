@@ -1,13 +1,18 @@
-use crate::{Change, Pending, System, unavailable};
+use super::{Bluetooth, Pending, unavailable};
 use std::io;
-use stilra_dbus::{Message, Value};
+use stilra_dbus::{Connection, Message, Value};
 
-const PATH: &str = "/org/stilra/Panel/Agent";
 const INTERFACE: &str = "org.bluez.Agent1";
 const MANAGER: &str = "org.bluez.AgentManager1";
 const REJECTED: &str = "org.bluez.Error.Rejected";
 
 /// User interaction requested by BlueZ for the outgoing pairing.
+///
+/// ```
+/// use stilra_bluetooth::PairingPrompt;
+/// let request = PairingPrompt::Confirm(123456);
+/// assert!(matches!(request, PairingPrompt::Confirm(_)));
+/// ```
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum PairingPrompt {
     Confirm(u32),
@@ -25,14 +30,14 @@ pub(crate) struct Agent {
     pub(super) discovery: Option<String>,
 }
 
-impl System {
-    pub(super) fn pair_device(&mut self, path: &str) -> io::Result<()> {
+impl Bluetooth {
+    pub(super) fn pair_device(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
         if self.bluetooth_agent.pairing.is_some() {
             return Ok(());
         }
 
         if self.bluetooth_agent.registered {
-            return self.send_pair(path.to_owned());
+            return self.send_pair(bus, path.to_owned());
         }
 
         let call = self.bluez_call(
@@ -40,31 +45,36 @@ impl System {
             MANAGER,
             "RegisterAgent",
             vec![
-                Value::Path(PATH.into()),
+                Value::Path(self.agent_path.clone()),
                 Value::String("KeyboardDisplay".into()),
             ],
         )?;
-        self.send(Change::Bluetooth, call, Pending::RegisterAgent)?;
+        self.send(bus, call, Pending::RegisterAgent)?;
         self.bluetooth_agent.pairing = Some(path.to_owned());
 
         Ok(())
     }
 
-    fn send_pair(&mut self, path: String) -> io::Result<()> {
+    fn send_pair(&mut self, bus: &mut Connection, path: String) -> io::Result<()> {
         let call = self.bluez_call(&path, super::DEVICE, "Pair", vec![])?;
-        self.send(Change::Bluetooth, call, Pending::Pair)?;
+        self.send(bus, call, Pending::Pair)?;
         self.bluetooth_agent.pairing = Some(path);
 
         Ok(())
     }
 
-    pub(crate) fn bluetooth_reply(&mut self, pending: Pending, success: bool) -> io::Result<()> {
+    pub(super) fn bluetooth_reply(
+        &mut self,
+        bus: &mut Connection,
+        pending: Pending,
+        success: bool,
+    ) -> io::Result<()> {
         match pending {
             Pending::RegisterAgent if success => {
                 self.bluetooth_agent.registered = true;
 
                 if let Some(path) = self.bluetooth_agent.pairing.take() {
-                    self.send_pair(path)?;
+                    self.send_pair(bus, path)?;
                 }
             }
             Pending::Discovery(start, path) if success => {
@@ -96,7 +106,12 @@ impl System {
         Some((path, serial, kind))
     }
 
-    pub fn answer_pairing(&mut self, serial: u32, answer: Option<&str>) -> io::Result<()> {
+    pub fn answer_pairing(
+        &mut self,
+        bus: &mut Connection,
+        serial: u32,
+        answer: Option<&str>,
+    ) -> io::Result<()> {
         let Some((_, current, kind)) = self.pairing_prompt() else {
             return Ok(());
         };
@@ -114,7 +129,7 @@ impl System {
             let call = self.bluez_call(path, super::DEVICE, "CancelPairing", vec![])?;
             self.bluetooth_agent.display = None;
 
-            return self.send(Change::Bluetooth, call, Pending::Command);
+            return self.send(bus, call, Pending::Command);
         }
 
         let Some((request, _)) = self.bluetooth_agent.request.take() else {
@@ -140,16 +155,18 @@ impl System {
             _ => request.error(REJECTED, "Pairing rejected"),
         };
 
-        self.agent_send(reply)
+        Self::agent_send(bus, reply)
     }
 
-    pub(crate) fn agent_call(&mut self, call: Message) -> io::Result<Option<Change>> {
-        if self.owner(Change::Bluetooth).ok() != call.sender.as_deref()
+    /// Handle a call addressed to this pairing agent.
+    pub fn dispatch_agent_call(&mut self, bus: &mut Connection, call: Message) -> io::Result<bool> {
+        if call.kind != stilra_dbus::Kind::Call
+            || self.owner().ok() != call.sender.as_deref()
             || call.sender.is_none()
             || call.interface.as_deref() != Some(INTERFACE)
-            || call.path.as_deref() != Some(PATH)
+            || call.path.as_deref() != Some(self.agent_path.as_str())
         {
-            return Ok(None);
+            return Ok(false);
         }
 
         match call.member.as_deref() {
@@ -161,21 +178,21 @@ impl System {
                 self.bluetooth_agent.request = None;
                 self.bluetooth_agent.display = None;
             }
-            _ => return self.agent_device_call(call),
+            _ => return self.agent_device_call(bus, call),
         }
 
-        self.agent_send(call.reply(vec![]))?;
+        Self::agent_send(bus, call.reply(vec![]))?;
 
-        Ok(Some(Change::Bluetooth))
+        Ok(true)
     }
 
-    fn agent_device_call(&mut self, call: Message) -> io::Result<Option<Change>> {
+    fn agent_device_call(&mut self, bus: &mut Connection, call: Message) -> io::Result<bool> {
         let same_device = matches!(call.body.first(), Some(Value::Path(path))
             if Some(path) == self.bluetooth_agent.pairing.as_ref());
 
         if !same_device || self.bluetooth_agent.request.is_some() {
-            self.agent_send(call.error(REJECTED, "No matching pairing request"))?;
-            return Ok(None);
+            Self::agent_send(bus, call.error(REJECTED, "No matching pairing request"))?;
+            return Ok(false);
         }
 
         let prompt = match (call.member.as_deref(), call.body.as_slice()) {
@@ -185,24 +202,24 @@ impl System {
             (Some("DisplayPasskey"), [_, Value::U32(key), Value::U16(_)]) => {
                 self.bluetooth_agent.display =
                     Some((call.serial, PairingPrompt::DisplayPasskey(*key)));
-                self.agent_send(call.reply(vec![]))?;
+                Self::agent_send(bus, call.reply(vec![]))?;
 
-                return Ok(Some(Change::Bluetooth));
+                return Ok(true);
             }
             _ => {
-                self.agent_send(call.error(REJECTED, "Unsupported pairing request"))?;
-                return Ok(None);
+                Self::agent_send(bus, call.error(REJECTED, "Unsupported pairing request"))?;
+                return Ok(false);
             }
         };
 
         self.bluetooth_agent.display = None;
         self.bluetooth_agent.request = Some((call, prompt));
 
-        Ok(Some(Change::Bluetooth))
+        Ok(true)
     }
 
-    fn agent_send(&mut self, reply: Message) -> io::Result<()> {
-        self.bus.as_mut().ok_or_else(unavailable)?.send(reply)?;
+    fn agent_send(bus: &mut Connection, reply: Message) -> io::Result<()> {
+        bus.send(reply)?;
 
         Ok(())
     }

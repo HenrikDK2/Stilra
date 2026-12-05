@@ -8,7 +8,7 @@ pub mod network;
 mod objects;
 
 use brightness::Backlight;
-use objects::{Objects, PROPS};
+use objects::Objects;
 use std::{
     collections::HashMap,
     io,
@@ -18,7 +18,7 @@ use std::{
 
 use stilra_dbus::object_manager::{MirrorBuilder, ObjectMirror};
 
-use stilra_dbus::{Connection, Message, Value};
+use stilra_dbus::{Connection, Message};
 
 /// Service whose snapshot changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,7 +46,7 @@ impl Change {
     fn name(self) -> &'static str {
         match self {
             Self::Network => unreachable!("Network owns its mirror"),
-            Self::Bluetooth => "org.bluez",
+            Self::Bluetooth => unreachable!("Bluetooth owns its mirror"),
             Self::Battery => "org.freedesktop.UPower",
             Self::Brightness => "org.freedesktop.login1",
         }
@@ -61,11 +61,6 @@ enum Pending {
     Session,
     /// `SetBrightness`.
     SetBrightness,
-    /// Fire-and-forget command; the reply carries nothing to store.
-    Command,
-    RegisterAgent,
-    Pair,
-    Discovery(bool, String),
 }
 
 /// Register the requested interests and pass the ready raw fd to dispatch.
@@ -90,7 +85,7 @@ pub struct System {
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
     network: Option<stilra_network::Network>,
-    bluetooth_agent: bluetooth::Agent,
+    bluetooth: Option<stilra_bluetooth::Bluetooth>,
     pub clock: TimeZone,
     last_error: Option<String>,
 }
@@ -120,7 +115,7 @@ impl System {
             backlights: backlights.into(),
             session_path: None,
             network: None,
-            bluetooth_agent: Default::default(),
+            bluetooth: None,
             clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
             last_error: None,
         };
@@ -135,14 +130,20 @@ impl System {
                 continue;
             }
 
-            let builder = MirrorBuilder::new(service.name());
+            if service == Change::Bluetooth {
+                system.bluetooth = Some(
+                    stilra_bluetooth::Bluetooth::builder()
+                        .agent_path("/org/stilra/Panel/Agent")
+                        .attach(bus)?,
+                );
+                continue;
+            }
 
-            let builder = match service {
-                Change::Bluetooth => builder,
-                _ => builder.properties_only(),
-            };
-
-            system.services[service as usize] = Some(builder.start(bus)?);
+            system.services[service as usize] = Some(
+                MirrorBuilder::new(service.name())
+                    .properties_only()
+                    .start(bus)?,
+            );
         }
 
         Ok(system)
@@ -236,7 +237,7 @@ impl System {
         self.services = Default::default();
         self.pending.clear();
         self.network = None;
-        self.bluetooth_agent = Default::default();
+        self.bluetooth = None;
         self.session_path = None;
 
         for service in SERVICES {
@@ -268,27 +269,5 @@ impl System {
         self.pending.insert(serial, (service, pending));
 
         Ok(())
-    }
-
-    fn set_bool(
-        &mut self,
-        service: Change,
-        path: &str,
-        interface: &str,
-        key: &str,
-        value: bool,
-    ) -> io::Result<()> {
-        let msg = Message::call(
-            self.owner(service)?,
-            path,
-            PROPS,
-            "Set",
-            vec![
-                Value::String(interface.into()),
-                Value::String(key.into()),
-                Value::Variant(Box::new(Value::Bool(value))),
-            ],
-        );
-        self.send(service, msg, Pending::Command)
     }
 }
