@@ -18,7 +18,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
 | Shortcut manage UI + dialog search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay buffer-scale fallback | screen sharing |
 | GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
-| XSETTINGS + X cursor size, X resize frame extents, `wm-calibrate` at scale | scale |
 | Relative pointer logical deltas, finger-follow swipe, tap-and-drag/thumb/click areas, tablet rings/strips/tools, keyboard-pointer options, gesture config | input |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 | Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
@@ -49,7 +48,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
-- **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane.
+- **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane, XSETTINGS and X cursor size, frame-aware X resize, `wm-calibrate` at scale.
 - **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
 - **Outputs:** multi-output phase 1 (output list, per-output workspaces, hotplug, crossing, layer shell).
 - **Outputs:** per-output scale and position, output enter/leave for surfaces and foreign toplevels, panel and wallpaper per output ([design](design/multi-output.md)).
