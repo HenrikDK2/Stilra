@@ -19,14 +19,14 @@ use crate::eventfd::EventFd;
 type Job<T> = Box<dyn FnOnce() -> T + Send>;
 
 /// Jobs waiting for the worker, and the stop request.
-struct Inbox<T> {
-    jobs: VecDeque<Job<T>>,
+struct Inbox<J> {
+    jobs: VecDeque<J>,
     stop: bool,
 }
 
 /// State shared by the owner and the worker thread.
-struct Shared<T> {
-    inbox: Mutex<Inbox<T>>,
+struct Shared<T, J> {
+    inbox: Mutex<Inbox<J>>,
     /// Signals a new job or the stop request.
     wake: Condvar,
     /// Results of finished jobs, oldest first; `Err` holds a job's panic.
@@ -50,14 +50,34 @@ struct Shared<T> {
 /// worker.finished(&mut results);
 /// # Ok::<(), std::io::Error>(())
 /// ```
-pub struct Background<T: Send + 'static> {
-    shared: Arc<Shared<T>>,
+pub struct Background<T: Send + 'static, J: Send + 'static = Job<T>> {
+    shared: Arc<Shared<T, J>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl<T: Send + 'static> Background<T> {
     /// Start the worker thread, named `wm-{name}`.
     pub fn new(name: &str) -> io::Result<Self> {
+        Self::with_jobs(name, |job| job())
+    }
+
+    /// Queue a closure; it runs after every job queued before it.
+    pub fn spawn(&self, job: impl FnOnce() -> T + Send + 'static) {
+        self.submit(Box::new(job));
+    }
+}
+
+impl<T: Send + 'static, J: Send + 'static> Background<T, J> {
+    /// Start a worker that stores jobs by value in its reusable queue.
+    ///
+    /// ```no_run
+    /// use stilra_sys::pool::Background;
+    ///
+    /// let worker = Background::with_jobs("double", |value: u32| value * 2)?;
+    /// worker.submit(7);
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn with_jobs(name: &str, run: fn(J) -> T) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             inbox: Mutex::new(Inbox {
                 jobs: VecDeque::new(),
@@ -71,7 +91,7 @@ impl<T: Send + 'static> Background<T> {
         let worker = shared.clone();
         let thread = Builder::new()
             .name(format!("wm-{name}"))
-            .spawn(move || work(&worker))?;
+            .spawn(move || work(&worker, run))?;
 
         Ok(Self {
             shared,
@@ -80,9 +100,9 @@ impl<T: Send + 'static> Background<T> {
     }
 
     /// Queue `job`; it runs after every job queued before it.
-    pub fn spawn(&self, job: impl FnOnce() -> T + Send + 'static) {
+    pub fn submit(&self, job: J) {
         let mut inbox = self.shared.inbox.lock().unwrap();
-        inbox.jobs.push_back(Box::new(job));
+        inbox.jobs.push_back(job);
         drop(inbox);
 
         self.shared.wake.notify_one();
@@ -107,13 +127,13 @@ impl<T: Send + 'static> Background<T> {
     }
 }
 
-impl<T: Send + 'static> AsFd for Background<T> {
+impl<T: Send + 'static, J: Send + 'static> AsFd for Background<T, J> {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.shared.ready.as_fd()
     }
 }
 
-impl<T: Send + 'static> Drop for Background<T> {
+impl<T: Send + 'static, J: Send + 'static> Drop for Background<T, J> {
     /// Finish queued jobs, then join the thread; results nobody took are dropped.
     fn drop(&mut self) {
         self.shared.inbox.lock().unwrap().stop = true;
@@ -126,7 +146,7 @@ impl<T: Send + 'static> Drop for Background<T> {
 }
 
 /// Worker loop: run queued jobs in order until stopped with an empty queue.
-fn work<T>(shared: &Shared<T>) {
+fn work<T, J>(shared: &Shared<T, J>, run: fn(J) -> T) {
     loop {
         let job = {
             let inbox = shared.inbox.lock().unwrap();
@@ -141,7 +161,7 @@ fn work<T>(shared: &Shared<T>) {
             }
         };
 
-        let result = catch_unwind(AssertUnwindSafe(job));
+        let result = catch_unwind(AssertUnwindSafe(|| run(job)));
         shared.done.lock().unwrap().push(result);
 
         // Overflow needs 2^64 unread signals; a failed signal only delays the wake.
