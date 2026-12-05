@@ -30,7 +30,7 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: he
 
 - S7 plane planner done: `render/planes.rs`, headless `--planes`, `just bench-planes`. S4 bench rows done: `scripts/bench-zero-copy`.
 - S8 KMS scanout done, hardware unverified: `backend/kms/scanout.rs`, `--scanout auto`, headless `--kms-fake`.
-- Missing, in order: S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, udmabuf direct present (3.6 ms at 1080p vs 23 µs shm), `--renderer auto` as default only after it wins every row.
+- Missing, in order: S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
 
 ### Other missing features
 
