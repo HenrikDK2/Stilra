@@ -44,7 +44,14 @@ lint-rust:
 
 # Verify formatting, lints, tests and release compilation.
 check:
-    @flock --close "/tmp/wm-check-$(id -u).lock" just check-local
+    #!/usr/bin/env python3
+    import fcntl
+    import os
+    import subprocess
+
+    with open(f"/tmp/wm-check-{os.getuid()}.lock", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        raise SystemExit(subprocess.call(["just", "check-local"]))
 
 [private]
 check-local: lint test build
