@@ -261,15 +261,10 @@ impl Screen {
         let surface = self.surface.as_ref().unwrap();
 
         if let Some(start) = start {
-            surface.frame(queue, ());
+            let edge = drawer.filter(|_| full).map(|layout| layout.glass.y);
+            surface.frame(queue, crate::protocol::MeasuredFrame(edge));
             self.report_reflow(full);
             Self::report_paint(&self.dirty, start, backing_bytes);
-
-            if self.dirty[0]
-                && let Some(layout) = drawer
-            {
-                eprintln!("drawer-glass {}", layout.glass.y);
-            }
         }
 
         self.dirty.fill(false);

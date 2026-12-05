@@ -275,6 +275,7 @@ def panel_ethernet_collapse():
         fixture.key("Super+s")
 
         def edge():
+            # The frame callback reports the edge after its surface commit is shown.
             return int(fixture.panel.wait(rb"^drawer-glass ").split()[1]) + 8
 
         collapsed = layout.top
