@@ -2,6 +2,7 @@
 """Measure rail startup, workspace hover redraws, memory and idle in one release run."""
 
 import argparse
+import json
 import math
 import os
 import signal
@@ -269,11 +270,11 @@ def measure_popup(pointer, panel, size, smoke):
         )
 
 
-def measure(size, smoke, services, profile):
+def measure(size, smoke, services, profile, suite_samples=None):
     # A quiet interval excludes the clock's intentional minute wakeup.
     remaining = 60 - time.time() % 60
 
-    if not smoke and remaining < 20:
+    if suite_samples is None and not smoke and remaining < 20:
         time.sleep(remaining)
 
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
@@ -338,11 +339,28 @@ def measure(size, smoke, services, profile):
         samples = []
         before_cpu, _ = schedstat(panel.pid)
 
-        for index in range(2 if smoke else 100):
+        count = suite_samples if suite_samples is not None else (2 if smoke else 100)
+
+        for index in range(count):
             cost, backing_bytes = redraw(panel, pointer, 24 if index % 2 == 0 else 96)
             samples.append(cost)
 
         after_cpu, _ = schedstat(panel.pid)
+
+        if suite_samples is not None:
+            print(
+                json.dumps(
+                    dict(
+                        size=size,
+                        redraw=samples,
+                        cpu=after_cpu - before_cpu,
+                        pss=metric(panel.pid, "Pss", "smaps_rollup"),
+                        rss=metric(panel.pid, "Rss", "smaps_rollup"),
+                    )
+                ),
+                flush=True,
+            )
+            return
 
         if smoke:
             measure_drawer(current, panel, pointer, size, smoke, services)
@@ -383,9 +401,11 @@ arguments.add_argument("--services", action="store_true", help="measure Pulse su
 arguments.add_argument(
     "--profile", action="store_true", help="time service dispatch and rail painting separately"
 )
+arguments.add_argument("--suite", type=int, metavar="SAMPLES")
+arguments.add_argument("--size", choices=("1920x1080", "5120x1440"))
 options = arguments.parse_args()
 claim()
-for size in ("1920x1080", "5120x1440"):
+for size in (options.size,) if options.size else ("1920x1080", "5120x1440"):
     with scenario_deadline(90, label="panel benchmark"):
         if options.layout or options.workspace:
             measure_switches(size, options.smoke, options.workspace)
@@ -393,4 +413,4 @@ for size in ("1920x1080", "5120x1440"):
             if options.workspace:
                 measure_geometry(size, options.smoke)
         else:
-            measure(size, options.smoke, options.services, options.profile)
+            measure(size, options.smoke, options.services, options.profile, options.suite)

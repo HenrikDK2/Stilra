@@ -9,7 +9,6 @@ import platform
 import subprocess as sp
 import sys
 import tempfile
-import time
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -18,142 +17,28 @@ from bench_build import build_snapshot, snapshot_argument
 from bench_deadline import claim_timed, phase
 from bench_report import hostname_hash
 from bench_slot import ACTIVE
-from bench_stats import counters, fields, stats
+from bench_stats import stats
+from bench_resources import ResourceWindow as ResourceWindow
+from bench_area_apps import app_rows
+from bench_suite import (
+    DEFAULT_GAME_ROWS,
+    EXTERNAL_AREAS,
+    MINIMAL_SAMPLES,
+    STARTUP_SAMPLES,
+    area_arguments,
+    cold_start,
+    idle,
+    selected_workloads,
+    short_idle,
+    workloads,
+)
 import bench_session as bench
-from desktop import keys, resize
-from desktop_commit import client_frames, client_frames_scaled
 from desktop_core import EFFECTS, OUTPUT_SIZES
-from desktop_zero_copy import game_fixed_input, game_latency, gpu_steps
+from desktop_zero_copy import gpu_steps
 
 SAMPLES = 1000
 REPEATS = 3
-IDLE_SETTLE_SECONDS = 0.1
-IDLE_SECONDS = 2
 DIRECTORY = Path("docs/benchmarks")
-
-
-def gpu_time(pid):
-    """Total DRM engine ns, counting each client/engine pair once."""
-    engines = {}
-
-    for path in Path(f"/proc/{pid}/fdinfo").iterdir():
-        try:
-            data = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
-        except (FileNotFoundError, PermissionError):
-            continue
-
-        if "drm-client-id" not in data:
-            continue
-
-        for key, value in data.items():
-            if key.startswith("drm-engine-") and value.endswith(" ns"):
-                identity = (data.get("drm-pdev"), data["drm-client-id"], key)
-                engines[identity] = int(value.split()[0])
-
-    return engines
-
-
-class ResourceWindow:
-    """Measure compositor counters at the workload boundary, outside latency samples."""
-
-    def observe(self, pid, edge):
-        cpu = counters(pid)
-        gpu = gpu_time(pid)
-
-        if edge == "start":
-            self.before = cpu
-            self.gpu_before = gpu
-            return
-
-        memory = fields(Path(f"/proc/{pid}/smaps_rollup"))
-        gpu_ns = None
-
-        if gpu and gpu.keys() == self.gpu_before.keys():
-            delta = [gpu[key] - self.gpu_before[key] for key in gpu]
-
-            if min(delta) >= 0:
-                gpu_ns = sum(delta)
-
-        self.metrics = {
-            "cpu_ns": cpu.cpu_ns - self.before.cpu_ns,
-            "rss_kib": memory["Rss"],
-            "pss_kib": memory["Pss"],
-            "wakeups": cpu.voluntary_switches - self.before.voluntary_switches,
-            "gpu_ns": gpu_ns,
-        }
-
-    def workload(self, scenario, count):
-        token = bench.resource_observer.set(self.observe)
-
-        try:
-            return scenario(count)
-        finally:
-            bench.resource_observer.reset(token)
-
-
-def idle(_count):
-    """Measure a settled, mapped client with no input or updates."""
-    with bench.session() as session:
-        client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
-        bench.receive(client, "shown")
-        # The first callback can reach the client before startup has drained.
-        session.mark("idle-gap")
-        time.sleep(IDLE_SETTLE_SECONDS)
-        bench.resource_observer.get()(session.wm.pid, "start")
-        session.mark("measured")
-        time.sleep(IDLE_SECONDS)
-        session.finish()
-
-    return {"Idle": []}
-
-
-def game(count):
-    return game_latency(count, direct=True, kms=True)
-
-
-def game_loaded(count):
-    return game_latency(count, direct=True, kms=True, load=True)
-
-
-def game_fixed(count):
-    return game_latency(count, direct=True, kms="clock")
-
-
-def game_fixed_loaded(count):
-    return game_latency(count, direct=True, kms="clock", load=True)
-
-
-def game_input_idle(count):
-    return game_fixed_input(count, load=False)
-
-
-def game_input_cell(count):
-    return game_fixed_input(count, load=False, damage="cell")
-
-
-def game_input_cell_loaded(count):
-    return game_fixed_input(count, damage="cell")
-
-
-def workloads(renderer):
-    yield idle, "off"
-    yield client_frames, "off"
-    yield client_frames, "on"
-    yield client_frames_scaled, "off"
-
-    if renderer == "software":
-        yield keys, "off"
-        yield resize, "off"
-        yield resize, "on"
-        yield game, "off"
-        yield game_loaded, "off"
-
-    yield game_fixed, "off"
-    yield game_fixed_loaded, "off"
-    yield game_fixed_input, "off"
-    yield game_input_idle, "off"
-    yield game_input_cell, "off"
-    yield game_input_cell_loaded, "off"
 
 
 def measure_gpu(config, count, repeats):
@@ -190,7 +75,7 @@ def measure_gpu(config, count, repeats):
                 )
 
 
-def measure(config, renderers, count, repeats, only, first=1):
+def measure(config, renderers, count, repeats, only, full, area, first):
     for run in range(first, repeats + 1):
         for size in OUTPUT_SIZES:
             bench.SIZE = size
@@ -198,10 +83,9 @@ def measure(config, renderers, count, repeats, only, first=1):
             for renderer in renderers:
                 os.environ["WM_BENCH_RENDERER"] = renderer
 
-                for scenario, effects in workloads(renderer):
-                    if only and scenario.__name__ not in only:
-                        continue
-
+                for scenario, effects, owner in selected_workloads(
+                    size, renderer, full, area, only
+                ):
                     print(
                         f"{run}/{repeats} {size} {renderer} {scenario.__name__} {effects}",
                         file=sys.stderr,
@@ -210,25 +94,59 @@ def measure(config, renderers, count, repeats, only, first=1):
                     config.write_text(EFFECTS if effects == "on" else "")
                     window = ResourceWindow()
 
-                    with phase("row"):
+                    environment = {}
+
+                    if not (full or only or owner in ("idle", "effects", "startup")):
+                        environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
+
+                    with phase("row"), patch.dict(os.environ, environment):
                         results = window.workload(scenario, count)
 
                     for operation, samples in results.items():
-                        if scenario is not idle and (len(samples) != count or min(samples) < 0):
+                        expected = STARTUP_SAMPLES if scenario is cold_start else count
+
+                        if operation.endswith("CPU/frame"):
+                            expected = 1
+
+                        if scenario not in (idle, short_idle) and (
+                            len(samples) != expected or min(samples) < 0
+                        ):
                             raise ValueError(f"{operation}: invalid sample count or latency")
+
+                        if owner == "game" and not (full or only or operation in DEFAULT_GAME_ROWS):
+                            continue
+
+                        extra = {}
+
+                        if operation.startswith("Fixed game flip interval"):
+                            extra["missed"] = sum(gap > 8_334_000 for gap in samples)
 
                         yield dict(
                             operation=operation,
+                            area=owner,
                             size=size,
                             renderer=renderer,
                             effects=effects,
                             run=run,
                             latency_ns=stats(samples) if samples else None,
                             **window.metrics,
+                            **extra,
                         )
 
 
-def capture_rows(out, snapshot, renderers, count, repeats, only, gpu_dmabuf, first=1):
+def capture_rows(
+    out,
+    snapshot,
+    renderers,
+    count,
+    repeats,
+    only=None,
+    gpu_dmabuf=False,
+    *,
+    full=False,
+    area=None,
+    first=1,
+):
     environment = {
         key: value
         for key, value in os.environ.items()
@@ -242,19 +160,23 @@ def capture_rows(out, snapshot, renderers, count, repeats, only, gpu_dmabuf, fir
         WM_BENCH_WALLPAPER_CACHE=str(out / "wallpapers"),
     )
 
+    if area in EXTERNAL_AREAS:
+        return app_rows(out, snapshot.directory, renderers, count, repeats, full, area, first)
+
     with patch.dict(os.environ, environment, clear=True):
         if gpu_dmabuf:
             return list(measure_gpu(config, count, repeats))
 
-        return list(measure(config, renderers, count, repeats, only, first=first))
+        return list(measure(config, renderers, count, repeats, only, full, area, first))
 
 
-def make_report(snapshot, renderers, count, repeats, rows):
+def make_report(snapshot, renderers, count, repeats, rows, *, expanded=False):
     machine = dict(
         host=hostname_hash(), kernel=platform.release(), cpus=sorted(os.sched_getaffinity(0))
     )
     return dict(
-        schema=1,
+        schema=2,
+        expanded=expanded,
         revision=snapshot.revision(),
         machine=machine,
         recorded_at=datetime.now(timezone.utc).isoformat(),
@@ -267,39 +189,40 @@ def make_report(snapshot, renderers, count, repeats, rows):
     )
 
 
-def paired_reports(out, releases, renderers):
-    """Snapshot each release once and alternate full Stage 2 repeats on one slot."""
+def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None):
+    """Snapshot each release once and alternate Stage 2 repeats on one slot."""
+    count = count or (SAMPLES if full else MINIMAL_SAMPLES)
     directories = [out / side for side in ("a", "b")]
     snapshots = []
 
     with phase("prepare A/B binaries"):
         for directory, release in zip(directories, releases):
             directory.mkdir()
-            snapshots.append(build_snapshot(directory, release=release))
+            snapshots.append(build_snapshot(directory, release=release, area=area))
 
     claim_stage2()
     rows = [[], []]
 
-    for run in range(1, REPEATS + 1):
+    for run in range(1, repeats + 1):
         order = (0, 1) if run % 2 else (1, 0)
 
         for side in order:
-            print(f"bench side {'AB'[side]}, repeat {run}/{REPEATS}", file=sys.stderr, flush=True)
+            print(f"bench side {'AB'[side]}, repeat {run}/{repeats}", file=sys.stderr, flush=True)
             rows[side].extend(
                 capture_rows(
                     directories[side],
                     snapshots[side],
                     renderers,
-                    SAMPLES,
+                    count,
                     run,
-                    None,
-                    False,
+                    full=full,
+                    area=area,
                     first=run,
                 )
             )
 
     return [
-        make_report(snapshot, renderers, SAMPLES, REPEATS, results)
+        make_report(snapshot, renderers, count, repeats, results, expanded=full)
         for snapshot, results in zip(snapshots, rows)
     ]
 
@@ -312,6 +235,15 @@ def claim_stage2():
         sys.exit("Stage 2 benchmarks require a pinned CPU slot")
 
 
+def write_report(destination, result):
+    with tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as report:
+        json.dump(result, report, indent=2, allow_nan=False)
+        report.write("\n")
+
+    Path(report.name).replace(destination)
+    print(destination, file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(
         prog="just bench-stage2",
@@ -319,6 +251,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Examples: just bench-stage2 --software-only --smoke --output /tmp/stage2.json",
     )
+    area_arguments(parser)
     parser.add_argument("--output", type=Path)
     snapshot_argument(parser)
     group = parser.add_mutually_exclusive_group()
@@ -342,7 +275,8 @@ def main():
         parser.error("--input-trace builds its own release and cannot use --release-dir")
 
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
-    count, repeats = (8, 1) if args.smoke else (SAMPLES, REPEATS)
+    expanded = args.full or args.only or args.gpu_dmabuf
+    count, repeats = (8, 1) if args.smoke else (SAMPLES if expanded else MINIMAL_SAMPLES, REPEATS)
     suffix = "-software" if args.software_only else ""
 
     if args.gpu_dmabuf:
@@ -355,6 +289,15 @@ def main():
     if args.smoke:
         suffix += "-smoke"
 
+    if args.only and args.area or args.gpu_dmabuf and args.area:
+        parser.error("--area cannot be combined with --only or --gpu-dmabuf")
+
+    if args.full:
+        suffix += "-full"
+
+    if args.area:
+        suffix += f"-{args.area}"
+
     destination = args.output or DIRECTORY / f"stage2-{hostname_hash()}{suffix}.json"
 
     if args.only and args.output is None:
@@ -363,17 +306,24 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-        snapshot = build_snapshot(out, input_trace=args.input_trace, release=args.release_dir)
+        snapshot = build_snapshot(
+            out, input_trace=args.input_trace, release=args.release_dir, area=args.area
+        )
         claim_stage2()
-        rows = capture_rows(out, snapshot, renderers, count, repeats, args.only, args.gpu_dmabuf)
-        result = make_report(snapshot, renderers, count, repeats, rows)
+        rows = capture_rows(
+            out,
+            snapshot,
+            renderers,
+            count,
+            repeats,
+            args.only,
+            args.gpu_dmabuf,
+            full=args.full,
+            area=args.area,
+        )
+        result = make_report(snapshot, renderers, count, repeats, rows, expanded=bool(expanded))
 
-    with tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as report:
-        json.dump(result, report, indent=2, allow_nan=False)
-        report.write("\n")
-
-    Path(report.name).replace(destination)
-    print(destination, file=sys.stderr)
+    write_report(destination, result)
 
 
 if __name__ == "__main__":

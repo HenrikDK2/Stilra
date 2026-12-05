@@ -65,7 +65,11 @@ class Snapshot:
 
     def binary_hashes(self):
         """Map each measured binary to its SHA-256 digest."""
-        return {name: binary_hash(self.directory / name) for name in HASHED_BINARIES}
+        return {
+            name: binary_hash(self.directory / name)
+            for name in (*HASHED_BINARIES, "files", "panel")
+            if (self.directory / name).is_file()
+        }
 
 
 def binary_hash(path):
@@ -91,7 +95,7 @@ def build_release(input_trace):
     return cargo_target_directory() / "release"
 
 
-def build_snapshot(out, *, input_trace=False, release=None):
+def build_snapshot(out, *, input_trace=False, release=None, area=None):
     """Build or reuse a release, then copy its binaries below `out/release`."""
     snapshot = Snapshot(out / "release", prebuilt=release is not None)
 
@@ -102,7 +106,9 @@ def build_snapshot(out, *, input_trace=False, release=None):
     snapshot.directory.mkdir()
     (snapshot.directory / "examples").mkdir()
 
-    for name in HASHED_BINARIES:
+    binaries = (*HASHED_BINARIES, area) if area in ("files", "panel") else HASHED_BINARIES
+
+    for name in binaries:
         source = release / name
 
         if not source.is_file() or not os.access(source, os.X_OK):

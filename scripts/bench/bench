@@ -14,6 +14,8 @@ import bench_paths
 from bench_build import build_snapshot, cargo_target_directory, snapshot_argument
 from bench_deadline import claim_timed
 from bench_report import report
+from bench_stage2 import capture_rows, make_report, write_report, REPEATS, SAMPLES
+from bench_suite import MINIMAL_SAMPLES, area_arguments
 
 SCRIPTS = Path(__file__).parent
 
@@ -74,14 +76,42 @@ def run_capture():
     os.execv(script, ["bench-capture", str(cargo_target_directory() / "release")])
 
 
-def run_report(quick, release):
+def run_report(quick, release, competitors):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         snapshot = build_snapshot(out, release=release)
         os.environ["WM_BENCH_WALLPAPER_CACHE"] = str(out / "wallpapers")
         # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
         claim_timed(exclusive=not quick)
-        report(quick, out, snapshot)
+        report(quick, out, snapshot, competitors=competitors)
+
+
+def run_minimal(args):
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        snapshot = build_snapshot(out, release=args.release_dir, area=args.area)
+        claim_timed()
+        renderers = ["software"] if args.software_only else ["software", "vulkan"]
+        count = MINIMAL_SAMPLES
+
+        if args.full and args.mode != "quick":
+            count = SAMPLES
+
+        rows = capture_rows(
+            out, snapshot, renderers, count, REPEATS, full=args.full, area=args.area
+        )
+        result = make_report(snapshot, renderers, count, REPEATS, rows, expanded=args.full)
+
+    name = "bench" + (f"-{args.area}" if args.area else "")
+
+    if args.mode == "quick":
+        name += "-quick"
+
+    if args.full:
+        name += "-full"
+
+    destination = args.output or Path("docs/benchmarks") / f"{name}.json"
+    write_report(destination, result)
 
 
 def main(arguments):
@@ -93,16 +123,40 @@ def main(arguments):
         epilog="Examples: just bench quick; just bench capture",
     )
     parser.add_argument("mode", nargs="?", choices=("quick", *modes))
+    area_arguments(parser)
     snapshot_argument(parser)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--software-only", action="store_true")
+    parser.add_argument(
+        "--competitors",
+        action="store_true",
+        help="include saved peer comparisons in the full ranking",
+    )
     args = parser.parse_args(arguments)
 
+    if args.competitors and (not args.full or args.area or args.mode in modes):
+        parser.error("--competitors requires the full desktop report")
+
     if args.mode in modes:
-        if args.release_dir is not None:
+        if (
+            args.release_dir is not None
+            or args.area
+            or args.full
+            or args.output
+            or args.software_only
+        ):
             parser.error("--release-dir is only supported for the default and quick reports")
 
         modes[args.mode]()
+    elif args.full and not args.area:
+        if args.output or args.software_only:
+            parser.error("--output and --software-only require the minimal or area report")
+
+        run_report(
+            quick=args.mode == "quick", release=args.release_dir, competitors=args.competitors
+        )
     else:
-        run_report(quick=args.mode == "quick", release=args.release_dir)
+        run_minimal(args)
 
 
 if __name__ == "__main__":

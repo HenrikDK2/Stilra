@@ -144,6 +144,7 @@ bench-help:
     set -euo pipefail
     {
         ./scripts/bench/bench --help
+        ./scripts/bench/bench-ab --help
         python3 scripts/bench/bench_stage2.py --help
         python3 scripts/bench/bench_compare.py gate --help
         python3 scripts/bench/bench_compare.py round --help
@@ -154,6 +155,11 @@ bench-help:
 bench-files *args:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
     python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
+
+# Compare two headless releases in alternating pairs.
+[positional-arguments]
+bench-ab *args:
+    ./scripts/bench/bench-ab "$@"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
