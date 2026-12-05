@@ -4,7 +4,7 @@
 
 ## Decision
 
-- Separate process `wm-portal` (`packages/portals/wm/wm-portal`), spawned and supervised by wm, implements `org.freedesktop.impl.portal.ScreenCast` v6 and `Screenshot` v3 and produces PipeWire video nodes. wm never talks D-Bus or PipeWire for capture.
+- Separate process `wm-portal` (`packages/wm/wm-portal`), spawned and supervised by wm, implements `org.freedesktop.impl.portal.ScreenCast` v6 and `Screenshot` v3 and produces PipeWire video nodes. wm never talks D-Bus or PipeWire for capture.
 - PipeWire in-house: native protocol codec and client-node state machine in `libs/protocol/pipewire` (pure, no fds, no syscalls, `#![forbid(unsafe_code)]`, no dependencies); socket and memory I/O in `wm-portal` through `stilra-sys` wrappers. No libpipewire, no dlopen.
 - wm allocates every frame buffer: sealed memfd ring per session at the source's maximum size, created at `wm_share_v1` `buffer_pool`, never per frame. Size changes below the maximum use VideoCrop. The portal forwards fds and never writes pixels; it reads them only for thumbnails, screenshots and PickColor.
 - Producer-allocated buffers: PortUpdate port info sets `SPA_PORT_FLAG_CAN_ALLOC_BUFFERS` (plus `LIVE`). On `PortUseBuffers` with `flags & SPA_NODE_BUFFERS_FLAG_ALLOC`, the portal replies `PortBuffers` carrying wm slot fds. `PortUseBuffers` without ALLOC: stream error (fail closed).

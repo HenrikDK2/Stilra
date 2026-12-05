@@ -1,7 +1,7 @@
 [workspace]
-members = ["packages/*/*/*", "libs/*/*"]
+members = ["packages/*/*", "libs/*/*"]
 # Registration files, not a package.
-exclude = ["packages/portals/wm/wm-portal/data"]
+exclude = ["packages/wm/wm-portal/data"]
 resolver = "3"
 
 [workspace.package]
@@ -10,8 +10,8 @@ edition = "2024"
 
 # Every crate-to-crate path lives here; members refer to `workspace = true`.
 [workspace.dependencies]
-files-core = { path = "packages/apps/files/files-core" }
-files-ops = { path = "packages/apps/files/files-ops" }
+files-core = { path = "packages/file-manager/files-core" }
+files-ops = { path = "packages/file-manager/files-ops" }
 stilra-app = { path = "libs/facade/app" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
@@ -45,11 +45,11 @@ stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
-panel-media = { path = "packages/shell/panel/panel-media" }
-panel-system = { path = "packages/shell/panel/panel-system" }
-wm-core = { path = "packages/compositor/wm/wm-core" }
-wm-display = { path = "packages/compositor/wm/wm-display" }
-wm-x11 = { path = "packages/compositor/wm/wm-x11" }
+panel-media = { path = "packages/panel/panel-media" }
+panel-system = { path = "packages/panel/panel-system" }
+wm-core = { path = "packages/wm/wm-core" }
+wm-display = { path = "packages/wm/wm-display" }
+wm-x11 = { path = "packages/wm/wm-x11" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

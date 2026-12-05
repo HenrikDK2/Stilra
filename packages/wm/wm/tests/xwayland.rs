@@ -102,7 +102,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             .arg(env::current_exe()?)
             .arg(name)
             .arg(Path::new(env!("CARGO_BIN_EXE_wm")).parent().unwrap())
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../scripts"))
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../scripts"))
             .env("WM_PRIVATE_XFLOW", &dir)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")

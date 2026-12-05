@@ -173,7 +173,7 @@ Every color is a token of the shared `theme { }` block (see Panel in `docs/phase
 
 ## Architecture
 
-New component group `packages/apps/files/` (own process, talks to wm only over Wayland):
+New component group `packages/file-manager/` (own process, talks to wm only over Wayland):
 
 | Crate | Kind | Holds |
 | --- | --- | --- |
@@ -316,17 +316,17 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 
 ## Implementation slices
 
-Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/tools/wm/wm-bench/`, `scripts/`).
+Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/wm/wm-bench/`, `scripts/`).
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |
-| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/compositor/wm/wm-core/src/config/parser*` | none |
-| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change. Done (merged): shared syntax, diagnostics, config watch, panel migration and reusable theme reader in `stilra-ui::Look`. | `libs/services/config/`, `packages/shell/panel/panel/src/config/` | S0 |
+| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/wm/wm-core/src/config/parser*` | none |
+| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change. Done (merged): shared syntax, diagnostics, config watch, panel migration and reusable theme reader in `stilra-ui::Look`. | `libs/services/config/`, `packages/panel/panel/src/config/` | S0 |
 | S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat. Done (merged): full slice. | `libs/platform/keymap/` | none |
 | S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat`. Done (merged): priority interest, exclusive rename, multi-directory change flag. Added: named events, dynamic watch control, `statvfs` and `mkdirat`. | `libs/platform/sys/` | none |
-| S5 `files-core` model. Added: listing and selection, sorting and filtering, history, undo, bookmarks and operation naming. | `packages/apps/files/files-core/`, `libs/platform/os/` | S0 |
+| S5 `files-core` model. Added: listing and selection, sorting and filtering, history, undo, bookmarks and operation naming. | `packages/file-manager/files-core/`, `libs/platform/os/` | S0 |
 | S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter. Done (merged): JPEG decode and EXIF orientation. Added: reduced IDCT, borrowed EXIF metadata and thumbnail, and capped JPEG and render workers. | `libs/toolkit/image/` | none |
-| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS. Added: standalone `files`, private headless flows and `just bench-files`. | `packages/apps/files/files/`, `packages/apps/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
+| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS. Added: standalone `files`, private headless flows and `just bench-files`. | `packages/file-manager/files/`, `packages/file-manager/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
 | S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/toolkit/image/` (one module per format) | S6, S9 |
@@ -336,7 +336,7 @@ Contract first; each slice own worktree and branch. Done (merged): S0. S7 create
 | S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
 | S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
 | S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/selection/data_device.rs` (wm owner) | S8 |
-| S16 panel dock default gains `files` | `packages/shell/panel/` config default | S7 |
+| S16 panel dock default gains `files` | `packages/panel/` config default | S7 |
 | S22 compress via `bsdtar -a -c` subprocess: Compress… menu item, name + format dialog, temp name + rename, cancel, footer pill, `compress-format` and `compress-level` config, undo (removes the created archive); bench: MB/s per format, app CPU, child peak RSS | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S10 (`ops/archiver*`) |
 
 Order: S0, S2, S3 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → S22, S17 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12 + S22.
