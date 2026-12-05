@@ -270,6 +270,29 @@ impl OutputMemory {
         Ok((mapping, file))
     }
 
+    /// Fill a run of XRGB or ARGB pixels without allocating a source buffer.
+    pub fn fill_pixels(&mut self, offset: usize, count: usize, color: u32) {
+        assert!(
+            offset
+                .checked_add(count)
+                .is_some_and(|end| end <= self.0.len / 4)
+        );
+
+        // SAFETY: mmap aligns the base, and the checked range lies within the sealed
+        // writable mapping. Raw writes never borrow memory shared with a peer.
+        unsafe {
+            let start = (self.0.base as *mut u32).add(offset);
+
+            if color == 0 {
+                start.write_bytes(0, count);
+            } else {
+                for index in 0..count {
+                    start.add(index).write(color);
+                }
+            }
+        }
+    }
+
     /// Store `pixels` starting at pixel index `offset`. Panics when out of range.
     pub fn copy_pixels(&mut self, offset: usize, pixels: &[u32]) {
         assert!(

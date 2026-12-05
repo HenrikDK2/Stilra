@@ -22,7 +22,7 @@ const BLACK_FIRST_MAX_MILLINITS: i32 = 600;
 const BLACK_FIRST_OFFSET_MILLINITS: i32 = 200;
 
 struct Canvas<'a> {
-    pixels: &'a mut [u32],
+    pixels: &'a mut stilra_app::OutputMemory,
     width: usize,
     height: usize,
 }
@@ -36,7 +36,8 @@ impl Canvas<'_> {
             let left = x.min(self.width);
             let right = (x + rect_width).min(self.width);
 
-            self.pixels[row_start + left..row_start + right].fill(color);
+            self.pixels
+                .fill_pixels(row_start + left, right - left, color);
         }
     }
 
@@ -169,14 +170,14 @@ fn black_level_patch(index: usize, width: usize, values: [i32; 3]) -> Patch {
 
 /// Paints one calibration screen into `pixels` (`width` x `height`, XRGB8888).
 pub fn paint(
-    pixels: &mut [u32],
+    pixels: &mut stilra_app::OutputMemory,
     width: usize,
     height: usize,
     step: Step,
     values: [i32; 3],
     pq: bool,
 ) {
-    pixels.fill(0);
+    pixels.fill_pixels(0, width * height, 0);
 
     let mut canvas = Canvas {
         pixels,

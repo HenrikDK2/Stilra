@@ -83,7 +83,16 @@ An external client depending only on stilra-app exercised layer configure, paint
 
 Cold first paint used client protocol timestamps from xdg configure acknowledgement to wl_surface attach. Across eight alternating release runs per version, the 1920×1080 median went from 5941.5 to 5917.5 µs and the 5120×1440 median went from 19560.5 to 19585.5 µs.
 
-These intervals include first allocation and pattern generation. The 5120×1440 path exceeds one 8.33 ms frame in both versions. Measure `Calibration::paint` and the scratch-to-shm copy before changing the driver.
+Profiling 100 fresh shm slots at 1920×1080 gave p50/p99 of 230/1297 µs for scratch allocation and pattern painting, and 4098/4615 µs for copying pixels into shm. At 5120×1440 those pairs were 3269/8147 and 17505/23635 µs. The copy includes first writes to newly mapped pages.
+
+Calibration now draws solid pixel runs into its acquired slot with `OutputMemory::fill_pixels`. No scratch buffer is needed. In 100 alternating cold starts per release binary per size, configure acknowledgement to first buffer commit measured:
+
+| Output | Hand-wired p50/p99 (µs) | Direct-shm facade p50/p99 (µs) |
+|---|---:|---:|
+| 1920×1080 | 6229.5 / 7300 | 4561 / 4969 |
+| 5120×1440 | 21727.5 / 24820 | 16309 / 17457 |
+
+Both versions exceed an 8.33 ms frame for a cold first paint at 5120×1440.
 
 With the audio feature, pass `pulse::Link::new(&path)` to `Runtime::attach` for Pulse changes and commands. Pass `CommandSocket::new(listener)?` to receive ordered UTF-8 messages on EOF. Each sender has 200 ms to finish and may send up to 64 KiB.
 
