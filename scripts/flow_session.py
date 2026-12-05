@@ -50,6 +50,8 @@ class Session:
             WM_PORTAL="",
             # Direct capture clients are allowed unless a flow tests the policy.
             WM_TEST_SHARE_DIRECT="allow",
+            # Frames settle at once unless a flow tests animations.
+            WM_TEST_ANIMATIONS="off",
         )
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)

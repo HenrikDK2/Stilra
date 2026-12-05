@@ -1,0 +1,128 @@
+//! Window animations: open, close, retile, workspace slides and border fades.
+//!
+//! Tracks advance once per draw on the existing frame clock (`State::animate`).
+//! While any track runs, `State::pending_callbacks` keeps that clock ticking; with
+//! none left, nothing wakes.
+
+mod advance;
+mod ghost;
+mod hooks;
+mod path;
+
+pub(crate) use ghost::Ghost;
+pub use path::Visual;
+pub(crate) use path::map;
+
+use path::Path;
+use wm_core::config::{Animations as Settings, Curve, Motion};
+
+/// One frame at 120 Hz.
+const FIRST_STEP_NS: u64 = 1_000_000_000 / 120;
+
+/// Start, length and easing of one animation.
+#[derive(Clone, Copy)]
+struct Clock {
+    start: u64,
+    duration: u64,
+    curve: Curve,
+}
+
+impl Clock {
+    /// Eased progress at `now` and whether the animation has finished.
+    fn progress(self, now: u64) -> (f32, bool) {
+        let elapsed = now.saturating_sub(self.start);
+
+        if elapsed >= self.duration {
+            return (1.0, true);
+        }
+
+        let linear = elapsed as f32 / self.duration as f32;
+
+        (self.curve.apply(linear), false)
+    }
+}
+
+/// A geometry animation of one live window.
+struct Track {
+    id: u32,
+    kind: &'static str,
+    clock: Clock,
+    path: Path,
+}
+
+/// A border color fade of one window after a focus change.
+struct Fade {
+    id: u32,
+    clock: Clock,
+    from: [u8; 4],
+    to: [u8; 4],
+}
+
+/// Running animations and their settings.
+#[derive(Default)]
+pub struct Animations {
+    settings: Settings,
+    /// Test time divisor (`WM_TEST_TIME_SCALE`, headless only).
+    scale: u32,
+    test_off: bool,
+    tracks: Vec<Track>,
+    pub(crate) ghosts: Vec<Ghost>,
+    fades: Vec<Fade>,
+    /// Workspace shown at the last arrangement.
+    workspace: usize,
+    pub(crate) scratch: crate::render::animated::Scratch,
+}
+
+impl Animations {
+    /// Applies settings at startup and on reload; running animations finish.
+    pub fn configure(&mut self, settings: Settings) {
+        self.settings = settings;
+        self.settings.enabled &= !self.test_off;
+    }
+
+    /// Divides every duration by the test time scale. `WM_TEST_ANIMATIONS=off`
+    /// turns animations off whatever the config says (flows default to it).
+    pub fn set_time_scale(&mut self, scale: u32) {
+        self.scale = scale.max(1);
+        self.test_off = std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|v| v == "off");
+        self.settings.enabled &= !self.test_off;
+    }
+
+    /// Any animation runs and needs the frame clock.
+    pub fn active(&self) -> bool {
+        !self.tracks.is_empty() || !self.ghosts.is_empty() || !self.fades.is_empty()
+    }
+
+    /// Windows are drawn away from their committed geometry; shortcuts that
+    /// present or keep a client image 1:1 must stay off.
+    pub fn moving(&self) -> bool {
+        !self.tracks.is_empty() || !self.ghosts.is_empty()
+    }
+
+    /// Content the Vulkan scene cannot draw yet: closing snapshots and windows
+    /// that slide out of a hidden workspace.
+    pub fn needs_software(&self) -> bool {
+        !self.ghosts.is_empty() || self.tracks.iter().any(|t| t.path.leaving())
+    }
+
+    /// Clock for a motion starting at `now`; `None` when the motion is off.
+    fn clock(&self, motion: Motion, now: u64) -> Option<Clock> {
+        let duration = self.settings.duration(motion).as_nanos() as u64 / u64::from(self.scale);
+
+        // The first frame already shows one 120 Hz step of motion, so no frame
+        // repeats the start state (an invisible window, a tile still off screen).
+        let lead = FIRST_STEP_NS / u64::from(self.scale);
+
+        (duration > 0).then_some(Clock {
+            start: now.saturating_sub(lead),
+            duration,
+            curve: motion.curve,
+        })
+    }
+
+    /// Replaces any geometry track of the same window.
+    fn start(&mut self, track: Track) {
+        self.tracks.retain(|t| t.id != track.id);
+        self.tracks.push(track);
+    }
+}

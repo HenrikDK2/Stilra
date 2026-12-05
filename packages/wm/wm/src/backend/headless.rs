@@ -129,6 +129,9 @@ pub struct Events {
     period: u64,
     dump: Option<std::path::PathBuf>,
     requested: bool,
+    /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every software frame.
+    record: Option<std::path::PathBuf>,
+    recorded: u64,
 }
 
 impl Events {
@@ -146,6 +149,8 @@ impl Events {
             period: 1_000_000_000 / u64::from(refresh),
             dump,
             requested: false,
+            record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
+            recorded: 0,
         })
     }
 
@@ -173,8 +178,21 @@ impl Events {
         self.requested = self.dump.is_some();
     }
 
+    /// Writes a requested dump once the frame is complete and animations rest.
     pub fn finish_dump(&mut self, state: &mut crate::State) -> io::Result<()> {
-        if self.requested && !state.gpu_busy() && (state.gpu.is_none() || state.dirty.is_empty()) {
+        if let Some(directory) = &self.record
+            && state.gpu.is_none()
+            && state.seq != self.recorded
+        {
+            self.recorded = state.seq;
+            dump(&directory.join(format!("{:05}.ppm", state.seq)), state)?;
+        }
+
+        if self.requested
+            && !state.anim.active()
+            && !state.gpu_busy()
+            && (state.gpu.is_none() || state.dirty.is_empty())
+        {
             if let Some(path) = &self.dump {
                 dump(path, state)?;
             }

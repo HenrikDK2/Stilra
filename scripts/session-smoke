@@ -10,6 +10,7 @@ import effects_flow
 import effects_reference
 import files_flow
 import missing_flow
+import animation_flow
 import gaps_flow
 import kms_hdr_flow
 import panel_flow
@@ -268,6 +269,10 @@ if __name__ == "__main__":
         {
             "kms-hdr": lambda: kms_hdr_flow.run(BIN / "wm"),
             "background-blur": background_effect_flow.background_blur,
+            "animations": lambda: animation_flow.run(session, BG, FOCUS, DIM),
+            "animations-off": lambda: animation_flow.off(session, FOCUS),
+            "animation-input": lambda: animation_flow.input_during(session),
+            "animation-outline": lambda: animation_flow.outline(session),
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),

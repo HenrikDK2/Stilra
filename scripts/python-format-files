@@ -99,3 +99,4 @@ scripts/kms_scanout_flow.py
 scripts/planes_flow.py
 packages/wm/wm-bench/src/desktop_zero_copy.py
 scripts/bench-zero-copy
+scripts/animation_flow.py

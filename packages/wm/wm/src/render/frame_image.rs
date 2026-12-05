@@ -2,7 +2,12 @@ use super::visibility::FrameImage;
 
 impl super::State {
     pub(super) fn top_frame_image(&self) -> Option<FrameImage> {
-        if self.gpu.is_some() || self.effects_enabled || self.hdr_active || self.banner.is_some() {
+        if self.gpu.is_some()
+            || self.effects_enabled
+            || self.hdr_active
+            || self.banner.is_some()
+            || self.anim.moving()
+        {
             return None;
         }
 

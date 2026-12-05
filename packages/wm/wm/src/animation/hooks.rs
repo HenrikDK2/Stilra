@@ -1,0 +1,202 @@
+//! Where animations start: first buffer, unmap, arrangement and focus changes.
+
+use super::{
+    Animations, Fade, Ghost, Track,
+    path::{Path, ZOOM},
+};
+
+use crate::{
+    state::{State, Surface},
+    trace::Event,
+};
+
+use wm_core::layout::Rect;
+
+/// What one arrangement changed for every window.
+pub(crate) struct LayoutChange {
+    now: u64,
+    /// Horizontal distance windows slide for a workspace switch: positive moves
+    /// the new workspace in from the right.
+    slide: Option<i32>,
+    /// Tiles may animate: no interactive move or resize follows the pointer.
+    retile: bool,
+}
+
+/// Toplevels animate; layer, popup and child surfaces do not.
+fn window(surface: &Surface) -> bool {
+    (surface.top.is_some() || surface.xwindow.is_some()) && surface.layer.is_none()
+}
+
+impl Animations {
+    /// Called once at the start of an arrangement.
+    pub(crate) fn layout_change(
+        &mut self,
+        workspace: usize,
+        dragging: bool,
+        width: i32,
+    ) -> LayoutChange {
+        let slide = (workspace != self.workspace).then(|| {
+            if workspace > self.workspace {
+                width
+            } else {
+                -width
+            }
+        });
+        self.workspace = workspace;
+
+        LayoutChange {
+            now: stilra_sys::time::monotonic_ns(),
+            slide,
+            retile: !dragging,
+        }
+    }
+
+    /// Starts a slide or retile when a window's tile changes. Returns the kind
+    /// of a started track, which needs the window's pixels in its own storage.
+    pub(crate) fn relayout(
+        &mut self,
+        surface: &Surface,
+        rect: Option<Rect>,
+        border: bool,
+        floating: bool,
+        change: &LayoutChange,
+    ) -> Option<&'static str> {
+        if !window(surface) || surface.rect == rect {
+            return None;
+        }
+
+        let (path, kind, motion) = match (surface.rect, rect, change.slide) {
+            (Some(old), None, Some(distance)) => {
+                let path = Path::Slide {
+                    from: 0,
+                    to: -distance,
+                    base: Some(old),
+                };
+
+                (path, "workspace", self.settings.workspace)
+            }
+            (None, Some(_), Some(distance)) => {
+                let path = Path::Slide {
+                    from: distance,
+                    to: 0,
+                    base: None,
+                };
+
+                (path, "workspace", self.settings.workspace)
+            }
+            (Some(old), Some(_), None)
+                if change.retile && border == surface.border && !floating =>
+            {
+                let from = surface.visual.map_or(old, |v| v.tile);
+                (Path::Move { from }, "retile", self.settings.retile)
+            }
+
+            _ => return None,
+        };
+
+        let clock = self.clock(motion, change.now)?;
+
+        self.start(Track {
+            id: surface.id,
+            kind,
+            clock,
+            path,
+        });
+
+        Some(kind)
+    }
+
+    /// Fades the border to the color of the new focus state.
+    pub(crate) fn focus(&mut self, surface: &mut Surface, active: bool, change: &LayoutChange) {
+        if surface.active == active {
+            return;
+        }
+
+        let to = surface.outline_color(active);
+        self.fades.retain(|f| f.id != surface.id);
+
+        match self.clock(self.settings.focus, change.now) {
+            Some(clock) if surface.border && window(surface) => self.fades.push(Fade {
+                id: surface.id,
+                clock,
+                from: surface.border_color,
+                to,
+            }),
+            _ => surface.border_color = to,
+        }
+    }
+}
+
+impl State {
+    /// Starts the open animation at a window's first buffer.
+    pub(crate) fn animate_open(&mut self, id: u32) {
+        if self.model.fullscreen(id) {
+            return;
+        }
+
+        let now = stilra_sys::time::monotonic_ns();
+
+        let Some(clock) = self.anim.clock(self.anim.settings.open, now) else {
+            return;
+        };
+
+        let path = Path::Zoom {
+            from: ZOOM,
+            to: 1.0,
+            fade_in: true,
+            base: None,
+        };
+
+        self.anim.start(Track {
+            id,
+            kind: "open",
+            clock,
+            path,
+        });
+        self.trace.push(Event::Animation("open", id, true));
+    }
+
+    /// Keeps a closing window's last buffer for the close animation. Call
+    /// before the surface drops its pixels.
+    pub(crate) fn animate_close(&mut self, index: usize) {
+        let surface = &self.surfaces[index];
+        let id = surface.id;
+
+        let eligible = window(surface)
+            && surface.held.is_none()
+            && !self.model.fullscreen(id)
+            && !self.capture.exclude.hides(id)
+            && self.drag.as_ref().is_none_or(|drag| drag.id != id);
+
+        let Some(base) = surface.rect.filter(|_| eligible) else {
+            return;
+        };
+
+        let now = stilra_sys::time::monotonic_ns();
+
+        let Some(clock) = self.anim.clock(self.anim.settings.close, now) else {
+            return;
+        };
+
+        if self.frame_image.is_some_and(|image| image.id == id) {
+            self.restore_frame_image();
+        }
+
+        let surface = &mut self.surfaces[index];
+
+        if surface.pixels.len() < surface.image_w as usize * surface.image_h as usize * 4 {
+            return;
+        }
+
+        let path = Path::Zoom {
+            from: 1.0,
+            to: ZOOM,
+            fade_in: false,
+            base: Some(base),
+        };
+
+        self.anim.tracks.retain(|t| t.id != id);
+        self.anim.ghosts.push(Ghost::take(surface, clock, path));
+        self.trace.push(Event::Animation("close", id, true));
+    }
+}

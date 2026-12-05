@@ -29,6 +29,63 @@ pub(super) fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
 
 pub(super) const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
 
+/// Straight RGBA config color as a premultiplied frame pixel (BGRA bytes).
+pub(crate) fn premultiplied(rgba: [u8; 4]) -> [u8; 4] {
+    let [r, g, b, a] = rgba.map(u16::from);
+    let scale = |c: u16| (c * a / 255) as u8;
+
+    [scale(b), scale(g), scale(r), a as u8]
+}
+
+/// Border strips of `r` that do not overlap, so blending touches each pixel once.
+pub(crate) fn strips(tile: Rect) -> [Rect; 4] {
+    [
+        Rect::new(tile.x, tile.y, tile.w, 2),
+        Rect::new(tile.x, tile.y + tile.h - 2, tile.w, 2),
+        Rect::new(tile.x, tile.y + 2, 2, tile.h - 4),
+        Rect::new(tile.x + tile.w - 2, tile.y + 2, 2, tile.h - 4),
+    ]
+}
+
+/// Draws a straight RGBA border color over the frame inside `damage`,
+/// blending when it is translucent.
+pub(crate) fn blend_strips(
+    frame: &mut [u8],
+    stride: usize,
+    tile: Rect,
+    damage: Rect,
+    rgba: [u8; 4],
+) {
+    let color = premultiplied(rgba);
+    let keep = 255 - u16::from(color[3]);
+
+    for strip in strips(tile) {
+        let r = strip.clip(damage);
+
+        if r.w <= 0 || r.h <= 0 {
+            continue;
+        }
+
+        if keep == 0 {
+            fill(frame, stride, r, color);
+            continue;
+        }
+
+        for y in r.y..r.y + r.h {
+            let start = (y as usize * stride + r.x as usize) * 4;
+
+            for p in frame[start..start + r.w as usize * 4]
+                .as_chunks_mut::<4>()
+                .0
+            {
+                for i in 0..4 {
+                    p[i] = color[i].saturating_add((u16::from(p[i]) * keep / 255) as u8);
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn clear_around(frame: &mut [u8], stride: usize, r: Rect, cover: Rect, color: [u8; 4]) {
     if cover.w == 0 || cover.h == 0 {
         fill(frame, stride, r, color);

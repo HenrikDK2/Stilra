@@ -138,13 +138,11 @@ fn paint_border<const EFFECTS: bool>(
     damage: Rect,
 ) {
     if surface.border {
-        let color = if surface.active {
-            [218, 164, 68, 255]
-        } else {
-            [68, 62, 54, 255]
-        };
+        let color = super::fill::premultiplied(surface.border_color);
 
-        if EFFECTS {
+        if color[3] < 255 {
+            super::fill::blend_strips(frame, stride, tile, damage, surface.border_color);
+        } else if EFFECTS {
             for edge in edges(tile) {
                 fill(frame, stride, edge.clip(damage), color)
             }

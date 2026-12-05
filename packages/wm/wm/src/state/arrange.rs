@@ -9,6 +9,10 @@ impl State {
         let full = current.filter(|&id| self.model.fullscreen(id));
         let bounds = self.bounds();
         let focus = self.arrange_layers(bounds).or(current);
+        let change =
+            self.anim
+                .layout_change(self.model.active_workspace(), self.drag.is_some(), self.w);
+        let mut animated = false;
 
         for s in &mut self.surfaces {
             if s.sub.is_some() || s.popup.is_some() || s.xfloating {
@@ -56,6 +60,14 @@ impl State {
                 }
             }
 
+            let floating = self.model.floating(s.id);
+
+            if let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
+                self.trace.push(Event::Animation(kind, s.id, true));
+                animated = true;
+            }
+
+            self.anim.focus(s, active, &change);
             s.rect = rect;
             s.active = active;
             s.border = border;
@@ -66,6 +78,11 @@ impl State {
                 let r = if border { wanted.inset() } else { wanted };
                 s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
             }
+        }
+
+        // Animated windows draw from their own pixels, not from the output frame.
+        if animated {
+            self.restore_frame_image();
         }
 
         self.update_stack_roots();

@@ -134,6 +134,18 @@ impl State {
         }
     }
 
+    /// Window appearance and animation settings, at startup and on reload.
+    pub(crate) fn apply_window_settings(
+        &mut self,
+        window: wm_core::config::Effects,
+        outline: wm_core::config::Outline,
+        animations: wm_core::config::Animations,
+    ) {
+        self.window = window;
+        self.outline = outline;
+        self.anim.configure(animations);
+    }
+
     pub fn reload(&mut self, config: wm_core::config::Config) {
         for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
             if pressed && *route == KeyRoute::Focus {
@@ -146,7 +158,7 @@ impl State {
             (config.reference_white, config.peak_nits, config.min_nits),
         );
         self.model.replace_layouts(config.layouts);
-        self.window = config.window;
+        self.apply_window_settings(config.window, config.outline, config.animations);
         self.policy
             .configure(config.screenshare.direct, &config.apps);
         self.configure_share(config.screenshare.settings);
@@ -155,6 +167,13 @@ impl State {
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+            surface.resolve_outline(self.outline, &self.apps);
+
+            if surface.border
+                && let Some(r) = surface.rect
+            {
+                self.dirty.borders(r);
+            }
         }
 
         if self.keys.pass != config.keys.pass {

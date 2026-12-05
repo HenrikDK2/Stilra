@@ -1,0 +1,142 @@
+//! Per-frame step: move every running animation to the frame time and damage
+//! only what it changed.
+
+use crate::{
+    state::{State, Surface},
+    trace::Event,
+};
+
+use wm_core::layout::Rect;
+
+/// Rectangle a window covers on screen: its animated tile, else its tile.
+fn drawn(surface: &Surface) -> Option<Rect> {
+    surface.visual.map(|v| v.tile).or(surface.rect)
+}
+
+impl State {
+    /// Advances all animations to `now`. Called once before each draw.
+    pub(crate) fn animate(&mut self, now: u64) {
+        if !self.anim.active() {
+            return;
+        }
+
+        self.advance_tracks(now);
+        self.advance_ghosts(now);
+        self.advance_fades(now);
+    }
+
+    fn advance_tracks(&mut self, now: u64) {
+        let mut i = 0;
+
+        while i < self.anim.tracks.len() {
+            let track = &self.anim.tracks[i];
+            let (t, done) = track.clock.progress(now);
+            let (id, kind, path) = (track.id, track.kind, track.path);
+
+            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+                self.anim.tracks.swap_remove(i);
+                continue;
+            };
+
+            let finished = done || self.model.fullscreen(id);
+
+            let visual = if finished {
+                None
+            } else {
+                path.visual(t, surface.rect)
+            };
+
+            if visual != surface.visual {
+                let before = drawn(surface);
+                surface.visual = visual;
+                let after = drawn(surface);
+
+                for r in [before, after].into_iter().flatten() {
+                    self.dirty.add(r);
+                }
+            }
+
+            if finished {
+                self.anim.tracks.swap_remove(i);
+                self.trace.push(Event::Animation(kind, id, false));
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn advance_ghosts(&mut self, now: u64) {
+        let mut i = 0;
+
+        while i < self.anim.ghosts.len() {
+            let ghost = &mut self.anim.ghosts[i];
+            let (t, done) = ghost.clock.progress(now);
+
+            let visual = if done {
+                None
+            } else {
+                ghost.path.visual(t, None)
+            };
+
+            if visual != ghost.drawn {
+                for v in [ghost.drawn, visual].into_iter().flatten() {
+                    self.dirty.add(v.tile);
+                }
+
+                ghost.drawn = visual;
+            }
+
+            if done {
+                let id = ghost.id;
+                self.anim.ghosts.swap_remove(i);
+                self.trace.push(Event::Animation("close", id, false));
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn advance_fades(&mut self, now: u64) {
+        let mut i = 0;
+
+        while i < self.anim.fades.len() {
+            let fade = &self.anim.fades[i];
+            let (t, done) = fade.clock.progress(now);
+            let (id, from, to) = (fade.id, fade.from, fade.to);
+
+            let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
+                self.anim.fades.swap_remove(i);
+                continue;
+            };
+
+            let color = mix_color(from, to, t);
+
+            if color != surface.border_color {
+                surface.border_color = color;
+
+                if surface.border
+                    && let Some(r) = drawn(surface)
+                {
+                    self.dirty.borders(r);
+                }
+            }
+
+            if done {
+                self.anim.fades.swap_remove(i);
+                self.trace.push(Event::Animation("focus", id, false));
+            } else {
+                i += 1;
+            }
+        }
+    }
+}
+
+/// Straight RGBA color between `from` and `to` at progress `t`.
+fn mix_color(from: [u8; 4], to: [u8; 4], progress: f32) -> [u8; 4] {
+    std::array::from_fn(|i| {
+        let a = f32::from(from[i]);
+        let b = f32::from(to[i]);
+
+        (a + (b - a) * progress).round() as u8
+    })
+}
