@@ -19,12 +19,13 @@ KMS_ENV = {"WM_BENCH_KMS_FAKE": "1"}
 GPU_ENV = {"VK_LOADER_LAYERS_DISABLE": "*"}
 
 
-def fullscreen_frames(count, compose, buffer, kms=False):
+def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False):
     """Commit-to-frame latency, compose time and present path of a fullscreen video client.
 
     `compose` forces the composition path; otherwise the opaque output-sized buffer is
     eligible for direct present. `buffer` is `shm`, `udmabuf` or `gpu` (tiled device
     images, the game path). `kms` adds plane scanout against the fake KMS device.
+    `syncobj` commits with explicit sync points (dma-buf kinds only).
     """
     environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer)
 
@@ -36,6 +37,9 @@ def fullscreen_frames(count, compose, buffer, kms=False):
 
     if kms:
         environment.update(KMS_ENV)
+
+    if syncobj:
+        environment["WM_BENCH_SYNCOBJ"] = "1"
 
     with patch.dict(os.environ, environment), session(trace=count + WARMUP) as s:
         client = s.process([s.bench, "surface", "commits", "fullscreen"], stdout=sp.PIPE)
@@ -61,9 +65,9 @@ def fullscreen_frames(count, compose, buffer, kms=False):
     }
 
 
-def game_latency(count, direct, buffer="shm", kms=False):
+def game_latency(count, direct, buffer="shm", kms=False, syncobj=False):
     """Game row: fullscreen opaque client commit -> present, direct or composed."""
-    result = fullscreen_frames(count, compose=not direct, buffer=buffer, kms=kms)
+    result = fullscreen_frames(count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj)
     expected = "path=direct" if direct else "path=compose"
 
     # The wallpaper presents directly before the client maps; the game path is the last one.

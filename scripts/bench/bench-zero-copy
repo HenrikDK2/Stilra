@@ -40,6 +40,12 @@ def rows(count):
     for buffer in ("udmabuf", "gpu"):
         yield f"{buffer}/kms-plane", lambda b=buffer: game_latency(count, True, b, kms=True)
 
+    # Explicit sync (linux-drm-syncobj-v1): the acquire point signaled before the commit.
+    yield (
+        "udmabuf-syncobj/kms-plane",
+        lambda: game_latency(count, True, "udmabuf", kms=True, syncobj=True),
+    )
+
 
 def report(binary, count, runs):
     os.environ["WM_BENCH_EXE"] = str(binary.resolve())

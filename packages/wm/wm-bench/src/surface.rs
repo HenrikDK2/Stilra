@@ -40,6 +40,8 @@ pub(crate) struct Surface {
     /// Frame callbacks left before `progress_frames` is printed.
     callbacks_until_progress: Option<u32>,
     progress_frames: u32,
+    /// Bound when `WM_BENCH_SYNCOBJ=1`: commits carry syncobj points.
+    sync: Option<crate::syncobj::ExplicitSync>,
 }
 
 impl Surface {
@@ -55,6 +57,10 @@ impl Surface {
             self.mode.animates() || self.first_callback == FirstCallback::ReportShown;
         if wants_callback {
             self.surface.frame(queue_handle, ());
+        }
+
+        if let Some(sync) = self.sync.as_mut() {
+            sync.points().expect("syncobj points");
         }
 
         let commit_stamp = (self.mode == Mode::Commits).then(stilra_sys::time::monotonic_ns);
@@ -292,6 +298,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         dmabuf.as_ref(),
     )?;
     let surface = compositor.create_surface(queue_handle, ());
+    let sync = crate::syncobj::requested()
+        .then(|| crate::syncobj::ExplicitSync::new(&globals, queue_handle, &surface))
+        .transpose()?;
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
@@ -322,6 +331,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         started: false,
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),
         progress_frames,
+        sync,
     };
 
     loop {

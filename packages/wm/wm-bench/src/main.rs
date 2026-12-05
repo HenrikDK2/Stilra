@@ -8,6 +8,7 @@ mod pointer;
 mod slot_buffers;
 mod surface;
 mod surface_mode;
+mod syncobj;
 mod udmabuf;
 mod xsurface;
 use std::{
