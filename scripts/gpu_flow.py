@@ -6,17 +6,61 @@ from flow_runner import run
 import sys
 
 
+# Software blur rounds differently; ADR 0003 allows two levels for blur and frost.
+EFFECT_SCENARIOS = {
+    "effects": "app tool {\n opacity = 50%\n blur = 12\n frost = 10%\n}\n",
+    "nested": "app tool {\n opacity = 60%\n blur = 40\n}\n",
+    "region": None,
+}
+
+
+def patches(s):
+    """Background with a white right half; returns a function that adds a gray patch."""
+    background = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+    line(background.stderr, b"background ready")
+
+    def patch(x, y, w, h, value):
+        background.stdin.write(f"{x} {y} {w} {h} {value}\n".encode())
+        background.stdin.flush()
+        line(background.stderr, b"patch shown")
+
+    patch(160, 0, 160, 240, 255)
+
+    return patch
+
+
 def snapshots(renderer, scenario):
     env = {"WM_VK_RENDER_NODE": "0"}
-    config = None
-
-    if scenario == "effects":
-        config = "app tool {\n opacity = 50%\n blur = 12\n frost = 10%\n}\n"
+    config = EFFECT_SCENARIOS.get(scenario)
 
     with session("--renderer", renderer, env=env, config=config) as s:
         frames = []
 
-        if scenario == "tiles":
+        if scenario == "nested":
+            # A filtered float over another: the upper backdrop holds the lower blur.
+            patch = patches(s)
+            s.client(120, "float", "tool")
+            frames.append(s.frame())
+            s.client(60, "float", "tool")
+            frames.append(s.frame())
+            patch(150, 100, 10, 10, 128)
+            frames.append(s.frame())
+        elif scenario == "region":
+            # ext_background_effect region: samples clamp to the region bounds.
+            patch = patches(s)
+            glass = s.process([HELPER, "blur"], stdin=sp.PIPE, stderr=sp.PIPE)
+            line(glass.stderr, b"blur ready")
+            frames.append(s.frame())
+
+            for command in ("pending 40 20 50 60", "commit"):
+                glass.stdin.write(f"{command}\n".encode())
+                glass.stdin.flush()
+                line(glass.stderr, b"blur applied")
+
+            frames.append(s.frame())
+            patch(150, 100, 10, 10, 128)
+            frames.append(s.frame())
+        elif scenario == "tiles":
             s.client(31)
             s.client(95)
             frames.append(s.frame())
@@ -68,15 +112,21 @@ def snapshots(renderer, scenario):
             paths = [row[1] for row in rows if row[0] == "present"]
             assert paths == ["path=compose", "path=direct", "path=compose"], (renderer, paths)
 
+        if scenario in EFFECT_SCENARIOS:
+            # Software builds blur tiles; Vulkan filters without them.
+            built = any(row[0] == "blur-tiles" for row in rows)
+            assert built == (renderer == "software"), (renderer, scenario)
+
         return frames
 
 
 def compare(scenario):
     reference = snapshots("software", scenario)
     actual = snapshots("vulkan", scenario)
+    tolerance = 2 if scenario in EFFECT_SCENARIOS else 1
 
     for index, (a, b) in enumerate(zip(reference, actual, strict=True)):
-        assert a.max_difference(b) <= 1, (scenario, index, a.max_difference(b))
+        assert a.max_difference(b) <= tolerance, (scenario, index, a.max_difference(b))
 
 
 def hdr():
@@ -113,7 +163,7 @@ def auto_without_device():
 
 
 if __name__ == "__main__":
-    scenarios = ("tiles", "popup", "subsurface", "effects", "direct")
+    scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback)
     sys.exit(run(flows, sys.argv[2:]))

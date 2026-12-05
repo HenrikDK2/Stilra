@@ -1,4 +1,5 @@
 mod callbacks;
+mod effects;
 mod options;
 mod scene;
 use crate::{
@@ -22,6 +23,7 @@ pub struct Renderer {
     pending: Option<OwnedFd>,
     software: bool,
     completed_callbacks: bool,
+    propagation: effects::Propagation,
 }
 
 impl Renderer {
@@ -32,6 +34,7 @@ impl Renderer {
             pending: None,
             software: true,
             completed_callbacks: false,
+            propagation: effects::Propagation::default(),
         }
     }
 
@@ -44,6 +47,7 @@ impl Renderer {
             return;
         }
 
+        self.propagation.commit(surface);
         let size = (surface.image_w, surface.image_h);
         let entry = self
             .damage
@@ -100,8 +104,9 @@ impl Renderer {
             }
         }
 
+        let backdrops = effects::prepare(state, &mut uploads)?;
         let mut paint = uploads.paint();
-        scene::paint(state, &mut paint)?;
+        scene::paint(state, &mut paint, &backdrops)?;
 
         paint.submit()
     }
@@ -154,9 +159,11 @@ impl State {
             }
 
             if software {
+                gpu.propagation.clear();
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
+                gpu.propagation.apply(self);
                 let fd = gpu.draw(self)?;
                 poll.watch(fd.as_fd(), COMPLETE)?;
                 callbacks::submit(self);
