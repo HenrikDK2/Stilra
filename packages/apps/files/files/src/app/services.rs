@@ -171,13 +171,8 @@ fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) ->
     let mut clipboard_changed = false;
     let mut properties_changed = false;
     watch.drain(|event| {
-        properties_changed |= event.overflow()
-            || (event.watch == app.navigation.watch
-                && app
-                    .menu
-                    .as_ref()
-                    .and_then(|popup| popup.target.as_deref())
-                    .is_some_and(|path| path.file_name() == event.name));
+        properties_changed |= app.properties_affected(&event);
+
         if clipboard.is_some() && event.watch == clipboard {
             clipboard_changed = true;
         } else {

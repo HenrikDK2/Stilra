@@ -2,6 +2,7 @@ use std::{io, path::PathBuf};
 
 use files_ops::{lanes::Priority, loader::Task, properties::Properties};
 use stilra_app::ui::widgets::MenuItem;
+use stilra_sys::inotify::DirectoryEvent;
 
 use super::{
     App,
@@ -10,6 +11,16 @@ use super::{
 };
 
 impl App {
+    pub(super) fn properties_affected(&self, event: &DirectoryEvent<'_>) -> bool {
+        event.overflow()
+            || (event.watch == self.navigation.watch
+                && self
+                    .menu
+                    .as_ref()
+                    .and_then(|popup| popup.target.as_deref())
+                    .is_some_and(|path| path.file_name() == event.name))
+    }
+
     pub(super) fn watch_properties(
         &self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
