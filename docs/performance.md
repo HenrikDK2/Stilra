@@ -1,6 +1,22 @@
 # Performance
 
-Read before hot-path work. See [phase1](phase1.md#performance-rules), [threads](decisions/0002-pixel-worker-threads.md), [GPU](decisions/0003-zero-copy-and-gpu-renderer.md), [benchmarks](benchmarks/README.md).
+Read before hot-path work. Single source for performance rules; run commands, slots and scenarios: [benchmarks](benchmarks/README.md).
+
+## Architecture
+
+- One thread and one epoll loop for events, protocol, state and input; zero idle wakeups.
+- Compose damage immediately, only the damaged region; pace frame callbacks on a fixed monotonic grid (`--refresh`, default 120) or the host callback when nested.
+- Opaque SDR top surface, effects off: visible pixels stay in the output frame, clipped ones in the shadow; restore the shadow before another paint needs it.
+- Composed opaque SHM may stay referenced through layout and import.
+- Present an opaque output-sized client buffer directly when geometry, overlays, effects and color permit; hold it through replacement and host release; repaint fully on resume.
+- Direct present: headless reads the mapping, nested shares shrink-sealed SHM, KMS copies damage into scanout; LINEAR dma-bufs present directly on headless and the KMS primary plane.
+- Key and commit paths: no blocking I/O, allocation or logging after startup; owned protocol arrays, resized shadows and `fork`/`exec` excepted.
+- Tracing: preallocated buffer, one branch when disabled.
+- Pixel worker pool in `stilra-sys`: split full-frame kernels by rows only when single-thread SIMD misses 8.33 ms at 5120×1440; small damage stays on main.
+- Pool size fixed at startup (min(8, CPUs/2), `--render-threads 1` disables); futex idle, no shared mutable state outside frame buffers.
+- Zero-copy: `linux-dmabuf` v4, `wp_presentation`, direct scanout (`--scanout auto|off`, KMS off until hardware run passes).
+- Vulkan via in-house FFI in `stilra-sys` (render node, implicit layers off); `--renderer auto` picks Vulkan only when it wins every row.
+- Software renderer stays pixel reference, device-loss fallback and `just test` default; FFI structs carry size and offset asserts.
 
 ## Hot-path checklist
 
@@ -98,6 +114,18 @@ Read before hot-path work. See [phase1](phase1.md#performance-rules), [threads](
 - Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size at both sizes; skip benchmark-only tricks.
 - Separate deferred work from dispatch; reuse pools and copy damage on stable layouts.
 - Report cost versus target; leave misses with profile hints.
+- Alternate old/new at least 8 pairs on a loaded machine; finish builds and lint first; compare medians and minima.
+- Separate cold first use from steady work; attribute launch costs with traces, time untraced runs.
+- Sample idle after the compositor parks; keep a peer connected for subscription tests.
+- Split key receipt, client draw and flip; use one fake KMS clock across renderers; schedule Vulkan flips after the fence.
+- Split refresh at client commit, end at flip completion; separate pacing from callback transport.
+- Time GPU recording through fence and bulk staging through frame completion; cold blur separate from warm hits.
+- Measure overlay opens, underlay commits and dialog redraws separately; slot copies separate from paint; match new layers' first commit to its callback.
+- Benchmark display overlays with readback active and check software neighbours.
+- Baseline x86-64 blends: SSE2 lacks packed 32-bit multiply; compare runtime AVX2 dispatch or target flags.
+- Percentiles use nearest rank; any lost sample fails the run; timeouts and nonmonotonic sequences count separately.
+- Startup is process creation to readiness plus a successful connect, warm filesystem caches.
+- Limits: software proxies exclude keyboard hardware, kernel input, scanout and panel; CPU is kernel ticks; context switches approximate wakeups; PSS splits shared pages.
 
 ## Workflow
 
