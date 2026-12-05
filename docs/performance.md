@@ -18,6 +18,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Cull covered or off-view work first (a35617a 9.95 -> 1.85 ms/frame).
 - Process only what changed; move/resize touches old + new area (d5e9bcf 170 -> 10 µs).
 - Fill a buffer slot only when new damage arrived since the last write, not for its own stale damage (portal CPU 32.0 -> 20.5 µs/frame).
+- Fast-path eligibility checks every condition that forces the slow path; a mismatch flips state and drops caches each frame (45e4f3e7 captured HDR compose 319 -> 5.1 ms).
 - Unchanged output: no updates, damage or requests (65b8155 45 -> 0 requests).
 - Retain results; redraw only changed parts (cached icons 1306 -> 0.9 µs).
 - Cache derived results keyed on every input that affects them and nothing else; keep transient state (hover, focus) out of keys; keep entries across events that don't change their inputs, and keep each recurring variant (378c07e 1305 -> 1.7 µs; drawer reopen 3167 -> 1741 µs).
@@ -96,6 +97,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 - "Display path flat" rows time every place the side consumer's waits land; compose-ns misses lease reclaims in commit import (output share 0.2 -> 0.5 µs p50).
+- compose-ns misses commit-time conversion; also time client commit to frame callback (HDR fallback mirror on pool, 5120x1440 frame 308 -> 67 ms).
 
 ## Keeping this file current
 
