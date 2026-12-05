@@ -1,6 +1,6 @@
 # wm
 
-Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/phase1.md`.
+Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/behavior.md`.
 
 ## Commands
 
@@ -39,7 +39,7 @@ Prefix `nix develop -c`.
 - Check shared crates first. Put reusable GUI and self-contained logic in `libs/<layer>/<part>/`; apps compose features declaratively with less code. Shared APIs: high-level, sensible defaults, builders, few required args, hard to misuse, example per public type. Report extraction app lines before -> after. New code a second component could use (widget, layout, repaint/damage, client/surface glue, D-Bus client, service model, parser, math, test helper): write it in `libs/` from the start, never app-first; app keeps only its policy. Unsure: `libs/`. Report new shared APIs. Hide complexity: common case in fewest caller lines, no boilerplate; group related parts into one cohesive API rather than types callers must wire. Report caller lines for common case.
 - Follow `docs/code-style.md`. Prose limits stop at code. Quality beats size/token limits: descriptive names, one statement per line, logical blank lines, comments for unclear intent.
 - Lint caps files at 300 code lines (exclude blanks/comments), one concern. Split over-limit files by concern this session in separate behavior-preserving commit. Never cram, join statements, shorten names or strip blanks/comments to fit. `scripts/checks/line-limit-exempt` files may only shrink.
-- Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
+- Behavior change: read relevant `docs/behavior.md` section; update it when specified behavior changes.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.

@@ -3,7 +3,7 @@
 //! Damage comes from the tree's commits, not from composed output damage, and the
 //! frame is composited from surface pixels after the display frame was handed to
 //! the backend. The display indicator is independent of the window copy.
-//! Behavior: `docs/phase1.md` `## Screen sharing` and `## Presentation feedback`.
+//! Behavior: `docs/behavior.md` `## Screen sharing` and `## Presentation feedback`.
 
 #[path = "window_composite.rs"]
 mod composite;

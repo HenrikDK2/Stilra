@@ -88,7 +88,7 @@ On NixOS, enable `services.stilra.greeter.enable` in `nixosModules.stilra` for S
 ## Default shortcuts
 
 Mod is Super (usually the Windows key), or Alt when the nested host cannot
-inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/phase1.md#keybindings).
+inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/behavior.md#keybindings).
 
 | Shortcut | Action |
 | --- | --- |
@@ -168,7 +168,7 @@ wm --check-config
 
 Pass a file path after `--check-config` to check a different file.
 Validation prints errors with line and column numbers without starting the
-compositor or writing a file. See the [config reference](docs/phase1.md#config)
+compositor or writing a file. See the [config reference](docs/behavior.md#config)
 for more settings.
 
 ## Choose your components
@@ -194,7 +194,7 @@ select the `wm` backend for ScreenCast and Screenshot.
 Start sharing from your app, then choose a display, window, or region in the
 picker. The panel's LIVE indicator opens a list of active shares with stop
 controls. Press Mod+Shift+X to stop all captures. Apps that capture directly
-prompt for consent by default. See the [screen-sharing reference](docs/phase1.md#screen-sharing).
+prompt for consent by default. See the [screen-sharing reference](docs/behavior.md#screen-sharing).
 
 ## Browse files
 

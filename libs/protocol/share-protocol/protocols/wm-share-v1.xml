@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_share">
   <copyright>
-    Private protocol of wm. Spec: docs/phase1.md "Screen sharing";
+    Private protocol of wm. Spec: docs/behavior.md "Screen sharing";
     design: docs/design/screenshare/README.md.
   </copyright>
 

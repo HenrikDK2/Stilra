@@ -1,7 +1,7 @@
 //! Capture state from `wm_panel_v1`: the LIVE chip count, the Sharing popover
 //! and the saved permissions list. Requests go back over the same protocol.
 //!
-//! Behavior: `docs/phase1.md` `## Screen sharing`, panel section.
+//! Behavior: `docs/behavior.md` `## Screen sharing`, panel section.
 
 #[path = "live/popover.rs"]
 pub mod popover;

@@ -1,6 +1,6 @@
 # Files: design
 
-Mockup: `mockup.html?state=<s>`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
+Mockup: `mockup.html?state=<s>`. Render at 1920×1080 with `scripts/dev/render-design docs/design/files <state>...`. Renders:
 
 | State | File | Shows |
 | --- | --- | --- |
@@ -15,37 +15,9 @@ Mockup: `mockup.html?state=<s>`. Rendered with headless Chromium at 1920x1080 an
 | `menu-device` | `menu-device.png` | right-click on a USB drive: Unmount, Eject (popup flipped up) |
 | `filter` | `filter.png` | typing filters the folder: path bar becomes the filter field, matches marked |
 
-Visual tokens, radii, type, focus ring, glass: `../panel/README.md`. Tooltips in the renders explain behavior; they are not part of the UI.
+See [shared styling](../panel/README.md) and [Files configuration](../../behavior.md#files).
 
-## Goals
-
-- Opens instantly, stays out of the way: one window, one sidebar, one view. No ribbon, no tabs, no side panes, no permanent search box.
-- Every action reachable three ways: context menu, keyboard, drag.
-- Never blocks: listing, statvfs, thumbnails, copies and extraction run off the UI loop; the window keeps painting at frame rate.
-- Never loses data silently: Trash and Undo instead of confirm dialogs; conflicts always ask.
-
-## Features
-
-Required:
-- F1 Extract archives (zip, tar, tar.gz, tar.xz, 7z, rar) through the external `bsdtar` (libarchive): Extract here, Extract to folder… (context menu, Enter, Shift+Enter).
-- F1b Compress files, folders, multi-selections: Compress… to zip, tar.gz, tar.xz, tar (`bsdtar`).
-- F2 Image thumbnails: small in list rows, large in grid tiles. No viewer: Open hands images to the default app.
-- F3 Bookmarks: add by drag, context menu or Ctrl+D; reorder by drag or Alt+Up/Down; rename inline (F2); remove.
-- F4 Open in terminal: on empty space, folder, bookmark, place, device; Ctrl+Alt+T.
-- F5 Places: Home, Desktop, Documents, Downloads, Music, Pictures, Videos, Trash.
-- F6 Devices: one row per drive (mounted, or unmounted as reported by UDisks2) with a used/free bar and text.
-
-Extras (each small; none adds chrome to the default view):
-- E1 Type-to-filter. Typing in the view turns the path bar into a filter field; Esc restores. Why: fastest way to find a file in a 10k folder without a permanent search box.
-- E2 Trash + Undo (Ctrl+Z for trash, copy, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
-- E3 Background operations in the footer. Copy, move, extract run as one queue shown as a footer pill; the sheet opens only for conflicts or on click. Why: no modal progress windows.
-- E4 Mount, unmount, eject via UDisks2. Why: a Devices list that cannot mount or safely remove a USB stick is half a feature.
-- E5 `org.freedesktop.FileManager1` + single instance. Browser "Show in folder" starts Files on the session bus or opens a window in the running process. `files <path>` also reuses that process.
-- E6 Smart Extract here. Archive with one top folder: extract as is. Several top items: into a new folder named after the archive. Why: never sprays 400 files into Downloads. `extract-here = flat` turns it off.
-
-Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing, archive formats beyond `bsdtar`'s, tags.
-
-## Layout and screens
+## Layout
 
 Window: one `xdg_toplevel`, app ID `files`, min 640x420, default 1240x780 (floating) or the tile. wm configures server-side decoration mode and draws no title bar, so the header row is the drag handle (`xdg_toplevel.move` on empty header, double-click toggles maximized).
 
@@ -137,62 +109,7 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 - Delete permanently: one confirm, Delete is not default.
 - Properties: popover with path, size (folders summed on the loader, live), item counts, modified, permissions (read-only rwx), filesystem, mount, drive model; images add dimensions and EXIF date/camera.
 
-## Config (`## Config` grammar)
-
-Block, keys and defaults: `phase1.md` `## Files`.
-
-- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, panel font settings and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
-- Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
-- wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
-- State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
-
-## Colors
-
-Every color is a token of the shared `theme { }` block (see Panel in `docs/phase1.md`). The mockup defines its colors in `:root` with the same token names.
-
-| Element | Token |
-| --- | --- |
-| Window background | `popover` (`glass` + blur when `translucent = yes`) |
-| Window edge | `border` hairline, `highlight` inner top line, `shadow` drop shadow |
-| Text: names, secondary (size, date, type), hints/placeholder | `text-1`, `text-2`, `text-3` |
-| Icons, type glyphs | `text-2`; folder glyph and sidebar current icon `accent-text`; glyph tile `card` |
-| Sidebar current location | `accent-soft` fill |
-| List rows: hover | `hover` |
-| List rows: selected | `accent-soft`; keyboard focus ring `focus` |
-| Column header text, sort arrow | `text-3`, `text-2` |
-| Separators (header, sidebar edge, menu rules) | `separator` |
-| Segmented view toggle, filter field, rename field | `toggle-off` track; active segment `accent-soft` + `accent-text`; rename ring `focus` |
-| Grid tile selected | `accent-soft` tile, `accent` thumbnail ring, check badge `accent` + `accent-ink` |
-| Thumbnail border; placeholder while decoding | `border`; `card` |
-| Usage bar track / fill / nearly full (≥ 90 %) | `slider-track` / `accent` / `danger`; free value in the warning state `danger` |
-| Footer progress pill | pill `accent-soft` + `accent-text`; track `slider-track`, fill `accent`; paused (conflict) hatch `accent` / `accent-soft` |
-| Context menu | `popover`, `border`, `highlight`, `shadow`; item text `text-1`, disabled `text-3`; hover/keyboard item `accent` + `accent-ink` |
-| Tooltips, hints | `popover`, `border`; text `text-2`, emphasis `text-1`; toasts: success `success`, error `danger` |
-| Dialogs, sheets | `popover`; scrim `shadow`; cards `card` + `border`; checkbox `accent` + `accent-ink`; default button `accent` + `accent-ink`; other buttons `card` + `border`; NEWER tag `accent-soft` + `accent-text` |
-| Drag insertion line, drop target | `accent` |
-
-## Architecture
-
-New component group `packages/file-manager/` (own process, talks to wm only over Wayland):
-
-| Crate | Kind | Holds |
-| --- | --- | --- |
-| `files/files` | bin `files` | Wayland client, event loop, views, menus, dialogs, input, config reload, FileManager1 server |
-| `files/files-core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
-| `files/files-ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
-| `libs/platform/keymap` | lib `stilra-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
-| `libs/services/config` | lib `stilra-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel` |
-
-Reuses: `stilra-raster` (shapes, icons), `stilra-font` (text), `stilra-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `stilra-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `stilra-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and `renameat2(RENAME_NOREPLACE)`). Deps stay workspace + `wayland-*`; archives go through the external `bsdtar` program (runtime tool, not a crate). wm-core keeps its own parser (libraries depend on nothing); `stilra-config` is flow-tested against the same config fixtures.
-
-Threads:
-- Main thread: one epoll loop (Wayland fd, inotify fd, mountinfo fd, D-Bus fds, completion eventfd, signalfd, timerfd). File I/O only for config (start and change), fonts at start and procfs reads (mountinfo, which never block); everything else, including the archiver lookup, runs on a lane.
-- Loader lane: listing, stat batches, statvfs, thumbnails, MIME/apps, properties sums. Priority: visible listing > visible thumbnails > metadata/statvfs > prefetch.
-- Operations lane: copy, move, trash, delete, fsync, and the archiver child (extract, compress: spawned, `-v` output read from a pipe, waited on by this lane). Kept separate so a slow USB write never delays a listing.
-- A loader job blocked > 300 ms on one filesystem (sleeping disk, NFS) moves that filesystem's pending jobs to a lane of its own (max 2 extra, exit when drained); the folder shows "Waiting for disk…".
-- `stilra-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1. Lanes: `decisions/0005-files-worker-lanes.md` (ADR 0002 covers compositor pixel threads only).
-
-## Data sources (in-house only)
+## Data sources
 
 - Listing: `std::fs::read_dir` (getdents64), `DirEntry::file_type` from `d_type` (no stat). `symlink_metadata` (statx) per entry in batches on the loader. Hidden = leading dot.
 - Changes: `inotify` on the shown folder (`IN_CREATE|IN_DELETE|IN_MOVED_FROM|IN_MOVED_TO|IN_CLOSE_WRITE|IN_ATTRIB|IN_DELETE_SELF|IN_MOVE_SELF`), events coalesced to one model update per frame. `IN_Q_OVERFLOW` → re-list. One watch per window; Trash `files/` watched for its count.
@@ -238,109 +155,20 @@ Threads:
 - `stilra-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
 - Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of format version and (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, width, height, source pixel count. One writer owns the index lock; concurrent clients can read tiles. The loader loads the index (key, bytes, last-use tick) lazily, updates ticks in memory on hits, removes it before changing the tile set, and publishes it when idle or at exit. A missing or corrupt index triggers one directory scan. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
 - Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
-- Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame with transparency), BMP (1/4/8/16/24/32 bits, RLE4/8, bitfields), ICO (largest supported entry with bit depth as tie-breaker, DIB or PNG), TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `libs/toolkit/image` and share its scaling, EXIF and premultiply code.
+- Formats: PNG, JPEG, PPM, WebP (lossy, lossless, alpha), GIF (first frame), BMP (1/4/8/16/24/32 bits, RLE4/8, bitfields), ICO (largest supported entry), baseline TIFF and static SVG. Unsupported or undecodable files keep the type glyph. Decoding uses `libs/toolkit/image` on the loader lane.
 
-## Performance design
 
-Checklist (`docs/performance.md`):
-- Data flow: directory: getdents → entry table (name arena + 40-byte records) → visible rows drawn into the shm buffer. JPEG thumbnail: file bytes → DCT-scaled decode → box scale → premultiplied tile → blit (file buffer + 2 pixel buffers, all ≤ 1/16 of full size at 1/8 DCT). PNG: file bytes → full decode → scaled tile (3 buffers, one full size). Cached tile: 1 read + blit. Archives: bsdtar reads and writes the files itself; the app reads only its listing and `-v` lines through one reused 64 KiB pipe buffer, zero copies of archive data.
-- Ownership: lanes own file I/O and job state; main owns the model; results cross once via a bounded channel + eventfd. Drive free-space values live in the device table only; footer reads them.
-- Change rate: per frame only hover/selection/scroll rows change; per event one entry insert/remove/update (binary search in the sorted index). Theme, fonts, icons rasterized once per scale.
-- Skipping: draw only rows in the viewport; hidden windows (no frame callback) draw nothing; out-of-view thumbnails cancelled; inotify updates coalesced per frame.
-- Scroll: copying the list region between alternating buffers dominates at 5120x1440 (≈ 4880x1320x4 = 25.8 MB, ≈ 1.5 ms per 4d0bdd4 aligned copy, destination aligned like the source). S7 measures copy vs exposed-band-only redraw into a reused buffer vs `wp_viewport` over a taller list buffer, keeps the fastest and records it in `docs/performance.md`. Compositor upload of damaged rows is wm's cost, measured in the same bench.
-- Memory: entry 40 B + name bytes (10k ≈ 0.4 MB + names). Name arena compacted (rebuilt from live entries) when dead bytes exceed live bytes or 1 MiB; a re-list resets it. Two window buffers (1240x780: 7.7 MB; 5120x1440 maximized: 59 MB), second buffer dropped after 1 s idle once released. Tile LRU ≤ 64 MiB (working-set sized). Archive job in the app: 64 KiB pipe buffer + listing (16 B per entry + name bytes), freed when the job ends; bsdtar's peak RSS reported separately. Loader transients (freed after each job): JPEG with DCT ≤ file + 2 × full/64 pixels; PNG ≤ file + full ARGB (50 MP cap → ≤ 200 MB, reported separately).
-- Wakeups: idle 0. Wake sources: Wayland fd, inotify (shown folder, Trash, config), mountinfo `EPOLLPRI`, D-Bus system (filtered UDisks2 signals only) and session (FileManager1 calls), completion eventfd, signalfd (SIGCHLD, SIGTERM). Archiver output wakes the operations lane, not the main loop; progress reaches the main loop at most once per frame. Timers armed only while needed: key repeat (key held), drag hover-open (700 ms), tooltip (600 ms), free-space coalescing, slow-disk notice (300 ms), second-buffer release.
-- Startup order: first frame waits only for config, keymap, fonts, user-dirs, mountinfo parse and the start folder listing; statvfs, UDisks2, MIME/apps and thumbnails follow.
-- Future paths: views draw into a `&mut [u32]` target; the Wayland buffer kind (shm now, dmabuf later) stays in the buffer module.
+## Files behavior
 
-Targets (share = % of an 8.33 ms frame for per-frame ops):
-
-| Op | 1920x1080 (window 1240x780) | 5120x1440 (maximized) | Share 1080p / 5120 |
-| --- | --- | --- | --- |
-| Cold start (exec → first frame, Home ≤ 200 entries, warm page cache) | ≤ 25 ms | ≤ 35 ms | – |
-| Second window via FileManager1 | ≤ 8 ms | ≤ 12 ms | – |
-| Navigate 10k entries: first frame with names | ≤ 12 ms | ≤ 14 ms | – |
-| Same while a 1 GB copy or extract runs | ≤ 12 ms | ≤ 14 ms | – |
-| 10k entries: all sizes/dates filled (warm) | ≤ 40 ms | ≤ 40 ms | – |
-| Key/hover/selection → frame (damage only) | ≤ 0.3 ms CPU | ≤ 0.6 ms CPU | 4 % / 7 % |
-| Scroll one notch in 10k list | ≤ 0.8 ms CPU | ≤ 2 ms CPU | 10 % / 24 % |
-| Filter keystroke over 10k names | ≤ 1.5 ms | ≤ 1.5 ms | 18 % |
-| Thumbnail, cache hit (read + blit) | ≤ 0.15 ms | ≤ 0.3 ms (2x tile) | – |
-| Thumbnail miss, 24 MP JPEG, scale 1 (EXIF / DCT 1/8 / PNG-like full) | 2 / 25 / 110 ms on the loader, 0 on the UI loop | – | – |
-| Thumbnail miss, 24 MP JPEG, scale 2 (DCT 1/4 / full) | – | 35 / 110 ms on the loader | – |
-| Idle wakeups | 0/s | 0/s | – |
-| PSS idle, Home, list, incl. buffers | ≤ 14 MB | ≤ 66 MB (≤ 7 MB excl. buffers) | – |
-| PSS 10k folder, grid 192, scrolled, excl. loader transients | ≤ 40 MB | ≤ 130 MB (64 MiB tile cap) | – |
-| Archiver spawn → first progress line | ≤ 5 ms | same | – |
-| Extract / compress: app CPU while bsdtar runs; app memory | ≤ 2 % of bsdtar's CPU; ≤ 128 KiB + listing | same | – |
-| Extract / compress throughput | bsdtar's (report MB/s per format, child peak RSS) | same | – |
-| Binary size, stripped | ≤ panel binary | same | – |
-
-Miss timings assume `stilra-image` with 1 worker; re-measure in S9.
-
-## Safety and privacy
-
-- No network. Thumbnail scope: see Thumbnails. Cache holds only downscaled pixels, user-only permissions.
-- Extraction writes only beneath the destination (see Archive extraction). Copy/move of a folder into itself is refused.
-- Permanent delete only by Shift+Del with confirm, or Empty Trash with confirm.
-
-## Spec changes (contract slice)
-
-- `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
-- `architecture.md`: map entries for `files/*`, `libs/platform/keymap`, `libs/services/config` (planned).
-- wm: `spawn <command>` keybind action; default `Mod+E = spawn files`.
-- `decisions/0005-files-worker-lanes.md`: lanes in the files process.
-- `roadmap.md`: Files under features.
-
-## Test strategy
-
-Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per test. `WM_FILES_TRACE=1` makes the app print trace lines on stderr (pattern of the panel's `WM_PANEL_MEASURE`), including `files-idle timers=0` each time the loop blocks with no timer armed.
-- `files_start_home`: first frame dump shows sidebar + list; `files-ready`.
-- `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
-- `files-list-during-copy`: holds a copy at the source open with a file lease, navigates, and asserts `files-listed` arrives before `files-op-done`. The benchmark measures the same navigation during a 1 GiB transfer.
-- `files-cut-paste`, `files-copy-paste`, `files-paste-across-windows`, `files-paste-replace-undo`: internal clipboard, cut cancellation, Keep both, Replace, and copy and move undo/redo.
-- `files-edit-trash-delete`: inline names, Trash records and undo; permanent delete confirmation defaults to Cancel.
-- `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
-- Archive fixtures are small and generated inside each private flow. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
-- `files-extract-conflict`: merge a top folder, keep both colliding files, skip an escaping symlink and undo the published file. `files-extract-guard` refuses a traversal path at listing.
-- `files-extract-cancel`: a fixture archiver pauses after writing a partial entry. Navigate to another folder, cancel from the sheet and check child reaping and staging cleanup.
-- `files-rar-fallback`: `archiver` exits 1 and a fixture `unrar` on `PATH` validates the fallback flags and publishes its output.
-- `files-compress`: Compress… to each format and list the result with `bsdtar -tf`. Checks symlinks, name conflicts, saved format and undo. `files-compress-cancel` holds the child at a pipe and checks that cancellation reaps it and removes the temporary archive.
-- `just bench-files-compress`: one 64 MiB input per format on a private headless session. Reports input MB/s, app CPU milliseconds and archiver peak RSS.
-- `files-archiver-missing`: `archiver = /nonexistent`; archive menu items disabled with install guidance.
-- Extraction smoke benchmark: `python3 scripts/bench/bench-files-extract .target/flow` after building the Files flows. One 64 MiB job per generated format, with navigation, app CPU/PSS and extractor peak RSS. The RAR fallback flow uses a stub.
-- `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
-- `files-instance`: private FileManager1 bus, forwarded CLI, URI validation, item reveal, properties and opening another window after close.
-- `files-activation`: private bus starts Files from the service entry, opens only the requested folder and exits on window close.
-- `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
-
-## Implementation slices
-
-Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/wm/wm-bench/`, `scripts/`).
-
-| Slice | Paths | Depends on |
-| --- | --- | --- |
-| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/wm/wm-core/src/config/parser*` | none |
-| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change. Done (merged): shared syntax, diagnostics, config watch, panel migration and reusable theme reader in `stilra-ui::Look`. | `libs/services/config/`, `packages/panel/panel/src/config/` | S0 |
-| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat. Done (merged): full slice. | `libs/platform/keymap/` | none |
-| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat`. Done (merged): priority interest, exclusive rename, multi-directory change flag. Added: named events, dynamic watch control, `statvfs` and `mkdirat`. | `libs/platform/sys/` | none |
-| S5 `files-core` model. Added: listing and selection, sorting and filtering, history, undo, bookmarks and operation naming. | `packages/file-manager/files-core/`, `libs/platform/os/` | S0 |
-| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter. Done (merged): JPEG decode and EXIF orientation. Added: reduced IDCT, borrowed EXIF metadata and thumbnail, and capped JPEG and render workers. | `libs/toolkit/image/` | none |
-| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS. Added: standalone `files`, private headless flows and `just bench-files`. | `packages/file-manager/files/`, `packages/file-manager/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
-| S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
-| S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
-| S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/toolkit/image/` (one module per format) | S6, S9 |
-| S10 extract via `bsdtar` subprocess (Archive extraction): magic sniff, listing, guards, temp folder + verify + move, unrar fallback, smart Extract here for all formats, Extract to folder… popover, progress sheet, cancel, conflicts via S8, archiver-missing state; bench: MB/s per format, app CPU and memory, child peak RSS, navigate during extract | `ops/extract*`, `ops/archiver*`, `app/ops_ui/extract*`, fixtures, bench | S3, S8 |
-| S11 bookmarks editing: drag add, reorder, rename, remove, GTK file sync | `app/sidebar/bookmarks*` | S7 |
-| S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |
-| S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
-| S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
-| S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/selection/data_device.rs` (wm owner) | S8 |
-| S16 panel dock default gains `files` | `packages/panel/` config default | S7 |
-| S22 compress via `bsdtar -a -c` subprocess: Compress… menu item, name + format dialog, temp name + rename, cancel, footer pill, `compress-format` and `compress-level` config, undo (removes the created archive); bench: MB/s per format, app CPU, child peak RSS | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S10 (`ops/archiver*`) |
-
-Order: S0, S2, S3 → S1, S5, S6 → S7 → S8, S9, S11, S12, S13, S14, S16 (parallel, disjoint paths) → S10, S15 → S22, S17 → optimization agent. First usable: S7 (browse, terminal). Owner's list complete: S9 + S10 + S11 + S12 + S22.
-
-## Open points
-
-None.
+- State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
+- View: use the header switch or Ctrl+1/2 for list/grid. Grid uses two-line filenames and arrow-key movement by tile. Ctrl++/− or Ctrl+wheel changes the grid size. The grid background menu offers sorting.
+- Source changes invalidate cached thumbnails. Visible rows take priority over prefetch. See [Thumbnails](#thumbnails).
+- Devices groups filesystems by drive and opens the largest mounted filesystem, or mounts the largest filesystem on an unmounted drive. Unmount detaches the drive's filesystems. Eject detaches them and powers off a removable drive when supported. An inline busy error shows a blocking process when visible in procfs and offers a terminal at the affected mount point.
+- Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing. Compress creates zip, tar.gz, tar.xz or tar with `bsdtar -a -c` and renames into place without replacing. Undo removes the created archive. Both jobs report progress in the footer and clean staging after SIGTERM cancellation. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". See [archive extraction](#archive-extraction).
+- Flash to drive: right-click a regular `.iso` or `.img` file, or `.img.xz` when `xz` is on PATH. Compressed images expand to an unnamed temporary file before target selection. The dialog shows image name and expanded size, tracks eligible removable drives as they connect, excludes system and protected mounts, and disables targets smaller than the image. Confirm the named drive before UDisks2 unmounts it and opens it exclusively. Writing and byte-for-byte read-back report progress, speed and time remaining. Cancel stops further work at a chunk boundary, leaving any bytes already written. A disconnected target fails the job. The result offers safe eject when supported.
+- Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
+- Copy and cut publish local file URIs as `text/uri-list` and `x-special/gnome-copied-files`. Paste and Paste into queue a copy or move based on the clipboard data. Cut rows dim until paste, Escape or selection replacement. Dragging files between Wayland windows offers local URIs. Files accepts drops in the list and on sidebar folder or device targets. Ctrl requests copy and Shift requests move. Device targets copy.
+- Open extracts archives and uses the configured MIME handler for other files, or shows Open with when no handler is configured. Open with lists registered handlers with the default first. Other application filters the installed applications by name and can save the selection in the user's `mimeapps.list`. The loader resolves handlers and the operations lane saves defaults and launches applications.
+- Properties shows the path, size, item counts, modification time, read-only permissions, filesystem, mount and available drive model. PNG and JPEG show header dimensions and JPEG adds available EXIF date and camera. The loader sums directories without following symlinks. Change notifications refresh the popover for the first 1024 directories watched during each scan.
+- Copy, move, rename, new folder, trash, confirmed permanent delete, extraction and compression run on the operations lane. The footer opens the queue sheet. Name conflicts pause the queue for Skip, Keep both, Replace, or Merge for two folders. Extraction offers Skip, Keep both and Merge. Undo and redo cover copy, move, rename, new folder, trash, extraction and compression. Copy, extraction and compression stage their output before publication. Undo sends each created item to Trash so redo can restore it.
+- Keyboard (see [key actions](#keyboard)): Enter open, Shift+Enter extract to folder, Backspace/Alt+Left back, Alt+Up parent, Ctrl+L path, typing filters, Ctrl+1/2 list/grid, Ctrl+H hidden, F2 rename, Del trash, Shift+Del delete (confirm), Ctrl+Z undo, Ctrl+D bookmark, Ctrl+Alt+T terminal here, Alt+Enter properties, Esc closes the innermost.

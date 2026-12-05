@@ -1,6 +1,6 @@
 //! One `wm_share_session_v1` stream: source, sizes, content state and ring.
 //!
-//! Behavior: `docs/phase1.md` `## Screen sharing`; protocol in
+//! Behavior: `docs/behavior.md` `## Screen sharing`; protocol in
 //! `handlers/share/session.rs`, frame delivery in `pace.rs`.
 
 use super::{
