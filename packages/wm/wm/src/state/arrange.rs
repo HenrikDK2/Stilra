@@ -67,7 +67,10 @@ impl State {
                 animated = true;
             }
 
-            self.anim.focus(s, active, &change);
+            if self.anim.focus(s, active, &change) {
+                self.trace.push(Event::Animation("focus", s.id, true));
+            }
+
             s.rect = rect;
             s.active = active;
             s.border = border;

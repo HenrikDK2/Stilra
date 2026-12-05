@@ -106,23 +106,37 @@ impl Animations {
         Some(kind)
     }
 
-    /// Fades the border to the color of the new focus state.
-    pub(crate) fn focus(&mut self, surface: &mut Surface, active: bool, change: &LayoutChange) {
+    /// Fades the border to the color of the new focus state. Returns whether a
+    /// fade started.
+    pub(crate) fn focus(
+        &mut self,
+        surface: &mut Surface,
+        active: bool,
+        change: &LayoutChange,
+    ) -> bool {
         if surface.active == active {
-            return;
+            return false;
         }
 
         let to = surface.outline_color(active);
         self.fades.retain(|f| f.id != surface.id);
 
         match self.clock(self.settings.focus, change.now) {
-            Some(clock) if surface.border && window(surface) => self.fades.push(Fade {
-                id: surface.id,
-                clock,
-                from: surface.border_color,
-                to,
-            }),
-            _ => surface.border_color = to,
+            Some(clock) if surface.border && window(surface) => {
+                self.fades.push(Fade {
+                    id: surface.id,
+                    clock,
+                    from: surface.border_color,
+                    to,
+                });
+
+                true
+            }
+            _ => {
+                surface.border_color = to;
+
+                false
+            }
         }
     }
 }

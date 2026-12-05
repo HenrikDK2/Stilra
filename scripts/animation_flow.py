@@ -48,7 +48,7 @@ def events(trace, kind):
 
 
 def run(session, bg, focus, dim):
-    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "4"}
+    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "8"}
 
     with scratch() as directory:
         env["WM_TEST_ANIMATION_FRAMES"] = str(directory)
@@ -108,7 +108,7 @@ def outline(session):
     """Focus changes fade border colors; only border strips change, content
     and blur caches stay as they are."""
     config = "window {\n blur = 6\n outline-active = #ff0000\n outline-inactive = #0000ff80\n}\n"
-    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "4"}
+    env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "8"}
 
     with scratch() as directory:
         env["WM_TEST_ANIMATION_FRAMES"] = str(directory)
