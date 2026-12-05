@@ -110,8 +110,12 @@ def runs(stack, size, versions, scenario):
         displays = [
             stack.enter_context(
                 session(
-                    "--size", f"{width}x{height}", "--renderer", renderer,
-                    env={"WM_VK_RENDER_NODE": "0"}, wm=binaries / "wm",
+                    "--size",
+                    f"{width}x{height}",
+                    "--renderer",
+                    renderer,
+                    env={"WM_VK_RENDER_NODE": "0"},
+                    wm=binaries / "wm",
                 )
             )
             for binaries in versions

@@ -17,6 +17,7 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
+
 use wayland_protocols::wp::{
     single_pixel_buffer::v1::client as pixel,
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
