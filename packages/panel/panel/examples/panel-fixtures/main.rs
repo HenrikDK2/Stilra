@@ -76,16 +76,19 @@ fn selected(arguments: &[String]) -> Vec<Box<dyn Service>> {
         .iter()
         .map(|argument| argument.split(':').next().unwrap_or_default())
         .collect();
-    let all: Vec<Box<dyn Service>> = vec![
+    let mut all: Vec<Box<dyn Service>> = vec![
         Box::new(network::Network::new()),
         Box::new(bluez::Bluez::new()),
         Box::new(mpris::Player::new()),
         Box::new(notify::Notifier::new()),
         Box::new(power::Battery { percent }),
-        Box::new(power::Login {
-            backlight: backlight(),
-        }),
     ];
+
+    if arguments.is_empty() || arguments.contains(&"power") {
+        all.push(Box::new(power::Login {
+            backlight: backlight(),
+        }));
+    }
 
     all.into_iter()
         .filter(|service| arguments.is_empty() || arguments.iter().any(|a| *a == service.label()))

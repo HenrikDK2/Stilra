@@ -104,6 +104,8 @@ Esc closes the popup. Super+N or a click on the clock closes it. The selection r
 
 Volume, then brightness. 40 px, no card: round 32 px icon button left, full-width 6 px track with 16 px knob, no percent text. Volume adds a round chevron button at the right end.
 
+Brightness uses the hardware backlight when available. Without a backlight, the row uses wm's SDR output brightness (10–100 %).
+
 | Element | Input | Result |
 |---|---|---|
 | Icon | Click | Volume: mute toggle. Brightness: none |
@@ -122,9 +124,11 @@ Two columns of 148 x 52 px pills (radius 26); a lone last tile spans the row. Ic
 | VPN | Toggle the active profile, else bring the first up | VPN card | Active profile name or Off |
 | Bluetooth | Toggle adapter power | Bluetooth card | Connected device, On, Off |
 | Do not disturb | Toggle (single pill, no chevron) | none | On, Off |
-| Night light | Absent until wm IPC lands; then a single pill | none | |
+| Night light | Toggle wm night light (single pill) | none | On, Off, Scheduled |
 
 Split tiles show a 1 px divider before the 36 px chevron part. Chevron points down while closed, up while its card is open. Hover tint 9 %. Space or Enter on a focused tile = left part; Right = chevron.
+
+Scheduled uses the active tile fill even outside the night period. Toggling sets a manual override until wm reloads its config.
 
 ### Media card, notifications row
 

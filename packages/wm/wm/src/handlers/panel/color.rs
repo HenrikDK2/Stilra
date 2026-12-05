@@ -13,10 +13,14 @@ impl State {
             return;
         }
 
-        let (brightness, night, kelvin) = self.color_control.report();
+        let report = self.color_control.report();
 
-        obj.brightness(u32::from(brightness));
-        obj.night_light(u32::from(night), u32::from(kelvin));
+        obj.brightness(u32::from(report.brightness));
+        obj.night_light(u32::from(report.kelvin != 0), u32::from(report.kelvin));
+
+        if obj.version() >= 5 {
+            obj.night_light_schedule(u32::from(report.scheduled));
+        }
     }
 
     /// Sends the current color state to every panel client.

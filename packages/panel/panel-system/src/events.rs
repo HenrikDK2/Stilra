@@ -43,7 +43,6 @@ impl System {
 
         if service == Change::Brightness {
             self.session_path = None;
-            self.backlight = None;
         }
 
         if self.owner(service).is_err() {

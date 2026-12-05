@@ -122,7 +122,7 @@ impl System {
             bus,
             services: Default::default(),
             pending: HashMap::new(),
-            backlight: None,
+            backlight: Backlight::read(backlights),
             backlights: backlights.into(),
             session_path: None,
             profiles: Objects::default(),
@@ -236,7 +236,6 @@ impl System {
     fn disconnect(&mut self, error: io::Error, changes: &mut Vec<Change>) {
         self.last_error = Some(error.to_string());
         self.bus = None;
-        self.backlight = None;
         self.services = Default::default();
         self.pending.clear();
         self.profiles = Objects::default();

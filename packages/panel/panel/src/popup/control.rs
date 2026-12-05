@@ -29,7 +29,15 @@ impl Control {
                     "Off"
                 },
             ),
-            Self::NightLight => ("Night light", "Unavailable"),
+            Self::NightLight => (
+                "Night light",
+                match services.color.night_light {
+                    Some(true) if services.color.scheduled => "Scheduled",
+                    Some(true) => "On",
+                    Some(false) => "Off",
+                    None => "Unavailable",
+                },
+            ),
             Self::Wifi => (
                 "Wi-Fi",
                 if system
@@ -145,6 +153,7 @@ impl Control {
                 .is_some_and(|network| network.vpns().any(|vpn| vpn.active.is_some())),
             Self::Bluetooth => system.bluetooth().is_some_and(|adapter| adapter.powered),
             Self::Dnd => services.media.notifications().dnd(),
+            Self::NightLight => services.color.night_light == Some(true),
             _ => false,
         }
     }

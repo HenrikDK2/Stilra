@@ -5,11 +5,55 @@ use crate::popup::Control;
 use panel_media::AudioCommand;
 use panel_system::brightness::Brightness;
 use std::io;
+use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
+use wayland_client::Proxy;
 
 /// Level change of one scroll notch, in percent.
 const STEP: i32 = 5;
 
 impl Services {
+    /// Software brightness is only for outputs without a hardware backlight.
+    pub(crate) fn output_brightness(&self) -> Option<u8> {
+        self.color
+            .brightness
+            .filter(|_| !self.system.has_backlight())
+    }
+
+    pub(super) fn output_command(
+        &self,
+        panel: Option<&WmPanelV1>,
+        command: &crate::drawer::Command,
+    ) -> bool {
+        use crate::drawer::Command;
+
+        let Some(panel) = panel.filter(|panel| panel.version() >= 3) else {
+            return false;
+        };
+
+        match *command {
+            Command::Activate(Control::NightLight) => {
+                if let Some(on) = self.color.night_light {
+                    panel.set_night_light(u32::from(!on), 0);
+                }
+            }
+            Command::Level(Control::Brightness, level) if self.output_brightness().is_some() => {
+                panel.set_brightness(u32::from(level.clamp(10, 100)));
+            }
+            Command::Step(Control::Brightness, direction) if !self.system.has_backlight() => {
+                if let Some(level) = self.output_brightness() {
+                    let percent = (i32::from(level) + STEP * i32::from(direction)).clamp(10, 100);
+
+                    if percent != i32::from(level) {
+                        panel.set_brightness(percent as u32);
+                    }
+                }
+            }
+            _ => return false,
+        }
+
+        true
+    }
+
     /// Right click on a rail icon: switch the service or mute.
     pub(super) fn secondary(&mut self, control: Control) -> io::Result<()> {
         match control {

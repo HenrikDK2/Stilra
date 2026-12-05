@@ -49,6 +49,8 @@ struct State {
     blur: blur::Blur,
     desktop: desktop::Desktop,
     live: live::Capture,
+    panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    color: services::Color,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
@@ -149,8 +151,8 @@ impl State {
 
         for screen in self.screens.values_mut() {
             for command in screen.commands.drain(..) {
-                match services.command(poll, command) {
-                    Ok(()) => changed = true,
+                match services.command(poll, self.panel.as_ref(), command) {
+                    Ok(update) => changed |= update,
                     Err(error) => eprintln!("panel control: {error}"),
                 }
             }
@@ -214,6 +216,19 @@ impl State {
             screen.update_controls(services, &indicators);
         }
     }
+
+    fn update_color(&mut self, services: &mut services::Services) {
+        if services.color == self.color {
+            return;
+        }
+
+        services.color = self.color;
+        let indicators = services.indicators();
+
+        for screen in self.screens.values_mut() {
+            screen.update_controls(services, &indicators);
+        }
+    }
 }
 
 fn run() -> Result<()> {
@@ -258,6 +273,8 @@ fn run() -> Result<()> {
 
     loop {
         queue.dispatch_pending(&mut state)?;
+
+        state.update_color(&mut content.services);
         state.apply_commands(&mut content.services, &poll);
         state.apply_rail_actions(&mut content.dock, path.as_deref());
         state.arm_tooltip(&tooltip)?;

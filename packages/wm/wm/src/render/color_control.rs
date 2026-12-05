@@ -28,6 +28,12 @@ pub(crate) struct ColorControl {
     night: Option<Option<NightLight>>,
 }
 
+pub(crate) struct ColorReport {
+    pub brightness: u8,
+    pub kelvin: u16,
+    pub scheduled: bool,
+}
+
 impl ColorControl {
     /// Takes the config settings as the base and drops every override.
     pub(super) fn set_base(&mut self, settings: &Settings) {
@@ -51,12 +57,21 @@ impl ColorControl {
         Some(tuning)
     }
 
-    /// Brightness percent, whether night light is configured on, and its kelvin.
-    pub(crate) fn report(&self) -> (u8, bool, u16) {
-        let tuning = self.tuning().unwrap_or_default();
-        let kelvin = tuning.night.as_ref().map_or(0, |night| night.kelvin);
+    /// Settings shown in the panel. Zero kelvin means night light is off.
+    pub(crate) fn report(&self) -> ColorReport {
+        let base = self.base.as_ref().map(|settings| &settings.tuning);
+        let night = self.night.as_ref().map_or_else(
+            || base.and_then(|tuning| tuning.night.as_ref()),
+            |night| night.as_ref(),
+        );
 
-        (tuning.brightness, tuning.night.is_some(), kelvin)
+        ColorReport {
+            brightness: self
+                .brightness
+                .unwrap_or_else(|| base.map_or(100, |tuning| tuning.brightness)),
+            kelvin: night.map_or(0, |night| night.kelvin),
+            scheduled: night.is_some_and(|night| night.schedule.is_some()),
+        }
     }
 }
 
@@ -85,6 +100,10 @@ impl State {
         };
 
         self.color_control.brightness = Some(percent);
+        self.trace.push(crate::trace::Event::Number(
+            "panel-brightness",
+            u64::from(percent),
+        ));
         self.retune();
     }
 

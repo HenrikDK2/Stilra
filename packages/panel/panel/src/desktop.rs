@@ -256,7 +256,7 @@ pub fn bind(
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());
         }
         "wm_panel_v1" => {
-            registry.bind::<WmPanelV1, _, _>(name, version.min(3), queue, ());
+            state.panel = Some(registry.bind::<WmPanelV1, _, _>(name, version.min(5), queue, ()));
         }
         _ => {}
     }
