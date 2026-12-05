@@ -19,8 +19,8 @@ command = json.load(sys.stdin).get("tool_input", {}).get("command", "")
 
 if CAT_TO_FILE.search(command) or PYTHON_WRITER.search(command):
     print(
-        "Blocked: heredoc file rewrite. Use the Edit tool for changes and Write for new files "
-        "(AGENTS.md Tokens: Patches).",
+        "Blocked: heredoc file rewrite. Use Edit(file_path, old_string, new_string) for "
+        "changes or Write(file_path, content) for new files (AGENTS.md Tokens).",
         file=sys.stderr,
     )
     sys.exit(2)
