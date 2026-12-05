@@ -68,6 +68,7 @@ impl Painting {
             } else {
                 paint_identity(&mut brush, &layout, view);
             }
+
             paint_answer(&mut brush, &layout, view);
         }
 

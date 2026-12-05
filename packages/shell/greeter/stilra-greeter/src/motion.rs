@@ -33,18 +33,21 @@ impl Motion {
         let (position, active) = self.position(now);
         let changed = self.moving;
         self.moving = active;
+
         (position, active, changed)
     }
 
     fn position(&self, now: u64) -> (f32, bool) {
         let elapsed = now.saturating_sub(self.started);
         let target = self.target as f32;
+
         if !self.moving || elapsed >= self.duration {
             return (target, false);
         }
 
         let progress = elapsed as f32 / self.duration as f32;
         let eased = progress * progress * (3.0 - 2.0 * progress);
+
         (self.origin + (target - self.origin) * eased, true)
     }
 }

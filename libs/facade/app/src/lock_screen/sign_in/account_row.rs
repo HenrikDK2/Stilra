@@ -49,6 +49,7 @@ impl<'a> AccountRow<'a> {
 
         let centre = position.round() as usize;
         let radius = Self::CAPACITY / 2;
+
         centre.saturating_sub(radius)..(centre + radius + 1).min(count)
     }
 
@@ -129,6 +130,7 @@ impl Layout {
         } else {
             1.0
         };
+
         Tile {
             avatar,
             name,

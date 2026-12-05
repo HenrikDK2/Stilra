@@ -33,6 +33,7 @@ def portrait(frame):
     unit = min(frame.height, 1800)
     top = (frame.height - unit * 338 // 1000) // 2
     side = unit // 10
+
     return frame.crop((frame.width - side) // 2, top + unit * 24 // 1000, side, side)
 
 

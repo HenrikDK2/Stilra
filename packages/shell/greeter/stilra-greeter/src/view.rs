@@ -166,6 +166,7 @@ impl App {
         }
 
         let (position, moving, changed) = self.motion.frame(now);
+
         if changed {
             self.screens.invalidate();
         }
@@ -181,6 +182,7 @@ impl App {
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
+
         let row = if self.other.is_none() && !visible.is_empty() {
             for (index, entry) in visible.clone().zip(&mut entries) {
                 *entry = Account {
@@ -194,6 +196,7 @@ impl App {
                         }),
                 };
             }
+
             Some(AccountRow::new(
                 position,
                 self.users.len(),
