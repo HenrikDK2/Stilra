@@ -131,6 +131,12 @@ impl State {
         }
     }
 
+    /// Tearing and focus policy, at startup and on reload.
+    pub(crate) fn apply_policies(&mut self, disable_tearing: bool, click_to_focus: bool) {
+        self.allow_tearing = !disable_tearing;
+        self.pointer_focus.follows_mouse = !click_to_focus;
+    }
+
     /// Window appearance and animation settings, at startup and on reload.
     pub(crate) fn apply_window_settings(
         &mut self,
@@ -205,8 +211,7 @@ impl State {
             }
         }
 
-        self.allow_tearing = !config.disable_tearing;
-        self.pointer_focus.follows_mouse = !config.click_to_focus;
+        self.apply_policies(config.disable_tearing, config.click_to_focus);
         self.keys = config.keys;
 
         if !self.keys.pass.is_empty() {

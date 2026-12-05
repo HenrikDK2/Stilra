@@ -168,8 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
     s.set_output_scale(config.scale_120, true);
-    s.allow_tearing = !config.disable_tearing;
-    s.pointer_focus.follows_mouse = !config.click_to_focus;
+    s.apply_policies(config.disable_tearing, config.click_to_focus);
     s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
     s.host.capture.host_key = config.nested_host_key;
