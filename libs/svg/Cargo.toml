@@ -7,4 +7,5 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-color = { workspace = true }
 stilra-raster = { workspace = true }

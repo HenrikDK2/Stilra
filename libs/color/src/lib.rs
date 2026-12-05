@@ -6,6 +6,7 @@
 mod curve;
 mod description;
 mod matrix;
+mod rgba;
 mod rows;
 mod spans;
 mod tone;
@@ -14,6 +15,8 @@ pub use curve::{pq_decode, pq_encode};
 pub use description::{
     ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
 };
+
+pub use rgba::Rgba;
 
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 

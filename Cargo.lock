@@ -166,6 +166,7 @@ dependencies = [
 name = "stilra-config"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-os",
 ]
 
@@ -234,6 +235,9 @@ version = "0.1.0"
 [[package]]
 name = "stilra-raster"
 version = "0.1.0"
+dependencies = [
+ "stilra-color",
+]
 
 [[package]]
 name = "stilra-share-protocol"
@@ -249,6 +253,7 @@ dependencies = [
 name = "stilra-svg"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-raster",
 ]
 
@@ -459,6 +464,7 @@ version = "0.1.0"
 name = "wm-portal"
 version = "0.1.0"
 dependencies = [
+ "stilra-color",
  "stilra-dbus",
  "stilra-font",
  "stilra-image",

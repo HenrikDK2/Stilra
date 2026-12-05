@@ -249,14 +249,8 @@ fn interpolate(stops: &[Stop], offset: f32) -> Rgba {
     } else {
         1.
     };
-    let mix = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * weight).round() as u8;
 
-    Rgba {
-        red: mix(from.color.red, to.color.red),
-        green: mix(from.color.green, to.color.green),
-        blue: mix(from.color.blue, to.color.blue),
-        alpha: mix(from.color.alpha, to.color.alpha),
-    }
+    from.color.lerp(to.color, weight)
 }
 
 impl Shader {

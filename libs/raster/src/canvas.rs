@@ -1,4 +1,5 @@
 use crate::Mask;
+use stilra_color::Rgba;
 
 /// Integer pixel rectangle with origin at its top-left corner.
 #[derive(Clone, Copy, Debug, Default)]
@@ -48,10 +49,7 @@ pub struct Color(pub u32);
 impl Color {
     /// Converts straight-alpha `0xRRGGBBAA` into premultiplied ARGB.
     pub fn from_rgba(rgba: u32) -> Self {
-        let alpha = rgba & 255;
-        let channel = |shift: u32| (((rgba >> shift) & 255) * alpha + 127) / 255;
-
-        Self(alpha << 24 | channel(24) << 16 | channel(16) << 8 | channel(8))
+        Rgba::from_u32(rgba).into()
     }
 
     /// Source-over blend of this color scaled by `coverage` onto `dst`.
@@ -69,6 +67,13 @@ impl Color {
         }
 
         *dst = blended;
+    }
+}
+
+impl From<Rgba> for Color {
+    /// Premultiplies a straight-alpha color.
+    fn from(color: Rgba) -> Self {
+        Self(color.premultiplied_argb())
     }
 }
 

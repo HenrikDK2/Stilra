@@ -35,5 +35,6 @@ Not shared: capture scale kernel (integer, hot path) vs stilra-image (f64); pane
 | S-M | stilra-time | files start |
 | S-N | `stilra_desktop::Launch` + `Children` (env cleanup, optional setsid and activation token, reaping); wm spawn, companion, portal use it | none |
 | S-O | `stilra_dbus::own_name` + `NameWatch`; wm-portal frontend and name, panel-media notifications name and MPRIS players use them | none |
+| S-P | `stilra_color::Rgba` (hex parse/format, premultiply, lerp); replaces svg `Rgba`, config `Color` storage, raster `Color` premultiply (`From<Rgba>`), picker theme hex parse. wm-calibrate `Color`, wm-wallpaper `parse_color`, wm-bench content are not color types: unchanged | none |
 
 Perf: no allocation in configure/frame/input dispatch; no wakeup or syscall beyond the app's existing poll; panel bench row before/after on each panel switch slice.
