@@ -20,6 +20,7 @@ pub struct Options {
     pub modifier: u32,
     pub kms_options: backend::kms::Options,
     pub renderer: crate::gpu::Selection,
+    pub gpu_retry: crate::gpu::lost::Retry,
     pub render_threads: usize,
     /// Fake plane caps for the headless plane planner (`--planes`).
     pub planes: Option<crate::render::planes::PlaneModel>,
@@ -69,6 +70,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let mut render_threads = (cores / 2).clamp(1, 8);
     let mut renderer = crate::gpu::Selection::default();
+    let mut gpu_retry = crate::gpu::lost::Retry::default();
     let mut planes = None;
     let mut refresh = 120u32;
     let mut name = None;
@@ -126,6 +128,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--xwayland" => xmode = v.parse()?,
             "--trace-events" => trace_events = v.parse()?,
             "--renderer" => renderer = v.parse()?,
+            "--gpu-retry" => gpu_retry = v.parse()?,
             "--planes" => planes = Some(v.parse()?),
             "--kms-fake" => kms_options.fake = Some(v.parse()?),
             "--scanout" => {
@@ -208,6 +211,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         modifier,
         kms_options,
         renderer,
+        gpu_retry,
         render_threads,
         planes,
         check,

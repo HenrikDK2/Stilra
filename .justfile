@@ -81,6 +81,7 @@ dmabuf-gpu-profile:
 # Compare complete headless Vulkan frames to software on lavapipe.
 gpu-flow: flow-tools
     python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
+    python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
 
 # Measure compositor latency and resource usage.
 bench mode="":

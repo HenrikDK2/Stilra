@@ -2,6 +2,7 @@ mod callbacks;
 mod coalesce;
 pub(crate) mod dmabuf;
 mod effects;
+pub mod lost;
 mod options;
 mod propagation;
 mod scene;
@@ -11,6 +12,7 @@ use crate::{
     trace::Event,
 };
 
+pub use lost::RETRY;
 pub use options::Selection;
 use std::collections::HashMap;
 use std::io::Result;
@@ -145,6 +147,7 @@ impl Renderer {
         let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint, &backdrops)?;
+        lost::check(lost::Point::Submit)?;
 
         Ok((paint.submit()?, refiltered))
     }
@@ -158,8 +161,23 @@ impl State {
     pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
             poll.unwatch(fd.as_fd())?;
+            let gpu = self.gpu.as_ref().unwrap();
+
+            // A signalled fence does not say the frame finished: ask the device.
+            if let Err(cause) = gpu
+                .canvas
+                .completed()
+                .and_then(|_| lost::check(lost::Point::Fence))
+            {
+                let mut gpu = self.gpu.take().unwrap();
+                gpu.pending = Some(fd);
+                self.gpu_lost(gpu, cause, poll);
+
+                return Ok(());
+            }
+
             self.finish_dma_release();
-            let ready = callbacks::complete(self, refresh);
+            let ready = callbacks::complete(self, Some(refresh));
             let gpu = self.gpu.as_mut().unwrap();
             gpu.completed_callbacks = ready;
 
@@ -195,6 +213,10 @@ impl State {
         let mut gpu = self.gpu.take().unwrap();
         gpu.imports.begin_compose(&mut self.trace, self.scale);
 
+        if gpu.imports.lost {
+            return self.gpu_lost_compose(gpu, lost::import_error(), poll, measure);
+        }
+
         if compose_now {
             // A direct frame skips composition on the software path; returning
             // to Vulkan repaints the whole target through the mode switch.
@@ -211,7 +233,7 @@ impl State {
 
                 // Direct present skips composition; nothing reads surface pixels.
                 if self.presented.is_none() {
-                    gpu.imports.restore_pixels(self);
+                    gpu.imports.restore_pixels(self, true);
                 }
 
                 crate::backend::headless::compose(self, measure);
@@ -219,7 +241,11 @@ impl State {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
-                let (fd, refiltered) = gpu.draw(self)?;
+
+                let (fd, refiltered) = match gpu.draw(self) {
+                    Ok(frame) => frame,
+                    Err(cause) => return self.gpu_lost_compose(gpu, cause, poll, measure),
+                };
 
                 if refiltered != 0 {
                     self.trace

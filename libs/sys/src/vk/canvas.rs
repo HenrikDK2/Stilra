@@ -76,6 +76,13 @@ impl Canvas {
         })
     }
 
+    /// Confirms the last submitted frame finished on the device. Call after its
+    /// sync_file signals: a lost device or failed submission reports
+    /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.
+    pub fn completed(&self) -> Result<()> {
+        self.slot.wait()
+    }
+
     pub fn begin(&mut self) -> Result<Paint<'_>> {
         Ok(self.uploads()?.paint())
     }

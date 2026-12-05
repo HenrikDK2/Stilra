@@ -1,0 +1,272 @@
+//! Device-lost fallback: the Vulkan renderer is dropped, composition continues
+//! in software from the surface pixels, and Vulkan comes back after a backoff.
+use super::{COMPLETE, Renderer, callbacks, options::Selection};
+use crate::{state::State, trace::Event};
+use std::cell::RefCell;
+use std::io::{self, Error, ErrorKind, Result};
+use std::os::fd::AsFd;
+use std::path::PathBuf;
+use stilra_sys::event::{Poll, Timer};
+
+/// Poll token of the retry timer.
+pub const RETRY: u64 = COMPLETE + 1;
+
+/// Where a simulated device loss strikes (`WM_TEST_DEVICE_LOST`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Point {
+    /// Recording and queue submission of a frame.
+    Submit,
+    /// Completion of a submitted frame.
+    Fence,
+    /// Import of a client dma-buf for sampling.
+    Import,
+    /// Copier read of a client dma-buf.
+    Copy,
+}
+
+/// `WM_TEST_DEVICE_LOST=<submit|fence|import|copy>:<trigger file>`: the first
+/// time the point is reached while the file exists, the file is removed and the
+/// point fails like a lost device. Unset, every check is one empty `Option` test.
+struct Simulation {
+    point: Point,
+    trigger: PathBuf,
+}
+
+impl Simulation {
+    fn from_env() -> Option<Self> {
+        let value = std::env::var("WM_TEST_DEVICE_LOST").ok()?;
+        let (name, trigger) = value.split_once(':')?;
+
+        let point = match name {
+            "submit" => Point::Submit,
+            "fence" => Point::Fence,
+            "import" => Point::Import,
+            "copy" => Point::Copy,
+            _ => return None,
+        };
+
+        Some(Self {
+            point,
+            trigger: trigger.into(),
+        })
+    }
+}
+
+thread_local! {
+    static SIMULATION: RefCell<Option<Simulation>> = RefCell::new(Simulation::from_env());
+}
+
+/// Fails like `VK_ERROR_DEVICE_LOST` when the test hook is armed for `point`.
+pub(crate) fn check(point: Point) -> Result<()> {
+    SIMULATION.with_borrow_mut(|armed| {
+        let Some(simulation) = armed
+            .as_ref()
+            .filter(|s| s.point == point && s.trigger.exists())
+        else {
+            return Ok(());
+        };
+
+        let _ = std::fs::remove_file(&simulation.trigger);
+        *armed = None;
+
+        Err(Error::new(
+            ErrorKind::BrokenPipe,
+            "simulated VK_ERROR_DEVICE_LOST",
+        ))
+    })
+}
+
+/// How often and how soon Vulkan is retried after a loss
+/// (`--gpu-retry COUNT[:SECONDS]`).
+#[derive(Clone, Copy)]
+pub struct Retry {
+    pub count: u32,
+    pub seconds: u32,
+}
+
+impl Default for Retry {
+    fn default() -> Self {
+        Self {
+            count: 1,
+            seconds: 5,
+        }
+    }
+}
+
+impl std::str::FromStr for Retry {
+    type Err = &'static str;
+
+    fn from_str(value: &str) -> std::result::Result<Self, Self::Err> {
+        let (count, seconds) = value.split_once(':').unwrap_or((value, "5"));
+        let invalid = "expected --gpu-retry COUNT[:SECONDS]";
+
+        Ok(Self {
+            count: count.parse().map_err(|_| invalid)?,
+            seconds: seconds.parse().map_err(|_| invalid)?,
+        })
+    }
+}
+
+impl Selection {
+    /// Opens the renderer into `state` and plans its recovery after a loss, if
+    /// one opened. `scale` divides the retry delay like every product timeout
+    /// (`WM_TEST_TIME_SCALE`).
+    pub fn open_into(
+        self,
+        state: &mut State,
+        retry: Retry,
+        backend: &str,
+        size: (i32, i32),
+        scale: u32,
+    ) -> Result<()> {
+        state.gpu = self.open(backend, size)?;
+
+        state.gpu_recovery = state.gpu.as_ref().map(|_| Recovery {
+            selection: self,
+            size,
+            retries_left: retry.count,
+            delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
+            timer: None,
+        });
+
+        Ok(())
+    }
+}
+
+/// What it takes to bring the renderer back after a loss.
+pub struct Recovery {
+    selection: Selection,
+    size: (i32, i32),
+    retries_left: u32,
+    delay_ns: u64,
+    timer: Option<Timer>,
+}
+
+impl Recovery {
+    fn arm(&mut self, poll: &Poll) -> Result<()> {
+        if self.retries_left == 0 {
+            return Ok(());
+        }
+
+        if self.timer.is_none() {
+            let timer = Timer::new()?;
+            poll.watch(timer.as_fd(), RETRY)?;
+            self.timer = Some(timer);
+        }
+
+        self.timer.as_ref().unwrap().set(self.delay_ns.max(1))
+    }
+}
+
+impl State {
+    /// Switches to software after `cause` on `gpu`, which this consumes. Every
+    /// surface keeps its pixels: sampled dma-bufs are copied back through the
+    /// copier (until that lands a surface shows its previous pixels). A copier
+    /// on the lost device fails the same way and re-advertises linear-only
+    /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
+    /// compose.
+    pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
+        eprintln!("gpu: device lost ({cause}); software rendering");
+        self.trace.push(Event::Number("gpu-device-lost", self.seq));
+
+        if let Some(fence) = gpu.pending.take() {
+            let _ = poll.unwatch(fence.as_fd());
+            self.finish_dma_release();
+
+            // The lost frame counts as presented: software repaints it next.
+            callbacks::complete(self, None);
+
+            for surface in &mut self.surfaces {
+                surface.completed_callbacks = 0;
+            }
+        }
+
+        gpu.imports.restore_pixels(self, false);
+
+        // Teardown with the device lost: every Vulkan object frees here.
+        drop(gpu);
+
+        self.dirty.add(self.bounds());
+
+        if let Some(recovery) = &mut self.gpu_recovery
+            && let Err(e) = recovery.arm(poll)
+        {
+            eprintln!("gpu: retry timer: {e}");
+        }
+    }
+
+    /// `gpu_lost`, then the frame that was owed, drawn in software at once.
+    pub(super) fn gpu_lost_compose(
+        &mut self,
+        gpu: Renderer,
+        cause: Error,
+        poll: &Poll,
+        measure: bool,
+    ) -> Result<()> {
+        self.dirty.add(self.bounds());
+        self.gpu_lost(gpu, cause, poll);
+
+        self.headless_compose(poll, measure)
+    }
+
+    /// Handles a poll wakeup of the renderer: a frame fence or the retry timer.
+    pub fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
+        if token == RETRY {
+            self.gpu_retry(poll)
+        } else {
+            self.gpu_complete(poll, refresh)
+        }
+    }
+
+    /// Retry timer fired: reopens Vulkan and repaints on it, or backs off again.
+    fn gpu_retry(&mut self, poll: &Poll) -> Result<()> {
+        let Some(mut recovery) = self.gpu_recovery.take() else {
+            return Ok(());
+        };
+
+        if let Some(timer) = &mut recovery.timer {
+            timer.consume()?;
+        }
+
+        recovery.retries_left = recovery.retries_left.saturating_sub(1);
+
+        match recovery.selection.open("headless", recovery.size) {
+            Ok(Some(renderer)) => {
+                eprintln!("gpu: Vulkan restored");
+                self.trace.push(Event::Number("gpu-restored", self.seq));
+                self.gpu = Some(renderer);
+                self.copier.reset();
+                self.copier.prepare();
+                self.dirty.add(self.bounds());
+            }
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("gpu: Vulkan retry failed: {e}");
+                recovery.arm(poll)?;
+            }
+        }
+
+        self.gpu_recovery = Some(recovery);
+
+        Ok(())
+    }
+}
+
+/// Whether composition is software for good: no renderer, and none coming back.
+/// While Vulkan may return, surfaces keep their own pixels so the returning
+/// renderer can upload them (software defers a first buffer into the output
+/// frame instead).
+pub(crate) fn absent(gpu: &Option<Renderer>, recovery: &Option<Recovery>) -> bool {
+    gpu.is_none() && recovery.as_ref().is_none_or(|r| r.retries_left == 0)
+}
+
+/// Cause reported when an import found the device lost.
+pub(super) fn import_error() -> Error {
+    Error::new(ErrorKind::BrokenPipe, "dma-buf import")
+}
+
+/// An import that reports a lost device marks the renderer lost; its commit
+/// keeps the copier path and the next compose falls back.
+pub(super) fn is_lost(error: &io::Error) -> bool {
+    error.kind() == ErrorKind::BrokenPipe
+}

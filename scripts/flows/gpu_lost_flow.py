@@ -1,0 +1,203 @@
+"""Simulated Vulkan device loss: frames go on in software with the same pixels."""
+
+import subprocess as sp
+import sys
+import tempfile
+from contextlib import contextmanager
+from pathlib import Path
+
+from capture_flow import Capture
+from capture_window_flow import SharedWindow, WindowCapture
+from flow_runner import run
+from flow_session import HELPER, line, session
+
+BASE_ENV = {"WM_VK_RENDER_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+LOST = b"gpu: device lost"
+RESTORED = b"gpu: Vulkan restored"
+
+
+@contextmanager
+def lost_session(renderer, point, *extra, env=None):
+    """A session whose `point` fails once the returned trigger file exists."""
+    with tempfile.TemporaryDirectory() as directory:
+        trigger = Path(directory) / "lose"
+        env = {**BASE_ENV, "WM_TEST_DEVICE_LOST": f"{point}:{trigger}", **(env or {})}
+
+        with session("--renderer", renderer, *extra, env=env, config="") as s:
+            yield s, trigger
+
+
+def window_steps(s, trigger, lose):
+    """A window patched across the loss; returns frames and the capture."""
+    window = SharedWindow(s, 60)
+    capture = WindowCapture(s)
+    frames = [s.frame()]
+
+    capture.request()
+    capture.frame()
+
+    if lose:
+        trigger.touch()
+
+    capture.request()
+    window.patch(280, 200, 30, 20, 30)
+
+    if lose:
+        line(s.wm.stderr, LOST)
+
+    rects, pixels = capture.frame()
+    assert pixels == bytes(window.image.data)
+    frames.append(s.frame())
+
+    # The loss repainted everything: later commits still show.
+    capture.request()
+    window.patch(250, 20, 30, 20, 200)
+    rects, pixels = capture.frame()
+    assert pixels == bytes(window.image.data)
+    frames.append(s.frame())
+    capture.stop()
+
+    return frames, window
+
+
+def loss(point):
+    """Frames across a loss at `point` match a software session; window and output capture go on."""
+    with lost_session("software", point) as (s, trigger):
+        reference, _ = window_steps(s, trigger, False)
+        s.finish()
+
+    with lost_session("vulkan", point, "--gpu-retry", "0") as (s, trigger):
+        frames, window = window_steps(s, trigger, True)
+
+        # Output capture needs software composition: the fallback serves it.
+        output = Capture(s)
+        output.request()
+        _, pixels = output.frame()
+        assert pixels == s.pixels()
+        output.stop()
+        window.close()
+        rows = s.finish()
+
+    for index, (a, b) in enumerate(zip(reference, frames, strict=True)):
+        assert a.max_difference(b) <= 1, (point, index, a.max_difference(b))
+
+    assert [row for row in rows if row[0] == "gpu-device-lost"], rows
+    assert not [row for row in rows if row[0] == "gpu-restored"], rows
+
+
+def restore_frames(renderer, scenario):
+    """Frames and trace of a session that loses Vulkan and gets it back (`retry`, `clients`)."""
+    lose = renderer == "vulkan"
+    env = {"WM_TEST_TIME_SCALE": "100", "WM_BENCH_COMPOSE": "1"}
+
+    with lost_session(renderer, "submit", "--gpu-retry", "1:5", env=env) as (s, trigger):
+        window = SharedWindow(s, 60)
+        frames = [s.frame()]
+
+        if lose:
+            trigger.touch()
+
+        window.patch(280, 200, 30, 20, 30)
+
+        if lose:
+            line(s.wm.stderr, LOST)
+
+        if scenario == "clients":
+            # Maps while software composes, then again once Vulkan is back.
+            s.client(120, "float", "tool")
+
+        if lose:
+            line(s.wm.stderr, RESTORED)
+
+        window.patch(270, 10, 30, 20, 200)
+        frames.append(s.frame())
+
+        if scenario == "clients":
+            s.client(150, "float", "tool")
+            frames.append(s.frame())
+
+        window.close()
+
+        return frames, s.finish()
+
+
+def restored(scenario):
+    """Vulkan returns after the backoff and composes again; frames match software."""
+    reference, _ = restore_frames("software", scenario)
+    frames, rows = restore_frames("vulkan", scenario)
+
+    for index, (a, b) in enumerate(zip(reference, frames, strict=True)):
+        assert a.max_difference(b) <= 1, (scenario, index, a.max_difference(b))
+
+    names = [row[0] for row in rows]
+    after = names.index("gpu-restored")
+    assert names.count("gpu-device-lost") == 1, names
+    assert "gpu-compose-ns" in names[after:], names
+
+
+def dmabuf_frame(renderer, point, lose):
+    """Last frame and trace of a GPU dma-buf client; None when no GPU buffer exists."""
+    with lost_session(renderer, point, "--gpu-retry", "0") as (s, trigger):
+        client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
+
+        if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
+            assert client.wait() == 0
+            s.finish()
+            return None
+
+        # Armed before the first buffer: its import (or copy) fails.
+        if lose:
+            trigger.touch()
+
+        for index in range(3):
+            if index:
+                line(client.stderr, b"gpu ready")
+
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            line(client.stderr, b"gpu frame")
+
+        if lose and renderer == "vulkan":
+            line(s.wm.stderr, LOST)
+
+        frame = s.frame()
+        client.stdin.write(b"x")
+        client.stdin.flush()
+        assert client.wait() == 0
+
+        return frame, s.finish()
+
+
+def dmabuf_import():
+    """A failed import of a GPU dma-buf falls back to software; the client keeps showing."""
+    if not Path("/dev/dri/renderD128").exists():
+        return
+
+    reference = dmabuf_frame("software", "import", False)
+
+    if reference is None:
+        return
+
+    frame, rows = dmabuf_frame("vulkan", "import", True)
+    assert frame.max_difference(reference[0]) == 0
+    assert [row for row in rows if row[0] == "gpu-device-lost"], rows
+
+
+def dmabuf_copy():
+    """A copier on a lost device fails the copy and the compositor goes on."""
+    if not Path("/dev/dri/renderD128").exists():
+        return
+
+    result = dmabuf_frame("software", "copy", True)
+
+    if result is not None:
+        assert [row for row in result[1] if row[0] == "dmabuf-copy-failed"], result[1]
+
+
+if __name__ == "__main__":
+    flows = {f"lost-{point}": lambda point=point: loss(point) for point in ("submit", "fence")}
+    flows["lost-retry"] = lambda: restored("retry")
+    flows["lost-new-client"] = lambda: restored("clients")
+    flows["lost-import"] = dmabuf_import
+    flows["lost-copy"] = dmabuf_copy
+    sys.exit(run(flows, sys.argv[2:]))

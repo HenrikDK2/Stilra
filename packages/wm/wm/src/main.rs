@@ -55,6 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mut kms_options,
         render_threads,
         renderer,
+        gpu_retry,
         planes,
         check,
     }) = args::parse()?
@@ -160,7 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
-    s.gpu = renderer.open(&backend, size)?;
+    renderer.open_into(&mut s, gpu_retry, &backend, size, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
@@ -239,7 +240,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
                 capture::TOKEN => s.capture_fence_ready(),
-                gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
+                token @ (gpu::COMPLETE | gpu::RETRY) => s.gpu_wake(token, &poll, refresh)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 render::night_light::TOKEN => s.night_fired()?,
