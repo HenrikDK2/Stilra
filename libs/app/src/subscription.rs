@@ -52,14 +52,17 @@ impl<S: EventService> Attached<S> {
         let Some(poll) = self.poll.upgrade() else {
             return Err(io::Error::other("service runtime has closed"));
         };
+
         for watch in &mut self.watches {
             watch.current = false;
         }
+
         let mut result = Ok(());
         self.service.interests(&mut |key, fd, interest| {
             if result.is_err() {
                 return;
             }
+
             let register = |fd: BorrowedFd<'_>| {
                 poll.watch_service(
                     fd,
@@ -69,10 +72,13 @@ impl<S: EventService> Attached<S> {
                     interest.priority,
                 )
             };
+
             if let Some(watch) = self.watches.iter_mut().find(|watch| watch.key == key) {
                 watch.current = true;
+
                 if watch.interest != interest {
                     result = register(watch.descriptor.as_fd());
+
                     if result.is_ok() {
                         watch.interest = interest;
                     }
@@ -91,6 +97,7 @@ impl<S: EventService> Attached<S> {
             }
         });
         let mut index = 0;
+
         while index < self.watches.len() {
             if self.watches[index].current {
                 index += 1;
@@ -99,6 +106,7 @@ impl<S: EventService> Attached<S> {
                 self.watches.swap_remove(index);
             }
         }
+
         result
     }
 }
@@ -131,6 +139,7 @@ impl<S: EventService> ServiceHandle<S> {
         let mut attached = self.0.borrow_mut();
         let result = send(&mut attached.service);
         attached.refresh()?;
+
         result
     }
 }
@@ -148,6 +157,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             base: self.source_token()?,
             watches: Vec::new(),
         };
+
         attached.refresh()?;
         let handle = ServiceHandle(Rc::new(RefCell::new(attached)));
         let live = handle.clone();
@@ -155,6 +165,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             if let Some(event) = live.command(|service| service.ready(key))? {
                 changed(model, event)?;
             }
+
             Ok(true)
         }));
         Ok(handle)

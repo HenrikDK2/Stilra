@@ -6,6 +6,7 @@ use std::{
     rc::Rc,
     sync::Weak,
 };
+
 use stilra_dbus::{Connection, Message};
 
 use crate::{Runtime, wl::Poll};
@@ -54,6 +55,7 @@ impl Bus {
         let mut bus = self.connection.borrow_mut();
         let result = action(&mut bus);
         let writable = bus.wants_write();
+
         if self.writable.get() != writable {
             let poll = self
                 .poll
@@ -62,6 +64,7 @@ impl Bus {
             poll.interest(bus.as_fd(), self.token, true, writable)?;
             self.writable.set(writable);
         }
+
         result
     }
 }
@@ -115,21 +118,25 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 bus: bus.clone(),
                 listeners: Rc::default(),
             };
+
             let listeners = shared.listeners.clone();
             self.callbacks.push(Box::new(move |model, _| {
                 let messages = bus.update(|connection| {
                     connection.flush()?;
                     connection.poll_read()
                 })?;
+
                 for mut message in messages {
                     for listener in listeners.borrow_mut().iter_mut() {
                         listener(&mut message, model)?;
                     }
                 }
+
                 Ok(true)
             }));
             self.system_bus = Some(shared);
         }
+
         let shared = self.system_bus.as_ref().unwrap();
         let bus = shared.bus.clone();
         let state = Rc::new(RefCell::new(bus.update(S::attach)?));
@@ -137,10 +144,12 @@ impl<'a, M: 'static> Runtime<'a, M> {
             bus: bus.clone(),
             state: state.clone(),
         };
+
         let callback_handle = SystemHandle {
             bus: bus.clone(),
             state: state.clone(),
         };
+
         shared
             .listeners
             .borrow_mut()
@@ -148,6 +157,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 if bus.update(|connection| state.borrow_mut().dispatch(connection, message))? {
                     changed(model, &callback_handle);
                 }
+
                 Ok(())
             }));
         Ok(handle)
