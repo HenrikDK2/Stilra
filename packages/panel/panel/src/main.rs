@@ -202,6 +202,20 @@ impl State {
             }
         }
     }
+
+    /// Signals the benchmark once the icon queue drains and all its repaints are committed.
+    fn report_icons_idle(&self, content: &Content, pending: &mut bool) {
+        if *pending
+            && !content.icons.has_pending()
+            && self
+                .screens
+                .values()
+                .all(|screen| !screen.dirty.iter().any(|dirty| *dirty))
+        {
+            eprintln!("panel-icons-idle");
+            *pending = false;
+        }
+    }
 }
 
 /// Reads pending Wayland events; a spurious wakeup with nothing to read is fine.
@@ -258,6 +272,8 @@ fn run() -> Result<()> {
         poll.watch(w.as_fd(), CONFIG)?
     }
 
+    let mut report_icons_idle = false;
+
     loop {
         queue.dispatch_pending(&mut state)?;
 
@@ -268,6 +284,8 @@ fn run() -> Result<()> {
         state.sync_desktop(&mut content);
 
         state.sync_screens(&mut content, (&compositor, &shell, &shm, &handle))?;
+
+        state.report_icons_idle(&content, &mut report_icons_idle);
         state.desktop.changed = false;
         state.live.changed = false;
         connection.flush()?;
@@ -286,6 +304,7 @@ fn run() -> Result<()> {
             None => {
                 drop(guard);
                 state.load_icon(&mut content);
+                report_icons_idle = content.measure;
             }
             Some(WAYLAND) => read_events(guard)?,
             Some(TERMINATE) => break,

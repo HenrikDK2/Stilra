@@ -16,11 +16,8 @@ import bench_paths
 from bench_slot import claim
 from flow_session import BIN, line, session
 from panel_audio_fixture import connected, endpoint
+from panel_icons_flow import CENTER_X, DOCK, center, fixture
 from panel_rail_flow import geometry_panel, geometry_step
-
-
-# Default dock of the panel config: every entry queues one icon load.
-DOCK_APPS = 7
 
 
 def metric(pid, name, filename):
@@ -49,7 +46,7 @@ def wait_redraw(panel, expected=1, profile=None):
 
         if message.startswith(b"widget-redraw "):
             _, count, cost, buffers = message.split()
-            assert int(count) == expected
+            assert int(count) == expected, message
             break
     else:
         raise AssertionError("no pointer redraw")
@@ -59,35 +56,29 @@ def wait_redraw(panel, expected=1, profile=None):
     return int(cost), int(buffers)
 
 
-def settle_icons(panel, apps):
-    """Blocks until every dock icon is cached and its repaint reached the compositor.
-
-    Returns the longest main-loop stall and the total time of the icon loads, in ns.
-    """
-    redraws = frames = 0
-    loaded = repaint = False
-    steps = []
-    loads = []
+def settle_icons(panel, start):
+    """Wait for the first frame, the drained icon queue and the committed repaints."""
+    commits = frames = icon_total = longest_step = 0
+    startup = None
+    icons_idle = False
 
     for message in panel.stderr:
-        if message.startswith(b"widget-redraw "):
-            redraws += 1
-            repaint = False
+        if message.startswith((b"full-redraw ", b"widget-redraw ")):
+            commits += 1
         elif message.startswith(b"panel-frame-ready"):
             frames += 1
+
+            if startup is None:
+                startup = time.perf_counter_ns() - start
         elif message.startswith(b"icon-step "):
-            steps.append(int(message.split()[1]))
-        elif message.startswith(b"icon-cache "):
-            _, entries, _, repaints, nanoseconds = message.split()
-            loads.append(int(nanoseconds))
-            loaded = int(entries) == apps
-            repaint = loaded and repaints == b"1"
+            elapsed = int(message.split()[1])
+            icon_total += elapsed
+            longest_step = max(longest_step, elapsed)
+        elif message.startswith(b"panel-icons-idle"):
+            icons_idle = True
 
-        if loaded and not repaint and frames >= redraws:
-            # Panels without bounded steps report one block per icon.
-            stalls = steps or loads
-
-            return max(stalls), sum(stalls)
+        if icons_idle and startup is not None and frames == commits:
+            return startup, longest_step, icon_total
 
     raise AssertionError("no icon load")
 
@@ -218,20 +209,23 @@ def measure_geometry(size, smoke):
 
 
 def measure_popup(pointer, panel, size, smoke):
-    """Hovers workspace cells alternately: each move recreates the popup for a new anchor."""
+    """Hover two dock tiles alternately and measure their tooltip commits."""
     before_cpu, _ = schedstat(panel.pid)
     latencies = []
     paints = []
 
     for index in range(2 if smoke else 30):
+        pointer.stdin.write(b"move 500 100\n")
+        pointer.stdin.flush()
+        assert pointer.stdout.readline().strip().isdigit()
         start = time.perf_counter_ns()
-        pointer.stdin.write(f"move 20 {93 if index % 2 == 0 else 189}\n".encode())
+        pointer.stdin.write(f"move {CENTER_X} {center(index % 2)}\n".encode())
         pointer.stdin.flush()
         assert pointer.stdout.readline().strip().isdigit()
         painted = line(panel.stderr, b"popup-paint ")
         latencies.append(time.perf_counter_ns() - start)
         paints.append(int(painted.split()[1]))
-        line(panel.stderr, b"panel-frame-ready")
+        line(panel.stderr, b"popup-frame-ready")
 
     after_cpu, _ = schedstat(panel.pid)
     latencies.sort()
@@ -239,7 +233,7 @@ def measure_popup(pointer, panel, size, smoke):
 
     if not smoke:
         print(
-            f"{size}: popup hover move-to-commit min={latencies[0] / 1000:.0f}us "
+            f"{size}: tooltip hover move-to-commit min={latencies[0] / 1000:.0f}us "
             f"p50={percentile(latencies, 0.50) / 1000:.0f}us "
             f"paint min={paints[0] / 1000:.0f}us "
             f"cpu={(after_cpu - before_cpu) / len(latencies) / 1000:.0f}us/popup",
@@ -260,24 +254,31 @@ def measure(size, smoke, services, profile):
         env["WM_PANEL_PROFILE"] = "1"
 
     with session("--size", size, env=env) as current, ExitStack() as stack:
+        # Use the same mixed PNG, SVG and missing icons on every host.
+        data = current.path / "data"
+        fixture(data)
+        config = current.path / "panel-config"
+        config.write_text("panel {\n    dock = " + " ".join(DOCK) + "\n}\n")
+        command = [BIN / "panel", "--config", config]
+        current.env["XDG_DATA_HOME"] = str(data)
+        current.env["XDG_DATA_DIRS"] = str(data)
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
         # The first panel starts without a font index cache and leaves one behind.
         start = time.perf_counter_ns()
-        cold_panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
+        cold_panel = current.process(command, stderr=subprocess.PIPE)
         line(cold_panel.stderr, b"panel-frame-ready")
         cold_startup = time.perf_counter_ns() - start
         os.killpg(cold_panel.pid, signal.SIGKILL)
         cold_panel.wait()
         listener = stack.enter_context(endpoint(current)) if services else None
         start = time.perf_counter_ns()
-        panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
-        line(panel.stderr, b"panel-frame-ready")
-        startup = time.perf_counter_ns() - start
-        stall, icon_total = settle_icons(panel, DOCK_APPS)
+        panel = current.process(command, stderr=subprocess.PIPE)
+        startup, stall, icon_total = settle_icons(panel, start)
 
         if listener is not None:
             peer = stack.enter_context(connected(listener))
-            wait_redraw(panel, expected=2)
+            line(panel.stderr, rb"^(widget|full)-redraw ")
+            line(panel.stderr, b"panel-frame-ready")
             samples = []
             stages = {b"dispatch": 0, b"rail": 0} if profile else None
             before_cpu, _ = schedstat(panel.pid)
