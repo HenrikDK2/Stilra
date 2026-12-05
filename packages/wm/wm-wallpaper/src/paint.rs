@@ -5,9 +5,7 @@ use crate::{
     options::Effect,
 };
 
-/// A buffer and the column up to which it already shows the new image,
-/// during a transition.
-pub type Slot = stilra_wlclient::Slot<Option<usize>>;
+use stilra_sys::memory::OutputMemory;
 
 /// Alpha value meaning the new image fully replaces the old one.
 pub const ALPHA_OPAQUE: u32 = 256;
@@ -64,24 +62,22 @@ fn row_is_flat(row: &[u32]) -> bool {
     row[1..] == row[..row.len() - 1]
 }
 
-/// Draw `frame` into `slot` and return the columns that changed.
-pub fn draw(slot: &mut Slot, frame: &Frame) -> Damage {
+/// Draw into the slot, tracking the last column it showed during a transition.
+pub fn draw(memory: &mut OutputMemory, drawn: &mut Option<usize>, frame: &Frame) -> Damage {
     match (frame.effect, frame.old) {
-        (Effect::Wipe | Effect::Slide, Some(old)) => draw_push(slot, frame, old),
+        (Effect::Wipe | Effect::Slide, Some(old)) => draw_push(memory, drawn, frame, old),
         (Effect::Fade, Some(old)) if !frame.progress.finished => {
-            draw_fade(slot, frame, old);
+            draw_fade(memory, frame, old);
             Damage::full(frame.width)
         }
         _ => {
-            slot.memory().copy_pixels(0, frame.new);
+            memory.copy_pixels(0, frame.new);
             Damage::full(frame.width)
         }
     }
 }
 
-fn draw_fade(slot: &mut Slot, frame: &Frame, old: &[u32]) {
-    let memory = slot.memory();
-
+fn draw_fade(memory: &mut OutputMemory, frame: &Frame, old: &[u32]) {
     if frame.flat_rows {
         memory.fade_stripes(old, frame.new, frame.progress.alpha, frame.width);
     } else {
@@ -90,7 +86,12 @@ fn draw_fade(slot: &mut Slot, frame: &Frame, old: &[u32]) {
 }
 
 /// Draw a wipe or slide: the new image pushes or uncovers the old one.
-fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
+fn draw_push(
+    memory: &mut OutputMemory,
+    drawn: &mut Option<usize>,
+    frame: &Frame,
+    old: &[u32],
+) -> Damage {
     let width = frame.width;
     let edge = frame.progress.edge;
     let previous_edge = frame.previous_edge;
@@ -104,7 +105,6 @@ fn draw_push(slot: &mut Slot, frame: &Frame, old: &[u32]) -> Damage {
             right: edge,
         }
     };
-    let (memory, drawn) = slot.split();
     let drawn_edge = *drawn;
     let rows = old.chunks_exact(width).zip(frame.new.chunks_exact(width));
 

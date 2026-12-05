@@ -1,32 +1,20 @@
 //! Per-output state: layer surface, buffers, playlist and transition progress.
 
-use crate::damage::Damage;
 use crate::options::{Effect, Settings};
 use crate::paint::{self, Frame, Progress};
 use crate::{Result, State, playlist::Playlist};
 
 use stilra_wlclient::{
-    FrameClock, LayerSurface, OutputId, Scale, Scaling, Size, SlotRing, SurfaceScale,
+    BufferedSurface, LayerSurface, OutputId, Scale, Scaling, Size, SurfaceDamage, SurfaceScale,
     layer::{Anchor, Layer, ZwlrLayerShellV1},
     wayland_client::{
-        Proxy, QueueHandle,
-        protocol::{
-            wl_compositor::WlCompositor,
-            wl_output::WlOutput,
-            wl_shm::{Format, WlShm},
-            wl_surface::WlSurface,
-        },
+        QueueHandle,
+        protocol::{wl_compositor::WlCompositor, wl_output::WlOutput, wl_shm::WlShm},
     },
 };
 
 /// Namespace reported to the compositor for the layer surface.
 const LAYER_NAMESPACE: &str = "wallpaper";
-
-/// Surface version that has `set_buffer_scale`.
-const SURFACE_VERSION_BUFFER_SCALE: u32 = 3;
-
-/// Surface version that has `damage_buffer`.
-const SURFACE_VERSION_DAMAGE_BUFFER: u32 = 4;
 
 /// Everything drawn on one output.
 ///
@@ -38,7 +26,7 @@ pub struct Screen {
     pub scale: Scale,
     /// Integer scale of the output: the scale until the compositor prefers a fractional one.
     pub output_scale: Scale,
-    surface_scale: Option<SurfaceScale>,
+    target: Option<BufferedSurface<Option<usize>>>,
     /// Size in logical pixels from the last configure; zero until configured.
     pub logical: Size,
     /// Bumped on reset so stale worker results and frame callbacks are ignored.
@@ -53,15 +41,12 @@ pub struct Screen {
     pub working: bool,
     /// File on screen, used to resume after a reset.
     pub shown: Option<std::path::PathBuf>,
-    /// Paces transition frames; ready when the compositor showed the last one.
-    pub clock: FrameClock,
     /// Monotonic time of the next image change, in nanoseconds.
     pub deadline: u64,
     /// How long before the deadline to start preparing the next image.
     pub prefetch_lead: u64,
     /// Monotonic time the running transition began.
     pub started: Option<u64>,
-    ring: SlotRing<Option<usize>>,
     /// Both images are single-color rows, so rows paint as stripes.
     flat_rows: bool,
     /// Edge reached by the last transition frame.
@@ -74,7 +59,7 @@ impl Screen {
             layer: None,
             scale: output_scale,
             output_scale,
-            surface_scale: None,
+            target: None,
             logical: Size::default(),
             generation: 0,
             settings: None,
@@ -83,11 +68,9 @@ impl Screen {
             next: None,
             working: false,
             shown: None,
-            clock: FrameClock::new(),
             deadline: 0,
             prefetch_lead: 0,
             started: None,
-            ring: SlotRing::new(Format::Xrgb8888),
             flat_rows: false,
             edge: 0,
         }
@@ -112,7 +95,7 @@ impl Screen {
         surface_scale.set_fallback(self.output_scale);
 
         self.scale = surface_scale.scale();
-        self.surface_scale = Some(surface_scale);
+        self.target = Some(BufferedSurface::builder().scale(surface_scale).build());
         self.layer = Some(layer);
     }
 
@@ -120,8 +103,8 @@ impl Screen {
     pub fn set_output_scale(&mut self, scale: Scale) {
         self.output_scale = scale;
 
-        if let Some(surface_scale) = &self.surface_scale {
-            surface_scale.set_fallback(scale);
+        if let Some(target) = &self.target {
+            target.set_fallback(scale);
         }
 
         self.sync_scale();
@@ -130,9 +113,9 @@ impl Screen {
     /// Adopts the surface's current scale; a change starts over at the new size.
     pub fn sync_scale(&mut self) {
         let scale = self
-            .surface_scale
+            .target
             .as_ref()
-            .map_or(self.output_scale, SurfaceScale::scale);
+            .map_or(self.output_scale, BufferedSurface::scale);
 
         if scale != self.scale {
             self.scale = scale;
@@ -142,7 +125,7 @@ impl Screen {
 
     /// Buffer size of the surface at the current scale.
     fn physical(&self) -> Size {
-        match &self.surface_scale {
+        match &self.target {
             Some(scale) => scale.physical(self.logical),
             None => self.logical.scaled(self.scale.ceil() as u32),
         }
@@ -155,10 +138,12 @@ impl Screen {
         self.playlist = None;
         self.current = None;
         self.next = None;
-        self.ring.clear();
         self.started = None;
         self.working = false;
-        self.clock.reset();
+
+        if let Some(target) = &mut self.target {
+            target.reset();
+        }
     }
 
     /// Size in buffer pixels, or `None` before the first configure.
@@ -172,6 +157,10 @@ impl Screen {
         Some((size.width as usize, size.height as usize))
     }
 
+    pub fn ready(&self) -> bool {
+        self.target.as_ref().is_some_and(BufferedSurface::ready)
+    }
+
     /// Draw the next frame of the transition from `current` to `next`.
     ///
     /// Requires `settings`, `layer` and `next`. Does nothing while both
@@ -183,13 +172,14 @@ impl Screen {
         now: u64,
         measure: bool,
     ) -> Result<()> {
-        let (width, height) = self.size().ok_or("missing output dimensions")?;
-        let buffer_size = Size::new(width as u32, height as u32);
-        let Some(slot) = self.ring.acquire(shm, queue, buffer_size)? else {
+        let surface = self.layer.as_ref().unwrap().surface();
+        let target = self.target.as_mut().unwrap();
+        let Some(mut lease) = target.acquire(surface, self.logical, shm, queue)? else {
             return Ok(());
         };
 
-        let surface = self.layer.as_ref().unwrap().surface().clone();
+        let size = lease.size();
+        let width = size.width as usize;
         let settings = self.settings.as_ref().unwrap();
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
         let new_pixels = self.next.as_ref().unwrap();
@@ -219,64 +209,39 @@ impl Screen {
             flat_rows: self.flat_rows,
         };
 
-        let damage = paint::draw(slot, &frame);
+        let (memory, history) = lease.pixels();
+        let damage = paint::draw(memory, history, &frame);
 
-        match &self.surface_scale {
-            Some(scale) => scale.place(&surface, self.logical),
-            None if surface.version() >= SURFACE_VERSION_BUFFER_SCALE => {
-                surface.set_buffer_scale(self.scale.ceil());
+        let damage = if damage.is_empty() {
+            SurfaceDamage::None
+        } else {
+            SurfaceDamage::Buffer {
+                x: damage.left as i32,
+                y: 0,
+                width: (damage.right - damage.left) as i32,
+                height: size.height as i32,
             }
-            None => (),
-        }
-
-        slot.attach(&surface);
-        self.report_damage(&surface, damage, height);
+        };
         self.edge = progress.edge;
 
+        lease.present_with(damage, !progress.finished, |surface| {
+            if measure {
+                surface.frame(queue, crate::protocol::MeasureFrame);
+            }
+        });
+
         if progress.finished {
+            target.free_memory();
             self.finish_transition(now, effect, interval);
         } else {
             self.started.get_or_insert(now);
-            self.clock.request(&surface, queue);
         }
-
-        if measure {
-            surface.frame(queue, crate::protocol::MeasureFrame);
-        }
-
-        surface.commit();
 
         Ok(())
     }
 
-    /// Tell the compositor which columns changed, in the units its version supports.
-    fn report_damage(&self, surface: &WlSurface, damage: Damage, buffer_height: usize) {
-        if damage.is_empty() {
-            return;
-        }
-
-        let Damage { left, right } = damage;
-
-        if surface.version() >= SURFACE_VERSION_DAMAGE_BUFFER {
-            surface.damage_buffer(left as i32, 0, (right - left) as i32, buffer_height as i32);
-            return;
-        }
-
-        let logical_left = (self.scale.logical_ceil(left as i32) - 1).max(0) as usize;
-        let logical_right = self.scale.logical_ceil(right as i32) as usize;
-        surface.damage(
-            logical_left as i32,
-            0,
-            (logical_right - logical_left) as i32,
-            self.logical.height as i32,
-        );
-    }
-
     /// The new image is fully shown: promote it and schedule the next change.
     fn finish_transition(&mut self, now: u64, effect: Effect, interval: u64) {
-        // Peers may retain the final wl_buffer until the next image arrives.
-        self.ring.free_memory();
-
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
         self.current = self.next.take();
         self.started = None;

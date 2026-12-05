@@ -133,6 +133,10 @@ impl<D: 'static> Source<D> {
         Ok(self.read.is_some())
     }
 
+    pub(crate) fn cancel_read(&mut self) {
+        self.read = None;
+    }
+
     /// Finish a wait that returned `token`.
     ///
     /// Reads the socket when `token` is the connection's and returns `true`;

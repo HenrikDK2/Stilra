@@ -7,17 +7,17 @@ use crate::{
 };
 
 use stilra_wlclient::{
-    Error, LockSurface, Size, SlotRing,
+    BufferedSurface, Error, LockSurface, Size, SurfaceDamage,
     wayland_client::{
         QueueHandle,
-        protocol::{wl_shm::Format, wl_shm::WlShm, wl_surface::WlSurface},
+        protocol::{wl_shm::WlShm, wl_surface::WlSurface},
     },
 };
 
 pub struct Screen {
     surface: LockSurface,
     size: Size,
-    ring: SlotRing,
+    target: BufferedSurface,
     /// Blurred wallpaper at `size`.
     background: Vec<u32>,
     pixels: Vec<u32>,
@@ -31,7 +31,7 @@ impl Screen {
         Self {
             surface,
             size: Size::default(),
-            ring: SlotRing::new(Format::Xrgb8888),
+            target: BufferedSurface::builder().build(),
             background: Vec::new(),
             pixels: Vec::new(),
             dirty: false,
@@ -66,17 +66,18 @@ impl Screen {
             return Ok(());
         }
 
-        let Some(slot) = self.ring.acquire(shm, queue, self.size)? else {
+        let Some(mut frame) = self
+            .target
+            .acquire(self.surface.surface(), self.size, shm, queue)?
+        else {
             return Ok(());
         };
 
         let size = (self.size.width as i32, self.size.height as i32);
 
         painting.frame(&self.background, &mut self.pixels, size, view);
-        slot.memory().copy_pixels(0, &self.pixels);
-        slot.attach(self.surface.surface());
-        self.surface.surface().damage(0, 0, size.0, size.1);
-        self.surface.surface().commit();
+        frame.pixels().0.copy_pixels(0, &self.pixels);
+        frame.present(SurfaceDamage::Full);
         self.dirty = false;
         self.drawn = true;
 

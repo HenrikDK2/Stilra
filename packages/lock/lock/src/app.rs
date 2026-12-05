@@ -22,8 +22,8 @@ use std::{
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
 use stilra_wlclient::{
-    Deadline, KeyEvent, LockHandler, OutputHandler, OutputId, Outputs, Poll, Seat, SessionLock,
-    Size, Source,
+    ClientWait, KeyEvent, LockHandler, OutputHandler, OutputId, Outputs, Poll, Seat, SessionLock,
+    Size, Source, Wake,
     lock::ExtSessionLockManagerV1,
     monotonic_ns,
     wayland_client::{
@@ -34,8 +34,6 @@ use stilra_wlclient::{
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-const TOKEN_WAYLAND: u64 = 1;
-const TOKEN_TIMER: u64 = 2;
 const TOKEN_AUTH: u64 = 3;
 const TOKEN_FINGERPRINT: u64 = 4;
 
@@ -259,7 +257,7 @@ impl OutputHandler for App {
 
 /// Locks the session and runs until the user unlocks it or the lock is refused.
 pub fn run() -> Result<i32> {
-    let (mut source, globals) = Source::<App>::connect()?;
+    let (source, globals) = Source::<App>::connect()?;
     let queue = source.handle();
     let manager: ExtSessionLockManagerV1 = globals.bind(&queue, 1)?;
     let auth = Auth::from_env();
@@ -299,62 +297,42 @@ pub fn run() -> Result<i32> {
         app.output_changed(id);
     }
 
-    let mut deadline = Deadline::new()?;
-    let poll = Poll::new()?;
-    source.watch(&poll, TOKEN_WAYLAND)?;
-    deadline.watch(&poll, TOKEN_TIMER)?;
-    poll.watch(wake_reader.as_fd(), TOKEN_AUTH)?;
+    let mut wait = ClientWait::new(source, Poll::new()?)?;
+    wait.poll().watch(wake_reader.as_fd(), TOKEN_AUTH)?;
     let mut fingerprint = None;
 
     loop {
-        source.dispatch(&mut app)?;
+        wait.dispatch_pending(&mut app)?;
 
         if let Some(status) = app.exit {
-            source.roundtrip(&mut app).ok();
+            wait.roundtrip(&mut app).ok();
 
             return Ok(status);
         }
 
         let wake_at = app.update(monotonic_ns())?;
-        deadline.set(wake_at)?;
+        wait.set_deadline(wake_at)?;
 
         // `drawn` tells watchers (and flows) the compositor has the first frame.
         if !app.announced && app.screens.values().any(|screen| screen.drawn) {
-            source.roundtrip(&mut app)?;
+            wait.roundtrip(&mut app)?;
             println!("drawn");
             app.announced = true;
-            fingerprint = Fingerprint::open(app.auth.user(), &poll, TOKEN_FINGERPRINT).ok();
+            fingerprint = Fingerprint::open(app.auth.user(), wait.poll(), TOKEN_FINGERPRINT).ok();
         }
 
-        // A failed flush means the compositor is gone: the session stays locked there.
-        let Ok(armed) = source.prepare(&poll) else {
-            return Ok(1);
-        };
-
-        if !armed {
-            continue;
-        }
-
-        let token = poll.wait()?;
-
-        match source.ready(token) {
-            Ok(true) => continue,
-            Ok(false) => (),
-            Err(_) => return Ok(1),
-        }
-
-        match token {
-            TOKEN_TIMER => deadline.fire()?,
-            TOKEN_FINGERPRINT => {
+        match wait.wait(false)? {
+            Wake::Disconnected(_) => return Ok(1),
+            Wake::External(TOKEN_FINGERPRINT) => {
                 if let Some(reader) = &mut fingerprint {
-                    match reader.ready(&poll, token) {
+                    match reader.ready(wait.poll(), TOKEN_FINGERPRINT) {
                         Ok(Status::Matched) => app.verdict(Verdict::Granted),
                         Ok(Status::Pending) => {}
                         Ok(Status::Unavailable) | Err(_) => fingerprint = None,
                     }
                 }
             }
-            TOKEN_AUTH => {
+            Wake::External(TOKEN_AUTH) => {
                 wake_reader.read_exact(&mut [0])?;
 
                 while let Ok(verdict) = app.verdicts.try_recv() {
