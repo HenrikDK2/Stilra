@@ -547,6 +547,10 @@ For games and VMs. `zwp_keyboard_shortcuts_inhibit_manager_v1` v1: while the inh
 
 Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 
+## Small protocols
+
+- `zxdg_decoration_manager_v1`: wm draws every border, so each toplevel gets `server_side`, again after every `set_mode` and `unset_mode`. A second decoration object for one toplevel is `already_constructed`; destroying it allows a new one.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.

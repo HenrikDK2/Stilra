@@ -12,6 +12,15 @@ pub(super) struct Toplevel {
     surface: wl_surface::WlSurface,
     // The desktop owns fullscreen state once the first buffer maps the window.
     initial_fullscreen: AtomicBool,
+    // Set while a decoration object exists for this toplevel.
+    pub(super) decorated: AtomicBool,
+}
+
+impl Toplevel {
+    /// The surface a toplevel object belongs to.
+    pub(super) fn surface_of(object: &xdg_toplevel::XdgToplevel) -> Option<wl_surface::WlSurface> {
+        object.data::<Toplevel>().map(|role| role.surface.clone())
+    }
 }
 
 impl Toplevel {
@@ -19,6 +28,7 @@ impl Toplevel {
         Self {
             surface,
             initial_fullscreen: AtomicBool::new(false),
+            decorated: AtomicBool::new(false),
         }
     }
 }

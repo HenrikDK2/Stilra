@@ -64,6 +64,7 @@ mod client_events;
 mod color_client;
 mod control_client;
 mod cursor_surface_client;
+mod decoration_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
