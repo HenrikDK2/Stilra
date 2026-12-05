@@ -303,6 +303,11 @@ fn run() -> Result<()> {
                 if installed.changed()? {
                     content.dock.reload();
                     state.desktop.changed = true;
+
+                    // Flows wait for this line: earlier repaints are not this reload's.
+                    if content.measure {
+                        eprintln!("applications reloaded");
+                    }
                 }
             }
             Some(TOOLTIP) => {

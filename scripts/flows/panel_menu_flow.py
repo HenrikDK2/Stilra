@@ -44,6 +44,12 @@ def row_y(tile, rows, row):
     return str(top + PADDING + row * ROW + ROW // 2)
 
 
+def wait_windows(current, panel, count):
+    """Blocks until the panel's rail reflects `count` windows, then the repaint reaches wm."""
+    line(panel.stderr, rb"^desktop windows %d$" % count)
+    settle(panel, b"redraw")
+
+
 def popup_differs(before, after, tile):
     """True when the popup body area right of the rail changed."""
     x = BODY_X + 6
@@ -96,7 +102,7 @@ def panel_rail_menu():
         def move_wait(x, y):
             """Moves the pointer and waits for the popup it opens (tooltip or preview)."""
             hover(current, x, y)
-            line(panel.stderr, rb"popup-paint")
+            line(panel.stderr, rb"popup-frame-ready")
 
         # Hovering a tile shows its tooltip after a delay.
         move_wait(CENTER_X, tile)
@@ -107,13 +113,13 @@ def panel_rail_menu():
         pointer(current, "button", "left", "down")
         pointer(current, "button", "left", "up")
         line(panel.stderr, rb"^app \d+ rail-app")
-        settle(panel, b"redraw")
+        wait_windows(current, panel, 1)
         assert window_visible(current)
         running = frame(current)
 
         # Right click opens the menu: New window, one title, Unpin, Close window, Quit all.
         right_click(current, CENTER_X, tile)
-        line(panel.stderr, rb"popup-paint")
+        line(panel.stderr, rb"popup-frame-ready")
         assert popup_differs(running, frame(current), tile)
 
         # A click on the rail outside the menu closes it and does nothing else.
@@ -123,22 +129,22 @@ def panel_rail_menu():
         # New window starts a second instance.
         move_wait(CENTER_X, tile)
         right_click(current, CENTER_X, tile)
-        line(panel.stderr, rb"popup-paint")
+        line(panel.stderr, rb"popup-frame-ready")
         click(current, row_x, row_y(tile, 5, 0))
         line(panel.stderr, rb"^app \d+ rail-app")
 
         # Quit all closes every window of the app.
         move_wait(CENTER_X, tile)
         right_click(current, CENTER_X, tile)
-        line(panel.stderr, rb"popup-paint")
+        line(panel.stderr, rb"popup-frame-ready")
         click(current, row_x, row_y(tile, 6, 5))
-        settle(panel, b"redraw")
+        wait_windows(current, panel, 0)
         assert not window_visible(current)
 
         # Unpin rewrites the dock line; the panel reloads and the tile goes away.
         move_wait(CENTER_X, tile)
         right_click(current, CENTER_X, tile)
-        line(panel.stderr, rb"popup-paint")
+        line(panel.stderr, rb"popup-frame-ready")
         click(current, row_x, row_y(tile, 4, 1))
         settle(panel, b"full-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
@@ -156,6 +162,7 @@ def panel_rail_installed():
         before = frame(current)
 
         install_app(share)
+        line(panel.stderr, rb"^applications reloaded$")
         settle(panel, b"full-redraw")
         assert frame(current) != before
 
