@@ -11,7 +11,7 @@ use stilra_sys::inotify::Watch;
 /// A directory watch on the socket path is armed before the first connect, so a socket
 /// created between a hangup and the reconnect attempt is never missed. While down, the
 /// watch is the only descriptor that can wake the panel: no timers, no retries.
-pub(crate) struct Link {
+pub struct Link {
     path: PathBuf,
     watch: Option<Watch>,
     pub client: Option<Client>,

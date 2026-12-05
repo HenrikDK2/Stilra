@@ -35,8 +35,10 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
                       screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
-    panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse sinks, sources and playback streams with inotify reconnect; audio/command.rs encodes Pulse controls
+    panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse audio state and controls via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls; bluetooth/agent.rs handles outgoing BlueZ pairing prompts; re-exports `stilra-time`
+  osd/               the osd package
+    osd/             bin `osd`: layer-shell indicators and power menu; design/osd.md
   lock/              the lock screen package
     lock/            bin `lock`: ext-session-lock client (app.rs loop, app/seat.rs input, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
   files/             the file manager package (planned, design/files/README.md)
@@ -68,6 +70,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
     ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
+    pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`); `scale.rs` fractional scale + viewport per surface (`SurfaceScale`, `Scaling`, `ScaleHandler`)
@@ -92,6 +95,7 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `lock`: `lock` (lock screen, optional; needs setuid `unix_chkpwd`).
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
+- `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
 - `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
 - `desktop` (default): `symlinkJoin` of all of them.
 - App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
@@ -110,7 +114,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
 - decisions: [0001](decisions/0001-dependency-policy.md), [0002](decisions/0002-pixel-worker-threads.md), [0003](decisions/0003-zero-copy-and-gpu-renderer.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
-- designs and mockups: [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md), [shared code extraction](design/reuse/README.md)
+- designs and mockups: [osd](design/osd.md), [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md), [shared code extraction](design/reuse/README.md)
 - research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 

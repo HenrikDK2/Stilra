@@ -92,7 +92,43 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         Collapse => corner_arrows(outline, 14.),
         Check => polyline(outline, &[(5.5, 12.5), (9.7, 16.7), (18.5, 7.7)]),
         Plus => plus(outline),
+        Microphone => microphone(outline),
+        MicrophoneOff => {
+            microphone(outline);
+            polyline(outline, &SLASH);
+        }
+        Logout => logout(outline),
+        Restart => restart(outline),
     }
+}
+
+/// Capsule on a cradle with a stand.
+fn microphone(outline: &mut Path) {
+    rounded_rect(outline, 9., 3., 6., 11., 3.);
+
+    // Cradle around the capsule.
+    outline.move_to(6., 11.);
+    outline.cubic_to(6., 19., 18., 19., 18., 11.);
+
+    polyline(outline, &[(12., 17.), (12., 21.)]);
+}
+
+/// Open door frame with an arrow leaving it.
+fn logout(outline: &mut Path) {
+    polyline(outline, &[(10., 4.), (5., 4.), (5., 20.), (10., 20.)]);
+    polyline(outline, &[(9., 12.), (20., 12.)]);
+    polyline(outline, &[(16., 8.), (20., 12.), (16., 16.)]);
+}
+
+/// Three quarters of a circle that ends in an arrowhead.
+fn restart(outline: &mut Path) {
+    outline.move_to(19.5, 12.);
+    outline.cubic_to(19.5, 16.14, 16.14, 19.5, 12., 19.5);
+    outline.cubic_to(7.86, 19.5, 4.5, 16.14, 4.5, 12.);
+    outline.cubic_to(4.5, 7.86, 7.86, 4.5, 12., 4.5);
+    outline.cubic_to(14., 4.5, 15.9, 5.3, 17.3, 6.7);
+
+    polyline(outline, &[(17.8, 3.2), (17.3, 6.7), (13.8, 6.3)]);
 }
 
 /// Three arcs above a dot. The lowest `level` arcs go to the outline, the

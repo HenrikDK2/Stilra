@@ -10,6 +10,7 @@ import effects_flow
 import effects_reference
 import files_flow
 import missing_flow
+import osd_flow
 import panel_flows
 import animation_flow
 import gaps_flow
@@ -392,6 +393,7 @@ if __name__ == "__main__":
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))
     flows.update(panel_flows.named_flows())
+    flows.update(osd_flow.named_flows())
     flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
     flows.update(client_protocol_flows.named_flows())
     flows.update(protocol_batch_flows.named_flows())

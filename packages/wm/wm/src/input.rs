@@ -1,3 +1,4 @@
+mod caps;
 mod keymap;
 pub(crate) mod layouts;
 mod pass;
@@ -230,6 +231,7 @@ impl State {
         }
 
         self.pressed[i] = down;
+        self.track_caps_lock(key, down);
         self.update_modifiers(key);
 
         if self.dnd_key(key, down) {

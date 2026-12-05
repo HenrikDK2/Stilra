@@ -8,15 +8,39 @@ pub const CTRL: u32 = 4;
 pub const ALT: u32 = 8;
 pub const SUPER: u32 = 64;
 
+/// Commands of the built-in `spawn` bindings: the first entries of `Keys::commands`.
+pub const DEFAULT_COMMANDS: [&str; 11] = [
+    "files",
+    "osd power",
+    "osd volume-up",
+    "osd volume-down",
+    "osd mute",
+    "osd mic-mute",
+    "osd brightness-up",
+    "osd brightness-down",
+    "osd caps on",
+    "osd caps off",
+    "lock",
+];
+
 /// Index of the built-in `files` command in `Keys::commands`.
 pub const FILES_COMMAND: usize = 0;
+/// Started by wm itself when Caps Lock is pressed, not bound to a key.
+pub const CAPS_ON_COMMAND: usize = 8;
+pub const CAPS_OFF_COMMAND: usize = 9;
+const POWER_COMMAND: usize = 1;
+
+/// Hardware media keys without modifiers: evdev code and index in `DEFAULT_COMMANDS`.
+const MEDIA_COMMANDS: [(u32, usize); 6] =
+    [(115, 2), (114, 3), (113, 4), (248, 5), (225, 6), (224, 7)];
 
 /// Index of the built-in `lock` command in `Keys::commands`.
-pub const LOCK_COMMAND: usize = 1;
+pub const LOCK_COMMAND: usize = 10;
 
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;
 const KEY_0: u32 = 11;
+const KEY_ESC: u32 = 1;
 pub(crate) const KEY_TAB: u32 = 15;
 const KEY_E: u32 = 18;
 const KEY_P: u32 = 25;
@@ -51,6 +75,12 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
 
     if modifiers == 0 && key == KEY_PRINT {
         return Some(Screenshot);
+    }
+
+    if modifiers == 0
+        && let Some(&(_, command)) = MEDIA_COMMANDS.iter().find(|&&(code, _)| code == key)
+    {
+        return Some(Spawn(command));
     }
 
     let shifted = modifiers == binding_mod | SHIFT;
@@ -89,6 +119,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (false, KEY_F) => Some(Fullscreen),
         (false, KEY_D) => Some(Close),
         (false, KEY_E) => Some(Spawn(FILES_COMMAND)),
+        (false, KEY_ESC) => Some(Spawn(POWER_COMMAND)),
         (true, KEY_E) => Some(Exit),
         (true, KEY_S) => Some(ShareSwitch),
         (true, KEY_P) => Some(SharePrivate),

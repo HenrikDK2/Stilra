@@ -1,8 +1,11 @@
+//! PulseAudio native protocol client for sinks, sources and playback streams.
+#![forbid(unsafe_code)]
+
 mod command;
 mod link;
 mod snapshot;
 mod wire;
-pub(crate) use link::Link;
+pub use link::Link;
 pub use snapshot::{Audio, Endpoint};
 use std::{
     collections::HashMap,
@@ -50,9 +53,9 @@ const INIT_INPUTS: u8 = 8;
 const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS | INIT_INPUTS;
 
 /// Pulse property key holding a client application name.
-pub(super) const APPLICATION_NAME_KEY: &str = "application.name";
-pub(super) const APPLICATION_ICON_KEY: &str = "application.icon_name";
-pub(super) const APPLICATION_BINARY_KEY: &str = "application.process.binary";
+const APPLICATION_NAME_KEY: &str = "application.name";
+const APPLICATION_ICON_KEY: &str = "application.icon_name";
+const APPLICATION_BINARY_KEY: &str = "application.process.binary";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {
@@ -80,7 +83,7 @@ pub enum AudioCommand<'a> {
 }
 
 /// Pulse connection. `pending` maps request tags to the command awaiting a reply.
-pub(crate) struct Client {
+pub struct Client {
     wire: Wire,
     pending: HashMap<u32, u32>,
     /// `INIT_*` bits seen so far; the snapshot is available once all are set.
@@ -88,7 +91,7 @@ pub(crate) struct Client {
     pub snapshot: Audio,
 }
 
-pub(crate) fn path() -> Option<PathBuf> {
+pub fn path() -> Option<PathBuf> {
     if let Ok(server) = env::var("PULSE_SERVER") {
         return Some(PathBuf::from(
             server.strip_prefix("unix:").unwrap_or(&server),

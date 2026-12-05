@@ -108,6 +108,8 @@ fn named_key(key: &str) -> Result<u32> {
         "esc" | "escape" => KEY_ESC,
         "backspace" => KEY_BACKSPACE,
         "\\" => KEY_BACKSLASH,
+        // Raw evdev code, for keys without a name here (media keys).
+        raw if raw.starts_with("code") => raw[4..].parse::<u32>()?,
         _ => return Err(format!("unknown key {key}").into()),
     };
 

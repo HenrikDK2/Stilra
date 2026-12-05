@@ -43,11 +43,6 @@ pub const DEFAULT_CONFIG: &str = concat!(
     include_str!("config/default.conf")
 );
 
-/// Command of the default `Mod+E` binding, at `keymap::FILES_COMMAND`.
-const DEFAULT_FILES: &str = "files";
-/// Command of the default `Mod+L` binding, at `keymap::LOCK_COMMAND`.
-const DEFAULT_LOCK: &str = "lock";
-
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
 #[derive(PartialEq, Eq)]
@@ -70,7 +65,7 @@ pub struct Keys {
     /// Bindings that differ from `keymap::lookup`; `None` removes a default binding.
     overrides: BTreeMap<Combo, Option<Action>>,
     /// Command lines of `spawn` actions, indexed by `Action::Spawn`; no duplicates.
-    /// The default `files` command is always first.
+    /// The built-in binding commands (`keymap::DEFAULT_COMMANDS`) come first.
     pub commands: Vec<String>,
     pub pass: Vec<PassRule>,
     /// `tile-drag-key`: evdev key, or either Shift key by default.
@@ -84,7 +79,7 @@ impl Default for Keys {
     fn default() -> Self {
         Self {
             overrides: BTreeMap::new(),
-            commands: vec![DEFAULT_FILES.into(), DEFAULT_LOCK.into()],
+            commands: keymap::DEFAULT_COMMANDS.map(String::from).to_vec(),
             pass: Vec::new(),
             tile_drag_key: None,
             pass_modes: Vec::new(),

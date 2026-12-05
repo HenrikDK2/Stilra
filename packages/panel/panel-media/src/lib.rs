@@ -3,12 +3,10 @@
 //! `Media::dispatch`. Arm the panel timer for `Notifications::deadline`, then call
 //! `Media::expire`. Player progress can be sampled at render time with `Player::position_us`.
 #![forbid(unsafe_code)]
-mod audio;
 mod image;
 mod mpris;
 mod notifications;
 mod player;
-pub use audio::{Audio, AudioCommand, Endpoint};
 pub use image::Image;
 pub use mpris::{Players, Transport};
 pub use notifications::{Action, HISTORY_LIMIT, Notification, Notifications};
@@ -19,6 +17,7 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
 use stilra_dbus::{Connection, Kind, Message, OwnedName, Ownership, Type, Value, own_name};
+pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
 
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
 
@@ -45,7 +44,7 @@ pub struct Media {
     name: Option<OwnedName>,
     notifications: Notifications,
     players: Players,
-    pulse: Option<audio::Link>,
+    pulse: Option<stilra_pulse::Link>,
     /// Empty snapshot served while the Pulse socket is down.
     unavailable: Audio,
 }
@@ -62,7 +61,7 @@ impl Media {
     pub fn new() -> Self {
         Self::connect(
             std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().as_deref(),
-            audio::path().as_deref(),
+            stilra_pulse::path().as_deref(),
         )
     }
 
@@ -82,7 +81,7 @@ impl Media {
             name,
             notifications: Notifications::default(),
             players,
-            pulse: pulse_path.map(audio::Link::new),
+            pulse: pulse_path.map(stilra_pulse::Link::new),
             unavailable: Audio::default(),
         }
     }

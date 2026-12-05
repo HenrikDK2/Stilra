@@ -50,7 +50,7 @@ check: lint test build
 # Options: --size WxH, --config FILE, --private-bus.
 [positional-arguments]
 desktop *args:
-    @cargo build --quiet --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
+    @cargo build --quiet --locked --release -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
     ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
 
 alias run := desktop
@@ -63,7 +63,7 @@ session *args:
 
 [private]
 flow-tools:
-    @cargo build --quiet --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p wm-calibrate -p lock --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend
+    @cargo build --quiet --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
