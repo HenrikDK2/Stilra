@@ -18,9 +18,10 @@ import picker_flow
 PERIOD = 1_000_000_000 // 120
 
 
-def wire_time(message):
-    """Wayland debug timestamps are in milliseconds."""
-    return round(float(re.search(rb"\[\s*([\d.]+)\]", message).group(1)) * 1_000_000)
+def wire_time(message, wall, mono):
+    """Map the Rust client's wrapping microsecond clock to the trace clock."""
+    micros = round(float(re.search(rb"\[\s*([\d.]+)\]", message).group(1)) * 1000)
+    return mono - (wall - micros * 1000) % ((1 << 32) * 1000)
 
 
 def first_frame(display, osd, picker):
@@ -46,7 +47,13 @@ def first_frame(display, osd, picker):
 
     commit = line(log, rb"wl_surface@" + surface + rb"\.commit\(")
     done = line(log, rb"wl_callback@" + callback + rb"\.done,")
+    wall = time.time_ns()
     end = time.monotonic_ns()
+    committed = wire_time(commit, wall, end)
+    received = wire_time(done, wall, end)
+
+    if not begin <= committed <= received <= end:
+        raise ValueError("client timestamps outside first-frame sample")
 
     if picker or osd:
         display.send("Escape")
@@ -59,7 +66,7 @@ def first_frame(display, osd, picker):
 
         app.wait(timeout=5)
 
-    return begin, end, wire_time(done) - wire_time(commit)
+    return committed, received
 
 
 def run(size, count, osd, picker):
@@ -100,24 +107,36 @@ def run(size, count, osd, picker):
     skipped = 0
     rows = []
 
-    for begin, end, latency in samples:
+    for begin, end in samples:
         span = [(int(t), name, arg) for t, name, arg in trace if begin <= int(t) <= end]
         [(tick, deadline)] = [(t, int(arg)) for t, name, arg in span if name == "callback-tick"]
         frame = max(t for t, name, _ in span if name == "frame" and t <= tick)
-        compose = next(
-            int(arg) for t, name, arg in reversed(span) if t <= frame and name == "compose-ns"
+        composed, compose = next(
+            (t, int(arg)) for t, name, arg in reversed(span) if t <= frame and name == "compose-ns"
         )
         skipped += deadline > frame - frame % PERIOD + PERIOD
         wait = tick - frame
-        rows.append((latency, compose, wait, tick - deadline, latency - compose - wait))
+        rows.append(
+            (
+                end - begin,
+                composed - compose - begin,
+                compose,
+                frame - composed,
+                wait,
+                tick - deadline,
+                end - tick,
+            )
+        )
 
     for label, durations in zip(
         (
             "commit->callback",
+            "commit->compose start",
             "compose",
+            "compose end->frame",
             "frame->tick",
             "timer lateness",
-            "outside compose and tick wait",
+            "tick->client",
         ),
         zip(*rows),
     ):

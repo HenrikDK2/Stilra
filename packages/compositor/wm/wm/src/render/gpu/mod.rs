@@ -222,11 +222,15 @@ impl State {
                 return Ok(());
             }
 
-            self.finish_dma_release();
             self.finish_gpu_capture()?;
-            let ready = callbacks::complete(self, Some(refresh));
+
+            if !self.fake_kms_clock {
+                self.finish_dma_release();
+                let ready = callbacks::complete(self, Some(refresh));
+                self.gpu.as_mut().unwrap().completed_callbacks = ready;
+            }
+
             let gpu = self.gpu.as_mut().unwrap();
-            gpu.completed_callbacks = ready;
 
             if let Some(start) = gpu.measured_ns.take() {
                 // Recording, submission and GPU execution until the fence wakes the loop.
@@ -306,8 +310,12 @@ impl State {
 
                 self.gpu_scanned_out_fake(fd.as_fd(), client);
                 poll.watch(fd.as_fd(), COMPLETE)?;
-                callbacks::submit(self);
-                self.dma_release.submit();
+
+                if !self.fake_kms_clock {
+                    callbacks::submit(self);
+                    self.dma_release.submit();
+                }
+
                 gpu.pending = Some(fd);
                 self.dirty.clear();
 
@@ -322,7 +330,7 @@ impl State {
             }
         }
 
-        if gpu.pending.is_none() && self.dma_release.pending() {
+        if !self.fake_kms_clock && gpu.pending.is_none() && self.dma_release.pending() {
             self.dma_release.submit();
             self.finish_dma_release();
         }

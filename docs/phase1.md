@@ -647,6 +647,8 @@ Password text follows the compositor's XKB keymap and active group.
 
 ## Presentation feedback
 
+Headless `--kms-fake clock` uses modeled KMS flip completion for both renderers. Vulkan composition must finish on its render fence before the modeled output can display that frame. Feedback, frame callbacks and release points follow the modeled flip.
+
 `wp_presentation` v2 reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Fixed refresh targets repaint 1 ms before the next predicted vblank when work is queued. VRR submits available work without the fixed-refresh deadline or an idle repaint timer. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. Synchronized KMS presentation sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
 
 - `wp_fifo_v1`: `set_barrier` records a barrier on application. The existing frame completion clears it. `wait_barrier` delays a subsequent commit while the visible surface's barrier is active. Synchronized subsurfaces ignore waits.

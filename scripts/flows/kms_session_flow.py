@@ -63,12 +63,27 @@ def kms_vrr_auto():
 
 
 def kms_vblank():
+    clock_feedback("software")
+    slow_repaint()
+
+
+def kms_vblank_vulkan():
+    clock_feedback("vulkan")
+
+
+def clock_feedback(renderer):
+    env = {"WM_BENCH_COMPOSE": "1", "WM_VK_RENDER_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+
     for policy, refresh in (("off", 1_000_000_000 // 60), ("on", 0)):
-        with session(*ARGS, "--refresh", "60", "--vrr", policy) as s:
+        with session(*ARGS[:-1], renderer, "--refresh", "60", "--vrr", policy, env=env) as s:
             client = s.process([HELPER, "75", "presentation", "kms"], stderr=sp.PIPE)
             _, output = client.communicate()
             assert client.returncode == 0, output
             trace = s.finish()
+            check_flip_times(s.path / "trace")
+
+        if renderer == "vulkan":
+            assert any(row[0] == "gpu-compose-ns" for row in trace), trace
 
         rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
         assert [int(row[1]) for row in rows] == [1, 2, 3, 5], output
@@ -90,6 +105,8 @@ def kms_vblank():
         else:
             assert not deadlines, trace
 
+
+def slow_repaint():
     # A full software repaint can span several refreshes. The fake flip must
     # land on a boundary after the frame is available to submit.
     size = "2560x1440"
@@ -103,8 +120,11 @@ def kms_vblank():
         client.terminate()
         client.wait()
         s.finish()
-        raw = [row.split() for row in (s.path / "trace").read_text().splitlines()]
+        check_flip_times(s.path / "trace")
 
+
+def check_flip_times(path):
+    raw = [row.split() for row in path.read_text().splitlines()]
     frame = None
     checked = 0
 

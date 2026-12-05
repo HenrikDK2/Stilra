@@ -2,11 +2,7 @@
 
 mod controls;
 
-use super::{
-    Options, Phase,
-    plan::{Result, vrr},
-    timing,
-};
+use super::{Options, Phase, plan::vrr, timing};
 
 use crate::{state::State, trace::Event};
 use std::io;
@@ -20,6 +16,7 @@ pub(crate) use controls::{NODES, POINTER};
 
 enum Wake {
     Repaint(u64),
+    Fence,
     Complete { at: u64, flip: bool, held: bool },
 }
 
@@ -32,21 +29,18 @@ pub(crate) struct Clock {
     refresh_mhz: i32,
     wake: Option<Wake>,
     sequence: u32,
+    measure: bool,
 }
 
 impl Options {
-    pub(crate) fn fake_clock(&self, refresh: u32, state: &State) -> Result<Option<Clock>> {
+    pub(crate) fn fake_clock(&self, refresh: u32) -> Option<Clock> {
         if !self.fake.as_ref().is_some_and(|device| device.clock) {
-            return Ok(None);
-        }
-
-        if state.gpu.is_some() {
-            return Err("--kms-fake clock requires the software renderer".into());
+            return None;
         }
 
         let refresh_mhz = refresh as i32 * 1000;
 
-        Ok(Some(Clock {
+        Some(Clock {
             timing: timing::Timing::new(refresh_mhz),
             phase: Phase::Active,
             controls: None,
@@ -55,7 +49,8 @@ impl Options {
             refresh_mhz,
             wake: None,
             sequence: 0,
-        }))
+            measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
+        })
     }
 }
 
@@ -63,7 +58,7 @@ impl Clock {
     pub(in crate::backend) fn frame_pending(&self) -> bool {
         matches!(
             self.wake,
-            Some(Wake::Repaint(_) | Wake::Complete { flip: true, .. })
+            Some(Wake::Fence | Wake::Repaint(_) | Wake::Complete { flip: true, .. })
         )
     }
 
@@ -94,8 +89,10 @@ impl Clock {
         if pause && self.phase == Phase::Active {
             controls.remove(state);
             state.reset_input();
-            self.phase
-                .pause(matches!(self.wake, Some(Wake::Complete { .. })));
+            self.phase.pause(matches!(
+                self.wake,
+                Some(Wake::Fence | Wake::Complete { .. })
+            ));
 
             if self.phase == Phase::Paused {
                 self.wake = None;
@@ -136,6 +133,14 @@ impl Clock {
     }
 
     pub(in crate::backend) fn draw(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+        if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
+            if state.gpu.is_none() {
+                crate::backend::headless::compose(state, self.measure);
+            }
+
+            return self.arm_flip(timer, true);
+        }
+
         if self.phase != Phase::Active || self.wake.is_some() {
             return Ok(());
         }
@@ -185,20 +190,37 @@ impl Clock {
             state
                 .trace
                 .push(Event::Number("kms-latch", self.sequence.into()));
-            state.prepare_present();
-            state.scan_out_fake();
-            state.compose();
-            state.seq += 1;
-            state.trace.push(Event::Number("frame", state.seq));
+            if state.gpu.is_some() {
+                if state.dirty.is_empty() {
+                    state.dirty.add(state.bounds());
+                }
+
+                state.headless_compose(&state.dma_poll.clone(), self.measure)?;
+            } else {
+                state.prepare_present();
+                state.scan_out_fake();
+                state.compose();
+                state.seq += 1;
+                state.trace.push(Event::Number("frame", state.seq));
+            }
         }
 
         self.enabled = enabled;
         timing::submit(state);
 
+        if state.gpu_busy() {
+            self.wake = Some(Wake::Fence);
+            return Ok(());
+        }
+
+        self.arm_flip(timer, flip)
+    }
+
+    fn arm_flip(&mut self, timer: &Timer, flip: bool) -> io::Result<()> {
         // A repaint can cross a refresh boundary before the frame is ready.
         let submitted = monotonic_ns();
 
-        let at = if enabled {
+        let at = if self.enabled {
             // A variable-refresh fake accepts the next frame as soon as it is submitted.
             submitted
         } else {
@@ -258,6 +280,7 @@ impl Clock {
                     }
                 }
             }
+            Some(Wake::Fence) => self.wake = Some(Wake::Fence),
             None => {}
         }
 

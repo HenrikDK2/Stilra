@@ -134,7 +134,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
-    let fake_clock = kms_options.fake_clock(refresh, &s)?;
+    let fake_clock = kms_options.fake_clock(refresh);
+    s.fake_kms_clock = fake_clock.is_some();
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
     s.idle.suspend_enabled = backend != "headless"
@@ -193,6 +194,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         if let Some(k) = &mut kms {
             k.draw(&mut s)?;
+        } else if s.fake_kms_clock && s.gpu.is_some() {
+            s.copier.prepare();
+            headless.draw(&mut s, &poll, false)?;
         } else {
             gpu::initial_frame(&mut s, &poll)?;
         }
