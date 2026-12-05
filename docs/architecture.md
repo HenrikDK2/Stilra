@@ -147,6 +147,7 @@ handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notif
 handlers/drm_lease.rs  fake KMS lease global, connector availability and lease lifetime
 handlers/commit_timing.rs, subsurface_commit.rs  FIFO barriers, timestamp gates and synchronized commit groups; linux_dmabuf_fence/ready.rs applies ready groups and individual deferred commits
 handlers/dnd.rs, dnd_grab.rs, dnd_offer.rs, toplevel_drag.rs  input drag grabs, drag icon, target offers and xdg attachment
+state/frame_callbacks.rs  software frame callback and presentation completion
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks, workspace swipe previews and close snapshots

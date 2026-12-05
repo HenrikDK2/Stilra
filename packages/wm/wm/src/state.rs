@@ -3,6 +3,7 @@ pub use pixel_storage::PixelStorage;
 
 mod arrange;
 mod commit;
+mod frame_callbacks;
 mod geometry;
 mod hotplug;
 pub(crate) mod idle;
