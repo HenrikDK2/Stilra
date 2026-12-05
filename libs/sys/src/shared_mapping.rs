@@ -7,6 +7,8 @@ use std::{
     sync::atomic::{AtomicU32, AtomicU64, Ordering, fence},
 };
 
+pub use crate::fault_guard::FaultGuard;
+
 const PROT_READ: i32 = 1;
 const PROT_WRITE: i32 = 2;
 const MAP_SHARED: i32 = 1;
@@ -110,6 +112,14 @@ impl SharedMapping {
 
     pub fn is_empty(&self) -> bool {
         false
+    }
+
+    /// Make writes survive a peer shrinking the file until the guard ends.
+    ///
+    /// Map an unsealed peer pool, open a guard around each batch of writes and
+    /// drop the mapping when [`FaultGuard::finish`] reports a truncation.
+    pub fn guard(&self) -> io::Result<FaultGuard<'_>> {
+        FaultGuard::new(self.base, self.len)
     }
 
     /// Copy `destination.len()` bytes starting at `offset` out of the mapping.

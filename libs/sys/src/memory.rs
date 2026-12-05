@@ -319,4 +319,4 @@ mod scatter;
 
 pub use blend::blend_argb;
 pub use opaque::copy_opaque;
-pub use pixels::PixelMemory;
+pub use pixels::{PixelLease, PixelMemory};

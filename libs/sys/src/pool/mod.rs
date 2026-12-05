@@ -1,5 +1,9 @@
 //! Persistent row workers. Linux std condvars park on private futexes.
 
+mod background;
+
+pub use background::Background;
+
 use std::{
     any::Any,
     cell::Cell,
