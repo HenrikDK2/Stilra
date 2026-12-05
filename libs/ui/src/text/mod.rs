@@ -155,6 +155,21 @@ impl Text {
         Self::new(&look.font, &look.mono)
     }
 
+    /// Uses an explicit font file alone: glyphs it lacks draw as its missing
+    /// glyph instead of triggering a scan of the system's fonts (tens of ms
+    /// once). Family names still resolve through discovery.
+    ///
+    /// ```
+    /// use stilra_ui::{Look, Text};
+    ///
+    /// let text = Text::from_look(&Look::default()).without_fallback_discovery();
+    /// # drop(text);
+    /// ```
+    pub fn without_fallback_discovery(mut self) -> Self {
+        self.shaper.without_fallback_discovery();
+        self
+    }
+
     /// `text` at `style` and `scale`, shrunk to fit `height` logical pixels.
     pub fn label(
         &mut self,

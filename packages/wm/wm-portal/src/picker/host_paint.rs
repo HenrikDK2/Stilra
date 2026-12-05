@@ -18,6 +18,12 @@ fn region_scrim(look: &Look) -> Rgba {
     Rgba::new(0, 0, 0, alpha)
 }
 
+/// Overlay text cache. A configured font file is used alone: the picker opens
+/// on a key press, so it never pays for a system font scan.
+fn picker_text(look: &Look) -> Text {
+    Text::from_look(look).without_fallback_discovery()
+}
+
 impl Host {
     pub(super) fn paint_all(&mut self) {
         self.paint_picker();
@@ -31,7 +37,7 @@ impl Host {
 
     fn paint_picker(&mut self) {
         let look = self.look();
-        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
+        let text = self.text.get_or_insert_with(|| picker_text(&look));
         let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
             return;
         };
@@ -83,7 +89,7 @@ impl Host {
 
     fn paint_region(&mut self) {
         let look = self.look();
-        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
+        let text = self.text.get_or_insert_with(|| picker_text(&look));
         let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
             return;
         };
@@ -125,7 +131,7 @@ impl Host {
 
     pub(super) fn paint_consent(&mut self) {
         let look = self.look();
-        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
+        let text = self.text.get_or_insert_with(|| picker_text(&look));
         let (Some(link), Some(consent)) = (&mut self.link, &mut self.consent) else {
             return;
         };

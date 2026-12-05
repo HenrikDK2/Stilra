@@ -13,6 +13,9 @@ struct Family {
     mono: bool,
     fonts: Vec<Font>,
     has_fallbacks: bool,
+    /// Scan system fonts when the configured file lacks a glyph; otherwise
+    /// discovery only resolves a family name.
+    discover_missing: bool,
 }
 
 impl Family {
@@ -31,6 +34,7 @@ impl Family {
             mono,
             fonts,
             has_fallbacks: false,
+            discover_missing: true,
         }
     }
 
@@ -39,7 +43,13 @@ impl Family {
             .chars()
             .all(|ch| self.fonts.iter().any(|font| font.glyph(ch).is_some()));
 
-        if !self.has_fallbacks && !covered {
+        let needs_discovery = if self.discover_missing {
+            !covered
+        } else {
+            self.fonts.is_empty()
+        };
+
+        if !self.has_fallbacks && needs_discovery {
             let index = index.get_or_insert_with(FontIndex::discover);
 
             if index.resolve(&self.name, "Regular").is_none() {
@@ -82,6 +92,12 @@ impl Shaper {
             index: None,
             glyphs: GlyphCache::new(GLYPH_CACHE),
         }
+    }
+
+    /// Explicit font files stay alone: no system scan for glyphs they lack.
+    pub(super) fn without_fallback_discovery(&mut self) {
+        self.body.discover_missing = false;
+        self.mono.discover_missing = false;
     }
 
     /// Runs `measure` on a layout of `style` able to draw `text`.
