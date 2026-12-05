@@ -15,6 +15,12 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "scale",
     "vividness",
     "brightness",
+    "night-temperature",
+    "night-from",
+    "night-to",
+    "night-fade",
+    "latitude",
+    "longitude",
 ];
 
 /// Output scales accepted, in 120ths (0.5 to 4).
@@ -74,6 +80,11 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
             )),
         }
 
+        return;
+    }
+
+    // Night light keys are validated together when the block closes.
+    if super::night::KEYS.contains(&key.text) {
         return;
     }
 

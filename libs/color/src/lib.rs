@@ -9,6 +9,7 @@ mod matrix;
 mod rgba;
 mod rows;
 mod spans;
+mod temperature;
 mod tone;
 
 pub use curve::{pq_decode, pq_encode};
@@ -17,6 +18,8 @@ pub use description::{
 };
 
 pub use rgba::Rgba;
+
+pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 
@@ -51,6 +54,15 @@ impl Transform {
         let mut matrix = conversion(src.primaries, dst.primaries);
         stretch_toward_identity(&mut matrix, vividness_stretch(src, options));
 
+        let gains = options
+            .temperature
+            .map_or([1.; 3], |kelvin| temperature::gains(kelvin, dst.primaries));
+
+        // One gain per destination channel scales its matrix row.
+        for (row, gain) in matrix.iter_mut().zip(gains) {
+            *row = row.map(|value| value * gain);
+        }
+
         let source = Curve::new(src);
         let destination = Curve::new(dst);
         let tone = tone_curve(src, dst, &source, &destination);
@@ -58,6 +70,7 @@ impl Transform {
         let identity = src.primaries == dst.primaries
             && src.transfer == dst.transfer
             && tone.is_none()
+            && gains == [1.; 3]
             && match src.transfer {
                 Transfer::Pq => true,
                 Transfer::Hlg => source.peak == destination.peak && source.beta == destination.beta,

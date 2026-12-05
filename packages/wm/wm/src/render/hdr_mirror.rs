@@ -35,6 +35,7 @@ pub(super) fn mirror(image: &mut Image, shadow: Shadow<'_>, area: Rect, pool: Op
         image.source,
         ColorDescription::default(),
         ten_bit,
+        stilra_color::Options::default(),
     );
     let first_row = area.y as usize;
     let end_row = (area.y + area.h) as usize;

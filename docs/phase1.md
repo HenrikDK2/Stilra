@@ -61,7 +61,7 @@ Top level:
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
-- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, see HDR; `scale`, see Scale.
+- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, see HDR; `scale`, see Scale.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
@@ -421,6 +421,7 @@ Headless `--hdr on` advertises BT.2020 PQ with configured peak, minimum and refe
 Color tuning (`output` block keys, HDR outputs only; SDR outputs ignore them, no SDR output stage yet; live on reload):
 - `vividness = 0..100` (percent, default 0): stretches SDR sRGB content from the sRGB gamut toward the output gamut; 100 maps sRGB primaries to the output primaries. HDR and wide-gamut content untouched.
 - `brightness = 10..100` (percent, default 100): scales SDR reference white (`reference-white` × percent, advertised to clients too). HDR content keeps its absolute PQ signal. SDR outputs: backlight control in the panel.
+- Night light: `night-temperature = 1700..6500` (kelvin, `K` suffix optional; absent = off) scales output light per channel toward that white (all content, red keeps full white). `night-from`/`night-to` (both or neither; `HH:MM` local time, `sunrise` or `sunset`) bound the night, else it is always on. Sun times need `latitude` and `longitude` (degrees, north and east positive). `night-fade` (default `30m`) is how long a schedule switch takes (smooth, linear in kelvin, steps of 25 K). Startup and config reload apply immediately; a missing or unreadable zone falls back to UTC. Tests: `WM_TEST_CLOCK=<unix seconds>` starts the schedule clock, `WM_TEST_TIME_SCALE` speeds schedule and fade.
 
 ## Calibration
 

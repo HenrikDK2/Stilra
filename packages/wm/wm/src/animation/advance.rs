@@ -16,6 +16,8 @@ fn drawn(surface: &Surface) -> Option<Rect> {
 impl State {
     /// Advances all animations to `now`. Called once before each draw.
     pub(crate) fn animate(&mut self, now: u64) {
+        self.advance_night(now);
+
         if !self.anim.active() {
             return;
         }

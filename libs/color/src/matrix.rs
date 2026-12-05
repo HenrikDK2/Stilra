@@ -50,7 +50,7 @@ fn cross(lhs: Rgb, rhs: Rgb) -> Rgb {
 }
 
 /// Inverts through the adjugate: the cofactor rows are cross products of the other two rows.
-fn inverse(matrix: Matrix) -> Matrix {
+pub(crate) fn inverse(matrix: Matrix) -> Matrix {
     let cofactors = [
         cross(matrix[1], matrix[2]),
         cross(matrix[2], matrix[0]),
@@ -66,7 +66,7 @@ fn inverse(matrix: Matrix) -> Matrix {
 }
 
 /// XYZ of an xy chromaticity at unit luminance.
-fn xyz([x, y]: [f32; 2]) -> Rgb {
+pub(crate) fn xyz([x, y]: [f32; 2]) -> Rgb {
     [x / y, 1., (1. - x - y) / y]
 }
 

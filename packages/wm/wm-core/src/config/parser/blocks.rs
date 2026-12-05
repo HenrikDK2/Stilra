@@ -195,6 +195,7 @@ impl<'a> Block<'a> {
                 self.finish_app(effects, config, errors);
             }
             BlockKind::Gaps => config.gaps = self.gaps,
+            BlockKind::Output => config.color.night = super::night::parse(&self.fields, errors),
             BlockKind::Wallpaper => config.wallpaper = super::wallpaper::parse(self, errors),
             BlockKind::Layout => self.finish_layout(config, errors),
             BlockKind::Exclude => self.finish_exclude(config, errors),

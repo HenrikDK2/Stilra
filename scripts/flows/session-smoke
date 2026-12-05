@@ -134,6 +134,7 @@ from picker_flow import (
     picker_screenshot,
     picker_windows,
 )
+from color_night_flow import color_night_fade, color_night_light, color_night_schedule
 from color_tuning_flow import color_brightness, color_vividness
 from output_color_flow import (
     hdr_blur,
@@ -209,6 +210,9 @@ if __name__ == "__main__":
             layouts,
             overrides,
             color_brightness,
+            color_night_fade,
+            color_night_light,
+            color_night_schedule,
             color_vividness,
             hdr_blur,
             output_color,

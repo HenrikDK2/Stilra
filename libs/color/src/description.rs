@@ -71,8 +71,10 @@ impl Default for ColorDescription {
 }
 
 /// Conversion preferences that are not part of either color description.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Options {
     /// SDR gamut stretch as a fraction from 0 (colorimetric) to 1 (100%).
     pub vividness: f32,
+    /// Color temperature in kelvin that the output white shifts to; `None` leaves it neutral.
+    pub temperature: Option<f32>,
 }

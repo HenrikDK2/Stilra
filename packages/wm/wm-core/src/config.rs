@@ -17,7 +17,7 @@ mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, command_words};
-pub use color::ColorTuning;
+pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
 pub use combo::{Combo, HostKey};
 pub use outline::Outline;
 pub use parser::Diagnostic;

@@ -1,5 +1,9 @@
 //! Output color tuning read from the `output` block.
 
+mod night;
+
+pub use night::{Moment, NightLight, Phase, TimeOfYear};
+
 /// Tuning applied by the output color pipeline on HDR outputs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorTuning {
@@ -9,6 +13,8 @@ pub struct ColorTuning {
     pub vividness: u8,
     /// Reference white as a percentage of `reference-white`; HDR content is untouched.
     pub brightness: u8,
+    /// Color temperature shift, absent when night light is not configured.
+    pub night: Option<NightLight>,
 }
 
 impl Default for ColorTuning {
@@ -17,6 +23,7 @@ impl Default for ColorTuning {
             reference_white: None,
             vividness: 0,
             brightness: 100,
+            night: None,
         }
     }
 }

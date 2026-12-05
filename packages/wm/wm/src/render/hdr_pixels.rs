@@ -2,12 +2,13 @@ use crate::{
     backend::kms::Pixels, effects::Scene, render::output_color::OutputColor, state::Surface,
 };
 
-use stilra_color::{ColorDescription, Input, Rows, Transform};
+use stilra_color::{ColorDescription, Input, Options, Rows, Transform};
 use wm_core::layout::Rect;
 
 pub(super) struct Output {
     dst: ColorDescription,
     ten: bool,
+    options: Options,
     rows: Rows,
 }
 
@@ -17,12 +18,21 @@ impl Output {
         src: ColorDescription,
         dst: ColorDescription,
         ten: bool,
+        options: Options,
     ) -> &Rows {
-        if cache.as_ref().is_none_or(|o| o.dst != dst || o.ten != ten) {
-            let t = Transform::new(&src, &dst, Default::default());
+        if cache
+            .as_ref()
+            .is_none_or(|o| o.dst != dst || o.ten != ten || o.options != options)
+        {
+            let t = Transform::new(&src, &dst, options);
             let rows = (if ten { t.rows10() } else { t.rows() })
                 .with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
-            *cache = Some(Self { dst, ten, rows });
+            *cache = Some(Self {
+                dst,
+                ten,
+                options,
+                rows,
+            });
         }
 
         &cache.as_ref().unwrap().rows
@@ -173,6 +183,7 @@ fn backdrop(
     offset: usize,
     frame: &[u8],
 ) {
+    let options = out.options();
     let scratch = &mut out.scratch[offset..offset + row.w as usize];
     let at = (row.y as usize * scene.bounds.w as usize + row.x as usize) * 4;
     let bytes = &frame[at..at + scratch.len() * 4];
@@ -200,8 +211,15 @@ fn backdrop(
         }
 
         let mut cache = h.output.borrow_mut();
-        let t = (h.path.get() != Some("copy"))
-            .then(|| Output::get(&mut cache, h.source, out.description, lower.ten_bit));
+        let t = (h.path.get() != Some("copy")).then(|| {
+            Output::get(
+                &mut cache,
+                h.source,
+                out.description,
+                lower.ten_bit,
+                options,
+            )
+        });
         let offset = (piece.x - row.x) as usize;
         ImageRows::new(lower, h, t).paint(
             piece.x,

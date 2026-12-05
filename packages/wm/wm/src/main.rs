@@ -181,6 +181,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.configure_wallpaper(config.wallpaper, config.wallpaper_off);
     s.configure_panel(config.panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
+    s.night.watch(&poll)?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -241,6 +242,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 gpu::COMPLETE => s.gpu_complete(&poll, refresh)?,
                 10 => s.expire_notice()?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
+                render::night_light::TOKEN => s.night_fired()?,
                 spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
                 9 => break,
                 8 => {
