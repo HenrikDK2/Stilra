@@ -38,6 +38,7 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "screenshare",
     "animations",
     "input",
+    "idle",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
 pub(super) const INPUT: &[&str] = &[
@@ -61,6 +62,14 @@ pub(super) const WINDOW: &[&str] = &[
     "outline-active",
     "outline-inactive",
     "tile-drag-key",
+];
+pub(super) const IDLE: &[&str] = &[
+    "dim",
+    "lock",
+    "screen-off",
+    "suspend",
+    "on-battery",
+    "inhibit-fullscreen",
 ];
 pub(super) const ANIMATIONS: &[&str] = &[
     "enabled",

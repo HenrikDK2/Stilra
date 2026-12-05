@@ -12,6 +12,7 @@ mod app;
 mod color;
 mod combo;
 mod input;
+mod idle;
 mod outline;
 mod parser;
 mod screenshare;
@@ -25,6 +26,7 @@ pub use input::{
     resolve as resolve_input,
 };
 
+pub use idle::Idle;
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -154,6 +156,7 @@ pub struct Config {
     pub keyboard_keymap: Option<String>,
     /// `workspace-swipe`: whether three- and four-finger swipes switch workspaces; default yes.
     pub workspace_swipe: Option<bool>,
+    pub idle: Idle,
     pub apps: Vec<App>,
     pub layouts: Vec<Layout>,
     pub keys: Keys,

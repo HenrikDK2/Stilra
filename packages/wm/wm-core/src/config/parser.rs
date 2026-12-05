@@ -13,6 +13,7 @@ mod animations;
 mod blocks;
 mod diagnostics;
 mod effects;
+mod idle;
 mod names;
 mod night;
 mod outline;
