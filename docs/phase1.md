@@ -21,7 +21,9 @@ wm reads `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.c
 
 `wm --default-config` prints the compositor's default file. The parser takes defaults from that text and applies user settings over them. Comments describe each setting. Where shown, `@default` keeps an optional value unset or follows the backend or base palette. Named rules need a name or match before they apply.
 
-Panel, wallpaper and the portal install their own missing blocks when they start. Panel and lock share the `theme` block. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
+When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. Restart the session to pick up a newly added user file when wm started with the system default.
+
+Panel, wallpaper and the portal install their own missing blocks in writable files when they start. Read-only files use component defaults for missing blocks. Panel and lock share the `theme` block. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
 
 ```
 terminal = foot
@@ -140,7 +142,7 @@ screenshare {
 Tooling:
 - Errors: `file:line:column`, the source line with the word underlined, what was expected, and the nearest valid name when one is close. All errors in the file are reported, not only the first.
 - `wm --check-config [file]` (alias `--check`): validate and exit 0/1. Starts nothing and writes nothing.
-- Reload on save (inotify, no polling): a valid save applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
+- Reload on save (inotify, no polling): a valid save or replacement of the config symlink applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
 - Invalid file at startup: wm starts with the embedded default file. Validation mode exits with a failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.

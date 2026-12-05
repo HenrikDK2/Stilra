@@ -1,0 +1,21 @@
+{ pkgs, wm }:
+let
+  inherit (pkgs) lib;
+  settings = import ./config-example.nix;
+  serialize = import ./serialize.nix { inherit lib; };
+  evaluated = lib.evalModules {
+    modules = [
+      ./options.nix
+      { programs.stilra = { inherit settings; extraConfig = "bell-flash = off\n"; }; }
+    ];
+  };
+  cfg = evaluated.config.programs.stilra;
+  golden = builtins.readFile ./config-example.conf;
+in
+assert serialize settings == golden;
+assert serialize cfg.settings == golden;
+assert serialize {} == "";
+import ./validated-config.nix {
+  inherit pkgs wm;
+  inherit (cfg) settings extraConfig;
+}

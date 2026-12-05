@@ -125,6 +125,7 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
 - `files`: `files`, the standalone file manager.
+- `compositor`, `wallpaper`, `portal`: separately installable parts of `wm` used by the Nix modules.
 - `desktop` (default): `symlinkJoin` of all of them.
 - App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
 
@@ -145,6 +146,7 @@ and completion live in `capture/pace_copy.rs`.
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [phase1.md](phase1.md): behavior, keybindings, performance rules, trace contract
+- [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
 - [Desktop API reuse audit](research/2026-12-05-reuse-audit.md): shared API proposals, estimates and slice order

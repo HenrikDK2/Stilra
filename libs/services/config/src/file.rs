@@ -26,7 +26,7 @@ pub fn create_default(path: &Path, text: &str) -> io::Result<()> {
     }
 }
 
-/// Appends a complete top-level block to an existing configuration if it is absent.
+/// Appends a missing top-level block to a writable configuration.
 ///
 /// ```no_run
 /// # use std::path::Path;
@@ -36,7 +36,7 @@ pub fn ensure_block(path: &Path, name: &str, text: &str) -> io::Result<()> {
     let path = fs::canonicalize(path)?;
     let read = || fs::read_to_string(&path);
 
-    if has_block(&read()?, name) {
+    if path.metadata()?.permissions().readonly() || has_block(&read()?, name) {
         return Ok(());
     }
 
@@ -109,8 +109,8 @@ fn lock_directory(path: &Path) -> io::Result<fs::File> {
     Ok(directory)
 }
 
-/// The user's config file: `stilra/config` in the XDG config directory.
-/// `None` when neither `XDG_CONFIG_HOME` nor `HOME` is usable.
+/// The user's XDG config file, or the system default when no user entry exists.
+/// Returns `None` when neither path can be resolved.
 ///
 /// ```
 /// if let Some(path) = stilra_config::default_path() {
@@ -118,7 +118,24 @@ fn lock_directory(path: &Path) -> io::Result<fs::File> {
 /// }
 /// ```
 pub fn default_path() -> Option<PathBuf> {
-    xdg::config_home().map(|dir| dir.join("stilra/config"))
+    let user = xdg::config_home().map(|dir| dir.join("stilra/config"));
+    let Some(system) = std::env::var_os("STILRA_DEFAULT_CONFIG") else {
+        return user;
+    };
+
+    if let Some(path) = &user
+        && !matches!(path.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
+    {
+        return user;
+    }
+
+    let system = PathBuf::from(system);
+
+    if system.is_file() {
+        return Some(system);
+    }
+
+    user
 }
 
 /// Sets `settings` in `block` of the file at `path` (see [`set_block_settings`]).

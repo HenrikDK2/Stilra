@@ -68,6 +68,7 @@ class Session:
         self.env.pop("WM_TERMINAL", None)
         self.env.pop("WM_LAUNCHER", None)
         self.env.pop("WAYLAND_DEBUG", None)
+        self.env.pop("STILRA_DEFAULT_CONFIG", None)
 
         for name, value in (env or {}).items():
             # A `None` value unsets the variable.

@@ -1,0 +1,100 @@
+{ pkgs, rust }:
+let
+  license = {
+    fullName = "PolyForm Noncommercial License 1.0.0";
+    spdxId = "PolyForm-Noncommercial-1.0.0";
+    url = "https://polyformproject.org/licenses/noncommercial/1.0.0";
+    free = false;
+  };
+  platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
+  # Keep the provisional Smithay backend dependencies together.
+  libraries = with pkgs; [
+    wayland libxkbcommon libinput seatd systemd libgbm mesa libdrm pixman libGL
+  ];
+  buildInputs = libraries ++ [ pkgs.wayland-protocols ];
+
+  version = (builtins.fromTOML (builtins.readFile ../Cargo.toml)).workspace.package.version;
+  # Every package sees the whole workspace but compiles only its own crates.
+  src = pkgs.lib.fileset.toSource {
+    root = ../.;
+    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ];
+  };
+
+  # One installable component: builds `crates` (cargo -p names) and nothing else.
+  # Tests run through `just check`, never inside a nix build.
+  component = { pname, crates, inputs ? [ ], postInstall ? "" }:
+    platform.buildRustPackage {
+      inherit pname version src postInstall;
+      cargoLock.lockFile = ../Cargo.lock;
+      cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
+      doCheck = false;
+      nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
+      buildInputs = inputs;
+      meta = { inherit license; };
+    };
+
+  compositor = component {
+    pname = "wm";
+    crates = [ "wm" "wm-calibrate" ];
+    inputs = buildInputs;
+  };
+
+  wallpaper = component { pname = "wallpaper"; crates = [ "wm-wallpaper" ]; };
+
+  portal = component {
+    pname = "wm-portal";
+    crates = [ "wm-portal" ];
+    # Portal registration (packages/portals/wm/wm-portal/data, docs/phase1.md Screen sharing).
+    postInstall = ''
+      install -Dm644 packages/portals/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+      install -Dm644 packages/portals/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+      service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
+      install -Dm644 packages/portals/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+      substituteInPlace $service --replace-fail @bindir@ $out/bin
+    '';
+  };
+
+  wm = pkgs.symlinkJoin {
+    name = "wm-${version}";
+    paths = [ compositor wallpaper portal ];
+    meta = { inherit license; };
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram "$out/bin/wm" --prefix PATH : "$out/bin"
+    '';
+  };
+
+  panel = component {
+    pname = "panel";
+    crates = [ "panel" ];
+    # The default icon theme is installed, not part of the source tree.
+    postInstall = ''
+      wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share
+    '';
+  };
+
+  # Lock screen and its logind watcher. Checks passwords through the system's setuid
+  # `unix_chkpwd` (NixOS: security.pam.services.<name> or security.wrappers.unix_chkpwd).
+  lock = component {
+    pname = "lock";
+    crates = [ "lock" ];
+  };
+
+  # On-screen indicators and power menu.
+  osd = component { pname = "osd"; crates = [ "osd" ]; };
+
+  files = component { pname = "files"; crates = [ "files" ]; };
+
+  components = { inherit wm panel lock osd files; };
+  desktop = pkgs.symlinkJoin {
+    name = "desktop-${version}";
+    paths = builtins.attrValues components;
+    meta = { inherit license; };
+  };
+in {
+  inherit rust libraries buildInputs;
+  packages = components // {
+    inherit compositor wallpaper portal desktop;
+    default = desktop;
+  };
+}
