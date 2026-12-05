@@ -54,6 +54,8 @@ pub struct Canvas {
     /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
     /// whose slot is empty. Empty for a single headless target.
     pub(super) chain: Vec<Option<OutputTarget>>,
+    /// HDR exports rotate independently of the SDR scene attachment.
+    pub(super) pq_chain: Vec<OutputTarget>,
     pub(super) current: usize,
     pub(super) textures: HashMap<u32, Texture>,
     /// Replaced textures kept alive until the in-flight command completes.
@@ -77,6 +79,7 @@ impl Canvas {
             target: OutputTarget::new(graphics, width, height)?,
             effects: EffectImages::default(),
             chain: Vec::new(),
+            pq_chain: Vec::new(),
             current: 0,
             textures: HashMap::new(),
             retired: Vec::new(),
@@ -150,6 +153,10 @@ impl Canvas {
 
     /// Records a full memory barrier moving the attachment between layouts.
     pub(super) fn transition(&self, old_layout: u32, new_layout: u32) {
+        self.transition_image(self.target.image, old_layout, new_layout);
+    }
+
+    pub(super) fn transition_image(&self, image: Handle, old_layout: u32, new_layout: u32) {
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {
@@ -165,7 +172,7 @@ impl Canvas {
             new_layout,
             src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
             dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            image: self.target.image,
+            image,
             subresource_range: color_range(),
             ..Default::default()
         };

@@ -30,6 +30,15 @@ pub struct ScanoutImage {
 }
 
 impl Canvas {
+    /// Rebuilds size-dependent resources when a nested window changes size.
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        if (width, height) != (self.target.extent.width, self.target.extent.height) {
+            *self = Self::new(self.target.graphics.clone(), width, height)?;
+        }
+
+        Ok(())
+    }
+
     /// Replaces the output target with `count` exportable images of `format`, each
     /// with a modifier from `allowed` (the scanout plane's modifiers for the format;
     /// `None` allows every exportable one). Textures stay; the first frame into each
@@ -43,8 +52,7 @@ impl Canvas {
         allowed: Option<&[u64]>,
         count: usize,
     ) -> Result<()> {
-        // The output render pass is BGRA8; 10-bit targets need their own pass.
-        if !matches!(format, Format::XR24 | Format::AR24) {
+        if !matches!(format, Format::XR24 | Format::AR24 | Format::XR30) {
             return Err(Error::other(
                 "scanout target format needs its own render pass",
             ));
@@ -63,6 +71,23 @@ impl Canvas {
 
         // The old target may still be in the frame in flight.
         self.slot.wait()?;
+
+        if format == Format::XR30 {
+            if !self.chain.is_empty() {
+                // The old SDR attachment may still be on screen. PQ composition
+                // needs a private SDR scene image while the old framebuffer retires.
+                self.target = OutputTarget::new(graphics, width, height)?;
+            }
+
+            self.chain.clear();
+            self.pq_chain = chain;
+            self.hdr = None;
+            self.current = 0;
+            return Ok(());
+        }
+
+        self.pq_chain.clear();
+        self.hdr = None;
         self.target = chain.remove(0);
         self.chain = std::iter::once(None)
             .chain(chain.into_iter().map(Some))
@@ -74,12 +99,17 @@ impl Canvas {
 
     /// Swapchain images; zero for a single headless target.
     pub fn targets(&self) -> usize {
-        self.chain.len()
+        self.chain.len().max(self.pq_chain.len())
     }
 
     /// Renders the next frame into image `index`. Its previous contents stay: the frame
     /// must repaint everything that changed since that image was last rendered.
     pub fn select(&mut self, index: usize) {
+        if index < self.pq_chain.len() {
+            self.current = index;
+            return;
+        }
+
         if index == self.current || index >= self.chain.len() {
             return;
         }
@@ -93,7 +123,9 @@ impl Canvas {
     }
 
     fn target_at(&self, index: usize) -> Option<&OutputTarget> {
-        if index == self.current {
+        if !self.pq_chain.is_empty() {
+            self.pq_chain.get(index)
+        } else if index == self.current {
             Some(&self.target)
         } else {
             self.chain.get(index)?.as_ref()
@@ -117,7 +149,9 @@ impl Canvas {
         match self.target.layout {
             Layout::Undefined => self.transition(VK_IMAGE_LAYOUT_UNDEFINED, attachment),
             Layout::Attachment => self.transition(attachment, attachment),
-            Layout::Foreign => self.ownership(VK_IMAGE_LAYOUT_GENERAL, attachment, true),
+            Layout::Foreign => {
+                self.ownership(self.target.image, VK_IMAGE_LAYOUT_GENERAL, attachment, true)
+            }
         }
 
         self.target.layout = Layout::Attachment;
@@ -130,6 +164,7 @@ impl Canvas {
         }
 
         self.ownership(
+            self.target.image,
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_GENERAL,
             false,
@@ -137,9 +172,37 @@ impl Canvas {
         self.target.layout = Layout::Foreign;
     }
 
+    pub(super) fn acquire_pq(&self) {
+        let Some(target) = self.pq_chain.get(self.current) else {
+            return;
+        };
+
+        let general = VK_IMAGE_LAYOUT_GENERAL;
+
+        match target.layout {
+            Layout::Undefined => {
+                self.transition_image(target.image, VK_IMAGE_LAYOUT_UNDEFINED, general)
+            }
+            Layout::Foreign => self.ownership(target.image, general, general, true),
+            Layout::Attachment => unreachable!("PQ images leave every submission in GENERAL"),
+        }
+    }
+
+    pub(super) fn release_pq(&mut self) {
+        if let Some(target) = self.pq_chain.get(self.current) {
+            self.ownership(
+                target.image,
+                VK_IMAGE_LAYOUT_GENERAL,
+                VK_IMAGE_LAYOUT_GENERAL,
+                false,
+            );
+            self.pq_chain[self.current].layout = Layout::Foreign;
+        }
+    }
+
     /// Records a queue family ownership transfer: from the foreign family to this queue
     /// (`acquire`), or the release back.
-    fn ownership(&self, old_layout: u32, new_layout: u32, acquire: bool) {
+    fn ownership(&self, image: Handle, old_layout: u32, new_layout: u32, acquire: bool) {
         let family = self.target.graphics.device.family;
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
@@ -156,7 +219,7 @@ impl Canvas {
             new_layout,
             src_queue_family_index: source,
             dst_queue_family_index: destination,
-            image: self.target.image,
+            image,
             subresource_range: color_range(),
             ..Default::default()
         };

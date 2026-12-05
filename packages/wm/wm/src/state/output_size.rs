@@ -49,6 +49,11 @@ impl State {
         self.w = w;
         self.h = h;
         self.frame = PixelStorage::output(w as usize * h as usize * 4);
+
+        if let Some(output) = &mut self.output_color {
+            output.resize_memory(w, h);
+        }
+
         self.presented = None;
         self.dirty = Damage::new(w, h);
 

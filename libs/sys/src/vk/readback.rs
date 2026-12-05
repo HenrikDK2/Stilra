@@ -7,6 +7,7 @@ use super::texture::{
     VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_HOST_BIT,
     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
+
 use std::io::Result;
 use std::ptr::null;
 
@@ -35,6 +36,7 @@ impl Canvas {
         let staging = Staging::new(graphics.clone(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
+        self.acquire_pq();
 
         let barrier = ImageMemoryBarrier {
             src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
@@ -77,6 +79,7 @@ impl Canvas {
         }
 
         self.record_host_read_barrier();
+        self.release_pq();
 
         let submission = self.slot.submit();
         self.slot.wait()?;

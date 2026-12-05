@@ -45,18 +45,18 @@ impl Session<'_> {
         }
     }
 
-    fn paint_dumb(&mut self, s: &mut State, software_cursor: bool) -> Result<()> {
-        if s.presented.is_some() || s.output_color.is_none() {
-            for r in s.dirty.iter() {
+    fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
+        if state.presented.is_some() || state.output_color.is_none() {
+            for r in state.dirty.iter() {
                 for b in &mut self.buffers {
                     b.damage.add(r)
                 }
             }
         }
 
-        s.compose();
+        state.compose();
 
-        if let Some(output) = &mut s.output_color
+        if let Some(output) = &mut state.output_color
             && let super::Pixels::Pending(damage) = &mut output.pixels
         {
             for r in damage.iter() {
@@ -68,7 +68,8 @@ impl Session<'_> {
             damage.clear();
         }
 
-        self.buffers[self.next].paint(s, software_cursor.then_some(self.cursor))?;
+        self.buffers[self.next].paint(state, software_cursor.then_some(self.cursor))?;
+
         Ok(())
     }
 

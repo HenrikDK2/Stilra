@@ -19,7 +19,6 @@ impl State {
         gpu.imports.begin_compose(&mut self.trace, self.scale);
         let eligible = !software_cursor
             && !scene::software(self)
-            && self.output_color.is_none()
             && self.presented.is_none()
             && !gpu.imports.lost;
         let client = if eligible {
@@ -33,6 +32,7 @@ impl State {
                 self.dirty.add(self.bounds());
             }
 
+            crate::render::hdr_surface::plan(self);
             gpu.propagation.apply(self, &mut gpu.caches);
             gpu.merge_dirty(self);
 

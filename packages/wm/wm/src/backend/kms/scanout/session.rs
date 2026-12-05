@@ -62,7 +62,7 @@ impl Session<'_> {
             for buffer in &mut self.buffers {
                 buffer.damage.clear();
             }
-        } else if self.scanned_out {
+        } else if self.scanned_out && !gpu {
             state.dirty.add(state.bounds());
 
             for buffer in &mut self.buffers {

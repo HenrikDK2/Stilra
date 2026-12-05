@@ -220,7 +220,11 @@ impl OutputTarget {
         };
 
         let framebuffer = FramebufferCreateInfo {
-            render_pass: self.graphics.pass,
+            render_pass: if self.format == Format::XR30 {
+                self.graphics.hdr.pass
+            } else {
+                self.graphics.pass
+            },
             attachment_count: 1,
             p_attachments: &self.view,
             width: self.extent.width,

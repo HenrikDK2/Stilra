@@ -22,15 +22,26 @@ const CANDIDATES: [[u8; 4]; 2] = [*b"XR24", *b"AR24"];
 
 /// The target format and the plane modifiers allowed for it; `None` modifiers allow
 /// every modifier the renderer exports (fake planes with `--planes tiled`).
-pub(crate) fn negotiate(primary: &[Format], any_modifier: bool) -> Option<([u8; 4], Vec<u64>)> {
-    CANDIDATES.iter().find_map(|fourcc| {
+pub(crate) fn negotiate(
+    primary: &[Format],
+    any_modifier: bool,
+    hdr: bool,
+) -> Option<([u8; 4], Vec<u64>)> {
+    let candidates: &[[u8; 4]] = if hdr { &[*b"XR30"] } else { &CANDIDATES };
+    candidates.iter().find_map(|fourcc| {
         let modifiers: Vec<u64> = primary
             .iter()
             .filter(|format| format.fourcc == *fourcc)
             .map(|format| format.modifier)
             .collect();
 
-        (!modifiers.is_empty() || any_modifier).then_some((*fourcc, modifiers))
+        if modifiers.is_empty() {
+            None
+        } else if any_modifier {
+            Some((*fourcc, Vec::new()))
+        } else {
+            Some((*fourcc, modifiers))
+        }
     })
 }
 

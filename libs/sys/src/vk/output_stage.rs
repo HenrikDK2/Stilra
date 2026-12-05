@@ -25,7 +25,7 @@ const STAGE_FRAGMENT: u32 = 0x10;
 pub(super) struct OutputStage {
     graphics: Rc<QuadPipelines>,
     light: EffectImage,
-    codes: EffectImage,
+    codes: Option<EffectImage>,
     pool: Handle,
     /// Samples the canvas target, which is in `GENERAL` while the stage runs.
     frame: Handle,
@@ -42,7 +42,11 @@ impl OutputStage {
 
         let mut stage = Self {
             light: EffectImage::new(graphics.clone(), Kind::Float, width, height)?,
-            codes: EffectImage::new(graphics.clone(), Kind::Pq, width, height)?,
+            codes: canvas
+                .pq_chain
+                .is_empty()
+                .then(|| EffectImage::new(graphics.clone(), Kind::Pq, width, height))
+                .transpose()?,
             graphics,
             pool: null_mut(),
             frame: null_mut(),
@@ -227,9 +231,15 @@ impl Light<'_> {
 
         let stage = canvas.hdr.as_ref().unwrap();
         let light = stage.light.set;
-        let framebuffer = stage.codes.framebuffer;
         stage.light.barrier(command, Stage::Written);
-        stage.codes.barrier(command, stage.before());
+
+        let framebuffer = if let Some(codes) = &stage.codes {
+            codes.barrier(command, stage.before());
+            codes.framebuffer
+        } else {
+            canvas.acquire_pq();
+            canvas.pq_chain[canvas.current].framebuffer
+        };
 
         let render_area = Rect2D {
             offset: Offset2D::default(),
@@ -287,6 +297,7 @@ impl Light<'_> {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         );
         canvas.hdr.as_mut().unwrap().written = true;
+        canvas.release_pq();
 
         canvas.submit_frame()
     }
@@ -297,6 +308,12 @@ impl Canvas {
         self.hdr
             .as_ref()
             .filter(|stage| stage.written)
-            .map(|stage| stage.codes.image)
+            .and_then(|stage| {
+                stage
+                    .codes
+                    .as_ref()
+                    .map(|codes| codes.image)
+                    .or_else(|| self.pq_chain.get(self.current).map(|target| target.image))
+            })
     }
 }

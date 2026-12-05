@@ -41,6 +41,8 @@ def run(wm):
                     "--backend",
                     "kms",
                     "--dry-run",
+                    "--renderer",
+                    "vulkan",
                     "--hdr",
                     "on",
                     "--config",
