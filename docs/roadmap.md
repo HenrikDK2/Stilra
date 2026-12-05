@@ -15,13 +15,15 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | Stage 2 #1: fixed-refresh game path | wm present, KMS, input |
 | Stage 2 #2: float resize at 5120x1440 | wm resize, compose |
-| Stage 2 #3, #6: software ICC LUT, SDR stage, night-shift | color |
+| Stage 2 #5: GPU resample (scaled commits) | wm render |
+| `invalid` flow over 0.5 s budget | tests |
 | Stage 2 #4: swipe preview under load | wm |
 | Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 
 ## Next (unblocked, not started)
 
-- Stage 2 ranking rows 5, 8-10 ( GPU resample, rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
+- Software ICC full-damage frame still over 8.33 ms at 1080p (10.2 ms, 2 threads).
+- Stage 2 ranking rows 8-10 ( GPU resample, rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
 
 ## Blocked
 
@@ -46,6 +48,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Stage 2 color (#3, #6):** software night shift 60 -> 2.1 ms at 1080p (214 -> 10 ms at 5120x1440), software ICC 19.8 -> 10.2 ms at 1080p (2 threads, packed quantization), exact pixels; +1728 B accepted.
 - **Stage 2 game path (#1, round 1):** flip timing, missed-refresh counts, key-driven redraw bench rows; loaded 5120x1440 misses are late client commits; 1 ms repaint lead kept (+1.75% round).
 - **Stage 2 app first frames:** calibrate cold first commit 18.1 -> 7.3 ms p99 at 5120x1440, picker thumbnail p99 13.7 -> 4.3 ms, OSD 30.6 -> 19.6 ms, picker 28.4 -> 22.3 ms.
 - **Stage 2 panel (#7, area closed at 4.9% round):** geometry paint p99 113-134 µs (target 250), slider focus p99 ~64 µs (was 2.3 ms), 0 idle wakeups in 10 s; shared `Painter` clipping.
@@ -94,6 +97,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), OSD power menu first frame p99 14.3 ms (`libs/facade/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, swipe preview under load.
+Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), OSD power menu first frame p99 14.3 ms (`libs/facade/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load.
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
