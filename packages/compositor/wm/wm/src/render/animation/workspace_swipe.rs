@@ -1,6 +1,7 @@
 //! Finger-driven workspace slides reuse the normal animated window path.
 
 use super::{Path, Track};
+use crate::render::Damage;
 use crate::state::State;
 use wm_core::layout::Rect;
 
@@ -103,16 +104,9 @@ impl State {
             let visual = path.visual(0.0, None);
 
             if surface.visual != visual {
-                if let Some(old) = surface.visual {
-                    self.dirty.add(old.visible());
-                } else if let Some(rect) = surface.rect {
-                    self.dirty.add(rect);
-                }
-
-                if let Some(next) = visual {
-                    self.dirty.add(next.visible());
-                }
-
+                let old = surface.visual.map(|old| old.visible()).or(surface.rect);
+                let next = visual.map(|next| next.visible());
+                damage_slide(&mut self.dirty, old, next, self.gpu.is_some());
                 surface.visual = visual;
             }
         }
@@ -162,5 +156,22 @@ impl State {
                 }
             }
         }
+    }
+}
+
+fn damage_slide(dirty: &mut Damage, old: Option<Rect>, next: Option<Rect>, gpu: bool) {
+    // Keep software's rectangle-level occlusion and import skips.
+    if gpu
+        && let (Some(old), Some(next)) = (old, next)
+        && old.y == next.y
+        && old.h == next.h
+        && !old.clip(next).is_empty()
+    {
+        dirty.add(old.union(next));
+        return;
+    }
+
+    for rect in old.into_iter().chain(next) {
+        dirty.add(rect);
     }
 }
