@@ -244,6 +244,7 @@ impl GlobalShortcuts {
             env.picker.bind(BindRequest {
                 ticket: pending.ticket,
                 app_id,
+                manage: false,
                 items,
             });
 
@@ -263,6 +264,10 @@ impl GlobalShortcuts {
         outcome: BindOutcome,
         env: &mut Env,
     ) -> io::Result<()> {
+        if self.management_answer(ticket, &outcome, env)? {
+            return Ok(());
+        }
+
         let Some(index) = self
             .pending
             .iter()

@@ -120,12 +120,13 @@ fn slot_pointer(
     shown: Shown,
     placement: Option<Placement>,
     pointer: Option<&Placed>,
+    mode: Mode,
 ) -> Option<Placed> {
     if shown != Shown::Live {
         return None;
     }
 
-    stream_cursor::in_slot(placement?, pointer?)
+    stream_cursor::in_slot(placement?, pointer?, mode)
 }
 
 /// Metadata streams: tell the portal where the pointer is, once per change.
@@ -134,7 +135,7 @@ fn report_metadata(stream: &mut Stream, pointer: Option<&Placed>) {
         return;
     }
 
-    let placed = slot_pointer(stream.shown, stream.placement, pointer);
+    let placed = slot_pointer(stream.shown, stream.placement, pointer, Mode::Metadata);
     let crop = stream.crop();
 
     stream.cursor.report(&stream.object, placed.as_ref(), crop);
@@ -184,7 +185,12 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
     // joining its damage; the sprite itself is drawn over the copied pixels.
     let draw = (stream.cursor.mode == Mode::Embedded)
         .then(|| {
-            let placed = slot_pointer(stream.shown, stream.placement, delivery.pointer);
+            let placed = slot_pointer(
+                stream.shown,
+                stream.placement,
+                delivery.pointer,
+                Mode::Embedded,
+            );
             let content = stream.placement.map(|placement| placement.content);
 
             stream_cursor::clipped(placed, content?)

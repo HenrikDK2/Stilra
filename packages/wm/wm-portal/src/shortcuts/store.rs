@@ -75,6 +75,16 @@ impl Store {
         }
     }
 
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.entries.iter().map(|entry| {
+            (
+                entry.app_id.as_str(),
+                entry.shortcut_id.as_str(),
+                entry.trigger.as_str(),
+            )
+        })
+    }
+
     /// The trigger remembered for this app's shortcut.
     pub fn trigger(&self, app_id: &str, shortcut_id: &str) -> Option<&str> {
         self.entries

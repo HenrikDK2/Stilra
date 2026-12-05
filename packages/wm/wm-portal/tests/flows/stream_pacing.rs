@@ -169,3 +169,46 @@ fn follower_keepalive_does_not_spin() {
         "a follower resent on its own"
     );
 }
+
+#[test]
+fn metadata_cursor_has_its_own_buffer() {
+    let mut flow = Flow::new();
+    let frontend = flow.frontend();
+
+    flow.attach_wm();
+    flow.wm().state.capture.config.keepalive_ms = 0;
+    flow.attach_pipewire(DaemonOptions {
+        buffers: 3,
+        consumer: ConsumerMode::Hold,
+        ..DaemonOptions::default()
+    });
+    flow.start_portal(frontend, &[("WM_TEST_PORTAL_PICK", PICK_OUTPUT)]);
+
+    let mut session = Session::new(frontend, "meta", APP);
+    session.cursor_mode = Some(4);
+    assert_eq!(session.share(&mut flow, 2, None).code, 0);
+
+    let stream = flow.pipewire_stream(0);
+
+    for slot in 0..2 {
+        wait_armed(&mut flow);
+        assert_eq!(flow.wm().produce(0, frame(0xff00_0001, vec![FULL])), slot);
+        let received = flow.next_frame(stream);
+        assert_eq!(received.buffer_id, slot);
+        assert!(received.chunk.size > 0);
+    }
+
+    flow.wm().cursor_image(0);
+    flow.wm().cursor_move(0, 32, 48);
+    let cursor = flow.next_frame(stream);
+    assert_eq!(cursor.buffer_id, 2);
+    assert_eq!(cursor.chunk.size, 0);
+    assert_eq!(cursor.cursor_position, (32, 48));
+    assert!(cursor.damage.is_empty());
+    assert!(flow.wm().armed(0).is_empty());
+
+    flow.pipewire().stream(stream).give_back();
+    wait_armed(&mut flow);
+    assert_eq!(flow.wm().produce(0, frame(0xff00_0002, vec![FULL])), 0);
+    assert_eq!(flow.next_frame(stream).first_pixel, Some(0xff00_0002));
+}

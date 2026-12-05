@@ -23,6 +23,7 @@ pub struct BindRequest {
     /// Own ticket space: one open dialog per call.
     pub ticket: u64,
     pub app_id: String,
+    pub manage: bool,
     pub items: Vec<BindItem>,
 }
 

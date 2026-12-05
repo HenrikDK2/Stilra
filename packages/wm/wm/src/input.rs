@@ -19,6 +19,9 @@ const KEY_CAPS_LOCK: u32 = 58;
 /// Lock (Caps Lock) bit in `wl_keyboard.modifiers` masks.
 const LOCK_MODIFIER: u32 = 1 << 1;
 
+/// Mod2 is the real modifier for Num Lock.
+pub(crate) const NUM_LOCK_MODIFIER: u32 = 1 << 4;
+
 #[derive(Copy, Clone, Default, PartialEq, Eq)]
 pub enum KeyRoute {
     #[default]
@@ -204,6 +207,15 @@ impl State {
         }
     }
 
+    pub(crate) fn set_num_lock(&mut self, enabled: bool) {
+        if self.share.shortcuts.num_lock_led == Some(enabled) {
+            return;
+        }
+
+        self.share.shortcuts.num_lock_led = Some(enabled);
+        self.modifiers(self.mods);
+    }
+
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
         self.note_input();
         self.trace.push(Event::Key(key, down));
@@ -218,7 +230,6 @@ impl State {
         }
 
         self.pressed[i] = down;
-        self.share.shortcuts.track_num_lock(key, down);
         self.update_modifiers(key);
 
         if !down {

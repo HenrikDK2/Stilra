@@ -98,7 +98,7 @@ fn two_step_modifier_fixation_then_buffers_params() {
 
     let counts = value(buffers_param, buffers::BUFFERS).as_choice().unwrap();
     let counts: Vec<i32> = counts.values().map(|pod| pod.as_int().unwrap()).collect();
-    assert_eq!(counts, [4, 2, 8]);
+    assert_eq!(counts, [5, 3, 8]);
 
     let meta_types: Vec<u32> = params[5..9]
         .iter()

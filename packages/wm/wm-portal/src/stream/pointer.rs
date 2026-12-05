@@ -167,7 +167,7 @@ impl Stream {
             Some(slot) => slot,
             None => {
                 // No free buffer: the next frame carries it; retry one gap on.
-                let Some(slot) = self.slots.queue_free() else {
+                let Some(slot) = self.slots.queue_cursor() else {
                     self.pointer.last_ns = now_ns;
                     return;
                 };

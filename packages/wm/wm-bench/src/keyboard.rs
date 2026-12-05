@@ -21,6 +21,7 @@ const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
 /// `Print` (evdev `KEY_SYSRQ`).
 const KEY_PRINT: u32 = 99;
+const MASK_NUM: u32 = 1 << 4;
 const KEY_NUMLOCK: u32 = 69;
 const KEY_RIGHT_CTRL: u32 = 97;
 const KEY_HOME: u32 = 102;
@@ -65,6 +66,7 @@ fn modifier_mask(name: &str) -> Result<u32> {
         "alt" => Ok(MASK_ALT),
         "ctrl" => Ok(MASK_CTRL),
         "shift" => Ok(MASK_SHIFT),
+        "num" => Ok(MASK_NUM),
         _ => Err(format!("unknown modifier {name}").into()),
     }
 }
@@ -141,7 +143,7 @@ fn send_command(
     let edge = Edge::parse(edge)?;
     let (key, mask) = combo(combo_text)?;
 
-    virtual_keyboard.modifiers(mask, 0, 0, 0);
+    virtual_keyboard.modifiers(mask & !MASK_NUM, 0, mask & MASK_NUM, 0);
     let sent_at_nanos = monotonic_ns();
     let protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
 

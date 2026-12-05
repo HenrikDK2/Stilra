@@ -3,8 +3,8 @@
 //! pixel, and on release finishes its activation and triggers the driver
 //! like `trigger_targets` in libpipewire's `impl-node.c`.
 use super::{
-    CHUNK_OFFSET, CONSUMER_OFFSET, CROP_OFFSET, ConsumerMode, DAMAGE_OFFSET, DAMAGE_REGIONS,
-    HEADER_OFFSET, IO_OFFSET, SKELETON_SIZE, connection::Stream,
+    CHUNK_OFFSET, CONSUMER_OFFSET, CROP_OFFSET, CURSOR_OFFSET, ConsumerMode, DAMAGE_OFFSET,
+    DAMAGE_REGIONS, HEADER_OFFSET, IO_OFFSET, SKELETON_SIZE, connection::Stream,
 };
 
 use stilra_pipewire::{
@@ -33,6 +33,7 @@ pub struct ReceivedFrame {
     /// Valid regions before the end marker.
     pub damage: Vec<Region>,
     pub chunk: Chunk,
+    pub cursor_position: (i32, i32),
     /// First BGRx word at the chunk offset; `None` for DmaBuf.
     pub first_pixel: Option<u32>,
     /// `signal_time` the portal wrote when it triggered the consumer.
@@ -171,6 +172,14 @@ impl Stream {
             damage: read_damage(metas, base + DAMAGE_OFFSET),
             first_pixel: self.first_pixel(buffer_id, &chunk),
             chunk,
+            cursor_position: (
+                metas
+                    .load_u32(base + CURSOR_OFFSET + meta::CURSOR_POSITION)
+                    .unwrap() as i32,
+                metas
+                    .load_u32(base + CURSOR_OFFSET + meta::CURSOR_POSITION + 4)
+                    .unwrap() as i32,
+            ),
             signal_time,
         }
     }

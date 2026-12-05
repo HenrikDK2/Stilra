@@ -24,6 +24,7 @@ pub enum SlotState {
 pub struct Slots {
     states: [SlotState; MAX_SLOTS],
     count: usize,
+    cursor: Option<u32>,
 }
 
 impl Slots {
@@ -32,15 +33,18 @@ impl Slots {
         Self {
             states: [SlotState::Free; MAX_SLOTS],
             count: count.min(MAX_SLOTS),
+            cursor: None,
         }
     }
 
     /// `count` slots for new graph buffers backed by the same wm pool:
     /// captures still pending in wm stay armed, every other slot is free.
-    pub fn reoffered(&self, count: usize) -> Self {
+    pub fn reoffered(&self, count: usize, cursor: bool) -> Self {
         let mut next = Self::new(count);
 
-        for index in 0..next.count.min(self.count) {
+        next.cursor = (cursor && next.count > 1).then(|| (next.count - 1) as u32);
+
+        for index in 0..next.video_count().min(self.video_count()) {
             if self.states[index] == SlotState::Armed {
                 next.states[index] = SlotState::Armed;
             }
@@ -66,14 +70,16 @@ impl Slots {
     /// Every slot is in the graph: nothing can be armed until the
     /// consumer hands a buffer back.
     pub fn all_in_graph(&self) -> bool {
-        let states = &self.states[..self.count];
+        let states = &self.states[..self.video_count()];
 
         !states.is_empty() && states.iter().all(|state| *state == SlotState::InGraph)
     }
 
     /// Marks the first free slot armed and returns it.
     pub fn arm(&mut self) -> Option<u32> {
-        let slot = self.find(SlotState::Free)?;
+        let slot = self.states[..self.video_count()]
+            .iter()
+            .position(|state| *state == SlotState::Free)? as u32;
 
         self.states[slot as usize] = SlotState::Armed;
 
@@ -81,8 +87,12 @@ impl Slots {
     }
 
     /// Marks a free slot queued, for a buffer the portal fills itself.
-    pub fn queue_free(&mut self) -> Option<u32> {
-        let slot = self.find(SlotState::Free)?;
+    pub fn queue_cursor(&mut self) -> Option<u32> {
+        let slot = self.cursor?;
+
+        if self.state(slot) != Some(SlotState::Free) {
+            return None;
+        }
 
         self.states[slot as usize] = SlotState::Queued;
 
@@ -160,6 +170,10 @@ impl Slots {
                 *state = SlotState::Free;
             }
         }
+    }
+
+    fn video_count(&self) -> usize {
+        self.cursor.map_or(self.count, |slot| slot as usize)
     }
 
     fn find(&self, wanted: SlotState) -> Option<u32> {

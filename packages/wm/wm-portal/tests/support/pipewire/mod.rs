@@ -66,20 +66,23 @@ pub const BUFFER_COUNT: u32 = 4;
 pub const DAMAGE_REGIONS: usize = 16;
 
 /// Metas of every buffer, back to back (sizes are multiples of 8).
-pub const METAS: [(u32, u32); 3] = [
+pub const METAS: [(u32, u32); 4] = [
     (meta::HEADER, meta::HEADER_SIZE as u32),
     (meta::VIDEO_CROP, meta::REGION_SIZE as u32),
     (
         meta::VIDEO_DAMAGE,
         (DAMAGE_REGIONS * meta::REGION_SIZE) as u32,
     ),
+    (meta::CURSOR, CURSOR_META_SIZE as u32),
 ];
 
 /// Offsets inside one buffer skeleton.
 pub const HEADER_OFFSET: usize = 0;
 pub const CROP_OFFSET: usize = HEADER_OFFSET + meta::HEADER_SIZE;
 pub const DAMAGE_OFFSET: usize = CROP_OFFSET + meta::REGION_SIZE;
-pub const CHUNK_OFFSET: usize = DAMAGE_OFFSET + DAMAGE_REGIONS * meta::REGION_SIZE;
+const CURSOR_META_SIZE: usize = meta::CURSOR_SIZE + meta::BITMAP_SIZE + 8;
+pub const CURSOR_OFFSET: usize = DAMAGE_OFFSET + DAMAGE_REGIONS * meta::REGION_SIZE;
+pub const CHUNK_OFFSET: usize = CURSOR_OFFSET + CURSOR_META_SIZE;
 pub const SKELETON_SIZE: usize = CHUNK_OFFSET + abi::chunk::SIZE;
 
 /// How the daemon answers each new connection.

@@ -22,6 +22,11 @@ const VT_RELDISP: usize = 0x5605;
 const VT_ACTIVATE: usize = 0x5606;
 
 // linux/kd.h console requests.
+const KDGETLED: usize = 0x4b31;
+const KDGKBLED: usize = 0x4b64;
+const KDSKBLED: usize = 0x4b65;
+const LED_NUM: u8 = 2;
+
 const KDSETMODE: usize = 0x4b3a;
 const KDGETMODE: usize = 0x4b3b;
 const KDGKBMODE: usize = 0x4b44;
@@ -243,6 +248,24 @@ impl Console {
         }
 
         Ok(console)
+    }
+
+    /// Num Lock indicator on the active virtual console.
+    pub fn num_lock_led(&self) -> io::Result<bool> {
+        let leds: u8 = read_value(&self.0.file, KDGETLED)?;
+        Ok(leds & LED_NUM != 0)
+    }
+
+    /// Request a Num Lock change while preserving other keyboard LED flags.
+    pub fn set_num_lock(&self, enabled: bool) -> io::Result<bool> {
+        let flags: u8 = read_value(&self.0.file, KDGKBLED)?;
+        let flags = (flags & !LED_NUM) | (u8::from(enabled) * LED_NUM);
+
+        self.0.set_scalar(KDSKBLED, i32::from(flags))?;
+
+        let current: u8 = read_value(&self.0.file, KDGKBLED)?;
+
+        Ok(current & LED_NUM != 0)
     }
 
     /// Whether our console is the one currently shown.

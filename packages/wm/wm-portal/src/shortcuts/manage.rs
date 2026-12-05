@@ -3,6 +3,8 @@
 //! `org.stilra.PortalShortcuts` on the portal object, open to every peer of
 //! the user's session bus (the portal frontend check does not apply). A
 //! settings tool or `busctl` calls it:
+//! - `List()`: lists live and remembered shortcuts by app.
+//! - `Manage(app_id)`: opens that app's shortcut editor.
 //! - `Revoke(app_id, shortcut_id)`: forgets the trigger; live shortcuts lose it.
 //! - `SetTrigger(app_id, shortcut_id, trigger)`: remembers a new trigger (XDG
 //!   spelling) and rebinds live shortcuts when wm accepts it.
@@ -12,6 +14,10 @@ use super::{Env, GlobalShortcuts, shortcut_array, trigger::Trigger};
 
 use std::io;
 use stilra_dbus::{Message, Value};
+
+mod dialog;
+
+pub(super) use dialog::Management;
 
 pub const MANAGE: &str = "org.stilra.PortalShortcuts";
 
@@ -25,6 +31,7 @@ pub(super) struct Edit {
     trigger_description: String,
     /// What wm held before; bound again when wm refuses the new one.
     previous: String,
+    cancelled: bool,
 }
 
 impl GlobalShortcuts {
@@ -32,6 +39,11 @@ impl GlobalShortcuts {
         let member = call.member.as_deref().unwrap_or("");
 
         match (member, call.body.as_slice()) {
+            ("List", []) => env.bus.send(call.reply(vec![self.list_managed()])),
+            ("Manage", [Value::String(app_id)]) if !app_id.is_empty() => {
+                self.manage_dialog(app_id, env);
+                env.bus.send(call.reply(vec![]))
+            }
             ("Revoke", [Value::String(app_id), Value::String(id)]) => {
                 self.revoke(app_id, id, env)?;
                 env.bus.send(call.reply(vec![]))
@@ -61,6 +73,17 @@ impl GlobalShortcuts {
 
     fn revoke(&mut self, app_id: &str, id: &str, env: &mut Env) -> io::Result<()> {
         self.store.forget(app_id, id);
+
+        for edit in &mut self.edits {
+            if edit.id == id
+                && self
+                    .sessions
+                    .get(&edit.session)
+                    .is_some_and(|session| session.app_id == app_id)
+            {
+                edit.cancelled = true;
+            }
+        }
 
         let paths: Vec<String> = self.live_sessions(app_id, id);
 
@@ -107,6 +130,14 @@ impl GlobalShortcuts {
         }
 
         for path in live {
+            if self
+                .edits
+                .iter()
+                .any(|edit| edit.session == path && edit.id == id)
+            {
+                continue;
+            }
+
             let previous = self.sessions[&path]
                 .bound
                 .iter()
@@ -126,6 +157,7 @@ impl GlobalShortcuts {
                 trigger: trigger.into(),
                 trigger_description: parsed.description.clone(),
                 previous,
+                cancelled: false,
             });
         }
     }
@@ -158,6 +190,10 @@ impl GlobalShortcuts {
         };
 
         let edit = self.edits.remove(index);
+
+        if edit.cancelled {
+            return Ok(true);
+        }
 
         let Some(session) = self.sessions.get_mut(session_handle) else {
             return Ok(true);

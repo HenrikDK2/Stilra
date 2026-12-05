@@ -127,6 +127,13 @@ impl Surface {
         (scale.physical(self.size.0), scale.physical(self.size.1))
     }
 
+    pub fn preferred_buffer_scale(&self, factor: i32) -> bool {
+        let before = self.scale();
+        self.scale.set_fallback(Scale::from_integer(factor.max(1)));
+
+        self.scale() != before
+    }
+
     /// Pixels a frame for this surface holds.
     pub fn pixel_count(&self) -> usize {
         let (width, height) = self.buffer_size();

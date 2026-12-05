@@ -23,8 +23,8 @@ use crate::{
 };
 
 use bind::Pending;
-use manage::Edit;
 pub use manage::MANAGE;
+use manage::{Edit, Management};
 use std::{collections::BTreeMap, io};
 use stilra_dbus::{Interface, Message, Type, Value};
 use store::Store;
@@ -70,6 +70,7 @@ pub struct GlobalShortcuts {
     pending: Vec<Pending>,
     /// Manage edits waiting for wm's verdict.
     edits: Vec<Edit>,
+    management: Vec<Management>,
     /// Last approval dialog ticket handed out.
     next_ticket: u64,
     store: Store,
@@ -81,6 +82,7 @@ impl GlobalShortcuts {
             sessions: BTreeMap::new(),
             pending: Vec::new(),
             edits: Vec::new(),
+            management: Vec::new(),
             next_ticket: 0,
             store: Store::load(),
         }

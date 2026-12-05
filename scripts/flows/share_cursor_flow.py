@@ -1,6 +1,6 @@
 """Portal stream cursor modes: embedded into the pixels, or sent as metadata events."""
 
-from capture_cursor_flow import SPRITE_H, SPRITE_W, expected, move
+from capture_cursor_flow import SPRITE_H, SPRITE_W, expected, move, sprite
 from capture_flow import background
 from share_portal import portal_session
 
@@ -41,6 +41,35 @@ def share_cursor_embedded():
         assert frame["rects"] == "100,50,10,20;200,100,10,20;250,150,10,20", frame
         assert pixels == expected(base, (250, 150))
         assert not cursor_events(portal.poll())
+        s.finish()
+
+
+def share_cursor_scaled():
+    """Embedded cursor dimensions and position scale with the capture."""
+    with portal_session() as (s, portal):
+        background(s, 40)
+        move(s, 100, 50)
+        portal.ok("source out output WM-1")
+        portal.negotiate(f"session main out {EMBEDDED} 0 160 120")
+        portal.cmd("pool main 2")
+        portal.ok("arm main 0")
+        _, pixels = portal.frame("main")
+        assert len(pixels) == 160 * 120 * 3
+
+        points = {
+            (x, y)
+            for y in range(120)
+            for x in range(160)
+            if pixels[(y * 160 + x) * 3 : (y * 160 + x + 1) * 3] != bytes([40]) * 3
+        }
+
+        sampled = {
+            (50 + x, 25 + y)
+            for x in range(5)
+            for y in range(10)
+            if sprite(x * 2, y * 2) is not None
+        }
+        assert points == sampled, points
         s.finish()
 
 

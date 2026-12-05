@@ -136,6 +136,17 @@ impl Session<'_> {
                 if device.dropped {
                     if (e.kind, e.code) == (0, 0) {
                         device.dropped = false;
+
+                        if let Some(enabled) = device
+                            .device
+                            .num_lock_led()
+                            .ok()
+                            .flatten()
+                            .or_else(|| self.tty.num_lock_led().ok())
+                        {
+                            s.set_num_lock(enabled);
+                        }
+
                         self.release_pressed(slot, s);
 
                         if let Some(route) = self.inputs[slot]
@@ -156,6 +167,8 @@ impl Session<'_> {
 
                 match (e.kind, e.code) {
                     (0, 3) => device.dropped = true,
+                    // EV_LED / LED_NUML reports the kernel's effective indicator.
+                    (0x11, 0) if device.is_keyboard => s.set_num_lock(e.value != 0),
                     (1, code) if matches!(code, 0..=255 | 272..=279) && (down || e.value == 0) => {
                         let i = usize::from(code);
                         let pressed = &mut device.pressed[i];
@@ -187,6 +200,18 @@ impl Session<'_> {
                                 },
                             );
                             continue;
+                        }
+
+                        if code == 69 && down {
+                            let enabled = !s.share.shortcuts.num_lock_led.unwrap_or(false);
+
+                            match device.device.set_num_lock_led(enabled).ok().flatten() {
+                                Some(enabled) => s.set_num_lock(enabled),
+                                None => match self.tty.set_num_lock(enabled) {
+                                    Ok(enabled) => s.set_num_lock(enabled),
+                                    Err(error) => eprintln!("Num Lock LED: {error}"),
+                                },
+                            }
                         }
 
                         let held = |left: usize, right: usize| {

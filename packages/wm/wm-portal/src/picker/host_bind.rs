@@ -5,6 +5,7 @@ use super::{
     bind_ui::BindUi,
     host::{ActiveBind, Host},
     host_paint::{PICKER_SCRIM, picker_text},
+    keys::Reply,
     surface::{Kind, Surface},
     ui::painter::Painter,
 };
@@ -12,6 +13,20 @@ use super::{
 use stilra_ui::wash;
 
 impl Host {
+    pub(super) fn bind_input(
+        &mut self,
+        input: impl FnOnce(&mut ActiveBind) -> (Reply, Option<BindOutcome>),
+    ) -> bool {
+        let Some(bind) = &mut self.bind else {
+            return false;
+        };
+
+        let (reply, outcome) = input(bind);
+
+        self.bind_decide(outcome);
+        reply == Reply::Redraw
+    }
+
     /// Shows the dialog once the overlay globals are bound; asks for them first.
     pub fn bind(&mut self, request: BindRequest) {
         if self.link.is_none() {
@@ -69,7 +84,7 @@ impl Host {
 
         self.bind = Some(ActiveBind {
             ticket: request.ticket,
-            ui: BindUi::new(request.app_id, request.items),
+            ui: BindUi::new(request.app_id, request.items, request.manage),
             surface,
         });
 
