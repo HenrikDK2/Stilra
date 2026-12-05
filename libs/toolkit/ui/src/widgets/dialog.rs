@@ -35,8 +35,13 @@ impl DialogCard {
 
     /// Paint only the card and its border. The caller owns the surrounding scrim.
     pub fn paint_bordered(self, brush: &mut Brush) {
-        brush.painter.fill(self.card, 14, brush.theme.popover);
-        brush.painter.ring(self.card, 14, 1, brush.theme.border);
+        Self::paint_frame(brush, self.card, 14);
+    }
+
+    /// Paint a themed card around bounds set by the caller's layout.
+    pub fn paint_frame(brush: &mut Brush, bounds: Rect, radius: i32) {
+        brush.painter.fill(bounds, radius, brush.theme.popover);
+        brush.painter.ring(bounds, radius, 1, brush.theme.border);
     }
 
     pub fn centered(backdrop: Rect, width: i32, height: i32) -> Self {

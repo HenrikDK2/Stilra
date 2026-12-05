@@ -1,6 +1,6 @@
 //! Dialog frame: centered glass panel on a scrim, with header separator.
 use super::painter::Painter;
-use stilra_ui::Rect;
+use stilra_ui::{Rect, widgets::DialogCard};
 
 pub const DIALOG_RADIUS: i32 = 20;
 
@@ -15,8 +15,7 @@ pub fn frame(surface_width: i32, surface_height: i32, wanted: (i32, i32), margin
 impl Painter<'_> {
     /// Opaque-enough glass: popover tint and a border.
     pub fn dialog(&mut self, rect: Rect) {
-        self.fill(rect, DIALOG_RADIUS, self.theme.popover);
-        self.ring(rect, DIALOG_RADIUS, 1, self.theme.border);
+        DialogCard::paint_frame(&mut self.brush(), rect, DIALOG_RADIUS);
     }
 
     pub fn separator(&mut self, rect: Rect) {
