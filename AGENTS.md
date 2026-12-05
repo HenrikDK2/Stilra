@@ -66,7 +66,7 @@ Prefix `nix develop -c`.
 
 Tools run only to verify finished code; reading and reasoning replace trial runs.
 Brief fields: base SHA, owned paths, exact spec headings, caller entry points, named flows or docs check, baseline and target if measured, lead contact.
-Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why.
+Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why. Target never cuts scope: finish the whole brief before handoff.
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
