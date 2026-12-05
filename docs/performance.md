@@ -46,6 +46,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Check paced tail latency, not only transfer time (a1e3204).
 - Bench rows assert the path their name claims; a stale earlier path hid a 3.6 ms copy (desktop_zero_copy.py).
 - Never read GPU memory with the CPU (ADR 0003).
+- A buffer on a display plane is never copied into compositor memory; readers copy lazily, and its acquire fence goes to the kernel, not a CPU wait (535571e4 emulated KMS 766 -> 30 µs commit->present).
 - Side consumers (capture, readback) read data where the hot path put it; the hot path never writes a second copy (0.3 vs 278 µs).
 - udmabuf wraps existing pages but pins all at create (1.7 ms / 7 MB): only for DmaBuf consumers, off the main thread.
 
