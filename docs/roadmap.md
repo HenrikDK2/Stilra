@@ -91,6 +91,11 @@ First gate: every comparable row beats the best competitor (`scripts/bench/bench
 - Input latency path: read evdev on readiness and forward each event to the focused client immediately (never held until the next frame), batch by SYN_REPORT only; hardware cursor plane moved by its own KMS update, not by compose; relative pointer and pointer constraints for games; high-rate mice without per-event allocation or extra wakeups; realtime priority for the input thread of the main loop if measured.
 - Candidates (rank by measurement): KMS evdev-to-commit; remaining copy for nonuniform translucent surfaces; wayland-rs dispatch allocations and flush batching; wallpaper decode/scale/transition peaks; XWayland first start (57 ms) and key delivery (27 µs vs 15 µs native); memory per window/output; binary size; hostile/slow clients, memory pressure, realtime priority.
 
+### Protocols
+
+- Done: xdg-decoration (server-side only), single-pixel-buffer-v1, alpha-modifier-v1, content-type-v1 (game: async flip, photo/video: no VRR), xdg-dialog-v1 (modal blocks parent), xdg-system-bell-v1 (`bell` command), xdg-toplevel-tag-v1 (`app tag:<name>` rules), xdg-foreign-v2, security-context-v1 (privileged globals hidden). Flows in `scripts/flows/protocol_batch_flows.py`.
+- Missing: xdg-toplevel-drag-v1, commit-timing-v1 and fifo-v1 (present timing with presentation feedback and frame scheduling), wp_drm_lease_device_v1 (needs DRM master handoff on KMS, not trivial), a visual bell flash, alpha-modifier below 1 % steps (rounded to whole percent today), single-pixel-buffer without the memfd page (one anonymous file per buffer).
+
 ## On hold: file manager
 
 No agents until the owner starts it. Spec `phase1.md#files`, design `design/files/` (slices S0-S22 there), decision 0005. Remaining, in design order: S3 `stilra-sys` additions, S5 `files-core`, S6 thumbnails → S7 app skeleton → S8, S9, S11, S12, S13, S14, S16 → S10 extract, S15 clipboard/drag → S22 compress, S17 decoders → optimization phase.
