@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [--ring|--hdr|--locked|--per-output|--rotated] [KIND ...]
+Usage: bench-capture RELEASE_DIR [--smoke] [KIND ...]
+       [--ring|--hdr|--locked|--per-output|--rotated|--portal-window]
 KIND is shm, sealed or dmabuf for ext-image-copy-capture, or wlr-shm, wlr-sealed or wlr-dmabuf for
 wlr-screencopy copy_with_damage. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -320,10 +321,32 @@ def hdr_table(frames):
             )
 
 
+def portal_window_table(frames):
+    print("| Output | Portal window | Copy p50 µs | Copy p99 µs | Worker p50 µs | Worker p99 µs |")
+    print("| --- | --- | ---: | ---: | ---: | ---: |")
+
+    for size in SIZES:
+        for content in ("full", "typing"):
+            with scenario_deadline(120, label="portal window benchmark"):
+                copies_us, worker_us = portal_copies(size, content, "native", frames, window=True)
+                copy = stats(copies_us)
+                worker = stats(worker_us)
+
+            print(
+                f"| {size} | {content} | {copy['p50']:.0f} | {copy['p99']:.0f} | "
+                f"{worker['p50']:.0f} | {worker['p99']:.0f} |",
+                flush=True,
+            )
+
+
 def main():
     claim()
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
+
+    if "--portal-window" in sys.argv:
+        portal_window_table(frames)
+        return
 
     if "--ring" in sys.argv:
         for size in SIZES:
@@ -435,6 +458,7 @@ def main():
                     flush=True,
                 )
 
+    portal_window_table(frames)
     hdr_table(frames)
     print("\n| Output | Cursor-only copy p50 µs | p99 µs | max µs |\n| --- | ---: | ---: | ---: |")
 

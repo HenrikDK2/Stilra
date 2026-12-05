@@ -84,10 +84,6 @@ impl State {
                 init.init(id, SessionData(0)).stopped(Reason::SourceGone);
                 return;
             }
-            Resolved::Unsupported => {
-                init.init(id, SessionData(0)).stopped(Reason::Error);
-                return;
-            }
         };
 
         // Switchable sources always fit, so the pool maximum is the stream size.
@@ -131,7 +127,12 @@ impl State {
             }));
         }
 
+        let window = stream.window.is_some();
         self.capture.streams.push(stream);
+
+        if window {
+            self.mark_captured();
+        }
 
         // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
         self.dirty.add(self.bounds());
@@ -169,11 +170,18 @@ impl State {
     fn end_stream(&mut self, id: u32, reason: StopReason) -> Option<Stream> {
         let index = self.capture.streams.iter().position(|s| s.id == id)?;
         let mut stream = self.capture.streams.remove(index);
+
+        let window = stream.window.take();
+
+        if window.is_some() {
+            self.mark_captured();
+        }
+
         fail_pending(&mut stream);
 
-        // Unmapping and unpinning the slots runs on the capture worker.
+        // Unmapping slot or window pixels runs on the capture worker.
         let ring = stream.ring.take();
-        self.capture.jobs.release(&self.dma_poll, ring);
+        self.capture.jobs.release(&self.dma_poll, (ring, window));
 
         if stream.traced() {
             self.panel_capture_ended(id);
@@ -329,10 +337,7 @@ impl State {
 
         let content = new.content().clone();
 
-        let resolved = match self.resolve(&content) {
-            Resolved::Unsupported => Resolved::Gone,
-            resolved => resolved,
-        };
+        let resolved = self.resolve(&content);
 
         let Some(stream) = self.capture.stream_mut(id) else {
             return;
@@ -344,7 +349,17 @@ impl State {
             _ => content,
         };
 
+        let old_window = stream.window.take();
+        let window = old_window.is_some() || source.window().is_some();
         stream.retarget(source, resolved);
+
+        if let Some(old_window) = old_window {
+            self.capture.jobs.release(&self.dma_poll, old_window);
+        }
+
+        if window {
+            self.mark_captured();
+        }
     }
 }
 

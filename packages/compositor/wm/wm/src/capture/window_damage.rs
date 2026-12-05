@@ -18,7 +18,9 @@ impl State {
     ///
     /// Runs in `apply_commit` while `Surface.damage` still holds buffer-local damage.
     pub(crate) fn capture_commit(&mut self, index: usize) {
-        if !self.capture.sessions.iter().any(|s| s.window.is_some()) {
+        if !self.capture.sessions.iter().any(|s| s.window.is_some())
+            && !self.capture.streams.iter().any(|s| s.window.is_some())
+        {
             return;
         }
 
@@ -62,6 +64,27 @@ impl State {
                 session.damage(moved);
             }
         }
+
+        for stream in &mut self.capture.streams {
+            let Some(window) = stream
+                .window
+                .as_deref_mut()
+                .filter(|window| window.shows(toplevel))
+            else {
+                continue;
+            };
+
+            let bounds = window.bounds;
+
+            for rect in surface.damage.iter() {
+                let moved = Rect::new(rect.x + x, rect.y + y, rect.w, rect.h).clip(bounds);
+                window.fresh.add(moved);
+            }
+
+            for rect in surface.damage.iter() {
+                stream.damage(Rect::new(rect.x + x, rect.y + y, rect.w, rect.h).clip(bounds));
+            }
+        }
     }
 
     pub(super) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
@@ -69,6 +92,12 @@ impl State {
             .sessions
             .iter()
             .filter_map(|session| session.window.as_deref())
+            .chain(
+                self.capture
+                    .streams
+                    .iter()
+                    .filter_map(|stream| stream.window.as_deref()),
+            )
             .any(|window| window.shows(toplevel))
     }
 }

@@ -141,7 +141,7 @@ from touchpad_flow import TOUCHPAD_FLOWS
 from share_live_flow import share_live_chip, share_live_saved
 from share_shortcuts_flow import share_actions, share_shortcuts
 from share_cursor_flow import share_cursor_embedded, share_cursor_metadata, share_cursor_scaled
-from share_border_flow import share_border, share_border_window, share_hdr
+from share_border_flow import share_border, share_border_window, share_hdr, share_portal_window
 from share_flow import (
     share_launch,
     share_pacing,
@@ -341,6 +341,7 @@ if __name__ == "__main__":
             share_actions,
             share_border,
             share_border_window,
+            share_portal_window,
             share_cursor_embedded,
             share_cursor_metadata,
             share_cursor_scaled,

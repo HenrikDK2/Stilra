@@ -65,6 +65,7 @@ pub enum Source {
     Toplevel {
         app_id: String,
         title_glob: String,
+        handle: Option<u32>,
     },
 }
 
@@ -87,16 +88,29 @@ impl Source {
             }
             "toplevel" => {
                 let (app_id, title_glob) = rest.split_once(':')?;
+                let app_id = name(app_id)?;
+
+                if title_glob.contains(':') {
+                    return None;
+                }
 
                 Self::Toplevel {
                     app_id: app_id.into(),
                     title_glob: title_glob.into(),
+                    handle: None,
                 }
             }
             _ => return None,
         };
 
         Some(source)
+    }
+
+    /// Drop the picker handle before using this source as a persistent key.
+    pub fn forget_handle(&mut self) {
+        if let Self::Toplevel { handle, .. } = self {
+            *handle = None;
+        }
     }
 
     /// ScreenCast `source_type` reported for this source's stream.
@@ -115,10 +129,42 @@ impl Source {
                 format!("{output} {}x{}", rect.width, rect.height)
             }
             Self::Ultrawide { output, part } => format!("{output} {}", part.name()),
-            Self::Toplevel { app_id, title_glob } if title_glob.is_empty() => app_id.clone(),
-            Self::Toplevel { title_glob, .. } => title_glob.clone(),
+            Self::Toplevel {
+                app_id, title_glob, ..
+            } if title_glob.is_empty() => app_id.clone(),
+            Self::Toplevel { title_glob, .. } => title_label(title_glob),
         }
     }
+}
+
+/// Quote metacharacters so remembering a picker choice keeps its literal title.
+pub fn literal_title(title: &str) -> String {
+    let mut glob = String::new();
+
+    for ch in title.chars() {
+        if matches!(ch, '*' | '?' | '\\') {
+            glob.push('\\');
+        }
+
+        glob.push(ch);
+    }
+
+    glob
+}
+
+fn title_label(glob: &str) -> String {
+    let mut chars = glob.chars();
+    let mut title = String::new();
+
+    while let Some(ch) = chars.next() {
+        title.push(if ch == '\\' {
+            chars.next().unwrap_or(ch)
+        } else {
+            ch
+        });
+    }
+
+    title
 }
 
 /// Names that the grammar would split must not appear in output names.
@@ -175,7 +221,9 @@ impl fmt::Display for Source {
             Self::Ultrawide { output, part } => {
                 write!(formatter, "ultrawide:{output}:{}", part.name())
             }
-            Self::Toplevel { app_id, title_glob } => {
+            Self::Toplevel {
+                app_id, title_glob, ..
+            } => {
                 write!(formatter, "toplevel:{app_id}:{title_glob}")
             }
         }

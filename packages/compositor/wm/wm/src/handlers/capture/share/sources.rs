@@ -30,7 +30,12 @@ impl State {
                 init.init(id, ShareSource::Output { output });
             }
             manager::Request::ToplevelSource { id, handle } => {
-                init.init(id, ShareSource::Toplevel { handle });
+                let generation = state
+                    .surfaces
+                    .iter()
+                    .find(|surface| surface.id == handle && super::picker::listed(surface))
+                    .map(|surface| surface.map_generation);
+                init.init(id, ShareSource::Toplevel { handle, generation });
             }
             manager::Request::RegionSource {
                 id,

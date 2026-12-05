@@ -38,7 +38,7 @@ impl State {
     /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
     ///
     /// Visible tree surfaces keep the display path's timing.
-    fn present_hidden(&mut self, root: usize) {
+    pub(in crate::capture) fn present_hidden(&mut self, root: usize) {
         let frame = presentation::Frame::offscreen(self.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 

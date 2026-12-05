@@ -18,7 +18,7 @@ const EMPTY: [u8; 4] = [0, 0, 0, 255];
 /// Frame-image import writes the top opaque surface's visible part straight into
 /// the output frame, so the display path needs no extra copy for capture.
 #[derive(Clone, Copy)]
-pub(super) struct FrameSpan<'a> {
+pub(in crate::capture) struct FrameSpan<'a> {
     pub(super) id: u32,
     pub(super) frame: &'a [u8],
     /// Output frame width in pixels.
@@ -27,6 +27,20 @@ pub(super) struct FrameSpan<'a> {
     pub(super) buffer: Rect,
     /// Part of `buffer` held only in `frame`, in output coordinates.
     pub(super) visible: Rect,
+}
+
+pub(in crate::capture) fn frame_span(
+    image: crate::render::visibility::FrameImage,
+    frame: &[u8],
+    width: i32,
+) -> FrameSpan<'_> {
+    FrameSpan {
+        id: image.id,
+        frame,
+        width: width as usize,
+        buffer: image.buffer,
+        visible: image.visible,
+    }
 }
 
 /// The staging image a window composite writes into.
@@ -271,7 +285,7 @@ fn canvas_row<'a>(canvas: &'a mut Canvas<'_>, rect: Rect, y: i32) -> &'a mut [u8
 }
 
 /// Where a window frame's pixels are read from.
-pub(super) enum Image {
+pub(in crate::capture) enum Image {
     /// The toplevel's own pixels: one opaque surface, all of it in `Surface.pixels`.
     Pixels,
     /// The output frame from this byte offset: the unclipped frame-image surface.
@@ -309,4 +323,22 @@ pub(super) fn single_image(
     }
 
     Image::Pixels
+}
+
+impl Image {
+    pub(in crate::capture) fn pixels<'a>(
+        &self,
+        root: &'a Surface,
+        staging: &'a crate::state::PixelStorage,
+        output: &'a crate::state::PixelStorage,
+        width: i32,
+    ) -> (&'a crate::state::PixelStorage, usize, usize) {
+        let stride = root.image_w as usize * BYTES_PER_PIXEL;
+
+        match *self {
+            Self::Pixels => (&root.pixels, 0, stride),
+            Self::Frame(offset) => (output, offset, width as usize * BYTES_PER_PIXEL),
+            Self::Staging => (staging, 0, stride),
+        }
+    }
 }

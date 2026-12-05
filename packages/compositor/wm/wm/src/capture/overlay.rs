@@ -8,7 +8,7 @@ use std::io;
 use wm_core::{config::ExcludeMode, layout::Rect};
 
 /// Mask fill, little-endian B, G, R, X: the desktop background.
-const MASK: [u8; 4] = [30, 24, 21, 255];
+pub(super) const MASK: [u8; 4] = [30, 24, 21, 255];
 
 /// Pixels per mask write.
 const MASK_RUN: usize = 256;
@@ -16,7 +16,7 @@ const MASK_RUN: usize = 256;
 static MASK_ROW: [u8; MASK_RUN * 4] = mask_row();
 
 /// Side of the square blocks frost averages, on a grid fixed to the output.
-const FROST_BLOCK: i32 = 16;
+pub(super) const FROST_BLOCK: i32 = 16;
 
 const fn mask_row() -> [u8; MASK_RUN * 4] {
     let mut row = [0; MASK_RUN * 4];
@@ -103,7 +103,7 @@ impl Overlay<'_> {
         for block_y in (first_row..part.y + part.h).step_by(FROST_BLOCK as usize) {
             for block_x in (first_column..part.x + part.w).step_by(FROST_BLOCK as usize) {
                 let block = Rect::new(block_x, block_y, FROST_BLOCK, FROST_BLOCK);
-                let color = self.mean(block.clip(piece));
+                let color = mean(self.frame, self.stride, block.clip(piece));
                 let fill = block.clip(part);
                 let mut row = [0; FROST_BLOCK as usize * 4];
 
@@ -119,30 +119,30 @@ impl Overlay<'_> {
 
         Ok(())
     }
+}
 
-    fn mean(&self, block: Rect) -> [u8; 4] {
-        let mut sums = [0_u32; 3];
+pub(super) fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
+    let mut sums = [0_u32; 3];
 
-        for y in block.y..block.y + block.h {
-            let start = y as usize * self.stride + block.x as usize * 4;
-            let row = &self.frame[start..start + block.w as usize * 4];
+    for y in block.y..block.y + block.h {
+        let start = y as usize * stride + block.x as usize * 4;
+        let row = &frame[start..start + block.w as usize * 4];
 
-            for pixel in row.as_chunks::<4>().0 {
-                for channel in 0..3 {
-                    sums[channel] += u32::from(pixel[channel]);
-                }
+        for pixel in row.as_chunks::<4>().0 {
+            for channel in 0..3 {
+                sums[channel] += u32::from(pixel[channel]);
             }
         }
-
-        let count = (block.w * block.h).max(1) as u32;
-
-        [
-            (sums[0] / count) as u8,
-            (sums[1] / count) as u8,
-            (sums[2] / count) as u8,
-            255,
-        ]
     }
+
+    let count = (block.w * block.h).max(1) as u32;
+
+    [
+        (sums[0] / count) as u8,
+        (sums[1] / count) as u8,
+        (sums[2] / count) as u8,
+        255,
+    ]
 }
 
 pub(super) fn black(target: &Target, damage: &[Rect]) -> io::Result<()> {

@@ -23,7 +23,7 @@ use wm_core::{config::StreamSize, layout::Rect};
 const FHD: (i32, i32) = (1920, 1080);
 
 /// Largest stream side a portal may request; keeps every slot size within `u32`.
-const MAX_STREAM_SIDE: u32 = 8192;
+pub(super) const MAX_STREAM_SIDE: u32 = 8192;
 
 /// Sources wider than this stream at half size under `stream-size = auto`.
 const AUTO_HALF_ABOVE: i32 = 3840;
@@ -56,6 +56,8 @@ pub(crate) struct Stream {
     pub(crate) purpose: Purpose,
     pub(crate) source: ShareSource,
     pub(crate) resolved: Resolved,
+    pub(super) window_exclusion: Option<wm_core::config::ExcludeMode>,
+    pub(crate) window: Option<Box<super::window::Window>>,
     /// `fit`: fixed stream size, content scaled down and centered; otherwise `resize`.
     pub(crate) fit: bool,
     /// Content area size negotiated at creation; kept across retargets.
@@ -63,7 +65,7 @@ pub(crate) struct Stream {
     /// Largest content of the size mode (`constraints` max).
     pub(crate) max: (i32, i32),
     /// Resize mode keeps the creation scale: content = source * size / initial source.
-    scale: ((i32, i32), (i32, i32)),
+    pub(super) scale: ((i32, i32), (i32, i32)),
     pub(crate) placement: Option<Placement>,
     /// Shared with a running worker copy.
     pub(crate) scaler: Arc<Scaler>,
@@ -113,6 +115,7 @@ pub(crate) fn stream_size(
             (fitted.0.max(1), fitted.1.max(1))
         }
         ShareSource::Still(_) => (area.w, area.h),
+        _ if source.window().is_some() && requested == (0, 0) => (area.w, area.h),
         _ if requested.0 > 0 && requested.1 > 0 => (
             requested.0.min(MAX_STREAM_SIDE) as i32,
             requested.1.min(MAX_STREAM_SIDE) as i32,
@@ -179,6 +182,10 @@ impl Stream {
             object,
             owner,
             purpose,
+            window_exclusion: None,
+            window: source
+                .window()
+                .map(|key| Box::new(super::window::Window::new(key, area))),
             source,
             resolved: Resolved::Area(area),
             fit,
@@ -214,7 +221,20 @@ impl Stream {
 
     /// Switch to another source at the kept size, in fit mode.
     pub(crate) fn retarget(&mut self, source: ShareSource, resolved: Resolved) {
+        self.window = source
+            .window()
+            .zip(match resolved {
+                Resolved::Area(area) => Some(area),
+                Resolved::Gone => None,
+            })
+            .map(|(key, area)| Box::new(super::window::Window::new(key, area)));
+        self.window_exclusion = None;
         self.source = source;
+
+        if let Some(copy) = &mut self.copying {
+            copy.masked = true;
+        }
+
         self.fit = true;
         self.resolved = resolved;
         self.place();

@@ -179,10 +179,11 @@ fn finish_start(
     streams: &[StreamInfo],
     services: &mut Services,
 ) -> io::Result<()> {
-    let selection = pending.selection.expect("starting session has a selection");
+    let mut selection = pending.selection.expect("starting session has a selection");
     let label = selection.source.label();
     let mut results = vec![("streams".to_owned(), streams_value(streams))];
 
+    selection.source.forget_handle();
     let grant = pending.persist.and_then(|persist| {
         let id = store_grant(pending.grant, &app_key, selection, persist, services)?;
 

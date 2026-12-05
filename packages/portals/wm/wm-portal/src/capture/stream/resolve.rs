@@ -138,9 +138,17 @@ fn locate<'a>(
 
             Some((source, info, rect))
         }
-        Source::Toplevel { app_id, title_glob } => {
+        Source::Toplevel {
+            app_id,
+            title_glob,
+            handle,
+        } => {
             let toplevel = newest(topology, |toplevel| {
-                toplevel.app_id == *app_id && glob_matches(title_glob, &toplevel.title)
+                toplevel.app_id == *app_id
+                    && handle.map_or_else(
+                        || glob_matches(title_glob, &toplevel.title),
+                        |handle| toplevel.handle == handle,
+                    )
             })?;
 
             let output = find_output(topology, &toplevel.output)?;
@@ -239,7 +247,17 @@ pub fn glob_matches(pattern: &str, text: &str) -> bool {
         return true;
     }
 
-    let pattern: Vec<char> = pattern.chars().collect();
+    let mut chars = pattern.chars();
+    let mut pattern = Vec::new();
+
+    while let Some(ch) = chars.next() {
+        pattern.push(if ch == '\\' {
+            (chars.next().unwrap_or(ch), true)
+        } else {
+            (ch, false)
+        });
+    }
+
     let text: Vec<char> = text.chars().collect();
 
     // Greedy match with backtracking to the last star.
@@ -248,15 +266,15 @@ pub fn glob_matches(pattern: &str, text: &str) -> bool {
 
     while t < text.len() {
         match pattern.get(p) {
-            Some('*') => {
+            Some(('*', false)) => {
                 star = Some((p, t));
                 p += 1;
             }
-            Some('?') => {
+            Some(('?', false)) => {
                 p += 1;
                 t += 1;
             }
-            Some(literal) if *literal == text[t] => {
+            Some((literal, _)) if *literal == text[t] => {
                 p += 1;
                 t += 1;
             }
@@ -271,5 +289,5 @@ pub fn glob_matches(pattern: &str, text: &str) -> bool {
         }
     }
 
-    pattern[p..].iter().all(|c| *c == '*')
+    pattern[p..].iter().all(|c| *c == ('*', false))
 }

@@ -112,8 +112,10 @@
       <description summary="one toplevel and its surface tree">
         The handle comes from wm_share_picker_v1.toplevel. The tree (subsurfaces,
         popups) is rendered off screen: covered and other-workspace windows stay
-        live and no other window appears. An excluded toplevel
-        stops the session with reason denied.
+        live and no other window appears. Popups are included while shown.
+        The source is bound to the current mapping; unmapping sets state
+        source_gone. A resize-mode session advertises new constraints when the
+        toplevel buffer changes size. Exclusion rules mask or blur the tree.
       </description>
       <arg name="id" type="new_id" interface="wm_share_source_v1"/>
       <arg name="handle" type="uint"/>
@@ -362,8 +364,9 @@
     <description summary="one capture stream">
       Negotiation: wm sends constraints, zero or more format and modifier, policy,
       then done(serial). The portal then calls buffer_pool with that serial. wm
-      sends the sequence again only when a resize-mode source outgrows the pool
-      maximum; the old pool keeps working, cropped, until replaced. A
+      sends the sequence again when the formats change, a resize-mode toplevel
+      changes buffer size or a resize-mode source outgrows the pool maximum.
+      The old pool keeps working, cropped, until replaced. A
       buffer_pool whose serial is older than the latest done gets alloc_failed.
 
       Retarget is allowed on any session: stream size kept, size mode becomes
@@ -473,8 +476,8 @@
     <event name="constraints">
       <description summary="sizes for negotiation">
         stream: size of the content area. max: largest content the source can
-        produce in this size mode (output size for resize-mode windows and pinned
-        regions, stream size otherwise, including switchable sessions).
+        produce under this offer (output size for resize-mode pinned regions,
+        stream size otherwise, including resize-mode windows and switchable sessions).
       </description>
       <arg name="stream_width" type="uint"/>
       <arg name="stream_height" type="uint"/>

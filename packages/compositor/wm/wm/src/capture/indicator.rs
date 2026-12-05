@@ -117,7 +117,25 @@ impl State {
                     continue;
                 }
 
-                if let Resolved::Area(area) = stream.source.resolve(&desktop) {
+                if let Some((id, generation)) = stream.source.window() {
+                    if let Some(surface) = desktop
+                        .surfaces
+                        .iter()
+                        .find(|surface| {
+                            surface.id == id
+                                && surface.map_generation == generation
+                                && surface.mapped
+                        })
+                        .filter(|surface| {
+                            self.capture
+                                .exclude
+                                .mode(surface, desktop.surfaces)
+                                .is_none()
+                        })
+                    {
+                        append_window(&mut indicator.next, surface, bounds);
+                    }
+                } else if let Resolved::Area(area) = stream.source.resolve(&desktop) {
                     append(&mut indicator.next, area, bounds);
                 }
             }

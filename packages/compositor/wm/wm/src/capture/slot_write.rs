@@ -36,6 +36,7 @@ pub(super) struct Picture {
     pub(super) placement: Option<Placement>,
     /// Card color instead of content; `None` while live.
     pub(super) card: Option<[u8; 4]>,
+    pub(super) blur: bool,
     pub(super) scaler: Arc<scale::Scaler>,
     /// Row pitch of the slot.
     pub(super) stride: usize,
@@ -97,13 +98,53 @@ fn write(
             continue;
         }
 
-        copy_content(&placement, inside, target, picture, source)?;
+        if picture.blur {
+            blur(&placement, inside, target, stride, source)?;
+        } else {
+            copy_content(&placement, inside, target, picture, source)?;
+        }
     }
 
     match &picture.cursor {
         Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
         None => Ok(()),
     }
+}
+
+/// Frost the tree into the destination, sampling source pixels before the cursor.
+fn blur(
+    placement: &Placement,
+    inside: Rect,
+    target: &Target,
+    stride: usize,
+    source: &Source<'_>,
+) -> io::Result<()> {
+    use super::overlay::{FROST_BLOCK, mean};
+
+    let content = placement.content;
+    let area = placement.source;
+    let first_row = content.y + (inside.y - content.y) / FROST_BLOCK * FROST_BLOCK;
+    let first_column = content.x + (inside.x - content.x) / FROST_BLOCK * FROST_BLOCK;
+
+    for y in (first_row..inside.y + inside.h).step_by(FROST_BLOCK as usize) {
+        for x in (first_column..inside.x + inside.w).step_by(FROST_BLOCK as usize) {
+            let block = Rect::new(x, y, FROST_BLOCK, FROST_BLOCK).clip(content);
+            let left = (block.x - content.x) * area.w / content.w;
+            let top = (block.y - content.y) * area.h / content.h;
+            let right = (block.x + block.w - content.x) * area.w / content.w;
+            let bottom = (block.y + block.h - content.y) * area.h / content.h;
+            let sample = Rect::new(
+                area.x + left,
+                area.y + top,
+                (right - left).max(1),
+                (bottom - top).max(1),
+            );
+            let color = mean(source.frame, source.stride, sample);
+            scale::fill(target, stride, block.clip(inside), color)?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Copy or box-filter the content part `inside` (slot pixels) of a damaged rectangle.

@@ -125,6 +125,10 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 `scripts/checks/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<role>/<component>/*`) depends only on crates of its own component across roles and `libs/*/*`; `libs/*/*` crates depend only on `libs/*/*` crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
+Portal and direct toplevel capture share the off-screen tree, damage intake and staging image in
+`capture/window.rs`. Direct delivery lives in `capture/window_direct.rs`; portal slot writes
+and completion live in `capture/pace_copy.rs`.
+
 ## Docs
 
 - [Structure moves](design/structure-moves.md): package roles, source paths and commit order
