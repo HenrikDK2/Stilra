@@ -104,8 +104,7 @@ def reserve_flow_cpus():
         yield len(cores)
 
 
-def run(flows, names):
-    names = names or list(flows)
+def run(flows, names, *, build=None):
     unknown = set(names) - flows.keys()
 
     if unknown:
@@ -116,6 +115,10 @@ def run(flows, names):
     if not math.isfinite(scale) or scale <= 0:
         raise SystemExit("WM_FLOW_BUDGET_SCALE must be positive and finite")
 
+    if build is not None:
+        build(flows, names)
+
+    names = names or list(flows)
     ctx = multiprocessing.get_context("fork")
     # Keep CPU-heavy startup and repaint paths clear of competing fixtures.
     solo, parallel = [], []

@@ -1,5 +1,6 @@
 """Private D-Bus daemons for headless flows."""
 
+import os
 import subprocess
 from contextlib import contextmanager
 from xml.sax.saxutils import escape
@@ -12,8 +13,8 @@ from session_io import phase
 def private_bus(directory, address=None, *, config=None, policy=None, env=None, stderr=None):
     """Yield the daemon's address after readiness and reap it on exit.
 
-    With no config the daemon uses its session config. A policy string supplies
-    the contents of the default policy in a private config instead.
+    With no config the daemon uses the dev shell's session config when available.
+    A policy string supplies the contents of the default policy in a private config.
     """
     address = address or f"unix:path={directory / 'bus'}"
 
@@ -24,6 +25,9 @@ def private_bus(directory, address=None, *, config=None, policy=None, env=None, 
             "<auth>EXTERNAL</auth>"
             f'<policy context="default">{policy}</policy></busconfig>'
         )
+
+    if config is None:
+        config = (os.environ if env is None else env).get("DBUS_TEST_SESSION_CONFIG")
 
     mode = f"--config-file={config}" if config else "--session"
 
