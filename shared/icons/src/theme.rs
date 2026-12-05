@@ -1,7 +1,10 @@
 //! Icon theme `index.theme` files and the inheritance chain.
 
-use super::root::Root;
-use shared_desktop::ini::{self, section};
+use super::{
+    index::{self, Entry},
+    root::Root,
+};
+use shared_desktop::ini;
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -25,8 +28,8 @@ enum Kind {
 pub struct Directory {
     pub path: String,
     pub size: u32,
-    /// `Context` key; app icons live in `Applications` directories.
-    context: Option<String>,
+    /// Whether the `Context` is `Applications` (or absent); app icons live there.
+    applications: bool,
     scale: u32,
     kind: Kind,
     min_size: u32,
@@ -57,9 +60,7 @@ impl Directory {
 
     /// App icons are searched in these directories first.
     pub fn holds_applications(&self) -> bool {
-        self.context
-            .as_deref()
-            .is_none_or(|context| context.eq_ignore_ascii_case("applications"))
+        self.applications
     }
 
     /// Directories of another scale are only a fallback, ranked after matching ones.
@@ -96,25 +97,20 @@ impl Theme {
         let text = roots
             .iter()
             .find_map(|root| fs::read_to_string(root.path().join("index.theme")).ok())?;
-        let sections = ini::parse(&text);
-        let header = section(&sections, "Icon Theme")?;
-        let listed = ["Directories", "ScaledDirectories"]
+        let index = index::parse(&text)?;
+        let listed = [index.directories, index.scaled_directories]
             .into_iter()
-            .filter_map(|key| header.get(key))
             .flat_map(ini::list);
 
         let directories: Vec<Directory> = listed
-            .filter_map(|path| section(&sections, path).map(|entry| directory(path, entry)))
+            .filter_map(|path| index.entries.get(path).map(|entry| directory(path, entry)))
             .collect();
         let directory_positions = directories
             .iter()
             .enumerate()
             .map(|(position, directory)| (directory.path.clone(), position))
             .collect();
-        let inherits = header
-            .get("Inherits")
-            .map(|value| ini::list(value).map(str::to_owned).collect())
-            .unwrap_or_default();
+        let inherits = ini::list(index.inherits).map(str::to_owned).collect();
 
         Some(Self {
             name: name.to_owned(),
@@ -126,11 +122,10 @@ impl Theme {
     }
 }
 
-fn directory(path: &str, entry: &ini::Section) -> Directory {
-    let number = |key: &str| entry.get(key).and_then(|value| value.parse::<u32>().ok());
-    let size = number("Size").unwrap_or(0);
+fn directory(path: &str, entry: &Entry) -> Directory {
+    let size = entry.size.unwrap_or(0);
 
-    let kind = match entry.get("Type") {
+    let kind = match entry.kind {
         Some("Fixed") => Kind::Fixed,
         Some("Scalable") => Kind::Scalable,
         _ => Kind::Threshold,
@@ -139,12 +134,14 @@ fn directory(path: &str, entry: &ini::Section) -> Directory {
     Directory {
         path: path.to_owned(),
         size,
-        context: entry.get("Context").map(str::to_owned),
-        scale: number("Scale").unwrap_or(1).max(1),
+        applications: entry
+            .context
+            .is_none_or(|context| context.eq_ignore_ascii_case("applications")),
+        scale: entry.scale.unwrap_or(1).max(1),
         kind,
-        min_size: number("MinSize").unwrap_or(size),
-        max_size: number("MaxSize").unwrap_or(size),
-        threshold: number("Threshold").unwrap_or(2),
+        min_size: entry.min_size.unwrap_or(size),
+        max_size: entry.max_size.unwrap_or(size),
+        threshold: entry.threshold.unwrap_or(2),
     }
 }
 

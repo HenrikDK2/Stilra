@@ -71,6 +71,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 ## Compute faster
 
 - Pick the algorithm's complexity first (sweep with live edge list: 2aa4c4a 228 -> 58 µs; the naive version in 85c7c71 needed a fix series).
+- Parse key-file indexes in one streaming pass into borrowed `&str` keyed by section, keeping only the needed keys; a generic section list with a linear section lookup per entry is quadratic (300-directory `index.theme`: first icon resolver build 3.10 -> 2.73 ms, PSS -76 KiB, min of 4 alternated runs).
 - Reuse existing kernels, pools and caches before writing new ones (5375da2).
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
 - Rasterize vector art once per (source, size, scale) at the target size, never per draw, and never from a larger intermediate (SVG icon at 48 px: 145 µs per file including read, 8509 Papirus icons mean 163 µs, `shared-svg`).

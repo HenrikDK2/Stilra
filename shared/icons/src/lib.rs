@@ -9,6 +9,7 @@
 
 mod cache;
 mod dirs;
+mod index;
 mod load;
 mod lookup;
 mod resolver;
