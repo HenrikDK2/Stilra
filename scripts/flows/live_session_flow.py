@@ -1,6 +1,7 @@
 """Login tests use a private bus, pipe-backed device leases and the fake KMS clock."""
 
 import os
+import pwd
 import shutil
 import subprocess as sp
 from pathlib import Path
@@ -126,28 +127,46 @@ def resume_output(peer, wm, ack):
 def session_wrapper():
     with scratch() as root:
         shutil.copy(BIN / "stilra-session", root)
+        account = pwd.getpwuid(os.getuid())
 
         for name, script in {
-            "dbus-update-activation-environment": 'echo "import $*"',
-            "wm": 'echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"; exit 42',
+            "dbus-update-activation-environment": (
+                'echo "import $*"; printf "%s\\n" "$SHELL" "$XDG_RUNTIME_DIR"'
+            ),
+            "wm": (
+                'printf "%s\\n" "$SHELL" "$XDG_RUNTIME_DIR"; '
+                'echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"; exit 42'
+            ),
         }.items():
             path = root / name
             path.write_text("#!/bin/sh\n" + script + "\n")
             path.chmod(0o755)
 
-        env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", XDG_STATE_HOME=str(root))
+        env = dict(
+            os.environ,
+            PATH=f"{root}:{os.environ['PATH']}",
+            XDG_RUNTIME_DIR=str(root),
+            XDG_STATE_HOME=str(root),
+            LOGNAME=account.pw_name,
+            SHELL="/wrong-shell",
+        )
         result = sp.run([root / "stilra-session"], env=env, capture_output=True, timeout=2)
         assert result.returncode == 42
         log = (root / "stilra/logs/stilra-session.log").read_bytes()
         assert b"component=stilra-session" in log and log in result.stderr
-        imported = result.stdout.decode().splitlines()[0].split()
+        records = result.stdout.decode().splitlines()
+        imported = records[0].split()
         assert imported[:2] == ["import", "--systemd"]
         assert {
             "WAYLAND_DISPLAY",
             "XDG_CURRENT_DESKTOP",
             "XDG_SESSION_TYPE",
             "XDG_SESSION_DESKTOP",
+            "XDG_RUNTIME_DIR",
+            "SHELL",
+            "PATH",
         }.issubset(imported[2:])
-        session_type, desktop, display, *args = result.stdout.decode().splitlines()[-1].split()
+        assert records[1:5] == [account.pw_shell, str(root)] * 2
+        session_type, desktop, display, *args = records[-1].split()
         assert (session_type, desktop) == ("wayland", "wm")
         assert args == ["--backend", "kms", "--socket", display]

@@ -55,6 +55,19 @@ impl Accounts {
         path.is_absolute().then_some(path)
     }
 
+    /// Login shell for a local account, when passwd records an absolute path.
+    ///
+    /// ```no_run
+    /// let accounts = stilra_login::Accounts::local()?;
+    /// let shell = accounts.shell("alice");
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn shell(&self, user: &str) -> Option<&std::path::Path> {
+        let shell = std::path::Path::new(self.fields(user)?.nth(5)?);
+
+        shell.is_absolute().then_some(shell)
+    }
+
     fn fields(&self, user: &str) -> Option<impl Iterator<Item = &str>> {
         self.passwd.lines().find_map(|line| {
             let mut fields = line.split(':');

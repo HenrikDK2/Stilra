@@ -39,6 +39,7 @@ in {
     programs.stilra.enable = lib.mkDefault true;
     services.displayManager.defaultSession = lib.mkDefault "stilra";
     services.greetd.enable = true;
+    services.greetd.settings.general.source_profile = lib.mkDefault true;
     systemd.tmpfiles.rules = [
       "d /var/lib/stilra-greeter 0700 greeter greeter -"
       "d /var/lib/stilra-greeter/logs 0700 greeter greeter -"

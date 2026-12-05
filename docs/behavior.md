@@ -137,7 +137,7 @@ Tooling:
 
 ## Session environment
 
-- The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The launcher imports its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
+- The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The NixOS greetd module enables sourcing the system and user profiles by default. The launcher uses the local account's passwd shell when available and imports `SHELL`, `PATH`, the runtime directory, available XDG data and config paths, and its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
 
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
@@ -263,6 +263,7 @@ panel {
 ```
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
+- Dock launches run the desktop entry's `Exec` directly with the panel's session environment. Launches discard the parent's private Wayland socket and activation metadata.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 See [Panel behavior](design/panel/README.md#panel-behavior).
 
