@@ -10,7 +10,7 @@ use super::{
     copy::{self, Source},
     cursor,
     damage::FrameDamage,
-    flush::fail,
+    main_copy::fail,
     jobs::{Finished, Jobs, Outcome, Owner},
     session::InFlight,
 };

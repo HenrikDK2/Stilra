@@ -10,6 +10,7 @@ mod exclude;
 mod flush;
 mod frame;
 mod handoff;
+mod main_copy;
 mod hdr;
 pub(crate) mod jobs;
 mod lifecycle;
