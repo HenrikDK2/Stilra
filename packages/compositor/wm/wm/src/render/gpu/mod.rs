@@ -3,6 +3,7 @@ mod capture;
 pub(crate) use capture::CAPTURE;
 mod coalesce;
 mod color;
+mod damage;
 pub(crate) mod dmabuf;
 mod effects;
 mod hdr;
@@ -12,11 +13,7 @@ mod nested;
 mod options;
 mod propagation;
 mod scene;
-use crate::{
-    render::Damage,
-    state::{State, Surface},
-    trace::Event,
-};
+use crate::{render::Damage, state::State, trace::Event};
 
 pub use options::Selection;
 use std::collections::HashMap;
@@ -67,32 +64,6 @@ impl Renderer {
     pub fn forget(&mut self, id: u32) {
         self.damage.remove(&id);
         self.imports.forget(id);
-    }
-
-    pub fn damage(&mut self, surface: &Surface) {
-        if surface.image_w <= 0 || surface.image_h <= 0 || surface.damage.is_empty() {
-            return;
-        }
-
-        self.propagation.commit(surface);
-
-        if surface.solid_pixel.is_some() {
-            self.damage.remove(&surface.id);
-            return;
-        }
-
-        let size = (surface.image_w, surface.image_h);
-        let entry = self
-            .damage
-            .entry(surface.id)
-            .or_insert_with(|| (size, Damage::new(size.0, size.1)));
-        if entry.0 != size {
-            *entry = (size, Damage::new(size.0, size.1));
-        }
-
-        for r in surface.damage.iter() {
-            entry.1.add(r);
-        }
     }
 
     /// Replaces the output damage with fewer, larger rects: the frame then

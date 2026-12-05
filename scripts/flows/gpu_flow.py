@@ -15,7 +15,7 @@ from flow_runner import run
 from idle_flow import idle_dim, output_power
 from layout_flow import BG, DIM, FOCUS
 from multi_output_scale_flow import rotated_pixels
-from protocol_batch_flows import single_pixel_vk
+from solid_buffer_flow import single_pixel_vk
 import sys
 
 
