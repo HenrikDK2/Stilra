@@ -33,6 +33,9 @@ pub(crate) struct Ring {
     /// Bytes of each slot memfd: stride * height rounded up to the page size.
     pub(crate) size: usize,
     next_arm: u64,
+    /// Damage arrived since the last slot was written. Other slots may still hold
+    /// older damage the consumer already saw; it never triggers a fill alone.
+    fresh: bool,
 }
 
 /// Why a `capture` request cannot arm a slot.
@@ -70,6 +73,7 @@ impl Ring {
             stride,
             size,
             next_arm: 0,
+            fresh: true,
         })
     }
 
@@ -80,6 +84,7 @@ impl Ring {
     /// Add `rect` (slot pixels) to the damage of every slot.
     pub(crate) fn damage(&mut self, rect: Rect) {
         let rect = rect.clip(self.bounds());
+        self.fresh |= rect.w > 0 && rect.h > 0;
 
         for slot in &mut self.slots {
             slot.damage.add(rect);
@@ -107,6 +112,11 @@ impl Ring {
         Ok(())
     }
 
+    /// Whether damage arrived since the last write: only then does an armed slot fill.
+    pub(crate) fn has_fresh_damage(&self) -> bool {
+        self.fresh
+    }
+
     /// The slot armed longest ago, if any capture is pending.
     pub(crate) fn oldest_armed(&self) -> Option<usize> {
         (0..self.slots.len())
@@ -119,6 +129,7 @@ impl Ring {
         let slot = &mut self.slots[index];
         slot.armed = None;
         slot.damage.clear();
+        self.fresh = false;
     }
 
     /// Drop every pending capture; returns their slot indices, oldest first.

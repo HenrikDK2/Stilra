@@ -123,7 +123,8 @@ fn deliver(stream: &mut Stream, delivery: &Delivery<'_>) -> Result<Option<Captur
 
     let damage = ring.slots[index].damage;
 
-    if damage.is_empty() {
+    // A slot that missed frames shown through other slots waits for real damage.
+    if damage.is_empty() || !ring.has_fresh_damage() {
         let first = !std::mem::replace(&mut stream.idle_traced, true);
         let event = (first && stream.traced()).then_some(CaptureEvent::Idle { id: stream.id });
         return Ok(event);

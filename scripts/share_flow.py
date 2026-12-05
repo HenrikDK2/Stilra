@@ -68,25 +68,24 @@ def share_pool():
         assert frame["crop"] == FULL and frame["rects"] == FULL, frame
         assert pixels == s.pixels()
 
-        # A slot never written is fully damaged.
+        # A slot never written is fully damaged, but fills only on new damage.
         portal.ok("arm main 1")
-        frame, pixels = portal.frame("main")
-        assert frame["rects"] == FULL, frame
-
-        portal.ok("arm main 0")
+        assert not frames_listed(portal.poll())
         patch(32, 16, 64, 48, 200)
         frame, pixels = portal.frame("main")
-        assert frame["rects"] == "32,16,64,48", frame
+        assert frame["rects"] == FULL, frame
         assert pixels == s.pixels()
 
-        # Damage accumulates per slot: slot 1 has not seen the patch yet.
-        portal.ok("arm main 1")
+        # Damage accumulates per slot: slot 0 has not seen the patch yet.
+        portal.ok("arm main 0")
+        assert not frames_listed(portal.poll())
+        patch(40, 20, 8, 8, 100)
         frame, pixels = portal.frame("main")
         assert frame["rects"] == "32,16,64,48", frame
         assert pixels == s.pixels()
 
-        # Static content: slot 0 is current, so arming it produces nothing.
-        portal.ok("arm main 0")
+        # Static content: arming slot 1 produces nothing.
+        portal.ok("arm main 1")
         assert not frames_listed(portal.poll())
         trace = s.finish()
 
@@ -183,7 +182,9 @@ def share_sources():
 
         # Damage in the right half does not reach the left half.
         portal.ok("arm left 1")
-        portal.frame("left")
+        assert not frames_listed(portal.poll())
+        patch(20, 20, 8, 8, 90)
+        assert portal.frame("left")[0]["rects"] == "0,0,160,240"
         portal.ok("arm left 0")
         patch(200, 40, 32, 32, 60)
         assert not frames_listed(portal.poll())
@@ -254,6 +255,17 @@ def share_pacing():
         patch(8, 8, 16, 16, 120)
         assert portal.frame("p")[0]["rects"] == "8,8,16,16"
 
+        # Slot 1 missed that frame, but the consumer saw it through slot 0: arming
+        # it copies nothing until new damage arrives, then it gets the full frame.
+        portal.ok("arm p 1")
+        assert not frames_listed(portal.poll())
+        patch(8, 8, 16, 16, 121)
+        assert portal.frame("p")[0]["rects"] == FULL
+        portal.ok("arm p 0")
+        assert not frames_listed(portal.poll())
+        patch(8, 8, 16, 16, 122)
+        assert portal.frame("p")[0]["rects"] == "8,8,16,16"
+
         portal.ok("pause p 1")
         assert "state:p:1" in portal.poll()
         portal.ok("arm p 0")
@@ -268,7 +280,12 @@ def share_pacing():
         assert portal.frame("p")[0]["rects"] == FULL
         trace = s.finish()
 
-    assert any(row[0] == "capture-idle" for row in captures(trace)), captures(trace)
+    events = captures(trace)
+    assert any(row[0] == "capture-idle" for row in events), events
+
+    # One copy per real frame: first, three patches, pause card, resume card.
+    copies = [row for row in events if row[0] == "capture-frame"]
+    assert len(copies) == 6, copies
 
 
 def share_actions():
