@@ -90,6 +90,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-idle-inhibit" => idle_client::inhibit(&globals, &mut queue, &mut probe),
         "proto-output-power" => idle_client::output_power(&globals, &mut queue, &mut probe),
         "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),
+        "proto-text-input-focus" => ime_client::focus_pairs(&globals, &mut queue, &mut probe),
         "proto-input-method" => ime_client::input_method(&globals, &mut queue, &mut probe),
         "proto-input-method-second" => ime_client::second_method(&globals, &mut queue, &mut probe),
         _ => Err(format!("unknown mode {mode}").into()),

@@ -102,6 +102,7 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
         },
         Frame { callback } => surf.callbacks.push(init.init(callback, ())),
         Commit => s.commit(obj),
+        Destroy => s.ime_surface_destroying(obj),
         _ => {}
     }
 });

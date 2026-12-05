@@ -42,6 +42,12 @@ pub(super) struct Scaled {
     /// Preferred scale in 120ths; 120 until the compositor says otherwise.
     pub(super) preferred: u32,
     pub(super) output_scale: i32,
+    pub(super) output_mode: Option<(i32, i32)>,
+    pub(super) output_geometry: bool,
+    pub(super) output_name: String,
+    pub(super) output_description: String,
+    pub(super) xdg_name: String,
+    pub(super) output_ready: bool,
     pub(super) logical_output: Option<(i32, i32)>,
 }
 
@@ -258,10 +264,14 @@ fn print_output(
     state: &mut Scaled,
 ) -> Result<(), Error> {
     let handle = &queue.handle();
-    let output: wl_output::WlOutput = globals.bind(handle, 2..=4, ())?;
+    let output: wl_output::WlOutput = globals.bind(handle, 4..=4, ())?;
     let outputs: xdg_output_manager::ZxdgOutputManagerV1 = globals.bind(handle, 3..=3, ())?;
     outputs.get_xdg_output(&output, handle, ());
     queue.roundtrip(state)?;
+
+    if !state.output_ready {
+        return Err("incomplete output metadata at wl_output.done".into());
+    }
 
     let (width, height) = state.logical_output.ok_or("no xdg-output size")?;
     eprintln!(

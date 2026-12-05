@@ -20,8 +20,38 @@ impl Dispatch<wl_output::WlOutput, ()> for Scaled {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_output::Event::Scale { factor } = event {
-            state.output_scale = factor;
+        match event {
+            wl_output::Event::Geometry { .. } => state.output_geometry = true,
+            wl_output::Event::Mode {
+                flags: wayland_client::WEnum::Value(flags),
+                width,
+                height,
+                refresh,
+            } if flags.contains(wl_output::Mode::Current)
+                && width > 0
+                && height > 0
+                && refresh > 0 =>
+            {
+                state.output_mode = Some((width, height));
+            }
+
+            wl_output::Event::Scale { factor } => state.output_scale = factor,
+            wl_output::Event::Name { name } => state.output_name = name,
+            wl_output::Event::Description { description } => {
+                state.output_description = description;
+            }
+            wl_output::Event::Done => {
+                state.output_ready = state.output_geometry
+                    && state.output_mode.is_some()
+                    && state.output_scale > 0
+                    && !state.output_name.is_empty()
+                    && !state.output_description.is_empty()
+                    && state.xdg_name == state.output_name
+                    && state
+                        .logical_output
+                        .is_some_and(|(width, height)| width > 0 && height > 0);
+            }
+            _ => {}
         }
     }
 }
@@ -35,8 +65,15 @@ impl Dispatch<xdg_output::ZxdgOutputV1, ()> for Scaled {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_output::Event::LogicalSize { width, height } = event {
-            state.logical_output = Some((width, height));
+        match event {
+            xdg_output::Event::LogicalSize { width, height } => {
+                state.logical_output = Some((width, height));
+            }
+            xdg_output::Event::Name { name } => {
+                assert!(state.xdg_name.is_empty(), "xdg-output name sent again");
+                state.xdg_name = name;
+            }
+            _ => {}
         }
     }
 }

@@ -121,7 +121,7 @@ requests!(
         };
 
         let object = init.init(id, output);
-        send_xdg_output(state, &object);
+        send_xdg_output(state, &object, true);
 
         // Version 3 drops xdg_output.done; wl_output.done ends the batch.
         if object.version() < 3 {
@@ -146,8 +146,8 @@ requests!(
     }
 );
 
-/// Logical position and size, plus name and description on version 2.
-fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1) {
+/// Logical position and size, plus stable metadata on the first batch.
+fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1, initial: bool) {
     let Some(wl) = object.data::<wl_output::WlOutput>() else {
         return;
     };
@@ -162,7 +162,7 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1) {
     object.logical_position(x, y);
     object.logical_size(width, height);
 
-    if object.version() == 2 {
+    if initial && object.version() >= 2 {
         object.name(output.name.clone());
         object.description(format!("wm output {}", output.name));
     }
@@ -201,7 +201,7 @@ impl State {
         }
 
         for object in &self.xdg_outputs {
-            send_xdg_output(self, object);
+            send_xdg_output(self, object, false);
 
             if object.version() < 3 {
                 object.done();
