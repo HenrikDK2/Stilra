@@ -1,0 +1,16 @@
+[package]
+name = "panel-media"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+shared-os = { path = "../../../libs/os" }
+shared-dbus = { path = "../../../libs/dbus" }
+wm-sys = { path = "../../../libs/sys" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+shared-dbus = { path = "../../../libs/dbus", features = ["test-support"] }
+shared-test = { path = "../../../libs/test" }

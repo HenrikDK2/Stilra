@@ -24,7 +24,7 @@ files = subprocess.check_output(
         "--others",
         "--exclude-standard",
         "packages",
-        "shared",
+        "libs",
         "scripts",
     ],
     text=True,

@@ -1,0 +1,14 @@
+[package]
+name = "wallpaper"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shared-config = { path = "../../../libs/config" }
+shared-image = { path = "../../../libs/image" }
+shared-os = { path = "../../../libs/os" }
+shared-wlclient = { path = "../../../libs/wlclient" }
+wm-sys = { path = "../../../libs/sys" }

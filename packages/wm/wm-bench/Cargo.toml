@@ -1,0 +1,16 @@
+[package]
+name = "wm-bench"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+wm-x11 = { path = "../wm-x11" }
+wm-sys = { path = "../../../libs/sys" }
+shared-keymap = { path = "../../../libs/keymap" }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+
+[lints]
+workspace = true

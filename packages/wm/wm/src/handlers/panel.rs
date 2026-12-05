@@ -1,0 +1,220 @@
+use super::workspace;
+use super::*;
+use ::wayland_server;
+use wm_core::action::Action;
+
+mod __interfaces {
+    wayland_scanner::generate_interfaces!(
+        "../../../libs/panel-protocol/protocols/wm-panel-v1.xml"
+    );
+}
+
+use __interfaces::*;
+wayland_scanner::generate_server_code!("../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
+use wm_panel_v1::{Mode, Origin, WmPanelV1};
+
+#[derive(Default)]
+struct Sketch {
+    floating: bool,
+    windows: Vec<Window>,
+}
+
+#[derive(Default)]
+struct Window {
+    rect: [u32; 4],
+    app_id: String,
+    focused: bool,
+}
+
+impl Sketch {
+    fn send(&self, obj: &WmPanelV1, index: usize) {
+        obj.workspace(
+            index as u32 + 1,
+            if self.floating {
+                Mode::Floating
+            } else {
+                Mode::Tiling
+            },
+        );
+
+        for w in &self.windows {
+            let [x, y, width, height] = w.rect;
+            obj.window(x, y, width, height, w.app_id.clone(), w.focused.into());
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Panel {
+    pub dirty: bool,
+    pub(super) groups: Vec<workspace::Subscription>,
+    clients: Vec<WmPanelV1>,
+    sketches: [Sketch; 10],
+}
+
+impl Panel {
+    pub fn output_enter(&self, out: &wl_output::WlOutput) {
+        for sub in &self.groups {
+            sub.output_enter(out);
+        }
+    }
+}
+
+impl State {
+    pub fn show_panel(&mut self, action: Action) {
+        let origin = if action == Action::PanelClock {
+            Origin::Clock
+        } else {
+            Origin::Status
+        };
+
+        let target = self.surfaces.iter().find(|surface| {
+            surface.mapped
+                && surface.layer.is_some()
+                && self
+                    .panel
+                    .clients
+                    .iter()
+                    .any(|obj| obj.id().same_client_as(&surface.obj.id()))
+        });
+
+        if let Some(target) = target
+            && self.demand_focus != Some(target.id)
+        {
+            self.demand_focus = Some(target.id);
+            self.arrange();
+        }
+
+        for obj in &self.panel.clients {
+            obj.show(origin);
+        }
+    }
+}
+
+fn normalized(pixel: i32, extent: i32) -> u32 {
+    (i64::from(pixel.clamp(0, extent)) * 65535 / i64::from(extent.max(1))) as u32
+}
+
+impl State {
+    fn refresh_sketch(&mut self, workspace: usize) -> bool {
+        let sketch = &mut self.panel.sketches[workspace];
+        let floating = self.model.floating_mode(workspace);
+        let mut changed = sketch.floating != floating;
+        sketch.floating = floating;
+
+        let mut count = 0;
+
+        for (id, model_rect) in self.model.workspace_windows(workspace) {
+            let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
+                continue;
+            };
+
+            let rect = surface.rect.unwrap_or(model_rect);
+            let x = normalized(rect.x, self.w);
+            let y = normalized(rect.y, self.h);
+            let right = normalized(rect.x.saturating_add(rect.w), self.w);
+            let bottom = normalized(rect.y.saturating_add(rect.h), self.h);
+            let coordinates = [x, y, right - x, bottom - y];
+            let focused = self.focused.as_ref() == Some(&surface.obj);
+            let app_id = surface.app_id.as_deref().unwrap_or_default();
+
+            if count == sketch.windows.len() {
+                sketch.windows.push(Window::default());
+                changed = true;
+            }
+
+            let window = &mut sketch.windows[count];
+            changed |= coordinates != window.rect || focused != window.focused;
+            window.rect = coordinates;
+            window.focused = focused;
+
+            if app_id != window.app_id {
+                app_id.clone_into(&mut window.app_id);
+                changed = true;
+            }
+
+            count += 1;
+        }
+
+        changed |= count != sketch.windows.len();
+        sketch.windows.truncate(count);
+
+        changed
+    }
+
+    pub fn flush_panel(&mut self) {
+        if !std::mem::take(&mut self.panel.dirty) {
+            return;
+        }
+
+        workspace::update(self);
+
+        if self.panel.clients.is_empty() {
+            return;
+        }
+
+        let mut changed = false;
+
+        for i in 0..10 {
+            if self.refresh_sketch(i) {
+                for obj in &self.panel.clients {
+                    self.panel.sketches[i].send(obj, i);
+                }
+
+                changed = true;
+            }
+        }
+
+        if changed {
+            for obj in &self.panel.clients {
+                obj.done();
+            }
+        }
+    }
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, WmPanelV1, _>(1, ());
+}
+global!(WmPanelV1, |state, obj| {
+    state.flush_panel();
+
+    for i in 0..10 {
+        state.refresh_sketch(i);
+        state.panel.sketches[i].send(&obj, i);
+    }
+
+    obj.done();
+    state.panel.clients.push(obj);
+});
+impl Dispatch<WmPanelV1, ()> for State {
+    fn request(
+        state: &mut State,
+        _: &Client,
+        _: &WmPanelV1,
+        req: wm_panel_v1::Request,
+        _: &(),
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, State>,
+    ) {
+        if let wm_panel_v1::Request::SetMode {
+            workspace: n,
+            mode: WEnum::Value(mode),
+        } = req
+            && (1..=10).contains(&n)
+        {
+            state.execute(Action::WorkspaceMode {
+                workspace: (n - 1) as usize,
+                floating: mode == Mode::Floating,
+            });
+        }
+    }
+
+    fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
+        state.panel.clients.retain(|client| client != obj);
+
+        if state.panel.clients.is_empty() {
+            state.panel.sketches = Default::default();
+        }
+    }
+}

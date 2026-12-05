@@ -23,7 +23,7 @@
       # Every package sees the whole workspace but compiles only its own crates.
       src = pkgs.lib.fileset.toSource {
         root = ./.;
-        fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./shared ];
+        fileset = pkgs.lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./packages ./libs ];
       };
 
       # One installable component: builds `crates` (cargo -p names) and nothing else.
@@ -44,12 +44,12 @@
         pname = "wm";
         crates = [ "wm" "wallpaper" "wm-calibrate" "wm-portal" ];
         inputs = buildInputs;
-        # Portal registration (packages/wm/portal/data, docs/phase1.md Screen sharing).
+        # Portal registration (packages/wm/wm-portal/data, docs/phase1.md Screen sharing).
         postInstall = ''
-          install -Dm644 packages/wm/portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-          install -Dm644 packages/wm/portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+          install -Dm644 packages/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+          install -Dm644 packages/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
           service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-          install -Dm644 packages/wm/portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+          install -Dm644 packages/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
           substituteInPlace $service --replace-fail @bindir@ $out/bin
         '';
       };

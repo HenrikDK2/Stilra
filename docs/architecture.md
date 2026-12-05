@@ -5,7 +5,7 @@
 ## Map
 
 ```
-packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: code several packages use
+packages/<package>/<part>/   cargo package `<package>-<part>`; libs/<part>/: code several packages use
   wm/                the window manager package: compositor and the programs it ships
     compositor/      bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
@@ -40,7 +40,7 @@ packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: c
     app/             bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
     core/            lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
     ops/             lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
-  shared/            code used by several packages
+  libs/            code used by several packages
     sys/             lib `wm-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -77,7 +77,7 @@ scripts/             entry points behind `just` recipes; flow_session.py owns he
 
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 
-- `wm`: `wm`, `wallpaper`, `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/portal/data`; wallpaper and `wm-portal` are optional at runtime.
+- `wm`: `wm`, `wallpaper`, `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
 - `desktop` (default): `symlinkJoin` of all of them.
@@ -86,7 +86,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 ## Crate graph
 
-`scripts/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `shared/*` (incl. `wm-sys`); shared crates depend only on shared crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
+`scripts/check-crates.py` (in `just lint`) enforces: a package crate (`packages/<package>/*`) depends only on crates of its own package and `libs/*` (incl. `wm-sys`); shared crates depend only on shared crates. Dev-dependencies, file includes and wayland-scanner XML paths count; test-only exceptions are listed in the script's `TEST_ONLY` with a reason. Packages talk through protocols and D-Bus.
 
 ## Docs
 
@@ -208,8 +208,8 @@ protocol.rs    client bindings for the share protocols
 | Backend (e.g. DRM/KMS) | one file in `wm/compositor/src/backend/` |
 | Desktop program (panel, launcher, daemon) | new package `packages/<name>/`, own process |
 | Syscall or kernel interface | safe wrapper in `wm/sys` |
-| Code shared across components | `shared/<part>/` |
-| GUI widget, popup, menu, dialog | `shared/<part>/`; apps only compose |
+| Code shared across components | `libs/<part>/` |
+| GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Measurement | `wm/bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
 | Architectural change | record in `docs/decisions/`, with measurements |

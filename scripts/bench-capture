@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 from flow_session import BIN, HELPER, line, session
 from share_portal import portal_session
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/bench/src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import sample, stats
 
 SIZES = ("1920x1080", "5120x1440")

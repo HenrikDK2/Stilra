@@ -1,0 +1,25 @@
+[package]
+name = "panel"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wm-sys = { path = "../../../libs/sys" }
+shared-config = { path = "../../../libs/config" }
+shared-raster = { path = "../../../libs/raster" }
+shared-image = { path = "../../../libs/image" }
+shared-icons = { path = "../../../libs/icons" }
+shared-font = { path = "../../../libs/font" }
+shared-keymap = { path = "../../../libs/keymap" }
+panel-system = { path = "../panel-system" }
+panel-media = { path = "../panel-media" }
+panel-protocol = { path = "../../../libs/panel-protocol" }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+shared-dbus = { path = "../../../libs/dbus" }

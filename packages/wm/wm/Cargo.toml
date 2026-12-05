@@ -1,0 +1,31 @@
+[package]
+name = "wm"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+shared-color = { path = "../../../libs/color" }
+shared-keymap = { path = "../../../libs/keymap" }
+wm-x11 = { path = "../wm-x11" }
+wm-core = { path = "../wm-core" }
+wm-display = { path = "../wm-display" }
+wm-sys = { path = "../../../libs/sys" }
+wayland-scanner = "0.31"
+wayland-backend = "0.3"
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+
+[dev-dependencies]
+share-protocol = { path = "../../../libs/share-protocol", features = ["client"] }
+panel-protocol = { path = "../../../libs/panel-protocol" }
+wm-sys = { path = "../../../libs/sys", features = ["flow-client"] }
+
+[[example]]
+name = "flow-client"
+path = "tests/support/client.rs"

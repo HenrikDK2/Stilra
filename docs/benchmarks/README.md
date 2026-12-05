@@ -2,7 +2,7 @@
 
 ## Run
 
-Tool: [wm-bench](../../packages/wm/bench/).
+Tool: [wm-bench](../../packages/wm/wm-bench/).
 
 - `nix develop -c just bench`: 20 fresh starts, 30 s idle sample, launch and focus at idle and under load.
 - `nix develop -c just bench quick`: same resource windows, fewer latency iterations; separate filename.
@@ -53,7 +53,7 @@ Static clients default to a terminal or browser. Animated load and commit client
 
 ## Desktop ranking
 
-Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. One scenario alone: `python3 packages/wm/bench/src/desktop_report.py target/release/wm-bench --only wallpaper` (JSON rows, ns). Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
+Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. One scenario alone: `python3 packages/wm/wm-bench/src/desktop_report.py target/release/wm-bench --only wallpaper` (JSON rows, ns). Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
 
 - Fixed effects rows measure compositor compose time over wallpaper at 75% opacity, blur radius 24 and 20% frost. Redraw uses a still wallpaper. Fade counts frames that rebuild blur. Each run takes the first five qualifying frames after window map for cold max and uses the rest for percentiles. Both full and quick use 512 client callbacks per run. The separate `just bench effects` command keeps its 80% opacity, blur radius 20 and 0% frost defaults.
 - Full desktop runs use 100 samples per run. Quick uses eight. Continuous metrics use five windows per run. Small samples give coarse tails.
@@ -62,6 +62,6 @@ Full and quick runs also measure the [usage profile](usage-profile.md) in three 
 - Config reload spans atomic rename to successful apply. Autostart spans valid config application to spawning a newly due shell command. Startup spans process creation to readiness plus a socket connect.
 - Wallpaper runs an actual two-image fade. Client protocol timestamps span frame callback delivery to the next commit, including protocol logging overhead. This excludes compositor time.
 - Idle wakeups use voluntary context switches per second with one static client. PSS uses endpoint snapshots from those windows. Active CPU sums scheduler time across compositor threads and divides by wall time over 120 callbacks with one full-output SDR client. The HDR-on alternative runs with effects off.
-- The full run refreshes [cost-ranking.md](cost-ranking.md). Quick runs write a separate dated ranking. Set `WM_BENCH_LABEL` to record machine conditions. Regenerate from a saved report with `python3 packages/wm/bench/src/cost_ranking.py REPORT.json --label "loaded machine, indicative"`.
+- The full run refreshes [cost-ranking.md](cost-ranking.md). Quick runs write a separate dated ranking. Set `WM_BENCH_LABEL` to record machine conditions. Regenerate from a saved report with `python3 packages/wm/wm-bench/src/cost_ranking.py REPORT.json --label "loaded machine, indicative"`.
 
 `scripts/bench-competitors` writes a dated `*-competitors.json` in this directory. Use `--output` for exploratory runs. The ranking selects the latest dated file and compares the lowest median for matching output, workload and units. Callback intervals and compositor submission latency have different endpoints.

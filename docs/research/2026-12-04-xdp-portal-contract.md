@@ -1,6 +1,6 @@
 # xdg-desktop-portal 1.22.1: what the wm portal relies on
 
-Source read at tag 1.22.1 (`src/`), 2026-12-04. Used by `packages/wm/portal` (slice S9).
+Source read at tag 1.22.1 (`src/`), 2026-12-04. Used by `packages/wm/wm-portal` (slice S9).
 
 ## App id of host apps (scopes)
 
