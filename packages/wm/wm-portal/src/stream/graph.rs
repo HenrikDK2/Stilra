@@ -40,9 +40,14 @@ impl Stream {
                     (rate.num > 0 && rate.denom > 0).then(|| rate.num.div_ceil(rate.denom));
                 self.reset_pacer();
 
+                let memory = match format.modifier {
+                    Some(_) => memory::DMABUF,
+                    None => memory::MEMFD,
+                };
+
                 requests.push(WmRequest::Transport {
                     key: self.key,
-                    memory: memory::MEMFD,
+                    memory,
                 });
             }
             Event::AllocateBuffers(request) => self.allocate(request, requests),
@@ -85,8 +90,10 @@ impl Stream {
                 eprintln!("wm-portal: PipeWire node failed: {error:?}");
                 self.end(Some(reason::ERROR), requests);
             }
-            // No DmaBuf pod is offered before S13; the node handles memory,
-            // transport and peers itself.
+            // ModifierChosen: wm offers only modifiers it can allocate
+            // (LINEAR udmabuf); a pool it still refuses drops the modifier
+            // in `alloc_failed`. The node handles memory, transport and
+            // peers itself.
             _ => {}
         }
     }

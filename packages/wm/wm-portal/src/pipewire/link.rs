@@ -103,6 +103,15 @@ impl NodeLink {
         self.node.negotiated_format()
     }
 
+    /// Buffers of the current DmaBuf modifier cannot be allocated: drop
+    /// that modifier and re-announce the remaining formats (MemFd at least).
+    pub(crate) fn modifier_failed(&mut self) -> Result<()> {
+        self.node.modifier_failed(&mut self.outbox)?;
+
+        self.flush()
+            .map_err(|_| Error::State("PipeWire connection write failed"))
+    }
+
     /// Reads until the socket drains and handles every complete message.
     /// Memory, Transport and peer events are applied here; every other
     /// event goes to `events`. A node failure arrives as

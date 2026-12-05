@@ -40,6 +40,7 @@ CAPS = (
     r"src: caps = video/x-raw, format=\(string\)(\w+),.*"
     r" width=\(int\)(\d+), height=\(int\)(\d+)"
 )
+DMABUF_CONFIG = "app * {\n    share-dmabuf = yes\n}\n"
 WARMUP = 20
 FRAMES = 240
 
@@ -84,8 +85,9 @@ def fields(text):
 class Consumer:
     """share_real_consumer.c on a portal fd; reads its event lines with a deadline."""
 
-    def __init__(self, sandbox, binary, fd, serial, probes):
-        args = [binary, str(fd), str(serial), *(f"{x},{y}" for x, y in probes)]
+    def __init__(self, sandbox, binary, fd, serial, probes, dmabuf=False):
+        flags = ["--dmabuf"] if dmabuf else []
+        args = [binary, *flags, str(fd), str(serial), *(f"{x},{y}" for x, y in probes)]
         log = open(sandbox.root / "logs/consumer.log", "wb")
         self.process = sandbox.spawn("consumer", args, stdout=sp.PIPE, stderr=log, pass_fds=(fd,))
         # Every event line, for the logs saved on failure.
@@ -160,23 +162,28 @@ def check_gstreamer(sandbox, output):
     cast.close()
 
 
-def check_consumer(sandbox, binary, output):
-    """Format, full first frame, then a frame showing a new window, pixels as in wm."""
+def check_consumer(sandbox, binary, output, dmabuf=False):
+    """Format, full first frame, then a frame showing a new window, pixels as in wm.
+
+    `dmabuf`: the consumer offers a DmaBuf pod first (OBS-style); wm-portal
+    fixates LINEAR and hands out udmabuf slots, which the consumer maps itself.
+    """
     width, height = stream_size(output)
     probes = [(5, 5), (width // 2, height // 2), (width - 5, height - 5)]
     cast, node, properties = open_stream(sandbox, output)
-    consumer = Consumer(
-        sandbox, binary, cast.remote(), properties.get("pipewire-serial", node), probes
-    )
+    serial = properties.get("pipewire-serial", node)
+    consumer = Consumer(sandbox, binary, cast.remote(), serial, probes, dmabuf)
+    memory = "DmaBuf" if dmabuf else "MemFd"
+    modifier = "0x0" if dmabuf else "none"
 
     format_line = consumer.expect("format")
-    assert format_line == f"format {width}x{height} fmt=BGRx modifier=none", format_line
+    assert format_line == f"format {width}x{height} fmt=BGRx modifier={modifier}", format_line
     first = consumer.frame()
     assert first["crop"] == f"0,0,{width},{height}", first
     assert first["damage"] == "1" and first["rects"] == f"0,0,{width},{height}", first
 
     assert first["px"] == dump_probes(sandbox, probes, output[0] // width), first["px"]
-    print(f"  consumer first frame: {width}x{height} BGRx, full damage, pixels match dump")
+    print(f"  consumer first frame: {width}x{height} BGRx {memory}, full damage, pixels match dump")
 
     # A gray window maps: the stream shows it, with damage inside the output.
     sandbox.client("128")
@@ -225,7 +232,7 @@ def damaged_share(frame, stream):
     return area / (stream[0] * stream[1])
 
 
-def bench(sandbox, binary, output, content):
+def bench(sandbox, binary, output, content, dmabuf=False):
     """Per consumer frame: compose->wake µs, damaged share, repeated pts; portal CPU µs/frame."""
     surface = sandbox.spawn(
         "surface",
@@ -235,8 +242,10 @@ def bench(sandbox, binary, output, content):
     )
     line(surface.stdout, b"enter")
     cast, node, properties = open_stream(sandbox, output)
-    consumer = Consumer(sandbox, binary, cast.remote(), properties.get("pipewire-serial", node), [])
-    consumer.expect("format")
+    serial = properties.get("pipewire-serial", node)
+    consumer = Consumer(sandbox, binary, cast.remote(), serial, [], dmabuf)
+    format_line = consumer.expect("format")
+    assert format_line.endswith("modifier=0x0" if dmabuf else "modifier=none"), format_line
     portal = sandbox.portal_pid()
 
     for _ in range(WARMUP):
@@ -269,7 +278,29 @@ def run(bin_dir, binary, size, with_bench):
 
             if with_bench:
                 for content in CONTENT:
-                    rows.append((size, content, bench(sandbox, binary, output, content)))
+                    rows.append((size, content, "MemFd", bench(sandbox, binary, output, content)))
+        except BaseException:
+            sandbox.log_tails()
+            sandbox.save_logs(bin_dir.parent / "share-real/logs")
+            raise
+
+    return rows
+
+
+def run_dmabuf(bin_dir, binary, size, with_bench):
+    """share-dmabuf app (host apps have an empty app id, matched by `*`): DmaBuf consumer."""
+    output = tuple(int(n) for n in size.split("x"))
+
+    with Sandbox(bin_dir, size, PICK, config=DMABUF_CONFIG) as sandbox:
+        try:
+            print(f"{size} share-dmabuf: sandbox {sandbox.root}")
+            check_consumer(sandbox, binary, output, dmabuf=True)
+            rows = []
+
+            if with_bench:
+                for content in CONTENT:
+                    row = bench(sandbox, binary, output, content, dmabuf=True)
+                    rows.append((size, content, "DmaBuf", row))
         except BaseException:
             sandbox.log_tails()
             sandbox.save_logs(bin_dir.parent / "share-real/logs")
@@ -284,23 +315,33 @@ def main():
     binary = build_consumer(bin_dir)
     rows = []
 
+    # DmaBuf needs a usable /dev/udmabuf; without it wm offers MemFd only.
+    udmabuf = os.access("/dev/udmabuf", os.R_OK | os.W_OK)
+
     for size in SIZES:
         rows += run(bin_dir, binary, size, with_bench)
+
+        if udmabuf:
+            rows += run_dmabuf(bin_dir, binary, size, with_bench)
+
+    if not udmabuf:
+        print("share-dmabuf skipped: /dev/udmabuf not usable")
 
     print("share-real ok")
 
     if rows:
         print(
-            "\n| Output | Content | Frames | Repeated pts | Damage % | Compose->consumer p50 µs "
-            "| p99 µs | Portal CPU µs/frame |"
+            "\n| Output | Content | Memory | Frames | Repeated pts | Damage % "
+            "| Compose->consumer p50 µs | p99 µs | Portal CPU µs/frame |"
         )
-        print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+        print("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
 
-        for size, content, row in rows:
+        for size, content, memory, row in rows:
             hop = row["hop"]
             print(
-                f"| {size} | {content} | {hop['n']} | {row['repeats']} | {row['damage'] * 100:.1f} "
-                f"| {hop['p50']:.0f} | {hop['p99']:.0f} | {row['cpu']:.1f} |"
+                f"| {size} | {content} | {memory} | {hop['n']} | {row['repeats']} "
+                f"| {row['damage'] * 100:.1f} | {hop['p50']:.0f} | {hop['p99']:.0f} "
+                f"| {row['cpu']:.1f} |"
             )
 
 

@@ -36,6 +36,15 @@ impl Stream {
             .filter_map(|fourcc| format_of(*fourcc))
             .collect();
 
+        // DmaBuf pod modifiers: wm's modifiers of formats it also offers.
+        let mut modifiers: Vec<u64> = Vec::new();
+
+        for (fourcc, modifier) in &self.offer.modifiers {
+            if self.offer.fourccs.contains(fourcc) && !modifiers.contains(modifier) {
+                modifiers.push(*modifier);
+            }
+        }
+
         let node_name = format!("wm-share-{}", self.key);
         let description = format!("wm: {}", self.request.selection.source.label());
         let config = Config {
@@ -52,7 +61,7 @@ impl Stream {
                 height: self.offer.max.1,
             },
             max_framerate: resolved.refresh_hz,
-            dmabuf_modifiers: &[],
+            dmabuf_modifiers: &modifiers,
             cursor_meta: false,
         };
 
@@ -78,9 +87,18 @@ impl Stream {
         self.buffers = Buffers::Wanted;
 
         let fourcc = format.format.drm_fourcc();
+        let modifier = format.modifier;
         let slots = request.n_buffers.clamp(MIN_POOL_SLOTS, MAX_SLOTS as u32);
+
+        // Every pool has memfds; a DmaBuf stream also needs a dma-buf per slot.
+        let has_memory = modifier.is_none()
+            || (self.pool.modifier == modifier
+                && self.pool.dmabufs.len() == slots as usize
+                && self.pool.dmabufs.iter().all(Option::is_some));
+
         let fits = self.pool.complete
             && self.pool.fourcc == fourcc
+            && has_memory
             && self.pool.slots.len() == slots as usize
             && self.pool.slots.iter().flatten().all(|slot| {
                 slot.stride >= request.stride
@@ -103,6 +121,7 @@ impl Stream {
             serial,
             slots,
             fourcc,
+            modifier,
         };
 
         self.request_pool(asked, requests);
@@ -112,13 +131,19 @@ impl Stream {
     fn request_pool(&mut self, asked: PoolRequest, requests: &mut Vec<WmRequest>) {
         self.pool.request = Some(asked);
 
+        // DmaBuf pools keep the memfds too: wm writes through them.
+        let (modifiers, memory) = match asked.modifier {
+            Some(modifier) => (vec![modifier], memory::MEMFD | memory::DMABUF),
+            None => (Vec::new(), memory::MEMFD),
+        };
+
         requests.push(WmRequest::BufferPool {
             key: self.key,
             serial: asked.serial,
             slots: asked.slots,
             fourcc: asked.fourcc,
-            modifiers: Vec::new(),
-            memory: memory::MEMFD,
+            modifiers,
+            memory,
             max_width: self.offer.max.0,
             max_height: self.offer.max.1,
         });
@@ -126,8 +151,9 @@ impl Stream {
 
     /// wm refused the pool. wm renegotiated after the request (a newer
     /// `done` serial) and refuses the stale serial: ask again with the
-    /// new one while it still offers the format. Anything else ends the
-    /// stream.
+    /// new one while it still offers the format. A DmaBuf pool wm cannot
+    /// allocate drops that modifier, so the consumer falls back to MemFd.
+    /// Anything else ends the stream.
     pub(super) fn alloc_failed(&mut self, requests: &mut Vec<WmRequest>) {
         let asked = self.pool.request.take();
         let fourcc_offered = |asked: &PoolRequest| self.offer.fourccs.contains(&asked.fourcc);
@@ -136,8 +162,25 @@ impl Stream {
             (Some(asked), Some(serial)) if serial != asked.serial => {
                 self.request_pool(PoolRequest { serial, ..asked }, requests);
             }
+            (Some(asked), _) if asked.modifier.is_some() => self.modifier_failed(requests),
             _ => self.end(Some(reason::ERROR), requests),
         }
+    }
+
+    /// Re-announce the formats without the failed modifier.
+    fn modifier_failed(&mut self, requests: &mut Vec<WmRequest>) {
+        let Some(node) = &mut self.node else {
+            return;
+        };
+
+        self.buffers = Buffers::Cleared;
+
+        if let Err(error) = node.modifier_failed() {
+            eprintln!("wm-portal: DmaBuf fallback failed: {error:?}");
+            return self.end(Some(reason::ERROR), requests);
+        }
+
+        self.drain_node(requests);
     }
 
     /// Hands the complete wm pool to PipeWire, slot index = buffer id,
@@ -151,14 +194,27 @@ impl Stream {
             return;
         }
 
+        let dmabuf = node
+            .negotiated_format()
+            .is_some_and(|format| format.modifier.is_some());
+
+        // A DmaBuf stream hands out the udmabuf over the same pages as the memfd.
         let planes: Option<Vec<[PlaneFd<'_>; 1]>> = self
             .pool
             .slots
             .iter()
-            .map(|slot| {
+            .enumerate()
+            .map(|(index, slot)| {
                 let slot = slot.as_ref()?;
+
+                let fd = if dmabuf {
+                    self.pool.dmabufs.get(index)?.as_ref()?.as_fd()
+                } else {
+                    slot.fd.as_fd()
+                };
+
                 let plane = PlaneFd {
-                    fd: slot.fd.as_fd(),
+                    fd,
                     offset: slot.offset,
                     size: slot.size.saturating_sub(slot.offset),
                 };
@@ -181,7 +237,15 @@ impl Stream {
             return self.end(Some(reason::ERROR), requests);
         }
 
-        // Commands raise events too (BuffersReady).
+        self.drain_node(requests);
+    }
+
+    /// Handle events that node commands raised (BuffersReady, FormatCleared).
+    fn drain_node(&mut self, requests: &mut Vec<WmRequest>) {
+        let Some(node) = &mut self.node else {
+            return;
+        };
+
         let mut events = Vec::new();
         let drained = node.take_events(&mut events);
 

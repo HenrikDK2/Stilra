@@ -7,6 +7,7 @@ use super::{
 
 use crate::capture::{CaptureEvent, WmRequest};
 
+use std::os::fd::OwnedFd;
 use stilra_pipewire::meta::Region;
 
 impl Stream {
@@ -27,8 +28,12 @@ impl Stream {
                 self.offer.stream = (stream_width, stream_height);
                 self.offer.max = (max_width, max_height);
                 self.offer.fourccs.clear();
+                self.offer.modifiers.clear();
             }
             CaptureEvent::Format { fourcc } => self.offer.fourccs.push(fourcc),
+            CaptureEvent::Modifier { fourcc, modifier } => {
+                self.offer.modifiers.push((fourcc, modifier));
+            }
             CaptureEvent::Policy { keepalive_ms, .. } => self.offer.keepalive_ms = keepalive_ms,
             CaptureEvent::Done { serial } => {
                 self.offer.serial = Some(serial);
@@ -55,11 +60,12 @@ impl Stream {
             ),
             CaptureEvent::PoolDone {
                 fourcc,
+                modifier,
                 width,
                 height,
-                ..
             } => {
                 self.pool.fourcc = fourcc;
+                self.pool.modifier = (!self.pool.dmabufs.is_empty()).then_some(modifier);
                 self.pool.size = (width, height);
                 self.pool.complete = true;
                 self.pool.request = None;
@@ -106,10 +112,13 @@ impl Stream {
                 self.slots.capture_failed(slot);
                 self.arm(now_ns, requests);
             }
-            // Dmabuf (S13), card states (frames show them) and extra
-            // viewer unlinking (no link control without a registry).
+            // udmabuf slots have one plane.
+            CaptureEvent::SlotDmabuf {
+                slot, plane: 0, fd, ..
+            } => self.slot_dmabuf(slot, fd),
+            // Card states (frames show them) and extra viewer unlinking
+            // (no link control without a registry).
             CaptureEvent::SlotDmabuf { .. }
-            | CaptureEvent::Modifier { .. }
             | CaptureEvent::State { .. }
             | CaptureEvent::StopViewer { .. } => {}
         }
@@ -157,5 +166,19 @@ impl Stream {
         }
 
         self.pool.slots[index] = Some(slot_fd);
+    }
+
+    fn slot_dmabuf(&mut self, slot: u32, fd: OwnedFd) {
+        let index = slot as usize;
+
+        if index >= super::slots::MAX_SLOTS {
+            return;
+        }
+
+        if self.pool.dmabufs.len() <= index {
+            self.pool.dmabufs.resize_with(index + 1, || None);
+        }
+
+        self.pool.dmabufs[index] = Some(fd);
     }
 }

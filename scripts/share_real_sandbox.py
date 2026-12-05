@@ -130,10 +130,12 @@ def bus_path(address):
 class Sandbox:
     """Start with `with Sandbox(bin_dir, size, pick) as sandbox:`; every process dies on exit."""
 
-    def __init__(self, bin_dir, size, pick):
+    def __init__(self, bin_dir, size, pick, config=None):
         self.bin = Path(bin_dir)
         self.size = size
         self.pick = pick
+        # wm config text, written to $XDG_CONFIG_HOME/wm/config before wm starts.
+        self.config = config
         self.stack = ExitStack()
 
     def __enter__(self):
@@ -229,6 +231,11 @@ class Sandbox:
             (root / name).mkdir(mode=0o700)
 
         (root / "bus.conf").write_text(BUS_CONFIG.format(root=root))
+
+        if self.config is not None:
+            (root / "config/wm").mkdir()
+            (root / "config/wm/config").write_text(self.config)
+
         # With XDG_DESKTOP_PORTAL_DIR set the frontend reads its config from there too.
         shutil.copy(PORTAL_DATA / "wm.portal", root / "portals")
         shutil.copy(PORTAL_DATA / "wm-portals.conf", root / "portals")

@@ -51,6 +51,8 @@ pub(super) struct Offer {
     pub max: (u32, u32),
     /// MemFd fourccs in preference order.
     pub fourccs: Vec<u32>,
+    /// DmaBuf (fourcc, modifier) pairs; wm sends them only to `share-dmabuf` apps.
+    pub modifiers: Vec<(u32, u64)>,
     pub keepalive_ms: u32,
     pub serial: Option<u32>,
 }
@@ -68,6 +70,11 @@ pub(super) struct SlotFd {
 #[derive(Debug, Default)]
 pub(super) struct Pool {
     pub slots: Vec<Option<SlotFd>>,
+    /// Plane 0 dma-buf of each slot (udmabuf over the slot memfd), for
+    /// DmaBuf pools.
+    pub dmabufs: Vec<Option<OwnedFd>>,
+    /// Modifier of the dma-bufs; `None` for a MemFd-only pool.
+    pub modifier: Option<u64>,
     pub fourcc: u32,
     pub size: (u32, u32),
     /// `done` arrived: every slot is known.
@@ -83,6 +90,8 @@ pub(super) struct PoolRequest {
     pub serial: u32,
     pub slots: u32,
     pub fourcc: u32,
+    /// DmaBuf modifier; `None` asks for a MemFd-only pool.
+    pub modifier: Option<u64>,
 }
 
 pub(super) struct Stream {
