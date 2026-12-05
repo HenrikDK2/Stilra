@@ -19,12 +19,7 @@ use stilra_app::{
     },
 };
 
-use super::{
-    App,
-    bindings::Action,
-    open_with::OpenWith,
-    window::Role,
-};
+use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
@@ -100,6 +95,7 @@ impl PopupMenu {
         });
 
         let height = paint::height(kind, target.is_some(), compress);
+
         let width = if matches!(kind, MenuKind::Properties) {
             440
         } else {

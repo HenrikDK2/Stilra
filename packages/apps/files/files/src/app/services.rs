@@ -83,6 +83,7 @@ pub(super) fn window(
 
     let mut app = App {
         window,
+        config: config.to_owned(),
         settings,
         instance: WindowRequests::new(shared, request),
         seat,

@@ -75,11 +75,13 @@ impl PopupMenu {
         let size = Size::new(area.width as u32, area.height as u32);
         let (items, count) = self.items(settings.hidden);
         let hint = self.archiver_hint.then(|| self.hint_area());
+
         let details = match self.kind {
             MenuKind::OpenWith => Some(self.open_with.items()),
             MenuKind::Properties => Some(super::super::properties::items(&self.properties)),
             _ => None,
         };
+
         let kind = self.kind;
         let model = &mut self.model;
         let shapes = &mut self.shapes;
@@ -91,6 +93,7 @@ impl PopupMenu {
                 pixels.fill(0);
                 let mut painter = Painter::in_region(pixels, clip, scale, shapes);
                 let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
+
                 if matches!(kind, MenuKind::OpenWith | MenuKind::Properties) {
                     brush.painter.fill(area, 14, brush.theme.popover);
                 }

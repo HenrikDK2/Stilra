@@ -109,6 +109,7 @@ impl PopupMenu {
             {
                 self.target.clone().map(Command::Compress)
             }
+
             (MenuKind::Archive(true, _), MenuAction::Activate(index @ (0 | 1))) => self
                 .target
                 .clone()
@@ -154,6 +155,7 @@ impl PopupMenu {
             {
                 self.target.clone().map(Command::OpenWith)
             }
+
             (MenuKind::Device, MenuAction::Activate(2)) => {
                 self.target.clone().map(Command::DeviceProperties)
             }
