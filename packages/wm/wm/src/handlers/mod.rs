@@ -69,6 +69,7 @@ pub mod alpha_modifier;
 pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
+pub(crate) mod commit_timing;
 mod compositor;
 pub mod content_type;
 pub(crate) mod cursor_shape;
@@ -139,6 +140,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
     color_representation::register(d);
     cursor_shape::register(d);
     presentation::register(d);
+    commit_timing::register(d);
     tearing_control::register(d);
     viewporter::register(d);
     toplevel_icon::register(d);

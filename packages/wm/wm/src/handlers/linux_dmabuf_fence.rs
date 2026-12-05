@@ -1,7 +1,4 @@
-use super::{
-    Image,
-    commit::{Color, Commit},
-};
+use super::{Image, commit::Commit};
 
 use crate::handlers::linux_drm_syncobj::Acquire;
 use crate::state::State;
@@ -20,7 +17,7 @@ pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 #[derive(Default)]
 pub(crate) struct Pending {
-    queue: VecDeque<Commit>,
+    pub(super) queue: VecDeque<Commit>,
     pub(super) placeholder: bool,
     pub(super) retain_pixels: bool,
     pub(super) active_copy: Option<Copy>,
@@ -39,8 +36,18 @@ impl State {
             return true;
         };
 
-        let Some(acquire) = self.latch_with(index, acquire) else {
-            return false;
+        let surface = &mut self.surfaces[index];
+        let timing = surface.timing.constraint(surface.sub.is_some());
+        let timing_blocked = timing.deadline(surface).is_some();
+
+        let acquire = if timing_blocked {
+            acquire
+        } else {
+            let Some(acquire) = self.latch_with(index, acquire) else {
+                return false;
+            };
+
+            acquire
         };
 
         let surface = &mut self.surfaces[index];
@@ -52,7 +59,7 @@ impl State {
         let gpu_image = image.filter(|image| {
             image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface)
         });
-        let idle = surface.dma.queue.is_empty() && !surface.dma.restoring;
+        let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
         // Vulkan samples a GPU buffer in place when the commit applies now: it waits on
         // a pending acquire fence itself.
@@ -120,36 +127,8 @@ impl State {
                 .push(crate::trace::Event::Number("syncobj-wait", id));
         }
 
-        let shm_lease = surface
-            .pending
-            .as_ref()
-            .and_then(Option::as_ref)
-            .and_then(crate::render::direct::DirectPresent::from_resource);
-        let mut commit = Commit {
-            shm_lease,
-            presentation: Vec::new(),
-            hint: None,
-            blur: None,
-            alpha: None,
-            content: None,
-            color: Color::default(),
-            fence,
-            needs_copy,
-            explicit: shown.is_some(),
-            buffer: None,
-            damage: Vec::new(),
-            opaque: None,
-            limits: surface.pending_limits,
-            layer: surface.pending_layer,
-            serial: None,
-            callbacks: surface
-                .callbacks
-                .drain(surface.committed_callbacks..callbacks.unwrap_or(surface.callbacks.len()))
-                .collect(),
-        };
-
-        commit.swap(surface);
-        surface.dma.queue.push_back(commit);
+        let commit = Commit::snapshot(surface, callbacks, fence, needs_copy, shown.is_some());
+        commit.enqueue(surface, &mut self.commit_scheduler);
 
         true
     }
@@ -234,13 +213,16 @@ impl State {
 
             loop {
                 let surface = &mut self.surfaces[index];
-                let Some(head) = surface.dma.queue.front_mut() else {
+                let Some(head) = surface.dma.queue.front() else {
                     break;
                 };
 
-                if head.fence.is_some() {
+                if head.fence.is_some() || head.timing.deadline(surface).is_some() {
                     break;
                 }
+
+                let head = surface.dma.queue.front_mut().unwrap();
+                head.timing_blocked = false;
 
                 if std::mem::take(&mut head.needs_copy) {
                     let image = head

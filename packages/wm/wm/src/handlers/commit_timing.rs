@@ -1,0 +1,216 @@
+use super::*;
+use crate::state::Surface;
+use std::os::fd::AsFd;
+use stilra_sys::{event::Timer, time::monotonic_ns};
+use wayland_protocols::wp::{
+    commit_timing::v1::server::{
+        wp_commit_timer_v1 as timer, wp_commit_timing_manager_v1 as timing,
+    },
+    fifo::v1::server::{wp_fifo_manager_v1 as fifo_manager, wp_fifo_v1 as fifo},
+};
+
+use wl_surface::WlSurface;
+
+pub(crate) const TOKEN: u64 = 15;
+const SECOND: u64 = 1_000_000_000;
+
+#[derive(Default)]
+pub(crate) struct SurfaceTiming {
+    fifo: Option<fifo::WpFifoV1>,
+    timer: Option<timer::WpCommitTimerV1>,
+    pub(crate) pending: Constraint,
+    pub(crate) cached: Constraint,
+    pub(crate) ready: bool,
+    pub(crate) submitted: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Constraint {
+    pub(crate) set: bool,
+    pub(crate) wait: bool,
+    pub(crate) at: Option<u64>,
+}
+
+impl Constraint {
+    pub(crate) fn deadline(&self, surface: &Surface) -> Option<u64> {
+        if self.wait && surface.rect.is_some() && (surface.timing.ready || surface.timing.submitted)
+        {
+            return Some(u64::MAX);
+        }
+
+        self.at.filter(|at| *at > monotonic_ns())
+    }
+}
+
+impl SurfaceTiming {
+    pub(crate) fn constraint(&self, cached: bool) -> &Constraint {
+        if cached { &self.cached } else { &self.pending }
+    }
+
+    pub(crate) fn slot(&mut self, cached: bool) -> &mut Constraint {
+        if cached {
+            &mut self.cached
+        } else {
+            &mut self.pending
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Scheduler {
+    pub(crate) queued: bool,
+    timer: Option<Timer>,
+    armed: Option<u64>,
+}
+
+impl State {
+    pub(crate) fn timing_wake(&mut self) -> std::io::Result<()> {
+        if let Some(timer) = &mut self.commit_scheduler.timer {
+            timer.consume()?;
+        }
+
+        self.commit_scheduler.armed = None;
+
+        Ok(())
+    }
+
+    pub(crate) fn schedule_commits(&mut self) -> std::io::Result<()> {
+        if !self.commit_scheduler.queued {
+            return Ok(());
+        }
+
+        let (_, _, ready) = self.timed_queue_state();
+
+        if ready {
+            self.ready_dma();
+        }
+
+        let (queued, deadline, _) = self.timed_queue_state();
+        let scheduler = &mut self.commit_scheduler;
+        scheduler.queued = queued;
+
+        if deadline != scheduler.armed {
+            if let Some(deadline) = deadline {
+                if scheduler.timer.is_none() {
+                    let timer = Timer::new()?;
+                    self.dma_poll.watch(timer.as_fd(), TOKEN)?;
+                    scheduler.timer = Some(timer);
+                }
+
+                scheduler.timer.as_ref().unwrap().set_at(deadline)?;
+            } else if let Some(timer) = &scheduler.timer {
+                timer.set_at(0)?;
+            }
+
+            scheduler.armed = deadline;
+        }
+
+        Ok(())
+    }
+}
+
+pub(super) fn register(display: &DisplayHandle) {
+    display.create_global::<State, fifo_manager::WpFifoManagerV1, _>(1, ());
+    display.create_global::<State, timing::WpCommitTimingManagerV1, _>(1, ());
+}
+
+global!(fifo_manager::WpFifoManagerV1);
+global!(timing::WpCommitTimingManagerV1);
+
+requests!(
+    fifo_manager::WpFifoManagerV1,
+    (),
+    |state, _object, message, _data, init| {
+        if let fifo_manager::Request::GetFifo { id, surface } = message {
+            let target = state.surface_mut(&surface).expect("live surface");
+
+            if target.timing.fifo.as_ref().is_some_and(Resource::is_alive) {
+                init.post_error(
+                    id,
+                    fifo_manager::Error::AlreadyExists,
+                    "surface already has a FIFO",
+                );
+            } else {
+                target.timing.fifo = Some(init.init(id, surface));
+            }
+        }
+    }
+);
+
+requests!(
+    timing::WpCommitTimingManagerV1,
+    (),
+    |state, _object, message, _data, init| {
+        if let timing::Request::GetTimer { id, surface } = message {
+            let target = state.surface_mut(&surface).expect("live surface");
+
+            if target.timing.timer.as_ref().is_some_and(Resource::is_alive) {
+                init.post_error(
+                    id,
+                    timing::Error::CommitTimerExists,
+                    "surface already has a timer",
+                );
+            } else {
+                target.timing.timer = Some(init.init(id, surface));
+            }
+        }
+    }
+);
+
+requests!(
+    fifo::WpFifoV1,
+    WlSurface,
+    |state, object, message, surface, _init| {
+        if matches!(message, fifo::Request::Destroy) {
+            return;
+        }
+
+        let Some(target) = state.surface_mut(surface).filter(|_| surface.is_alive()) else {
+            object.post_error(fifo::Error::SurfaceDestroyed, "surface destroyed");
+            return;
+        };
+
+        match message {
+            fifo::Request::SetBarrier => target.timing.pending.set = true,
+            fifo::Request::WaitBarrier => target.timing.pending.wait = true,
+            _ => {}
+        }
+    }
+);
+
+requests!(
+    timer::WpCommitTimerV1,
+    WlSurface,
+    |state, object, message, surface, _init| {
+        if let timer::Request::SetTimestamp {
+            tv_sec_hi,
+            tv_sec_lo,
+            tv_nsec,
+        } = message
+        {
+            let Some(target) = state.surface_mut(surface).filter(|_| surface.is_alive()) else {
+                object.post_error(timer::Error::SurfaceDestroyed, "surface destroyed");
+                return;
+            };
+
+            let pending = &mut target.timing.pending;
+            let seconds = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
+
+            if u64::from(tv_nsec) >= SECOND {
+                object.post_error(timer::Error::InvalidTimestamp, "invalid nanoseconds");
+            } else if pending.at.is_some() {
+                object.post_error(
+                    timer::Error::TimestampExists,
+                    "commit already has a timestamp",
+                );
+            } else {
+                pending.at = Some(
+                    seconds
+                        .saturating_mul(SECOND)
+                        .saturating_add(u64::from(tv_nsec))
+                        .min(i64::MAX as u64),
+                );
+            }
+        }
+    }
+);

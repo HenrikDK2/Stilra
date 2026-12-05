@@ -84,6 +84,7 @@ pub struct Surface {
     pub border_color: [u8; 4],
     pub pending: Option<Option<WlBuffer>>,
     pub presentation: crate::handlers::presentation::Feedback,
+    pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
     pub callbacks: Vec<WlCallback>,
     pub submitted_callbacks: usize,
     pub completed_callbacks: usize,

@@ -236,6 +236,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             match token {
                 handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
+                handlers::commit_timing::TOKEN => s.timing_wake()?,
                 capture::TOKEN => s.capture_fence_ready(),
                 token @ (gpu::COMPLETE | gpu::RETRY) => s.gpu_wake(token, &poll, refresh)?,
                 10 => s.expire_notice()?,
@@ -304,6 +305,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 x.update(&mut s, &poll, token)?;
             }
 
+            s.schedule_commits()?;
             s.before_draw(&handle);
 
             if let Some(k) = &mut kms {

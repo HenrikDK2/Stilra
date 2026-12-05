@@ -291,6 +291,27 @@ def drm_lease():
         s.finish()
 
 
+def fifo():
+    with session("--refresh", "120") as s:
+        client = s.process([HELPER, "75", "presentation", "fifo"], stderr=sp.PIPE)
+        _, output = client.communicate()
+        assert client.returncode == 0, output
+        rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
+        assert [int(row[1]) for row in rows] == [1, 2], output
+        assert int(rows[1][4]) > int(rows[0][4]), rows
+        s.finish()
+
+
+def commit_timing():
+    with session("--refresh", "120") as s:
+        client = s.process([HELPER, "75", "presentation", "timed"], stderr=sp.PIPE)
+        deadline = int(line(client.stderr, b"^deadline ").split()[1])
+        presented = int(line(client.stderr, b"^presented 1 ").split()[2])
+        assert presented >= deadline, (presented, deadline)
+        assert client.wait() == 0
+        s.finish()
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -304,4 +325,6 @@ def named_flows():
         "security-context": security_context,
         "foreign-export": foreign_export,
         "drm-lease": drm_lease,
+        "fifo": fifo,
+        "commit-timing": commit_timing,
     }

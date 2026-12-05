@@ -191,9 +191,14 @@ impl State {
 
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
+            s.timing.cached = std::mem::take(&mut s.timing.pending);
             s.cache_feedback(&mut self.trace);
 
             if self.synchronized(obj) {
+                if let Some(surface) = self.surface_mut(obj) {
+                    surface.timing.cached.wait = false;
+                }
+
                 return;
             }
 

@@ -80,6 +80,7 @@ impl State {
             border_color: wm_core::config::Outline::default().inactive,
             pending: None,
             presentation: Default::default(),
+            timing: Default::default(),
             callbacks: Vec::with_capacity(4),
             submitted_callbacks: 0,
             completed_callbacks: 0,
@@ -276,7 +277,10 @@ impl State {
             || self
                 .surfaces
                 .iter()
-                .any(|s| s.rect.is_some() && (s.committed_callbacks > 0 || s.ready_feedback()))
+                .filter(|surface| surface.rect.is_some())
+                .any(|surface| surface.timing.ready
+                    || surface.committed_callbacks > 0
+                    || surface.ready_feedback())
     }
 
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {

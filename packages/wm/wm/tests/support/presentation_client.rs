@@ -6,10 +6,21 @@ use wayland_protocols::wp::tearing_control::v1::client::{
     wp_tearing_control_v1::{PresentationHint, WpTearingControlV1},
 };
 
+use wayland_protocols::wp::{
+    commit_timing::v1::client::{
+        wp_commit_timer_v1::WpCommitTimerV1, wp_commit_timing_manager_v1::WpCommitTimingManagerV1,
+    },
+    fifo::v1::client::{wp_fifo_manager_v1::WpFifoManagerV1, wp_fifo_v1::WpFifoV1},
+};
+
 use wp_presentation_feedback::Event;
 
 delegate_noop!(Client: ignore WpTearingControlManagerV1);
 delegate_noop!(Client: ignore WpTearingControlV1);
+delegate_noop!(Client: ignore WpFifoManagerV1);
+delegate_noop!(Client: ignore WpFifoV1);
+delegate_noop!(Client: ignore WpCommitTimingManagerV1);
+delegate_noop!(Client: ignore WpCommitTimerV1);
 
 pub(super) fn set_hint(
     globals: &GlobalList,
@@ -106,7 +117,49 @@ pub(super) fn run(
 
     let request = |surface: &wl_surface::WlSurface, tag| manager.feedback(surface, &q, tag);
 
-    if std::env::args().nth(3).as_deref() == Some("disconnect") {
+    let mode = std::env::args().nth(3);
+
+    if mode.as_deref() == Some("fifo") {
+        let fifo = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
+        let fifo = fifo.get_fifo(&s.surface, &q, ());
+        fifo.set_barrier();
+        request(&s.surface, 1);
+        s.surface.commit();
+        fifo.wait_barrier();
+        request(&s.surface, 2);
+        s.surface.commit();
+        fifo.destroy();
+
+        while s.presentation_tag != 2 {
+            queue.blocking_dispatch(s)?;
+        }
+
+        return Ok(());
+    }
+
+    if mode.as_deref() == Some("timed") {
+        let timer = globals.bind::<WpCommitTimingManagerV1, _, _>(&q, 1..=1, ())?;
+        let timer = timer.get_timer(&s.surface, &q, ());
+        let deadline = stilra_sys::time::monotonic_ns() + 40_000_000;
+        let sec = deadline / 1_000_000_000;
+        timer.set_timestamp(
+            (sec >> 32) as u32,
+            sec as u32,
+            (deadline % 1_000_000_000) as u32,
+        );
+        eprintln!("deadline {deadline}");
+        request(&s.surface, 1);
+        s.surface.commit();
+        timer.destroy();
+
+        while s.presentation_tag != 1 {
+            queue.blocking_dispatch(s)?;
+        }
+
+        return Ok(());
+    }
+
+    if mode.as_deref() == Some("disconnect") {
         request(&s.surface, 9);
         queue.roundtrip(s)?;
         return Ok(());
