@@ -230,8 +230,11 @@ requests!(
                 {
                     stilra_log::warn!(
                         "shm",
-                        width = width, height = height, offset = offset,
-                        stride = stride, pool_bytes = p.len,
+                        width = width,
+                        height = height,
+                        offset = offset,
+                        stride = stride,
+                        pool_bytes = p.len,
                         "Invalid SHM buffer bounds"
                     );
                     init.post_error(id, wl_shm::Error::InvalidStride, "invalid buffer bounds");

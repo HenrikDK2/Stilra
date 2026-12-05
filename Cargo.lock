@@ -547,6 +547,7 @@ name = "stilra-wlclient"
 version = "0.1.0"
 dependencies = [
  "stilra-keymap",
+ "stilra-log",
  "stilra-scale",
  "stilra-sys",
  "wayland-client",

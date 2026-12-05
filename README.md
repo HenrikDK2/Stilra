@@ -58,8 +58,8 @@ In a greetd session chooser select Stilra, or enter `stilra-session` as the comm
 From a local text-console login, run `stilra-session`. The session uses one connected
 output and your usual config. Press Ctrl+Alt+Backspace for an emergency logout, or
 Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
-Read `$XDG_STATE_HOME/stilra/session.log` (default `~/.local/state/stilra/session.log`)
-or `journalctl -t stilra-session -b` for startup errors. See the [first hardware test](docs/hardware-test.md).
+Check `stilra-session.log` and `wm.log` under the [log directory](#troubleshooting)
+for startup errors. See the [first hardware test](docs/hardware-test.md).
 
 For a preview inside an existing Wayland desktop, run `nix run .#nested` from the
 checkout or `wm --backend nested`. Stilra opens in its own resizable window. The left rail shows workspaces, apps,

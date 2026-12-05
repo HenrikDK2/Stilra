@@ -1,7 +1,7 @@
 //! Output tracking: name and scale of every `wl_output`.
 
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle,
+    Connection, Dispatch, Proxy, QueueHandle, WEnum,
     globals::GlobalListContents,
     protocol::{wl_output, wl_registry},
 };
@@ -38,6 +38,7 @@ pub struct Output {
     proxy: wl_output::WlOutput,
     name: String,
     scale: i32,
+    mode: Option<(i32, i32, i32)>,
     /// Name or scale changed since the last notification, or never notified.
     changed: bool,
 }
@@ -167,6 +168,7 @@ impl Outputs {
             proxy,
             name: String::new(),
             scale: 1,
+            mode: None,
             changed: true,
         });
     }
@@ -251,6 +253,25 @@ where
                 output.scale = factor;
                 output.changed = true;
             }
+            wl_output::Event::Mode {
+                flags: WEnum::Value(flags),
+                width,
+                height,
+                refresh,
+            } if flags.contains(wl_output::Mode::Current)
+                && output.mode != Some((width, height, refresh)) =>
+            {
+                output.mode = Some((width, height, refresh));
+                stilra_log::info!(
+                    "output",
+                    registry_id = id,
+                    width = width,
+                    height = height,
+                    refresh_mhz = refresh,
+                    "Wayland output mode"
+                );
+            }
+
             _ => (),
         }
 

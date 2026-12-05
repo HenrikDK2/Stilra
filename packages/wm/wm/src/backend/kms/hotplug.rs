@@ -85,7 +85,9 @@ impl Session<'_> {
         let touch = routes().filter(|route| route.touch()).count();
         stilra_log::info!(
             "input",
-            pointer = pointers, keyboard = keyboards, touch = touch,
+            pointer = pointers,
+            keyboard = keyboards,
+            touch = touch,
             "KMS input inventory"
         );
         stilra_log::debug!("input", opened = inputs().count(), "Probed evdev devices");
