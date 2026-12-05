@@ -37,7 +37,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## Caches and lazy resources
 
-- Key derived results on every input that affects them and nothing else; keep transient state out of keys, keep entries across irrelevant events and each recurring variant (378c07e 1305 -> 1.7 µs).
+- Key derived results on every input that affects them and nothing else; keep transient state out of keys; include analyzer version for analysis (378c07e 1305 -> 1.7 µs; 3f91b76e 3.90 -> 0.38 s).
 - Cache what is drawn, pre-scaled and premultiplied, drawn 1:1 (64 px icon 131 -> 4.4 µs); rasterize vectors once per (source, size, scale).
 - Lookups with borrowed keys allocate nothing on hit; remember misses and search likely places first (icon miss 50 -> 9 ms).
 - Optional heavy resources (icons, fonts, indexes): no startup or draw-time IO; queue misses, show a fallback, load one item per idle turn, repaint dependents (picker open 0.32 -> 0.20 s).
