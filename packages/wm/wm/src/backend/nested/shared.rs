@@ -22,6 +22,11 @@ pub(super) fn present_path(buffer: &crate::handlers::Buffer) -> crate::render::d
     }
 }
 
+/// Every buffer composes into the frame: the software cursor needs it.
+pub(super) fn compose_only(_: &crate::handlers::Buffer) -> crate::render::direct::PresentPath {
+    crate::render::direct::PresentPath::Compose
+}
+
 pub(super) fn shared_buffer(
     shm: &wl_shm::WlShm,
     queue: &QueueHandle<State>,

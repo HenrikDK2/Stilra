@@ -158,8 +158,16 @@ requests!(
     locked::ZwpLockedPointerV1,
     (),
     |state, object, request, _data, _init| {
-        if let locked::Request::Destroy = request {
-            state.input_lock.remove_constraint(&object.id());
+        match request {
+            locked::Request::Destroy => state.input_lock.remove_constraint(&object.id()),
+            // The hint is not used to warp the pointer; the trace shows it for tests.
+            locked::Request::SetCursorPositionHint {
+                surface_x,
+                surface_y,
+            } => state.trace.push(crate::trace::Event::Text(
+                format!("pointer-hint {} {}", surface_x as i32, surface_y as i32).into(),
+            )),
+            _ => {}
         }
     }
 );

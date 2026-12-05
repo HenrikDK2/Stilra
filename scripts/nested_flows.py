@@ -4,7 +4,10 @@ from pathlib import Path
 import subprocess as sp
 import sys
 
+from flow_session import scratch
+from frame_pixels import Frame
 from pointer_flows import pointer_stream
+from session_io import recorded_frames
 
 # The nested window is 200x120, centered on the 320x240 host output at (60, 60).
 WINDOW_POINT = (76, 76)
@@ -23,6 +26,8 @@ def start_nested(host, line, BIN, HELPER, *extra):
             host.path / "nested.trace",
             *extra,
         ],
+        # Both wms would write the host's recorded frames to the same files.
+        env={"WM_TEST_ANIMATION_FRAMES": None},
         stdout=sp.PIPE,
         stderr=sp.PIPE,
     )
@@ -82,6 +87,68 @@ def release(session, line, BIN, HELPER):
         assert " action layout_next" not in nested
         # The host key press and release never reach the nested wm.
         assert " key_in 97:" not in nested
+
+
+def cursor_at(frame, x, y):
+    """The arrow tip (black) at host pixel (x, y) with its white fill below the tip."""
+    return frame.pixel(x, y) == (0, 0, 0) and frame.pixel(x + 1, y + 4) == (255, 255, 255)
+
+
+def cursor(session, line, BIN, HELPER):
+    """Captured: the host cursor is hidden and the nested wm draws its own, moved by
+    relative motion. Release: the cursor hint goes to the host and its cursor returns."""
+    with scratch("wm-frames-") as frames_dir:
+        env = {"WM_TEST_ANIMATION_FRAMES": str(frames_dir)}
+
+        with session(env=env) as host:
+            frames = recorded_frames(frames_dir)
+            child, window = start_nested(host, line, BIN, HELPER, "--size", "200x120")
+            pointer = pointer_stream(host, line, BIN)
+            click(pointer, *WINDOW_POINT)
+            line(child.stderr, b"input captured")
+
+            # The nested cursor appears where the click happened: nested (16, 16).
+            for ppm in frames:
+                if cursor_at(Frame.parse(ppm), *WINDOW_POINT):
+                    break
+
+            # The locked host pointer stays; relative motion (20, 0) moves the nested
+            # cursor to (36, 16) and the old sprite is gone.
+            pointer("move", WINDOW_POINT[0] + 20, WINDOW_POINT[1])
+            line(window.stderr, b"motion 34 14")
+            moved = (WINDOW_POINT[0] + 20, WINDOW_POINT[1])
+
+            for ppm in frames:
+                frame = Frame.parse(ppm)
+
+                if cursor_at(frame, *moved):
+                    assert frame.pixel(*WINDOW_POINT) == (95, 95, 95), frame.pixel(*WINDOW_POINT)
+                    break
+
+            # Release shows the host cursor again and the nested one disappears.
+            host.send("right-ctrl")
+            line(child.stderr, b"input released")
+
+            for ppm in frames:
+                if Frame.parse(ppm).pixel(*moved) == (95, 95, 95):
+                    break
+
+            # The next capture's lock request follows the shape restore on the same
+            # connection, so the host has seen both when the capture is active.
+            click(pointer, *WINDOW_POINT)
+            line(child.stderr, b"input captured")
+            host.send("Super+Shift+E")
+            assert child.wait() == 0
+            trace = host.finish()
+
+    rows = [row for row in trace if row[0] in ("pointer-cursor", "pointer-hint")]
+    # The shape the host window gets on entry, then capture, then release.
+    assert rows[:4] == [
+        ["pointer-cursor", "shape"],
+        ["pointer-cursor", "hidden"],
+        ["pointer-hint", "36", "16"],
+        ["pointer-cursor", "shape"],
+    ], rows
 
 
 def fallback(session, line, BIN, HELPER):

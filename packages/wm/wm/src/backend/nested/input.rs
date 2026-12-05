@@ -54,12 +54,15 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
         } => {
             let pressed = state == wl_keyboard::KeyState::Pressed;
 
-            if !s.host.capture.key(key, pressed) {
+            let position = s.host.position;
+
+            if !s.host.capture.key(key, pressed, position) {
                 s.key(time, key, pressed);
             }
         }
         Leave { .. } => {
-            s.host.capture.release();
+            let position = s.host.position;
+            s.host.capture.release(position);
             s.reset_input();
         }
         _ => {}

@@ -147,7 +147,7 @@ impl Buffer {
 
         if s.output_color.is_none() && self.format != drm::XR30 {
             let image = s.cursor.image();
-            let sprite = super::cursor::sprite_rect(pointer, image);
+            let sprite = crate::backend::sprite::sprite_rect(pointer, image);
             let shown = sprite.clip(s.bounds());
 
             for y in shown.y..shown.y + shown.h {
@@ -156,7 +156,7 @@ impl Buffer {
                 let pixels = &mut self.target[start..start + shown.w as usize];
                 let row = (y - sprite.y) as usize;
                 let column = (shown.x - sprite.x) as usize;
-                super::cursor::blend_row(image, row, column, pixels);
+                crate::backend::sprite::blend_row(image, row, column, pixels);
             }
 
             self.damage.add(shown);

@@ -9,6 +9,9 @@ pub enum ProtocolEvent {
         size: (u32, u32),
         hotspot: (u32, u32),
     },
+    /// The focused client asked for a pointer cursor: `shape` (cursor-shape),
+    /// `surface` or `hidden` (`wl_pointer.set_cursor` with or without a surface).
+    PointerCursor(&'static str),
     /// An activation request for toplevel `surface`: focused, or marked urgent.
     Activation { surface: u32, focus: bool },
     /// Toplevel `surface` set an icon (`None` name and no sizes: icon removed).
@@ -35,6 +38,7 @@ impl fmt::Display for ProtocolEvent {
                 hotspot.0,
                 hotspot.1
             ),
+            Self::PointerCursor(kind) => write!(formatter, "pointer-cursor {kind}"),
             Self::Activation { surface, focus } => write!(
                 formatter,
                 "activation surface={surface} {}",

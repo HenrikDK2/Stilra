@@ -125,8 +125,9 @@ impl Capture {
             .set_title(format!("Stilra — {} releases", self.host_key.name));
     }
 
-    /// Ends the capture: host shortcuts and the host pointer work again.
-    pub(crate) fn release(&mut self) {
+    /// Ends the capture: host shortcuts and the host pointer work again. The host
+    /// pointer reappears at `position`, where the nested cursor was.
+    pub(crate) fn release(&mut self, position: (f64, f64)) {
         let Some(grab) = self.grab.take() else {
             return;
         };
@@ -134,6 +135,12 @@ impl Capture {
         grab.inhibitor.destroy();
 
         if let Some(lock) = grab.lock {
+            // The hint is double-buffered: the commit applies it before the unlock.
+            if let (true, Some(host)) = (grab.locked, &self.host) {
+                lock.set_cursor_position_hint(position.0, position.1);
+                host.surface.commit();
+            }
+
             lock.destroy();
         }
 
@@ -149,13 +156,13 @@ impl Capture {
     }
 
     /// Handles the host key; true when the key is consumed and must not reach the wm.
-    pub(crate) fn key(&mut self, key: u32, pressed: bool) -> bool {
+    pub(crate) fn key(&mut self, key: u32, pressed: bool, position: (f64, f64)) -> bool {
         if key != self.host_key.code {
             return false;
         }
 
         if pressed && self.grab.is_some() {
-            self.release();
+            self.release(position);
             self.swallow_release = true;
             return true;
         }
@@ -168,7 +175,8 @@ impl Capture {
         false
     }
 
-    fn locked(&self) -> bool {
+    /// The host confirmed the pointer lock: the wm draws the cursor, the host hides its own.
+    pub(crate) fn locked(&self) -> bool {
         self.grab.as_ref().is_some_and(|grab| grab.locked)
     }
 }
@@ -190,7 +198,10 @@ impl Dispatch<inhibitor::ZwpKeyboardShortcutsInhibitorV1, ()> for State {
                 );
             }
             // The host moved keyboard focus elsewhere.
-            inhibitor::Event::Inactive => state.host.capture.release(),
+            inhibitor::Event::Inactive => {
+                let position = state.host.position;
+                state.host.capture.release(position);
+            }
             _ => {}
         }
     }
@@ -212,7 +223,10 @@ impl Dispatch<locked::ZwpLockedPointerV1, ()> for State {
                 }
             }
             // A oneshot lock that ends never comes back: end the whole capture.
-            locked::Event::Unlocked => state.host.capture.release(),
+            locked::Event::Unlocked => {
+                let position = state.host.position;
+                state.host.capture.release(position);
+            }
             _ => {}
         }
     }

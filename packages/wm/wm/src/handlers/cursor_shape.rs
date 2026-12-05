@@ -244,15 +244,31 @@ impl State {
         }
 
         // Only the client under the pointer picks the cursor.
-        let focused = pointer.is_some_and(|pointer| {
-            self.host
-                .over
-                .as_ref()
-                .is_some_and(|over| over.id().same_client_as(&pointer.id()))
-        });
-
-        if focused {
+        if pointer.is_some_and(|pointer| self.pointer_focused(pointer)) {
+            self.trace
+                .push(Event::Protocol(ProtocolEvent::PointerCursor("shape")));
             self.set_cursor_shape(value);
         }
+    }
+
+    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
+        self.host
+            .over
+            .as_ref()
+            .is_some_and(|over| over.id().same_client_as(&pointer.id()))
+    }
+
+    /// `wl_pointer.set_cursor` from the client under the pointer. The wm draws theme
+    /// cursors only: a client surface is not shown, and a null surface hides nothing
+    /// extra. Recorded in the trace for tests.
+    pub(crate) fn pointer_set_cursor(&mut self, pointer: &wl_pointer::WlPointer, hidden: bool) {
+        if !self.pointer_focused(pointer) {
+            return;
+        }
+
+        let kind = if hidden { "hidden" } else { "surface" };
+
+        self.trace
+            .push(Event::Protocol(ProtocolEvent::PointerCursor(kind)));
     }
 }

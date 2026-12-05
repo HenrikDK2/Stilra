@@ -4,6 +4,7 @@
 //! hidden one and the next flip shows it. Pointer motion only moves the plane.
 
 use super::{CursorPlane, Plan, Session, plan::Result};
+use crate::backend::sprite::sprite_rect;
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use stilra_sys::drm;
@@ -167,46 +168,4 @@ fn plane_buffer(card: &drm::Card) -> Result<((u32, drm::DumbMapping<'static>), u
     })?;
 
     Ok(((fb, dumb.into_mapping()?), pitch as usize))
-}
-
-/// Where `image` sits for a pointer at `pointer` (the rectangle's origin).
-pub(super) fn sprite_rect(pointer: Rect, image: &Image) -> Rect {
-    Rect::new(
-        pointer.x - image.hotspot.0 as i32,
-        pointer.y - image.hotspot.1 as i32,
-        image.width as i32,
-        image.height as i32,
-    )
-}
-
-/// Blend sprite row `row` (premultiplied ARGB) over `pixels` (XRGB8888), which
-/// start at sprite column `column`.
-pub(super) fn blend_row(image: &Image, row: usize, column: usize, pixels: &mut [u32]) {
-    let start = row * image.width as usize + column;
-    let sprite = &image.pixels[start..start + pixels.len()];
-
-    for (pixel, &over) in pixels.iter_mut().zip(sprite) {
-        let alpha = over >> 24;
-
-        if alpha == 0xff {
-            *pixel = over;
-            continue;
-        }
-
-        if alpha == 0 {
-            continue;
-        }
-
-        let keep = 255 - alpha;
-        let mut out = 0;
-
-        for shift in [0, 8, 16] {
-            let under = (*pixel >> shift) & 0xff;
-            let top = (over >> shift) & 0xff;
-            let value = (top + (under * keep + 127) / 255).min(255);
-            out |= value << shift;
-        }
-
-        *pixel = out;
-    }
 }

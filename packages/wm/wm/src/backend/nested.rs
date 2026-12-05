@@ -43,10 +43,12 @@ pub struct Nested {
     surface: wl_surface::WlSurface,
     slots: [Slot; 2],
     shm: wl_shm::WlShm,
+    overlay: overlay::Overlay,
 }
 
 mod capture;
 mod cursor;
+mod overlay;
 pub mod probe;
 mod shared;
 use shared::shared_buffer;
@@ -95,6 +97,7 @@ impl Nested {
             surface,
             slots,
             shm,
+            overlay: overlay::Overlay::default(),
         })
     }
 
@@ -115,7 +118,15 @@ impl Nested {
     }
 
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
-        s.host.cursor.sync(s.cursor.shape());
+        // Captured input: the host cursor is hidden and the wm draws its own into the
+        // composed frame, so no client buffer may go to the host directly.
+        let captured = s.host.capture.locked();
+        s.host.cursor.sync(s.cursor.shape(), captured);
+        s.direct_target = if captured {
+            shared::compose_only
+        } else {
+            shared::present_path
+        };
 
         if s.host.paced {
             return Ok(());
@@ -125,6 +136,7 @@ impl Nested {
             return Ok(());
         };
 
+        self.overlay.damage(s, captured);
         s.prepare_present();
 
         for r in s.dirty.iter() {
@@ -169,6 +181,7 @@ impl Nested {
             }
 
             slot.dirty.clear();
+            self.overlay.paint(s, &mut slot.memory);
             self.surface.attach(Some(&slot.buffer), 0, 0);
             s.host.busy[i] = true;
         }
