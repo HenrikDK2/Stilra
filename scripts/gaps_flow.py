@@ -88,14 +88,16 @@ def run(session, line, bg, focus, dim):
 
     with session(config=gaps) as s:
         s.client(31)
-        s.client(63, "float")
+        tool = s.client(63, "float")
         s.send("Super+t")
+        line(tool.stderr, b"^resized$")
         s.pixels((0, 0, bg), (9, 9, dim), (118, 88, focus), (120, 90, 63))
         path = s.path / "config/stilra/config"
         path.write_text("gaps {\n inner = 11\n outer = 20\n}")
         line(s.wm.stderr, b"^config ok$")
         s.pixels((9, 9, bg), (20, 20, dim), (118, 88, focus), (120, 90, 63))
         s.send("Super+t")
+        line(tool.stderr, b"^resized$")
         s.pixels(
             (19, 20, bg),
             (20, 20, focus),

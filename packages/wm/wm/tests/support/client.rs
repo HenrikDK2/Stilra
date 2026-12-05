@@ -210,6 +210,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             pool: pool.clone(),
             format,
             size: (80, 60),
+            resized: false,
         }),
     };
 
