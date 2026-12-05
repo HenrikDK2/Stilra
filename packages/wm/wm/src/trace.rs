@@ -10,6 +10,7 @@ pub enum Event {
     OutputColor(u16),
     Flip(bool),
     Present(crate::render::direct::PresentPath),
+    Planes(crate::render::planes::Plan),
     ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
     Color(crate::handlers::color_management::ColorChange),
     Float(u32, bool),
@@ -74,6 +75,7 @@ impl Trace {
                             }
                         )?
                     }
+                    Event::Planes(plan) => writeln!(out, "{ns} planes {plan}")?,
                     Event::OutputColor(n) => {
                         writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")?
                     }

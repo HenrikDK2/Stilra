@@ -64,6 +64,11 @@ bench-tearing *args:
     cargo build --quiet --locked --release -p wm -p wm-bench
     python3 scripts/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
+# Measure plane planner cost per frame on private headless outputs.
+bench-planes *args:
+    cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
+    python3 scripts/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client

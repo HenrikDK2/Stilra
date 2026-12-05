@@ -19,6 +19,8 @@ pub struct Options {
     pub kms_options: backend::kms::Options,
     pub renderer: crate::gpu::Selection,
     pub render_threads: usize,
+    /// Fake plane caps for the headless plane planner (`--planes`).
+    pub planes: Option<crate::render::planes::PlaneModel>,
     pub check: bool,
 }
 
@@ -65,6 +67,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let mut render_threads = (cores / 2).clamp(1, 8);
     let mut renderer = crate::gpu::Selection::default();
+    let mut planes = None;
     let mut refresh = 120u32;
     let mut name = None;
     let mut config = None;
@@ -120,6 +123,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--xwayland" => xmode = v.parse()?,
             "--trace-events" => trace_events = v.parse()?,
             "--renderer" => renderer = v.parse()?,
+            "--planes" => planes = Some(v.parse()?),
             "--render-threads" => render_threads = v.parse::<std::num::NonZeroUsize>()?.get(),
             "--refresh" => {
                 refresh = v.parse()?;
@@ -163,6 +167,10 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         return Err("backend unavailable".into());
     }
 
+    if planes.is_some() && backend != "headless" {
+        return Err("--planes needs the headless backend".into());
+    }
+
     Ok(Some(Options {
         trace_events,
         xkeys,
@@ -180,6 +188,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         kms_options,
         renderer,
         render_threads,
+        planes,
         check,
     }))
 }

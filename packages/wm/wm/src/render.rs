@@ -6,6 +6,7 @@ mod damage;
 pub(crate) mod direct;
 pub(crate) mod output_color;
 mod parallel;
+pub(crate) mod planes;
 pub use damage::Damage;
 mod fill;
 mod first_buffer;
