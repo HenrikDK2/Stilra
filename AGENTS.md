@@ -49,7 +49,7 @@ Prefix `nix develop -c`.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
 - Slice done: update its `docs/roadmap.md` entry (move to Done, list what stays Missing).
 - Scope is the brief. Done = brief met, `docs/performance.md` applied, targets reported, checks pass. No extra polish; list leftovers in the report for other agents.
-- Session cap: context ≥ 200k: finish step, commit, report done + leftovers + handoff, stop. Lead stops agents past 250k. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
+- Session cap: context ≥ 200k (no context meter: ~150 tool calls): finish step, commit, report done + leftovers + handoff, stop. Lead stops agents past 250k. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
@@ -75,9 +75,9 @@ Prefix `nix develop -c`.
 ## Tokens
 
 - Search narrow. Read relevant parts first. Expand for dependencies, constraints, failures.
-- Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no ranges summing to whole file. Docs: only sections task names (`just section`).
+- Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no multi-file `cat`, no ranges summing to whole file. Docs (incl. `architecture.md`): only sections task names (`just section`). Hook `token-guard.py` blocks these and sleep loops; `# allow-read` only when whole file needed.
 - No re-reads. After edit or rebase: `git diff` the file.
-- Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide.
+- Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide, cropped to the changed region.
 - Patches: Edit tool. No heredoc rewrite scripts (`.claude/settings.json` hook blocks them); never repeat a failed patch unchanged.
 - Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
 - Never Read whole `/tmp` diffs, logs or tool-result dumps: `rg`, `tail`.

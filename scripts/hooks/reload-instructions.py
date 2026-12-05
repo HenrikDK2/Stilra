@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""SessionStart hook (source "compact"): re-inject agent instructions.
+"""SessionStart hook (source "compact"): point the session back at its rules.
 
-After a context compaction the summary can drop rules. This prints AGENTS.md
-and, when the session has auto-memory, its index plus every feedback memory,
-so the next turn starts with the full instruction set again. Stdout of a
-SessionStart hook is added to the model's context.
+Claude Code already re-attaches CLAUDE.md (and through it AGENTS.md) and the
+auto-memory index after a compaction, so this prints only what they lack: a
+reminder to follow them and, when the session has auto-memory, its lead-state
+notes (current merges, agent IDs, queue). Other memory files are read on
+demand from the index. Stdout of a SessionStart hook is added to the model's
+context.
 """
 
 import json
@@ -37,19 +39,14 @@ def main() -> None:
     event = json.load(sys.stdin)
     root = repo_root()
     parts = [
-        "Context was compacted. Re-read and follow these instructions exactly:\n",
-        section("AGENTS.md", root / "AGENTS.md"),
+        "Context was compacted. Follow AGENTS.md and the memory index already in "
+        "context exactly; Read a memory file before acting on its index line.\n",
     ]
 
     memory = memory_dir(event.get("cwd", str(root)))
-    index = memory / "MEMORY.md"
 
-    if index.is_file():
-        parts.append(section("Memory index", index))
-
-        for note in sorted(memory.glob("*.md")):
-            if note.name != "MEMORY.md" and "type: feedback" in note.read_text():
-                parts.append(section(f"Memory {note.stem}", note))
+    for note in sorted(memory.glob("lead-state*.md")):
+        parts.append(section(f"Memory {note.stem}", note))
 
     print("\n".join(parts))
 
