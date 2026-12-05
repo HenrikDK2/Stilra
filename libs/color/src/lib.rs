@@ -5,10 +5,12 @@
 #![forbid(unsafe_code)]
 mod curve;
 mod description;
+mod icc;
 mod matrix;
 mod rgba;
 mod rows;
 mod spans;
+mod temperature;
 mod tone;
 
 pub use curve::{pq_decode, pq_encode};
@@ -16,7 +18,10 @@ pub use description::{
     ColorDescription, Luminance, MasteringDisplay, Options, Primaries, Transfer,
 };
 
+pub use icc::IccProfile;
 pub use rgba::Rgba;
+
+pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 
 pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 
@@ -26,7 +31,7 @@ pub use rows::{
 };
 
 use curve::{Curve, PQ_PEAK};
-use matrix::{ID, Matrix, apply, conversion, dot};
+use matrix::{ID, Matrix, apply, conversion, dot, mul};
 use tone::Eetf;
 
 /// Red, green and blue components; signal or light depending on context.
@@ -51,6 +56,20 @@ impl Transform {
         let mut matrix = conversion(src.primaries, dst.primaries);
         stretch_toward_identity(&mut matrix, vividness_stretch(src, options));
 
+        if let Some(display) = options.display {
+            matrix = mul(conversion(dst.primaries, display), matrix);
+            normalize_rows(&mut matrix);
+        }
+
+        let gains = options
+            .temperature
+            .map_or([1.; 3], |kelvin| temperature::gains(kelvin, dst.primaries));
+
+        // One gain per destination channel scales its matrix row.
+        for (row, gain) in matrix.iter_mut().zip(gains) {
+            *row = row.map(|value| value * gain);
+        }
+
         let source = Curve::new(src);
         let destination = Curve::new(dst);
         let tone = tone_curve(src, dst, &source, &destination);
@@ -58,6 +77,8 @@ impl Transform {
         let identity = src.primaries == dst.primaries
             && src.transfer == dst.transfer
             && tone.is_none()
+            && gains == [1.; 3]
+            && options.display.is_none()
             && match src.transfer {
                 Transfer::Pq => true,
                 Transfer::Hlg => source.peak == destination.peak && source.beta == destination.beta,
@@ -150,6 +171,27 @@ fn vividness_stretch(src: &ColorDescription, options: Options) -> f32 {
         options.vividness.clamp(0., 1.)
     } else {
         0.
+    }
+}
+
+/// Largest negative entry treated as noise around zero; profile colorants carry four digits.
+const ROUNDING_NOISE: f32 = 2e-3;
+
+/// Scales each row to sum to one, so source white stays the destination white.
+/// Entries that are zero up to rounding become exactly zero.
+fn normalize_rows(matrix: &mut Matrix) {
+    for row in matrix.iter_mut() {
+        for value in row.iter_mut() {
+            if *value < 0. && *value > -ROUNDING_NOISE {
+                *value = 0.;
+            }
+        }
+
+        let sum: f32 = row.iter().sum();
+
+        if sum > 0. {
+            *row = row.map(|value| value / sum);
+        }
     }
 }
 

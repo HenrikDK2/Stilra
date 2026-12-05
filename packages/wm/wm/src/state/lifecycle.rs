@@ -259,6 +259,7 @@ impl State {
         self.dma_release.pending()
             // Running animations advance on the frame clock.
             || self.anim.active()
+            || self.night.fading()
             || self
                 .surfaces
                 .iter()

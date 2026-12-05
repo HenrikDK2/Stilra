@@ -10,6 +10,7 @@ workspace = true
 stilra-color = { workspace = true }
 stilra-desktop = { workspace = true }
 stilra-keymap = { workspace = true }
+stilra-time = { workspace = true }
 stilra-os = { workspace = true }
 wm-x11 = { workspace = true }
 wm-core = { workspace = true }

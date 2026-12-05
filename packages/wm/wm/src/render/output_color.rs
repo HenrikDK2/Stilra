@@ -1,14 +1,35 @@
+use super::output_icc::load_profile;
 use crate::{backend::kms::Pixels, state::State, trace::Event};
-use stilra_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
+use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
+use wm_core::config::ColorTuning;
 
 pub(crate) struct OutputColor {
     pub(super) description: ColorDescription,
+    pub(super) tuning: ColorTuning,
+    /// Night light color temperature in kelvin; `None` is neutral.
+    pub(super) temperature: Option<f32>,
+    /// Measured display primaries from the ICC profile.
+    pub(super) display: Option<Primaries>,
     pub(super) rows: SdrPqRows,
     pub(super) scratch: Vec<u32>,
     pub(crate) pixels: Pixels,
 }
 
-fn kernel(white: u16) -> SdrPqRows {
+/// Output settings from the config and the display.
+#[derive(Clone)]
+pub(crate) struct Settings {
+    pub white: Option<u16>,
+    pub peak: Option<f64>,
+    pub min: Option<f64>,
+    pub tuning: ColorTuning,
+}
+
+fn kernel(white: u16, options: Options) -> SdrPqRows {
+    try_kernel(white, options).expect("SDR fits the BT.2020 PQ output")
+}
+
+/// `None` when the options leave the fast SDR path, e.g. a display gamut narrower than sRGB.
+pub(super) fn try_kernel(white: u16, options: Options) -> Option<SdrPqRows> {
     let mut src = ColorDescription::default();
     src.luminance.reference_white = f32::from(white);
     src.luminance.max = f32::from(white);
@@ -20,14 +41,38 @@ fn kernel(white: u16) -> SdrPqRows {
 
     dst.luminance.max = 10000.;
 
-    Transform::new(&src, &dst, Default::default())
+    Transform::new(&src, &dst, options)
         .sdr_pq_rows()
-        .expect("SDR fits the BT.2020 PQ output")
-        .with_kernel(stilra_sys::color::sdr)
+        .map(|rows| rows.with_kernel(stilra_sys::color::sdr))
 }
 
-type Settings = (Option<u16>, Option<f64>, Option<f64>);
-fn description((white, peak, min): Settings) -> ColorDescription {
+/// Conversion preferences from the tuning and the night light temperature.
+pub(super) fn options(
+    tuning: &ColorTuning,
+    temperature: Option<f32>,
+    display: Option<Primaries>,
+) -> Options {
+    Options {
+        vividness: f32::from(tuning.vividness) / 100.,
+        temperature,
+        display,
+    }
+}
+
+/// Reference white after the brightness percentage; HDR content ignores it.
+fn effective_white(white: Option<u16>, tuning: &ColorTuning) -> u16 {
+    let nits = u32::from(white.unwrap_or(203)) * u32::from(tuning.brightness);
+
+    (nits / 100).max(1) as u16
+}
+
+fn description(settings: &Settings) -> ColorDescription {
+    let Settings {
+        white,
+        peak,
+        min,
+        tuning,
+    } = settings;
     let peak = peak
         .map(|p| p as f32)
         .filter(|p| p.is_finite() && *p > 0.)
@@ -38,7 +83,7 @@ fn description((white, peak, min): Settings) -> ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
         luminance: stilra_color::Luminance {
-            reference_white: white.unwrap_or(203).into(),
+            reference_white: effective_white(*white, tuning).into(),
             max: peak,
             min: if min < peak { min } else { 0. },
             ..ColorDescription::default().luminance
@@ -48,21 +93,29 @@ fn description((white, peak, min): Settings) -> ColorDescription {
 }
 
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
-    let description = description(settings);
+    let description = description(&settings);
+    let night = settings.tuning.night.clone();
+    let display = load_profile(&settings.tuning);
     let white = description.luminance.reference_white as u16;
     s.output_color = Some(Box::new(OutputColor {
         description,
-        rows: kernel(white),
+        rows: kernel(white, options(&settings.tuning, None, display)),
+        display,
+        temperature: None,
+        tuning: settings.tuning,
         scratch: vec![0; s.w as usize],
         pixels,
     }));
     s.set_output_color(description);
     s.trace.push(Event::OutputColor(white));
     s.dirty.add(s.bounds());
+    s.night_configure(night);
 }
 
 pub(crate) fn reload(s: &mut State, settings: Settings) {
-    let mut description = description(settings);
+    let mut description = description(&settings);
+    let night = settings.tuning.night.clone();
+    let display = load_profile(&settings.tuning);
 
     if let Some(output) = &s.output_color
         && matches!(output.pixels, Pixels::Pending(_))
@@ -74,17 +127,50 @@ pub(crate) fn reload(s: &mut State, settings: Settings) {
     let white = description.luminance.reference_white as u16;
 
     if let Some(output) = &mut s.output_color
-        && output.description != description
+        && (output.description != description
+            || output.tuning != settings.tuning
+            || output.display != display)
     {
-        output.rows = kernel(white);
+        let described = output.description != description;
+
+        output.rows = kernel(
+            white,
+            options(&settings.tuning, output.temperature, display),
+        );
+        output.display = display;
         output.description = description;
+        output.tuning = settings.tuning;
         s.dirty.add(s.bounds());
-        s.set_output_color(description);
-        s.trace.push(Event::OutputColor(white));
+
+        if described {
+            s.set_output_color(description);
+            s.trace.push(Event::OutputColor(white));
+        }
     }
+
+    s.night_configure(night);
+}
+
+/// Applies the night light color temperature and repaints the output.
+pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
+    let Some(output) = &mut state.output_color else {
+        return;
+    };
+
+    output.temperature = kelvin;
+    output.rows = kernel(
+        output.description.luminance.reference_white as u16,
+        options(&output.tuning, kelvin, output.display),
+    );
+    state.dirty.add(state.bounds());
 }
 
 impl OutputColor {
+    /// Conversion preferences of the running output, for HDR surface rows.
+    pub(crate) fn options(&self) -> Options {
+        options(&self.tuning, self.temperature, self.display)
+    }
+
     pub(crate) fn cursor_white(&self) -> u32 {
         let mut white = [0];
         self.rows.xrgb2101010(&[0x00ff_ffff], &mut white);

@@ -36,6 +36,10 @@ scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py
 scripts/flows/kms_hdr_flow.py
 scripts/flows/layout_flow.py
+scripts/flows/capture_hdr_flow.py
+scripts/flows/color_icc_flow.py
+scripts/flows/color_night_flow.py
+scripts/flows/color_tuning_flow.py
 scripts/flows/output_color_flow.py
 scripts/flows/focus_flows.py
 scripts/flows/pointer_flows.py

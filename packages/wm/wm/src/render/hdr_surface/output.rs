@@ -33,8 +33,16 @@ pub(crate) fn paint(state: &mut State) {
         let copy = h.path.get() == Some("copy");
         let out = state.output_color.as_mut().unwrap();
         let mut cache = h.output.borrow_mut();
-        let t = (!copy)
-            .then(|| pixels::Output::get(&mut cache, h.source, out.description, surface.ten_bit));
+        let t = (!copy).then(|| {
+            pixels::Output::get(
+                &mut cache,
+                h.source,
+                out.description,
+                surface.ten_bit,
+                out.options(),
+            )
+        });
+
         for r in state
             .dirty
             .iter()

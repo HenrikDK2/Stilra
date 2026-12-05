@@ -102,13 +102,19 @@ pub fn patches(
                 .split_whitespace()
                 .map(str::parse)
                 .collect::<Result<_, _>>()?;
-            let [x, y, w, h, color] = fields[..] else {
-                return Err("expected x y width height color".into());
+            // Gray level, or red green blue; bytes are blue, green, red, unused.
+            let (x, y, w, h, [blue, green, red, unused]) = match fields[..] {
+                [x, y, w, h, gray] => (x, y, w, h, [gray; 4]),
+                [x, y, w, h, red, green, blue] => (x, y, w, h, [blue, green, red, 255]),
+                _ => return Err("expected x y width height color|red green blue".into()),
             };
 
             for v in y..y + h {
                 let start = ((v * 320 + x) * 4) as usize;
-                image[start..start + w as usize * 4].fill(color as u8);
+
+                for pixel in image[start..start + w as usize * 4].as_chunks_mut::<4>().0 {
+                    *pixel = [blue as u8, green as u8, red as u8, unused as u8];
+                }
             }
 
             file.write_all_at(&image, (size * current) as u64)?;

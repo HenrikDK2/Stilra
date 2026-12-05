@@ -10,7 +10,7 @@ const CODE_BASE: u32 = (127 - 32) << 7;
 /// Largest 8-bit code, as a float scale.
 const MAX_CODE_8: f32 = 255.;
 
-/// Largest allowed deviation of a matrix row sum from one.
+/// Largest allowed excess of a matrix row sum over one.
 const WHITE_TOLERANCE: f32 = 1e-6;
 
 /// Specialized rows for SDR content on a PQ output; see `Transform::sdr_pq_rows`.
@@ -67,9 +67,9 @@ impl Transform {
     }
 }
 
-/// Nonnegative row summing to one, so white maps to white without clipping.
+/// Nonnegative row summing to at most one, so white never exceeds reference white.
 fn is_white_preserving_row(row: &Rgb) -> bool {
-    row.iter().all(|weight| *weight >= 0.) && (row.iter().sum::<f32>() - 1.).abs() < WHITE_TOLERANCE
+    row.iter().all(|weight| *weight >= 0.) && row.iter().sum::<f32>() < 1. + WHITE_TOLERANCE
 }
 
 impl SdrPqRows {

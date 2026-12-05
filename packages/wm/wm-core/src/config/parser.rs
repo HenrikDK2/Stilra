@@ -11,6 +11,7 @@ mod blocks;
 mod diagnostics;
 mod effects;
 mod names;
+mod night;
 mod outline;
 mod output;
 mod panel;

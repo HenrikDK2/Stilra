@@ -72,7 +72,7 @@ fn check_time(key: &str, value: Word, errors: &mut Vec<Diagnostic>) {
 }
 
 /// Expands a leading `~` to `$HOME`; the path stays unchanged when `HOME` is unset.
-fn expand_home(path: &str) -> String {
+pub(super) fn expand_home(path: &str) -> String {
     let expanded = (path == "~" || path.starts_with("~/"))
         .then(|| std::env::var("HOME").ok())
         .flatten()

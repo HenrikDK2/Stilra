@@ -28,6 +28,12 @@ WORKER_THREAD_PREFIX = "wm-pixel-"
 CONTEXT_SWITCH_FIELDS = ("voluntary_ctxt_switches:", "nonvoluntary_ctxt_switches:")
 SCENARIO_ALARM_SECONDS = 90
 IDLE_ALARM_SECONDS = 15
+# Config text (output tuning) to the row label it is reported under.
+TUNINGS = {
+    "output {\n vividness = 60\n}\n": "vivid",
+    "output {\n night-temperature = 3400\n}\n": "night",
+    "output {\n night-temperature = 3400\n vividness = 60\n brightness = 80\n}\n": "all",
+}
 TABLE_HEADER = (
     "| HDR | Damage | Threads | p50 ms | p99 ms | CPU ms/frame |\n"
     "| --- | --- | ---: | ---: | ---: | ---: |"
@@ -74,12 +80,20 @@ def run_focus_damage(current):
     return start_cpu
 
 
-def measure(hdr, workload, threads):
+def measure(hdr, workload, threads, config=None):
     """Print median and p99 compose time and CPU per frame for one configuration."""
+    label = workload if config is None else f"{workload}+{TUNINGS[config]}"
     env = {"WM_BENCH_SIZE": OUTPUT_SIZE, "WM_BENCH_COMPOSE": "1"}
 
     with session(
-        "--size", OUTPUT_SIZE, "--hdr", hdr, "--render-threads", str(threads), env=env
+        "--size",
+        OUTPUT_SIZE,
+        "--hdr",
+        hdr,
+        "--render-threads",
+        str(threads),
+        env=env,
+        config=config,
     ) as current:
         if workload == WORKLOAD_FULL:
             start_cpu = run_full_damage(current)
@@ -94,7 +108,7 @@ def measure(hdr, workload, threads):
     assert len(samples) == REPORTED_SAMPLES
     median = statistics.median(samples)
     print(
-        f"| {hdr} | {workload} | {threads} | {median:.3f} | {max(samples):.3f} "
+        f"| {hdr} | {label} | {threads} | {median:.3f} | {max(samples):.3f} "
         f"| {cpu_ms_per_frame:.3f} |",
         flush=True,
     )
@@ -145,6 +159,14 @@ def main():
 
     print(TABLE_HEADER)
 
+    if sys.argv[2:] == ["tuned"]:
+        for config in TUNINGS:
+            signal.alarm(SCENARIO_ALARM_SECONDS)
+            measure("on", WORKLOAD_FULL, 1, config)
+            signal.alarm(0)
+
+        return
+
     for hdr in HDR_MODES:
         thread_counts = THREAD_COUNTS_HDR_OFF if hdr == "off" else THREAD_COUNTS_HDR_ON
 
@@ -153,6 +175,11 @@ def main():
                 signal.alarm(SCENARIO_ALARM_SECONDS)
                 measure(hdr, workload, threads)
                 signal.alarm(0)
+
+    for config in TUNINGS:
+        signal.alarm(SCENARIO_ALARM_SECONDS)
+        measure("on", WORKLOAD_FULL, 1, config)
+        signal.alarm(0)
 
 
 if __name__ == "__main__":

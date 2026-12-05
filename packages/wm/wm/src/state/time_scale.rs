@@ -6,5 +6,6 @@ impl State {
         self.notice.duration_ns /= u64::from(scale);
         self.activation.set_time_scale(scale);
         self.anim.set_time_scale(scale);
+        self.night.set_time_scale(scale);
     }
 }

@@ -170,7 +170,12 @@ impl State {
 
         crate::render::output_color::reload(
             self,
-            (config.reference_white, config.peak_nits, config.min_nits),
+            crate::render::output_color::Settings {
+                white: config.color.reference_white,
+                peak: config.peak_nits,
+                min: config.min_nits,
+                tuning: config.color.clone(),
+            },
         );
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;

@@ -50,13 +50,14 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Other missing features
 
-In flight: color (vividness, brightness, night light, ICC, HDR->SDR captures); `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI. Queued: S12 GPU HDR (after color), S13 KMS GPU targets (after S14).
+In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr.
 
-- Per-output "SDR vividness" 0-100 % (default 0).
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
-- Brightness control scales reference white, not the PQ signal.
-- Night light, ICC profiles.
-- Screenshots and screencasts tone-map HDR to SDR unless the consumer negotiates HDR (with screen sharing).
+
+### Color pipeline
+
+- Done (HDR outputs, software path): `output` keys `vividness`, `brightness` (scales reference white, HDR PQ untouched), night light (`night-*`: kelvin, clock or sun schedule, smooth fade), `icc` (v2/v4 matrix and LUT profiles to display primaries); all live on reload. Captures are SDR tone-mapped on every path; no HDR capture format is offered. Flows `color-*`, `capture-hdr*`; bench rows `full+vivid|night|all`.
+- Missing: SDR-output stage (tuning, night light and ICC ignore SDR outputs; KMS `GAMMA_LUT`/`CTM` or an SDR transform), Vulkan renderer output stage (`gpu/` bails to the CPU path on HDR outputs), ICC TRC/LUT curves beyond primaries, HDR capture negotiation, panel brightness and night light dashboard hooks (panel has no backend for night light; wm has no brightness IPC), vector kernel for night-shifted HDR windows.
 
 ## 2. Bug fixing and performance
 

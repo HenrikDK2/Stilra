@@ -134,6 +134,10 @@ from picker_flow import (
     picker_screenshot,
     picker_windows,
 )
+from capture_hdr_flow import capture_hdr_image_copy, capture_hdr_screencopy
+from color_icc_flow import color_icc
+from color_night_flow import color_night_fade, color_night_light, color_night_schedule
+from color_tuning_flow import color_brightness, color_vividness
 from output_color_flow import (
     hdr_blur,
     HDR_SURFACE_CASES,
@@ -171,6 +175,8 @@ if __name__ == "__main__":
             capture_direct,
             capture_dmabuf,
             capture_hdr,
+            capture_hdr_image_copy,
+            capture_hdr_screencopy,
             capture_sealed,
             capture_shm,
             capture_truncate,
@@ -207,6 +213,12 @@ if __name__ == "__main__":
             layout,
             layouts,
             overrides,
+            color_brightness,
+            color_icc,
+            color_night_fade,
+            color_night_light,
+            color_night_schedule,
+            color_vividness,
             hdr_blur,
             output_color,
             picker_consent,
