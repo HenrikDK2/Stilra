@@ -3,7 +3,11 @@ use stilra_app::Size;
 use stilra_ui::{Brush, Rect, interact::State, text::Style, widgets::PasswordField};
 
 const WIDTH: i32 = 384;
-const PAD: i32 = 18;
+const UNIT: i32 = 4;
+const PAD: i32 = 5 * UNIT;
+const GAP: i32 = 2 * UNIT;
+const CONTROL_HEIGHT: i32 = 9 * UNIT;
+const CAPTION_HEIGHT: i32 = 6 * UNIT;
 
 pub fn bounds(size: Size) -> Rect {
     let width = (size.width as i32 - 16).clamp(0, WIDTH);
@@ -68,10 +72,11 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     let detail_height =
         (detail_rows.min(usize::try_from((area.height - 230).max(20) / 20).unwrap_or(1)) as i32)
             * 20;
-    let identity_y = PAD + title_height + detail_height + 2;
-    let field_y = identity_y + 32 + i32::from(prompt.is_some()) * 20;
-    let buttons_y = field_y + 46 + i32::from(!notice.is_empty()) * 22;
-    let height = buttons_y + 32 + PAD;
+    let identity_y = PAD + title_height + detail_height + GAP;
+    let field_y = identity_y + CAPTION_HEIGHT + GAP + i32::from(prompt.is_some()) * 20;
+    let buttons_y =
+        field_y + CONTROL_HEIGHT + PAD + i32::from(!notice.is_empty()) * (GAP + CAPTION_HEIGHT);
+    let height = buttons_y + CONTROL_HEIGHT + PAD;
     let card = Rect::new(area.x, (area.height - height) / 2, area.width, height);
     let row = |y, h| Rect::new(card.x + PAD, card.y + y, width, h);
     brush.painter.fill(card, 14, theme.popover);
@@ -93,9 +98,9 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
         );
     }
 
-    let identity = row(identity_y, 24);
+    let identity = row(identity_y, CAPTION_HEIGHT);
     paint_identity(dialog, brush, identity);
-    let answer = row(field_y, 36);
+    let answer = row(field_y, CONTROL_HEIGHT);
 
     if let Some(label) = prompt {
         brush.painter.label_left(
@@ -119,15 +124,12 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
             brush.text,
             notice,
             Style::new(13, 400),
-            row(field_y + 38, 22),
+            row(field_y + CONTROL_HEIGHT + GAP, CAPTION_HEIGHT),
             color,
         );
     }
 
-    let right = card.right() - PAD;
-    let submit = Rect::new(right - 110, card.y + buttons_y, 110, 32);
-    let cancel = Rect::new(submit.x - 78, submit.y, 70, 32);
-    paint_buttons(dialog, brush, cancel, submit);
+    let [cancel, submit] = paint_buttons(dialog, brush, row(buttons_y, CONTROL_HEIGHT));
     let layout = Layout {
         controls: [info, identity, answer, cancel, submit],
     };
@@ -143,9 +145,17 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     layout
 }
 
-fn paint_buttons(dialog: &Dialog, brush: &mut Brush, cancel: Rect, submit: Rect) {
+fn paint_buttons(dialog: &Dialog, brush: &mut Brush, row: Rect) -> [Rect; 2] {
     let theme = brush.theme;
     let active = dialog.can_submit();
+    let style = Style::new(14, 550);
+    let mut button = |label, right| {
+        let width = brush.text.measure(label, style) + 8 * UNIT;
+        Rect::new(right - width, row.y, width, row.height)
+    };
+
+    let submit = button("Authenticate", row.right());
+    let cancel = button("Cancel", submit.x - GAP);
 
     for (rect, label, fill, ink) in [
         (cancel, "Cancel", theme.card, theme.text1),
@@ -157,10 +167,17 @@ fn paint_buttons(dialog: &Dialog, brush: &mut Brush, cancel: Rect, submit: Rect)
         ),
     ] {
         brush.painter.fill(rect, 8, fill);
+
+        if rect == submit && !active {
+            brush.painter.ring(rect, 8, 1, theme.border);
+        }
+
         brush
             .painter
-            .label_ellipsized(brush.text, label, Style::new(14, 550), rect, ink);
+            .label_ellipsized(brush.text, label, style, rect, ink);
     }
+
+    [cancel, submit]
 }
 
 fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
@@ -190,13 +207,11 @@ fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
         } else {
             PasswordField::new(answer, dialog.answer.text().chars().count())
                 .error(dialog.retry)
-                .paint(
-                    brush,
-                    State {
-                        focus: dialog.focus == 2,
-                        ..Default::default()
-                    },
-                );
+                .paint(brush, State::default());
+        }
+
+        if dialog.focus == 2 {
+            brush.painter.ring(answer, 10, 2, theme.focus);
         }
     }
 }
