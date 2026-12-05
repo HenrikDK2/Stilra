@@ -10,7 +10,7 @@ from frame_pixels import Frame
 from panel_drawer_flow import click, frame, hover, pixel
 from panel_rail_flow import settle
 
-FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 SIZE = "320x720"
 WIDTH = 320
 MARGIN = 8

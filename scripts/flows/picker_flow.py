@@ -26,7 +26,7 @@ from session_io import dump_frame
 SIZE = (640, 480)
 
 # An explicit font file skips discovery of the system's thousands of fonts.
-FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 FONT_CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
 BUS_POLICY = """<allow send_destination="*" eavesdrop="true"/>
 <allow eavesdrop="true"/><allow own="*"/>"""

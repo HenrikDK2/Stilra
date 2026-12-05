@@ -12,7 +12,7 @@ from panel_drawer_flow import click, frame, pixel
 from panel_fixture import started
 from panel_geometry import chevron_center, level_center
 
-FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 APP = "rail-app"
 SIZE = "320x720"
 WIDTH = 320

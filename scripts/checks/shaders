@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild with --write. Lint compares against the same pinned compiler output.
 set -euo pipefail
-cd libs/sys/shaders
+cd libs/platform/sys/shaders
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 for source in *.vert *.frag; do

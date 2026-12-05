@@ -44,12 +44,12 @@
         pname = "wm";
         crates = [ "wm" "wm-wallpaper" "wm-calibrate" "wm-portal" ];
         inputs = buildInputs;
-        # Portal registration (packages/wm/wm-portal/data, docs/phase1.md Screen sharing).
+        # Portal registration (packages/portals/wm/wm-portal/data, docs/phase1.md Screen sharing).
         postInstall = ''
-          install -Dm644 packages/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
-          install -Dm644 packages/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
+          install -Dm644 packages/portals/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
+          install -Dm644 packages/portals/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal
           service=$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.wm.service
-          install -Dm644 packages/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
+          install -Dm644 packages/portals/wm/wm-portal/data/org.freedesktop.impl.portal.desktop.wm.service $service
           substituteInPlace $service --replace-fail @bindir@ $out/bin
         '';
       };
@@ -73,7 +73,7 @@
       # On-screen indicators and power menu.
       osd = component { pname = "osd"; crates = [ "osd" ]; };
 
-      # Planned file manager: add once packages/files exists and builds.
+      # Planned file manager: add once packages/apps/files exists and builds.
       # files = component { pname = "files"; crates = [ "files" ]; };
 
       components = { inherit wm panel lock osd; };

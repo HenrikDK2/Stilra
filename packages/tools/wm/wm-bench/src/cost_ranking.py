@@ -358,7 +358,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("docs/benchmarks/cost-ranking.md"))
     args = parser.parse_args()
     usage = profile(args.profile)
-    directory = Path(__file__).resolve().parents[4] / "docs/benchmarks"
+    directory = Path(__file__).resolve().parents[5] / "docs/benchmarks"
     latest = max(directory.glob("????-??-??-competitors.json"), default=None)
     result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name, latest)
     staged = args.output.with_suffix(".tmp")

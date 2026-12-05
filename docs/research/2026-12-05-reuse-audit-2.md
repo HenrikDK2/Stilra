@@ -44,7 +44,7 @@ Runs on the Python driver main thread outside measured work. No timer thread, po
 
 ### 3. Publish raw capture fixtures
 
-Exclusive writes: `libs/test/src/{lib,capture_dump}.rs`, its manifest if needed, and `packages/wm/wm/tests/support/{capture_client.rs:235–248,capture_cursor_client.rs:135–142,screencopy_client.rs:249–277}`. Expose a test-only borrowed-file writer with explicit disk representation. Keep fixture encoding independent of production frame conversion so channel-order regressions remain detectable. RGB10 stores three little-endian u16 samples, raw cursor preserves all bytes. Validate lengths and frame dimension multiplication; publish by rename after a complete offset-zero read. Reuse os atomic writer without sync for disposable fixtures. Parent keeps fd ownership.
+Exclusive writes: `libs/support/test/src/{lib,capture_dump}.rs`, its manifest if needed, and `packages/compositor/wm/wm/tests/support/{capture_client.rs:235–248,capture_cursor_client.rs:135–142,screencopy_client.rs:249–277}`. Expose a test-only borrowed-file writer with explicit disk representation. Keep fixture encoding independent of production frame conversion so channel-order regressions remain detectable. RGB10 stores three little-endian u16 samples, raw cursor preserves all bytes. Validate lengths and frame dimension multiplication; publish by rename after a complete offset-zero read. Reuse os atomic writer without sync for disposable fixtures. Parent keeps fd ownership.
 
 ```rust
 let encoding = match hdr {
@@ -58,7 +58,7 @@ No release timing change or new work in wm. A bounded reusable row buffer can re
 
 ### 4. Declare one surface extension per manager
 
-Exclusive writes under `packages/wm/wm/src/handlers/`: `mod.rs` and manager dispatch invocations in `alpha_modifier.rs:71–88`, `content_type.rs:65–82`, `background_effect.rs:16–33`, `tearing_control.rs:36–55` (74 lines plus separator). Extend the existing wm dispatch macros with one narrow manager declaration. A claim closure mutates the field and returns success. The macro initializes the child with its surface first, looks up the surface, and posts the protocol-specific duplicate error only on a failed claim. Missing surface preserves current init behavior. Child requests, blur capabilities, enum validation, destroy/reset and cached subsurface commits stay explicit.
+Exclusive writes under `packages/compositor/wm/wm/src/handlers/`: `mod.rs` and manager dispatch invocations in `alpha_modifier.rs:71–88`, `content_type.rs:65–82`, `background_effect.rs:16–33`, `tearing_control.rs:36–55` (74 lines plus separator). Extend the existing wm dispatch macros with one narrow manager declaration. A claim closure mutates the field and returns success. The macro initializes the child with its surface first, looks up the surface, and posts the protocol-specific duplicate error only on a failed claim. Missing surface preserves current init behavior. Child requests, blur capabilities, enum validation, destroy/reset and cached subsurface commits stay explicit.
 
 ```rust
 surface_extension!(
@@ -73,7 +73,7 @@ Use a private wm macro: its lookup needs wm State and generated Dispatch types. 
 
 ### 5. Use existing compositor rectangle operations
 
-Exclusive writes: `packages/wm/wm/src/{effects/region.rs:44–76,capture/damage.rs:96–103,render/animated.rs:258–265}` and direct users of the removed render helper. Existing `wm-core/src/layout/rect.rs::{Rect::subtract,Rect::union}` already covers these callers. Subtract returns at most four ordered pieces in inline storage. The two local unions add signed edges directly. Core saturates edges and ignores empty operands. Check whether each caller uses an empty rect as an origin sentinel before replacing it. Keep a local adapter where old empty behavior is observable.
+Exclusive writes: `packages/compositor/wm/wm/src/{effects/region.rs:44–76,capture/damage.rs:96–103,render/animated.rs:258–265}` and direct users of the removed render helper. Existing `wm-core/src/layout/rect.rs::{Rect::subtract,Rect::union}` already covers these callers. Subtract returns at most four ordered pieces in inline storage. The two local unions add signed edges directly. Core saturates edges and ignores empty operands. Check whether each caller uses an empty rect as an origin sentinel before replacing it. Keep a local adapter where old empty behavior is observable.
 
 ```rust
 let old = std::mem::take(&mut self.0);
@@ -88,7 +88,7 @@ No new public API or crate. Preserve destination vector capacity policy, overdra
 
 ### 6. Traverse selectable rows independently of key bindings
 
-Exclusive writes: `libs/ui/src/interact.rs`, `packages/panel/panel/src/{app_menu.rs:152–163,details.rs:104–112,drawer/tiles.rs:62–84}` and `packages/osd/osd/src/power/menu.rs:127–134`. Add a pure traversal function alongside Focus. Accept sorted eligible indices as a borrowed double-ended iterator, optional current index, direction and boundary policy. Return None if empty. Preserve drawer's first row on initial backward traversal, asymmetric wrapping, menu's disabled rows and OSD's repeat handling. Caller owns focus and invalidation. Files can use this for list selection without a new list widget.
+Exclusive writes: `libs/toolkit/ui/src/interact.rs`, `packages/shell/panel/panel/src/{app_menu.rs:152–163,details.rs:104–112,drawer/tiles.rs:62–84}` and `packages/shell/osd/osd/src/power/menu.rs:127–134`. Add a pure traversal function alongside Focus. Accept sorted eligible indices as a borrowed double-ended iterator, optional current index, direction and boundary policy. Return None if empty. Preserve drawer's first row on initial backward traversal, asymmetric wrapping, menu's disabled rows and OSD's repeat handling. Caller owns focus and invalidation. Files can use this for list selection without a new list widget.
 
 ```rust
 let eligible = self.slots();
@@ -116,7 +116,7 @@ Only the test runner reads full frames. No extra capture, trace wait or sleep. S
 
 ### 8. Publish private state through os
 
-Exclusive writes: `libs/os/src/atomic.rs`, `packages/wm/wm-portal/src/grants/file.rs:28–35,111–129`, portal manifest if needed. Grants and shortcuts already share these local helpers. New evidence for migration: the portal uses a fixed .tmp path, while AtomicWrite reserves unique sibling files. Its current mode builder only sets creation permissions and finish copies existing destination permissions. Add a private-file constructor enforcing 0600 even over a permissive old destination. Preserve fsync and rename; concurrent complete writers still have last-writer-wins semantics. Use existing xdg::state_home after checking empty HOME fallback. Keep text formats, retention and logging in portal.
+Exclusive writes: `libs/platform/os/src/atomic.rs`, `packages/portals/wm/wm-portal/src/grants/file.rs:28–35,111–129`, portal manifest if needed. Grants and shortcuts already share these local helpers. New evidence for migration: the portal uses a fixed .tmp path, while AtomicWrite reserves unique sibling files. Its current mode builder only sets creation permissions and finish copies existing destination permissions. Add a private-file constructor enforcing 0600 even over a permissive old destination. Preserve fsync and rename; concurrent complete writers still have last-writer-wins semantics. Use existing xdg::state_home after checking empty HOME fallback. Keep text formats, retention and logging in portal.
 
 ```rust
 let Some(root) = xdg::state_home() else {
@@ -130,7 +130,7 @@ No periodic writes. Keep existing sync points on save only. Verify permissions, 
 
 ### 9. Give SPA regions one overflow-safe union
 
-Exclusive writes: `libs/pipewire/src/meta.rs:127–142` and `packages/wm/wm-portal/src/stream/damage.rs:60–72` (28 function lines excluding the doc comment). Promote the existing i64 intermediate and saturating extent conversion to Region::union. Portal currently narrows u32 widths to i32 before addition. Both consumers already use the identical Region type. Keep online collapse at rectangle 17 and writer collapse at actual metadata capacity independent.
+Exclusive writes: `libs/protocol/pipewire/src/meta.rs:127–142` and `packages/portals/wm/wm-portal/src/stream/damage.rs:60–72` (28 function lines excluding the doc comment). Promote the existing i64 intermediate and saturating extent conversion to Region::union. Portal currently narrows u32 widths to i32 before addition. Both consumers already use the identical Region type. Keep online collapse at rectangle 17 and writer collapse at actual metadata capacity independent.
 
 ```rust
 let bounds = self.rects.iter()

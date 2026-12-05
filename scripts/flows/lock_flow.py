@@ -342,7 +342,7 @@ def session_lock_capture():
 def session_lock_layout():
     with scratch() as directory:
         keymap = directory / "lock.xkb"
-        source = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        source = Path(__file__).resolve().parents[2] / "libs/platform/keymap/src/us-de.xkb"
         # A compiled keymap need not assign a symbol to the Escape position.
         lines = source.read_text().splitlines(keepends=True)
         keymap.write_text("".join(line for line in lines if "key <ESC>" not in line))

@@ -15,7 +15,7 @@ from panel_drawer_flow import click
 from pointer_flows import NESTED_FLOAT
 from session_io import dump_frame, recorded_frames
 
-FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
+FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
 NOTIFICATIONS = "org.freedesktop.Notifications"
 # The host output and the nested window, centered on it.

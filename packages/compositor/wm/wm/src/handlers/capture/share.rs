@@ -26,13 +26,13 @@ pub(crate) mod protocol {
 
     pub(crate) mod __interfaces {
         wayland_scanner::generate_interfaces!(
-            "../../../libs/share-protocol/protocols/wm-share-v1.xml"
+            "../../../../libs/protocol/share-protocol/protocols/wm-share-v1.xml"
         );
     }
 
     use self::__interfaces::*;
     wayland_scanner::generate_server_code!(
-        "../../../libs/share-protocol/protocols/wm-share-v1.xml"
+        "../../../../libs/protocol/share-protocol/protocols/wm-share-v1.xml"
     );
 }
 
