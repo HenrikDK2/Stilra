@@ -1,11 +1,6 @@
 //! Main-thread frame copy and the session bookkeeping around a delivery.
 
-use super::{
-    CaptureEvent, Session, copy,
-    cursor,
-    flush::Delivery,
-    handoff,
-};
+use super::{CaptureEvent, Session, copy, cursor, flush::Delivery, handoff};
 
 use crate::trace::{Event, Trace};
 

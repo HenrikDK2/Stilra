@@ -171,7 +171,8 @@ impl Nested {
                 } else if r.w > 0 {
                     for y in r.y..r.y + r.h {
                         let a = ((y * s.w + r.x) * 4) as usize;
-                        slot.memory.copy(a, &s.shown_frame()[a..a + r.w as usize * 4])?
+                        slot.memory
+                            .copy(a, &s.shown_frame()[a..a + r.w as usize * 4])?
                     }
                 }
             }

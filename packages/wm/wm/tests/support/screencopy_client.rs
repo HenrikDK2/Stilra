@@ -249,6 +249,7 @@ fn allocate(
 fn write_rgb(file: &File, size: (u32, u32), out: &str, hdr: bool) -> std::io::Result<()> {
     let mut pixels = vec![0; size.0 as usize * size.1 as usize * 4];
     file.read_exact_at(&mut pixels, 0)?;
+
     let rgb: Vec<u8> = if hdr {
         pixels
             .as_chunks::<4>()

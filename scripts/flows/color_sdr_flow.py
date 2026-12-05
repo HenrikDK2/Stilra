@@ -1,4 +1,4 @@
-"""Color tuning on the headless SDR output: night light, brightness, ICC matrix and tone response."""
+"""Color tuning on the headless SDR output: night, brightness, ICC matrix and response."""
 
 import struct
 import subprocess as sp
@@ -103,7 +103,8 @@ def color_sdr_icc():
 
         # A rejected profile is logged and leaves the output uncorrected.
         (s.path / "bad.icc").write_bytes(b"not a profile")
-        (s.path / "config/stilra/config").write_text(f"output {{\n icc = {s.path / 'bad.icc'}\n}}\n")
+        config = s.path / "config/stilra/config"
+        config.write_text(f"output {{\n icc = {s.path / 'bad.icc'}\n}}\n")
         line(s.wm.stderr, b"^icc .*bad.icc: ")
         line(s.wm.stderr, b"^config ok$")
         assert_near(patch_pixel(s, "255 0 0"), (255, 0, 0), 0)

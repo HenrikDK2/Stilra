@@ -120,16 +120,16 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 }
 
 /// Config reload: the config becomes the base again and drops panel overrides.
-pub(crate) fn reload(s: &mut State, settings: Settings) {
-    s.color_control.set_base(&settings);
-    apply(s, settings);
-    s.send_color_state();
+pub(crate) fn reload(state: &mut State, settings: Settings) {
+    state.color_control.set_base(&settings);
+    apply(state, settings);
+    state.send_color_state();
 }
 
 /// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
-pub(crate) fn start_sdr(s: &mut State, settings: Settings) {
-    s.color_control.set_base(&settings);
-    apply(s, settings);
+pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
+    state.color_control.set_base(&settings);
+    apply(state, settings);
 }
 
 /// Applies `settings` to the running output.

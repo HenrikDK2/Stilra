@@ -61,7 +61,11 @@ pub(crate) fn transform(
     Transform::new(&content, &display, options)
 }
 
-fn build_rows(tuning: &ColorTuning, temperature: Option<f32>, profile: &Option<IccProfile>) -> Rows {
+fn build_rows(
+    tuning: &ColorTuning,
+    temperature: Option<f32>,
+    profile: &Option<IccProfile>,
+) -> Rows {
     transform(tuning, temperature, profile).rows()
 }
 
@@ -79,9 +83,13 @@ impl SdrOutput {
         }
     }
 
-    fn rect(&mut self, composed: &[u8], width: usize, r: wm_core::layout::Rect) {
-        for y in r.y..r.y + r.h {
-            self.span(composed, y as usize * width + r.x as usize, r.w as usize);
+    fn rect(&mut self, composed: &[u8], width: usize, area: wm_core::layout::Rect) {
+        for y in area.y..area.y + area.h {
+            self.span(
+                composed,
+                y as usize * width + area.x as usize,
+                area.w as usize,
+            );
         }
     }
 
@@ -100,10 +108,7 @@ impl SdrOutput {
 
         self.rows.argb8888(input, output, false);
 
-        for (word, pixel) in output
-            .iter()
-            .zip(self.frame[bytes].as_chunks_mut::<4>().0)
-        {
+        for (word, pixel) in output.iter().zip(self.frame[bytes].as_chunks_mut::<4>().0) {
             let [blue, green, red, alpha] = word.to_le_bytes();
 
             *pixel = match &self.correction {
@@ -130,9 +135,9 @@ impl State {
 }
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
-pub(crate) fn configure(s: &mut State, tuning: &ColorTuning) {
-    if s.output_color.is_some() {
-        s.sdr_output = None;
+pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
+    if state.output_color.is_some() {
+        state.sdr_output = None;
 
         return;
     }
@@ -140,50 +145,54 @@ pub(crate) fn configure(s: &mut State, tuning: &ColorTuning) {
     let profile = read_profile(tuning);
 
     if !needed(tuning, &profile) {
-        if s.sdr_output.take().is_some() {
-            s.dirty.add(s.bounds());
+        if state.sdr_output.take().is_some() {
+            state.dirty.add(state.bounds());
         }
 
         return;
     }
 
-    if let Some(output) = &s.sdr_output
+    if let Some(output) = &state.sdr_output
         && output.tuning == *tuning
         && output.profile == profile
     {
         return;
     }
 
-    let temperature = s.night_temperature();
+    let temperature = state.night_temperature();
 
-    s.sdr_output = Some(Box::new(SdrOutput::new(tuning.clone(), temperature, profile)));
-    s.dirty.add(s.bounds());
+    state.sdr_output = Some(Box::new(SdrOutput::new(
+        tuning.clone(),
+        temperature,
+        profile,
+    )));
+    state.dirty.add(state.bounds());
 }
 
 /// Applies the night light color temperature and repaints the output.
-pub(crate) fn set_temperature(s: &mut State, kelvin: Option<f32>) {
-    let Some(output) = &mut s.sdr_output else {
+pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
+    let Some(output) = &mut state.sdr_output else {
         return;
     };
 
     output.temperature = kelvin;
     output.rows = build_rows(&output.tuning, kelvin, &output.profile);
-    s.dirty.add(s.bounds());
+    state.dirty.add(state.bounds());
 }
 
 /// Converts the damaged rows of the composed frame.
-pub(crate) fn convert(s: &mut State) {
-    let width = s.w as usize;
-    let bounds = s.bounds();
+pub(crate) fn convert(state: &mut State) {
+    let width = state.w as usize;
+    let bounds = state.bounds();
 
-    let Some(output) = &mut s.sdr_output else {
+    let Some(output) = &mut state.sdr_output else {
         return;
     };
 
-    let full = output.frame.len() != s.frame.len();
+    let full = output.frame.len() != state.frame.len();
 
     if full {
-        output.frame.resize(s.frame.len(), 0);
+        output.frame.resize(state.frame.len(), 0);
     }
 
     if output.input.len() != width {
@@ -192,12 +201,12 @@ pub(crate) fn convert(s: &mut State) {
     }
 
     if full {
-        output.rect(&s.frame, width, bounds);
+        output.rect(&state.frame, width, bounds);
 
         return;
     }
 
-    for r in s.dirty.iter() {
-        output.rect(&s.frame, width, r);
+    for area in state.dirty.iter() {
+        output.rect(&state.frame, width, area);
     }
 }

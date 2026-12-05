@@ -170,6 +170,7 @@ fn matrix_response(bytes: &Bytes<'_>) -> Option<[Vec<f32>; 3]> {
 
         Trc::parse(tag).ok().map(|(curve, _)| curve)
     };
+
     let curves = [read(*b"rTRC")?, read(*b"gTRC")?, read(*b"bTRC")?];
 
     Some(curves.map(|curve| sample(|signal| curve.eval(signal))))
@@ -224,6 +225,7 @@ fn invert_response(response: &[f32], light: f32) -> f32 {
     }
 
     let (low, high) = (response[above - 1], response[above]);
+
     let fraction = if high > low {
         (light - low) / (high - low)
     } else {

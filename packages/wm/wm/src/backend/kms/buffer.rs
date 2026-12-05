@@ -130,8 +130,9 @@ impl Buffer {
                         let row = &mut self.target[start..start + r.w as usize];
                         let expand = |v: u8| (u32::from(v) << 2) | (u32::from(v) >> 6);
 
-                        for (pixel, &[b, g, r, _]) in
-                            row.iter_mut().zip(s.shown_frame()[from..].as_chunks::<4>().0)
+                        for (pixel, &[b, g, r, _]) in row
+                            .iter_mut()
+                            .zip(s.shown_frame()[from..].as_chunks::<4>().0)
                         {
                             *pixel = expand(r) << 20 | expand(g) << 10 | expand(b);
                         }

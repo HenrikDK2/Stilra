@@ -33,6 +33,7 @@ impl State {
         }
 
         let mut session = Session::new(id, object, content);
+
         if hdr {
             session.formats = Formats::SdrAndHdr;
         }

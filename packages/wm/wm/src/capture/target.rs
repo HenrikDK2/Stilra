@@ -72,7 +72,11 @@ impl Target {
         let alpha = fourcc == ARGB8888;
 
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
-            if shm.w != width || shm.h != height || shm.alpha != alpha || (shm.ten_bit && !hdr_allowed) {
+            if shm.w != width
+                || shm.h != height
+                || shm.alpha != alpha
+                || (shm.ten_bit && !hdr_allowed)
+            {
                 return Err(Refused::Constraints);
             }
 
