@@ -16,7 +16,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 | Stage 2: software ICC round 2: 1080p full-damage p99 under 8.33 ms | wm color |
 | Stage 2 #9: callback CPU vs sway, SIGBUS-guarded SHM import (Claude agent) | wm, sys |
-| Token audit changes (AGENTS.md, hooks, `lead-merge`, `bench-help`) | tooling |
 | Tooling speed phase (measure, then costliest tools first) | tooling |
 | File manager (low priority): S1-S6 audit, S7 app skeleton (`design/files/`) | files |
 | Stage 2: bench overfit re-measure, competitor rows, cost re-ranking | benchmarks |
@@ -58,6 +57,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 resize (#2, round 2, area closed at -15.44% signed round):** SHM unmap retired off the main thread: 5120x1440 commit delivery 11.45 -> 0.40 ms; cold blur 233.6 -> 145.3 ms (contiguous-row accumulation); resize p99 -10.6 to -30.4%; one worker wake per large release; exact frames (+8680 B).
 - **Stage 2 GPU resample (#5, area closed at +2.29% round 3):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B). Round 3 staging trial dropped (uploads already damage-staged); wide tail source unresolved.
 - **Stage 2 software ICC (round 1, +40.8%):** exact SDR interpolation cache: 1080p full-damage p99 17.55 -> 15.34 ms, 5120x1440 68.0 -> 62.4 ms (pinned 2-CPU runs); exact frames; 1.13 MiB per active profile (-376 B).
+- **Token savings:** agents message only for decisions/handoff, long waits, batched reads, 8 KiB output guard, one-line `lead-merge` with branch cleanup, `just bench-help`, `invalid` flow split, project-scoped Codex tool trim; saved phases (`perf-phase`, `tooling-speed`, `token-audit`).
+- **performance.md short form:** 4,276 -> 1,000 words of one-line rules, bench methods moved to the benchmark guide; lint caps 1,200 words, long bullets, tables and before/after numbers.
 - **Stage 2 underlay repaint (area closed at -0.93% round 2):** round 2 trials reverted; paired `bench-underlay` kept. Fullscreen restore copy remains.
 - **Stage 2 underlay repaint (round 1, +21.91%):** fullscreen underlay pixels reused under layer scrims: software picker p50 4.72 -> 2.78 ms (1080p), 9.24 -> 5.38 ms (5120x1440); exact frames; idle wakes 0 (+208 B).
 - **Stage 2 blur (area closed at +8.78% round 2):** row fallback and wallpaper fade blur off-thread: software fade p99 28.3 -> 4.6 ms, late frames 75 -> 0 (1080p); 103.8 -> 16.0 ms, 73 -> 30 (5120x1440); settled pixels exact (+2712 B).
