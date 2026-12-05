@@ -96,6 +96,7 @@ impl SessionBuilder {
 
     pub fn attach(self, bus: &mut Connection) -> io::Result<SessionControl> {
         let watch_lock = self.watch_lock || self.sleep_delay;
+
         let owner = if watch_lock {
             let watch = NameWatch::name(bus, SERVICE)?;
             bus.add_match(concat!(
@@ -110,6 +111,7 @@ impl SessionBuilder {
         } else {
             Owner::Properties(MirrorBuilder::new(SERVICE).properties_only().start(bus)?)
         };
+
         Ok(SessionControl {
             owner,
             watch_lock,
@@ -181,21 +183,26 @@ impl SessionControl {
                     }
                 })?;
                 let changed = mirror.generation() != generation;
+
                 if handled && !changed {
                     for (path, interface) in followups {
                         self.get_properties(bus, path, interface)?;
                     }
+
                     return Ok(Some(SessionEvent::Changed));
                 }
+
                 changed
             }
         };
+
         if owner_changed {
             self.path = None;
             self.delay = None;
             self.pending.clear();
             self.session_query = None;
             self.inhibit_query = None;
+
             if let Some(owner) = self.owner() {
                 let query = manager(
                     owner,
@@ -205,6 +212,7 @@ impl SessionControl {
                 self.session_query = Some(bus.send(query)?);
                 self.hold_delay(bus)?;
             }
+
             return Ok(Some(SessionEvent::OwnerChanged));
         }
 
@@ -221,6 +229,7 @@ impl SessionControl {
             {
                 Ok(self.reply(message))
             }
+
             _ => Ok(None),
         }
     }
@@ -240,17 +249,21 @@ impl SessionControl {
                 let Some(Value::Bool(sleeping)) = message.body.first() else {
                     return Ok(None);
                 };
+
                 if !sleeping {
                     self.hold_delay(bus)?;
                 }
+
                 Ok(Some(SessionEvent::PreparingForSleep(*sleeping)))
             }
+
             _ => Ok(None),
         }
     }
 
     fn reply(&mut self, message: &mut Message) -> Option<SessionEvent> {
         let serial = message.reply_serial?;
+
         let pending = if self.session_query == Some(serial) {
             self.session_query = None;
             Pending::Session
@@ -260,6 +273,7 @@ impl SessionControl {
         } else {
             self.pending.remove(&serial)?
         };
+
         if message.kind == Kind::Error {
             self.last_error = message.error_name.take();
             return Some(if matches!(pending, Pending::Inhibit) {
@@ -283,16 +297,19 @@ impl SessionControl {
                 if let Some(Value::Fd(index)) = value {
                     self.delay = message.fds.get(index as usize).cloned();
                 }
+
                 SessionEvent::DelayChanged
             }
             (Pending::Properties(path, interface), Some(value)) => {
                 if let Owner::Properties(mirror) = &mut self.owner {
                     mirror.replace_properties(path, interface, value);
                 }
+
                 SessionEvent::Changed
             }
             _ => SessionEvent::Changed,
         };
+
         Some(event)
     }
 
@@ -310,6 +327,7 @@ impl SessionControl {
                 .to_vec();
             self.inhibit_query = Some(bus.send(manager(SERVICE, "Inhibit", body))?);
         }
+
         Ok(())
     }
 

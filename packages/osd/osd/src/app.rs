@@ -26,8 +26,6 @@ const COMPOSITOR_VERSION: u32 = 4;
 const SHELL_VERSION: u32 = 4;
 const SEAT_VERSION: u32 = 5;
 
-/// Surface versions with `set_buffer_scale` and `damage_buffer`.
-
 /// Input that arrived since the last `take_input`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Input {

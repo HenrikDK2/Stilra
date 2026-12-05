@@ -42,6 +42,7 @@ impl System {
             if msg.kind == Kind::Error {
                 self.last_error = session.take_error();
             }
+
             match event {
                 SessionEvent::SessionChanged => {
                     self.backlight = brightness::discover(&self.backlights)
@@ -54,6 +55,7 @@ impl System {
                 }
                 _ => {}
             }
+
             return Ok(Some(Change::Brightness));
         }
 

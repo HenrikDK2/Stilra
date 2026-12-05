@@ -5,6 +5,7 @@ use std::{
     io,
     process::{Command, Stdio},
 };
+
 use stilra_login::{PowerAction, RequestKind};
 
 /// Program started by Lock; overridden by this environment variable.

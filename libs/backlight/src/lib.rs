@@ -56,12 +56,14 @@ impl Builder {
 
     pub fn discover(self, root: impl AsRef<Path>) -> Option<Backlight> {
         let mut entries = fs::read_dir(root).ok()?.flatten();
+
         if self.directory_order {
             return entries.find_map(|entry| Backlight::open(&entry, self.requested_level));
         }
 
         let mut entries: Vec<_> = entries.collect();
         entries.sort_by_key(fs::DirEntry::file_name);
+
         entries
             .iter()
             .find_map(|entry| Backlight::open(entry, self.requested_level))
@@ -103,7 +105,9 @@ impl Backlight {
             maximum,
             current: 0,
         };
+
         light.refresh().ok()?;
+
         Some(light)
     }
 
@@ -147,6 +151,7 @@ impl Backlight {
         let target = i64::from(self.percent()) + i64::from(percent);
         let level = (target.clamp(0, 100) * i64::from(self.maximum) / 100) as u32;
         self.current = level.max(minimum_raw).min(self.maximum);
+
         self.current
     }
 }

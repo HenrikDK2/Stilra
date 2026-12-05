@@ -36,9 +36,11 @@ impl Bluetooth {
                 )?;
                 self.send(bus, call, Pending::Properties(path, interface))?;
             }
+
             if msg.kind == Kind::Error {
                 self.last_error = msg.error_name.take();
             }
+
             self.sync_discovery();
         } else if matches!(msg.kind, Kind::Return | Kind::Error) {
             return self.reply(bus, msg);
@@ -51,6 +53,7 @@ impl Bluetooth {
         let Some(serial) = msg.reply_serial else {
             return Ok(false);
         };
+
         let success = msg.kind == Kind::Return;
         let sender = msg.sender.as_deref();
         let trusted = self.owner().is_ok_and(|owner| sender == Some(owner))
@@ -58,9 +61,11 @@ impl Bluetooth {
         if !trusted {
             return Ok(false);
         }
+
         let Some(pending) = self.pending.remove(&serial) else {
             return Ok(false);
         };
+
         if !success {
             self.last_error = msg.error_name.take();
         }

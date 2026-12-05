@@ -72,9 +72,11 @@ impl BatteryMonitor {
         if self.mirror.generation() != generation {
             self.pending.clear();
             self.battery = None;
+
             if self.mirror.owner().is_some() {
                 self.request(bus, DISPLAY.into(), DEVICE.into())?;
             }
+
             return Ok(handled);
         }
 
@@ -82,6 +84,7 @@ impl BatteryMonitor {
             for (path, interface) in followups {
                 self.request(bus, path, interface)?;
             }
+
             if msg.kind == Kind::Error {
                 self.last_error = msg.error_name.take();
             }
@@ -93,6 +96,7 @@ impl BatteryMonitor {
             .mirror
             .properties(DISPLAY, DEVICE)
             .and_then(model::decode);
+
         Ok(true)
     }
 
@@ -117,9 +121,11 @@ impl BatteryMonitor {
         if !matches!(msg.kind, Kind::Return | Kind::Error) {
             return false;
         }
+
         let Some(serial) = msg.reply_serial else {
             return false;
         };
+
         let sender = msg.sender.as_deref();
         let trusted = self
             .mirror
@@ -129,9 +135,11 @@ impl BatteryMonitor {
         if !trusted {
             return false;
         }
+
         let Some((path, interface)) = self.pending.remove(&serial) else {
             return false;
         };
+
         if msg.kind == Kind::Error {
             self.last_error = msg.error_name.take();
         } else if let Some(value) = msg.body.pop() {

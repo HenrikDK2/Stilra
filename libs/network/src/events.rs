@@ -53,7 +53,7 @@ impl Network {
         match msg.kind {
             Kind::Return | Kind::Error => Ok(self.reply(msg)),
             Kind::Signal
-                if self.from_owner(msg)
+                if self.is_owner_message(msg)
                     && msg.interface.as_deref() == Some(PROFILE)
                     && msg.member.as_deref() == Some("Updated")
                     && let Some(path) = msg.path.take() =>
@@ -84,7 +84,7 @@ impl Network {
         self.send(bus, msg, pending)
     }
 
-    fn from_owner(&self, msg: &Message) -> bool {
+    fn is_owner_message(&self, msg: &Message) -> bool {
         self.mirror
             .owner()
             .is_some_and(|owner| msg.sender.as_deref() == Some(owner))
@@ -96,7 +96,7 @@ impl Network {
         };
 
         if !self.pending.contains_key(&serial)
-            || !(self.from_owner(msg)
+            || !(self.is_owner_message(msg)
                 || msg.kind == Kind::Error && msg.sender.as_deref() == Some(BROKER))
         {
             return false;

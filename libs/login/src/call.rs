@@ -92,6 +92,7 @@ impl RequestKind<'_> {
 
         loop {
             poll.watch_service(bus.as_fd(), BUS, true, bus.wants_write(), false)?;
+
             if poll.wait()? == TIMEOUT {
                 return Err(io::ErrorKind::TimedOut.into());
             }
@@ -143,6 +144,7 @@ impl Request {
 
 fn error_text(reply: &Message) -> String {
     let name = reply.error_name.as_deref().unwrap_or("error");
+
     match reply.body.first() {
         Some(Value::String(text)) => format!("{name}: {text}"),
         _ => name.to_owned(),

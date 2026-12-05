@@ -11,6 +11,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::Path,
 };
+
 use stilra_backlight::{Backlight, SYSFS};
 
 use stilra_dbus::Connection;

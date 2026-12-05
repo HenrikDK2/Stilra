@@ -47,6 +47,7 @@ impl System {
         let light = self.backlight.as_ref().ok_or_else(unavailable)?;
         let raw = light.raw_for_percent(percent);
         let session = self.session.as_mut().ok_or_else(unavailable)?;
+
         session.set_brightness(
             self.bus.as_mut().ok_or_else(unavailable)?,
             light.name(),

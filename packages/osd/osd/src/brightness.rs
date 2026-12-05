@@ -27,6 +27,7 @@ pub fn apply(backlight: &mut Backlight, command: &Command) -> Reading {
             eprintln!("osd: SetBrightness failed: {error}");
         }
     });
+
     Reading::Brightness {
         percent: u16::from(backlight.percent()),
     }

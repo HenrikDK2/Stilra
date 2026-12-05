@@ -29,6 +29,7 @@ impl Suspend {
 
     fn ready(&mut self, poll: &Poll) -> io::Result<bool> {
         let writing = self.bus.wants_write();
+
         if self.request.read_ready(&mut self.bus)? {
             return Ok(true);
         }
