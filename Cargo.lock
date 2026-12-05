@@ -538,6 +538,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-wlserver"
+version = "0.1.0"
+dependencies = [
+ "wayland-server",
+]
+
+[[package]]
 name = "stilra-x11"
 version = "0.1.0"
 dependencies = [
@@ -686,6 +693,7 @@ dependencies = [
  "stilra-time",
  "stilra-trace",
  "stilra-wlclient",
+ "stilra-wlserver",
  "stilra-x11",
  "wayland-backend",
  "wayland-client",
