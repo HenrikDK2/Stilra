@@ -1,5 +1,5 @@
 use stilra_app::{
-    CroppedSurface, DamageSurface, DesktopShell, Size,
+    CroppedSurface, DamageSurface, DesktopShell, ScrollViewport, Size,
     ui::Shapes,
     wl::{
         self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
@@ -36,7 +36,7 @@ pub(super) struct Window {
     pub role: wl::Window,
     pub shell: DesktopShell<App>,
     pub target: DamageSurface,
-    pub viewport: Option<super::viewport::ListViewport>,
+    pub viewport: Option<ScrollViewport>,
     pub shapes: Shapes,
     pub first_frame: FirstFrame,
     pub awaiting_frame: bool,
@@ -57,7 +57,7 @@ impl Window {
             .as_ref()
             .is_none_or(|mode| mode == "viewport")
             .then(|| {
-                Some(super::viewport::ListViewport::new(
+                Some(ScrollViewport::new(
                     CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
                     CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
                 ))

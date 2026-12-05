@@ -1,13 +1,16 @@
-use std::path::{Path, PathBuf};
+use std::{
+    borrow::Cow,
+    path::{Path, PathBuf},
+};
 
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{Brush, Rect, widgets::Breadcrumb};
 use stilra_os::xdg;
 
 #[derive(Default)]
 pub(super) struct PathBar {
     pub edit: Option<String>,
     pub failed: bool,
-    crumbs: Vec<(Rect, PathBuf)>,
+    crumbs: Breadcrumb<PathBuf>,
 }
 
 impl PathBar {
@@ -31,83 +34,30 @@ impl PathBar {
     }
 
     pub fn target(&self, x: i32, y: i32) -> Option<PathBuf> {
-        self.crumbs
-            .iter()
-            .find(|(area, _)| area.contains(x, y))
-            .map(|(_, path)| path.clone())
+        self.crumbs.hit(x, y).cloned()
     }
 
     pub fn layout(&mut self, area: Rect, path: &Path) {
-        self.crumbs.clear();
-        let mut end = area.x + area.width - 22;
-
-        for crumb in path.ancestors() {
-            let label = crumb.file_name().unwrap_or(crumb.as_os_str());
-            let width = (label.to_string_lossy().chars().count() as i32 * 8 + 22).clamp(34, 190);
-            let start = end - width;
-
-            if start < area.x {
-                break;
-            }
-
-            self.crumbs.push((
-                Rect::new(start, area.y, width, area.height),
-                crumb.to_owned(),
-            ));
-            end = start;
-        }
-
-        for (area_rect, _) in &mut self.crumbs {
-            area_rect.x -= end - area.x;
-        }
+        self.crumbs.layout(area, path.ancestors(), crumb_label);
     }
 
     pub fn paint(&self, brush: &mut Brush, area: Rect, filter: Option<&str>) {
         if let Some(value) = filter.or(self.edit.as_deref()) {
-            brush.painter.fill(area, 9, brush.theme.card);
-
-            if self.failed && filter.is_none() {
-                brush.painter.ring(area, 9, 1, brush.theme.danger);
-            }
-
-            let placeholder = filter.is_some() && value.is_empty();
-            brush.label_left(
-                if placeholder {
-                    "Filter files…"
-                } else {
-                    value
-                },
-                Style::new(14, 450),
-                area.inset(6),
-                if placeholder {
-                    brush.theme.text3
-                } else {
-                    brush.theme.text1
-                },
+            Breadcrumb::<PathBuf>::paint_entry(
+                brush,
+                area,
+                value,
+                filter.map(|_| "Filter files…"),
+                self.failed && filter.is_none(),
             );
-            return;
-        }
-
-        for (index, (area, path)) in self.crumbs.iter().enumerate() {
-            let value = path
-                .file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy();
-            brush.label_left(
-                &value,
-                Style::new(14, if index == 0 { 650 } else { 450 }),
-                area.inset(5),
-                brush.theme.text1,
-            );
-
-            if index != 0 {
-                brush.caption(
-                    "›",
-                    Style::new(14, 400),
-                    Rect::new(area.right() - 13, area.y, 13, area.height),
-                    brush.theme.text3,
-                );
-            }
+        } else {
+            self.crumbs.paint(brush, |path| crumb_label(path));
         }
     }
+}
+
+fn crumb_label(path: &Path) -> Cow<'_, str> {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
 }

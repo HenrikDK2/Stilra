@@ -1,5 +1,5 @@
 use stilra_app::{
-    ui::{Brush, Painter, Rect, Rgba, text::Style},
+    ui::{Brush, Rect, Rgba, text::Style},
     wl::Error,
 };
 
@@ -42,7 +42,6 @@ impl App {
 
         let start = monotonic_ns();
         let layout = self.layout;
-        let scale = self.window.target.scale();
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
         let available = [
@@ -90,48 +89,47 @@ impl App {
                 .scroll_region(layout.list.area(), list.scroll, highlight);
         }
 
-        let result = window.target.paint(
+        let result = window.target.paint_widgets(
             (window.role.surface(), self.view_size),
             (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
-            |pixels, clip| {
-                pixels.fill(0);
-                let mut painter = Painter::in_region(pixels, clip, scale, &mut window.shapes);
-                painter.fill(layout.full, 0, background);
-                let mut brush = Brush::new(&mut painter, text, theme);
+            (text, theme, &mut window.shapes),
+            |brush| {
+                let clip = brush.painter.clip();
+                brush.painter.fill(layout.full, 0, background);
 
                 if layout.header.intersects(clip) {
-                    header(&mut brush, layout, available);
-                    grid.paint_switch(&mut brush, layout);
-                    pathbar.paint(&mut brush, layout.path, query);
+                    header(brush, layout, available);
+                    grid.paint_switch(brush, layout);
+                    pathbar.paint(brush, layout.path, query);
                 }
 
-                sidebar.paint(&mut brush, layout.sidebar, current, &self.input);
+                sidebar.paint(brush, layout.sidebar, current, &self.input);
 
                 if !grid.active {
-                    list.paint_columns(&mut brush, layout, self.settings.sort);
+                    list.paint_columns(brush, layout, self.settings.sort);
                 }
 
                 if !viewport {
                     if grid.active && count != 0 {
-                        grid.paint(&mut brush, layout, list, thumbs);
+                        grid.paint(brush, layout, list, thumbs);
                     } else {
-                        list.paint_rows(&mut brush, layout, (status, query), zone, &thumbs.tiles);
+                        list.paint_rows(brush, layout, (status, query), zone, &thumbs.tiles);
                     }
 
                     if let Some(names) = cut {
-                        list.paint_cut(&mut brush, layout, names, background);
+                        list.paint_cut(brush, layout, names, background);
                     }
                 }
 
                 if layout.footer.intersects(clip) {
                     let (footer, gauge) =
                         footer_labels(&list.entries, sidebar, current, status, query.is_some());
-                    paint_footer(&mut brush, layout, &footer, gauge.as_ref());
+                    paint_footer(brush, layout, &footer, gauge.as_ref());
                 }
 
-                self.ops.paint(&mut brush, layout, list.scroll);
-                self.flash.paint(&mut brush, layout);
+                self.ops.paint(brush, layout, list.scroll);
+                self.flash.paint(brush, layout);
             },
         )?;
 

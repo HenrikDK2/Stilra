@@ -1,6 +1,11 @@
 use files_core::{Column, Entries, EntryId, Kind, Sort};
 use files_ops::thumb::{Tile, TileCache};
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{
+    Brush, Rect,
+    text::Style,
+    widgets::{ItemPreview, ListView, column_headers},
+};
+
 use stilra_time::TimeZone;
 
 use super::layout::Layout;
@@ -86,34 +91,16 @@ impl List {
     }
 
     pub fn paint_columns(&self, brush: &mut Brush, layout: Layout, sort: Sort) {
-        if !layout.columns.intersects(brush.painter.clip()) {
-            return;
-        }
-
-        brush.painter.line(
-            Rect::new(
-                layout.columns.x,
-                layout.columns.bottom() - 1,
-                layout.columns.width,
-                1,
-            ),
-            brush.theme.separator,
+        let columns = COLUMNS.into_iter().zip(layout.fields(layout.columns)).map(
+            |((column, title), area)| {
+                (
+                    area,
+                    title,
+                    (sort.column == column).then_some(sort.descending),
+                )
+            },
         );
-
-        for ((column, title), area) in COLUMNS.into_iter().zip(layout.fields(layout.columns)) {
-            let rect = area.inset(6);
-            brush.label_left(title, Style::new(12, 550), rect, brush.theme.text3);
-
-            if sort.column == column {
-                let marker = Rect::new(rect.right() - 17, area.y, 17, area.height);
-                brush.caption(
-                    if sort.descending { "▴" } else { "▾" },
-                    Style::new(13, 500),
-                    marker,
-                    brush.theme.text2,
-                );
-            }
-        }
+        column_headers(brush, layout.columns, columns);
     }
 
     pub fn paint_rows(
@@ -163,37 +150,24 @@ impl List {
             return;
         }
 
-        let previous = brush.painter.clip();
-        brush.painter.set_clip(clip);
-
-        for index in layout.list.visible(self.entries.visible().len(), scroll) {
-            let row = layout.list.cell(index, scroll);
-
-            if !row.intersects(clip) {
-                continue;
-            }
-
-            let id = self.entries.visible()[index];
-
-            if self.entries.selected(id) {
-                brush.painter.fill(row.inset(2), 8, brush.theme.soft);
-
-                if self.cursor == Some(index) {
-                    brush.painter.ring(row.inset(2), 8, 1, brush.theme.accent);
-                }
-            } else if hovered == Some(index) {
-                brush.painter.hover(row.inset(2), 8, brush.theme);
-            }
-
-            self.paint_entry(
+        ListView::new(layout.list, self.entries.visible().len())
+            .position(scroll, hovered)
+            .cursor(self.cursor)
+            .paint(
                 brush,
-                layout.fields(row),
-                id,
-                (zone, tiles.and_then(|tiles| tiles.get(id))),
+                |index| {
+                    let id = self.entries.visible()[index];
+                    (self.entries.selected(id), id)
+                },
+                |brush, row, id| {
+                    self.paint_entry(
+                        brush,
+                        layout.fields(row),
+                        id,
+                        (zone, tiles.and_then(|tiles| tiles.get(id))),
+                    );
+                },
             );
-        }
-
-        brush.painter.set_clip(previous);
     }
 
     fn paint_entry(
@@ -209,36 +183,7 @@ impl List {
 
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
         let directory = kind.is_directory();
-        let icon = Rect::new(name_area.x + 7, name_area.y, 24, name_area.height);
-        let label = Rect::from_edges(
-            icon.right() + 6,
-            name_area.y,
-            name_area.right() - 6,
-            name_area.bottom(),
-        );
-
-        if let Some(tile) = thumbnail {
-            let area = Rect::new(icon.x + 1, icon.y + (icon.height - 22) / 2, 22, 22);
-            brush.painter.image(area, 4, tile.size, &tile.pixels);
-        } else {
-            brush.caption(
-                if directory { "▱" } else { "▤" },
-                Style::new(20, 500),
-                icon,
-                if directory {
-                    brush.theme.accent_text
-                } else {
-                    brush.theme.text2
-                },
-            );
-        }
-
-        brush.label_left(
-            &name.to_string_lossy(),
-            Style::new(13, 450),
-            label,
-            brush.theme.text1,
-        );
+        preview(kind, thumbnail).paint_label(brush, name_area, &name.to_string_lossy());
 
         if let Some(size) = self.entries.size(id).filter(|_| !directory) {
             brush.label_left(
@@ -277,6 +222,14 @@ impl List {
             type_area.inset(6),
             brush.theme.text2,
         );
+    }
+}
+
+pub(super) fn preview(kind: Kind, tile: Option<&Tile>) -> ItemPreview<'_> {
+    match tile {
+        Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
+        None if kind.is_directory() => ItemPreview::Glyph("▱", true),
+        None => ItemPreview::Glyph("▤", false),
     }
 }
 

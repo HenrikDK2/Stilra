@@ -10,7 +10,7 @@ use std::{
 };
 
 use files_ops::{devices::Drive, loader::PlaceWatch, places::Place};
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{Brush, Rect, widgets::SectionList};
 use stilra_sys::fs::Space;
 
 pub(super) struct Sidebar {
@@ -22,7 +22,7 @@ pub(super) struct Sidebar {
     devices: devices::Devices,
     pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
-    collapsed: [bool; 3],
+    sections: SectionList<3>,
 }
 
 impl Default for Sidebar {
@@ -36,7 +36,7 @@ impl Default for Sidebar {
             devices: Default::default(),
             watched: Vec::new(),
             spaces: BTreeMap::new(),
-            collapsed: [false; 3],
+            sections: SectionList::default(),
         }
     }
 }
@@ -55,28 +55,30 @@ impl Sidebar {
     }
 
     fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
-        let [places, bookmarks, devices] = self.collapsed;
-        std::iter::once(Row::Section(0, "PLACES"))
-            .chain(self.places.iter().filter(move |_| !places).map(Row::Place))
-            .chain(std::iter::once(Row::Section(1, "BOOKMARKS")))
-            .chain(
-                self.bookmarks
-                    .iter()
-                    .filter(move |_| !bookmarks)
-                    .map(Row::Bookmark),
-            )
-            .chain(std::iter::once(Row::Section(2, "DEVICES")))
-            .chain(self.drives.iter().filter(move |_| !devices).map(Row::Drive))
-            .scan(area.y + 8, move |top, row| {
-                let height = match row {
-                    Row::Drive(drive) => self.devices.height(drive),
-                    _ => 32,
-                };
+        let places = self.sections.section(
+            0,
+            Row::Section(0, "PLACES"),
+            self.places.iter().map(Row::Place),
+        );
+        let bookmarks = self.sections.section(
+            1,
+            Row::Section(1, "BOOKMARKS"),
+            self.bookmarks.iter().map(Row::Bookmark),
+        );
+        let devices = self.sections.section(
+            2,
+            Row::Section(2, "DEVICES"),
+            self.drives.iter().map(Row::Drive),
+        );
 
-                let rect = Rect::new(area.x + 10, *top, area.width - 20, height);
-                *top += height;
-                (rect.bottom() <= area.bottom()).then_some((rect, row))
-            })
+        self.sections.layout(
+            area,
+            places.chain(bookmarks).chain(devices),
+            |row| match row {
+                Row::Drive(drive) => self.devices.height(drive),
+                _ => 32,
+            },
+        )
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
@@ -85,7 +87,7 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
         match row {
             Row::Section(index, _) => {
-                self.collapsed[index] = !self.collapsed[index];
+                self.sections.toggle(index);
                 None
             }
             Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
@@ -143,9 +145,7 @@ impl Sidebar {
 
             match row {
                 Row::Section(1, title) => self.edits.paint_heading(brush, rect, title),
-                Row::Section(_, title) => {
-                    brush.label_left(title, Style::new(11, 550), rect.inset(7), brush.theme.text3)
-                }
+                Row::Section(_, title) => SectionList::<3>::paint_heading(brush, rect, title),
                 Row::Place(place) => places::paint(brush, rect, place, current),
                 Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
                 Row::Drive(drive) => {

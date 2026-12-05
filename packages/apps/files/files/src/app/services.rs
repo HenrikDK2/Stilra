@@ -11,7 +11,7 @@ use files_ops::{
 use stilra_app::{
     Runtime,
     ui::Text,
-    wl::{self, Seat, Source},
+    wl::{self, Seat},
 };
 
 use stilra_config::WatchedConfig;
@@ -61,8 +61,8 @@ pub(super) fn window(
     let trace = Trace::new();
     let path = request.directory.clone();
     let settings = Settings::load(config);
-    let (source, globals) = Source::<App>::connect()?;
-    let queue = source.handle();
+    let (mut runtime, globals) = Runtime::<App>::connect()?;
+    let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
         .pointer()
         .repeat()
@@ -126,8 +126,6 @@ pub(super) fn window(
         .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
     app.relayout();
 
-    let mut runtime = Runtime::new(source)?;
-
     app.watch_properties(&mut runtime)?;
     app.register_flash(&mut runtime)?;
 
@@ -136,10 +134,7 @@ pub(super) fn window(
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
-    runtime.on_readable(completions, |app, completions| {
-        completions.drain(|reply| app.reply(reply))?;
-        Ok(true)
-    })?;
+    runtime.on_completions(completions, App::reply)?;
     runtime.on_priority(watches.mounts, |app, file| {
         app.update_mounts(file)?;
         Ok(true)

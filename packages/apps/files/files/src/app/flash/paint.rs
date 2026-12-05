@@ -2,7 +2,7 @@ use stilra_app::ui::{
     Brush,
     interact::State,
     text::Style,
-    widgets::{Button, DialogCard, progress_bar},
+    widgets::{Button, DialogCard, option_row, progress_bar},
 };
 
 use stilra_udisks::flash::{Progress, Target};
@@ -11,7 +11,6 @@ use super::{Dialog, Flash, Layout, ROWS, Step, card, target_row};
 use crate::app::list::bytes;
 
 const LABEL: Style = Style::new(13, 500);
-const DETAIL: Style = Style::new(12, 450);
 
 impl Flash {
     pub(in crate::app) fn paint(&self, brush: &mut Brush, layout: Layout) {
@@ -87,23 +86,6 @@ impl Dialog {
             let enabled = self.fits(target);
             let selected = self.selected.as_ref() == Some(target);
 
-            let fill = if selected {
-                brush.theme.soft
-            } else {
-                brush.theme.card
-            };
-
-            let ink = if enabled {
-                brush.theme.text1
-            } else {
-                brush.theme.text3
-            };
-            brush.painter.fill(row, 8, fill);
-
-            if selected {
-                brush.painter.ring(row, 8, 1, brush.theme.accent);
-            }
-
             let details = if enabled {
                 format!("{} · {}", bytes(target.size), target.device.display())
             } else {
@@ -113,25 +95,12 @@ impl Dialog {
                     target.device.display()
                 )
             };
-            let inner = row.inset(8);
-            brush.label_left(
-                drive_name(target),
-                LABEL,
-                stilra_app::ui::Rect {
-                    height: 14,
-                    ..inner
-                },
-                ink,
-            );
-            brush.label_left(
-                &details,
-                DETAIL,
-                stilra_app::ui::Rect {
-                    y: inner.y + 15,
-                    height: 14,
-                    ..inner
-                },
-                ink,
+            option_row(
+                brush,
+                row,
+                [drive_name(target), &details],
+                selected,
+                enabled,
             );
         }
     }

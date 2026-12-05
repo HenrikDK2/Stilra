@@ -1,0 +1,169 @@
+use crate::{Rect, TextEdit, interact::State, text::Style};
+
+use super::{Brush, Button};
+
+/// A row of evenly spaced buttons with shared paint and hit bounds.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::ButtonStrip};
+/// let buttons = ButtonStrip::new(Rect::new(0, 0, 200, 30), 2);
+/// assert_eq!(buttons.hit(120, 10), Some(1));
+/// ```
+#[derive(Clone, Copy)]
+pub struct ButtonStrip {
+    area: Rect,
+    count: usize,
+}
+
+impl ButtonStrip {
+    pub fn new(area: Rect, count: usize) -> Self {
+        Self { area, count }
+    }
+
+    pub fn button(self, index: usize) -> Rect {
+        let stride = self.area.width / self.count.max(1) as i32;
+        Rect::new(
+            self.area.x + stride * index as i32,
+            self.area.y,
+            (stride - 4).max(0),
+            self.area.height,
+        )
+    }
+
+    pub fn hit(self, x: i32, y: i32) -> Option<usize> {
+        (0..self.count).find(|&index| self.button(index).contains(x, y))
+    }
+
+    pub fn paint<'a>(self, brush: &mut Brush, buttons: impl IntoIterator<Item = (&'a str, State)>) {
+        for (index, (label, state)) in buttons.into_iter().take(self.count).enumerate() {
+            Button::new(self.button(index), label).paint(brush, state);
+        }
+    }
+}
+
+/// A name field paired with a read-only suffix.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::SuffixField};
+/// let field = SuffixField::new(Rect::new(0, 0, 300, 30));
+/// assert_eq!(field.input().width, 236);
+/// ```
+pub struct SuffixField {
+    row: Rect,
+}
+
+impl SuffixField {
+    pub fn new(row: Rect) -> Self {
+        Self { row }
+    }
+
+    pub fn input(&self) -> Rect {
+        Rect {
+            width: (self.row.width - 64).max(0),
+            ..self.row
+        }
+    }
+
+    pub fn paint(&self, brush: &mut Brush, edit: &TextEdit, suffix: &str, focused: bool) {
+        let field = self.input();
+        let style = Style::new(14, 500);
+        edit.paint_form_field(brush, field, style, focused);
+        let suffix_area = Rect::new(field.right() + 6, field.y, 56, field.height);
+        brush.label_left(suffix, style, suffix_area, brush.theme.text2);
+    }
+}
+
+/// A selectable option with a title and detail line.
+///
+/// ```
+/// # use stilra_ui::{Brush, Rect, widgets::option_row};
+/// # fn draw(brush: &mut Brush, row: Rect) {
+/// option_row(brush, row, ["Removable drive", "8 GB"], false, true);
+/// # }
+/// ```
+pub fn option_row(
+    brush: &mut Brush,
+    row: Rect,
+    [title, detail]: [&str; 2],
+    selected: bool,
+    enabled: bool,
+) {
+    let fill = if selected {
+        brush.theme.soft
+    } else {
+        brush.theme.card
+    };
+
+    let ink = if enabled {
+        brush.theme.text1
+    } else {
+        brush.theme.text3
+    };
+    brush.painter.fill(row, 8, fill);
+
+    if selected {
+        brush.painter.ring(row, 8, 1, brush.theme.accent);
+    }
+
+    let inner = row.inset(8);
+    brush.label_left(
+        title,
+        Style::new(13, 500),
+        Rect {
+            height: 14,
+            ..inner
+        },
+        ink,
+    );
+    brush.label_left(
+        detail,
+        Style::new(12, 450),
+        Rect {
+            y: inner.y + 15,
+            height: 14,
+            ..inner
+        },
+        ink,
+    );
+}
+
+/// A labeled task, integral progress bar and action row.
+///
+/// ```
+/// # use stilra_ui::{Brush, Rect, widgets::OperationProgress};
+/// # fn draw(brush: &mut Brush, row: Rect, footer: Rect) {
+/// OperationProgress::new("Copying", 2, 5).paint(brush, row, footer, "Cancel");
+/// # }
+/// ```
+pub struct OperationProgress<'a> {
+    label: &'a str,
+    done: u64,
+    total: u64,
+}
+
+impl<'a> OperationProgress<'a> {
+    pub fn new(label: &'a str, done: u64, total: u64) -> Self {
+        Self { label, done, total }
+    }
+
+    pub fn paint(self, brush: &mut Brush, row: Rect, footer: Rect, action: &str) {
+        brush.label_left(self.label, Style::new(13, 450), row, brush.theme.text2);
+        let bar = Rect::new(row.x, row.bottom() + 8, row.width, 6);
+        brush.painter.fill(bar, 3, brush.theme.track);
+        let fill = (bar.width as u64)
+            .saturating_mul(self.done.min(self.total))
+            .checked_div(self.total);
+        if let Some(width) = fill {
+            brush.painter.fill(
+                Rect {
+                    width: width as i32,
+                    ..bar
+                },
+                3,
+                brush.theme.accent,
+            );
+        }
+
+        Button::new(footer, action).paint(brush, State::default());
+    }
+}

@@ -103,7 +103,7 @@ libs/                shared libraries
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
+    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (controls, menus, modal forms, progress, borrowed list and grid models, breadcrumbs and collapsible sections), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
       src/text_edit.rs  single-line UTF-8 edits and selection
       src/text_edit/field.rs  focused text field and selection painting
@@ -125,6 +125,9 @@ libs/                shared libraries
   facade/
     app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, shared clocks and sign-in controls, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
       src/desktop_shell.rs  shared desktop protocols and scaled toplevel and popup creation
+      src/scroll_viewport.rs  retained scroll rows and hover on synchronized cropped children
+      src/priority_lanes.rs  bounded priority queues with slow-affinity isolation
+      src/keymap.rs          normalized shortcut parsing and declarative defaults
   support/
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root

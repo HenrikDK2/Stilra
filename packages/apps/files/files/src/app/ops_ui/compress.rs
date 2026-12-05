@@ -2,7 +2,12 @@ use std::{ffi::OsStr, path::PathBuf, sync::atomic::Ordering};
 
 use files_ops::compress::{ArchiveFormat, Compression, valid_name};
 use stilra_app::{
-    ui::{Brush, Rect, TextEdit, interact::State, text::Style, widgets::Button},
+    ui::{
+        Brush, TextEdit,
+        interact::State,
+        text::Style,
+        widgets::{ButtonStrip, DialogCard, SuffixField},
+    },
     wl::KeyEvent,
 };
 
@@ -140,18 +145,17 @@ impl App {
             return false;
         };
 
-        let card = Card::new(self.layout);
+        let card = card(self.layout);
+        let buttons = actions(card);
 
-        if card.button(0).contains(x, y) {
+        if buttons.button(0).contains(x, y) {
             self.ops.compress = None;
-        } else if card.button(1).contains(x, y) {
+        } else if buttons.button(1).contains(x, y) {
             self.create_archive();
-        } else if let Some(index) =
-            (0..ArchiveFormat::ALL.len()).find(|&index| card.format(index).contains(x, y))
-        {
+        } else if let Some(index) = formats(card).hit(x, y) {
             edit.format = ArchiveFormat::ALL[index];
             edit.picking_format = true;
-        } else if card.field().contains(x, y) {
+        } else if field(card).input().contains(x, y) {
             edit.picking_format = false;
         }
 
@@ -178,140 +182,56 @@ impl Operations {
             return;
         };
 
-        let card = Card::new(layout);
-        brush
-            .painter
-            .fill(layout.list.area(), 0, brush.theme.shadow);
-        brush.painter.fill(card.0, 14, brush.theme.popover);
-        brush.label_left(
-            "Compress",
-            Style::new(17, 650),
-            card.line(10),
-            brush.theme.text1,
-        );
-        let field = card.field();
-        let style = Style::new(14, 500);
-        brush.painter.fill(
-            field,
-            6,
-            if edit.picking_format {
-                brush.theme.track
-            } else {
-                brush.theme.focus
-            },
-        );
-        brush.painter.fill(field.inset(1), 5, brush.theme.popover);
-        let name = edit.name.value();
-        let selection = edit.name.selection();
-        let left = brush
-            .text
-            .measure(&name[..selection.start], style)
-            .clamp(0, (field.width - 12).max(0));
-        let right = brush
-            .text
-            .measure(&name[..selection.end], style)
-            .clamp(0, (field.width - 12).max(0));
-
-        if !edit.picking_format {
-            brush.painter.fill(
-                Rect::new(
-                    field.x + 6 + left,
-                    field.y + 4,
-                    (right - left).max(1),
-                    field.height - 8,
-                ),
-                0,
-                brush.theme.soft,
-            );
-        }
-
-        brush.label_left(name, style, field.inset(6), brush.theme.text1);
-        let suffix = Rect::new(field.right() + 6, field.y, 56, field.height);
-        brush.label_left(
+        let card = card(layout);
+        card.paint_title(brush, "Compress", card.row(10, 30));
+        field(card).paint(
+            brush,
+            &edit.name,
             &format!(".{}", edit.format.suffix()),
-            style,
-            suffix,
-            brush.theme.text2,
+            !edit.picking_format,
+        );
+        formats(card).paint(
+            brush,
+            ArchiveFormat::ALL.into_iter().map(|format| {
+                (
+                    format.suffix(),
+                    State {
+                        focus: edit.picking_format && edit.format == format,
+                        selected: edit.format == format,
+                        ..State::default()
+                    },
+                )
+            }),
         );
 
-        for (index, format) in ArchiveFormat::ALL.into_iter().enumerate() {
-            Button::new(card.format(index), format.suffix()).paint(
-                brush,
-                State {
-                    focus: edit.picking_format && edit.format == format,
-                    selected: edit.format == format,
-                    ..State::default()
-                },
-            );
-        }
-
-        if edit.invalid && !valid_name(OsStr::new(name)) {
+        if edit.invalid && !valid_name(OsStr::new(edit.name.value())) {
             brush.label_left(
                 "Enter an archive name",
                 Style::new(12, 500),
-                card.line(115),
+                card.row(115, 30),
                 brush.theme.text2,
             );
         }
 
-        for (index, label) in ["Cancel", "Create"].into_iter().enumerate() {
-            Button::new(card.button(index), label).paint(brush, State::default());
-        }
+        actions(card).paint(
+            brush,
+            ["Cancel", "Create"].map(|label| (label, State::default())),
+        );
     }
 }
 
-struct Card(Rect);
+fn card(layout: Layout) -> DialogCard {
+    DialogCard::centered(layout.list.area(), 440, 192)
+}
 
-impl Card {
-    fn new(layout: Layout) -> Self {
-        let area = layout.list.area();
-        let width = (area.width - 24).clamp(1, 440);
+fn field(card: DialogCard) -> SuffixField {
+    SuffixField::new(card.row(44, 30))
+}
 
-        Self(Rect::new(
-            area.x + (area.width - width) / 2,
-            area.y + (area.height - 192) / 2,
-            width,
-            192,
-        ))
-    }
+fn formats(card: DialogCard) -> ButtonStrip {
+    ButtonStrip::new(card.row(82, 30), ArchiveFormat::ALL.len())
+}
 
-    fn line(&self, offset: i32) -> Rect {
-        Rect::new(
-            self.0.x + 16,
-            self.0.y + offset,
-            (self.0.width - 32).max(0),
-            30,
-        )
-    }
-
-    fn field(&self) -> Rect {
-        let mut field = self.line(44);
-        field.width = (field.width - 64).max(0);
-
-        field
-    }
-
-    fn format(&self, index: usize) -> Rect {
-        let line = self.line(82);
-        let stride = line.width / 4;
-
-        Rect::new(
-            line.x + index as i32 * stride,
-            line.y,
-            (stride - 4).max(0),
-            line.height,
-        )
-    }
-
-    fn button(&self, index: usize) -> Rect {
-        let line = self.line(146);
-        let stride = line.width / 2;
-
-        Rect::new(
-            line.x + index as i32 * stride,
-            line.y,
-            (stride - 4).max(0),
-            line.height,
-        )
-    }
+fn actions(card: DialogCard) -> ButtonStrip {
+    ButtonStrip::new(card.row(146, 30), 2)
 }

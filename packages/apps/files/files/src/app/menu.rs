@@ -162,7 +162,9 @@ impl PopupMenu {
             MenuKind::Properties => {
                 return self
                     .model
-                    .key(event.key, &super::properties::items(&self.properties));
+                    .key_indexed(event.key, self.properties.len().max(1), |index| {
+                        super::properties::item(&self.properties, index)
+                    });
             }
             _ => {}
         }

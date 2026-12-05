@@ -4,7 +4,7 @@ mod thumbnails;
 pub(super) use thumbnails::Thumbnails;
 
 use files_ops::thumb::{Limits, Scope};
-use stilra_app::ui::{Rect, ViewportGrid};
+use stilra_app::ui::{Rect, ViewportGrid, widgets::GridView};
 
 use super::{App, layout::ROW};
 
@@ -69,20 +69,7 @@ impl Grid {
             return ViewportGrid::in_rect(area).row_height(ROW);
         }
 
-        let tile = STEPS[self.step] + 2 * PADDING;
-        let columns = (area.width / tile).max(1);
-        let height = STEPS[self.step] * 3 / 4 + LABEL_HEIGHT + 2 * PADDING;
-        let width = area.width.min(columns * tile);
-        let centered = Rect::new(
-            area.x + (area.width - width) / 2,
-            area.y,
-            width,
-            area.height,
-        );
-
-        ViewportGrid::in_rect(centered)
-            .columns(columns)
-            .row_height(height)
+        GridView::geometry(area, self.size(), PADDING, LABEL_HEIGHT)
     }
 
     fn size(self) -> (i32, i32) {

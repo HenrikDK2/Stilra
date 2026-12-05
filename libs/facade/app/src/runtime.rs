@@ -114,6 +114,18 @@ impl<'a, M: 'static> Runtime<'a, M> {
         Ok(())
     }
 
+    /// Deliver ordered worker replies through the runtime's existing poll loop.
+    pub fn on_completions<R: Send + 'static>(
+        &mut self,
+        completions: crate::Completions<R>,
+        mut receive: impl FnMut(&mut M, R) + 'a,
+    ) -> Result<()> {
+        self.on_readable(completions, move |model, completions| {
+            completions.drain(|reply| receive(model, reply))?;
+            Ok(true)
+        })
+    }
+
     /// Watch a source that signals priority changes, such as proc mountinfo.
     pub fn on_priority<S: AsFd + 'a>(
         &mut self,

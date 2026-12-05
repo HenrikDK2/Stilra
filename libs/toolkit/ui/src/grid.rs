@@ -65,6 +65,10 @@ impl ViewportGrid {
         self.area
     }
 
+    pub fn cell_height(self) -> i32 {
+        self.height
+    }
+
     fn cell_width(self) -> i32 {
         (self.area.width - self.gap * (self.columns - 1)).max(0) / self.columns
     }
@@ -88,6 +92,16 @@ impl ViewportGrid {
         let height = (rows * self.pitch() - self.gap).max(0);
 
         (height - self.area.height).max(0)
+    }
+
+    /// Scroll by a fractional input delta, returning any unused fraction to the caller.
+    pub fn scroll_by(self, count: usize, position: i32, delta: f64, fraction: &mut f64) -> i32 {
+        let amount = *fraction + delta;
+        *fraction = amount.fract();
+
+        position
+            .saturating_add(amount.trunc() as i32)
+            .clamp(0, self.max_scroll(count))
     }
 
     /// Includes every partly visible row. Scroll is in logical pixels.

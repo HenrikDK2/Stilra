@@ -49,13 +49,8 @@ impl App {
         }
 
         let binding = Binding::event(event);
-        let action = self
-            .settings
-            .bindings
-            .iter()
-            .rev()
-            .find(|(custom, _)| *custom == binding)
-            .map_or_else(|| binding.default_action(), |&(_, action)| action);
+        let action = binding.resolve(&self.settings.bindings, Action::default_binding);
+
         if let Some(action) = action {
             if !self.bookmark_action(action, binding) {
                 self.perform(action);

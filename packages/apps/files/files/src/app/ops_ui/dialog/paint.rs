@@ -1,18 +1,19 @@
 use std::sync::atomic::Ordering;
 
 use files_ops::fileops::Details;
-use stilra_app::ui::{Brush, Rect, interact::State, text::Style, widgets::Button};
+use stilra_app::ui::{
+    Brush, Rect,
+    interact::State,
+    text::Style,
+    widgets::{ButtonStrip, DialogCard, OperationProgress},
+};
 
-use super::{Dialog, Layout, Operations, checkbox, choice_rect, footer, sheet};
+use super::{Dialog, Layout, Operations, checkbox, sheet};
 
 impl Operations {
     pub(in super::super) fn paint_sheet(&self, brush: &mut Brush, layout: Layout) {
         let card = sheet(layout);
-        brush
-            .painter
-            .fill(layout.list.area(), 0, brush.theme.shadow);
-        brush.painter.fill(card, 14, brush.theme.popover);
-        let line = |offset| Rect::new(card.x + 16, card.y + offset, card.width - 32, 28);
+        let line = |offset| card.row(offset, 28);
 
         let title = match self.visible_dialog() {
             Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
@@ -22,7 +23,7 @@ impl Operations {
             None => "File operations",
         };
 
-        brush.label_left(title, Style::new(17, 650), line(12), brush.theme.text1);
+        card.paint(brush, title);
 
         match self.visible_dialog() {
             Some(Dialog::LargeExtract { .. }) => {
@@ -42,23 +43,26 @@ impl Operations {
             Some(Dialog::Delete(paths, confirm)) => {
                 let label = format!("Delete {} selected items?", paths.len());
                 brush.label_left(&label, Style::new(13, 450), line(50), brush.theme.text2);
-                confirm.paint(brush, footer(card), ["Cancel", "Delete"], None);
+                confirm.paint(brush, card.footer(), ["Cancel", "Delete"], None);
             }
-            None => self.paint_progress(brush, line(52), footer(card)),
+            None => self.paint_progress(brush, line(52), card.footer()),
         }
 
         if let Some(dialog) = self.visible_dialog() {
             let choices = dialog.choices();
 
-            for (index, &(answer, label)) in choices.iter().enumerate() {
-                Button::new(choice_rect(footer(card), choices.len(), index), label).paint(
-                    brush,
-                    State {
-                        focus: dialog.selected() == Some(answer),
-                        ..State::default()
-                    },
-                );
-            }
+            ButtonStrip::new(card.footer(), choices.len()).paint(
+                brush,
+                choices.iter().map(|&(answer, label)| {
+                    (
+                        label,
+                        State {
+                            focus: dialog.selected() == Some(answer),
+                            ..State::default()
+                        },
+                    )
+                }),
+            );
         }
     }
 
@@ -89,42 +93,25 @@ impl Operations {
                     self.waiting.len()
                 )
             };
-            brush.label_left(&label, Style::new(13, 450), description, brush.theme.text2);
-            let bar = Rect::new(
-                description.x,
-                description.bottom() + 8,
-                description.width,
-                6,
-            );
-            brush.painter.fill(bar, 3, brush.theme.track);
-
             let archive_bytes = active.progress.archive_total.load(Ordering::Relaxed);
 
-            let filled = if archiving && archive_bytes != 0 {
-                (bar.width as u64)
-                    .saturating_mul(bytes.min(archive_bytes))
-                    .checked_div(archive_bytes)
+            let (done, total) = if archiving && archive_bytes != 0 {
+                (bytes, archive_bytes)
             } else {
-                (bar.width as u64)
-                    .saturating_mul(completed.min(total) as u64)
-                    .checked_div(total as u64)
+                (completed as u64, total as u64)
             };
-
-            if let Some(fill) = filled {
-                brush.painter.fill(
-                    Rect::new(bar.x, bar.y, fill as i32, bar.height),
-                    3,
-                    brush.theme.accent,
-                );
-            }
-
-            Button::new(footer, "Cancel operation").paint(brush, State::default());
+            OperationProgress::new(&label, done, total).paint(
+                brush,
+                description,
+                footer,
+                "Cancel operation",
+            );
         }
     }
 }
 
-fn paint_conflict(brush: &mut Brush, card: Rect, details: &Details, all: bool) {
-    let line = |offset| Rect::new(card.x + 16, card.y + offset, card.width - 32, 28);
+fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: bool) {
+    let line = |offset| card.row(offset, 28);
 
     let name = details
         .destination
@@ -204,8 +191,5 @@ fn paint_conflict(brush: &mut Brush, card: Rect, details: &Details, all: bool) {
         );
     }
 
-    brush.painter.hatch(
-        Rect::new(card.x + 16, card.y + 151, card.width - 32, 5),
-        brush.theme.accent,
-    );
+    brush.painter.hatch(card.row(151, 5), brush.theme.accent);
 }

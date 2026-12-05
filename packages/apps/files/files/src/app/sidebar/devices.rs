@@ -9,7 +9,12 @@ use std::{
 };
 
 use files_ops::devices::Drive;
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{
+    Brush, Rect,
+    text::Style,
+    widgets::{capacity_bar, capacity_outline},
+};
+
 use stilra_sys::{event::Poll, fs::Space};
 use stilra_udisks::Action;
 
@@ -195,22 +200,7 @@ pub(super) fn paint(
     let unmounted = drive.points.is_empty();
 
     if unmounted {
-        brush
-            .painter
-            .fill(Rect::new(bar.x, bar.y, bar.width, 1), 0, brush.theme.track);
-        brush.painter.fill(
-            Rect::new(bar.x, bar.bottom() - 1, bar.width, 1),
-            0,
-            brush.theme.track,
-        );
-        brush
-            .painter
-            .fill(Rect::new(bar.x, bar.y + 1, 1, 2), 0, brush.theme.track);
-        brush.painter.fill(
-            Rect::new(bar.right() - 1, bar.y + 1, 1, 2),
-            0,
-            brush.theme.track,
-        );
+        capacity_outline(brush, bar);
     } else {
         gauge(brush, bar, space);
     }
@@ -249,22 +239,9 @@ pub(super) fn paint(
 }
 
 pub(in super::super) fn gauge(brush: &mut Brush, area: Rect, space: Option<Space>) {
-    brush.painter.fill(area, 2, brush.theme.track);
-
-    if let Some(space) = space.filter(|space| space.total > 0) {
-        let fraction = 1.0 - (space.available.min(space.total) as f64 / space.total as f64);
-        let filled = Rect::new(
-            area.x,
-            area.y,
-            (f64::from(area.width) * fraction).round() as i32,
-            area.height,
-        );
-
-        let color = if fraction >= 0.9 {
-            brush.theme.danger
-        } else {
-            brush.theme.accent
-        };
-        brush.painter.fill(filled, 2, color);
-    }
+    capacity_bar(
+        brush,
+        area,
+        space.map(|space| (space.available, space.total)),
+    );
 }

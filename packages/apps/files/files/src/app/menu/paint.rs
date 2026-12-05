@@ -1,6 +1,9 @@
 use stilra_app::{
     Size,
-    ui::{Brush, Painter, Rect, Text, widgets::MenuItem},
+    ui::{
+        Rect, Text,
+        widgets::{Menu, MenuItem},
+    },
     wl::Error,
 };
 
@@ -78,41 +81,34 @@ impl PopupMenu {
         }
 
         let area = self.area;
-        let scale = self.buffer.scale();
         let size = Size::new(area.width as u32, area.height as u32);
         let (items, count) = self.items(settings.hidden);
         let hint = self.archiver_hint.then(|| self.hint_area());
 
-        let details = match self.kind {
-            MenuKind::OpenWith => Some(self.open_with.items()),
-            MenuKind::Properties => Some(super::super::properties::items(&self.properties)),
-            _ => None,
-        };
-
-        let kind = self.kind;
+        let open_with = matches!(self.kind, MenuKind::OpenWith).then(|| self.open_with.items());
+        let properties =
+            matches!(self.kind, MenuKind::Properties).then_some(self.properties.as_slice());
         let model = &mut self.model;
-        let shapes = &mut self.shapes;
-        self.buffer.paint(
+        self.buffer.paint_widgets(
             (self.role.surface(), size),
             (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
-            |pixels, clip| {
-                pixels.fill(0);
-                let mut painter = Painter::in_region(pixels, clip, scale, shapes);
-                let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
-
-                if matches!(kind, MenuKind::OpenWith | MenuKind::Properties) {
-                    brush.painter.fill(area, 14, brush.theme.popover);
+            (text, &settings.look.theme, &mut self.shapes),
+            |brush| {
+                if properties.is_some() || open_with.is_some() {
+                    Menu::paint_card(brush, area, false);
                 }
 
-                model.paint(
-                    &mut brush,
-                    area,
-                    details.as_deref().unwrap_or(&items[..count]),
-                );
+                if let Some(rows) = properties {
+                    model.paint_indexed(brush, area, rows.len().max(1), |index| {
+                        super::super::properties::item(rows, index)
+                    });
+                } else {
+                    model.paint(brush, area, open_with.as_deref().unwrap_or(&items[..count]));
+                }
 
                 if let Some(hint) = hint {
-                    paint_archiver_hint(&mut brush, hint);
+                    paint_archiver_hint(brush, hint);
                 }
             },
         )?;

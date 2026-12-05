@@ -49,11 +49,21 @@ const KEY_DOWN: u32 = 108;
 
 impl Menu {
     pub fn key(&mut self, code: u32, items: &[MenuItem<'_>]) -> MenuAction {
+        self.key_indexed(code, items.len(), |index| items[index])
+    }
+
+    /// Handle a key using rows borrowed directly from a model.
+    pub fn key_indexed<'a>(
+        &mut self,
+        code: u32,
+        count: usize,
+        item: impl Fn(usize) -> MenuItem<'a>,
+    ) -> MenuAction {
         if code == KEY_ESCAPE {
             return MenuAction::Close;
         }
 
-        let Some(last) = items.len().checked_sub(1) else {
+        let Some(last) = count.checked_sub(1) else {
             return MenuAction::Keep;
         };
 
@@ -64,9 +74,9 @@ impl Menu {
             KEY_DOWN => self.focus = (self.focus + 1).min(last),
             KEY_HOME => self.focus = 0,
             KEY_END => self.focus = last,
-            KEY_ENTER | KEY_SPACE => return self.activate(items[self.focus]),
+            KEY_ENTER | KEY_SPACE => return self.activate(item(self.focus)),
             KEY_LEFT | KEY_RIGHT => {
-                if let MenuItem::Slider(_, percent) = items[self.focus] {
+                if let MenuItem::Slider(_, percent) = item(self.focus) {
                     let delta = if code == KEY_LEFT { -1 } else { 1 };
                     return MenuAction::Slide(
                         self.focus,
@@ -117,21 +127,42 @@ impl Menu {
     }
 
     pub fn paint(&mut self, brush: &mut Brush, area: Rect, items: &[MenuItem<'_>]) {
+        self.paint_indexed(brush, area, items.len(), |index| items[index]);
+    }
+
+    /// Paint a popover surface, optionally outlined for a standalone popup.
+    pub fn paint_card(brush: &mut Brush, area: Rect, border: bool) {
+        brush.painter.fill(area, 14, brush.theme.popover);
+
+        if border {
+            brush.painter.ring(area, 14, 1, brush.theme.border);
+        }
+    }
+
+    /// Paint visible rows directly from a model, with the same focus and scroll as slices.
+    pub fn paint_indexed<'a>(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        count: usize,
+        item: impl Fn(usize) -> MenuItem<'a>,
+    ) {
         let grid = ViewportGrid::in_rect(area).row_height(ROW_HEIGHT);
-        self.focus = self.focus.min(items.len().saturating_sub(1));
+        self.focus = self.focus.min(count.saturating_sub(1));
         self.scroll = grid
             .reveal(self.focus, self.scroll)
-            .clamp(0, grid.max_scroll(items.len()));
+            .clamp(0, grid.max_scroll(count));
 
-        for index in grid.visible(items.len(), self.scroll) {
+        for index in grid.visible(count, self.scroll) {
             let row = grid.cell(index, self.scroll).intersection(area);
+            let item = item(index);
             let state = State {
                 focus: index == self.focus,
-                disabled: matches!(items[index], MenuItem::Disabled(_)),
+                disabled: matches!(item, MenuItem::Disabled(_)),
                 ..State::default()
             };
 
-            let (label, right) = match items[index] {
+            let (label, right) = match item {
                 MenuItem::Label(label) => {
                     brush.label_left(
                         label,
