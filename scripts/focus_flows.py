@@ -72,3 +72,23 @@ def layer(session, line, BIN, HELPER, FOCUS):
         line(window.stderr, b"key 44")
         s.pixels((84, 12, FOCUS))
         s.finish()
+
+
+def close_spares_layer(session, line, BIN, HELPER):
+    """`close` with a layer surface focused closes the window and never the layer."""
+    with session(config="gaps {\n outer = 4\n}\n") as s:
+        window = s.client(40)
+        rail = s.process([HELPER, "255", "rail"], stderr=sp.PIPE)
+        line(rail.stderr, b"rail mapped")
+        pointer(s, BIN, "move", 12, 30)
+        pointer(s, BIN, "button", "left", "down")
+        pointer(s, BIN, "button", "left", "up")
+        line(rail.stderr, b"entered")
+
+        s.send("Super+d")
+        s.send("z")
+        seen = line(rail.stderr, b"key 44|layer closed")
+        assert b"key 44" in seen, seen
+        assert window.wait() == 0
+        assert rail.poll() is None
+        s.finish()

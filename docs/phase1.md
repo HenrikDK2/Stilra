@@ -158,7 +158,7 @@ Tooling:
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
-| Mod+D, Alt+F4 | close focused window |
+| Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
 | Mod+Shift+E | exit wm |
 | Mod+Shift+S | share switch: picker in switch mode for the newest switchable session |
 | Mod+Shift+P | share private: toggle private mode |

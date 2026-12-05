@@ -223,10 +223,14 @@ events!(xdg_toplevel::XdgToplevel, |s, _o, e, _connection, queue| {
     }
 });
 events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
-    if let layer::Event::Configure { serial, .. } = e {
-        o.ack_configure(serial);
-        s.layer = Some(o.clone());
-        s.draw()
+    match e {
+        layer::Event::Configure { serial, .. } => {
+            o.ack_configure(serial);
+            s.layer = Some(o.clone());
+            s.draw()
+        }
+        layer::Event::Closed => eprintln!("layer closed"),
+        _ => {}
     }
 });
 events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
