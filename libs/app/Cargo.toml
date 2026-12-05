@@ -7,6 +7,7 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-ui = { workspace = true, optional = true }
 stilra-pulse = { workspace = true, optional = true }
 stilra-bluetooth = { workspace = true, optional = true }
 stilra-dbus = { workspace = true, optional = true }
@@ -18,6 +19,7 @@ stilra-sys.workspace = true
 wayland-client = "0.31"
 
 [features]
+ui = ["dep:stilra-ui"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]
 system-services = ["dep:stilra-bluetooth", "dep:stilra-dbus", "dep:stilra-network", "dep:stilra-upower"]

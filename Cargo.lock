@@ -203,6 +203,7 @@ dependencies = [
  "stilra-network",
  "stilra-pulse",
  "stilra-sys",
+ "stilra-ui",
  "stilra-upower",
  "stilra-wlclient",
  "wayland-client",

@@ -2,6 +2,7 @@ use crate::{
     EventService, Interest,
     pulse::{AudioEvent, LazyClient, Link},
 };
+
 use std::{
     io,
     os::fd::{AsRawFd, BorrowedFd},
