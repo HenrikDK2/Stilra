@@ -14,8 +14,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
 from bench_stats import cpu_time
-from files_app_flow import CONFIG, files_session
-from files_compress_flow import FORMATS, archiver_ready, open_compression
+from files_app_flow import CONFIG
+from files_compress_flow import FORMATS, compression_session, open_compression
 from files_ops_flow import done
 from panel_fixture import Pointer
 
@@ -49,8 +49,7 @@ sys.exit(os.waitstatus_to_exitcode(status))
     wrapper.chmod(0o700)
     config = CONFIG + f'files {{\n    archiver = "{wrapper}"\n    compress-format = {suffix}\n}}\n'
 
-    with files_session(config=config, prepare=prepare) as (display, app, home, _):
-        archiver_ready(app)
+    with compression_session(config=config, prepare=prepare) as (display, app, home, _, _):
         open_compression(display, app, Pointer(display))
         cpu_before = cpu_time(app.pid)
         start = time.perf_counter()
