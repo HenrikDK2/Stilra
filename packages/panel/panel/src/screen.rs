@@ -1,35 +1,26 @@
 mod paint;
 mod rail;
 mod reflow;
-mod scale;
 use crate::{
     Content, Result, State,
-    buffer::Slot,
     config::Config,
     damage,
     paint::{Painter, Shapes},
     widgets::Rail,
 };
 
-pub(crate) use scale::ScaleTracking;
-
 use stilra_ui::{
     Scale,
     interact::{Change, Focus, Interact},
 };
 
-use stilra_wlclient::{Scaling, SurfaceScale};
 use wayland_client::{
     Proxy, QueueHandle,
-    protocol::{
-        wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_output::WlOutput, wl_shm::WlShm,
-        wl_surface::WlSurface,
-    },
+    protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface},
 };
 
-use wayland_protocols_wlr::layer_shell::v1::client::{
-    zwlr_layer_shell_v1::{Layer, ZwlrLayerShellV1},
-    zwlr_layer_surface_v1::{Anchor, KeyboardInteractivity, ZwlrLayerSurfaceV1},
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
+    KeyboardInteractivity, ZwlrLayerSurfaceV1,
 };
 
 pub struct Screen {
@@ -44,7 +35,6 @@ pub struct Screen {
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
-    pub output_width: i32,
     pub calendar: crate::calendar::Calendar,
     /// Whether the rail clock is painted as the calendar popup owner.
     clock_open: bool,
@@ -72,16 +62,12 @@ pub struct Screen {
     pub live_count: u16,
     pub popup: Option<crate::popup::Popup>,
     pub drawer: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
-    output: WlOutput,
     pub surface: Option<WlSurface>,
     pub(crate) role: Option<ZwlrLayerSurfaceV1>,
     pub logical: (u32, u32),
     /// Scale the surface is drawn at: the compositor's preferred one, else the output's.
     pub scale: Scale,
-    /// Output scale, the surface's scale tracker and the protocols it was made from.
-    pub(crate) tracking: ScaleTracking,
     pub rail: Option<Rail>,
-    slots: Vec<Slot>,
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
     reflow: stilra_ui::retained::Repaint,
@@ -90,8 +76,8 @@ pub struct Screen {
     pub popup_shapes: Shapes,
 }
 
-impl Screen {
-    pub fn new(output: WlOutput) -> Self {
+impl Default for Screen {
+    fn default() -> Self {
         Self {
             blur: None,
             card_hit: None,
@@ -101,7 +87,6 @@ impl Screen {
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
-            output_width: 0,
             calendar: crate::calendar::Calendar::new(panel_system::Date {
                 year: 1970,
                 month: 1,
@@ -124,14 +109,11 @@ impl Screen {
             live_count: 0,
             popup: None,
             drawer: None,
-            output,
             surface: None,
             role: None,
             logical: (0, 0),
             scale: Scale::ONE,
-            tracking: ScaleTracking::default(),
             rail: None,
-            slots: vec![],
             pixels: vec![],
             dirty: vec![],
             reflow: Default::default(),
@@ -139,39 +121,17 @@ impl Screen {
             popup_shapes: Shapes::default(),
         }
     }
+}
 
-    pub fn create(
-        &mut self,
-        id: u32,
-        compositor: &WlCompositor,
-        shell: &ZwlrLayerShellV1,
-        scaling: &Scaling,
-        queue: &QueueHandle<State>,
-    ) {
-        let surface = compositor.create_surface(queue, ());
-        self.track_scale(scaling, &surface, queue, id);
-        let role = shell.get_layer_surface(
-            &surface,
-            Some(&self.output),
-            Layer::Top,
-            "panel".into(),
-            queue,
-            id,
-        );
-        role.set_anchor(Anchor::Left | Anchor::Top | Anchor::Bottom);
-        role.set_margin(8, 8, 8, 8);
-        // The compositor adds the anchored margin to the exclusive distance.
-        role.set_exclusive_zone(72);
+impl stilra_app::OutputModel for Screen {
+    type History = Option<stilra_ui::Damage>;
 
-        if role.version() >= 4 {
-            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand)
-        }
+    // Panel updates layout in the configure and scale handlers, preserving shapes
+    // on width-only changes. LayerViews resets the underlying slot histories.
+    fn reset(&mut self) {}
+}
 
-        self.surface = Some(surface);
-        self.role = Some(role);
-        self.resize(false);
-    }
-
+impl Screen {
     pub fn resize(&self, drawer: bool) {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
             role.set_size(if drawer { 412 } else { 72 }, 0);
@@ -241,7 +201,6 @@ impl Screen {
     }
 
     pub fn reset(&mut self) {
-        self.slots.clear();
         self.shapes = Shapes::default();
         self.popup_shapes = Shapes::default();
 
@@ -252,14 +211,25 @@ impl Screen {
     /// width, so opening or closing the drawer keeps them; the buffers and rail layout
     /// are rebuilt for the new size.
     pub fn set_logical_size(&mut self, width: u32, height: u32) {
+        if self.logical == (width, height) {
+            return;
+        }
+
         let height_changed = self.logical.1 != height;
         self.logical = (width, height);
 
         if height_changed {
             self.reset();
         } else {
-            self.slots.clear();
             self.rail = None;
+        }
+    }
+
+    pub fn set_scale(&mut self, scale: Scale) {
+        if self.scale != scale {
+            self.scale = scale;
+            self.popup.take();
+            self.reset();
         }
     }
 
@@ -287,37 +257,6 @@ impl Screen {
 
         if old.clock12 != next.clock12 {
             self.invalidate_clock();
-        }
-    }
-
-    pub fn release(&mut self, buffer: &WlBuffer) {
-        if let Some(slot) = self.popup.as_mut().and_then(|popup| popup.slot.as_mut())
-            && slot.buffer == *buffer
-        {
-            slot.busy = false;
-            return;
-        }
-
-        if let Some(slot) = self.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
-            slot.busy = false
-        }
-    }
-}
-
-impl Drop for Screen {
-    fn drop(&mut self) {
-        self.popup.take();
-
-        if let Some(role) = self.role.take() {
-            role.destroy();
-        }
-
-        if let Some(surface) = self.surface.take() {
-            surface.destroy();
-        }
-
-        if self.output.version() >= 3 {
-            self.output.release();
         }
     }
 }

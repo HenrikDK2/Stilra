@@ -19,7 +19,7 @@ impl State {
     /// open app menu. `true` when consumed.
     pub(super) fn rail_pointer(&mut self, key: SurfaceKey, event: PointerEvent) -> bool {
         let (x, y) = self.seat.position();
-        let Some(screen) = self.screens.get_mut(&key.output) else {
+        let Some(screen) = self.screens.get_mut(key.output) else {
             return false;
         };
 

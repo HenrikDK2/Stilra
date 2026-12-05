@@ -12,7 +12,7 @@ impl State {
     /// Right click: the secondary action of the rail icon under the pointer, or the
     /// detail of the dashboard row under it.
     pub(super) fn secondary_click(&mut self, key: SurfaceKey) {
-        let Some(screen) = self.screens.get_mut(&key.output) else {
+        let Some(screen) = self.screens.get_mut(key.output) else {
             return;
         };
 
@@ -40,7 +40,7 @@ impl State {
     /// Scroll: months in the calendar, the level of a slider row or of the volume and
     /// brightness icons. `vertical` is positive down.
     pub(super) fn scroll(&mut self, key: SurfaceKey, vertical: f64) {
-        let Some(screen) = self.screens.get_mut(&key.output) else {
+        let Some(screen) = self.screens.get_mut(key.output) else {
             return;
         };
 

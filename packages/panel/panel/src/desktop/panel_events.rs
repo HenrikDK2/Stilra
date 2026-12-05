@@ -48,8 +48,8 @@ impl Dispatch<WmPanelV1, ()> for State {
                     .keyboard_focus()
                     .or(state.seat.pointer_focus())
                     .map(|key| key.output)
-                    .or_else(|| state.screens.keys().next().copied());
-                if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
+                    .or_else(|| state.screens.iter().next().map(|(id, _)| id));
+                if let Some(screen) = output.and_then(|id| state.screens.get_mut(id)) {
                     screen.show(origin);
                 }
             }
@@ -92,7 +92,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                     std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
                     std::mem::swap(&mut desktop.pending_urgent[i], &mut desktop.urgent[i]);
 
-                    for screen in state.screens.values_mut() {
+                    for (_, screen) in state.screens.iter_mut() {
                         if let Some(popup) = &mut screen.popup
                             && popup.detail == crate::popup::Detail::Workspace(i + 1)
                         {

@@ -29,7 +29,7 @@ impl Dispatch<xdg_surface::XdgSurface, u32> for State {
         if let xdg_surface::Event::Configure { serial } = event
             && let Some(popup) = state
                 .screens
-                .get_mut(id)
+                .get_mut(*id)
                 .and_then(|screen| screen.popup.as_mut())
             && popup.xdg == *surface
         {
@@ -48,7 +48,7 @@ impl Dispatch<xdg_popup::XdgPopup, u32> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        let Some(screen) = state.screens.get_mut(id) else {
+        let Some(screen) = state.screens.get_mut(*id) else {
             return;
         };
 

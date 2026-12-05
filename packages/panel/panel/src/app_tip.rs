@@ -2,7 +2,7 @@
 
 use crate::{Screen, State, popup::Detail, widgets::Kind};
 use std::{io, time::Duration};
-use stilra_sys::event::Timer;
+use stilra_app::Timeout;
 
 /// Hover time before the tooltip opens.
 const DELAY: Duration = Duration::from_millis(500);
@@ -81,18 +81,17 @@ impl Screen {
 
 impl State {
     /// Starts or cancels the tooltip timer after hover changes.
-    pub fn arm_tooltip(&mut self, timer: &Timer) -> io::Result<()> {
-        for screen in self.screens.values_mut() {
+    pub fn arm_tooltip(&mut self, timer: &Timeout) -> io::Result<()> {
+        for (_, screen) in self.screens.iter_mut() {
             if !std::mem::take(&mut screen.tip_arm) {
                 continue;
             }
 
-            let delay = match screen.tip_hover {
-                Some(_) => DELAY / stilra_os::time::scale(),
-                None => Duration::ZERO,
-            };
-
-            timer.set(delay.as_nanos() as u64)?;
+            if screen.tip_hover.is_some() {
+                timer.reset(DELAY / stilra_os::time::scale())?;
+            } else {
+                timer.cancel()?;
+            }
         }
 
         Ok(())
@@ -100,7 +99,7 @@ impl State {
 
     /// The tooltip delay passed.
     pub fn show_tooltips(&mut self) {
-        for screen in self.screens.values_mut() {
+        for (_, screen) in self.screens.iter_mut() {
             screen.show_tip();
         }
     }

@@ -5,7 +5,7 @@ use super::*;
 impl Popup {
     /// The surface scale changed: drop the buffer and repaint at the new size.
     pub fn rescale(&mut self) {
-        self.slot = None;
+        self.target.reset();
         self.pixels.clear();
         self.dirty = true;
     }

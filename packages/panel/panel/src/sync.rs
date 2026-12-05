@@ -3,12 +3,11 @@
 use crate::providers::{Indicator, Status};
 use crate::services::Services;
 use crate::{Content, Result, State};
-use wayland_client::{
-    QueueHandle,
-    protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
+use stilra_wlclient::{LayerSurface, Size};
+use wayland_client::QueueHandle;
+use wayland_protocols_wlr::layer_shell::v1::client::{
+    zwlr_layer_shell_v1::Layer, zwlr_layer_surface_v1::Anchor,
 };
-
-use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 
 impl State {
     /// Updates rails and dashboards after system or media service events.
@@ -16,14 +15,14 @@ impl State {
         let indicators = services.indicators();
         self.update_rails(indicators);
 
-        for screen in self.screens.values_mut() {
+        for (_, screen) in self.screens.iter_mut() {
             screen.refresh_details(services, true);
             screen.update_controls(services, &indicators);
         }
     }
 
     fn update_rails(&mut self, indicators: [Option<Indicator>; 10]) {
-        for screen in self.screens.values_mut() {
+        for (_, screen) in self.screens.iter_mut() {
             if let Some(rail) = &mut screen.rail {
                 rail.update_status(indicators, self.desktop.layout, |index| {
                     screen.dirty[index] = true
@@ -49,7 +48,7 @@ impl State {
         }
 
         if color_changed {
-            for screen in self.screens.values_mut() {
+            for (_, screen) in self.screens.iter_mut() {
                 screen.update_controls(services, &indicators);
             }
         }
@@ -69,7 +68,7 @@ impl State {
 
         let plan = content.plan(&self.desktop);
 
-        for screen in self.screens.values_mut() {
+        for (_, screen) in self.screens.iter_mut() {
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
         }
     }
@@ -78,31 +77,36 @@ impl State {
     pub fn sync_screens(
         &mut self,
         content: &mut Content,
-        (compositor, shell, shm, handle): (
-            &WlCompositor,
-            &ZwlrLayerShellV1,
-            &WlShm,
-            &QueueHandle<State>,
-        ),
+        queue: &QueueHandle<State>,
     ) -> Result<()> {
-        for (&id, screen) in &mut self.screens {
-            screen.set_session_actions(self.session_actions);
-            screen.refresh_details(&content.services, false);
-            screen.check_app_menu();
-
-            if screen.surface.is_none() {
-                screen.create(id, compositor, shell, &self.scaling, handle)
-            }
-
-            screen.sync_live(&self.live);
-
-            screen.sync_blur(&self.blur, compositor, handle);
-            screen.paint(id, shm, handle, content, &self.desktop)?;
-            screen.update_popup(id, &self.xdg, compositor, handle, &mut self.live);
-
-            screen.paint_popup(shm, handle, content, &self.desktop, &mut self.live)?;
-        }
-
-        Ok(())
+        self.screens.update(
+            queue,
+            |_| {
+                LayerSurface::builder(Layer::Top)
+                    .namespace("panel")
+                    .anchor(Anchor::Left | Anchor::Top | Anchor::Bottom)
+                    .margin(8, 8, 8, 8)
+                    // The compositor adds the anchored margin to the exclusive distance.
+                    .exclusive_zone(72)
+                    .size(Size::new(72, 0))
+            },
+            |output, screen, frame| {
+                screen.set_scale(frame.scale());
+                screen.set_session_actions(self.session_actions);
+                screen.refresh_details(&content.services, false);
+                screen.check_app_menu();
+                screen.sync_live(&self.live);
+                screen.sync_blur(&self.blur, &self.compositor, queue);
+                screen.paint(frame, queue, content, &self.desktop)?;
+                screen.update_popup(
+                    output,
+                    &self.xdg,
+                    (&self.compositor, &self.scaling),
+                    queue,
+                    &mut self.live,
+                );
+                screen.paint_popup(&self.shm, queue, content, &self.desktop, &mut self.live)
+            },
+        )
     }
 }

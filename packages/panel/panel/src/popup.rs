@@ -1,17 +1,20 @@
 use crate::{
     Content, Result, Screen, State,
-    buffer::Slot,
     paint::{Painter, Shapes},
     scale::ScaleTarget,
 };
 
 use crate::app_menu::AppMenu;
-use stilra_ui::Rect;
-use stilra_wlclient::{Size, SurfaceScale};
+use stilra_ui::{Rect, Scale};
+use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceDamage, SurfaceScale};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
-    protocol::{wl_compositor::WlCompositor, wl_shm::WlShm, wl_surface::WlSurface},
+    protocol::{
+        wl_compositor::WlCompositor,
+        wl_shm::{Format, WlShm},
+        wl_surface::WlSurface,
+    },
 };
 
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
@@ -38,10 +41,8 @@ pub use control::Control;
 pub struct Popup {
     anchor: Rect,
     notch_y: i32,
-    id: u32,
     pub detail: Detail,
     pub surface: WlSurface,
-    scale: SurfaceScale,
     xdg: xdg_surface::XdgSurface,
     role: xdg_popup::XdgPopup,
     size: (i32, i32),
@@ -49,7 +50,7 @@ pub struct Popup {
     requested: (i32, i32),
     configured: bool,
     pub dirty: bool,
-    pub slot: Option<Slot>,
+    target: BufferedSurface,
     pub media_page: usize,
     media_title: String,
     pixels: Vec<u32>,
@@ -88,9 +89,9 @@ impl Screen {
 
     pub fn update_popup(
         &mut self,
-        id: u32,
+        output: &Output,
         shell: &Option<xdg_wm_base::XdgWmBase>,
-        compositor: &WlCompositor,
+        (compositor, scaling): (&WlCompositor, &Scaling),
         queue: &QueueHandle<State>,
         live: &mut crate::live::Capture,
     ) {
@@ -153,13 +154,9 @@ impl Screen {
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
         let surface = compositor.create_surface(queue, ());
-        let scale = SurfaceScale::new(
-            &self.tracking.scaling,
-            &surface,
-            queue,
-            ScaleTarget::Popup(id),
-        );
-        scale.set_fallback(self.tracking.output);
+        let id = output.id();
+        let scale = SurfaceScale::new(scaling, &surface, queue, ScaleTarget::Popup(id));
+        scale.set_fallback(Scale::from_integer(output.scale()));
         let xdg = shell.get_xdg_surface(&surface, queue, id);
         let role = xdg.get_popup(None, &position, queue, id);
         layer.get_popup(&role);
@@ -175,9 +172,7 @@ impl Screen {
         self.popup = Some(Popup {
             anchor,
             notch_y: height / 2,
-            id,
             surface,
-            scale,
             xdg,
             role,
             detail,
@@ -185,7 +180,11 @@ impl Screen {
             requested: (width, height),
             configured: false,
             dirty: true,
-            slot: None,
+            target: BufferedSurface::builder()
+                .format(Format::Argb8888)
+                .slots(1)
+                .scale(scale)
+                .build(),
             media_page: 0,
             media_title: String::new(),
             pixels: Vec::new(),
@@ -247,26 +246,24 @@ impl Popup {
             }
         }
 
-        if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
+        if !self.configured || !self.dirty {
             return Ok(());
         }
 
-        let start = content.measure.then(std::time::Instant::now);
         let (width, height) = self.size;
-        let scale = self.scale.scale();
-        let buffer_width = scale.physical(width) as usize;
-        let buffer_height = scale.physical(height) as usize;
-        let len = buffer_width
-            .checked_mul(buffer_height)
-            .ok_or("popup too large")?;
-        if self.pixels.len() != len {
-            self.slot = Some(Slot::new(buffer_width, buffer_height, self.id, shm, queue)?);
-            self.pixels.resize(len, 0);
-        }
-
-        let rect = Rect::new(0, 0, width, height);
-        self.pixels.fill(0);
         let body = self.bounds();
+        let scale = self.target.scale();
+        let logical = Size::new(width as u32, height as u32);
+        let Some(mut slot) = self.target.acquire(&self.surface, logical, shm, queue)? else {
+            return Ok(());
+        };
+
+        let start = content.measure.then(std::time::Instant::now);
+        let size = slot.size();
+        self.pixels
+            .resize(size.width as usize * size.height as usize, 0);
+        self.pixels.fill(0);
+        let rect = Rect::new(0, 0, width, height);
         let mut painter = Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
 
         painter.notch(body.x, self.notch_y, content.config.theme.popover);
@@ -288,20 +285,14 @@ impl Popup {
             painter.detail(body, self.detail, content, data.desktop);
         }
 
-        let slot = self.slot.as_mut().unwrap();
-        slot.memory.copy_pixels(0, &self.pixels);
-        slot.busy = true;
-        self.scale
-            .place(&self.surface, Size::new(width as u32, height as u32));
+        slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
-        self.surface.attach(Some(&slot.buffer), 0, 0);
-
-        if start.is_some() {
-            // The reply tells flows the compositor presented this commit.
-            self.surface.frame(queue, crate::protocol::PopupFrame);
-        }
-
-        self.surface.commit();
+        slot.present_with(SurfaceDamage::None, false, |surface| {
+            if start.is_some() {
+                // The reply tells flows the compositor presented this commit.
+                surface.frame(queue, crate::protocol::PopupFrame);
+            }
+        });
         self.dirty = false;
 
         if let Some(start) = start {

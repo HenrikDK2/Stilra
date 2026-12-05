@@ -1,30 +1,8 @@
 use super::*;
-use stilra_wlclient::Size;
+use stilra_app::ViewFrame;
+use stilra_wlclient::{BufferedFrame, SurfaceDamage};
 
 impl Screen {
-    fn available_slot(
-        &mut self,
-        width: usize,
-        height: usize,
-        id: u32,
-        shm: &WlShm,
-        queue: &QueueHandle<State>,
-    ) -> Result<Option<usize>> {
-        if let Some(index) = self.slots.iter().position(|slot| !slot.busy) {
-            return Ok(Some(index));
-        }
-
-        if self.slots.len() >= 2 {
-            return Ok(None);
-        }
-
-        let mut slot = Slot::new(width, height, id, shm, queue)?;
-        slot.stale
-            .add_all(self.logical.0 as i32, self.logical.1 as i32);
-        self.slots.push(slot);
-        Ok(Some(self.slots.len() - 1))
-    }
-
     fn prepare_rail(
         &mut self,
         content: &mut Content,
@@ -127,27 +105,6 @@ impl Screen {
         );
     }
 
-    fn upload(&mut self, changed: stilra_ui::Damage, index: usize, width: usize) {
-        let surface = self.surface.as_ref().unwrap();
-
-        for slot in &mut self.slots {
-            for &rect in changed.rects() {
-                slot.stale.add(rect);
-            }
-        }
-
-        self.place_buffer(surface, Size::new(self.logical.0, self.logical.1));
-        let slot = &mut self.slots[index];
-
-        for &rect in slot.stale.rects() {
-            for row in stilra_ui::damage::pixel_rows(rect, self.scale, width) {
-                slot.memory.copy_pixels(row.start, &self.pixels[row])
-            }
-        }
-
-        slot.stale.clear();
-    }
-
     fn report_reflow(&self, full: bool) {
         let moved = self
             .reflow
@@ -164,21 +121,14 @@ impl Screen {
 
     pub fn paint(
         &mut self,
-        id: u32,
-        shm: &WlShm,
+        mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
         queue: &QueueHandle<State>,
         content: &mut Content,
         desktop: &crate::desktop::Desktop,
     ) -> Result<()> {
-        let (w, h) = self.logical;
-
-        if w == 0 || h == 0 {
-            return Ok(());
-        }
-
-        let (width, height) = self.buffer_dimensions()?;
-        let len = width
-            .checked_mul(height)
+        let size = frame.size();
+        let len = (size.width as usize)
+            .checked_mul(size.height as usize)
             .filter(|n| *n <= i32::MAX as usize / 4)
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
@@ -193,20 +143,47 @@ impl Screen {
             return Ok(());
         }
 
-        let Some(i) = self.available_slot(width, height, id, shm, queue)? else {
-            return Ok(());
-        };
+        let mut measurement = None;
+        let painted = frame.paint_frame(
+            |slot| {
+                measurement = self.draw(slot, queue, content);
+                (SurfaceDamage::None, moving)
+            },
+            |_| {},
+        )?;
 
+        if painted {
+            if let Some((start, backing_bytes)) = measurement {
+                self.report_reflow(self.dirty[0]);
+                Self::report_paint(&self.dirty, start, backing_bytes);
+            }
+
+            self.dirty.fill(false);
+            self.reflow.clear();
+        }
+
+        Ok(())
+    }
+
+    fn draw(
+        &mut self,
+        slot: &mut BufferedFrame<'_, Option<stilra_ui::Damage>, State>,
+        queue: &QueueHandle<State>,
+        content: &mut Content,
+    ) -> Option<(std::time::Instant, usize)> {
         let start = content.measure.then(std::time::Instant::now);
-        let rail = self.rail.as_ref().unwrap();
+        let (w, h) = self.logical;
+        let size = slot.size();
+        let width = size.width as usize;
         let drawer = self.drawer.map(|_| self.drawer_layout());
         let marks = self.drawer_marks();
         let view = self.card_view();
+        let surface = self.surface.as_ref().unwrap();
+        let rail = self.rail.as_ref().unwrap();
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
 
-        let surface = self.surface.as_ref().unwrap();
         let mut changed = self.reflow.moved();
         let dirty_rects = self
             .dirty
@@ -257,29 +234,34 @@ impl Screen {
             }
         }
 
-        let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
-        self.upload(changed, i, width);
-        let surface = self.surface.as_ref().unwrap();
+        let len = width * size.height as usize;
+        let backing_bytes = (self.pixels.capacity() + len * slot.slot_count()) * size_of::<u32>();
+        slot.update_history(|history| {
+            if let Some(stale) = history {
+                for &rect in changed.rects() {
+                    stale.add(rect);
+                }
+            }
+        });
+        let (memory, history) = slot.pixels();
+        let stale = history.get_or_insert_with(|| {
+            let mut damage = stilra_ui::Damage::default();
+            damage.add_all(w as i32, h as i32);
+            damage
+        });
 
-        if let Some(start) = start {
+        for &rect in stale.rects() {
+            for row in rows(rect) {
+                memory.copy_pixels(row.start, &self.pixels[row]);
+            }
+        }
+
+        stale.clear();
+
+        start.map(|start| {
             let edge = drawer.filter(|_| full).map(|layout| layout.glass.y);
             surface.frame(queue, crate::protocol::MeasuredFrame(edge));
-            self.report_reflow(full);
-            Self::report_paint(&self.dirty, start, backing_bytes);
-        }
-
-        self.dirty.fill(false);
-        self.reflow.clear();
-        let slot = &mut self.slots[i];
-        slot.busy = true;
-
-        // The next animation step paints when the compositor shows this one.
-        if moving {
-            surface.frame(queue, crate::protocol::CardFrame);
-        }
-
-        surface.attach(Some(&slot.buffer), 0, 0);
-        surface.commit();
-        Ok(())
+            (start, backing_bytes)
+        })
     }
 }

@@ -166,7 +166,7 @@ impl AppMenu {
 impl State {
     /// Opens the menu of app tile `index` on `output`, replacing any rail popup.
     pub fn open_app_menu(&mut self, output: u32, index: usize, serial: u32) {
-        let Some(screen) = self.screens.get_mut(&output) else {
+        let Some(screen) = self.screens.get_mut(output) else {
             return;
         };
 

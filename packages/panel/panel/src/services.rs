@@ -1,22 +1,42 @@
-use crate::providers::{Indicator, Status};
-use panel_media::{Media, Playback};
-use panel_system::{System, brightness::Brightness};
+use crate::Content;
+use panel_media::Media;
+use panel_system::System;
 use std::{
+    cell::RefCell,
     io,
-    os::fd::{AsFd, AsRawFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd},
     time::Instant,
 };
 
-use stilra_raster::IconKind::*;
-
+use stilra_app::{EventService, Interest};
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
-use stilra_sys::event::{Poll, Timer};
+use stilra_sys::event::Timer;
 
 mod actions;
+mod status;
 
-const SYSTEM: u64 = 1 << 32;
-const MEDIA: u64 = 2 << 32;
-const EXPIRY: u64 = 3 << 32;
+impl crate::State {
+    pub(crate) fn apply_commands(&mut self, services: &mut Services) {
+        let mut changed = false;
+
+        for (_, screen) in self.screens.iter_mut() {
+            for command in screen.commands.drain(..) {
+                match services.command(self.panel.as_ref(), command) {
+                    Ok(update) => changed |= update,
+                    Err(error) => eprintln!("panel control: {error}"),
+                }
+            }
+        }
+
+        if changed {
+            self.update_status(services);
+        }
+    }
+}
+
+const SYSTEM: u32 = 0;
+const MEDIA: u32 = 1;
+const EXPIRY: u32 = 2;
 
 /// Color settings last reported by wm. Absent values mean the protocol lacks the control.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -39,7 +59,6 @@ pub struct Services {
 impl Services {
     pub fn command(
         &mut self,
-        poll: &Poll,
         panel: Option<&WmPanelV1>,
         command: crate::drawer::Command,
     ) -> io::Result<bool> {
@@ -138,15 +157,11 @@ impl Services {
             _ => {}
         }
 
-        self.watch_system(poll)?;
-
-        self.watch_media(poll)?;
-
         Ok(true)
     }
 
-    pub fn new(poll: &Poll) -> io::Result<Self> {
-        let services = Self {
+    pub fn new() -> io::Result<Self> {
+        Ok(Self {
             system: System::new().or_else(|_| {
                 System::with_bus(None, std::path::Path::new("/sys/class/backlight"))
             })?,
@@ -155,52 +170,24 @@ impl Services {
             expiry: Timer::new()?,
             deadline: None,
             system_changes: Vec::with_capacity(4),
-        };
-
-        poll.watch(services.expiry.as_fd(), EXPIRY)?;
-        services.watch_system(poll)?;
-        services.watch_media(poll)?;
-
-        Ok(services)
+        })
     }
 
-    fn watch_system(&self, poll: &Poll) -> io::Result<()> {
-        for interest in self.system.fds() {
-            poll.watch_service(
-                interest.fd,
-                SYSTEM | interest.fd.as_raw_fd() as u64,
-                interest.readable,
-                interest.writable,
-                interest.priority,
-            )?;
-        }
+    fn dispatch(&mut self, token: u32) -> io::Result<bool> {
+        if token & 3 == SYSTEM {
+            let fd = self
+                .system
+                .fds()
+                .find(|source| source.key << 2 == token)
+                .map(|source| source.fd.as_raw_fd());
 
-        Ok(())
-    }
+            if let Some(fd) = fd {
+                self.system_changes.clear();
+                self.system.dispatch_into(fd, &mut self.system_changes);
+                return Ok(!self.system_changes.is_empty());
+            }
 
-    fn watch_media(&self, poll: &Poll) -> io::Result<()> {
-        for interest in self.media.fds() {
-            poll.watch_service(
-                interest.fd,
-                MEDIA | interest.fd.as_raw_fd() as u64,
-                true,
-                interest.writable_interest,
-                false,
-            )?;
-        }
-
-        Ok(())
-    }
-
-    pub fn dispatch(&mut self, poll: &Poll, token: u64) -> io::Result<bool> {
-        let fd = token as i32;
-
-        if token >> 32 == SYSTEM >> 32 {
-            self.system_changes.clear();
-            self.system.dispatch_into(fd, &mut self.system_changes);
-            self.watch_system(poll)?;
-
-            return Ok(!self.system_changes.is_empty());
+            return Ok(false);
         }
 
         let changed = if token == EXPIRY {
@@ -211,9 +198,13 @@ impl Services {
                 .unwrap_or_default()
                 .is_empty()
         } else {
-            !self.media.dispatch(fd).is_empty()
+            let fd = self
+                .media
+                .fds()
+                .find(|source| (source.key << 2) | MEDIA == token)
+                .map(|source| source.fd.as_raw_fd());
+            fd.is_some_and(|fd| !self.media.dispatch(fd).is_empty())
         };
-        self.watch_media(poll)?;
         let deadline = self.media.notifications().deadline();
 
         if deadline != self.deadline {
@@ -230,109 +221,48 @@ impl Services {
     }
 }
 
-impl Status for Services {
-    fn indicators(&self) -> [Option<Indicator>; 10] {
-        let indicator = |icon, available| Indicator {
-            icon,
-            available,
-            badge: None,
-            percent: None,
-        };
+/// Registers service interests without moving panel snapshots out of frame content.
+pub struct ServiceEvents<'a>(pub &'a RefCell<Content>);
 
-        let network = self.system.network();
-        let notifications = self.media.notifications();
-        let wifi = network
-            .as_ref()
-            .filter(|network| network.has_wifi_device)
-            .map(|network| {
-                let icon = network
-                    .active_wifi()
-                    .filter(|_| network.wifi_enabled)
-                    .map_or(WifiOff, |point| Wifi(point.strength.min(100).div_ceil(34)));
-                indicator(icon, network.wifi_enabled)
-            });
-        let ethernet = network
-            .as_ref()
-            .and_then(|network| network.ethernet_connected)
-            .map(|connected| indicator(if connected { Ethernet } else { EthernetOff }, connected));
-        let vpn = network.as_ref().and_then(|network| {
-            let mut profiles = network.vpns().peekable();
-            profiles.peek()?;
-            Some(indicator(Vpn, profiles.any(|vpn| vpn.active.is_some())))
-        });
-        let audio = self.media.audio();
-        let volume = audio
-            .default_sink()
-            .filter(|_| audio.available)
-            .map(|sink| {
-                let level = sink.volume.iter().copied().max().unwrap_or_default();
+impl EventService for ServiceEvents<'_> {
+    type Event = ();
 
-                let icon = if sink.muted || level == 0 {
-                    VolumeMute
-                } else if level < 32768 {
-                    VolumeLow
-                } else {
-                    VolumeHigh
-                };
-                Indicator {
-                    percent: Some((u64::from(level) * 100 / 65536).min(u64::from(u16::MAX)) as u16),
-                    ..indicator(icon, !sink.muted)
-                }
-            });
-        let bell = notifications.available().then(|| {
-            let count = notifications
-                .history()
-                .iter()
-                .filter(|item| item.open)
-                .count() as u16;
-            Indicator {
-                icon: if notifications.dnd() {
-                    DoNotDisturb
-                } else {
-                    Bell
+    fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
+        let content = self.0.borrow();
+        let services = &content.services;
+
+        for source in services.system.fds() {
+            visit(
+                source.key << 2,
+                source.fd,
+                Interest {
+                    readable: source.readable,
+                    writable: source.writable,
+                    priority: source.priority,
                 },
-                available: true,
-                badge: (count > 0).then_some(count),
-                percent: None,
-            }
-        });
+            );
+        }
 
-        [
-            wifi,
-            ethernet,
-            vpn,
-            self.system
-                .bluetooth()
-                .map(|adapter| indicator(Bluetooth, adapter.powered)),
-            volume,
-            match self.system.brightness(false) {
-                Brightness::Percent(level) => Some(Indicator {
-                    percent: Some(level.into()),
-                    ..indicator(stilra_raster::IconKind::Brightness, true)
-                }),
-                _ => None,
-            },
-            bell,
-            self.system.battery().map(|battery| {
-                indicator(
-                    Battery {
-                        level: battery.percent.round().clamp(0., 100.) as u8,
-                        charging: battery.charging,
-                    },
-                    true,
-                )
-            }),
-            self.media.players().active().map(|player| {
-                indicator(
-                    if player.playback == Playback::Playing {
-                        Pause
-                    } else {
-                        Play
-                    },
-                    true,
-                )
-            }),
-            Some(indicator(ChevronRight, true)),
-        ]
+        for source in services.media.fds() {
+            visit(
+                (source.key << 2) | MEDIA,
+                source.fd,
+                Interest {
+                    writable: source.writable_interest,
+                    ..Interest::READ
+                },
+            );
+        }
+
+        visit(EXPIRY, services.expiry.as_fd(), Interest::READ);
+    }
+
+    fn ready(&mut self, key: u32) -> io::Result<Option<()>> {
+        let changed = self
+            .0
+            .borrow_mut()
+            .timed("dispatch", |content| content.services.dispatch(key))?;
+
+        Ok(changed.then_some(()))
     }
 }

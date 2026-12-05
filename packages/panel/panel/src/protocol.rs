@@ -1,179 +1,175 @@
-use crate::{State, screen::Screen};
+use crate::{Result, Screen, blur, desktop, drawer, input, live, services};
+use stilra_app::LayerViews;
+use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
+    Connection, Dispatch, Proxy, QueueHandle,
+    globals::GlobalListContents,
     protocol::{
-        wl_buffer, wl_compositor, wl_output, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-        wl_surface,
+        wl_compositor::WlCompositor,
+        wl_registry, wl_seat,
+        wl_shm::{Format, WlShm},
     },
 };
 
-use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
-delegate_noop!(State: ignore wl_compositor::WlCompositor);
-delegate_noop!(State: ignore wl_shm::WlShm);
-delegate_noop!(State: ignore wl_surface::WlSurface);
-delegate_noop!(State: ignore wl_region::WlRegion);
-delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
-delegate_noop!(State: ignore zwlr_layer_shell_v1::ZwlrLayerShellV1);
-impl Dispatch<wl_registry::WlRegistry, ()> for State {
-    fn event(
-        state: &mut Self,
-        object: &wl_registry::WlRegistry,
-        event: wl_registry::Event,
-        _: &(),
-        _: &Connection,
+use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
+
+stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_layer!(State);
+wayland_client::delegate_dispatch!(State:
+    [wayland_client::protocol::wl_output::WlOutput: u32] => Outputs);
+
+pub(crate) struct State {
+    pub(crate) blur: blur::Blur,
+    pub(crate) desktop: desktop::Desktop,
+    pub(crate) live: live::Capture,
+    pub(crate) panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
+    pub(crate) color: services::Color,
+    pub(crate) session_actions: drawer::Header,
+    pub(crate) compositor: WlCompositor,
+    pub(crate) xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
+    pub(crate) shm: WlShm,
+    pub(crate) scaling: stilra_wlclient::Scaling,
+    pub(crate) screens: LayerViews<Screen>,
+    pub(crate) seat: stilra_wlclient::Seat<input::SurfaceKey>,
+    seat_name: Option<u32>,
+}
+
+impl State {
+    pub(crate) fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
+        let mut state = Self {
+            blur: Default::default(),
+            desktop: Default::default(),
+            live: Default::default(),
+            panel: None,
+            color: Default::default(),
+            session_actions: Default::default(),
+            compositor: globals.bind(queue, 4)?,
+            xdg: None,
+            shm: globals.bind(queue, 1)?,
+            scaling: stilra_wlclient::Scaling::bind(globals, queue),
+            screens: LayerViews::bind_format(globals, queue, Format::Argb8888)?,
+            seat: Default::default(),
+            seat_name: None,
+        };
+
+        let registry = globals.list().registry();
+        globals.list().contents().with_list(|list| {
+            for global in list {
+                state.bind_panel_global(
+                    registry,
+                    global.name,
+                    &global.interface,
+                    global.version,
+                    queue,
+                );
+            }
+        });
+
+        Ok(state)
+    }
+
+    pub fn bind_panel_global(
+        &mut self,
+        registry: &wl_registry::WlRegistry,
+        name: u32,
+        interface: &str,
+        version: u32,
         queue: &QueueHandle<Self>,
     ) {
-        match event {
+        match interface {
+            "wl_seat" if !self.seat.is_attached() => {
+                self.seat_name = Some(name);
+                let seat = registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ());
+                self.desktop.set_seat(seat.clone());
+                self.seat.attach(seat);
+            }
+            "ext_background_effect_manager_v1" => {
+                self.blur.manager = Some(registry.bind(name, 1, queue, ()))
+            }
+            "xdg_wm_base" => self.xdg = Some(registry.bind(name, 1, queue, ())),
+            _ => crate::desktop::bind(self, registry, name, interface, version, queue),
+        }
+    }
+
+    fn remove_view(&mut self, id: u32) {
+        if let Some(screen) = self.screens.get_mut(id) {
+            screen.popup.take();
+        }
+
+        self.screens.remove(id);
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
+    fn event(
+        state: &mut Self,
+        registry: &wl_registry::WlRegistry,
+        event: wl_registry::Event,
+        data: &GlobalListContents,
+        connection: &Connection,
+        queue: &QueueHandle<Self>,
+    ) {
+        match &event {
             wl_registry::Event::Global {
                 name,
                 interface,
                 version,
-            } => match interface.as_str() {
-                "wl_output" => {
-                    let out = object.bind(name, version.min(4), queue, name);
-                    state.screens.insert(name, Screen::new(out));
-                }
-                "wl_compositor" => {
-                    state.compositor = Some(object.bind(name, version.min(4), queue, ()))
-                }
-                "wl_seat" if !state.seat.is_attached() => {
-                    state.seat_name = Some(name);
-                    let seat =
-                        object.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ());
-                    state.desktop.set_seat(seat.clone());
-                    state.seat.attach(seat)
-                }
-                "wl_shm" => state.shm = Some(object.bind(name, 1, queue, ())),
-                "ext_background_effect_manager_v1" => {
-                    state.blur.manager = Some(object.bind(name, 1, queue, ()))
-                }
-                "wp_fractional_scale_manager_v1" => state
-                    .scaling
-                    .set_fractional_manager(object.bind(name, 1, queue, ())),
-                "wp_viewporter" => state
-                    .scaling
-                    .set_viewporter(object.bind(name, 1, queue, ())),
-                "xdg_wm_base" => state.xdg = Some(object.bind(name, 1, queue, ())),
-                "zwlr_layer_shell_v1" => {
-                    state.shell = Some(object.bind(name, version.min(4), queue, ()))
-                }
-                _ => crate::desktop::bind(state, object, name, &interface, version, queue),
-            },
-            wl_registry::Event::GlobalRemove { name } => {
-                state.screens.remove(&name);
-
-                if state.seat_name == Some(name) {
-                    stilra_wlclient::seat::remove(state);
-                    state.seat_name = None;
-                }
+            } => state.bind_panel_global(registry, *name, interface, *version, queue),
+            wl_registry::Event::GlobalRemove { name } if state.seat_name == Some(*name) => {
+                stilra_wlclient::seat::remove(state);
+                state.seat_name = None;
             }
             _ => (),
         }
+
+        <Outputs as Dispatch<_, _, State>>::event(state, registry, event, data, connection, queue);
     }
 }
 
-impl Dispatch<wl_output::WlOutput, u32> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_output::WlOutput,
-        event: wl_output::Event,
-        id: &u32,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let Some(screen) = state.screens.get_mut(id) else {
+impl OutputHandler for State {
+    fn outputs(&mut self) -> &mut Outputs {
+        self.screens.outputs()
+    }
+
+    fn output_changed(&mut self, id: u32) {
+        self.screens.changed(id);
+    }
+
+    fn output_removed(&mut self, id: u32) {
+        self.remove_view(id);
+    }
+}
+
+impl LayerHandler for State {
+    type Key = u32;
+
+    fn layer_configure(&mut self, id: u32, size: Size) {
+        let Some(layer) = self.screens.layer(id) else {
             return;
         };
 
-        if let wl_output::Event::Mode {
-            flags: wayland_client::WEnum::Value(flags),
-            width,
-            ..
-        } = event
-            && flags.contains(wl_output::Mode::Current)
-        {
-            screen.output_width = width;
-        }
-
-        if let wl_output::Event::Scale { factor } = event
-            && factor > 0
-        {
-            screen.set_output_scale(factor);
-        }
-    }
-}
-
-impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
-    fn event(
-        state: &mut Self,
-        object: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        id: &u32,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let Some(screen) = state.screens.get_mut(id) else {
+        let (surface, role) = (layer.surface().clone(), layer.role().clone());
+        let Some(screen) = self.screens.get_mut(id) else {
             return;
         };
 
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                serial,
-                width,
-                height,
-            } => {
-                object.ack_configure(serial);
+        let collapsed = size.width == 72 && screen.drawer.is_none() && screen.logical.0 > 72;
 
-                if width == 72
-                    && screen.drawer.is_none()
-                    && screen.logical.0 > 72
-                    && wayland_client::Proxy::version(object) >= 4
-                {
-                    object.set_keyboard_interactivity(
-                        zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
-                    );
-                }
-
-                if screen.logical != (width, height) {
-                    screen.set_logical_size(width, height);
-                }
-            }
-            zwlr_layer_surface_v1::Event::Closed => {
-                state.screens.remove(id);
-            }
-            _ => (),
+        if (screen.surface.is_none() || collapsed) && role.version() >= 4 {
+            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         }
-    }
-}
 
-impl Dispatch<wl_buffer::WlBuffer, u32> for State {
-    fn event(
-        state: &mut Self,
-        buffer: &wl_buffer::WlBuffer,
-        _: wl_buffer::Event,
-        id: &u32,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let Some(screen) = state.screens.get_mut(id) {
-            screen.release(buffer);
+        if screen.surface.is_none() {
+            screen.surface = Some(surface);
+            screen.role = Some(role);
         }
+
+        screen.set_logical_size(size.width, size.height);
+        self.screens.configure(id, size);
     }
-}
 
-/// Frame callback of a detail card animation step; its arrival wakes the main loop,
-/// which paints the next step.
-pub struct CardFrame;
-
-impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, CardFrame> for State {
-    fn event(
-        _: &mut Self,
-        _: &wayland_client::protocol::wl_callback::WlCallback,
-        _: wayland_client::protocol::wl_callback::Event,
-        _: &CardFrame,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
+    fn layer_closed(&mut self, id: u32) {
+        self.remove_view(id);
     }
 }
 

@@ -15,18 +15,26 @@ pub enum ScaleTarget {
 
 stilra_wlclient::delegate_scaling!(State);
 
+impl From<u32> for ScaleTarget {
+    fn from(id: u32) -> Self {
+        Self::Rail(id)
+    }
+}
+
 impl ScaleHandler for State {
     type Key = ScaleTarget;
 
-    fn scale_changed(&mut self, target: ScaleTarget, _: Scale) {
+    fn scale_changed(&mut self, target: ScaleTarget, scale: Scale) {
         match target {
             ScaleTarget::Rail(id) => {
-                if let Some(screen) = self.screens.get_mut(&id) {
-                    screen.sync_scale();
+                self.screens.scaled(id);
+
+                if let Some(screen) = self.screens.get_mut(id) {
+                    screen.set_scale(scale);
                 }
             }
             ScaleTarget::Popup(id) => {
-                let Some(screen) = self.screens.get_mut(&id) else {
+                let Some(screen) = self.screens.get_mut(id) else {
                     return;
                 };
 

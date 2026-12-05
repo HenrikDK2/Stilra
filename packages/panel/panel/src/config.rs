@@ -5,10 +5,32 @@ use std::{
 
 use stilra_config::{Alpha, Color, block_header, default_path, uncomment, uncomment_color_value};
 use stilra_ui::{
-    Theme,
+    Text, Theme,
     look::{DEFAULT_FONT, DEFAULT_MONO},
     theme::Token,
 };
+
+impl crate::State {
+    /// Applies a reloaded config: icon theme, fonts, then per-screen damage.
+    pub(crate) fn apply_config(&mut self, content: &mut crate::Content, next: Config) {
+        content.use_icon_theme(&next.icon_theme);
+
+        if next == content.config {
+            return;
+        }
+
+        if next.font != content.config.font || next.mono != content.config.mono {
+            content.text = Text::new(&next.font, &next.mono);
+        }
+
+        for (_, screen) in self.screens.iter_mut() {
+            screen.reload(&next, &content.config)
+        }
+
+        self.desktop.changed |= next.dock != content.config.dock;
+        content.config = next;
+    }
+}
 
 const DEFAULT: &str = include_str!("default.conf");
 

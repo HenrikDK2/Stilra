@@ -45,7 +45,8 @@ impl System {
 
             match event {
                 SessionEvent::SessionChanged => {
-                    self.backlight = brightness::discover(&self.backlights)
+                    self.backlight = brightness::discover(&self.backlights);
+                    self.backlight_key = self.backlight_key.wrapping_add(1).max(1);
                 }
                 SessionEvent::BrightnessSet => {
                     if let Err(error) = self.refresh_brightness() {
