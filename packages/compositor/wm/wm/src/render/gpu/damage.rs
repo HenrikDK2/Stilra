@@ -14,16 +14,29 @@ impl Renderer {
             return;
         }
 
-        let size = (surface.image_w, surface.image_h);
+        if surface.native_scaled_image().is_none() {
+            self.upload_damage(
+                surface.id,
+                (surface.image_w, surface.image_h),
+                &surface.damage,
+            );
+        }
+    }
+
+    pub(crate) fn upload_damage(&mut self, id: u32, size: (i32, i32), damage: &Damage) {
+        if damage.is_empty() {
+            return;
+        }
+
         let entry = self
             .damage
-            .entry(surface.id)
+            .entry(id)
             .or_insert_with(|| (size, Damage::new(size.0, size.1)));
         if entry.0 != size {
             *entry = (size, Damage::new(size.0, size.1));
         }
 
-        for r in surface.damage.iter() {
+        for r in damage.iter() {
             entry.1.add(r);
         }
     }

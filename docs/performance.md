@@ -102,6 +102,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - GPU pays per draw, copy and barrier, not per pixel: merge damage into few boxes, one barrier per frame after all uploads (effects off 1080p 1.64 -> 1.32 ms).
 - Keep filter intermediates on the GPU; refilter only cells under changed input (blur redraw 6.22 -> 1.90 ms).
+- Upload at source size and sample at draw time. Build scaled CPU pixels on demand. On headless Vulkan at scale 1.5 (CPUs 6,14, baseline `a607d0ee`), alternating pairs of 1,000 commits cut p99 from 11.188 to 4.210 ms at 1920×1080 (eight pairs) and from 34.777 to 4.350 ms at 5120×1440 (three pairs). Both rows also won all eight short pairs. Maximum Vulkan RGB error was one level under bilinear filtering. The lead approved 5,032 B of executable growth within a 5,144 B allowance.
 - Move per-tap math to the CPU or a recurrence; shared reductions get their own pass (re-blur 1.90 -> 1.77 ms).
 - No renderer fallback for transient content: a fallback repaints the whole output (close animation 3176 -> 116 µs/frame).
 

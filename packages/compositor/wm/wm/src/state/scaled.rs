@@ -1,8 +1,8 @@
-//! Commit-time scaling: buffers whose placement is not 1:1 are imported at
-//! buffer size as usual, then resampled once into a physical-size image, so
-//! render, effects and capture only ever see physical pixels.
+//! Commit-time placement of buffers that do not match physical size.
 
-use super::{PixelStorage, Rect, State, Surface};
+mod gpu;
+
+use super::{PixelStorage, Rect, State};
 use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
 use crate::scale::resample::{Source, resample};
 use crate::scale::surface::{Invalid, Placement};
@@ -12,12 +12,6 @@ use wayland_server::protocol::wl_surface;
 
 /// Largest buffer side imported for resampling.
 const MAX_SIDE: i32 = 8192;
-
-impl Surface {
-    pub(crate) fn physical_pixels(&self) -> &PixelStorage {
-        &self.pixels
-    }
-}
 
 impl State {
     /// Size of the pending buffer, if the commit attaches one.
@@ -74,8 +68,16 @@ impl State {
 
         let resample = !placement.is_identity(buffer);
         surface.scaling.resample = resample;
+        let next = resample.then_some(placement);
+        let placement_changed = surface.scaling.placement != next;
+
+        if placement_changed && let Some(rect) = surface.rect {
+            self.dirty.add(rect);
+        }
 
         // Importers update the buffer-size image; park the physical one.
+        let native = surface.scaling.gpu_pixels.take().is_some();
+
         if let Some(parked) = surface.scaling.other.take() {
             let physical = Swapped {
                 pixels: std::mem::replace(&mut surface.pixels, parked.pixels),
@@ -95,12 +97,12 @@ impl State {
                 None,
             );
 
-            if resample {
+            if resample && !native && !placement_changed {
                 surface.scaling.other = Some(Box::new(physical));
             }
         }
 
-        surface.scaling.placement = resample.then_some(placement);
+        surface.scaling.placement = next;
 
         if let Some(color) = existing_solid {
             self.import_solid(index, color);
@@ -124,6 +126,7 @@ impl State {
         surface.hdr = None;
         surface.scaling.resample = false;
         surface.scaling.other = None;
+        surface.scaling.gpu_pixels = None;
         surface.damage.add(Rect::new(0, 0, width, height));
         surface.solid_pixel = Some(color);
     }
@@ -153,13 +156,22 @@ impl State {
             return;
         };
 
+        if let Some(gpu) = &mut self.gpu
+            && surface.can_sample_native(placement)
+        {
+            surface.defer_resample(gpu, placement);
+            return;
+        }
+
         let (width, height) = placement.physical;
         let bytes = width as usize * height as usize * 4;
         let mut physical = surface
             .scaling
             .other
             .take()
-            .filter(|parked| (parked.width, parked.height) == (width, height))
+            .filter(|parked| {
+                (parked.width, parked.height) == (width, height) && parked.pixels.len() >= bytes
+            })
             .map(|parked| parked.pixels);
         let full = physical.is_none();
         let mut target = physical.take().unwrap_or_else(|| PixelStorage::new(bytes));
@@ -174,20 +186,7 @@ impl State {
                 .collect()
         };
 
-        // Uniform rows were imported as a color only; the resampler reads pixels.
-        let row_bytes = surface.image_w as usize * 4;
-
-        if row_bytes > 0 {
-            for (row, solid) in surface
-                .pixels
-                .chunks_exact_mut(row_bytes)
-                .zip(&mut surface.solid_rows)
-            {
-                if let Some(color) = solid.take() {
-                    row.as_chunks_mut::<4>().0.fill(color);
-                }
-            }
-        }
+        fill_solid_rows(surface);
 
         let source = Source {
             pixels: &surface.pixels,
@@ -253,6 +252,8 @@ impl State {
         }
 
         // Put the buffer-size image back as the shown one.
+        surface.scaling.gpu_pixels = None;
+
         if let Some(parked) = surface.scaling.other.take() {
             surface.pixels = parked.pixels;
             surface.image_w = parked.width;
@@ -285,6 +286,25 @@ impl State {
         }
 
         surface.damage.clear();
+    }
+}
+
+/// Uniform rows were imported as a color only; scaling samples every texel.
+fn fill_solid_rows(surface: &mut super::Surface) {
+    let row_bytes = surface.image_w as usize * 4;
+
+    if row_bytes == 0 {
+        return;
+    }
+
+    for (row, solid) in surface
+        .pixels
+        .chunks_exact_mut(row_bytes)
+        .zip(&mut surface.solid_rows)
+    {
+        if let Some(color) = solid.take() {
+            row.as_chunks_mut::<4>().0.fill(color);
+        }
     }
 }
 

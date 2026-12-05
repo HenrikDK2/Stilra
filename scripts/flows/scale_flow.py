@@ -62,6 +62,37 @@ def legacy():
         s.finish()
 
 
+def vulkan_damage(open_session):
+    config = "output {\n scale = 1.5\n}\n"
+
+    with open_session("--size", "480x360", config=config) as s:
+        patch = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(patch.stderr, b"background ready")
+        s.frame((150, 150, 0), (0, 0, 0))
+
+        patch.stdin.write(b"100 100 8 8 240\n")
+        patch.stdin.flush()
+        line(patch.stderr, b"patch shown")
+        frame = s.frame((156, 156, 240), (148, 156, 0), (163, 156, 0), (156, 148, 0))
+
+        # A patch starting at native 100 contributes 1/6 and 5/6 to the
+        # adjacent output pixels. Check both axes and the filter corner.
+        edge = (
+            (149, 156, 40),
+            (150, 156, 200),
+            (156, 149, 40),
+            (156, 150, 200),
+            (149, 149, 7),
+            (162, 156, 40),
+        )
+
+        for x, y, gray in edge:
+            pixel = frame.pixel(x, y)
+            assert all(abs(channel - gray) <= 1 for channel in pixel), (x, y, pixel)
+
+        s.finish()
+
+
 def pointer():
     with session(config=SCALE_125) as s:
         window = client(s, "scale-legacy", "legacy buffer 251x187")

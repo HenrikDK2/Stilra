@@ -64,6 +64,7 @@ pub(super) struct Texture {
     pub dimensions: (u32, u32, bool),
     /// Vulkan format of four-byte texels: BGRA8 or A2R10G10B10.
     pub format: u32,
+    pub linear: bool,
     pub pixel_bytes: usize,
 }
 
@@ -74,6 +75,7 @@ impl Texture {
         height: u32,
         alpha: bool,
         format: Format,
+        linear: bool,
     ) -> Result<Self> {
         if width == 0 || height == 0 || width > MAX_TEXTURE_EDGE || height > MAX_TEXTURE_EDGE {
             return Err(Error::other("invalid surface texture dimensions"));
@@ -88,6 +90,7 @@ impl Texture {
             set: null_mut(),
             dimensions: (width, height, alpha),
             format: format.raw(),
+            linear,
             pixel_bytes: format.planes()[0].bytes as usize,
         };
 
@@ -203,7 +206,11 @@ impl Texture {
             )?;
 
             let image = DescriptorImageInfo {
-                sampler: self.graphics.sampler,
+                sampler: if self.linear {
+                    self.graphics.linear_sampler
+                } else {
+                    self.graphics.sampler
+                },
                 image_view: self.view,
                 image_layout: VK_IMAGE_LAYOUT_GENERAL,
             };

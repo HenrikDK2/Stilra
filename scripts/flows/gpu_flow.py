@@ -6,6 +6,7 @@ import capture_hdr_flow
 import color_sdr_flow
 import yuv_flow
 import gpu_hdr_flow
+import scale_flow
 from share_border_flow import share_hdr
 from contextlib import contextmanager
 import subprocess as sp
@@ -380,6 +381,7 @@ if __name__ == "__main__":
     flows["sdr-capture"] = sdr_capture
     flows["sdr-response"] = lambda: color_sdr_flow.color_sdr_response(vulkan_only)
     flows["single-pixel"] = single_pixel_vk
+    flows["scale-damage"] = lambda: scale_flow.vulkan_damage(vulkan_only)
     flows["rotated-90"] = lambda: rotated_pixels(90, vulkan_only)
 
     for name in gpu_hdr_flow.SCENARIOS:

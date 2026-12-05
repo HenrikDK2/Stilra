@@ -53,8 +53,9 @@ pub struct QuadPipelines {
     pub(super) pass: Handle,
     /// One fragment-stage combined image sampler at binding 0.
     pub(super) set_layout: Handle,
-    /// Nearest-filter, clamp-to-edge sampler shared by all textures.
+    /// Clamp-to-edge samplers for nearest and linear sampling.
     pub(super) sampler: Handle,
+    pub(super) linear_sampler: Handle,
     /// Pipeline layout: `set_layout` plus one fragment push range sized for
     /// `shaders::Color`, the largest push payload (128 bytes, the guaranteed limit).
     pub(super) layout: Handle,
@@ -80,6 +81,7 @@ impl QuadPipelines {
             pass: null_mut(),
             set_layout: null_mut(),
             sampler: null_mut(),
+            linear_sampler: null_mut(),
             layout: null_mut(),
             pipelines: [null_mut(); 4],
             layer_pass: null_mut(),
@@ -94,7 +96,8 @@ impl QuadPipelines {
         state.float_pass =
             state.render_pass(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_LAYOUT_GENERAL)?;
         state.create_layout()?;
-        state.create_sampler()?;
+        state.sampler = state.create_sampler(0)?;
+        state.linear_sampler = state.create_sampler(1)?;
 
         let vertex = state.module(shaders::QUAD)?;
         let result = state
@@ -218,28 +221,28 @@ impl QuadPipelines {
         Ok(layout)
     }
 
-    fn create_sampler(&mut self) -> Result<()> {
-        // Zeroed filter and mipmap modes select NEAREST.
+    fn create_sampler(&self, filter: u32) -> Result<Handle> {
         let sampler = SamplerCreateInfo {
+            mag_filter: filter,
+            min_filter: filter,
             address_mode_u: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             address_mode_v: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             address_mode_w: VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             ..Default::default()
         };
 
+        let mut handle = null_mut();
+
         // SAFETY: single-level normalized-coordinate sampler requires no optional
-        // device features; `sampler` lives through the call.
+        // device features; both arguments live through the call.
         unsafe {
             check(
-                (self.functions.create_sampler)(
-                    self.device.device,
-                    &sampler,
-                    null(),
-                    &mut self.sampler,
-                ),
+                (self.functions.create_sampler)(self.device.device, &sampler, null(), &mut handle),
                 "vkCreateSampler",
             )
-        }
+        }?;
+
+        Ok(handle)
     }
 
     pub(super) fn module(&self, words: &'static [u32]) -> Result<Handle> {
@@ -319,6 +322,7 @@ impl Drop for QuadPipelines {
         // Destroy functions accept null handles.
         unsafe {
             (self.functions.destroy_sampler)(device, self.sampler, null());
+            (self.functions.destroy_sampler)(device, self.linear_sampler, null());
 
             for pipeline in self.pipelines {
                 (self.functions.destroy_pipeline)(device, pipeline, null());

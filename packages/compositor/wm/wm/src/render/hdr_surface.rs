@@ -79,7 +79,10 @@ pub(crate) fn import(s: &mut State, index: usize) {
         *s.surface_color(w)
     };
     let pool = s.pixel_pool.as_ref();
-    finish(&mut s.surfaces[index], src, &mut s.hdr_active, pool);
+    let surface = &mut s.surfaces[index];
+    surface.materialize_scaled_pixels();
+    surface.scaling.gpu_pixels = None;
+    finish(surface, src, &mut s.hdr_active, pool);
 }
 
 // Restore the native image before shm applies possibly partial damage.

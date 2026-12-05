@@ -26,6 +26,9 @@ pub struct SurfaceScale {
     /// While resampled: the buffer-size image importers update. While
     /// importing: the physical image, swapped back in afterwards.
     pub other: Option<Box<Swapped>>,
+    /// With native Vulkan sampling, `other` holds the upload and CPU readers
+    /// share a physical copy built on demand for the current commit.
+    pub gpu_pixels: Option<std::cell::OnceCell<PixelStorage>>,
 }
 
 /// Image parked by the swap between buffer-size and physical pixels.
