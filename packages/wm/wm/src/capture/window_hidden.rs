@@ -3,14 +3,42 @@
 //! Hidden captured surfaces draw at stream rate: their callbacks fire with the
 //! capture frame that holds their commit (`docs/phase1.md` `## Presentation feedback`).
 
-use super::tree::root_of;
+use super::{FrameObject, tree::root_of};
 use crate::{handlers::presentation, state::State};
 
 impl State {
+    /// Present hidden tree surfaces at stream rate: once per delivered frame,
+    /// and once per armed frame that found nothing new, so an idle client is not starved.
+    pub(super) fn pace_hidden(
+        &mut self,
+        index: usize,
+        root: usize,
+        armed: FrameObject,
+        delivered: bool,
+    ) {
+        let Some(window) = self.capture.sessions[index].window.as_deref_mut() else {
+            return;
+        };
+
+        if delivered {
+            window.fired = None;
+        } else if !window
+            .fired
+            .as_ref()
+            .is_some_and(|fired| same_frame(fired, &armed))
+        {
+            window.fired = Some(armed);
+        } else {
+            return;
+        }
+
+        self.present_hidden(root);
+    }
+
     /// Fire frame callbacks and presented feedback of the hidden surfaces in `root`'s tree.
     ///
     /// Visible tree surfaces keep the display path's timing.
-    pub(super) fn present_hidden(&mut self, root: usize) {
+    fn present_hidden(&mut self, root: usize) {
         let frame = presentation::Frame::offscreen(self.presentation_seq);
         let now = (frame.ns / 1_000_000) as u32;
 
@@ -38,5 +66,14 @@ impl State {
                 }
             }
         }
+    }
+}
+
+/// Whether two frame objects are the same protocol frame.
+fn same_frame(first: &FrameObject, second: &FrameObject) -> bool {
+    match (first, second) {
+        (FrameObject::Ext(first), FrameObject::Ext(second)) => first == second,
+        (FrameObject::Wlr(first), FrameObject::Wlr(second)) => first == second,
+        _ => false,
     }
 }

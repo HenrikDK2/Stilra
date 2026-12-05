@@ -174,25 +174,7 @@ impl State {
             return Pass::Live;
         }
 
-        // Hidden tree surfaces draw at stream rate: once per delivered frame, and
-        // once per armed frame that found nothing new, so an idle client is not starved.
-        let Some(window) = self.capture.sessions[index].window.as_deref_mut() else {
-            return Pass::Live;
-        };
-
-        if delivered {
-            window.fired = None;
-        } else if !window
-            .fired
-            .as_ref()
-            .is_some_and(|fired| same_frame(fired, &armed))
-        {
-            window.fired = Some(armed);
-        } else {
-            return Pass::Live;
-        }
-
-        self.present_hidden(root);
+        self.pace_hidden(index, root, armed, delivered);
 
         Pass::Live
     }
@@ -391,14 +373,5 @@ impl Window {
             span,
         );
         self.fresh.clear();
-    }
-}
-
-/// Whether two frame objects are the same protocol frame.
-fn same_frame(first: &FrameObject, second: &FrameObject) -> bool {
-    match (first, second) {
-        (FrameObject::Ext(first), FrameObject::Ext(second)) => first == second,
-        (FrameObject::Wlr(first), FrameObject::Wlr(second)) => first == second,
-        _ => false,
     }
 }
