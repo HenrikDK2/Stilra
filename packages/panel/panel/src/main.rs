@@ -25,10 +25,7 @@ use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use stilra_ui::Text;
 use wayland_client::{
     Connection,
-    protocol::{
-        wl_compositor::WlCompositor, wl_keyboard::WlKeyboard, wl_pointer::WlPointer,
-        wl_seat::WlSeat, wl_shm::WlShm,
-    },
+    protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
 
 use stilra_sys::{
@@ -48,15 +45,8 @@ struct State {
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
     shm: Option<WlShm>,
     screens: BTreeMap<u32, Screen>,
-    seat: Option<WlSeat>,
+    seat: stilra_wlclient::Seat<input::SurfaceKey>,
     seat_name: Option<u32>,
-    pointer: Option<WlPointer>,
-    keyboard: Option<WlKeyboard>,
-    pointer_output: Option<u32>,
-    keyboard_output: Option<u32>,
-    keymap: Option<stilra_keymap::Keymap>,
-    modifiers: stilra_keymap::ModifierState,
-    pointer_popup: bool,
 }
 
 struct Content {

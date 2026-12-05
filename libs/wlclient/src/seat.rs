@@ -163,6 +163,7 @@ impl SeatBuilder {
     pub fn repeat(mut self) -> Self {
         self.keyboard = true;
         self.repeat = true;
+
         self
     }
 

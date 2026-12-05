@@ -1,62 +1,94 @@
 use crate::State;
-use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, WEnum,
-    protocol::{wl_keyboard, wl_pointer, wl_seat, wl_surface::WlSurface},
+use stilra_wlclient::{
+    BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
+    wayland_client::protocol::wl_surface::WlSurface,
 };
 
 mod keyboard;
 
-impl State {
-    pub fn remove_seat(&mut self) {
-        self.hover(None);
-        self.pointer_output = None;
+/// The panel surface input arrived on: its output, and whether it is the popup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurfaceKey {
+    pub output: u32,
+    pub popup: bool,
+}
 
-        if let Some(screen) = self
-            .keyboard_output
-            .take()
-            .and_then(|id| self.screens.get_mut(&id))
-        {
-            screen.interaction(true, None);
-        }
+stilra_wlclient::delegate_seat!(State);
 
-        if let Some(pointer) = self.pointer.take()
-            && pointer.version() >= 3
-        {
-            pointer.release();
-        }
+impl SeatHandler for State {
+    type Key = SurfaceKey;
 
-        if let Some(keyboard) = self.keyboard.take()
-            && keyboard.version() >= 3
-        {
-            keyboard.release();
-        }
-
-        if let Some(seat) = self.seat.take()
-            && seat.version() >= 5
-        {
-            seat.release();
-        }
-
-        self.seat_name = None;
+    fn seat(&mut self) -> &mut Seat<SurfaceKey> {
+        &mut self.seat
     }
 
-    fn output(&self, surface: &WlSurface) -> Option<u32> {
-        self.screens
-            .iter()
-            .find(|(_, screen)| {
-                screen.surface.as_ref() == Some(surface)
-                    || screen
-                        .popup
-                        .as_ref()
-                        .is_some_and(|popup| popup.surface == *surface)
-            })
-            .map(|(&id, _)| id)
+    fn focus_key(&self, surface: &WlSurface) -> Option<SurfaceKey> {
+        self.screens.iter().find_map(|(&output, screen)| {
+            let popup = screen
+                .popup
+                .as_ref()
+                .is_some_and(|popup| popup.surface == *surface);
+
+            (popup || screen.surface.as_ref() == Some(surface))
+                .then_some(SurfaceKey { output, popup })
+        })
+    }
+
+    fn pointer_event(&mut self, key: SurfaceKey, event: PointerEvent) {
+        match event {
+            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => self.hover(Some((x, y))),
+            PointerEvent::Leave => self.hover(None),
+            PointerEvent::Button {
+                button: BUTTON_LEFT,
+                pressed: true,
+                ..
+            } => {
+                let Some(screen) = self.screens.get_mut(&key.output) else {
+                    return;
+                };
+
+                if let Some(row) = screen.option_hover {
+                    screen.options.selected = row;
+                    screen.choose();
+                } else if !key.popup {
+                    activate_drawer(screen, false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
+        if let Some(screen) = self.screens.get_mut(&key.output) {
+            keyboard::press(screen, event);
+        }
+    }
+
+    fn keyboard_leave(&mut self, key: SurfaceKey) {
+        if let Some(screen) = self.screens.get_mut(&key.output) {
+            screen.interaction(true, None);
+        }
+    }
+}
+
+impl State {
+    fn pointer_output(&self) -> Option<u32> {
+        self.seat.pointer_focus().map(|key| key.output)
+    }
+
+    fn pointer_popup(&self) -> bool {
+        self.seat.pointer_focus().is_some_and(|key| key.popup)
     }
 
     fn hover(&mut self, position: Option<(f64, f64)>) {
-        if let Some(screen) = self.pointer_output.and_then(|id| self.screens.get_mut(&id)) {
-            if self.pointer_popup || screen.inline_detail() {
-                let area = if self.pointer_popup {
+        let popup = self.pointer_popup();
+
+        if let Some(screen) = self
+            .pointer_output()
+            .and_then(|id| self.screens.get_mut(&id))
+        {
+            if popup || screen.inline_detail() {
+                let area = if popup {
                     screen.popup.as_ref().map(crate::popup::Popup::bounds)
                 } else {
                     screen.drawer.map(|origin| {
@@ -73,7 +105,7 @@ impl State {
                         .filter(|row| *row < screen.options.rows.len())
                 });
 
-                if self.pointer_popup || screen.option_hover.is_some() {
+                if popup || screen.option_hover.is_some() {
                     return;
                 }
             } else {
@@ -115,113 +147,6 @@ impl State {
             {
                 screen.detail = workspace.map(crate::popup::Detail::Workspace);
             }
-        }
-    }
-}
-
-impl Dispatch<wl_seat::WlSeat, ()> for State {
-    fn event(
-        state: &mut Self,
-        seat: &wl_seat::WlSeat,
-        event: wl_seat::Event,
-        _: &(),
-        _: &Connection,
-        queue: &QueueHandle<Self>,
-    ) {
-        use wl_seat::Capability;
-
-        if let wl_seat::Event::Capabilities {
-            capabilities: WEnum::Value(caps),
-        } = event
-        {
-            if caps.contains(Capability::Pointer) {
-                state
-                    .pointer
-                    .get_or_insert_with(|| seat.get_pointer(queue, ()));
-            } else if let Some(pointer) = state.pointer.take() {
-                state.hover(None);
-                state.pointer_output = None;
-
-                if pointer.version() >= 3 {
-                    pointer.release()
-                }
-            }
-
-            if caps.contains(Capability::Keyboard) {
-                state
-                    .keyboard
-                    .get_or_insert_with(|| seat.get_keyboard(queue, ()));
-            } else if let Some(keyboard) = state.keyboard.take() {
-                if let Some(screen) = state
-                    .keyboard_output
-                    .take()
-                    .and_then(|id| state.screens.get_mut(&id))
-                {
-                    screen.interaction(true, None)
-                }
-
-                if keyboard.version() >= 3 {
-                    keyboard.release()
-                }
-            }
-        }
-    }
-}
-
-impl Dispatch<wl_pointer::WlPointer, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &wl_pointer::WlPointer,
-        event: wl_pointer::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        use wl_pointer::Event::*;
-
-        match event {
-            Enter {
-                surface,
-                surface_x,
-                surface_y,
-                ..
-            } => {
-                state.hover(None);
-                state.pointer_output = state.output(&surface);
-                state.pointer_popup = state
-                    .pointer_output
-                    .and_then(|id| state.screens.get(&id))
-                    .and_then(|screen| screen.popup.as_ref())
-                    .is_some_and(|popup| popup.surface == surface);
-                state.hover(Some((surface_x, surface_y)))
-            }
-            Motion {
-                surface_x,
-                surface_y,
-                ..
-            } => state.hover(Some((surface_x, surface_y))),
-            Button {
-                button: 0x110,
-                state: WEnum::Value(wl_pointer::ButtonState::Pressed),
-                ..
-            } => {
-                if let Some(screen) = state
-                    .pointer_output
-                    .and_then(|id| state.screens.get_mut(&id))
-                {
-                    if let Some(row) = screen.option_hover {
-                        screen.options.selected = row;
-                        screen.choose();
-                    } else if !state.pointer_popup {
-                        activate_drawer(screen, false);
-                    }
-                }
-            }
-            Leave { .. } => {
-                state.hover(None);
-                state.pointer_output = None
-            }
-            _ => (),
         }
     }
 }

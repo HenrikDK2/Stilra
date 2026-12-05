@@ -92,6 +92,7 @@ pub use seat::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, Seat, SeatBuilder,
     SeatHandler,
 };
+
 pub use shm::{BufferData, Slot, SlotRing};
 pub use size::Size;
 pub use source::Source;

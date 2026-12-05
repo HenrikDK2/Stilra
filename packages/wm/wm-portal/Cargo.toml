@@ -22,6 +22,7 @@ stilra-raster = { workspace = true }
 stilra-ui = { workspace = true }
 stilra-font = { workspace = true }
 stilra-keymap = { workspace = true }
+stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }

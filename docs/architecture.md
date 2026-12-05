@@ -65,7 +65,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd)
+    wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
@@ -112,7 +112,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
-- `stilra-wlclient` -> `stilra-sys` (unsafe stays there); `wm-wallpaper`, `wm-calibrate` -> `stilra-wlclient`.
+- `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 

@@ -2,12 +2,12 @@
 //! `Host` turns into model changes. Protocol glue only.
 use super::{
     feed::Feed,
-    input::Seat,
     surface::Kind,
     thumbs::Thumbs,
     ui::input::{Key, Pointer},
 };
 
+use stilra_wlclient::Seat;
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
     protocol::{
@@ -15,7 +15,6 @@ use wayland_client::{
         wl_compositor::WlCompositor,
         wl_output::{self, WlOutput},
         wl_registry::{self, WlRegistry},
-        wl_seat::WlSeat,
         wl_shm::WlShm,
         wl_shm_pool::WlShmPool,
         wl_surface::{self, WlSurface},
@@ -47,7 +46,6 @@ pub struct Globals {
     pub compositor: Option<WlCompositor>,
     pub shm: Option<WlShm>,
     pub shell: Option<ZwlrLayerShellV1>,
-    pub seat: Option<WlSeat>,
     pub outputs: Vec<OutputName>,
 }
 
@@ -59,7 +57,7 @@ pub struct State {
     pub thumbs: Thumbs,
     /// Output each overlay surface last entered.
     pub entered: Vec<(Kind, String)>,
-    pub seat: Seat,
+    pub seat: Seat<Kind>,
 }
 
 impl State {
@@ -105,7 +103,9 @@ impl Dispatch<WlRegistry, ()> for State {
             "zwlr_layer_shell_v1" => {
                 globals.shell = Some(registry.bind(name, version.min(4), queue, ()))
             }
-            "wl_seat" => globals.seat = Some(registry.bind(name, version.min(5), queue, ())),
+            "wl_seat" => state
+                .seat
+                .attach(registry.bind(name, version.min(5), queue, ())),
             "wl_output" if version >= 4 => {
                 let proxy = registry.bind(name, 4, queue, ());
 
