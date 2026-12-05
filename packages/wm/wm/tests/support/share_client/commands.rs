@@ -82,6 +82,26 @@ impl Driver {
                     .stop(wm_share_session_v1::Reason::Client);
                 self.acknowledge()
             }
+            ["viewer", name, id, viewer] => {
+                self.stream(name)?
+                    .session
+                    .viewer_added(id.parse()?, (*viewer).to_owned());
+                self.acknowledge()
+            }
+            ["unviewer", name, id] => {
+                self.stream(name)?.session.viewer_removed(id.parse()?);
+                self.acknowledge()
+            }
+            ["grant", id, app_key, label, mode] => {
+                let (id, app_key, label) = ((*id).to_owned(), (*app_key).to_owned(), *label);
+                self.share
+                    .grant(id, app_key, label.to_owned(), mode.parse()?);
+                self.acknowledge()
+            }
+            ["ungrant", id] => {
+                self.share.grant_removed((*id).to_owned());
+                self.acknowledge()
+            }
             ["destroy", name] => {
                 self.sources
                     .remove(*name)
@@ -89,6 +109,7 @@ impl Driver {
                     .destroy();
                 self.acknowledge()
             }
+            ["await", prefix] => self.await_event(prefix),
             ["await-consent"] => self.await_consent(),
             ["consent", answer] => self.consent(answer),
             ["picker"] => self.picker(),
@@ -101,6 +122,22 @@ impl Driver {
                 self.acknowledge()
             }
             _ => Ok(format!("error {}", words.first().unwrap_or(&""))),
+        }
+    }
+
+    /// Block until an event token starting with `prefix` arrives; replies with it.
+    fn await_event(&mut self, prefix: &str) -> Outcome<String> {
+        loop {
+            if let Some(token) = self
+                .state
+                .events
+                .iter()
+                .find(|token| token.starts_with(prefix))
+            {
+                return Ok(format!("event {token}"));
+            }
+
+            self.queue.blocking_dispatch(&mut self.state)?;
         }
     }
 

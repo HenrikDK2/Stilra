@@ -36,6 +36,8 @@ const THEME: &[&str] = &[
     "slider-track",
     "badge",
     "danger",
+    "rec",
+    "on-rec",
     "success",
 ];
 

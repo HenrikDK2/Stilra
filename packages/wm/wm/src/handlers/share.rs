@@ -160,9 +160,10 @@ impl Dispatch<WmShareV1, Bind> for State {
                 stream_width,
                 stream_height,
                 app_id,
-                label: _,
+                label,
             } => {
                 let request = session::Create {
+                    app: if label.is_empty() { &app_id } else { &label },
                     source: &source,
                     cursor_mode,
                     size_mode,
@@ -182,8 +183,13 @@ impl Dispatch<WmShareV1, Bind> for State {
                 state.programs.portal_ready();
                 state.flush_scope_requests();
             }
-            // Grants and viewers feed the panel's Saved permissions and LIVE popover (S12).
-            manager::Request::Grant { .. } | manager::Request::GrantRemoved { .. } => {}
+            manager::Request::Grant {
+                id,
+                app_key,
+                source_label,
+                persist_mode,
+            } => state.panel_grant(id, app_key, source_label, persist_mode),
+            manager::Request::GrantRemoved { id } => state.panel_grant_removed(&id),
             _ => {}
         }
     }
@@ -195,6 +201,11 @@ impl Dispatch<WmShareV1, Bind> for State {
         _: &Bind,
     ) {
         state.share.binds.retain(|held| held != bind);
+
+        if state.share.binds.is_empty() {
+            state.panel_grants_clear();
+        }
+
         state.share.pending_scopes.clear();
         state.stop_client_streams(&client, |_| true);
     }

@@ -17,6 +17,8 @@ use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surfa
 pub enum Detail {
     Workspace(usize),
     Status(Control),
+    /// The Sharing popover of the LIVE chip.
+    Live,
 }
 
 mod control;
@@ -32,6 +34,8 @@ pub struct Popup {
     xdg: xdg_surface::XdgSurface,
     role: xdg_popup::XdgPopup,
     size: (i32, i32),
+    /// Size asked of the compositor; a change of content size recreates the popup.
+    requested: (i32, i32),
     configured: bool,
     pub dirty: bool,
     description: String,
@@ -60,6 +64,10 @@ impl Screen {
                 matches!(widget.kind,
                 crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))
             }),
+            Detail::Live => rail
+                .widgets
+                .iter()
+                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Live(_))),
         }?;
 
         Some(Rect::new(0, widget.rect.y, 72, widget.rect.height))
@@ -71,6 +79,7 @@ impl Screen {
         shell: &Option<xdg_wm_base::XdgWmBase>,
         compositor: &WlCompositor,
         queue: &QueueHandle<State>,
+        live: &mut crate::live::Capture,
     ) {
         if self.inline_detail() {
             self.popup.take();
@@ -79,11 +88,23 @@ impl Screen {
 
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
 
+        let (width, height) = match self.detail {
+            Some(Detail::Live) => (
+                crate::live::popover::WIDTH + 12,
+                live.popover().height.min(self.logical.1 as i32),
+            ),
+            Some(Detail::Workspace(_)) => (316, 136),
+            _ => (316, 104),
+        };
+
         if self
             .popup
             .as_ref()
-            .map(|popup| (popup.detail, popup.anchor))
-            == self.detail.zip(anchor)
+            .map(|popup| (popup.detail, popup.anchor, popup.requested))
+            == self
+                .detail
+                .zip(anchor)
+                .map(|(detail, anchor)| (detail, anchor, (width, height)))
         {
             return;
         }
@@ -95,13 +116,8 @@ impl Screen {
             return;
         };
 
-        let height = if matches!(detail, Detail::Workspace(_)) {
-            136
-        } else {
-            104
-        };
         let position = shell.create_positioner(queue, ());
-        position.set_size(316, height);
+        position.set_size(width, height);
         position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
         position.set_anchor(xdg_positioner::Anchor::Right);
         position.set_gravity(xdg_positioner::Gravity::Right);
@@ -130,7 +146,8 @@ impl Screen {
             xdg,
             role,
             detail,
-            size: (316, height),
+            size: (width, height),
+            requested: (width, height),
             configured: false,
             dirty: true,
             description: String::new(),
@@ -150,6 +167,7 @@ impl Screen {
         queue: &QueueHandle<State>,
         content: &mut Content,
         desktop: &crate::desktop::Desktop,
+        live: &mut crate::live::Capture,
     ) -> Result<()> {
         let Some(popup) = &mut self.popup else {
             return Ok(());
@@ -158,6 +176,7 @@ impl Screen {
         let data = crate::details::DetailData {
             desktop,
             options: &self.options,
+            live,
         };
 
         popup.paint(
@@ -236,7 +255,12 @@ impl Popup {
 
         painter.notch(body.x, self.notch_y, content.config.theme.popover);
 
-        if self.detail == Detail::Status(Control::Media) {
+        if self.detail == Detail::Live {
+            let hover = data.live.pointer;
+            let page = data.live.popover();
+            let theme = &content.config.theme;
+            painter.live_popover(&mut content.text, theme, body, page, &hover);
+        } else if self.detail == Detail::Status(Control::Media) {
             let offset = *self.pages.last().unwrap();
             self.next_page = painter.media_title(body, content, offset);
         } else if !data.options.rows.is_empty() {

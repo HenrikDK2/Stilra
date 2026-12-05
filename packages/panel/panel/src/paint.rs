@@ -2,6 +2,7 @@ mod cards;
 mod detail;
 mod dock_icon;
 mod drawer;
+mod live;
 use crate::{
     Content,
     providers::Workspace,
@@ -191,7 +192,7 @@ impl<'a> Painter<'a> {
         );
 
         for (i, widget) in rail.widgets.iter().enumerate() {
-            if matches!(widget.kind, Kind::Hidden) || !self.clip.intersects(widget.paint_bounds()) {
+            if widget.kind.invisible() || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
 
@@ -205,6 +206,7 @@ impl<'a> Painter<'a> {
 
             let radius = match widget.kind {
                 Kind::Dock(..) | Kind::Clock => 14,
+                Kind::Live(_) => 16,
                 _ => 8,
             };
 
@@ -222,6 +224,9 @@ impl<'a> Painter<'a> {
             }
 
             self.decoration(i, widget, &colors, radius);
+
+            self.live_chip(&mut content.text, theme, widget, rail.live_open);
+
             let mut label = |text, style, rect: Rect, color| {
                 self.ui.label(&mut content.text, text, style, rect, color);
             };

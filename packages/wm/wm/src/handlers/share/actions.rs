@@ -66,7 +66,7 @@ impl State {
     }
 
     /// `share stop`: end every portal stream and direct capture session.
-    fn stop_all_captures(&mut self) {
+    pub(crate) fn stop_all_captures(&mut self) {
         while let Some(id) = self.capture.streams.first().map(|stream| stream.id) {
             self.stop_stream(id, StopReason::User);
         }

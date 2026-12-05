@@ -11,6 +11,8 @@ use __interfaces::*;
 wayland_scanner::generate_server_code!("../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
 use wm_panel_v1::{Mode, Origin, WmPanelV1};
 
+pub(crate) mod capture;
+
 #[derive(Default)]
 struct Sketch {
     floating: bool,
@@ -48,6 +50,7 @@ pub struct Panel {
     pub(super) groups: Vec<workspace::Subscription>,
     clients: Vec<WmPanelV1>,
     sketches: [Sketch; 10],
+    live: capture::Live,
 }
 
 impl Panel {
@@ -146,6 +149,7 @@ impl State {
         }
 
         workspace::update(self);
+        self.flush_panel_capture();
 
         if self.panel.clients.is_empty() {
             return;
@@ -172,7 +176,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(1, ());
+    display.create_global::<State, WmPanelV1, _>(2, ());
 }
 global!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -183,6 +187,7 @@ global!(WmPanelV1, |state, obj| {
     }
 
     obj.done();
+    state.send_capture_state(&obj);
     state.panel.clients.push(obj);
 });
 impl Dispatch<WmPanelV1, ()> for State {
@@ -195,16 +200,23 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, State>,
     ) {
-        if let wm_panel_v1::Request::SetMode {
-            workspace: n,
-            mode: WEnum::Value(mode),
-        } = req
-            && (1..=10).contains(&n)
-        {
-            state.execute(Action::WorkspaceMode {
-                workspace: (n - 1) as usize,
-                floating: mode == Mode::Floating,
-            });
+        match req {
+            wm_panel_v1::Request::SetMode {
+                workspace: n,
+                mode: WEnum::Value(mode),
+            } if (1..=10).contains(&n) => {
+                state.execute(Action::WorkspaceMode {
+                    workspace: (n - 1) as usize,
+                    floating: mode == Mode::Floating,
+                });
+            }
+            wm_panel_v1::Request::StopCapture { session } => state.panel_stop_capture(session),
+            wm_panel_v1::Request::StopAllCaptures => state.stop_all_captures(),
+            wm_panel_v1::Request::StopViewer { session, viewer } => {
+                state.panel_stop_viewer(session, viewer);
+            }
+            wm_panel_v1::Request::RevokeGrant { id } => state.panel_revoke_grant(id),
+            _ => {}
         }
     }
 

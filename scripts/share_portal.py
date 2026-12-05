@@ -10,6 +10,9 @@ answers each with exactly one line. Commands (names are flow-chosen labels):
 - `arm NAME SLOT`, `wait NAME` -> `ready NAME slot= crop= seq= rects=` (pixels in DIR/NAME.rgb)
   | `failed NAME slot= reason=`
 - `poll` -> `events TOKEN...`; `retarget`, `pause`, `refresh`, `private`, `stop`, `destroy`
+- `viewer NAME ID LABEL`, `unviewer NAME ID`, `ungrant ID`, `grant ID APPKEY LABEL MODE`:
+  panel feed. Events `stop-viewer:NAME:ID`, `revoke:ID`, `stopped:NAME:REASON`.
+- `await PREFIX` blocks for one event -> `event TOKEN`
 - `picker` -> `picker outputs= toplevels= last_region=`; `unpicker`; `exit` -> `bye`
 """
 
@@ -109,7 +112,8 @@ def portal_session(*extra, env=None, config=None):
         path = Path(directory)
         os.mkfifo(path / "cmd")
         os.mkfifo(path / "out")
-        command = f"{HELPER} share-portal {path}/cmd {path}/out {path}"
+        # The helper stays out of WAYLAND_DEBUG: its lines would interleave with the panel's.
+        command = f"env -u WAYLAND_DEBUG {HELPER} share-portal {path}/cmd {path}/out {path}"
 
         with session(*extra, env={"WM_PORTAL": command, **(env or {})}, config=config) as s:
             portal = Portal(path)

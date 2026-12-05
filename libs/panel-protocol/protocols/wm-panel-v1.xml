@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="1">
+  <interface name="wm_panel_v1" version="2">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -42,6 +42,62 @@
       <arg name="focused" type="uint" summary="1 for keyboard focus, otherwise 0"/>
     </event>
     <event name="done"/>
+    <enum name="capture_kind">
+      <entry name="portal" value="0"/>
+      <entry name="direct" value="1"/>
+    </enum>
+    <request name="stop_capture" since="2">
+      <description summary="Stop on a capture session row">
+        Ends a portal or direct session listed by capture_session.
+      </description>
+      <arg name="session" type="uint"/>
+    </request>
+    <request name="stop_all_captures" since="2"/>
+    <request name="stop_viewer" since="2">
+      <description summary="Stop on an Other viewer row"/>
+      <arg name="session" type="uint"/>
+      <arg name="viewer" type="uint"/>
+    </request>
+    <request name="revoke_grant" since="2">
+      <description summary="Revoke on a saved permission row"/>
+      <arg name="id" type="string"/>
+    </request>
+    <event name="capture_session" since="2">
+      <description summary="live capture session">
+        Capture events come in batches: capture_reset clears the list, then one
+        capture_session per session with its capture_viewer events, then
+        capture_done. Binding sends a batch. An empty batch means no capture
+        runs, so the LIVE chip hides.
+      </description>
+      <arg name="session" type="uint"/>
+      <arg name="kind" type="uint" enum="capture_kind"/>
+      <arg name="app" type="string" summary="app name, may be empty"/>
+      <arg name="source" type="string" summary="what is shared, may be empty"/>
+      <arg name="paused" type="uint"/>
+      <arg name="width" type="uint" summary="source size in pixels, 0 if unknown"/>
+      <arg name="height" type="uint"/>
+      <arg name="age_ms" type="uint" summary="time since the session started"/>
+    </event>
+    <event name="capture_viewer" since="2">
+      <description summary="extra PipeWire consumer of the last capture_session"/>
+      <arg name="viewer" type="uint"/>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="capture_reset" since="2"/>
+    <event name="capture_done" since="2"/>
+    <event name="grant" since="2">
+      <description summary="saved permission added or updated">
+        persist_mode 1 (while app runs) or 2 (until revoked). Binding sends all
+        grants.
+      </description>
+      <arg name="id" type="string"/>
+      <arg name="app_key" type="string"/>
+      <arg name="source_label" type="string"/>
+      <arg name="persist_mode" type="uint"/>
+    </event>
+    <event name="grant_removed" since="2">
+      <arg name="id" type="string"/>
+    </event>
     <event name="show"><arg name="origin" type="uint" enum="origin"/></event>
   </interface>
 </protocol>

@@ -28,6 +28,8 @@ pub(super) const LINEAR: u64 = 0;
 
 /// Arguments of `create_session` the stream needs.
 pub(super) struct Create<'a> {
+    /// App name for the panel's LIVE popover; may be empty.
+    pub(super) app: &'a str,
     pub(super) source: &'a WmShareSourceV1,
     pub(super) cursor_mode: WEnum<CursorMode>,
     pub(super) size_mode: WEnum<SizeMode>,
@@ -110,6 +112,11 @@ impl State {
 
         if stream.traced() {
             self.remember_region(&stream.source);
+            self.panel_stream_started(
+                stream_id,
+                request.app.to_owned(),
+                crate::handlers::panel::capture::source_text(&label),
+            );
             self.trace.push(Event::Capture(CaptureEvent::Portal {
                 id: stream_id,
                 source: label,
@@ -161,6 +168,7 @@ impl State {
         self.capture.jobs.release(&self.dma_poll, ring);
 
         if stream.traced() {
+            self.panel_capture_ended(id);
             self.trace
                 .push(Event::Capture(CaptureEvent::Stop { id, reason }));
         }
@@ -274,8 +282,16 @@ impl Dispatch<WmShareSessionV1, SessionData> for State {
             }
             session::Request::Refresh => stream.damage_all(),
             session::Request::Retarget { source } => state.retarget(object, data.0, &source),
-            session::Request::Pause { on } => stream.paused = on != 0,
-            // Viewers and transport feed the panel's LIVE popover (S12).
+            session::Request::Pause { on } => {
+                stream.paused = on != 0;
+                state.panel_capture_state_changed();
+            }
+            session::Request::ViewerAdded { viewer_id, name } => {
+                state.panel_viewer_added(data.0, viewer_id, name);
+            }
+            session::Request::ViewerRemoved { viewer_id } => {
+                state.panel_viewer_removed(data.0, viewer_id);
+            }
             _ => {}
         }
     }

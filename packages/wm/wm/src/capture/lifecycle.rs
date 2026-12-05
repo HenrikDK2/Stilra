@@ -32,6 +32,7 @@ impl State {
         self.capture
             .sessions
             .push(Session::new(id, object, content));
+        self.panel_session_started(id, content);
         self.trace
             .push(Event::Capture(CaptureEvent::Session { id }));
 
@@ -48,6 +49,7 @@ impl State {
 
         let session = self.capture.sessions.remove(index);
         let reads_frame = session.reads_frame();
+        self.panel_capture_ended(id);
 
         if session.window.is_some() {
             self.mark_captured();
