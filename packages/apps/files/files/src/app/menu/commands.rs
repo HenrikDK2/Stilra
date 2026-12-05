@@ -1,3 +1,4 @@
+use files_core::Column;
 use stilra_app::ui::widgets::{MenuAction, MenuItem};
 
 use super::{Action, Command, MenuKind, PopupMenu};
@@ -9,6 +10,18 @@ impl PopupMenu {
         let paste = MenuItem::Row;
 
         let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::GridMore => &[
+                MenuItem::Row("New window"),
+                MenuItem::Toggle("Show hidden files", hidden),
+                MenuItem::Row("Keyboard shortcuts"),
+                MenuItem::Row("Sort by ▸"),
+            ],
+            MenuKind::Sort => &[
+                MenuItem::Row("Name"),
+                MenuItem::Row("Size"),
+                MenuItem::Row("Modified"),
+                MenuItem::Row("Type"),
+            ],
             MenuKind::More => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -78,9 +91,22 @@ impl PopupMenu {
             (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
                 Some(Command::Operation(Action::Bookmark))
             }
-            (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
-            (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
-            (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(0)) => {
+                Some(Command::NewWindow)
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Toggle(1, hidden)) => {
+                Some(Command::Hidden(hidden))
+            }
+            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(2)) => {
+                Some(Command::Shortcuts)
+            }
+            (MenuKind::GridMore, MenuAction::Activate(3)) => Some(Command::SortMenu),
+            (MenuKind::Sort, MenuAction::Activate(index)) => {
+                [Column::Name, Column::Size, Column::Modified, Column::Type]
+                    .get(index)
+                    .copied()
+                    .map(Command::Sort)
+            }
             (
                 MenuKind::Context | MenuKind::Folder | MenuKind::Place | MenuKind::Device,
                 MenuAction::Activate(0),

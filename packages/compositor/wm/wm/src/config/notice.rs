@@ -100,7 +100,7 @@ impl State {
             return;
         }
 
-        let banner = crate::overlay::Banner::message(self.w, self.h, message);
+        let banner = crate::overlay::Banner::message(self.w, self.h, message, &self.theme);
         self.dirty.add(banner.rect);
         let old = self.banner.replace(banner);
 

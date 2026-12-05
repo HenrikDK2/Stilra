@@ -5,6 +5,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+use files_core::Column;
 use stilra_app::{
     DamageSurface, Size,
     ui::{
@@ -33,6 +34,8 @@ pub(super) enum MenuKind {
     Device,
     Bookmark(bool, Option<u32>),
     Shortcuts,
+    GridMore,
+    Sort,
     OpenWith,
     Properties,
 }
@@ -41,6 +44,8 @@ pub(super) enum Command {
     NewWindow,
     Hidden(bool),
     Shortcuts,
+    SortMenu,
+    Sort(Column),
     Terminal(Option<PathBuf>),
     Open(PathBuf),
     Operation(Action),
@@ -77,6 +82,7 @@ impl PopupMenu {
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
         let height = match kind {
             MenuKind::More => 108,
+            MenuKind::GridMore | MenuKind::Sort => 136,
             MenuKind::Context if target.is_some() => 230,
             MenuKind::Context => 136,
             MenuKind::Folder => 288,

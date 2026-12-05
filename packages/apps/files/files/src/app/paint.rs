@@ -49,22 +49,13 @@ impl App {
             self.navigation.history.back().is_some(),
             self.navigation.history.forward().is_some(),
             current.parent().is_some(),
-            true,
-            true,
-            true,
-            true,
         ];
         let count = self.list.entries.visible().len();
         let query = self.filter.query.as_deref();
+        let grid = self.settings.grid;
+        let thumbs = &self.thumbnails;
 
-        let background = if self.settings.translucent {
-            theme.glass
-        } else {
-            Rgba {
-                alpha: 255,
-                ..theme.popover
-            }
-        };
+        let background = background(theme, self.settings.translucent);
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
@@ -77,7 +68,9 @@ impl App {
             theme,
             background,
             zone,
-            settled: self.navigation.metadata.is_none()
+            settled: !grid.active
+                && !thumbs.tiles.has_tiles()
+                && self.navigation.metadata.is_none()
                 && !self.navigation.inflight_metadata
                 && !self.ops.overlays_list()
                 && cut.is_none(),
@@ -108,14 +101,22 @@ impl App {
 
                 if layout.header.intersects(clip) {
                     header(&mut brush, layout, available);
+                    grid.paint_switch(&mut brush, layout);
                     pathbar.paint(&mut brush, layout.path, query);
                 }
 
                 sidebar.paint(&mut brush, layout.sidebar, current, &self.input);
-                list.paint_columns(&mut brush, layout, self.settings.sort);
+
+                if !grid.active {
+                    list.paint_columns(&mut brush, layout, self.settings.sort);
+                }
 
                 if !viewport {
-                    list.paint_rows(&mut brush, layout, (status, query), zone);
+                    if grid.active && count != 0 {
+                        grid.paint(&mut brush, layout, list, thumbs);
+                    } else {
+                        list.paint_rows(&mut brush, layout, (status, query), zone, &thumbs.tiles);
+                    }
 
                     if let Some(names) = cut {
                         list.paint_cut(&mut brush, layout, names, background);
@@ -173,6 +174,17 @@ impl App {
     }
 }
 
+fn background(theme: &stilra_app::ui::Theme, translucent: bool) -> Rgba {
+    if translucent {
+        theme.glass
+    } else {
+        Rgba {
+            alpha: 255,
+            ..theme.popover
+        }
+    }
+}
+
 fn footer_labels(
     listing: &files_core::Entries,
     sidebar: &Sidebar,
@@ -206,11 +218,11 @@ fn footer_labels(
     (text, device)
 }
 
-fn header(brush: &mut Brush, layout: Layout, available: [bool; 7]) {
+fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
     for (index, label) in ["‹", "›", "↑", "⌕", "☰", "−", "×"].into_iter().enumerate() {
         let area = layout.header_button(index);
 
-        let color = if available[index] {
+        let color = if available.get(index).copied().unwrap_or(true) {
             brush.theme.text1
         } else {
             brush.theme.text3

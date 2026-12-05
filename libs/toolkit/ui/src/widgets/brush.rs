@@ -23,6 +23,52 @@ pub struct Brush<'a, 'p> {
 }
 
 impl<'a, 'p> Brush<'a, 'p> {
+    /// Two centered lines for a filename, keeping its end when truncating.
+    pub fn filename(&mut self, value: &str, style: Style, rect: Rect) {
+        let height = rect.height / 2;
+        let first = Rect::new(rect.x, rect.y, rect.width, height);
+        let scale = self.painter.scale();
+        let end = self.text.line_end(value, style, first, scale);
+
+        if end == value.len() {
+            self.caption(value, style, first, self.theme.text1);
+            return;
+        }
+
+        let second = Rect::new(rect.x, rect.y + height, rect.width, height);
+        let keep = self.text.line_end(&value[end..], style, second, scale);
+
+        if end + keep == value.len() {
+            self.caption(&value[..end], style, first, self.theme.text1);
+            self.caption(&value[end..], style, second, self.theme.text1);
+            return;
+        }
+
+        let prefix = self.text.line_end(
+            value,
+            style,
+            Rect {
+                width: (rect.width - 18).max(1),
+                ..first
+            },
+            scale,
+        );
+        let head = format!("{}…", &value[..prefix]);
+        let mut start = value
+            .char_indices()
+            .rev()
+            .take(96)
+            .last()
+            .map_or(end, |(start, _)| start.max(end));
+
+        while self.text.line_end(&value[start..], style, second, scale) < value.len() - start {
+            start += value[start..].chars().next().unwrap().len_utf8();
+        }
+
+        self.caption(&head, style, first, self.theme.text1);
+        self.caption(&value[start..], style, second, self.theme.text1);
+    }
+
     pub fn new(painter: &'a mut Painter<'p>, text: &'a mut Text, theme: &'a Theme) -> Self {
         Self {
             painter,

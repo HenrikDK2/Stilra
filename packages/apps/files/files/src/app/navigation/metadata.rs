@@ -80,6 +80,10 @@ impl App {
         for (name, data) in rows {
             let id = entries.find(&name);
 
+            if change && let Some(id) = id {
+                self.thumbnails.invalidate(id);
+            }
+
             match data {
                 Some(data) => {
                     if let Some(id) = id.or_else(|| entries.push(&name, data.kind)) {

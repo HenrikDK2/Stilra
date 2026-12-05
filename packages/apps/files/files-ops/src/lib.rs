@@ -9,3 +9,4 @@ pub mod loader;
 pub mod places;
 pub mod properties;
 mod statvfs;
+pub mod thumb;

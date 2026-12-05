@@ -65,6 +65,11 @@ impl App {
             return;
         }
 
+        if self.settings.grid.active && self.input.mods.ctrl() {
+            self.zoom_grid(if vertical < 0.0 { 1 } else { -1 });
+            return;
+        }
+
         let amount = self.input.scroll_rest + vertical;
         let delta = amount.trunc() as i32;
         self.input.scroll_rest = amount.fract();
@@ -190,16 +195,26 @@ impl App {
     }
 
     fn header_click(&mut self, x: i32, y: i32) {
-        let button = (0..7).find(|&index| self.layout.header_button(index).contains(x, y));
+        let button = (0..9).find(|&index| self.layout.header_button(index).contains(x, y));
 
         match button {
             Some(0) => self.relative_navigation(Direction::Back),
             Some(1) => self.relative_navigation(Direction::Forward),
             Some(2) => self.relative_navigation(Direction::Visit),
             Some(3) => self.perform(Action::Filter),
-            Some(4) => self.show_menu(MenuKind::More, (x, self.layout.header.bottom()), None),
+            Some(4) => self.show_menu(
+                if self.settings.grid.active {
+                    MenuKind::GridMore
+                } else {
+                    MenuKind::More
+                },
+                (x, self.layout.header.bottom()),
+                None,
+            ),
             Some(5) => self.window.role.toplevel().set_minimized(),
             Some(6) => self.window.closed = true,
+            Some(7) => self.set_grid(false),
+            Some(8) => self.set_grid(true),
             _ if self.layout.path.contains(x, y) => {
                 if self.filter.query.is_none()
                     && let Some(path) = self.pathbar.target(x, y)
@@ -238,12 +253,7 @@ impl App {
             .zip(self.layout.fields(self.layout.columns))
             .find(|(_, area)| area.contains(x, y))
         {
-            let sort = &mut self.settings.sort;
-            sort.descending = sort.column == column && !sort.descending;
-            sort.column = column;
-            self.apply_filter();
-            self.damage.add(self.layout.columns);
-            self.list_changed();
+            self.sort_by(column);
         }
     }
 

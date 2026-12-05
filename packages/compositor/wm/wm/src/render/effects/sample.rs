@@ -38,7 +38,20 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
     if x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h {
         if s.border {
             // The focus highlight belongs to the final border paint.
-            *out = [68, 62, 54, 255];
+            let pixel = crate::render::fill::premultiplied(s.outline.inactive);
+
+            if pixel[3] == 255 {
+                *out = pixel;
+                return;
+            }
+
+            stilra_sys::opacity::blend(
+                std::slice::from_mut(out),
+                std::slice::from_ref(&pixel),
+                stilra_sys::opacity::Backdrop::Frame,
+                100,
+                true,
+            );
         }
 
         return;

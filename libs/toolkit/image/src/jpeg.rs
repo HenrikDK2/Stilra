@@ -376,7 +376,16 @@ pub fn decode(source: &[u8]) -> Result<Image, Error> {
     decode_with(source, JpegScale::Full, usize::MAX)
 }
 
-fn decode_with(mut source: &[u8], scale: JpegScale, workers: usize) -> Result<Image, Error> {
+fn decode_with(source: &[u8], scale: JpegScale, workers: usize) -> Result<Image, Error> {
+    decode_oriented(source, scale, workers, None)
+}
+
+pub(super) fn decode_oriented(
+    mut source: &[u8],
+    scale: JpegScale,
+    workers: usize,
+    orientation: Option<u8>,
+) -> Result<Image, Error> {
     if marker(&mut source)? != SOI {
         return Err("missing JPEG SOI");
     }
@@ -387,6 +396,7 @@ fn decode_with(mut source: &[u8], scale: JpegScale, workers: usize) -> Result<Im
         let tag = marker(&mut source)?;
 
         if tag == EOI {
+            decoder.orientation = orientation.unwrap_or(decoder.orientation);
             return decoder.finish();
         }
 

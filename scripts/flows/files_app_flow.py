@@ -16,7 +16,14 @@ SIZE = "1280x800"
 
 @contextmanager
 def files_session(
-    *, size=SIZE, config=CONFIG, prepare=lambda _: None, wm_config="", app_env=None, home=None
+    *,
+    size=SIZE,
+    config=CONFIG,
+    prepare=lambda _: None,
+    wm_config="",
+    app_env=None,
+    home=None,
+    start_path=None,
 ):
     with session("--size", size, config=wm_config, env={"WM_BENCH_SIZE": size}) as display:
         home = home or display.path / "home"
@@ -33,8 +40,13 @@ def files_session(
             "WM_FILES_TRACE": "1",
             **(app_env or {}),
         }
+        command = [BIN / "files", "--config", config_path]
+
+        if start_path is not None:
+            command.append(start_path)
+
         app = display.process(
-            [BIN / "files", "--config", config_path],
+            command,
             env=env,
             stdout=sp.PIPE,
             stderr=sp.PIPE,
@@ -74,19 +86,21 @@ def files_navigate():
 def files_theme_terminal():
     with files_session() as (display, app, home, config):
         line(app.stderr, b"files-ready")
-        before = display.frame().pixel(280, 220)
+        assert display.frame().pixel(280, 220) == (0x14, 0x16, 0x1C)
         report = home.parent / "terminal-cwd"
         os.mkfifo(report)
         command = f'{os.environ["SHELL"]} -c "pwd > {report}"'
         replacement = config.with_suffix(".new")
         replacement.write_text(
             CONFIG + f"files {{\n    theme = light\n    terminal = {command}\n}}\n"
+            "theme {\n    popover = #493366\n}\n"
         )
         replacement.replace(config)
+        line(app.stderr, b"invalid setting theme = light")
         line(app.stderr, b"files-config-reloaded")
         line(app.stderr, b"files-frame")
         line(app.stderr, b"files-presented")
-        assert display.frame().pixel(280, 220) != before
+        assert display.frame().pixel(280, 220) == (0x49, 0x33, 0x66)
         display.send("Ctrl+Alt+t")
 
         with report.open() as stream:
@@ -216,6 +230,8 @@ def files_menu():
 
 
 def named_flows():
+    from files_thumbnail_flow import files_thumbnails
+
     return {
         "files-navigate": files_navigate,
         "files-theme-terminal": files_theme_terminal,
@@ -225,6 +241,7 @@ def named_flows():
         "files-menu": files_menu,
         "files-open-with": files_open_with,
         "files-properties": files_properties,
+        "files-thumbnails": files_thumbnails,
     }
 
 

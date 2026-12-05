@@ -316,6 +316,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-greetd",
  "stilra-login",
+ "stilra-os",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",

@@ -1,5 +1,6 @@
 mod bindings;
 mod filter;
+mod grid;
 mod input;
 mod layout;
 mod list;
@@ -46,6 +47,7 @@ struct App {
     sidebar: Sidebar,
     mounts: Mounts,
     list: List,
+    thumbnails: grid::Thumbnails,
     navigation: Navigation,
     pathbar: PathBar,
     input: Input,
@@ -94,6 +96,7 @@ impl App {
     }
 
     fn apply_filter(&mut self) {
+        self.thumbnails.replan();
         self.filter.apply(
             &mut self.list.entries,
             self.settings.sort,
@@ -109,7 +112,13 @@ impl App {
     }
 
     fn relayout(&mut self) {
-        self.layout = Layout::new(self.view_size, self.sidebar.width);
+        self.layout = Layout::new(self.view_size, self.sidebar.width, self.settings.grid);
+        self.list.scroll = self.list.scroll.clamp(
+            0,
+            self.layout
+                .list
+                .max_scroll(self.list.entries.visible().len()),
+        );
         self.pathbar
             .layout(self.layout.path, self.navigation.history.path());
         self.invalidate();

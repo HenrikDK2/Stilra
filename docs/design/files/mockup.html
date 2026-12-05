@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-state="main">
+<html lang="en" data-state="main">
 <head>
 <meta charset="utf-8">
 <title>wm files: design mockup</title>
@@ -11,7 +11,7 @@
   --mono:"Noto Sans Mono","DejaVu Sans Mono",monospace;
   --r-lg:20px; --r-md:14px; --r-sm:10px;
 }
-:root[data-theme=dark]{
+:root{
   --accent:#f5a524; --accent-ink:#1c1200; --accent-text:#f7b54a; --accent-soft:rgba(245,165,36,.16);
   --text-1:#eceef2; --text-2:#b6bcc8; --text-3:#8e95a3;
   --glass:rgba(20,22,28,.78); --popover:rgba(24,26,33,.92); --card:rgba(255,255,255,.055);
@@ -22,18 +22,6 @@
   --danger:#ff6b5e; --success:#4cc38a;
   --wall-a:#12161e; --wall-b:#0b0e13;
   --blob-1:rgba(245,165,36,.20); --blob-2:rgba(46,150,160,.26); --blob-3:rgba(120,96,200,.16);
-}
-:root[data-theme=light]{
-  --accent:#e8930c; --accent-ink:#1c1200; --accent-text:#965000; --accent-soft:rgba(232,147,12,.18);
-  --text-1:#14161b; --text-2:#424856; --text-3:#5d6473;
-  --glass:rgba(250,250,252,.80); --popover:rgba(252,252,253,.94); --card:rgba(255,255,255,.66);
-  --hover:rgba(20,30,50,.08); --separator:rgba(20,30,50,.10);
-  --border:rgba(20,30,50,.10); --highlight:rgba(255,255,255,.7); --shadow:rgba(30,40,60,.22);
-  --focus:#965000; --ws-empty:rgba(20,30,50,.035); --ws-occupied:rgba(20,30,50,.10);
-  --toggle-off:rgba(20,30,50,.06); --slider-track:rgba(20,30,50,.13);
-  --danger:#c8372d; --success:#1f8a5a;
-  --wall-a:#eef0f3; --wall-b:#e2e5ea;
-  --blob-1:rgba(245,165,36,.28); --blob-2:rgba(70,170,180,.24); --blob-3:rgba(150,130,220,.18);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -340,8 +328,6 @@ mark{background:var(--accent-soft);color:var(--accent-text);border-radius:3px;pa
 <script>
 const P = new URLSearchParams(location.search);
 const state = P.get('state') || 'main';
-const theme = P.get('theme') || (state === 'light' ? 'light' : 'dark');
-document.documentElement.dataset.theme = theme;
 document.documentElement.dataset.state = state;
 
 const ico = (id, cls = 's18') => `<svg class="ico ${cls}"><use href="#i-${id}"/></svg>`;
@@ -473,13 +459,13 @@ function menu(x, y, header, items) {
 if (view === 'list') {
   const marks = {};
   if (state === 'filter') marks['Invoices'] = 'sel kfocus';
-  if (state === 'main' || state === 'light') { marks['aurora-over-vik.jpg'] = 'sel kfocus'; marks['report-q4.pdf'] = 'hov'; }
+  if (state === 'main') { marks['aurora-over-vik.jpg'] = 'sel kfocus'; marks['report-q4.pdf'] = 'hov'; }
   if (state === 'menu-archive') marks['photos-iceland-2026.zip'] = 'ctx';
   if (state === 'bookmark') marks['Invoices'] = 'sel drag';
   if (state === 'extract') marks['photos-iceland-2026.zip'] = 'sel';
   if (state === 'compress') marks['Invoices'] = 'sel';
   let left = `<span><b>14</b> items</span>`;
-  if (state === 'main' || state === 'light') left = `<span><b>14</b> items · 1 selected, <b>6.1 MB</b></span><span>4032 × 3024</span>`;
+  if (state === 'main') left = `<span><b>14</b> items · 1 selected, <b>6.1 MB</b></span><span>4032 × 3024</span>`;
   if (state === 'filter') left = `<span><b>2</b> of 14 items match · Enter opens · Esc clears</span>`;
   if (state === 'menu-archive' || state === 'extract') left = `<span><b>14</b> items · 1 selected, <b>3.24 GB</b></span><span>Zip · 1 208 files</span>`;
   const op = state === 'extract' ? `<span class="op">${ico('extract','s14')}Extracting<span class="pb"><i style="width:38%"></i></span>38%</span>` : '';

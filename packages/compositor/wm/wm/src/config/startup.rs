@@ -3,7 +3,7 @@
 use super::{Config, State, io, source};
 use crate::{args::Options, backend::nested::probe::Host, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
-use stilra_config::WatchedConfig;
+use stilra_config::{Theme, WatchedConfig};
 
 const GREETER_CONFIG: &str = "workspace-swipe = no
 idle {
@@ -23,8 +23,9 @@ pub(crate) struct Startup {
 
 pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std::error::Error>> {
     if options.greeter.is_some() {
-        let config = Config::parse(GREETER_CONFIG, options.modifier)
+        let mut config = Config::parse(GREETER_CONFIG, options.modifier)
             .expect("embedded greeter configuration");
+        config.theme = Theme::for_greeter();
 
         return Ok(Some(Startup {
             path: None,
@@ -94,7 +95,9 @@ impl State {
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
         self.keys = config.keys;
         self.host.capture.host_key = config.nested_host_key;
-        self.apply_window_settings(config.window, config.outline, config.animations);
+        self.theme = config.theme;
+        self.capture.indicator.configure(&self.theme);
+        self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_input(
             config.input,

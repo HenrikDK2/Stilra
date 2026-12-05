@@ -25,7 +25,7 @@ pub fn run() -> Result<()> {
 fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
     let mut menu = Menu::new();
     let compositor = Overlay::menu("osd-power")
-        .background(paint::SCRIM)
+        .background(|theme| theme.overlay_scrim)
         .bounds(|size| {
             Layout::new(size.width as i32, size.height as i32)
                 .card(menu::View::List)
