@@ -14,6 +14,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | App ports onto `stilra-app` (OSD, panel, lock, picker) after API ergonomics | libs |
+| Structure moves: wm src groups, handler families | wm |
 | API ergonomics: minimal boilerplate across all apps (config 1 line, service 1 line, declarative surfaces/widgets), calibrate + wallpaper ports | libs |
 
 ## Next (unblocked, not started)
@@ -24,7 +25,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Waits for |
 | --- | --- |
-| Structure moves: packages by role, src by concern | all running agents done |
+| Structure moves: panel, portal (`design/structure-moves.md`) | reuse-wave-2b ports |
+| Structure moves: package roles, library layers | all app API waves done |
 | `--renderer auto` as default | Vulkan wins every bench row (stage 2) |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 | File manager (`design/files/`, S3 onward) | owner |
