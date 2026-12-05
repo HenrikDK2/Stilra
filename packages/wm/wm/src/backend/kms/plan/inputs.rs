@@ -37,6 +37,14 @@ pub(in crate::backend::kms) fn open_new_inputs(
                 let keyboard =
                     caps.keyboard() && (id.bustype, id.vendor, id.product) != (3, 0x28de, 0x1304);
                 let kind = caps.kind().unwrap_or(Kind::Keyboard);
+                stilra_log::info!(
+                    "input",
+                    device = input.node,
+                    name = input.name,
+                    kind = kind,
+                    keyboard = keyboard,
+                    "opened input device"
+                );
 
                 if verbose {
                     println!(
@@ -54,11 +62,17 @@ pub(in crate::backend::kms) fn open_new_inputs(
                     keyboard,
                 });
             }
-            Ok(_) => eprintln!(
+            Ok(_) => stilra_log::warn!(
+                "input",
                 "skipping {}: no keyboard, pointer, touch or tablet capability",
                 input.node.display()
             ),
-            Err(e) => eprintln!("skipping {} ({}): {e}", input.node.display(), input.name),
+            Err(e) => stilra_log::warn!(
+                "input",
+                device = input.node,
+                name = input.name,
+                "open failed: {e}"
+            ),
         }
     }
 

@@ -264,7 +264,7 @@ impl Programs {
     /// Runs the `lock --watch` service, which locks on logind requests; absent binary: off.
     pub fn lock_watch(&mut self, run: bool) -> std::io::Result<()> {
         if let Err(error) = self.polkit.configure(run, &self.socket, &self.signals) {
-            eprintln!("polkit agent launch failed: {error}");
+            stilra_log::warn!("app", "polkit agent launch failed: {error}");
         }
 
         self.lock.configure(
@@ -301,7 +301,7 @@ impl Programs {
         self.portal.watch(poll)?;
 
         if let Err(e) = self.start_portal(handle) {
-            eprintln!("wm-portal start failed: {e}");
+            stilra_log::warn!("app", "wm-portal start failed: {e}");
         }
 
         Ok(())
@@ -342,7 +342,7 @@ impl Programs {
         let result = self.portal.fired().and_then(|()| self.start_portal(handle));
 
         if let Err(e) = result {
-            eprintln!("wm-portal respawn failed: {e}");
+            stilra_log::warn!("app", "wm-portal respawn failed: {e}");
         }
     }
 
@@ -366,14 +366,14 @@ impl crate::state::State {
         for (name, result) in self.programs.reap() {
             match result {
                 // The lock watcher is optional: a failure keeps its feature off without a banner.
-                Err(e) if name == "Lock" => eprintln!("lock watcher failed: {e}"),
+                Err(e) if name == "Lock" => stilra_log::warn!("app", "lock watcher failed: {e}"),
                 Err(e) => self.companion_error(name, e),
                 Ok(()) => {}
             }
         }
 
         if let Err(e) = self.programs.portal.reap() {
-            eprintln!("wm-portal reap failed: {e}");
+            stilra_log::warn!("app", "wm-portal reap failed: {e}");
         }
     }
 }

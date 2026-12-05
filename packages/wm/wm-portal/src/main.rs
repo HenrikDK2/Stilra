@@ -5,6 +5,8 @@
 use stilra_app::command_status;
 
 fn main() {
+    let _logs = stilra_log::init("wm-portal");
+
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
     match arguments.as_slice() {
@@ -20,7 +22,8 @@ fn main() {
             }
         }),
         _ => {
-            eprintln!("usage: wm-portal [--ensure]");
+            stilra_log::warn!("app", "usage: wm-portal [--ensure]");
+            stilra_log::flush();
             std::process::exit(2)
         }
     }

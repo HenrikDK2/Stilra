@@ -222,7 +222,7 @@ impl Session<'_> {
             }
 
             if s.output_color.take().is_some() {
-                eprintln!("HDR modeset rejected ({e}); using SDR");
+                stilra_log::warn!("kms", "HDR modeset rejected ({e}); using SDR");
                 s.set_output_color(Default::default());
                 s.dirty.add(s.bounds());
 
@@ -254,7 +254,7 @@ impl Session<'_> {
                 return Err(e.into());
             };
 
-            eprintln!("cursor plane rejected ({e}); using software cursor");
+            stilra_log::warn!("kms", "cursor plane rejected ({e}); using software cursor");
             req.set(p.id, &p.fb, 0)?;
             req.set(p.id, &p.crtc, 0)?;
             self.initial.set(p.id, &p.fb, 0)?;

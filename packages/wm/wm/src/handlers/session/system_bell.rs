@@ -124,11 +124,11 @@ requests!(
         ));
 
         if let Err(error) = state.flash_bell(surface) {
-            eprintln!("wm: bell flash failed: {error}");
+            stilra_log::warn!("app", "wm: bell flash failed: {error}");
         }
 
         if let Err(error) = state.programs.ring_bell() {
-            eprintln!("wm: bell command failed: {error}");
+            stilra_log::warn!("app", "wm: bell command failed: {error}");
         }
     }
 );

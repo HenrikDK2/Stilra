@@ -22,6 +22,18 @@ pub(crate) struct Startup {
 }
 
 pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std::error::Error>> {
+    #[cfg(debug_assertions)]
+    if options.backend == "headless" {
+        crate::diagnostics::test_logging();
+    }
+
+    stilra_log::info!(
+        "startup",
+        backend = options.backend,
+        renderer = options.renderer,
+        "compositor configuration"
+    );
+
     if options.greeter.is_some() {
         let mut config = Config::parse(GREETER_CONFIG, options.modifier)
             .expect("embedded greeter configuration");
@@ -41,6 +53,7 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
     let required = options.config.is_some();
     let watch_enabled = !options.check && !options.kms_options.dry;
     let path = source::path(options.config.take(), watch_enabled)?;
+    stilra_log::info!("config", path = path, "compositor configuration source");
     let watch = path
         .as_deref()
         .filter(|_| watch_enabled)

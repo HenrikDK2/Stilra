@@ -30,7 +30,16 @@ mod selection;
 pub use manager::WIRE;
 pub use selection::FIRST as TRANSFER;
 pub struct Peer;
-impl wayland_server::backend::ClientData for Peer {}
+impl wayland_server::backend::ClientData for Peer {
+    fn disconnected(
+        &self,
+        client: wayland_server::backend::ClientId,
+        reason: wayland_server::backend::DisconnectReason,
+    ) {
+        crate::diagnostics::disconnected(client, reason);
+    }
+}
+
 pub const LISTENER: u64 = 1 << 62;
 pub const READY: u64 = LISTENER + 1;
 
@@ -243,7 +252,7 @@ impl Server {
 
         if let Err(e) = result {
             if e.kind() != io::ErrorKind::UnexpectedEof {
-                eprintln!("Xwayland disconnected: {e}");
+                stilra_log::warn!("app", "Xwayland disconnected: {e}");
             }
 
             self.reset(state, poll)?;

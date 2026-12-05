@@ -42,7 +42,7 @@ impl Store {
                 return Self::empty(path, false);
             }
             Err(error) => {
-                eprintln!("wm-portal: cannot read {}: {error}", file.display());
+                stilra_log::warn!("app", "wm-portal: cannot read {}: {error}", file.display());
                 return Self::empty(path, true);
             }
         };
@@ -54,7 +54,7 @@ impl Store {
         let mut lines = text.lines();
 
         if lines.next() != Some(HEADER) {
-            eprintln!("wm-portal: {} has an unknown header", file.display());
+            stilra_log::warn!("app", "wm-portal: {} has an unknown header", file.display());
             return Self::empty(path, true);
         }
 
@@ -138,7 +138,7 @@ impl Store {
         }
 
         if let Err(error) = write_atomic(path, &text) {
-            eprintln!("wm-portal: cannot save {}: {error}", path.display());
+            stilra_log::warn!("app", "wm-portal: cannot save {}: {error}", path.display());
         }
     }
 }

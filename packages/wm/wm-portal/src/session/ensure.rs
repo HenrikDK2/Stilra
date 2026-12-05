@@ -118,7 +118,10 @@ pub(crate) fn time_scale() -> u64 {
 }
 
 fn spawn_failed(error: &dyn Error) {
-    eprintln!("wm-portal --ensure: cannot ask wm to start the portal: {error}");
+    stilra_log::warn!(
+        "app",
+        "wm-portal --ensure: cannot ask wm to start the portal: {error}"
+    );
 }
 
 #[derive(Default)]

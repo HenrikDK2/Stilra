@@ -77,7 +77,7 @@ impl WindowLoop {
         match self.dispatch() {
             Ok(running) => running,
             Err(error) => {
-                eprintln!("files: Window closed: {error}");
+                stilra_log::warn!("app", "files: Window closed: {error}");
                 false
             }
         }
@@ -128,7 +128,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                 }
                 Ok(None) => {}
                 Err(error) if windows.is_empty() => return Err(error),
-                Err(error) => eprintln!("files: Could not open window: {error}"),
+                Err(error) => stilra_log::warn!("app", "files: Could not open window: {error}"),
             }
         }
 
@@ -164,7 +164,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                             .borrow_mut()
                             .append(&mut service.take_requests()),
                         Err(error) => {
-                            eprintln!("files: FileManager1: {error}");
+                            stilra_log::warn!("app", "files: FileManager1: {error}");
                             bus = None;
                         }
                     }

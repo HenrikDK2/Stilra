@@ -163,7 +163,7 @@ impl State {
     /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
     /// compose.
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
-        eprintln!("gpu: device lost ({cause}); software rendering");
+        stilra_log::warn!("app", "gpu: device lost ({cause}); software rendering");
         self.trace.push(Event::Number("gpu-device-lost", self.seq));
 
         if let Some(fence) = gpu.pending.take() {
@@ -190,7 +190,7 @@ impl State {
         if let Some(recovery) = &mut self.gpu_recovery
             && let Err(e) = recovery.arm(poll)
         {
-            eprintln!("gpu: retry timer: {e}");
+            stilra_log::warn!("app", "gpu: retry timer: {e}");
         }
     }
 
@@ -234,7 +234,7 @@ impl State {
 
         match recovery.selection.open("headless", (self.w, self.h)) {
             Ok(Some(renderer)) => {
-                eprintln!("gpu: Vulkan restored");
+                stilra_log::info!("app", "gpu: Vulkan restored");
                 self.trace.push(Event::Number("gpu-restored", self.seq));
                 self.gpu = Some(renderer);
                 self.copier.reset();
@@ -243,7 +243,7 @@ impl State {
             }
             Ok(None) => {}
             Err(e) => {
-                eprintln!("gpu: Vulkan retry failed: {e}");
+                stilra_log::warn!("app", "gpu: Vulkan retry failed: {e}");
                 recovery.arm(poll)?;
             }
         }

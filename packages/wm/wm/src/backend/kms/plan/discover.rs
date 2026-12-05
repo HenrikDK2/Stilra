@@ -54,7 +54,7 @@ impl Plan {
             let card = match open(&node.node) {
                 Ok(card) => card,
                 Err(error) if !opts.dry && opts.card.is_none() => {
-                    eprintln!("skipping {}: {error}", node.node.display());
+                    stilra_log::warn!("kms", "skipping {}: {error}", node.node.display());
                     continue;
                 }
                 Err(error) => {
@@ -309,10 +309,20 @@ impl Plan {
                     color.print_restore();
                     super::matrix::print(&cp, opts, color.hdr.is_some());
                 } else if let Some(reason) = color.fallback_reason() {
-                    eprintln!("SDR fallback: {reason}");
+                    stilra_log::warn!("kms", "SDR fallback: {reason}");
                 }
 
                 dry_input_check?;
+                stilra_log::info!(
+                    "kms",
+                    device = node.node,
+                    output = name,
+                    size = (mode.hdisplay, mode.vdisplay),
+                    refresh_hz = super::hz(&mode),
+                    crtc = crtc,
+                    cursor_plane = cursor.as_ref().map(|plane| plane.id),
+                    "DRM mode selected"
+                );
                 return Ok(Self {
                     card,
                     pipe,

@@ -137,7 +137,7 @@ Tooling:
 
 ## Session environment
 
-- The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The wrapper imports its Wayland socket and desktop environment into D-Bus activation and systemd user services. Diagnostics go to the `stilra-session` journal tag and `$XDG_STATE_HOME/stilra/session.log` (default `~/.local/state/stilra/session.log`). Ctrl+Alt+Backspace exits even with custom bindings.
+- The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The launcher imports its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
 
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
@@ -548,6 +548,27 @@ idle {
 - `zwlr_output_power_manager_v1`: changing a power object's mode affects its output and sends that output's current mode to its other power objects. New objects get the current mode. Idle screen-off blanks every output. Input wakes powered-off outputs.
 - D-Bus `org.freedesktop.ScreenSaver` exposes `Inhibit` and `UnInhibit` on the session bus. Cookies belong to the calling peer and expire on disconnect. The portal Inhibit interface forwards the idle flag through `wm_share_v1` v3. Closing the request or disconnecting releases the inhibitor.
 - Trace: `idle dim|lock|screen-off|suspend|resume`, `idle notify <ms> idled|resumed`, `output-power on|off`, `idle-spawn <pid>`.
+
+## Diagnostics
+
+Each component writes to stderr and to its own append-only log under
+`$XDG_STATE_HOME/stilra/logs` (default `~/.local/state/stilra/logs`).
+`STILRA_LOG_DIR` overrides the directory. The NixOS greeter service sets it to
+`/var/lib/stilra-greeter/logs`. A component retains its current log and two
+rotations of up to 2 MiB each.
+
+Records carry Unix wall time in seconds, monotonic nanoseconds, PID, level,
+component and category. `STILRA_LOG` accepts a level or comma-separated level
+overrides, for example `warn,wm=info,input=debug`. Category overrides take
+precedence over component overrides. The default level is info.
+Panics and fatal errors write a crash report with build information, backtrace
+and up to 64 recent records, then print its path to stderr. A saturated
+logging queue counts dropped records and reports the count once it drains.
+
+`just logs` shows recent records. `--follow` follows rotation of current files,
+`--component` matches a component or category, `--level` matches one severity,
+and `--since` takes a date understood by GNU date. `--bundle FILE.tar.gz`
+includes current and rotated logs, crash files, and system information.
 
 ## Trace contract
 

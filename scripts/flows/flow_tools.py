@@ -18,6 +18,7 @@ FILES = (("files", "--bin", "files"),)
 FILES_FIXTURES = (("files", "--example", "files-devices-fixture"),)
 FLASH_FIXTURE = (("files", "--example", "files-flash-fixture"),)
 LOCK = (("lock", "--bin", "lock"),)
+SESSION = (("wm", "--bin", "stilra-session"),)
 GREETER = (("stilra-greeter", "--bin", "stilra-greeter"),)
 POLKIT = (
     ("stilra-polkit", "--bin", "stilra-polkit"),
@@ -37,6 +38,7 @@ ALL = (
     + FILES_FIXTURES
     + FLASH_FIXTURE
     + LOCK
+    + SESSION
     + GREETER
     + POLKIT
     + CALIBRATE
@@ -53,7 +55,7 @@ CORE_MODULES = set(
     color_tuning_flow config_flow cursor_leftovers_flow data_control_flow
     animation_flow dmabuf_flow files_flow geometry_flow gesture_flow idle_flow input_flow
     kms_gpu_flow kms_scanout_flow kms_session_flow layout_flow live_session_flow
-    missing_flow output_color_flow planes_flow policy_flow policy_portal_flow
+    logging_flow missing_flow output_color_flow planes_flow policy_flow policy_portal_flow
     primary_flow protocol_batch_flows protocol_flow scale_flow screencopy_flow
     screenshare_config_flow share_border_flow share_cursor_flow share_flow share_shortcuts_flow
     syncobj_flow timing_flows touchpad_flow yuv_flow bench_flow background_effect_flow
@@ -93,6 +95,7 @@ PANEL_MODULES = set(
 """.split()
 )
 NAME_EXTRAS = {
+    "session-wrapper": SESSION,
     "gaps": (),
     "neighbors": (),
     "floating": (),

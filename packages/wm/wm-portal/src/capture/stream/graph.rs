@@ -25,7 +25,7 @@ impl Stream {
         self.node_events = events;
 
         if let Err(error) = result {
-            eprintln!("wm-portal: PipeWire connection lost: {error}");
+            stilra_log::warn!("app", "wm-portal: PipeWire connection lost: {error}");
             self.end(Some(reason::ERROR), requests);
         }
     }
@@ -86,11 +86,11 @@ impl Stream {
                 viewer_id: mix_id,
             }),
             Event::Failed(Error::VersionMismatch { .. }) => {
-                eprintln!("wm-portal: PipeWire version not supported");
+                stilra_log::warn!("app", "wm-portal: PipeWire version not supported");
                 self.end(Some(reason::VERSION), requests);
             }
             Event::Failed(error) => {
-                eprintln!("wm-portal: PipeWire node failed: {error:?}");
+                stilra_log::warn!("app", "wm-portal: PipeWire node failed: {error:?}");
                 self.end(Some(reason::ERROR), requests);
             }
             // ModifierChosen: wm offers only modifiers it can allocate

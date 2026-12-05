@@ -90,7 +90,7 @@ pub fn from_environment(wm_connected: bool) -> Box<dyn Streams> {
     match Producer::new() {
         Ok(producer) => Box::new(producer),
         Err(error) => {
-            eprintln!("wm-portal: stream producer unavailable: {error}");
+            stilra_log::warn!("app", "wm-portal: stream producer unavailable: {error}");
             Box::new(Unavailable::default())
         }
     }

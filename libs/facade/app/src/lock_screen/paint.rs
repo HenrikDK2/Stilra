@@ -52,7 +52,7 @@ impl Painting {
         let look = match Look::load_theme(None) {
             Ok(source) => Look::parse(&source),
             Err(error) => {
-                eprintln!("lock: cannot load theme defaults: {error}");
+                stilra_log::warn!("app", "lock: cannot load theme defaults: {error}");
                 Look::load()
             }
         };

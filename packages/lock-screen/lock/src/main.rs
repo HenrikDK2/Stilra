@@ -48,6 +48,8 @@ fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {
 }
 
 fn main() {
+    let _logs = stilra_log::init("lock");
+
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     let options = stilra_app::usage_or_exit("lock", USAGE, watch_options(&args));

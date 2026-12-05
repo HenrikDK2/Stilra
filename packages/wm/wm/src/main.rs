@@ -2,6 +2,7 @@ mod args;
 mod backend;
 mod capture;
 mod config;
+mod diagnostics;
 mod drag;
 mod handlers;
 mod input;
@@ -22,15 +23,16 @@ use std::io::{self, Write};
 use wayland_server::Display;
 
 use wm_core::config::Config;
+
+fn main() -> std::process::ExitCode {
+    diagnostics::run(run)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "quality backlog: extract named steps"
 )]
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut options) = args::parse()? else {
-        return Ok(());
-    };
-
+fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     options.renderer.prepare()?;
     let scale = args::time_scale(&options.backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
@@ -193,6 +195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         None
     };
+    diagnostics::outputs(&s);
     let mut starts = autostart::Autostart::new(&poll, scale)?;
     let mut greeter = session::greeter::Greeter::launch(
         greeter_binary.as_deref(),
@@ -247,7 +250,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let x = xserver.as_mut().unwrap();
 
                 if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
-                    eprintln!("Xwayland startup failed: {e}");
+                    stilra_log::warn!("app", "Xwayland startup failed: {e}");
                     x.reject_pending()?;
                 }
             }
@@ -260,25 +263,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.update_dnd(0);
             }
             4 => nested.as_mut().unwrap().dispatch(&mut s)?,
-            3 => match s.programs.signals.read()? {
-                (12, _) if devices.is_none() => s.exit = true,
-                (17, _) if restricted => {
-                    if greeter.as_mut().unwrap().exited()? {
-                        break;
-                    }
+            3 => {
+                if session::signal(
+                    &mut s,
+                    &poll,
+                    &mut greeter,
+                    &mut xserver,
+                    &mut headless,
+                    devices.is_none(),
+                )? {
+                    break;
                 }
-                (17, _) => {
-                    s.reap_programs();
-
-                    if let Some(x) = &mut xserver {
-                        x.reap(&mut s, &poll)?;
-                    }
-                }
-                (10, _) if devices.is_none() => {
-                    headless.request_dump();
-                }
-                _ => {}
-            },
+            }
             backend::kms::devices::TOKEN if devices.is_some() => {
                 let devices = devices.as_ref().unwrap();
                 backend::kms::devices::dispatch(

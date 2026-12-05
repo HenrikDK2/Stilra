@@ -139,7 +139,10 @@ impl Composed {
                 self.targets = Some(targets);
             }
             Err(error) => {
-                eprintln!("kms: GPU scanout targets unavailable ({error}); dumb buffers");
+                stilra_log::warn!(
+                    "kms",
+                    "kms: GPU scanout targets unavailable ({error}); dumb buffers"
+                );
                 trace.push(Event::Text(format!("kms-gpu-targets off: {error}").into()));
                 self.off = true;
             }

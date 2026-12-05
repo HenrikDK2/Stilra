@@ -13,3 +13,4 @@ wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 stilra-scale = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-keymap = { workspace = true }
+stilra-log = { workspace = true }

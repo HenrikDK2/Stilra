@@ -66,7 +66,7 @@ impl State {
                 );
                 self.show_notice(&message);
             }
-            Err(e) => eprintln!("launch: {e}"),
+            Err(e) => stilra_log::warn!("config", "launch: {e}"),
         }
     }
 
@@ -87,15 +87,15 @@ impl State {
                 );
                 self.show_notice(&message);
             }
-            Err(e) => eprintln!("spawn: {e}"),
+            Err(e) => stilra_log::warn!("config", "spawn: {e}"),
         }
     }
 
     pub fn show_notice(&mut self, message: &str) {
-        eprintln!("{message}");
+        stilra_log::warn!("config", "{message}");
 
         if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
-            eprintln!("shortcut notice timer: {e}");
+            stilra_log::warn!("config", "shortcut notice timer: {e}");
             return;
         }
 
@@ -123,7 +123,7 @@ impl State {
             }
 
             self.banner = previous;
-            eprintln!("shortcut notice expired");
+            stilra_log::info!("config", "shortcut notice expired");
         }
 
         Ok(())

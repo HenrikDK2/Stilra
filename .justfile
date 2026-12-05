@@ -6,6 +6,11 @@ build:
 build-dev:
     @cargo dev-build --quiet --locked -p wm
 
+# Read, follow, filter or bundle Stilra diagnostics.
+[positional-arguments]
+logs *args:
+    @bash scripts/dev/stilra-logs "$@"
+
 # Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
 test: smoke gpu-flow workspace-tests
 

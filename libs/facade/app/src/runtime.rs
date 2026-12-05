@@ -83,6 +83,16 @@ impl<'a, M: 'static> Runtime<'a, M> {
             >,
     {
         let (source, globals) = Source::connect()?;
+        stilra_log::info!(
+            "startup",
+            backend = "wayland",
+            renderer = "software",
+            outputs = globals.list().contents().with_list(|list| list
+                .iter()
+                .filter(|global| global.interface == "wl_output")
+                .count()),
+            "Wayland connection ready"
+        );
         Ok((Self::new(source)?, globals))
     }
 

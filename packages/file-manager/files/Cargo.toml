@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-log.workspace = true
 files-core.workspace = true
 files-ops.workspace = true
 stilra-app = { workspace = true, features = ["config", "dbus", "ui"] }

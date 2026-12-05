@@ -98,12 +98,12 @@ impl State {
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
             MenuAction::SetBookmarks(keys) => {
                 let Some(path) = config else {
-                    eprintln!("panel: no config file to pin in");
+                    stilra_log::warn!("app", "panel: no config file to pin in");
                     return;
                 };
 
                 if let Err(error) = crate::pin::set_dock(path, &keys) {
-                    eprintln!("panel: pin: {}: {error}", path.display());
+                    stilra_log::warn!("app", "panel: pin: {}: {error}", path.display());
                 }
             }
             MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
@@ -114,6 +114,6 @@ impl State {
 
 fn launch(dock: &mut AppGroups, key: &str) {
     if let Err(error) = dock.launch(key) {
-        eprintln!("panel: launch {key}: {error}");
+        stilra_log::warn!("app", "panel: launch {key}: {error}");
     }
 }

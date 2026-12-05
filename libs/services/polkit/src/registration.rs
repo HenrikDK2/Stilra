@@ -89,7 +89,8 @@ impl Registration {
                 _ => "no reason supplied",
             };
 
-            eprintln!(
+            stilra_log::warn!(
+                "polkit",
                 "stilra-polkit: session {session} agent registration declined: {name}: {detail}"
             );
             return Ok(None);

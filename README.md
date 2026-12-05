@@ -58,8 +58,8 @@ In a greetd session chooser select Stilra, or enter `stilra-session` as the comm
 From a local text-console login, run `stilra-session`. The session uses one connected
 output and your usual config. Press Ctrl+Alt+Backspace for an emergency logout, or
 Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
-Read `$XDG_STATE_HOME/stilra/session.log` (default `~/.local/state/stilra/session.log`)
-or `journalctl -t stilra-session -b` for startup errors. See the [first hardware test](docs/hardware-test.md).
+Check `stilra-session.log` and `wm.log` under the [log directory](#troubleshooting)
+for startup errors. See the [first hardware test](docs/hardware-test.md).
 
 For a preview inside an existing Wayland desktop, run `nix run .#nested` from the
 checkout or `wm --backend nested`. Stilra opens in its own resizable window. The left rail shows workspaces, apps,
@@ -206,9 +206,18 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
 
 ## Troubleshooting
 
-- **Startup or component errors:** Run the nested preview from a terminal and
-  read its stderr output there. To save it, run
-  `nix run .#nested 2>stilra.log` from the checkout.
+- **Startup or component errors:** Each component logs to stderr and to
+  `$XDG_STATE_HOME/stilra/logs` (default `~/.local/state/stilra/logs`). On NixOS,
+  the greeter and its compositor use `/var/lib/stilra-greeter/logs`.
+  From a checkout, run `nix develop -c just logs`, or use
+  `just logs --follow --component input --level warn` in the dev shell.
+  Use `--dir PATH` for another log directory and `--since DATE` for a time cutoff.
+  Start the affected process with `STILRA_LOG=debug` or `STILRA_LOG=input=debug`
+  for more detail.
+- **Crash reports:** Look for the report path on stderr or a `crash-*.log` file
+  in the log directory. Run `nix develop -c just logs --bundle stilra-report.tar.gz`
+  to collect logs, crash reports, and OS and kernel details. Review the bundle
+  before sharing it because it may contain command arguments, paths and device names.
 - **Config errors:** Check the line and column with `wm --check-config`. If a
   save is invalid, Stilra keeps the last working settings and shows an error
   banner. If the file is invalid at startup, it loads the built-in defaults.

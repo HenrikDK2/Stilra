@@ -13,7 +13,7 @@ impl Brightness {
         }
 
         let Some(backlight) = &mut self.0 else {
-            eprintln!("osd: no backlight device");
+            stilra_log::warn!("app", "osd: no backlight device");
             return None;
         };
 
@@ -42,7 +42,7 @@ fn apply(backlight: &mut Backlight, command: &Command) -> Reading {
     }
     .spawn(|result| {
         if let Err(error) = result {
-            eprintln!("osd: SetBrightness failed: {error}");
+            stilra_log::warn!("app", "osd: SetBrightness failed: {error}");
         }
     });
 

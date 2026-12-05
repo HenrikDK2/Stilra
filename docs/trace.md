@@ -1,5 +1,7 @@
 # Trace contract
 
+For component logs and crash reports, see [Diagnostics](behavior.md#diagnostics).
+
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
 
 | Event | Arg | When |

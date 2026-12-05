@@ -192,9 +192,14 @@ impl Agent {
 fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
     let signals = SignalWatch::new()?;
-    let Some((bus, registration)) = Registration::connect()? else {
+    let Some((bus, registration)) = Registration::connect().inspect_err(|error| {
+        stilra_log::error!("polkit", "registration failed: {error}");
+    })?
+    else {
+        stilra_log::info!("polkit", "authentication agent unavailable");
         return Ok(());
     };
+    stilra_log::info!("polkit", "authentication agent registered");
 
     let poll = Rc::new(Poll::new()?);
     poll.watch(signals.as_fd(), SIGNAL)?;
@@ -228,7 +233,9 @@ fn run() -> io::Result<()> {
 }
 
 fn main() {
-    if run().is_err() {
-        eprintln!("stilra-polkit: session connection closed");
+    let _logs = stilra_log::init("stilra-polkit");
+
+    if let Err(error) = run() {
+        stilra_log::fatal(format_args!("stilra-polkit: {error}"));
     }
 }

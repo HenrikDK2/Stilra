@@ -87,13 +87,13 @@ struct AudioIndicator<'a, C, R, F> {
 impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<'_, C, R, F> {
     fn audio_command(&mut self, command: C) {
         let Some(audio) = &self.audio else {
-            eprintln!("{}: no Pulse server", self.name);
+            stilra_log::warn!("app", "{}: no Pulse server", self.name);
             return;
         };
 
         let reading = audio.command(|audio| {
             let Ok(client) = audio.connect() else {
-                eprintln!("{}: no Pulse server", self.name);
+                stilra_log::warn!("app", "{}: no Pulse server", self.name);
                 return Ok(None);
             };
 
@@ -108,7 +108,7 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
         match reading {
             Ok(Some(reading)) => self.popup.show(reading),
             Ok(None) => {}
-            Err(error) => eprintln!("{}: audio: {error}", self.name),
+            Err(error) => stilra_log::warn!("app", "{}: audio: {error}", self.name),
         }
     }
 
@@ -130,7 +130,7 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
                 }
             }
             AudioEvent::Disconnected(error) => {
-                eprintln!("{}: audio: {error}", self.name);
+                stilra_log::warn!("app", "{}: audio: {error}", self.name);
                 self.waiting.clear();
             }
         }

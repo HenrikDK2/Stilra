@@ -29,7 +29,7 @@ pub fn path(explicit: Option<PathBuf>, install: bool) -> io::Result<Option<PathB
         && let Some(path) = &path
         && let Err(error) = stilra_config::create_default(path, DEFAULT_CONFIG)
     {
-        eprintln!("wm: could not create {}: {error}", path.display());
+        stilra_log::warn!("config", "wm: could not create {}: {error}", path.display());
         return Ok(None);
     }
 
@@ -95,9 +95,10 @@ pub fn load_startup(
     let loaded = read_config(path, modifier, required);
 
     if let Err(errors) = &loaded {
-        eprintln!("{}", errors.join("\n"));
+        stilra_log::warn!("config", "{}", errors.join("\n"));
 
         if check {
+            stilra_log::flush();
             std::process::exit(1);
         }
     }

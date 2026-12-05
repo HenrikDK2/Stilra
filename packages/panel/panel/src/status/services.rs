@@ -25,7 +25,7 @@ impl crate::State {
             for command in screen.commands.drain(..) {
                 match services.command(self.panel.as_ref(), command) {
                     Ok(update) => changed |= update,
-                    Err(error) => eprintln!("panel control: {error}"),
+                    Err(error) => stilra_log::warn!("app", "panel control: {error}"),
                 }
             }
         }

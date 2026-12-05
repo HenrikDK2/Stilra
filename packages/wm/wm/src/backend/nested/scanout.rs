@@ -137,7 +137,7 @@ impl Scanout {
             && self.targets.is_empty()
             && let Err(error) = self.allocate(state, queue)
         {
-            eprintln!("nested: GPU targets unavailable ({error})");
+            stilra_log::warn!("app", "nested: GPU targets unavailable ({error})");
             state.host.imports.failed = true;
         }
 

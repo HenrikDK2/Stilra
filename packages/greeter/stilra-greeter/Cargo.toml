@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+stilra-log.workspace = true
 stilra-app = { workspace = true, features = ["lock-screen"] }
 stilra-config.workspace = true
 stilra-desktop.workspace = true

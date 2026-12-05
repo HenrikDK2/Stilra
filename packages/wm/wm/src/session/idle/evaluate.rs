@@ -230,7 +230,7 @@ impl State {
         };
 
         if let Err(error) = result {
-            eprintln!("idle timer: {error}");
+            stilra_log::warn!("app", "idle timer: {error}");
         }
 
         self.idle.armed = next.is_some();

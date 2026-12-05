@@ -24,6 +24,7 @@ import kms_gamma_flow
 import kms_hdr_flow
 import kms_session_flow
 import live_session_flow
+import logging_flow
 import panel_flow
 import focus_flows
 import pointer_flows
@@ -401,6 +402,10 @@ if __name__ == "__main__":
             "kms-startup-watchdog": lambda: live_session_flow.live_session("watchdog"),
             "kms-device-error": lambda: live_session_flow.live_session("error"),
             "session-wrapper": live_session_flow.session_wrapper,
+            "log-crash": logging_flow.crash,
+            "log-rotation": logging_flow.rotation,
+            "log-filtering": logging_flow.filtering,
+            "log-protocol": logging_flow.protocol,
             "kms-vrr-auto": kms_session_flow.kms_vrr_auto,
             "kms-vblank": kms_session_flow.kms_vblank,
             "kms-vblank-vulkan": kms_session_flow.kms_vblank_vulkan,

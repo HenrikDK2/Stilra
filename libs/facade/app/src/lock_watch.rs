@@ -108,7 +108,7 @@ impl Watcher {
 
     fn try_lock(&mut self) {
         if let Err(error) = self.lock() {
-            eprintln!("lock: could not start lock screen: {error}");
+            stilra_log::warn!("app", "lock: could not start lock screen: {error}");
         }
     }
 

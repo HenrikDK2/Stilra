@@ -208,6 +208,7 @@ impl Options {
 
             if flag == "--help" || flag == "-h" {
                 println!("{USAGE}");
+                stilra_log::flush();
                 std::process::exit(0);
             }
 
@@ -227,6 +228,7 @@ impl Options {
         }
 
         let defaults = config_changes(DEFAULT).expect("embedded wallpaper configuration");
+        stilra_log::info!("config", path = path, "wallpaper configuration");
         let source = stilra_config::load_block(path.as_deref(), "wallpaper", DEFAULT);
         let from_file = source
             .map_err(|error| error.to_string())
@@ -235,7 +237,7 @@ impl Options {
 
         match from_file {
             Ok(settings) => combined.extend(settings),
-            Err(error) => eprintln!("wallpaper: cannot load defaults: {error}"),
+            Err(error) => stilra_log::warn!("app", "wallpaper: cannot load defaults: {error}"),
         }
 
         combined.extend(changes);

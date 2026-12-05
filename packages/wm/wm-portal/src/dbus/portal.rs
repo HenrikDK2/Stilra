@@ -107,7 +107,7 @@ fn initial_config() -> (bool, u32) {
     let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
     let source = stilra_config::load_block(path.as_deref(), "screenshare", DEFAULT).unwrap_or_else(
         |error| {
-            eprintln!("wm-portal: cannot load defaults: {error}");
+            stilra_log::warn!("app", "wm-portal: cannot load defaults: {error}");
             DEFAULT.to_owned()
         },
     );
@@ -298,7 +298,11 @@ impl Portal {
             Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
             Some(Awaiting::Scope { unit }) => {
                 if reply.kind == Kind::Error {
-                    eprintln!("wm-portal: scope {unit} failed: {:?}", reply.error_name);
+                    stilra_log::warn!(
+                        "app",
+                        "wm-portal: scope {unit} failed: {:?}",
+                        reply.error_name
+                    );
                 }
 
                 Ok(())

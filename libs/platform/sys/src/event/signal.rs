@@ -16,6 +16,8 @@ use crate::{device::vt::emergency_restore, syscall::O_NONBLOCK, syscall::check};
 
 mod watch;
 pub use watch::{SignalEvent, SignalWatch};
+mod worker;
+pub use worker::spawn_signal_blocked;
 
 // asm-generic/signal.h signal numbers.
 const SIGHUP: i32 = 1;

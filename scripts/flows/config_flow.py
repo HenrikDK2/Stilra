@@ -173,7 +173,7 @@ def invalid():
         for fix in ("terminal", "Return"):
             assert f"did you mean '{fix}'?" in result.stderr
 
-        assert "termnal = foot\n^^^^^^^" in result.stderr
+        assert r"termnal = foot\n^^^^^^^" in result.stderr
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)
         config.write_text(defaults)
         sp.run(check, env=env, check=True)

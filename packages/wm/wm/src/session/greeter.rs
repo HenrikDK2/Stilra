@@ -13,7 +13,15 @@ use wayland_server::{DisplayHandle, backend::ClientData};
 
 struct Peer;
 
-impl ClientData for Peer {}
+impl ClientData for Peer {
+    fn disconnected(
+        &self,
+        client: wayland_server::backend::ClientId,
+        reason: wayland_server::backend::DisconnectReason,
+    ) {
+        crate::diagnostics::disconnected(client, reason);
+    }
+}
 
 pub struct Greeter(Child);
 

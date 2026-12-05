@@ -1,4 +1,4 @@
-{ pkgs, rust }:
+{ pkgs, rust, revision ? "unknown" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -25,6 +25,7 @@ let
   component = { pname, crates, inputs ? [ ], postInstall ? "", passthru ? {} }:
     platform.buildRustPackage {
       inherit pname version src postInstall passthru;
+      STILRA_BUILD_COMMIT = revision;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
       doCheck = false;
@@ -40,9 +41,8 @@ let
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
-      install -Dm755 packages/wm/stilra-session "$out/bin/stilra-session"
       wrapProgram "$out/bin/stilra-session" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]}
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus ]}
     '';
   };
 

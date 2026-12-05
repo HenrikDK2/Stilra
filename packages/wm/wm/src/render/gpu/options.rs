@@ -5,7 +5,7 @@ use std::process::Command;
 use std::rc::Rc;
 use stilra_sys::vk::{Canvas, Device, QuadPipelines};
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
     #[default]
     Software,

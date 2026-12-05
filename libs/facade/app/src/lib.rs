@@ -179,13 +179,17 @@ impl PixelCanvas {
 
 /// Write a diagnostic on stderr with the same prefix as CLI failures.
 pub fn log(name: &str, message: impl std::fmt::Display) {
-    eprintln!("{name}: {message}");
+    if stilra_log::initialized() {
+        stilra_log::warn!("app", "{name}: {message}");
+    } else {
+        eprintln!("{name}: {message}");
+    }
 }
 
 /// Report a command failure with the program name and exit with status one.
 pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
     if let Err(error) = run() {
-        log(name, error);
+        stilra_log::fatal(format_args!("{name}: {error}"));
         std::process::exit(1);
     }
 }
@@ -196,9 +200,12 @@ pub fn command_status(
     run: impl FnOnce() -> Result<i32, Box<dyn std::error::Error>>,
 ) -> ! {
     match run() {
-        Ok(status) => std::process::exit(status),
+        Ok(status) => {
+            stilra_log::flush();
+            std::process::exit(status)
+        }
         Err(error) => {
-            log(name, error);
+            stilra_log::fatal(format_args!("{name}: {error}"));
             std::process::exit(1);
         }
     }
@@ -207,7 +214,8 @@ pub fn command_status(
 /// Read a parsed command or print the supplied usage and exit with status two.
 pub fn usage_or_exit<T>(name: &str, usage: &str, options: Result<T, impl std::fmt::Display>) -> T {
     options.unwrap_or_else(|error| {
-        eprintln!("{name}: {error}\n{usage}");
+        log(name, format_args!("{error}\n{usage}"));
+        stilra_log::flush();
         std::process::exit(2)
     })
 }
