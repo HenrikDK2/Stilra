@@ -2,7 +2,12 @@
 //! right click on app tiles and the scroll wheel over pills and tiles.
 
 use super::SurfaceKey;
-use crate::{State, popup::Detail, rail_actions::RailAction, widgets::Kind};
+use crate::{
+    State,
+    popup::{Control, Detail},
+    rail_actions::RailAction,
+    widgets::Kind,
+};
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
 /// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
@@ -92,10 +97,10 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
             screen.detail = None;
             return matches!(kind, Some(Kind::Live(_)));
         }
-        Some(Detail::Status(crate::popup::Control::Media)) if screen.drawer.is_none() => {
+        Some(Detail::Status(Control::Media)) if screen.drawer.is_none() => {
             screen.detail = None;
             return matches!(kind, Some(Kind::Status(indicator))
-                if crate::popup::Control::from_icon(indicator.icon) == Some(crate::popup::Control::Media));
+                if Control::from_icon(indicator.icon) == Some(Control::Media));
         }
         _ => {}
     }

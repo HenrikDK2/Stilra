@@ -249,8 +249,10 @@ def panel_rail_window_wheel():
     with scratch("rail-window-wheel-") as share, session("--size", SIZE, env=env) as current:
         panel, _ = start_panel(current, share, debug=True)
         settle(panel, b"full-redraw")
+
         for color in (57, 91):
             current.client(color, "--app-id", APP)
+
         line(panel.stderr, rb"^desktop windows 2$")
         cursor = Pointer(current)
         cursor.move((CENTER_X, tile_y(0, 2)))

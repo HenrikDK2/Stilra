@@ -192,6 +192,7 @@ def panel_calendar_pixels():
         cursor.move((200, top + 205))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
+
         for direction, today in (("down", False), ("up", True)):
             cursor.run(f"scroll {direction} 1")
             line(current.wm.stderr, popup)
