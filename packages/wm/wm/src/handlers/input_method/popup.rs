@@ -1,0 +1,123 @@
+//! `zwp_input_popup_surface_v2`: the candidate window of the input method. It shows next to
+//! the text field's cursor rectangle while the input method is active, below it when there
+//! is room, else above it, and always inside the output.
+
+use super::*;
+use wm_core::layout::Rect;
+
+/// The popup role of a surface.
+pub(crate) struct PopupRole {
+    pub(crate) role: popup_object::ZwpInputPopupSurfaceV2,
+    /// Last `text_input_rectangle` sent, in popup-local logical coordinates.
+    sent: Option<(i32, i32, i32, i32)>,
+}
+
+/// Top left of a popup of `size` for the cursor rectangle `cursor`, inside `bounds`.
+fn place(cursor: Rect, size: (i32, i32), bounds: Rect) -> Rect {
+    let below = cursor.y + cursor.h;
+    let fits_below = below + size.1 <= bounds.y + bounds.h;
+    let fits_above = cursor.y - size.1 >= bounds.y;
+
+    let y = if fits_below || !fits_above {
+        below
+    } else {
+        cursor.y - size.1
+    };
+
+    let right_edge = (bounds.x + bounds.w - size.0).max(bounds.x);
+    let x = cursor.x.clamp(bounds.x, right_edge);
+
+    Rect::new(x, y, size.0, size.1)
+}
+
+impl State {
+    pub(super) fn ime_popup(
+        &mut self,
+        init: &mut DataInit<'_, Self>,
+        id: New<popup_object::ZwpInputPopupSurfaceV2>,
+        surface: wl_surface::WlSurface,
+    ) {
+        let role = init.init(id, ());
+
+        let Some(target) = self.prepare(&surface) else {
+            role.post_error(0u32, "missing surface");
+            return;
+        };
+
+        let has_role = target.top.is_some()
+            || target.layer.is_some()
+            || target.popup.is_some()
+            || target.sub.is_some()
+            || target.ime_popup.is_some()
+            || target.xwindow.is_some();
+
+        if has_role {
+            role.post_error(0u32, "surface already has a role");
+            return;
+        }
+
+        // Popups draw above windows and layer surfaces.
+        target.stack = 2;
+        target.ime_popup = Some(PopupRole { role, sent: None });
+    }
+
+    /// Places every popup by the active text field's cursor, or hides it.
+    pub(crate) fn position_input_popups(&mut self) {
+        let bounds = self.bounds();
+        let scale = self.scale;
+        let cursor = self.ime.cursor().and_then(|(surface, rectangle)| {
+            let origin = self
+                .surfaces
+                .iter()
+                .find(|s| s.obj == *surface && s.rect.is_some())?
+                .buffer_rect();
+            let (x, y, w, h) = scale.rect_to_physical(rectangle);
+
+            Some(Rect::new(origin.x + x, origin.y + y, w, h))
+        });
+
+        for s in &mut self.surfaces {
+            let Some(popup) = &mut s.ime_popup else {
+                continue;
+            };
+
+            let size = (s.image_w, s.image_h);
+            let visible = s.mapped && size.0 > 0 && size.1 > 0;
+            let rect = cursor
+                .filter(|_| visible)
+                .map(|cursor| (cursor, place(cursor, size, bounds)));
+
+            if s.rect != rect.map(|(_, popup)| popup) {
+                if let Some(old) = s.rect {
+                    self.dirty.add(old);
+                }
+
+                if let Some((_, new)) = rect {
+                    self.dirty.add(new);
+                }
+
+                s.rect = rect.map(|(_, popup)| popup);
+            }
+
+            let Some((cursor, placed)) = rect else {
+                continue;
+            };
+
+            let local = scale.rect_to_logical((
+                cursor.x - placed.x,
+                cursor.y - placed.y,
+                cursor.w,
+                cursor.h,
+            ));
+
+            if popup.sent != Some(local) {
+                popup.sent = Some(local);
+                popup
+                    .role
+                    .text_input_rectangle(local.0, local.1, local.2, local.3);
+            }
+        }
+    }
+}
+
+requests!(popup_object::ZwpInputPopupSurfaceV2);

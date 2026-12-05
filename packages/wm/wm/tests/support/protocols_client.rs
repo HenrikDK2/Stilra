@@ -10,7 +10,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
 };
 
-use super::{activation_client, icon_client};
+use super::{activation_client, icon_client, ime_client};
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -23,6 +23,8 @@ pub(super) struct Probe {
     pub(super) token: Option<String>,
     /// Sizes from `xdg_toplevel_icon_manager_v1.icon_size`.
     pub(super) icon_sizes: Vec<i32>,
+    /// Input method flow clients: `ime_client.rs`.
+    pub(super) ime: ime_client::Events,
 }
 
 /// A mapped 64x64 toplevel; returns its surface once the first buffer is committed.
@@ -69,6 +71,9 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),
+        "proto-input-method" => ime_client::input_method(&globals, &mut queue, &mut probe),
+        "proto-input-method-second" => ime_client::second_method(&globals, &mut queue, &mut probe),
         _ => Err(format!("unknown mode {mode}").into()),
     }
 }

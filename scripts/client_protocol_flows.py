@@ -1,4 +1,5 @@
-"""Client convenience protocol flows: cursor shape, activation, fractional scale, toplevel icons."""
+"""Client convenience protocol flows: cursor shape, activation, fractional scale, toplevel icons,
+input methods."""
 
 import struct
 import subprocess as sp
@@ -99,9 +100,49 @@ def toplevel_icon():
     ], events
 
 
+def input_method():
+    with session() as s:
+        method = s.process([HELPER, "proto-input-method"], stderr=sp.PIPE)
+        line(method.stderr, b"ime ready")
+
+        # One input method per seat: the second one is refused.
+        second = s.process([HELPER, "proto-input-method-second"], stderr=sp.PIPE)
+        line(second.stderr, b"ime unavailable")
+        assert second.wait() == 0
+
+        # The focused window's text input enables itself: the input method activates
+        # with the text input's state and the popup sits below the cursor rectangle.
+        field = s.process([HELPER, "proto-text-input"], stderr=sp.PIPE)
+        line(field.stderr, b"ti enter")
+        line(method.stderr, b"ime activate")
+        line(method.stderr, b"ime surrounding abc 1 1")
+        line(method.stderr, rb"ime content Value\(Email\)")
+        line(method.stderr, b"ime done")
+        line(method.stderr, b"ime popup 0 -12 5 12")
+
+        # The input method answers with a preedit, then with a commit and a delete.
+        line(field.stderr, rb"ti done serial=1 preedit=he@0-2 commit=- delete=0,0")
+        line(field.stderr, rb"ti done serial=1 preedit=- commit=hello delete=1,0")
+
+        # Keys go to the input method's grab, not to the focused client.
+        s.send("a")
+        line(method.stderr, b"ime key 30 pressed")
+        line(method.stderr, b"ime key 30 released")
+
+        # Another window takes focus: the text input leaves and the input method
+        # deactivates.
+        s.client(95)
+        line(field.stderr, b"ti leave")
+        line(method.stderr, b"ime deactivate")
+        assert field.wait() == 0
+        assert method.wait() == 0
+        s.finish()
+
+
 def named_flows():
     """Client protocol flows by name, for the session-smoke runner."""
     return {
+        "input-method": input_method,
         "cursor-shape": cursor_shape,
         "activation": activation,
         "toplevel-icon": toplevel_icon,

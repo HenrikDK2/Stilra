@@ -138,6 +138,7 @@ impl State {
         self.xwindows_changed = true;
         self.focused = next;
         self.input_lock_focus();
+        self.ime_focus();
         self.clipboard_focus();
         self.primary_focus();
         self.trace
@@ -230,6 +231,11 @@ impl State {
             self.routes[i] = KeyRoute::Binding;
             self.execute(action);
             self.trace.push(Event::Action(action.name()));
+            return;
+        }
+
+        // An input method with a keyboard grab takes the key instead of the focused client.
+        if self.ime_grab_key(time, key, down) {
             return;
         }
 

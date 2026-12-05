@@ -26,6 +26,8 @@ impl State {
                 k.modifiers(self.serial, d, l, b, g)
             }
         }
+
+        self.ime_grab_modifiers();
     }
 
     #[expect(

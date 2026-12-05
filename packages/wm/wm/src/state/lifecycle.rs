@@ -35,6 +35,7 @@ impl State {
             effects: Default::default(),
             force_opaque: false,
             popup: None,
+            ime_popup: None,
             sub: None,
             obj,
             id,
@@ -209,6 +210,7 @@ impl State {
                 s.pixels = PixelStorage::default();
                 s.solid_rows = Vec::new();
                 s.popup = None;
+                s.ime_popup = None;
                 s.sub = None;
 
                 if let Some(r) = &mut s.representation {
