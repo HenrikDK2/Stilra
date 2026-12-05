@@ -158,6 +158,27 @@ def input_method():
         s.finish()
 
 
+def input_method_disconnect():
+    with session() as s:
+        method = s.process([HELPER, "proto-input-method"], stderr=sp.PIPE)
+        line(method.stderr, b"ime ready")
+        field = s.process([HELPER, "proto-text-input"], stderr=sp.PIPE)
+        line(field.stderr, rb"ti done serial=1 preedit=- commit=hello delete=1,0")
+
+        method.kill()
+        method.wait()
+
+        replacement = s.process([HELPER, "proto-input-method"], stderr=sp.PIPE)
+        status = line(replacement.stderr, rb"ime activate|ime unavailable")
+        assert status.strip() == b"ime activate", status
+        line(replacement.stderr, b"ime surrounding abc 1 1")
+        line(replacement.stderr, b"ime popup 0 -12 5 12")
+        s.send("a")
+        line(replacement.stderr, b"ime key 30 pressed")
+        line(replacement.stderr, b"ime key 30 released")
+        s.finish()
+
+
 def text_input_focus():
     with session() as s:
         client = s.process([HELPER, "proto-text-input-focus"], stderr=sp.PIPE)
@@ -266,6 +287,7 @@ def named_flows():
     """Client protocol flows by name, for the session-smoke runner."""
     return {
         "input-method": input_method,
+        "input-method-disconnect": input_method_disconnect,
         "text-input-focus": text_input_focus,
         "cursor-shape": cursor_shape,
         "activation": activation,
