@@ -1,0 +1,79 @@
+//! Secondary rail actions: right click toggles and scroll steps.
+
+use super::Services;
+use crate::popup::Control;
+use panel_media::AudioCommand;
+use panel_system::brightness::Brightness;
+use std::io;
+
+/// Level change of one scroll notch, in percent.
+const STEP: i32 = 5;
+
+impl Services {
+    /// Right click on a rail icon: switch the service or mute.
+    pub(super) fn secondary(&mut self, control: Control) -> io::Result<()> {
+        match control {
+            Control::Wifi => self.system.toggle_wifi(),
+            Control::Bluetooth => self.system.toggle_bluetooth(),
+            Control::Notifications => {
+                self.media.set_dnd(!self.media.notifications().dnd());
+
+                Ok(())
+            }
+            Control::Vpn => {
+                let first = self
+                    .system
+                    .network()
+                    .and_then(|network| network.vpns().next().map(|vpn| vpn.path.to_owned()));
+
+                match first {
+                    Some(path) => self.system.toggle_vpn(&path),
+                    None => Ok(()),
+                }
+            }
+            Control::Volume => {
+                let muted = self.media.audio().default_sink().map(|sink| sink.muted);
+
+                match muted {
+                    Some(muted) => self.media.audio_command(AudioCommand::Mute(!muted)),
+                    None => Ok(()),
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Scroll over volume or brightness: one notch of `STEP` percent, clamped to 0..=100.
+    pub(super) fn step(&mut self, control: Control, direction: i8) -> io::Result<()> {
+        let delta = STEP * i32::from(direction);
+
+        match control {
+            Control::Volume => {
+                let level = self
+                    .media
+                    .audio()
+                    .default_sink()
+                    .and_then(|sink| sink.volume.iter().copied().max());
+
+                let Some(level) = level else {
+                    return Ok(());
+                };
+
+                let percent = ((i64::from(level) * 100 / 65536) as i32 + delta).clamp(0, 100);
+
+                self.media
+                    .audio_command(AudioCommand::Volume(percent as u32 * 65536 / 100))
+            }
+            Control::Brightness => {
+                let Brightness::Percent(level) = self.system.brightness(false) else {
+                    return Ok(());
+                };
+
+                let percent = (i32::from(level) + delta).clamp(0, 100);
+
+                self.system.set_brightness(percent as u8)
+            }
+            _ => Ok(()),
+        }
+    }
+}

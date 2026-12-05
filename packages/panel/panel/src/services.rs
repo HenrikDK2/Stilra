@@ -11,6 +11,8 @@ use stilra_raster::IconKind::*;
 
 use stilra_sys::event::{Poll, Timer};
 
+mod actions;
+
 const SYSTEM: u64 = 1 << 32;
 const MEDIA: u64 = 2 << 32;
 const EXPIRY: u64 = 3 << 32;
@@ -73,6 +75,8 @@ impl Services {
                 .media
                 .audio_command(AudioCommand::Volume(u32::from(level) * 65536 / 100))?,
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
+            Command::Secondary(control) => self.secondary(control)?,
+            Command::Step(control, direction) => self.step(control, direction)?,
             _ => {}
         }
 

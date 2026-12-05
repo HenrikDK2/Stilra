@@ -12,6 +12,10 @@ pub enum Command {
     Reply(u32, String),
     Activate(Control),
     Level(Control, u8),
+    /// Right click on a rail icon.
+    Secondary(Control),
+    /// Scroll over a slider: one step up (1) or down (-1).
+    Step(Control, i8),
 }
 
 #[derive(Default)]
@@ -132,6 +136,7 @@ impl crate::Screen {
         match zone {
             Some(Zone::Chevron) => self.drawer_detail(index),
             Some(Zone::Track(percent)) => {
+                self.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
             }
             Some(Zone::Icon) if control == Control::Brightness => {}

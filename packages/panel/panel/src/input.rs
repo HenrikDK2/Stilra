@@ -1,10 +1,11 @@
 use crate::{State, popup::Detail};
 use stilra_wlclient::{
-    BUTTON_LEFT, BUTTON_MIDDLE, KeyEvent, PointerEvent, Seat, SeatHandler,
+    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
 mod keyboard;
+mod pointer;
 
 /// The panel surface input arrived on: its output, and whether it is the popup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +70,7 @@ impl SeatHandler for State {
                 }
 
                 if !pressed {
+                    screen.slider_drag = None;
                     return;
                 }
 
@@ -91,6 +93,12 @@ impl SeatHandler for State {
                     activate_drawer(screen, false);
                 }
             }
+            PointerEvent::Button {
+                button: BUTTON_RIGHT,
+                pressed: true,
+                ..
+            } => self.secondary_click(key),
+            PointerEvent::Scroll { vertical } => self.scroll(key, vertical),
             _ => {}
         }
     }
@@ -180,6 +188,21 @@ impl State {
                 }
             } else {
                 screen.option_hover = None;
+            }
+
+            if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
+                let track = crate::drawer::slider_track(screen.drawer_layout().controls[index]);
+                let percent = stilra_ui::widgets::Slider::percent_at(track, x as i32);
+
+                if percent != last {
+                    screen.slider_drag = Some((index, percent));
+                    screen.commands.push(crate::drawer::Command::Level(
+                        crate::drawer::CONTROLS[index],
+                        percent,
+                    ));
+                }
+
+                return;
             }
 
             screen.drawer_click = position.and_then(|(x, y)| {
