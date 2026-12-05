@@ -2,17 +2,17 @@
 
 ## Stage 2 remeasurement
 
-The product binaries came from `25c06634`. All local workloads ran on CPUs 3
-and 11 in private headless sessions. Software and Vulkan used the same seeded
-clients. Vulkan used a render node. The fixed-refresh game used the modeled KMS
+The ranked product binaries came from `25c06634`. All workloads ran on CPUs 3
+and 11 in private headless or nested sessions. Software and Vulkan used the same
+seeded clients. Vulkan used a render node. The fixed-refresh game used the modeled KMS
 clock at 120 Hz. Physical vblank, key-to-photon, VRR and scanout remain open.
 Later main changes include Vulkan SHM page release (`f350e19d`), software
 wallpaper blur prewarming (`3a906471`) and SDR ICC interpolation (`b0744ab2`).
-The rankings describe the measured revision. See the [performance rules](../performance.md)
-for the separate measurements of those changes.
+The rankings describe the measured revision.
 
 Rank games and input first, then visible stalls during interaction, continuous
-frame costs and occasional effects. Use the [desktop usage profile](usage-profile.md)
+frame costs and occasional effects. The 120 Hz frame budget is 8.33 ms.
+Use the [desktop usage profile](usage-profile.md)
 to gauge frequency and CPU per callback and PSS for peer costs. A callback
 interval includes refresh pacing. Focused key delivery
 ends at the receiving client, and resize spans pointer motion to the resulting
@@ -177,6 +177,57 @@ The measured tree includes the removal of periodic client scanline reuse
 uses two seeded photos. The ARGB row includes real shadow padding and
 terminal line updates. The wide dense HDR row uses textured SDR under PQ.
 
+On the historical removal commit, eight alternating pairs of 100 wide
+loaded drags over a committing tile moved p50 from 201.594 to 208.028 ms,
+p99 from 243.700 to 261.356 ms, and CPU per frame from 134.423 to 143.709 ms.
+Run p99 ranges spanned 14.881 ms with reuse and 34.077 ms without. This
+row did not show a drag win from the removal. The historical runner
+prints tail spread and medians without individual run minima.
+
+After the peer runs, the isolated controls used the normal CPU slot on CPUs
+3 and 11. Each row alternated which side ran first across eight pairs. The
+modern toggles change one shortcut at `25c06634`. Historical controls build
+both sides of the relevant commit. The input hashes identify the workloads.
+Both sides of one wide drag pair timed out waiting for the pointer client.
+
+| Isolated control | Median run p99 off / on, ms | Best run p99 off / on, ms | On wins |
+| --- | ---: | ---: | ---: |
+| Repeated backdrop detection, wide workspace switch | 4.864 / 3.807 | 3.547 / 3.558 | 5 / 8 |
+| Repeated backdrop detection, wide layout with new content | 28.481 / 30.188 | 26.968 / 25.901 | 4 / 8 |
+| Sole-source tile, 1080p drag | 89.908 / 122.711 | 41.773 / 41.056 | 5 / 8 |
+| Sole-source tile, 1080p warm layout | 89.283 / 83.775 | 34.497 / 32.455 | 6 / 8 |
+| Sole-source tile, wide drag | 121.958 / 135.652 | 106.731 / 103.760 | 4 / 7 |
+| Sole-source tile, wide warm layout | 49.017 / 44.613 | 41.150 / 28.708 | 7 / 8 |
+| ARGB row classification, 1080p shadow and text | 0.281 / 0.283 | 0.162 / 0.218 | 2 / 8 |
+| ARGB row classification, wide shadow and text | 0.500 / 0.500 | 0.431 / 0.382 | 3 / 8 |
+| Wallpaper row classification, 1080p photo fade | 5.335 / 4.331 | 3.738 / 3.722 | 6 / 8 |
+| Wallpaper row classification, wide photo fade | 16.256 / 15.737 | 10.322 / 12.642 | 2 / 8 |
+| Periodic client reuse, 1080p map | 19.503 / 21.031 | 16.759 / 17.053 | 3 / 8 |
+| Periodic client reuse, wide warm layout | 30.941 / 35.145 | 26.405 / 25.918 | 3 / 8 |
+
+Repeated backdrop detection had mixed tails on textured output. The wide
+workspace median improved while the best runs tied. The wide layout median
+regressed while the best run improved. Keep the solid-wallpaper claim scoped
+to content that repeats rows. The sole-source tile improved warm layout at
+both sizes. Drag had higher median tails and similar best tails.
+ARGB classification showed no repeatable commit-tail win with a shadow and
+changing text. Both arms of the wallpaper control used per-pixel photo fades.
+The paired tails do not establish a win from classification on photos.
+Periodic reuse removal helped the 1080p map tail. Wide warm layout had a
+lower median after removal and similar best runs. The historical binaries
+use their default software renderer. The retry omitted the newer renderer
+flag after the original launch rejected it. The historical effects runner
+still produced zero blur events on both sides, so there is no historical
+effects redraw or fade comparison. The current effects rows above recorded
+blur work.
+
+For dense HDR, the historical kernel change moved median run p50 from
+437.558 to 440.083 ms and p95 from 461.768 to 482.665 ms across eight
+wide pairs. Best run p95 moved from 438.191 to 446.853 ms, with one
+p95 win for the new kernel. The historical comparison did not recover
+a dense-background speedup. The current wide p95 is 68.280 ms. Those
+measurements span intervening changes and machine load.
+
 X11 used three private sessions per size, one cold connection and 16 warm
 maps per session, and 100 observations per key and focus row. The ICC rows
 use the median of three run medians and the median of the three run maxima.
@@ -195,8 +246,8 @@ confirmed the cumulative Vulkan win at scale 1.5. Median p99 fell from
 9.074 to 1.525 ms at 1080p and from 34.999 to 3.941 ms at wide size. Best
 run p99 fell from 8.534 to 1.218 ms and from 30.067 to 2.855 ms. The longer
 1,000-sample video run on the current binary still reached 11.347 ms p99
-in one wide session. See the [GPU performance rules](../performance.md#gpu)
-for the isolated historical resampling trial.
+in one wide session. The isolated resampling trial is recorded in the
+commit message for `6704f47a`.
 
 Use the measured revision for the desktop matrix and apply the benchmark
 repair for peer pairs. Run the matrix with
