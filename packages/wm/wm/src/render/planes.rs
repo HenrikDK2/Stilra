@@ -68,6 +68,9 @@ pub(crate) struct PlaneModel {
     pub cursor: Option<PlaneCaps>,
     /// Formats a plane refused at import or test time; never planned on that plane again.
     pub rejected: Vec<(Slot, Format)>,
+    /// Planes accept every modifier of their formats: fake caps for tiled client buffers
+    /// (`--planes tiled`), whose modifiers depend on the GPU.
+    pub any_modifier: bool,
 }
 
 /// One visible surface image, in output coordinates.
@@ -132,7 +135,8 @@ impl PlaneModel {
 
         layer.plain
             && (caps.shm || layer.dmabuf)
-            && caps.accepts(layer.format)
+            && (caps.accepts(layer.format)
+                || self.any_modifier && caps.accepts(Format::linear(&layer.format.fourcc)))
             && !self.rejected.contains(&(slot, layer.format))
             && (caps.scale || same_size)
             && layer.rect.w <= caps.max_size.0
