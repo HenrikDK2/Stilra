@@ -34,9 +34,9 @@ Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-p
 Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`) behind software default.
 
 - Done: S4 bench rows, S7 plane planner, S8 KMS scanout (hardware unverified), S10 renderer, S11 GPU effects + optimization phase, udmabuf direct present, KMS dmabuf latch (no CPU fence wait on planes), tiled game dmabufs on planes with async lease import, client dmabufs sampled in place on Vulkan.
-- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs. S14 device-lost fallback (software repaint, copier restore, retry; `--gpu-retry`, `WM_TEST_DEVICE_LOST` hook).
+- Done also: game path bench rows, software-fallback pixels for sampled dma-bufs. S14 device-lost fallback (software repaint, copier restore, retry; `--gpu-retry`, `WM_TEST_DEVICE_LOST` hook). S13 KMS GPU targets on the fake device (3 exported images per output, plane modifiers ∩ Vulkan export, ADDFB2 with modifiers, render fence as `IN_FENCE_FD`, rotation on flip, buffer-age damage, dumb-buffer fallback on loss/refusal; hardware unverified).
 - In flight: YCbCr surfaces. Optimizations paused until stage 2 (staging copy, submit floor, overlay repaint).
-- Missing, in order: device-lost on real hardware (flows simulate it; GPU-only dma-bufs show black until their next commit when the copier device died too), S12 GPU HDR, S13 KMS GPU targets (fallback must cover them), `--renderer auto` as default only after it wins every row.
+- Missing, in order: device-lost on real hardware (flows simulate it; GPU-only dma-bufs show black until their next commit when the copier device died too), S12 GPU HDR, S13 leftovers (`--backend kms --renderer vulkan` draw glue: Session::draw composing via `gpu_scan_out`, KMS-timed callbacks; XR30/PQ targets once S12 has a 10-bit pass; check GPU scene skips overlay-plane surfaces), `--renderer auto` as default only after it wins every row.
 
 ### Output scale
 
@@ -60,7 +60,7 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Other missing features
 
-In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
+In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
 
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
 
