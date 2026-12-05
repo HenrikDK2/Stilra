@@ -2,8 +2,8 @@
 //!
 //! Both protocols are the same requests on different interfaces, so one macro implements them
 //! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
-//! they see every selection change and may set the selection at any time. wm has no primary
-//! selection, so primary requests are ignored and no primary event is sent.
+//! they see every selection and primary selection change and may set either at any time.
+use super::primary_selection::PrimarySource;
 use super::*;
 use std::{
     os::fd::{AsFd, OwnedFd},
@@ -47,6 +47,10 @@ pub(crate) trait ControlDevice: Send + Sync {
 
     /// Offers the current selection, or announces that there is none.
     fn announce(&self, owner: Option<&Owner>);
+
+    /// Offers the current primary selection, or announces that there is none. Ignored for
+    /// devices of a protocol version without primary selection.
+    fn announce_primary(&self, owner: Option<&Owner>);
 }
 
 /// Who holds the selection; offers keep the owner they were made for.
@@ -54,6 +58,8 @@ pub(crate) trait ControlDevice: Send + Sync {
 pub(crate) enum Owner {
     Wl(wl_data_source::WlDataSource),
     Control(Arc<dyn ControlSource>),
+    /// A `zwp_primary_selection_source_v1`.
+    Primary(PrimarySource),
     /// Text copied in an X11 client.
     XText(Arc<[u8]>),
 }
@@ -68,6 +74,10 @@ impl Owner {
                 .map(|mimes| lock(mimes).clone())
                 .unwrap_or_default(),
             Self::Control(source) => source.mimes(),
+            Self::Primary(source) => source
+                .data::<Mutex<Vec<String>>>()
+                .map(|mimes| lock(mimes).clone())
+                .unwrap_or_default(),
             Self::XText(_) => TEXT_MIMES.map(str::to_owned).to_vec(),
         }
     }
@@ -86,6 +96,7 @@ impl Owner {
         match self {
             Self::Wl(source) if source.is_alive() => source.send(mime.to_owned(), fd.as_fd()),
             Self::Control(source) if source.is_alive() => source.send(mime, fd),
+            Self::Primary(source) if source.is_alive() => source.send(mime.to_owned(), fd.as_fd()),
             Self::XText(text) => writes.push((fd.into(), text.clone())),
             _ => {}
         }
@@ -138,7 +149,8 @@ impl State {
 /// Arguments: manager, device, source and offer modules, then their interface types.
 macro_rules! control_protocol {
     ($manager:ident::$Manager:ident, $device:ident::$Device:ident,
-     $source:ident::$Source:ident, $offer:ident::$Offer:ident) => {
+     $source:ident::$Source:ident, $offer:ident::$Offer:ident,
+     primary since $primary_since:expr) => {
         global!($manager::$Manager);
 
         requests!($manager::$Manager, (), |s, _obj, req, _ud, init| {
@@ -149,6 +161,7 @@ macro_rules! control_protocol {
                 $manager::Request::GetDataDevice { id, .. } => {
                     let device = init.init(id, ());
                     device.announce(s.clipboard.owner().as_ref());
+                    device.announce_primary(s.clipboard.primary.owner().as_ref());
                     s.clipboard.controls.push(Box::new(device));
                 }
                 _ => {}
@@ -166,10 +179,41 @@ macro_rules! control_protocol {
         );
 
         requests!($device::$Device, (), |s, _obj, req, _ud, _init| {
-            if let $device::Request::SetSelection { source } = req {
-                s.control_select(source.map(|source| Arc::new(source) as Arc<dyn ControlSource>));
+            match req {
+                $device::Request::SetSelection { source } => {
+                    s.control_select(
+                        source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
+                    );
+                }
+                $device::Request::SetPrimarySelection { source } => {
+                    s.control_select_primary(
+                        source.map(|source| Arc::new(source) as Arc<dyn ControlSource>),
+                    );
+                }
+                _ => {}
             }
         });
+
+        /// Creates an offer on `device` carrying `owner`'s mime types; `data_offer` goes first.
+        fn make_offer(device: &$device::$Device, owner: &Owner) -> Option<$offer::$Offer> {
+            let (client, handle) = (device.client()?, device.handle().upgrade()?);
+
+            let offer = client
+                .create_resource::<$offer::$Offer, _, State>(
+                    &handle.into(),
+                    device.version(),
+                    Some(owner.clone()),
+                )
+                .ok()?;
+
+            device.data_offer(&offer);
+
+            for mime in owner.mimes() {
+                offer.offer(mime);
+            }
+
+            Some(offer)
+        }
 
         requests!(
             $offer::$Offer,
@@ -213,29 +257,28 @@ macro_rules! control_protocol {
             }
 
             fn announce(&self, owner: Option<&Owner>) {
-                let Some(owner) = owner else {
-                    self.selection(None);
-                    return;
-                };
-
-                let (Some(client), Some(handle)) = (self.client(), self.handle().upgrade()) else {
-                    return;
-                };
-
-                let data = Some(owner.clone());
-
-                if let Ok(offer) = client.create_resource::<$offer::$Offer, _, State>(
-                    &handle.into(),
-                    self.version(),
-                    data,
-                ) {
-                    self.data_offer(&offer);
-
-                    for mime in owner.mimes() {
-                        offer.offer(mime);
+                match owner {
+                    None => self.selection(None),
+                    Some(owner) => {
+                        if let Some(offer) = make_offer(self, owner) {
+                            self.selection(Some(&offer));
+                        }
                     }
+                }
+            }
 
-                    self.selection(Some(&offer));
+            fn announce_primary(&self, owner: Option<&Owner>) {
+                if self.version() < $primary_since {
+                    return;
+                }
+
+                match owner {
+                    None => self.primary_selection(None),
+                    Some(owner) => {
+                        if let Some(offer) = make_offer(self, owner) {
+                            self.primary_selection(Some(&offer));
+                        }
+                    }
                 }
             }
         }

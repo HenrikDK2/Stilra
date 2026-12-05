@@ -144,7 +144,7 @@ notice.rs      shortcut launches and the program-not-found banner
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
-handlers/data_device.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  selection state; shared data-control logic (traits, owner, macro) and the two protocol files
+handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  clipboard and primary selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1

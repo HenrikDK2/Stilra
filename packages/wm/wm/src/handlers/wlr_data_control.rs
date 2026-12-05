@@ -12,12 +12,13 @@ use wayland_server::backend::ObjectId;
 
 pub fn register(display: &DisplayHandle) {
     display
-        .create_global::<State, zwlr_data_control_manager_v1::ZwlrDataControlManagerV1, _>(1, ());
+        .create_global::<State, zwlr_data_control_manager_v1::ZwlrDataControlManagerV1, _>(2, ());
 }
 
 control_protocol!(
     zwlr_data_control_manager_v1::ZwlrDataControlManagerV1,
     zwlr_data_control_device_v1::ZwlrDataControlDeviceV1,
     zwlr_data_control_source_v1::ZwlrDataControlSourceV1,
-    zwlr_data_control_offer_v1::ZwlrDataControlOfferV1
+    zwlr_data_control_offer_v1::ZwlrDataControlOfferV1,
+    primary since 2
 );

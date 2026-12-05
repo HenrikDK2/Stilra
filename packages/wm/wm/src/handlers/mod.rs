@@ -53,6 +53,7 @@ pub(crate) mod linux_dmabuf;
 pub mod output;
 pub mod panel;
 pub mod presentation;
+mod primary_selection;
 mod seat;
 pub(crate) mod share;
 mod share_launcher;
@@ -84,6 +85,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     wlr_screencopy::register(d);
     ext_data_control::register(d);
     wlr_data_control::register(d);
+    primary_selection::register(d);
     share::register(d);
     share_launcher::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}

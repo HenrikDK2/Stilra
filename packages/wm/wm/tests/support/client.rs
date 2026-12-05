@@ -41,6 +41,7 @@ struct Client {
     data_device: wl_data_device::WlDataDevice,
     source: wl_data_source::WlDataSource,
     offer: Option<wl_data_offer::WlDataOffer>,
+    primary: primary_client::PrimarySide,
     serial: u32,
     popup: Option<(
         xdg_surface::XdgSurface,
@@ -66,6 +67,7 @@ mod harness;
 mod panel_client;
 mod policy_client;
 mod presentation_client;
+mod primary_client;
 mod screencopy_client;
 mod share_client;
 mod subsurface_client;
@@ -227,6 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         data_device,
         source,
         offer: None,
+        primary: primary_client::PrimarySide::bind(&g, q, &seat)?,
         serial: 0,
         popup: None,
         busy: Vec::new(),
@@ -280,6 +283,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if std::env::args().nth(2).as_deref() == Some("paste") {
         s.paste(&conn)?;
+    }
+
+    if std::env::args().nth(2).as_deref() == Some("paste-primary") {
+        s.paste_primary(&conn)?;
     }
 
     if std::env::args().nth(2).as_deref() == Some("popup") {
