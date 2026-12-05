@@ -13,7 +13,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Stage 2 #5 round 3: staged SHM copies (check software 1080p scaled commit p99 10.8 -> 12.0 ms) | wm render |
 | Stage 2: cold blur rebuild (145 ms) via async prewarm | wm effects |
 | Stage 2 #9: callback CPU vs sway (guarded SHM import; paused, owner decision) | wm |
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
@@ -56,7 +55,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 XWayland (#10, area closed at 4.4% round):** profiled cold start and warm keys (warm X key p50 ~40 µs); no code kept.
 - **Stage 2 swipe (#4, area closed at 1.2% round):** skip background clear under opaque slide pixels; software compose p50 348 -> 217 µs (1080p), 2104 -> 1259 µs (5120x1440); exact pixels; +336 B accepted. Vulkan damage union: 5120x1440 compose p99 5.82 -> 5.28 ms, misses 128 -> 98.5 per 1000 (+864 B).
 - **Stage 2 resize (#2, round 2, area closed at -15.44% signed round):** SHM unmap retired off the main thread: 5120x1440 commit delivery 11.45 -> 0.40 ms; cold blur 233.6 -> 145.3 ms (contiguous-row accumulation); resize p99 -10.6 to -30.4%; one worker wake per large release; exact frames (+8680 B).
-- **Stage 2 GPU resample (#5, round 2, +103% round):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B).
+- **Stage 2 GPU resample (#5, area closed at +2.29% round 3):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B). Round 3 staging trial dropped (uploads already damage-staged); wide tail source unresolved.
+- **Stage 2 Vulkan idle memory:** release cold SHM pages after the first Vulkan import: idle PSS 73.3 -> 65.6 MiB (1080p), 114.8 -> 95.3 MiB (5120x1440), key p99 unchanged (+408 B).
 - **Stage 2 layer composition (area closed at +4.73% round):** SIMD translucent solid scrim rows: software fresh OSD p50 22.4 -> 5.1 ms, picker 14.3 -> 2.0 ms at 5120x1440; exact pixels (+176 B).
 - **Stage 2 XWayland cold start (area closed at 4.25% round):** cold connect-to-map 57.6 ms; lazy start and FD readiness already in place; no wm-side code kept (stock Xwayland lacks compiled-keymap input; disabling GLX breaks clients).
 - **Stage 2 resize (#2, round 1):** profiled per stage; no code kept; client SHM writes dominate; unpaired runs too noisy.
