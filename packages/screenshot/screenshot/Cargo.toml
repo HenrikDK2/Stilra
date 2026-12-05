@@ -1,0 +1,11 @@
+[package]
+name = "screenshot"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["screenshot"] }
+stilra-os.workspace = true

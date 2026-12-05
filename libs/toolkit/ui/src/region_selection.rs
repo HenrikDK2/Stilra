@@ -147,7 +147,12 @@ impl RegionSelection {
         };
 
         let moved = if resize {
-            Rect::new(rect.x, rect.y, rect.width + dx, rect.height + dy)
+            Rect::new(
+                rect.x,
+                rect.y,
+                (rect.width + dx).clamp(1, self.bounds.right() - rect.x),
+                (rect.height + dy).clamp(1, self.bounds.bottom() - rect.y),
+            )
         } else {
             rect.offset(dx, dy)
         };

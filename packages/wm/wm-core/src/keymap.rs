@@ -55,6 +55,7 @@ const KEY_L: u32 = 38;
 const KEY_N: u32 = 49;
 pub(crate) const KEY_SPACE: u32 = 57;
 const KEY_F4: u32 = 62;
+const KEY_PRINT: u32 = 99;
 pub(crate) const KEY_UP: u32 = 103;
 pub(crate) const KEY_LEFT: u32 = 105;
 pub(crate) const KEY_RIGHT: u32 = 106;
@@ -69,6 +70,12 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
 
     if modifiers == ALT && key == KEY_F4 {
         return Some(Close);
+    }
+
+    if key == KEY_PRINT && matches!(modifiers, 0 | SHIFT) {
+        return Some(Screenshot {
+            full: modifiers == SHIFT,
+        });
     }
 
     if modifiers == 0

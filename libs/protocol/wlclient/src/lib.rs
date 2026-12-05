@@ -90,6 +90,7 @@ mod shm;
 mod shm_pool;
 mod size;
 mod source;
+pub mod still;
 pub mod xdg;
 
 pub use buffered_surface::{BufferedFrame, BufferedSurface, BufferedSurfaceBuilder, SurfaceDamage};

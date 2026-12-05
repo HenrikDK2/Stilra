@@ -18,6 +18,9 @@ pub enum Action {
     Spawn(usize),
     PanelClock,
     PanelStatus,
+    Screenshot {
+        full: bool,
+    },
     NextKeyboardLayout,
     WorkspaceMode {
         workspace: usize,
@@ -47,6 +50,8 @@ impl Action {
             Self::Terminal => "terminal",
             Self::PanelClock => "panel clock",
             Self::PanelStatus => "panel status",
+            Self::Screenshot { full: false } => "screenshot region",
+            Self::Screenshot { full: true } => "screenshot output",
             Self::NextKeyboardLayout => "keyboard-layout next",
             Self::WorkspaceMode { .. } => "workspace_mode",
             Self::Launcher => "launcher",

@@ -27,6 +27,7 @@ POLKIT = (
 CALIBRATE = (("wm-calibrate", "--bin", "wm-calibrate"),)
 PORTAL_FRONTEND = (("wm-portal", "--example", "portal-frontend"),)
 PANEL_PLAYER = (("panel", "--example", "panel-player"),)
+SCREENSHOT = (("screenshot", "--bin", "screenshot"),)
 ALL = (
     CORE
     + WALLPAPER
@@ -44,6 +45,7 @@ ALL = (
     + CALIBRATE
     + PORTAL_FRONTEND
     + PANEL_PLAYER
+    + SCREENSHOT
 )
 
 # These modules use only the common tools. Unlisted modules get the full
@@ -88,6 +90,7 @@ MODULE_EXTRAS = {
     "picker_flow": PORTAL + PORTAL_FRONTEND,
     "portal_overlay_flow": PORTAL + PORTAL_FRONTEND,
     "share_live_flow": PANEL,
+    "screenshot_flow": SCREENSHOT,
 }
 PANEL_MODULES = set(
     """

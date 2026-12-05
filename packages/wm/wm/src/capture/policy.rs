@@ -43,6 +43,7 @@ pub(crate) struct Origin {
     pub(crate) exe: String,
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
+    trusted: bool,
     /// Allowed until the client disconnects (consent answer `session`).
     allowed: AtomicBool,
     /// Consent was denied: later sessions stop at creation, no second dialog.
@@ -75,11 +76,21 @@ impl Origin {
 
         Self {
             list_hidden: policy.mode(&exe) == Direct::Deny,
+            trusted: false,
             exe,
             allowed: AtomicBool::new(false),
             denied: AtomicBool::new(false),
             gone: AtomicBool::new(false),
             sandbox: None,
+        }
+    }
+
+    /// Only the socketpair inherited by the explicitly launched screenshot client.
+    pub(crate) fn screenshot(stream: &UnixStream, policy: &Policy) -> Self {
+        Self {
+            list_hidden: false,
+            trusted: true,
+            ..Self::new(stream, policy)
         }
     }
 
@@ -193,6 +204,10 @@ impl Policy {
 
         if origin.denied.load(Ordering::Relaxed) {
             return Verdict::Deny;
+        }
+
+        if origin.trusted {
+            return Verdict::Allow;
         }
 
         match self.mode(&origin.exe) {

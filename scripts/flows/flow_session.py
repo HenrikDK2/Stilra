@@ -67,6 +67,7 @@ class Session:
             SHELL="/bin/sh",
             XDG_CONFIG_HOME=str(path / "config"),
             XDG_STATE_HOME=str(path / "state"),
+            XDG_PICTURES_DIR=str(path / "pictures"),
             DBUS_SESSION_BUS_ADDRESS=f"unix:path={path}/session-bus",
             DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={path}/system-bus",
             PULSE_SERVER=f"unix:{path}/pulse",

@@ -120,6 +120,7 @@ scripts/checks/check-attribution.py
 scripts/checks/check-docs.py
 libs/platform/keymap/generate.py
 scripts/flows/screencopy_flow.py
+scripts/flows/screenshot_flow.py
 scripts/flows/share_flow.py
 scripts/flows/share_border_flow.py
 scripts/flows/share_portal.py

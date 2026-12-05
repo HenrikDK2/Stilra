@@ -126,7 +126,9 @@ let
     '';
   };
 
-  components = { inherit wm panel lock osd files greeter polkit; };
+  screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
+
+  components = { inherit wm panel lock osd files greeter polkit screenshot; };
   desktop = pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components;

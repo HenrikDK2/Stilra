@@ -1,4 +1,4 @@
-//! Putting data on the clipboard through `ext_data_control_v1`, without a surface or focus.
+//! Putting data on the clipboard through wlr or ext data control, without a surface or focus.
 use std::{fs::File, io::Write, os::fd::OwnedFd};
 
 use wayland_client::{
@@ -16,10 +16,12 @@ use wayland_protocols::ext::data_control::v1::client::{
 
 use crate::Error;
 
+mod wlr;
+
 /// Makes `data` the clipboard selection as `mime` and answers every paste with it.
 ///
 /// Blocks until another client replaces the selection, so run it on its own thread.
-/// Fails when the compositor lacks `ext_data_control_manager_v1` or the connection breaks.
+/// Fails when the compositor lacks a data-control manager or the connection breaks.
 ///
 /// ```no_run
 /// use stilra_wlclient::clipboard;
@@ -27,6 +29,16 @@ use crate::Error;
 /// std::thread::spawn(|| clipboard::copy("text/plain", b"hello"));
 /// ```
 pub fn copy(mime: &str, data: &[u8]) -> Result<(), Error> {
+    offer(mime, data, || {})
+}
+
+/// Keep serving a selection, calling `ready` once the compositor processed the offer.
+///
+/// ```no_run
+/// stilra_wlclient::clipboard::offer("text/plain", b"hello", || println!("copied"))?;
+/// # Ok::<(), stilra_wlclient::Error>(())
+/// ```
+pub fn offer(mime: &str, data: &[u8], ready: impl FnOnce()) -> Result<(), Error> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Copy>(&connection)?;
     let handle = &queue.handle();
@@ -34,19 +46,28 @@ pub fn copy(mime: &str, data: &[u8]) -> Result<(), Error> {
     let seat: wl_seat::WlSeat = globals
         .bind(handle, 1..=1, ())
         .map_err(|_| Error::MissingGlobal("wl_seat"))?;
-    let manager: ExtDataControlManagerV1 = globals
-        .bind(handle, 1..=1, ())
-        .map_err(|_| Error::MissingGlobal("ext_data_control_manager_v1"))?;
-
-    let device = manager.get_data_device(&seat, handle, ());
-    let source = manager.create_data_source(handle, ());
-    source.offer(mime.to_owned());
-    device.set_selection(Some(&source));
+    if let Ok(manager) = globals.bind::<wlr::Manager, _, _>(handle, 1..=2, ()) {
+        wlr::set(&manager, &seat, handle, mime);
+    } else {
+        let manager: ExtDataControlManagerV1 = globals
+            .bind(handle, 1..=1, ())
+            .map_err(|_| Error::MissingGlobal("ext_data_control_manager_v1"))?;
+        let device = manager.get_data_device(&seat, handle, ());
+        let source = manager.create_data_source(handle, ());
+        source.offer(mime.to_owned());
+        device.set_selection(Some(&source));
+    }
 
     let mut state = Copy {
         data: data.to_vec(),
         cancelled: false,
     };
+
+    queue.roundtrip(&mut state)?;
+
+    if !state.cancelled {
+        ready();
+    }
 
     while !state.cancelled {
         queue.blocking_dispatch(&mut state)?;
