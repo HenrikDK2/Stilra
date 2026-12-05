@@ -24,5 +24,9 @@ requests!(wl_seat::WlSeat, (), |s, _obj, req, _ud, init| {
     }
 });
 requests!(wl_keyboard::WlKeyboard);
-requests!(wl_pointer::WlPointer);
+requests!(wl_pointer::WlPointer, (), |s, obj, req, _ud, _init| {
+    if let wl_pointer::Request::SetCursor { surface, .. } = req {
+        s.pointer_set_cursor(obj, surface.is_none());
+    }
+});
 requests!(wl_touch::WlTouch);

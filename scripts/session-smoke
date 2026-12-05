@@ -264,6 +264,7 @@ if __name__ == "__main__":
             "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
             "nested-capture": lambda: nested_flows.capture(session, line, BIN, HELPER),
             "nested-release": lambda: nested_flows.release(session, line, BIN, HELPER),
+            "nested-cursor": lambda: nested_flows.cursor(session, line, BIN, HELPER),
             "nested-fallback": lambda: nested_flows.fallback(session, line, BIN, HELPER),
             "nested-desktop": lambda: nested_flows.desktop(session, line, BIN, HELPER),
             "focus-hover": lambda: focus_flows.hover(session, line, BIN, FOCUS, DIM),
