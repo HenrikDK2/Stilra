@@ -1,0 +1,114 @@
+mod keys;
+mod pointer;
+
+use std::path::PathBuf;
+
+use files_core::Kind;
+use files_ops::{lanes::Priority, loader::Task};
+use stilra_app::{
+    ui::widgets::MenuAction,
+    wl::{BUTTON_LEFT, KeyMods, PointerEvent},
+};
+
+use super::{
+    App,
+    menu::{Command, MenuKind, PopupMenu},
+    navigation::Direction,
+};
+
+#[derive(Default)]
+pub(super) struct Input {
+    pub mods: KeyMods,
+    at: (i32, i32),
+    last_click: Option<(usize, u64)>,
+    header_click: Option<u64>,
+    sidebar_focused: bool,
+    sidebar_cursor: usize,
+    scroll_rest: f64,
+    pub keyboard_active: bool,
+}
+
+impl App {
+    fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
+        let entries = &self.list.entries;
+        let id = *entries.visible().get(index)?;
+
+        Some((self.current().join(entries.name(id)?), entries.kind(id)?))
+    }
+
+    fn open_row(&mut self, index: usize) {
+        if let Some((path, kind)) = self.row_path(index) {
+            match kind {
+                Kind::Directory => self.navigate(path, Direction::Visit),
+                Kind::Link => {
+                    self.lanes.load(
+                        self.navigation.generation,
+                        self.mounts.device(&path),
+                        Priority::Visible,
+                        Task::LinkTarget(path),
+                    );
+                }
+                _ => self.open_file(path),
+            }
+        }
+    }
+
+    pub fn open_file(&mut self, path: PathBuf) {
+        self.launch(stilra_desktop::Launch::new("xdg-open").arg(path));
+    }
+
+    fn list_changed(&mut self) {
+        self.damage.add(self.layout.list.area());
+        self.damage.add(self.layout.footer);
+    }
+
+    fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
+        self.hide_menu();
+        self.menu = Some(PopupMenu::new(self, kind, at, target));
+    }
+
+    fn hide_menu(&mut self) {
+        self.menu = None;
+    }
+
+    pub fn popup_pointer(&mut self, event: PointerEvent) {
+        if let PointerEvent::Button {
+            pressed: true,
+            button: BUTTON_LEFT,
+            x,
+            y,
+        } = event
+            && let Some(menu) = self.menu.as_mut()
+        {
+            let action = menu.click(x as i32, y as i32, self.settings.hidden);
+            menu.damage.add(menu.area);
+            self.menu_action(action);
+        }
+    }
+
+    fn menu_action(&mut self, action: MenuAction) {
+        if matches!(action, MenuAction::Keep | MenuAction::Redraw) {
+            return;
+        }
+
+        let command = self.menu.as_ref().and_then(|menu| menu.command(action));
+        self.hide_menu();
+
+        match command {
+            Some(Command::NewWindow) => self.new_window(),
+            Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
+            Some(Command::Shortcuts) => self.show_menu(MenuKind::Shortcuts, self.input.at, None),
+            Some(Command::Terminal(path)) => {
+                self.terminal(path.unwrap_or_else(|| self.current().to_owned()))
+            }
+            Some(Command::Open(path)) => self.navigate(path, Direction::Visit),
+            None => {}
+        }
+    }
+
+    fn show_hidden(&mut self, hidden: bool) {
+        self.settings.hidden = hidden;
+        self.apply_filter();
+        self.list_changed();
+    }
+}

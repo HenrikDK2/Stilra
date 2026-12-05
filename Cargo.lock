@@ -35,10 +35,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "files"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "files-ops",
+ "stilra-app",
+ "stilra-config",
+ "stilra-desktop",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-time",
+]
+
+[[package]]
 name = "files-core"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+]
+
+[[package]]
+name = "files-ops"
+version = "0.1.0"
+dependencies = [
+ "files-core",
+ "stilra-app",
+ "stilra-desktop",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-time",
 ]
 
 [[package]]

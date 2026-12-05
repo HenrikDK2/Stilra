@@ -1,0 +1,242 @@
+use stilra_app::{
+    ui::{Brush, Painter, Rect, Rgba, text::Style},
+    wl::Error,
+};
+
+use stilra_sys::time::monotonic_ns;
+
+use super::{
+    App,
+    layout::Layout,
+    list::bytes,
+    sidebar::{Sidebar, gauge},
+};
+
+pub(super) enum ScrollPaint {
+    Redraw,
+    Copy { pending: bool },
+}
+
+impl ScrollPaint {
+    pub fn from_env() -> Self {
+        if std::env::var_os("WM_FILES_SCROLL").is_some_and(|mode| mode == "redraw") {
+            Self::Redraw
+        } else {
+            Self::Copy { pending: false }
+        }
+    }
+}
+
+impl App {
+    pub fn paint(&mut self) -> Result<Option<usize>, Error> {
+        use super::window::FirstFrame;
+
+        if self.window.first_frame == FirstFrame::Unconfigured
+            || !self.started
+            || !self.window.target.ready()
+            || (self.damage.is_empty()
+                && !matches!(self.scroll_paint, ScrollPaint::Copy { pending: true }))
+        {
+            return Ok(None);
+        }
+
+        let start = monotonic_ns();
+        let layout = self.layout;
+        let scale = self.window.target.scale();
+        let theme = &self.settings.look.theme;
+        let current = self.navigation.history.path();
+        let available = [
+            self.navigation.history.back().is_some(),
+            self.navigation.history.forward().is_some(),
+            current.parent().is_some(),
+            true,
+            true,
+            true,
+            true,
+        ];
+        let count = self.list.entries.visible().len();
+        let query = self.filter.query.as_deref();
+
+        let background = if self.settings.translucent {
+            theme.glass
+        } else {
+            Rgba {
+                alpha: 255,
+                ..theme.popover
+            }
+        };
+        let window = &mut self.window;
+        let (list, sidebar, pathbar, text) =
+            (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
+        let zone = &self.zone;
+        let status = &self.status;
+        let view = super::viewport::View {
+            layout,
+            list,
+            theme,
+            background,
+            zone,
+            settled: self.navigation.metadata.is_none() && !self.navigation.inflight_metadata,
+        };
+
+        let viewport = window.paint_list_viewport(view, text, &mut self.damage)?;
+
+        if viewport && self.damage.is_empty() {
+            self.damage.add(Rect::new(0, 0, 1, 1));
+        } else if !viewport && matches!(self.scroll_paint, ScrollPaint::Copy { .. }) {
+            let highlight = list
+                .hovered
+                .map(|index| layout.list.cell(index, list.scroll));
+            window
+                .target
+                .scroll_region(layout.list.area(), list.scroll, highlight);
+        }
+
+        let result = window.target.paint(
+            (window.role.surface(), self.view_size),
+            (&window.shm, &window.queue),
+            &mut self.damage,
+            |pixels, clip| {
+                pixels.fill(0);
+                let mut painter = Painter::in_region(pixels, clip, scale, &mut window.shapes);
+                painter.fill(layout.full, 0, background);
+                let mut brush = Brush::new(&mut painter, text, theme);
+
+                if layout.header.intersects(clip) {
+                    header(&mut brush, layout, available);
+                    pathbar.paint(&mut brush, layout.path, query);
+                }
+
+                sidebar.paint(&mut brush, layout.sidebar, current);
+                list.paint_columns(&mut brush, layout, self.settings.sort);
+
+                if !viewport {
+                    list.paint_rows(&mut brush, layout, (status, query), zone);
+                }
+
+                if layout.footer.intersects(clip) {
+                    let (footer, gauge) =
+                        footer_labels(&list.entries, sidebar, current, status, query.is_some());
+                    paint_footer(&mut brush, layout, &footer, gauge.as_ref());
+                }
+            },
+        )?;
+
+        if result.is_some() {
+            self.painted(start, count);
+        }
+
+        Ok(result.map(|slots| if viewport { slots.max(2) } else { slots }))
+    }
+
+    fn painted(&mut self, start: u64, count: usize) {
+        use super::window::FirstFrame;
+
+        if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
+            *pending = false;
+        }
+
+        let now = monotonic_ns();
+        self.window.first_frame = self.window.first_frame.max(FirstFrame::Submitted);
+        self.window.awaiting_frame = true;
+
+        if self.pending_changes != 0 {
+            let count = std::mem::take(&mut self.pending_changes);
+            self.trace.emit(format_args!("files-update n={count}"));
+        }
+
+        if let Some(listing) = self.pending_list_trace.take() {
+            self.trace.emit(format_args!(
+                "files-listed n={count} ns={} path={:?}",
+                now - listing,
+                self.current(),
+            ));
+        }
+
+        self.trace.emit(format_args!(
+            "files-frame n={count} scroll={} size={}x{} ns={}",
+            self.list.scroll,
+            self.view_size.width,
+            self.view_size.height,
+            now - start
+        ));
+    }
+}
+
+fn footer_labels(
+    listing: &files_core::Entries,
+    sidebar: &Sidebar,
+    current: &std::path::Path,
+    status: &str,
+    filtering: bool,
+) -> (String, Option<(String, stilra_sys::fs::Space)>) {
+    let count = listing.visible().len();
+    let selected = listing.selection().count();
+
+    let text = if !status.is_empty() {
+        status.to_owned()
+    } else if selected > 0 {
+        format!("{count} items · {selected} selected")
+    } else if filtering {
+        format!("{count} of {} items", listing.len())
+    } else {
+        format!("{count} items")
+    };
+    let device = sidebar.current_space(current).map(|(name, space)| {
+        (
+            format!(
+                "{name} · {} free of {}",
+                bytes(space.available),
+                bytes(space.total)
+            ),
+            space,
+        )
+    });
+
+    (text, device)
+}
+
+fn header(brush: &mut Brush, layout: Layout, available: [bool; 7]) {
+    for (index, label) in ["‹", "›", "↑", "⌕", "☰", "−", "×"].into_iter().enumerate() {
+        let area = layout.header_button(index);
+
+        let color = if available[index] {
+            brush.theme.text1
+        } else {
+            brush.theme.text3
+        };
+        brush.painter.fill(area, 7, brush.theme.card);
+        brush.caption(label, Style::new(20, 500), area, color);
+    }
+
+    let area = layout.header;
+    brush.painter.line(
+        Rect::new(area.x, area.bottom() - 1, area.width, 1),
+        brush.theme.separator,
+    );
+}
+
+fn paint_footer(
+    brush: &mut Brush,
+    layout: Layout,
+    status: &str,
+    device: Option<&(String, stilra_sys::fs::Space)>,
+) {
+    let area = layout.footer;
+    brush.painter.line(
+        Rect::new(area.x, area.y, area.width, 1),
+        brush.theme.separator,
+    );
+    let status_area = Rect::new(area.x + 14, area.y, area.width / 2 - 14, area.height);
+    brush.label_left(status, Style::new(12, 450), status_area, brush.theme.text2);
+
+    if let Some((label, space)) = device {
+        gauge(
+            brush,
+            Rect::new(area.right() - 310, area.y + 13, 74, 4),
+            Some(*space),
+        );
+        let info = Rect::new(area.right() - 224, area.y, 216, area.height);
+        brush.label_left(label, Style::mono(11), info, brush.theme.text3);
+    }
+}

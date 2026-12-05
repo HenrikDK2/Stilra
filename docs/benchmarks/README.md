@@ -68,6 +68,31 @@ Static clients default to a terminal or browser. Animated load and commit client
 - Active resources: sampled until the load client's 512th frame callback.
 - A frame is a compositor submission; headless has no refresh rate; storage bytes can be zero on cache hits.
 
+## File manager
+
+Run `WM_FILES_BENCH_PAIRS=8 nice -n 15 taskset -c 6,14 nix develop -c just bench-files`. Each private software session starts with a small Home folder, then opens a directory of 10,000 files. The 1920×1080 session uses a 1240×780 window, and the 5120×1440 session tiles the window. Four scroll modes rotate through the runs. The first run compares a 400×400 capture after the same scroll notch.
+
+Startup ends at the first frame callback. Navigation ends at the first commit with names, and metadata ends when sizes and dates are available. The runner samples 24 consecutive wheel notches, then four filter edits. Scroll CPU includes the frame callback, and filter time covers matching and the model update. The idle sample counts voluntary switches over two seconds with the timers disarmed. PSS covers Home and the scrolled 10k list after spare buffers are released.
+
+S7 measured eight runs per mode and output on CPUs 6,14. All four modes matched the reference crop at both sizes. Times below are milliseconds. Scroll uses the median run percentile, with the minimum in parentheses. The p99 of each 24-notch run is its slowest notch.
+
+| Output | Scroll path | Client CPU p50 | Client CPU p99 | Compositor CPU p50 |
+| --- | --- | ---: | ---: | ---: |
+| 1920×1080 | Redraw | 0.500 (0.483) | 0.621 (0.591) | 0.591 (0.559) |
+| 1920×1080 | Alternate buffers | 0.256 (0.232) | 2.878 (2.818) | 0.588 (0.560) |
+| 1920×1080 | Reuse with exposed-band redraw | 0.228 (0.215) | 0.622 (0.599) | 0.593 (0.562) |
+| 1920×1080 | Retained viewport | 0.125 (0.123) | 3.089 (2.205) | 0.173 (0.164) |
+| 5120×1440 | Redraw | 3.400 (2.709) | 5.341 (3.553) | 5.960 (4.216) |
+| 5120×1440 | Alternate buffers | 3.415 (2.255) | 18.056 (17.116) | 6.228 (4.301) |
+| 5120×1440 | Reuse with exposed-band redraw | 1.698 (1.314) | 3.512 (2.257) | 6.572 (5.358) |
+| 5120×1440 | Retained viewport | 0.249 (0.242) | 22.756 (20.790) | 0.342 (0.335) |
+
+Opaque scale-1 lists use the viewport for steady scrolling. Rebuilding the crop when scrolling beyond the cached rows misses the scroll CPU budget in the tail. Fractional-scale and translucent lists use the parent SHM buffer. The retained list costs about 1.9 MiB more PSS at 1080p and 17.9 MiB more at 5120×1440 than buffer reuse.
+
+Viewport mode at 1080p had median startup/navigation/metadata of 103.044/10.187/31.008 ms and median slowest filter edit of 0.648 ms. At 5120×1440 those values were 126.454/16.707/44.490 ms and 0.667 ms. Startup minimums of 93.192 and 112.445 ms still missed the 25 and 35 ms targets. Wide navigation and metadata met their targets at the minimum of 10.927 and 39.191 ms. The wide medians missed both. Font discovery and the initial window paint are startup profile candidates.
+
+Viewport mode had zero idle wakes in every run. Median Home/10k PSS was 8,952/14,533 KiB at 1080p and 28,640/50,605 KiB at 5120×1440. Navigation through metadata used 11.845/20.374/0 ms (main/loader/operations CPU) at 1080p and 21.459/26.850/0 ms wide. The checked release executable is 1,560,080 bytes, below panel's 2,269,368 bytes.
+
 ## Desktop ranking
 
 ### Stage 2 rounds

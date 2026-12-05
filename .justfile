@@ -92,7 +92,7 @@ robustness target="" iterations="20000":
 
 [private]
 flow-tools:
-    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
+    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p files -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
@@ -142,6 +142,11 @@ bench-help:
         python3 scripts/bench/bench_compare.py gate --help
         python3 scripts/bench/bench_compare.py round --help
     } | sed -n '/^usage:/,/^$/p; /^Examples:/p'
+
+# Measure the standalone file manager on two private headless outputs.
+bench-files:
+    @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
+    python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]

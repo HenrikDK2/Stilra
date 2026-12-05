@@ -167,10 +167,21 @@ impl Entries {
     }
 
     pub fn all(&self) -> impl Iterator<Item = EntryId> + '_ {
+        self.indexed_from(0).map(|(_, id)| id)
+    }
+
+    /// Visits live entries from an insertion index, skipping removed entries.
+    pub fn indexed_from(&self, start: usize) -> impl Iterator<Item = (usize, EntryId)> + '_ {
         self.entries
+            .get(start..)
+            .unwrap_or_default()
             .iter()
             .enumerate()
-            .filter_map(|(index, entry)| (entry.length > 0).then_some(EntryId(index as u32)))
+            .filter(|(_, entry)| entry.length > 0)
+            .map(move |(offset, _)| {
+                let index = start + offset;
+                (index, EntryId(index as u32))
+            })
     }
 
     fn name_index(&self, name: &OsStr) -> Result<usize, usize> {

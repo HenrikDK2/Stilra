@@ -1,0 +1,184 @@
+use std::{collections::VecDeque, io, process::Child, sync::Arc};
+
+use stilra_app::{Completions, Lane, WorkerPool};
+use stilra_desktop::Launch;
+use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
+
+use crate::loader::{Loaded, Task};
+
+const SLOW_NS: u64 = 300_000_000;
+const MAX_LOADERS: usize = 3;
+const MAX_WAITING: usize = 64;
+
+pub type Device = [u32; 2];
+
+#[derive(Clone, Copy)]
+pub enum Priority {
+    Listing,
+    Visible,
+    Metadata,
+}
+
+pub enum Reply {
+    Loaded {
+        worker: usize,
+        token: u64,
+        result: Loaded,
+    },
+    Started(io::Result<Child>),
+}
+
+struct Job {
+    token: u64,
+    device: Option<Device>,
+    task: Task,
+}
+
+struct LoadLane {
+    tasks: Lane<Job>,
+    dedicated: Option<Device>,
+    active: Option<(Option<Device>, u64)>,
+}
+
+pub struct Lanes {
+    workers: WorkerPool<Reply>,
+    watch: Arc<DirectoryWatch>,
+    loaders: [Option<LoadLane>; MAX_LOADERS],
+    waiting: [VecDeque<Job>; 3],
+    operations: Lane<Launch>,
+}
+
+impl Lanes {
+    pub fn new(watch: Arc<DirectoryWatch>) -> io::Result<(Self, Completions<Reply>)> {
+        let results = Completions::new(8)?;
+        let workers = results.workers();
+        let operations = workers.lane("files-operations", 8, |mut launch: Launch| {
+            Reply::Started(launch.spawn())
+        })?;
+        let mut lanes = Self {
+            workers,
+            watch,
+            operations,
+            loaders: Default::default(),
+            waiting: Default::default(),
+        };
+
+        lanes.open_loader(0)?;
+
+        Ok((lanes, results))
+    }
+
+    fn open_loader(&mut self, index: usize) -> io::Result<()> {
+        let watch = self.watch.clone();
+        let tasks = self
+            .workers
+            .lane("files-loader", 1, move |job: Job| Reply::Loaded {
+                worker: index,
+                token: job.token,
+                result: job.task.run(&watch),
+            })?;
+        self.loaders[index] = Some(LoadLane {
+            tasks,
+            dedicated: None,
+            active: None,
+        });
+
+        Ok(())
+    }
+
+    pub fn load(
+        &mut self,
+        token: u64,
+        device: Option<Device>,
+        priority: Priority,
+        task: Task,
+    ) -> bool {
+        let queue = &mut self.waiting[priority as usize];
+
+        if queue.len() == MAX_WAITING {
+            return false;
+        }
+
+        queue.push_back(Job {
+            token,
+            device,
+            task,
+        });
+        true
+    }
+
+    pub fn cancel(&mut self, token: u64) {
+        for queue in &mut self.waiting {
+            queue.retain(|job| job.token != token);
+        }
+    }
+
+    pub fn finished(&mut self, worker: usize) {
+        if let Some(loader) = &mut self.loaders[worker] {
+            loader.active = None;
+        }
+    }
+
+    pub fn launch(&self, command: Launch) -> bool {
+        self.operations.submit(command).is_ok()
+    }
+
+    pub fn advance(&mut self, now: u64) -> io::Result<Option<u64>> {
+        self.redirect_slow(now)?;
+        let isolated = self
+            .loaders
+            .each_ref()
+            .map(|lane| lane.as_ref().and_then(|worker| worker.dedicated));
+        for lane in &mut self.loaders {
+            let Some(worker) = lane.as_mut().filter(|worker| worker.active.is_none()) else {
+                continue;
+            };
+
+            let dedicated = worker.dedicated;
+            let job = self.waiting.iter_mut().find_map(|queue| {
+                let index = queue.iter().position(|job| match dedicated {
+                    Some(device) => job.device == Some(device),
+                    None => job.device.is_none() || !isolated.contains(&job.device),
+                })?;
+                queue.remove(index)
+            });
+
+            if let Some(job) = job {
+                let device = job.device;
+                worker
+                    .tasks
+                    .submit(job)
+                    .map_err(|_| io::Error::other("loader disconnected"))?;
+                worker.active = Some((device, monotonic_ns().saturating_add(SLOW_NS)));
+            } else if dedicated.is_some() {
+                *lane = None;
+            }
+        }
+
+        Ok(self.slow_primary().map(|(_, _, deadline)| deadline))
+    }
+
+    fn redirect_slow(&mut self, now: u64) -> io::Result<()> {
+        let Some((index, device, deadline)) = self.slow_primary() else {
+            return Ok(());
+        };
+
+        if now >= deadline
+            && let Some(spare) = self.loaders.iter().position(Option::is_none)
+        {
+            self.open_loader(spare)?;
+            self.loaders[index].as_mut().unwrap().dedicated = Some(device);
+        }
+
+        Ok(())
+    }
+
+    fn slow_primary(&self) -> Option<(usize, Device, u64)> {
+        self.loaders.iter().position(Option::is_none)?;
+        self.loaders.iter().enumerate().find_map(|(index, lane)| {
+            let lane = lane.as_ref().filter(|lane| lane.dedicated.is_none())?;
+            let (device, deadline) = lane.active?;
+            Some((index, device?, deadline))
+        })
+    }
+}

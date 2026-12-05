@@ -50,7 +50,9 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
   shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
+    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
+    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
@@ -102,7 +104,7 @@ libs/                shared libraries
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
   facade/
-    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
+    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
   support/
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
@@ -122,7 +124,7 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/portals/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
-- `files` is planned.
+- `files`: `files`, the standalone file manager.
 - `desktop` (default): `symlinkJoin` of all of them.
 - App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
 

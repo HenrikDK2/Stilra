@@ -1,0 +1,74 @@
+use std::{
+    ffi::OsString,
+    fs, io,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+
+use files_core::{Entries, Kind};
+
+pub fn list(path: &Path) -> io::Result<Entries> {
+    let mut entries = Entries::default();
+
+    for item in fs::read_dir(path)? {
+        let item = item?;
+
+        if let Ok(file_type) = item.file_type() {
+            entries.push(&item.file_name(), kind(file_type));
+        }
+    }
+
+    Ok(entries)
+}
+
+pub struct Metadata {
+    pub size: u64,
+    pub modified: Option<i64>,
+    pub kind: Kind,
+}
+
+pub fn metadata(path: PathBuf, names: Vec<OsString>) -> Vec<(OsString, Option<Metadata>)> {
+    let mut file = path;
+    names
+        .into_iter()
+        .map(|name| {
+            file.push(&name);
+            let result = fs::symlink_metadata(&file).ok().map(|data| Metadata {
+                size: data.len(),
+                modified: data.modified().ok().and_then(|time| {
+                    time.duration_since(UNIX_EPOCH)
+                        .ok()
+                        .and_then(|duration| i64::try_from(duration.as_secs()).ok())
+                }),
+                kind: kind(data.file_type()),
+            });
+            file.pop();
+            (name, result)
+        })
+        .collect()
+}
+
+fn kind(file_type: fs::FileType) -> Kind {
+    if file_type.is_dir() {
+        Kind::Directory
+    } else if file_type.is_symlink() {
+        Kind::Link
+    } else if file_type.is_file() {
+        Kind::File
+    } else {
+        Kind::Other
+    }
+}
+
+pub fn complete(path: &Path) -> io::Result<Option<PathBuf>> {
+    let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let prefix = path.file_name().unwrap_or_default().as_encoded_bytes();
+    let mut matches = fs::read_dir(parent)?.filter_map(|item| {
+        let item = item.ok()?;
+        (item.file_name().as_encoded_bytes().starts_with(prefix) && item.file_type().ok()?.is_dir())
+            .then(|| item.path())
+    });
+    let first = matches.next();
+
+    Ok(first.filter(|_| matches.next().is_none()))
+}

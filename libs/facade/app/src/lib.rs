@@ -2,6 +2,14 @@
 //! The app owns its model and may add protocol dispatch to its local driver.
 
 mod command_socket;
+#[cfg(feature = "ui")]
+mod cropped_surface;
+mod damage_surface;
+mod lane;
+#[cfg(feature = "ui")]
+pub use cropped_surface::CroppedSurface;
+pub use damage_surface::DamageSurface;
+pub use lane::{Completions, Lane, WorkerPool};
 #[cfg(feature = "config")]
 mod config;
 #[cfg(feature = "config")]

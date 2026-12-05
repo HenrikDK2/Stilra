@@ -371,9 +371,9 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-Planned behavior. The `Mod+E` binding and skipped `files` config block exist; this tree has no `files` binary. Design: `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, read-only bookmarks, mounted devices, and terminal launch. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
-- Start: `Mod+E` (`spawn files`), panel dock, or `files [path]`. wm never starts it. A second invocation passes its path to the running process over `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`) and exits; the running process opens a window.
+- Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
 - Reads `files`, `theme`, `panel.theme` and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
 
 ```

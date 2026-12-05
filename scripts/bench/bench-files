@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Measure browsing a 10,000-entry directory on two headless outputs."""
+
+import hashlib
+import json
+import os
+import signal
+import statistics
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths
+from bench_stats import cpu_time, sample
+from files_app_flow import files_session
+from flow_session import BIN, line
+
+
+def prepare(home):
+    directory = home / "folder"
+    directory.mkdir()
+
+    for index in range(10_000):
+        item = directory / f"item-{index:05}.txt"
+        item.touch()
+        os.utime(item, (1_700_000_000, 1_700_000_000))
+
+
+def millis(trace):
+    return round(int(trace.split(b"ns=")[-1].split()[0]) / 1e6, 3)
+
+
+def thread_time(pid):
+    return {
+        entry.name: (
+            entry.joinpath("comm").read_text().strip(),
+            int(entry.joinpath("schedstat").read_text().split()[0]),
+        )
+        for entry in Path(f"/proc/{pid}/task").iterdir()
+    }
+
+
+def pointer(display, size, *args):
+    sp.run(
+        [BIN / "wm-bench", "pointer", *map(str, args)],
+        env=display.env | {"WM_BENCH_SIZE": size},
+        stdout=sp.DEVNULL,
+        check=True,
+    )
+
+
+def measure(size, floating, mode, check_pixels):
+    config = "app files {\n    floating = yes\n}\n" if floating else ""
+
+    with files_session(
+        size=size, prepare=prepare, wm_config=config, app_env={"WM_FILES_SCROLL": mode}
+    ) as (display, app, _, _):
+        home_frame = line(app.stderr, rb"files-frame n=1\b")
+        start = millis(line(app.stderr, b"files-ready"))
+        line(app.stderr, rb"files-idle timers=0\b")
+        home = sample(app.pid)
+        before = thread_time(app.pid)
+        display.send("Down", "Return")
+        navigate = millis(line(app.stderr, rb"files-listed n=10000\b"))
+        metadata = millis(line(app.stderr, rb"files-metadata n=10000\b"))
+        after = thread_time(app.pid)
+        line(app.stderr, rb"files-idle timers=0\b")
+        width, height = map(int, size.split("x"))
+        pointer(display, size, "move", width // 2, height // 2)
+        scroll = []
+        client = []
+        compositor = []
+        checksum = None
+        offset = 0
+
+        for index in range(24):
+            previous = cpu_time(display.wm.pid)
+            app_previous = cpu_time(app.pid)
+            pointer(display, size, "scroll", "down")
+            frame = line(app.stderr, rb"files-frame n=10000 scroll=[1-9][0-9]*\b")
+            position = int(frame.split(b"scroll=")[1].split()[0])
+            assert position > offset, (size, mode, position, offset)
+            offset = position
+            scroll.append(millis(frame))
+            line(app.stderr, b"files-presented")
+            client.append((cpu_time(app.pid) - app_previous) / 1e6)
+            compositor.append((cpu_time(display.wm.pid) - previous) / 1e6)
+
+            if check_pixels and index == 0:
+                region = display.frame().crop(width // 2 - 200, height // 2 - 200, 400, 400)
+                checksum = hashlib.sha256(region.data).hexdigest()
+
+        line(app.stderr, rb"files-idle timers=0\b")
+        listing = sample(app.pid)
+        typing = []
+
+        for key in ("9", "9", "9", "9"):
+            display.send(key)
+            typing.append(millis(line(app.stderr, b"files-filter")))
+            line(app.stderr, b"files-presented")
+
+        line(app.stderr, rb"files-idle timers=0\b")
+        idle = sample(app.pid)
+        time.sleep(2)
+        final = sample(app.pid)
+        lanes = {
+            name: round((end - before.get(tid, (name, 0))[1]) / 1e6, 3)
+            for tid, (name, end) in after.items()
+        }
+        print(
+            json.dumps(
+                dict(
+                    output=size,
+                    mode=mode,
+                    window=home_frame.split(b"size=")[1].split()[0].decode(),
+                    start_ms=start,
+                    navigate_10k_ms=navigate,
+                    metadata_10k_ms=metadata,
+                    scroll_p50_ms=statistics.median_low(scroll),
+                    scroll_max_ms=max(scroll),
+                    scroll_p50_cpu_ms=statistics.median_low(client),
+                    scroll_max_cpu_ms=max(client),
+                    wm_scroll_p50_cpu_ms=statistics.median_low(compositor),
+                    filter_max_ms=max(typing),
+                    idle_wakeups=(final["voluntary"] - idle["voluntary"]) / 2,
+                    pss_home_kib=home["pss_kib"],
+                    pss_10k_kib=listing["pss_kib"],
+                    navigation_lane_cpu_ms=lanes,
+                )
+            ),
+            flush=True,
+        )
+        return checksum
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGALRM, lambda *args: sys.exit("files benchmark stalled"))
+    os.environ.setdefault("WM_TEST_ANIMATIONS", "off")
+    modes = ("redraw", "copy", "reuse", "viewport")
+    for pair in range(int(os.environ.get("WM_FILES_BENCH_PAIRS", "1"))):
+        for output, floating in (("1920x1080", True), ("5120x1440", False)):
+            checksums = []
+            first = pair % len(modes)
+            order = modes[first:] + modes[:first]
+            for mode in order[:: 1 if pair % 2 == 0 else -1]:
+                signal.alarm(40)
+                checksums.append(measure(output, floating, mode, pair == 0))
+                signal.alarm(0)
+            assert len(set(checksums)) == 1, (output, checksums)

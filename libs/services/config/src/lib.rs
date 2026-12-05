@@ -29,6 +29,8 @@ pub use color::{Alpha, Color};
 pub use diagnostic::Diagnostic;
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
 pub use edit::{EditError, set_block_settings};
+mod command;
+pub use command::command_words;
 pub use file::{create_default, default_path, edit_file, ensure_block, load_block};
 pub use lexer::{block_header, block_settings, first_word, uncomment, uncomment_color_value};
 #[cfg(feature = "watch")]

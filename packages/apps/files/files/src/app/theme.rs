@@ -1,0 +1,211 @@
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+use files_core::{Column, Sort};
+use stilra_app::ui::Look;
+use stilra_config::{block_header, uncomment};
+use stilra_os::xdg;
+
+use super::bindings::{Action, Binding};
+
+pub(super) struct Settings {
+    pub look: Look,
+    pub sort: Sort,
+    pub hidden: bool,
+    pub single_click: bool,
+    pub translucent: bool,
+    pub terminal: Vec<String>,
+    pub bookmarks: Option<PathBuf>,
+    pub hidden_mounts: Vec<String>,
+    pub bindings: Vec<(Binding, Option<Action>)>,
+}
+
+impl Settings {
+    pub fn load(path: &Path) -> Self {
+        Self::parse(&fs::read_to_string(path).unwrap_or_default())
+    }
+
+    pub fn parse(source: &str) -> Self {
+        let mut settings = Self {
+            look: Look::parse(source),
+            sort: Sort::default(),
+            hidden: false,
+            single_click: false,
+            translucent: false,
+            terminal: vec!["foot".into()],
+            bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),
+            hidden_mounts: Vec::new(),
+            bindings: Vec::new(),
+        };
+
+        let mut blocks = Vec::new();
+        let mut theme = None;
+        let mut terminal = None;
+        let mut inherited_terminal = None;
+
+        for (index, line) in source.lines().enumerate() {
+            let line = uncomment(line).trim();
+
+            if let Some(header) = block_header(line) {
+                if !line.ends_with('}') {
+                    blocks.push(header.trim());
+                }
+
+                continue;
+            }
+
+            if line == "}" {
+                blocks.pop();
+                continue;
+            }
+
+            let Some((key, value)) = line
+                .split_once('=')
+                .map(|(key, value)| (key.trim(), value.trim()))
+            else {
+                continue;
+            };
+
+            let valid = match blocks.as_slice() {
+                [] if key == "terminal" => {
+                    inherited_terminal = command(value);
+                    inherited_terminal.is_some()
+                }
+                ["files"] => match key {
+                    "theme" => match value {
+                        "inherit" => {
+                            theme = None;
+                            true
+                        }
+                        "light" | "dark" => {
+                            theme = Some(value == "light");
+                            true
+                        }
+                        _ => false,
+                    },
+                    "terminal" if value == "inherit" => {
+                        terminal = None;
+                        true
+                    }
+                    "terminal" => {
+                        terminal = command(value);
+                        terminal.is_some()
+                    }
+                    _ => settings.apply(key, value),
+                },
+                ["files", "devices"] if key == "hide" => {
+                    settings.hidden_mounts = command(value).unwrap_or_default();
+                    true
+                }
+                ["files", "devices"] if key == "show-unmounted" => yes_no(value).is_some(),
+                ["files", "keys"] => settings.add_binding(key, value),
+                _ => true,
+            };
+
+            if !valid {
+                eprintln!(
+                    "files: config line {}: invalid setting {key} = {value}",
+                    index + 1
+                );
+            }
+        }
+
+        if let Some(light) = theme {
+            settings.look = Look::parse_with_base(source, Some(light));
+        }
+
+        if let Some(terminal) = terminal
+            .or_else(|| {
+                env::var("WM_TERMINAL")
+                    .ok()
+                    .and_then(|value| command(&value))
+            })
+            .or(inherited_terminal)
+        {
+            settings.terminal = terminal;
+        }
+
+        settings
+    }
+
+    fn add_binding(&mut self, key: &str, value: &str) -> bool {
+        let Some(binding) = Binding::parse(key) else {
+            return false;
+        };
+
+        let action = Action::from_name(value);
+
+        if action.is_none() && value != "none" {
+            return false;
+        }
+
+        self.bindings.retain(|(previous, _)| *previous != binding);
+        self.bindings.push((binding, action));
+
+        true
+    }
+
+    fn apply(&mut self, key: &str, value: &str) -> bool {
+        let toggle = match key {
+            "hidden" => &mut self.hidden,
+            "single-click" => &mut self.single_click,
+            "translucent" => &mut self.translucent,
+            "folders-first" => &mut self.sort.folders_first,
+            "sort" => return self.sort(value),
+            "bookmarks" if value == "gtk" || value == "own" => {
+                self.bookmarks = if value == "gtk" {
+                    xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks"))
+                } else {
+                    xdg::state_home().map(|path| path.join("wm/files-bookmarks"))
+                };
+                return true;
+            }
+            "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
+            | "thumbnail-cache" | "extract-here" | "compress-format" | "archiver" => return true,
+            _ => return false,
+        };
+
+        let Some(value) = yes_no(value) else {
+            return false;
+        };
+
+        *toggle = value;
+
+        true
+    }
+
+    fn sort(&mut self, value: &str) -> bool {
+        let (name, descending) = value
+            .strip_suffix(" desc")
+            .map_or((value, false), |name| (name, true));
+        let column = match name {
+            "name" => Column::Name,
+            "size" => Column::Size,
+            "modified" => Column::Modified,
+            "type" => Column::Type,
+            _ => return false,
+        };
+
+        self.sort = Sort {
+            column,
+            descending,
+            ..self.sort
+        };
+
+        true
+    }
+}
+
+fn yes_no(value: &str) -> Option<bool> {
+    match value {
+        "yes" => Some(true),
+        "no" => Some(false),
+        _ => None,
+    }
+}
+
+fn command(value: &str) -> Option<Vec<String>> {
+    stilra_config::command_words(value).ok()
+}

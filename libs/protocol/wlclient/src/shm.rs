@@ -80,6 +80,10 @@ pub struct Slot<T> {
 }
 
 impl<T> Slot<T> {
+    pub(crate) fn pixels(&self) -> &OutputMemory {
+        &self.memory
+    }
+
     /// Writable pixels, laid out in rows of `size().width`.
     pub fn memory(&mut self) -> &mut OutputMemory {
         &mut self.memory
@@ -203,14 +207,31 @@ impl<T: Default> SlotRing<T> {
     where
         D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
     {
+        self.acquire_away_from(shm, queue, size, |_| false)
+    }
+
+    pub(crate) fn acquire_away_from<D>(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<D>,
+        size: Size,
+        avoid: impl Fn(&T) -> bool,
+    ) -> Result<Option<usize>, Error>
+    where
+        D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
+    {
         self.slots.retain(|slot| slot.busy() || slot.size == size);
 
-        if let Some(index) = self.slots.iter().position(|slot| !slot.busy()) {
+        if let Some(index) = self
+            .slots
+            .iter()
+            .position(|slot| !slot.busy() && !avoid(&slot.data))
+        {
             return Ok(Some(index));
         }
 
         if self.slots.len() >= self.capacity {
-            return Ok(None);
+            return Ok(self.slots.iter().position(|slot| !slot.busy()));
         }
 
         let slot = create_slot(shm, queue, size, self.format)?;
@@ -226,6 +247,21 @@ impl<T: Default> SlotRing<T> {
 }
 
 impl<T> SlotRing<T> {
+    pub(crate) fn pair(
+        &mut self,
+        index: usize,
+        other: impl Fn(&T) -> bool,
+    ) -> Option<(&mut Slot<T>, &Slot<T>)> {
+        let (before, current_and_after) = self.slots.split_at_mut(index);
+        let (current, after) = current_and_after.split_first_mut()?;
+        let source = before
+            .iter()
+            .chain(after.iter())
+            .find(|slot| slot.size == current.size && other(&slot.data))?;
+
+        Some((current, source))
+    }
+
     pub(crate) fn slot(&mut self, index: usize) -> &mut Slot<T> {
         &mut self.slots[index]
     }
@@ -242,6 +278,13 @@ impl<T> SlotRing<T> {
         for slot in &mut self.slots {
             update(&mut slot.data);
         }
+    }
+
+    /// Releases spare mappings while retaining the current buffer or one idle slot.
+    pub fn trim_released(&mut self) {
+        let mut keep_released = self.slots.iter().all(|slot| !slot.busy());
+        self.slots
+            .retain(|slot| slot.busy() || std::mem::take(&mut keep_released));
     }
 
     /// Drop every mapping. Released buffers are destroyed now; buffers the

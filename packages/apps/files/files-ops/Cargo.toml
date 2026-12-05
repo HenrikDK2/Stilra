@@ -1,0 +1,15 @@
+[package]
+name = "files-ops"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+stilra-app.workspace = true
+stilra-desktop.workspace = true
+stilra-os.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+
+[lints]
+workspace = true

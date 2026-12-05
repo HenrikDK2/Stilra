@@ -1,0 +1,137 @@
+mod bookmarks;
+mod devices;
+mod places;
+
+pub(super) use devices::gauge;
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
+
+use files_ops::{devices::Drive, places::Place};
+use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_sys::{fs::Space, inotify::WatchId};
+
+pub(super) struct Sidebar {
+    pub width: i32,
+    pub places: Vec<Place>,
+    pub bookmarks: Vec<Place>,
+    pub drives: Vec<Drive>,
+    pub watched: Vec<WatchId>,
+    pub spaces: BTreeMap<PathBuf, Space>,
+    collapsed: [bool; 3],
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self {
+            width: 240,
+            places: Vec::new(),
+            bookmarks: Vec::new(),
+            drives: Vec::new(),
+            watched: Vec::new(),
+            spaces: BTreeMap::new(),
+            collapsed: [false; 3],
+        }
+    }
+}
+
+enum Row<'a> {
+    Section(usize, &'static str),
+    Place(&'a Place),
+    Bookmark(&'a Place),
+    Drive(&'a Drive),
+}
+
+impl Sidebar {
+    fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
+        let [places, bookmarks, devices] = self.collapsed;
+        std::iter::once(Row::Section(0, "PLACES"))
+            .chain(self.places.iter().filter(move |_| !places).map(Row::Place))
+            .chain(std::iter::once(Row::Section(1, "BOOKMARKS")))
+            .chain(
+                self.bookmarks
+                    .iter()
+                    .filter(move |_| !bookmarks)
+                    .map(Row::Bookmark),
+            )
+            .chain(std::iter::once(Row::Section(2, "DEVICES")))
+            .chain(self.drives.iter().filter(move |_| !devices).map(Row::Drive))
+            .scan(area.y + 8, move |top, row| {
+                let height = match row {
+                    Row::Drive(_) => 50,
+                    _ => 32,
+                };
+
+                let rect = Rect::new(area.x + 10, *top, area.width - 20, height);
+                *top += height;
+                (rect.bottom() <= area.bottom()).then_some((rect, row))
+            })
+    }
+
+    pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+        let row = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?
+            .1;
+        match row {
+            Row::Section(index, _) => {
+                self.collapsed[index] = !self.collapsed[index];
+                None
+            }
+            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+        }
+    }
+
+    pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+        let row = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?
+            .1;
+        match row {
+            Row::Section(..) => None,
+            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+        }
+    }
+
+    pub fn keyboard_index(&self, area: Rect, requested: usize) -> usize {
+        requested.min(self.rows(area).count().saturating_sub(1))
+    }
+
+    pub fn keyboard_target(&mut self, area: Rect, index: usize) -> Option<PathBuf> {
+        let at = self.rows(area).nth(index)?.0.center();
+        self.click(area, at)
+    }
+
+    pub fn paint(&self, brush: &mut Brush, area: Rect, current: &Path) {
+        if !area.intersects(brush.painter.clip()) {
+            return;
+        }
+
+        for (rect, row) in self.rows(area) {
+            if !rect.intersects(brush.painter.clip()) {
+                continue;
+            }
+
+            match row {
+                Row::Section(_, title) => {
+                    brush.label_left(title, Style::new(11, 550), rect.inset(7), brush.theme.text3)
+                }
+                Row::Place(place) => places::paint(brush, rect, place, current),
+                Row::Bookmark(place) => bookmarks::paint(brush, rect, place, current),
+                Row::Drive(drive) => devices::paint(brush, rect, drive, &self.spaces, current),
+            }
+        }
+    }
+
+    pub fn current_space(&self, path: &Path) -> Option<(&str, Space)> {
+        let drive = self
+            .drives
+            .iter()
+            .find(|drive| drive.points.iter().any(|point| path.starts_with(point)))?;
+        Some((&drive.name, devices::sum(drive, &self.spaces)?))
+    }
+}

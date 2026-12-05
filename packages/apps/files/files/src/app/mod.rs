@@ -1,0 +1,113 @@
+mod bindings;
+mod filter;
+mod input;
+mod layout;
+mod list;
+mod menu;
+mod mounts;
+mod navigation;
+mod paint;
+mod pathbar;
+mod services;
+mod sidebar;
+mod theme;
+mod viewport;
+mod window;
+
+use std::{path::PathBuf, sync::Arc};
+
+use files_ops::lanes::Lanes;
+use stilra_app::{
+    Size,
+    ui::{Damage, Text},
+};
+
+use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
+
+use self::{
+    filter::Filter, input::Input, layout::Layout, list::List, menu::PopupMenu, mounts::Mounts,
+    navigation::Navigation, pathbar::PathBar, services::Services, sidebar::Sidebar,
+    theme::Settings, window::Window,
+};
+
+struct App {
+    window: Window,
+    seat: stilra_app::wl::Seat<window::Role>,
+    settings: Settings,
+    config: PathBuf,
+    view_size: Size,
+    layout: Layout,
+    damage: Damage,
+    text: Text,
+    zone: stilra_time::TimeZone,
+    sidebar: Sidebar,
+    mounts: Mounts,
+    list: List,
+    navigation: Navigation,
+    pathbar: PathBar,
+    input: Input,
+    filter: Filter,
+    menu: Option<PopupMenu>,
+    watch: Arc<DirectoryWatch>,
+    lanes: Lanes,
+    services: Services,
+    status: String,
+    started: bool,
+    metadata_for_change: bool,
+    pending_list_trace: Option<u64>,
+    pending_changes: usize,
+    scroll_paint: paint::ScrollPaint,
+    trace: Trace,
+}
+
+struct Trace {
+    enabled: bool,
+    start: u64,
+}
+
+impl Trace {
+    fn new() -> Self {
+        Self {
+            enabled: std::env::var_os("WM_FILES_TRACE").is_some(),
+            start: monotonic_ns(),
+        }
+    }
+
+    fn emit(&self, message: std::fmt::Arguments<'_>) {
+        if self.enabled {
+            eprintln!("{message}");
+        }
+    }
+}
+
+impl App {
+    fn invalidate(&mut self) {
+        self.damage.add(self.layout.full);
+    }
+
+    fn apply_filter(&mut self) {
+        self.filter.apply(
+            &mut self.list.entries,
+            self.settings.sort,
+            self.settings.hidden,
+        );
+        let count = self.list.entries.visible().len();
+        self.list.scroll = self
+            .list
+            .scroll
+            .clamp(0, self.layout.list.max_scroll(count));
+        self.list.cursor = self.list.cursor.filter(|&row| row < count);
+        self.list.anchor = self.list.anchor.filter(|&row| row < count);
+    }
+
+    fn relayout(&mut self) {
+        self.layout = Layout::new(self.view_size, self.sidebar.width);
+        self.pathbar
+            .layout(self.layout.path, self.navigation.history.path());
+        self.invalidate();
+    }
+}
+
+pub fn run(config: PathBuf, path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+    services::run(config, path)
+}

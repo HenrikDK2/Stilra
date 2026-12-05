@@ -24,7 +24,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 
 ## Rules
 
-- Do less: work only on damage, changed inputs and visible area; cull hidden and unchanged work before costly lookups.
+- Do less: work only on visible damage and skip unchanged inputs; pan retained opaque content or repaint exposed bands when a crop cannot be used.
 - Guard fast paths: check every condition each frame, fall back cleanly on mismatch, and give special paths a threshold where misses cost nothing.
 - Move less: write into final storage, stream in chunks, batch syscalls and barriers, keep data on the device that uses it; never CPU-read GPU memory.
 - Reuse: keep scratch, buffers, pools, kernels and parsed data; key caches on every relevant input including version; cache misses; bound caches by entries and bytes.
