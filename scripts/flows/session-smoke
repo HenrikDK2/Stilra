@@ -404,6 +404,7 @@ if __name__ == "__main__":
             "kms-device-error": lambda: live_session_flow.live_session("error"),
             "session-wrapper": live_session_flow.session_wrapper,
             "log-crash": logging_flow.crash,
+            "log-check-config-stderr": logging_flow.check_config_stderr,
             "log-rotation": logging_flow.rotation,
             "log-filtering": logging_flow.filtering,
             "log-protocol": logging_flow.protocol,

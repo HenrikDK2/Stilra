@@ -14,6 +14,7 @@ use std::{
     backtrace::Backtrace,
     collections::HashMap,
     fmt::{self, Write},
+    io::{self, Write as _},
     path::PathBuf,
     sync::{
         OnceLock,
@@ -57,7 +58,7 @@ struct Logger {
     component: &'static str,
     default: Level,
     overrides: HashMap<String, Level>,
-    sender: SyncSender<sink::Message>,
+    sender: Option<SyncSender<sink::Message>>,
     dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
@@ -96,6 +97,20 @@ pub fn directory() -> Option<PathBuf> {
 /// Start the process logger and install its panic hook.
 /// Use a static executable name made of ASCII letters, digits, hyphens or underscores.
 pub fn init(component: &'static str) -> Guard {
+    start(component, true)
+}
+
+/// Log synchronously to stderr for a one-shot command.
+///
+/// ```no_run
+/// let _logs = stilra_log::init_stderr("wm");
+/// stilra_log::warn!("config", "invalid setting");
+/// ```
+pub fn init_stderr(component: &'static str) -> Guard {
+    start(component, false)
+}
+
+fn start(component: &'static str, persistent: bool) -> Guard {
     LOGGER.get_or_init(|| {
         assert!(
             !component.is_empty()
@@ -103,17 +118,10 @@ pub fn init(component: &'static str) -> Guard {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         );
-        let (sender, receiver) = mpsc::sync_channel(QUEUE_SIZE);
         let dropped = std::sync::Arc::default();
-        let sink = sink::Sink::new(component, directory(), std::sync::Arc::clone(&dropped));
-
-        let worker = std::thread::Builder::new().name("stilra-log".into());
-
-        if let Err(error) =
-            stilra_sys::event::spawn_signal_blocked(worker, move || sink.run(receiver))
-        {
-            eprintln!("{component}: cannot start log writer: {error}");
-        }
+        let sender = persistent
+            .then(|| start_writer(component, std::sync::Arc::clone(&dropped)))
+            .flatten();
 
         let mut default = Level::Info;
         let mut overrides = HashMap::new();
@@ -127,15 +135,6 @@ pub fn init(component: &'static str) -> Guard {
                 default = level;
             }
         }
-
-        let previous = std::panic::take_hook();
-        std::panic::set_hook(Box::new(move |panic| {
-            if std::thread::current().name() != Some("stilra-log") {
-                crash(format_args!("{panic}"));
-            }
-
-            previous(panic);
-        }));
 
         Logger {
             component,
@@ -154,6 +153,33 @@ pub fn init(component: &'static str) -> Guard {
     );
 
     Guard
+}
+
+fn start_writer(
+    component: &'static str,
+    dropped: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) -> Option<SyncSender<sink::Message>> {
+    let (sender, receiver) = mpsc::sync_channel(QUEUE_SIZE);
+    let sink = sink::Sink::new(component, directory(), dropped);
+    let worker = std::thread::Builder::new().name("stilra-log".into());
+    let spawned = stilra_sys::event::spawn_signal_blocked(worker, move || sink.run(receiver));
+
+    if let Err(error) = spawned {
+        eprintln!("{component}: cannot start log writer: {error}");
+
+        return None;
+    }
+
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if std::thread::current().name() != Some("stilra-log") {
+            crash(format_args!("{panic}"));
+        }
+
+        previous(panic);
+    }));
+
+    Some(sender)
 }
 
 #[doc(hidden)]
@@ -233,10 +259,12 @@ pub fn record(
     );
     line.0.push('\n');
 
-    match logger
-        .sender
-        .try_send(sink::Message::Line(line.0, level >= Level::Warn))
-    {
+    let Some(sender) = &logger.sender else {
+        let _ = io::stderr().write_all(line.0.as_bytes());
+        return;
+    };
+
+    match sender.try_send(sink::Message::Line(line.0, level >= Level::Warn)) {
         Ok(()) => {}
         Err(mpsc::TrySendError::Full(_)) => {
             logger
@@ -248,10 +276,10 @@ pub fn record(
 }
 
 fn barrier(message: impl FnOnce(mpsc::Sender<()>) -> sink::Message) {
-    if let Some(logger) = LOGGER.get() {
+    if let Some(sender) = LOGGER.get().and_then(|logger| logger.sender.as_ref()) {
         let (done, wait) = mpsc::channel();
 
-        if logger.sender.send(message(done)).is_ok() {
+        if sender.send(message(done)).is_ok() {
             let _ = wait.recv();
         }
     }
@@ -278,11 +306,13 @@ pub fn fatal(message: impl fmt::Display) {
 }
 
 fn crash(message: fmt::Arguments<'_>) {
-    let detail = format!(
-        "{message}\nversion={VERSION} commit={COMMIT}\n{}",
-        Backtrace::force_capture()
-    );
-    barrier(|done| sink::Message::Crash(detail, wall().as_nanos(), done));
+    barrier(|done| {
+        let detail = format!(
+            "{message}\nversion={VERSION} commit={COMMIT}\n{}",
+            Backtrace::force_capture()
+        );
+        sink::Message::Crash(detail, wall().as_nanos(), done)
+    });
 }
 
 #[doc(hidden)]

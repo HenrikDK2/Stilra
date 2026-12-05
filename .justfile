@@ -18,7 +18,12 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 
 [private]
 workspace-tests: flow-tools
-    @{{workspace_test}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export XDG_STATE_HOME="$(mktemp -d)"
+    trap 'rm -rf -- "$XDG_STATE_HOME"' EXIT
+    export STILRA_LOG_DIR="$XDG_STATE_HOME/stilra/logs"
+    {{workspace_test}}
 
 [private]
 workspace-test-artifacts:

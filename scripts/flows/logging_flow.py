@@ -10,6 +10,30 @@ def _logs(root):
     return root / "state/stilra/logs"
 
 
+def check_config_stderr():
+    with scratch() as root:
+        home = root / "home"
+        home.mkdir()
+        config = root / "config"
+        config.write_text("colums = 1\n")
+        command = [BIN / "wm", "--check-config", config]
+        result = sp.run(command, env={"HOME": str(home)}, capture_output=True, timeout=2)
+        assert result.returncode == 1
+        assert b"'colums' is not a setting" in result.stderr, result.stderr
+        assert not list((home / ".local/state").rglob("*"))
+
+        log_dir = root / "logs"
+        result = sp.run(
+            command,
+            env={"HOME": str(home), "STILRA_LOG_DIR": str(log_dir), "WM_TEST_LOG": "panic"},
+            capture_output=True,
+            timeout=2,
+        )
+        assert result.returncode != 0
+        assert b"test logging panic" in result.stderr, result.stderr
+        assert not log_dir.exists()
+
+
 def crash():
     with scratch() as root:
         result = sp.run(

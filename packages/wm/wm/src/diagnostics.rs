@@ -4,11 +4,20 @@ use wayland_server::backend::{ClientId, DisconnectReason};
 pub(crate) fn run(
     start: impl FnOnce(crate::args::Options) -> Result<(), Box<dyn std::error::Error>>,
 ) -> ExitCode {
-    let _logs = stilra_log::init("wm");
+    let options = crate::args::parse();
 
-    let result = crate::args::parse().and_then(|options| options.map_or(Ok(()), start));
+    let persistent = options
+        .as_ref()
+        .ok()
+        .and_then(Option::as_ref)
+        .is_some_and(|options| !options.check && !options.kms_options.dry);
+    let _logs = if persistent {
+        stilra_log::init("wm")
+    } else {
+        stilra_log::init_stderr("wm")
+    };
 
-    match result {
+    match options.and_then(|options| options.map_or(Ok(()), start)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             stilra_log::fatal(error);
