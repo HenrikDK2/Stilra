@@ -112,7 +112,7 @@ def drawer_step(panel, keys, combo):
 
 
 def measure_drawer(current, panel, size, smoke):
-    """Opens and closes the clock drawer: latency, paint time and CPU per open."""
+    """Opens and closes the dashboard: latency, paint time and CPU per open."""
     keys = current.process(
         [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
@@ -122,7 +122,7 @@ def measure_drawer(current, panel, size, smoke):
     before_cpu, _ = schedstat(panel.pid)
 
     for _ in range(2 if smoke else 30):
-        latency, paint = drawer_step(panel, keys, "Super+n")
+        latency, paint = drawer_step(panel, keys, "Super+s")
         opens.append(latency)
         paints.append(paint)
         drawer_step(panel, keys, "Escape")
