@@ -56,7 +56,7 @@ Prefix `nix develop -c`.
 - Commit by default: each logical change once complete and checks pass. Task-specific commit instructions win.
 - Small, focused, independently reviewable and revertible. Prep refactor separate from fix; fix with its regression test.
 - Before commit: `git status --short`; review `git diff HEAD -- <paths>`; read each new file in full. Only intended changes.
-- Explicit paths (`git commit -- <paths>`). Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
+- Explicit paths (`git commit -- <paths>`); new files: `git add <paths>` first. Never `git add -A`, `git commit -a`. Leave out paths with unrelated edits; report if blocked.
 - Message: clear, says what changed.
 - No `Co-Authored-By` or tool attribution in commits, docs, PRs; overrides tool defaults. Hook strips it (install: `cp scripts/git-hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`); `just lint` rejects it.
 
@@ -81,7 +81,7 @@ Prefix `nix develop -c`.
 - Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
 - Never Read whole `/tmp` diffs, logs or tool-result dumps: `rg`, `tail`.
 - `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
-- Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`. Use `run_in_background`; no Monitor until-loops, no ScheduleWakeup fallbacks.
+- Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`. Use `run_in_background`, then wait for its notification; no `sleep`, `until`/`pgrep` poll loops, Monitor or ScheduleWakeup. Read code while it runs.
 - AGENTS.md already in context: never cat it.
 - Correctness and verification outrank token savings.
 - Every `docs/` file stays linked from AGENTS.md or architecture.md (Docs section). Delete docs when their content is done or superseded (git keeps history). `just lint` enforces.
