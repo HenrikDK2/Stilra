@@ -14,6 +14,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Reuse wave 2: merge 10 done slices (services, grid/brush, dialog, config watch, OSD surface), then `step_row` and app ports onto `stilra-app` (OSD, panel, wallpaper, lock, picker) | libs |
+| API ergonomics: minimal boilerplate across all apps (config 1 line, service 1 line, declarative surfaces/widgets), calibrate + wallpaper ports | libs |
 | Rotated outputs: output-state transform, capture and picker on rotated heads | outputs |
 | `just bench quick` 5120x1440 resize: no frame event | tests |
 
