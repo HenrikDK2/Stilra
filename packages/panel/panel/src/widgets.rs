@@ -1,5 +1,7 @@
 mod colors;
+mod overflow;
 pub use colors::Colors;
+use overflow::{DOCK_TOP, LAUNCHER_HEIGHT, TILE_PITCH};
 
 use crate::{config::Config, dock::AppIcon, providers::*};
 use stilra_ui::{
@@ -36,6 +38,8 @@ pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,
     pub caption: Option<String>,
+    /// A dock tile or the launcher that does not fit above the status group.
+    pub overflow: bool,
 }
 
 pub struct Rail {
@@ -56,22 +60,15 @@ impl Rail {
         status: &impl Status,
     ) -> Self {
         let mut widgets = Vec::new();
-        // Compress vertical spacing on small outputs, retaining every control.
-        let minimum_height = 225 + config.dock.len() as i32 * 52 + 40 + 295 + 82;
-        let y = |v: i32| {
-            if h < minimum_height {
-                (v as i64 * h as i64 / minimum_height as i64) as i32
-            } else {
-                v
-            }
-        };
-
-        let rect = |x, t, w, height| Rect::new(x, y(t), w, (y(t + height) - y(t)).max(1));
+        // Every control keeps its design size; on short outputs `fit_dock` hides the dock
+        // tiles that would reach the status group.
+        let rect = Rect::new;
         let mut add = |rect, kind| {
             widgets.push(Widget {
                 rect,
                 kind,
                 caption: None,
+                overflow: false,
             });
         };
 
@@ -91,25 +88,30 @@ impl Rail {
 
         for (i, id) in config.dock.iter().enumerate() {
             add(
-                rect(14, 227 + i as i32 * 52, 44, 44),
+                rect(14, DOCK_TOP + i as i32 * TILE_PITCH, 44, 44),
                 Kind::Dock(AppIcon::from_id(id), windows.windows(id)),
             )
         }
 
         add(
-            rect(14, 227 + config.dock.len() as i32 * 52, 44, 32),
+            rect(
+                14,
+                DOCK_TOP + config.dock.len() as i32 * TILE_PITCH,
+                44,
+                LAUNCHER_HEIGHT,
+            ),
             Kind::Launcher,
         );
         // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
         add(rect(9, 0, 54, 44), Kind::Live(0));
-        let base = h.max(minimum_height) - 377;
+        let base = h - 377;
         let group = rect(9, base, 54, 287);
 
         for i in 0..10 {
             add(rect(15, base + 3 + i * 28, 42, 28), Kind::Hidden)
         }
 
-        add(rect(9, h.max(minimum_height) - 82, 54, 70), Kind::Clock);
+        add(rect(9, h - 82, 54, 70), Kind::Clock);
         let mut rail = Self {
             widgets,
             status: group,
@@ -196,8 +198,11 @@ impl Rail {
             dirty(index + 1);
         }
 
-        // The chip follows the status group's top edge; moving it repaints everything.
-        if self.reposition_live() {
+        // The chip follows the status group's top edge, and the dock fits above both;
+        // moving either repaints everything.
+        let moved = self.reposition_live();
+
+        if self.fit_dock() || moved {
             dirty(0);
         }
     }
@@ -236,11 +241,16 @@ impl Rail {
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
         self.widgets
             .iter()
-            .position(|w| !w.kind.invisible() && w.rect.contains(x, y))
+            .position(|w| !w.invisible() && w.rect.contains(x, y))
     }
 }
 
 impl Widget {
+    /// Not painted and not hit: see [`Kind::invisible`], or a dock overflow.
+    pub fn invisible(&self) -> bool {
+        self.overflow || self.kind.invisible()
+    }
+
     pub fn paint_bounds(&self) -> Rect {
         if matches!(self.kind, Kind::Status(_) | Kind::Hidden) {
             return self.rect.inset(-7);

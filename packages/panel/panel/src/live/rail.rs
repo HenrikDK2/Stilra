@@ -58,6 +58,9 @@ impl Rail {
             self.focus.forget(index);
         }
 
+        // The chip takes dock space on short outputs; its own repaint covers the rail.
+        self.fit_dock();
+
         true
     }
 }

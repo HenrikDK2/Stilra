@@ -111,7 +111,7 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
     };
 
     let index = index.map(|mut index| {
-        while rail.widgets[index].kind.invisible() {
+        while rail.widgets[index].invisible() {
             if index < pos {
                 index -= 1;
             } else {
