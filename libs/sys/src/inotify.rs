@@ -34,6 +34,9 @@ const EVENT_WATCH: Range<usize> = 0..4;
 const EVENT_MASK: Range<usize> = 4..8;
 const EVENT_NAME_LENGTH: Range<usize> = 12..16;
 
+mod directory;
+pub use directory::DirectoryWatch;
+
 /// Read buffer; holds many events and always at least one whole event.
 const READ_BUFFER_SIZE: usize = 4096;
 

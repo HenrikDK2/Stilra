@@ -54,12 +54,18 @@ def popup_differs(before, after, tile):
     )
 
 
-def start_panel(current, share):
-    applications = share / "applications"
-    applications.mkdir()
-    (applications / f"{APP}.desktop").write_text(
+def install_app(share):
+    (share / "applications" / f"{APP}.desktop").write_text(
         f"[Desktop Entry]\nName=Rail\nType=Application\nExec={HELPER} {WINDOW} --app-id {APP}\n"
     )
+
+
+def start_panel(current, share, installed=True):
+    (share / "applications").mkdir()
+
+    if installed:
+        install_app(share)
+
     config = current.path / "panel-config"
     config.write_text(f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {APP}\n}}\n")
     panel = current.process(
@@ -137,6 +143,24 @@ def panel_rail_menu():
         settle(panel, b"full-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
         assert dock == ["    dock ="], dock
+        current.finish()
+
+
+def panel_rail_installed():
+    """An app installed while the panel runs gets its bookmarked tile without a restart."""
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+
+    with scratch("rail-installed-") as share, session("--size", SIZE, env=env) as current:
+        panel, _ = start_panel(current, share, installed=False)
+        settle(panel, b"full-redraw")
+        before = frame(current)
+
+        install_app(share)
+        settle(panel, b"full-redraw")
+        assert frame(current) != before
+
+        click(current, CENTER_X, tile_y(0, 2))
+        line(panel.stderr, rb"^app \d+ rail-app")
         current.finish()
 
 

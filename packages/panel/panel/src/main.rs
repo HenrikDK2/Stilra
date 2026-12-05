@@ -37,7 +37,7 @@ use wayland_client::{
 
 use stilra_sys::{
     event::{Poll, Signals, Timer},
-    inotify::Watch,
+    inotify::{DirectoryWatch, Watch},
 };
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
@@ -73,6 +73,7 @@ const TERMINATE: u64 = 2;
 const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
 const TOOLTIP: u64 = 5;
+const APPLICATIONS: u64 = 6;
 
 impl Content {
     fn timed<T>(&mut self, stage: &str, operation: impl FnOnce(&mut Self) -> T) -> T {
@@ -128,6 +129,17 @@ impl State {
         }
 
         content.config = next;
+    }
+
+    /// The clock moved to a new minute: clock widgets, live timers, finished launches.
+    fn minute_tick(&mut self, content: &mut Content) {
+        for screen in self.screens.values_mut() {
+            screen.calendar.today = content.clock.local_date;
+            screen.invalidate_clock();
+        }
+
+        self.live.tick();
+        content.dock.reap();
     }
 
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
@@ -237,6 +249,8 @@ fn run() -> Result<()> {
     let mut tooltip = Timer::new()?;
     poll.watch(timer.as_fd(), MINUTE)?;
     poll.watch(tooltip.as_fd(), TOOLTIP)?;
+    let mut installed = DirectoryWatch::new(&stilra_desktop::application_dirs())?;
+    poll.watch(installed.as_fd(), APPLICATIONS)?;
     poll.watch(connection.as_fd(), WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
 
@@ -285,6 +299,14 @@ fn run() -> Result<()> {
                     state.apply_config(&mut content, config::load(path.as_deref()));
                 }
             }
+            Some(APPLICATIONS) => {
+                drop(guard);
+
+                if installed.changed()? {
+                    content.dock.reload();
+                    state.desktop.changed = true;
+                }
+            }
             Some(TOOLTIP) => {
                 drop(guard);
                 tooltip.consume()?;
@@ -294,14 +316,7 @@ fn run() -> Result<()> {
                 drop(guard);
                 timer.consume()?;
                 content.clock = content.services.system.clock.arm_minute(&timer)?;
-
-                for screen in state.screens.values_mut() {
-                    screen.calendar.today = content.clock.local_date;
-                    screen.invalidate_clock();
-                }
-
-                state.live.tick();
-                content.dock.reap();
+                state.minute_tick(&mut content);
             }
             Some(token) => {
                 drop(guard);

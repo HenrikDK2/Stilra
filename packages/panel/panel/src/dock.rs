@@ -128,6 +128,13 @@ impl Dock {
         }
     }
 
+    /// Rescans the installed applications after one was added, changed or removed.
+    pub fn reload(&mut self) {
+        self.applications = Applications::installed();
+        self.resolved.clear();
+        self.names.clear();
+    }
+
     /// Collects exited launches; called on the minute tick.
     pub fn reap(&mut self) {
         self.children.reap();

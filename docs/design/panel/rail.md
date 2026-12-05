@@ -43,7 +43,7 @@ Empty state, one workspace: active pill plus one empty slot (2 pills). All 10 oc
 
 ## App section
 
-Tiles 44x44 px (x 14, pitch 52) below the separator. Content: bookmarks that are installed (resolved through `.desktop` files), then running apps that are not bookmarked, in window-open order. Running app without a `.desktop` file shows a letter-less generic glyph and no launch. Bookmarks: `dock = <desktop ids>` in the `panel` config block. Unset: first installed of terminal (foot, kitty, alacritty, wezterm), browser (firefox, chromium, google-chrome, brave-browser), file manager (files, org.gnome.Nautilus, thunar, org.kde.dolphin, pcmanfm, nemo). Unknown or uninstalled ids in the key are skipped.
+Tiles 44x44 px (x 14, pitch 52) below the separator. Content: bookmarks that are installed (resolved through `.desktop` files), then running apps that are not bookmarked, in window-open order. Running app without a `.desktop` file shows a letter-less generic glyph and no launch. Bookmarks: `dock = <desktop ids>` in the `panel` config block. Unset: first installed of terminal (foot, kitty, alacritty, wezterm), browser (firefox, chromium, google-chrome, brave-browser), file manager (files, org.gnome.Nautilus, thunar, org.kde.dolphin, pcmanfm, nemo). Unknown or uninstalled ids in the key are skipped. Installing or removing a `.desktop` file in an applications directory updates the tiles at once (directory watch; a directory missing at start is not watched).
 
 | State | Look |
 |---|---|
