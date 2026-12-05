@@ -15,6 +15,7 @@ mod notice;
 mod overlay;
 mod pointer;
 mod render;
+mod socket;
 mod spawn;
 mod state;
 mod trace;
@@ -23,11 +24,10 @@ use state::State;
 use std::{
     io::{self, Write},
     os::fd::AsFd,
-    path::PathBuf,
     sync::Arc,
 };
 
-use wayland_server::{Display, ListeningSocket};
+use wayland_server::Display;
 
 use config::read_config;
 use wm_core::config::Config;
@@ -44,12 +44,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name,
         config,
         mut size,
+        size_given,
         path,
         dump,
         backend,
         terminal,
         launcher,
-        modifier,
+        mut modifier,
         mut kms_options,
         render_threads,
         renderer,
@@ -63,6 +64,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let required = check && config.is_some();
     let config_path = config::path(config);
     let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
+
+    // Bindings parse against `Mod`, so the host decides it before the config loads.
+    if backend == "nested" && !check {
+        let host = backend::nested::probe::Host::probe()?;
+        modifier = host.modifier(modifier);
+
+        if !size_given {
+            size = host.window_size();
+        }
+    }
+
     let loaded = read_config(config_path.as_deref(), modifier, required);
 
     if let Err(errors) = &loaded {
@@ -85,21 +97,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let socket = if let Some(n) = name {
-        ListeningSocket::bind(n)?
-    } else {
-        ListeningSocket::bind_auto("wayland", 1..64)?
-    };
-    let name = socket.socket_name().unwrap().to_str().unwrap();
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
-    let socket_path = PathBuf::from(&runtime).join(name);
-    let lock_path = socket_path.with_extension("lock");
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let _ = std::fs::remove_file(&socket_path);
-        let _ = std::fs::remove_file(&lock_path);
-        previous(info);
-    }));
+    let socket = socket::bind(name, &runtime)?;
+    let name = socket.socket_name().unwrap().to_str().unwrap();
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle)?;
@@ -170,6 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.pointer_focus.follows_mouse = !config.click_to_focus;
     s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
+    s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
     s.show_errors(&errors)?;

@@ -67,6 +67,18 @@
       # files = component { pname = "files"; crates = [ "files" ]; };
 
       components = { inherit wm panel; };
+
+      desktop = pkgs.symlinkJoin {
+        name = "desktop-${version}";
+        paths = builtins.attrValues components;
+      };
+
+      # `nix run .#nested`: the whole desktop nested in a window on the current session.
+      # wm finds panel on PATH; wallpaper and wm-portal sit next to it.
+      nested = pkgs.writeShellScriptBin "stilra-nested" ''
+        export PATH=${desktop}/bin:${pkgs.dbus}/bin:$PATH
+        exec ${pkgs.python3}/bin/python3 ${./scripts/desktop} --wm ${desktop}/bin/wm "$@"
+      '';
     in {
       devShells.${system}.default = pkgs.mkShell {
         inherit buildInputs;
@@ -89,11 +101,14 @@
       };
 
       packages.${system} = components // {
-        desktop = pkgs.symlinkJoin {
-          name = "desktop-${version}";
-          paths = builtins.attrValues components;
-        };
-        default = self.packages.${system}.desktop;
+        inherit desktop;
+        default = desktop;
+      };
+
+      apps.${system}.nested = {
+        type = "app";
+        program = "${nested}/bin/stilra-nested";
+        meta.description = "Run the Stilra desktop nested in a window";
       };
     };
 }

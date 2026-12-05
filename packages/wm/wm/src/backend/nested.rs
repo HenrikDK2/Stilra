@@ -28,6 +28,7 @@ pub struct HostEvents {
     pointer: Option<wl_pointer::WlPointer>,
     pub(crate) over: Option<WlSurface>,
     pub(crate) cursor: cursor::HostCursor,
+    pub(crate) capture: capture::Capture,
 }
 
 struct Slot {
@@ -44,7 +45,9 @@ pub struct Nested {
     shm: wl_shm::WlShm,
 }
 
+mod capture;
 mod cursor;
+pub mod probe;
 mod shared;
 use shared::shared_buffer;
 impl Nested {
@@ -56,13 +59,13 @@ impl Nested {
         let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
         let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=3, ())?;
-        let _seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+        let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
         s.host.cursor.bind(&g, q);
         let surface = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
-        top.set_title("wm".into());
         top.set_app_id("wm".into());
+        s.host.capture.bind(&g, q, &surface, &top, &seat);
         top.set_min_size(s.w, s.h);
         top.set_max_size(s.w, s.h);
         surface.commit();

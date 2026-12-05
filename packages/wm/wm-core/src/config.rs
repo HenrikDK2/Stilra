@@ -16,7 +16,7 @@ mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, command_words};
-pub use combo::Combo;
+pub use combo::{Combo, HostKey};
 pub use outline::Outline;
 pub use parser::Diagnostic;
 pub use screenshare::{
@@ -134,6 +134,8 @@ pub struct Config {
     pub wallpaper_off: bool,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
+    /// `nested-host-key`: releases input capture in a nested session.
+    pub nested_host_key: HostKey,
     pub screenshare: Screenshare,
 }
 

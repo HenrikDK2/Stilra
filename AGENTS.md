@@ -9,7 +9,7 @@ Prefix `nix develop -c`.
 - `just flow <name>...`: build once, run named flows.
 - `just bench [quick]`: latency/resource report, private headless sessions. Each bench claims a pinned CPU slot (`scripts/bench_slot.py`); concurrent benches use free slots, queue when all taken. `WM_BENCH_SLOT=none`: exclusive machine.
 - `just session [start|launch|dump|stop]`: private headless wm.
-- `just run`: nested wm on live desktop. Humans only.
+- `just desktop [--size WxH] [--config F] [--private-bus]` (alias `run`, flake app `nix run .#nested`): whole desktop nested on live session. Humans only.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
 
 ## Talk

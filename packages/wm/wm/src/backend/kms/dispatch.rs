@@ -218,8 +218,9 @@ impl Session<'_> {
                         };
                         self.cursor_moved = true;
                         s.motion(time, x, y);
-                        self.cursor.x = x as i32;
-                        self.cursor.y = y as i32;
+                        // Pointer constraints may hold or clamp the position.
+                        self.cursor.x = s.host.position.0 as i32;
+                        self.cursor.y = s.host.position.1 as i32;
                     }
                     (2, code @ (6 | 8)) => {
                         for p in s.pointer_targets() {

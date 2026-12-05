@@ -167,6 +167,7 @@ impl State {
             (config.reference_white, config.peak_nits, config.min_nits),
         );
         self.model.replace_layouts(config.layouts);
+        self.host.capture.host_key = config.nested_host_key;
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
 

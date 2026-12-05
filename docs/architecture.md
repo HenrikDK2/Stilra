@@ -71,7 +71,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
-scripts/             entry points behind `just` recipes; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; bench_slot.py claims a pinned CPU slot per bench; flow_runner.py enforces flow budgets
+scripts/             entry points behind `just` recipes; desktop runs the whole desktop nested in a fresh runtime dir (`just desktop`, flake app `nested`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); frame_pixels.py parses/builds PPM frames; bench_stats.py reads procfs and summarizes samples; bench_slot.py claims a pinned CPU slot per bench; flow_runner.py enforces flow budgets
   session-smoke      registers interaction flows from topic modules
 ```
 
@@ -83,6 +83,7 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
 - `desktop` (default): `symlinkJoin` of all of them.
+- App `nested` (`nix run .#nested`): `scripts/desktop` over `desktop`.
 
 wm runs with any other package or optional program absent: wallpaper, panel and `wm-portal` stay off with one stderr line; missing `files`, terminal, launcher and `spawn` programs show a notice on use (flow `missing-components`).
 
@@ -122,18 +123,19 @@ One concern per file, named after what it handles. `handlers/tearing_control.rs`
 
 ```
 args.rs        option parsing
-main.rs        startup and event dispatch
+main.rs        startup and event dispatch; socket.rs binds the listening socket
 config.rs      startup validation and applying saved configuration
 state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes
-backend/       backend entry points; nested/ shares client shm with the host; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, output planning (including device-free HDR snapshots) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device)
+backend/       backend entry points; nested/ shares client shm with the host, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, output planning (including device-free HDR snapshots) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications; handlers/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)
+handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers and software blend, nested/cursor.rs forwards the shape to the host
-input.rs       keyboard routing; commands.rs applies wm-core actions
+input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos

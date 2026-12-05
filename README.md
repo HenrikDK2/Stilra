@@ -15,6 +15,20 @@ For interactive development, enter the shell with `nix develop`.
 Build output goes to `.target/`; `just build-dev` builds a development `wm` at `.target/debug/wm`.
 Use `nix build .#wm`, `.#panel` or `.#desktop` for installable packages under `result/`.
 
+## Try it
+
+Run the whole desktop (compositor, panel, wallpaper, portal) in a window on your
+current Wayland session:
+
+```sh
+nix develop -c just desktop    # or, without a checkout: nix run .#nested
+```
+
+Click into the window to capture keyboard and pointer: Super and every other shortcut
+then go to Stilra. Right Ctrl releases them (`nested-host-key` in
+`~/.config/stilra/config`). Options: `--size WxH` (default 80% of your screen),
+`--config FILE`, `--private-bus` (own D-Bus session instead of yours).
+
 ## Layout
 
 - `packages/<package>/<crate>/`: components, folder name = crate name (`packages/wm/wm` builds binary `wm`).

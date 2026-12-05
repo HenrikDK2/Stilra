@@ -60,6 +60,7 @@ Top level:
 - `panel = on|off`, `wallpaper = on|off`, `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203). See HDR.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
@@ -140,7 +141,7 @@ Tooling:
 
 ## Keybindings
 
-`Mod` = Super; `--mod alt` makes it Alt. The table lists defaults overridden by `keybinds`; use `none` to remove one. Matching uses evdev keycodes and tracked modifiers.
+`Mod` = Super; `--mod alt` makes it Alt; nested on a host without shortcut inhibit falls back to Alt. The table lists defaults overridden by `keybinds`; use `none` to remove one. Matching uses evdev keycodes and tracked modifiers.
 
 | Keys | Action |
 | --- | --- |
@@ -409,7 +410,7 @@ files {
 - Headless reads `WM_TEST_TIME_SCALE` once at startup (positive integer divisor, default 1). Scales shortcut notices, shutdown deadline, stall watchdog, autostart delays and screen sharing timeouts (see Screen sharing). Frame pacing uses real time.
 - `--backend kms`: single text-VT output, atomic flips and physical seat; [options and acceptance](hardware-test.md).
 - KMS HDR scanout (hardware unverified): `--dry-run --hdr on` reports PQ/BT.2020 XR30 properties, previous values and SDR fallback reasons. Live scanout converts directly into XR30 buffers, supports VRR, and retries in SDR if the HDR modeset fails. VT release and exit restore the saved connector values.
-- `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat.
+- `--backend nested`: window on a host compositor via `wayland-client` + `wl_shm`; input from the host seat. Window size: `--size`, else 80% of the host's first output (logical), else 1600x900. Input capture: a click in the window inhibits host shortcuts (`zwp_keyboard_shortcuts_inhibit_v1`), locks the host pointer (`zwp_pointer_constraints_v1`, oneshot) and moves the nested cursor by relative motion (`zwp_relative_pointer_v1`), clamped to the output; the click also reaches the nested wm. `nested-host-key` (press and release swallowed), host keyboard leave, inhibitor `inactive` or host `unlocked` releases. Title: `Stilra — click to capture`, `Stilra — <key> releases`, or `Stilra` without capture. Stderr: `wm: input captured; <key> releases` on host `active`, `wm: input released`. Host without shortcut inhibit: `Mod` Super becomes Alt with one stderr line, no capture. `just desktop` (owner only) runs the whole desktop nested; see README.
 
 ## HDR
 
@@ -489,6 +490,10 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 ## Cursor shape
 
 `wp_cursor_shape_manager_v1` v2. `set_shape` from the client owning the surface under the pointer changes the cursor; from other clients it is ignored. Unknown shape values: protocol error `invalid_shape`. `default` is the built-in arrow (10x20, hotspot at the tip). Other shapes load from the Xcursor theme on first use: theme `XCURSOR_THEME` (default `default`), size nearest `XCURSOR_SIZE` (default 24), search path `XCURSOR_PATH` or `$XDG_DATA_HOME/icons`, `~/.icons`, `$XDG_DATA_DIRS/icons`, `/usr/share/pixmaps`; `Inherits=` followed up to 8 deep. File name: the CSS name, then legacy X11 names. Missing shape: arrow. Images cached per shape (misses too), no startup IO. Pointer leaving a surface, or its surface dying, resets to `default`. KMS shows the image on the cursor plane (switching buffers on change) or blends it in software; 10-bit outputs keep the arrow. Nested forwards the shape to the host's `wp_cursor_shape_v1`. Capture embeds the arrow. Trace: `cursor-shape <name> size=<w>x<h> hotspot=<x>,<y>` per change.
+
+## Input lock
+
+For games and VMs. `zwp_keyboard_shortcuts_inhibit_manager_v1` v1: while the inhibiting surface has keyboard focus (`active` sent; `inactive` on focus loss), every key goes to it: no bindings, no `global-keys`/`exclusive-keys` routing. Second inhibitor on a surface: `already_inhibited`. `WM_TEST_NO_SHORTCUTS_INHIBIT` hides the global (tests). `zwp_pointer_constraints_v1` v1: a lock or confinement is active while the pointer is over its surface (`locked`/`confined`, `unlocked`/`unconfined`); oneshot ones end for good on deactivation. Locked: real motion leaves the pointer in place. Confined: clamped to the surface content. Regions and cursor hints are ignored. Second live constraint on a surface: `already_constrained`. `zwp_relative_pointer_manager_v1` v1: each real motion sends its delta (accelerated = unaccelerated) to the relative pointers of the client under the pointer, locked or not.
 
 ## Activation
 

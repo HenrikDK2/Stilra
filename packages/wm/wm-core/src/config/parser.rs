@@ -286,6 +286,10 @@ impl<'a> Parser<'a> {
             },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
+            "nested-host-key" => match super::HostKey::parse(value.text) {
+                Some(key) => self.config.nested_host_key = key,
+                None => self.errors.push(value.problem(HOST_KEY)),
+            },
             _ => self.errors.push(key.unknown(SETTING, TOP)),
         }
     }
