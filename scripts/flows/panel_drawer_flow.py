@@ -146,17 +146,22 @@ def panel_drawer_pixels():
 
 def panel_calendar_pixels():
     """The rail clock opens a calendar popup; month buttons and Today move the shown month."""
-    size = "640x720"
+    width, height = 416, 520
+    size = f"{width}x{height}"
     env = {"WM_BENCH_SIZE": size, "WAYLAND_DEBUG": "client"}
     popup = rb"wl_surface.*damage\(0, 0, 316, 340\)"
     accent = bytes.fromhex("e8930c")
+    top = height - 340
 
     def accent_cells(shot):
         # Today's cell is the only accent fill inside the month grid.
-        grid = [pixel(shot, x, y, 640) for y in range(520, 700) for x in range(90, 400)]
-        return grid.count(accent)
+        return sum(
+            shot[3 * (width * y + 90) : 3 * (width * y + 400)].count(accent)
+            for y in range(top + 140, top + 320)
+        )
 
     with session("--size", size, config=config("2367ba"), env=env) as current:
+        cursor = Pointer(current)
         line(current.wm.stderr, rb"wl_buffer.*release")
         closed = frame(current)
         current.send("Super+n")
@@ -167,11 +172,10 @@ def panel_calendar_pixels():
         assert accent_cells(december) > 100
 
         # The popup sits at the bottom edge: its month buttons are 98 px below its top.
-        top = 720 - 340
-        hover(current, "358", str(top + 112))
+        cursor.move((358, top + 112))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
-        click(current, "358", str(top + 112))
+        cursor.click((358, top + 112))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
         january = frame(current)
@@ -179,16 +183,15 @@ def panel_calendar_pixels():
         assert accent_cells(january) == 0
 
         # The Today pill appears away from the current month and returns to it.
-        hover(current, "279", str(top + 112))
+        cursor.move((279, top + 112))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
-        click(current, "279", str(top + 112))
+        cursor.click((279, top + 112))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert accent_cells(frame(current)) > 100
 
         # Scroll over the grid in both directions.
-        cursor = Pointer(current)
         cursor.move((200, top + 205))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
@@ -200,15 +203,15 @@ def panel_calendar_pixels():
             assert (accent_cells(frame(current)) > 100) == today
 
         # Pick an in-month day. Moving away leaves its selection ring until a click.
-        click(current, "200", str(top + 205))
+        cursor.click((200, top + 205))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
-        hover(current, "120", str(top + 40))
+        cursor.move((120, top + 40))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
         selected = frame(current)
 
-        click(current, "120", str(top + 40))
+        cursor.click((120, top + 40))
         line(current.wm.stderr, popup)
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert frame(current) != selected
@@ -216,7 +219,7 @@ def panel_calendar_pixels():
         current.send("Escape")
         line(current.wm.stderr, rb"xdg_popup.*destroy")
         line(current.wm.stderr, rb"wl_buffer.*release")
-        assert pixel(frame(current), 250, 600, 640) == pixel(closed, 250, 600, 640)
+        assert pixel(frame(current), 250, top + 220, width) == pixel(closed, 250, top + 220, width)
         current.finish()
 
 
