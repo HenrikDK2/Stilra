@@ -1,5 +1,5 @@
 use crate::{state::State, trace::Event};
-use std::{collections::BTreeSet, io, os::fd::AsFd, time::Instant};
+use std::{collections::BTreeSet, io, time::Instant};
 use stilra_sys::event::{Poll, Timer};
 
 pub const TOKEN: u64 = 11;
@@ -14,8 +14,7 @@ pub struct Autostart {
 
 impl Autostart {
     pub fn new(poll: &Poll, scale: u32) -> io::Result<Self> {
-        let timer = Timer::new()?;
-        poll.watch(timer.as_fd(), TOKEN)?;
+        let timer = Timer::registered(poll, TOKEN)?;
 
         Ok(Self {
             scale,

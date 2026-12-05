@@ -12,7 +12,7 @@ pub(crate) mod screensaver;
 mod stages;
 mod veil;
 
-use std::{io, os::fd::AsFd};
+use std::io;
 
 use stilra_sys::event::{Poll, Timer};
 use wayland_protocols::{
@@ -106,7 +106,7 @@ impl Idle {
     }
 
     pub(crate) fn watch(&self, poll: &Poll) -> io::Result<()> {
-        poll.watch(self.timer.as_fd(), TOKEN)
+        self.timer.watch(poll, TOKEN)
     }
 
     /// Divides every timeout by `scale`.

@@ -1,7 +1,7 @@
 //! Shared compositor test harness: connect, bind globals, shm files and
 //! solid-color buffers. Every flow client builds on these instead of
 //! repeating the setup.
-use std::{fs::File, io, os::fd::AsFd, os::unix::fs::FileExt};
+use std::{fs::File, io, os::unix::fs::FileExt};
 
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle,
@@ -88,7 +88,7 @@ pub fn capture_output<S: Dispatch<wl_output::WlOutput, ()> + 'static>(
 ///
 /// ```ignore
 /// let file = harness::shm_file(320 * 240 * 4)?;
-/// let pool = shm.create_pool(file.as_fd(), 320 * 240 * 4, handle, ());
+/// let pool = stilra_wlclient::ShmPool::from_file(&shm, handle, &file, 320 * 240 * 4);
 /// ```
 pub fn shm_file(len: usize) -> io::Result<File> {
     let file = stilra_sys::memory::anonymous_file()?;
@@ -121,11 +121,9 @@ where
 {
     let stride = width as i32 * 4;
     let shm: wl_shm::WlShm = globals.bind(handle, 1..=1, ())?;
-    let pool = shm.create_pool(file.as_fd(), stride * height as i32, handle, ());
-    let buffer = pool.create_buffer(0, width as i32, height as i32, stride, format, handle, ());
-    pool.destroy();
+    let pool = stilra_wlclient::ShmPool::from_file(&shm, handle, file, stride * height as i32);
 
-    Ok(buffer)
+    Ok(pool.packed_buffer((width as i32, height as i32), format, ()))
 }
 
 /// A `width` x `height` buffer filled with `pixel`, with its backing file.

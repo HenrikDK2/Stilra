@@ -89,7 +89,7 @@ fn try_wait_ready(fd: BorrowedFd, want_write: bool, timeout: Duration) -> io::Re
     let poll = Poll::new()?;
     let timer = Timer::new()?;
     timer.set(u64::try_from(timeout.as_nanos()).unwrap())?;
-    poll.watch(timer.as_fd(), TOKEN_TIMEOUT)?;
+    timer.watch(&poll, TOKEN_TIMEOUT)?;
     poll.watch(fd, TOKEN_READABLE)?;
 
     // One epoll entry reports one token, so write interest needs its own

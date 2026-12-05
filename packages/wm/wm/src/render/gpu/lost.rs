@@ -147,8 +147,7 @@ impl Recovery {
         }
 
         if self.timer.is_none() {
-            let timer = Timer::new()?;
-            poll.watch(timer.as_fd(), RETRY)?;
+            let timer = Timer::registered(poll, RETRY)?;
             self.timer = Some(timer);
         }
 

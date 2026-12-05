@@ -360,12 +360,11 @@ impl State {
             Ok(match state {
                 PointState::Signaled => Acquire::Signaled,
                 PointState::Pending(fence) => Acquire::Fence(fence),
-                PointState::Unsubmitted => {
-                    let eventfd = point.timeline.eventfd(point.value, false)?.into_fd();
-                    self.dma_poll
-                        .watch(eventfd.as_fd(), super::linux_dmabuf::fence::TOKEN)?;
-                    Acquire::Unsubmitted(eventfd)
-                }
+                PointState::Unsubmitted => Acquire::Unsubmitted(point.timeline.watch_point(
+                    point.value,
+                    &self.dma_poll,
+                    super::linux_dmabuf::fence::TOKEN,
+                )?),
             })
         });
 

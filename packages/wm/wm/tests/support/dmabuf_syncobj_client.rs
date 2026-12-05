@@ -101,9 +101,8 @@ fn buffers(
 
 /// Blocks until `point` of `timeline` signals.
 fn wait_signaled(timeline: &Timeline, point: u64) -> Result<()> {
-    let eventfd = timeline.eventfd(point, false)?;
     let poll = Poll::new()?;
-    poll.watch(eventfd.as_fd(), 0)?;
+    let _wake = timeline.watch_point(point, &poll, 0)?;
     poll.wait()?;
 
     Ok(())

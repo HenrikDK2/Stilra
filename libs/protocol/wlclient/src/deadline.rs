@@ -53,7 +53,7 @@ impl Deadline {
 
     /// Report expiry as `token` in `poll`.
     pub fn watch(&self, poll: &Poll, token: u64) -> Result<(), Error> {
-        poll.watch(self.as_fd(), token)?;
+        self.timer.watch(poll, token)?;
 
         Ok(())
     }

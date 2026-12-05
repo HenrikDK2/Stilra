@@ -2,6 +2,7 @@
 //! compositor output follows.
 
 use super::*;
+use stilra_wlclient::ShmPool;
 
 /// Smallest size the host window may be dragged to.
 pub(super) const MIN_SIZE: (i32, i32) = (320, 200);
@@ -20,24 +21,16 @@ impl Slot {
         state: &State,
         tag: usize,
     ) -> io::Result<Self> {
-        let (memory, file) = stilra_sys::memory::OutputMemory::wayland_pool(state.frame.len())?;
-        let pool = shm.create_pool(file.as_fd(), state.frame.len() as i32, queue, ());
-        let buffer = pool.create_buffer(
-            0,
-            state.w,
-            state.h,
-            state.w * 4,
-            wl_shm::Format::Xrgb8888,
-            queue,
-            tag,
-        );
+        let (memory, pool) = ShmPool::mapped(shm, queue, state.frame.len())?;
+        let size = (state.w, state.h);
+        let buffer = pool.packed_buffer(size, wl_shm::Format::Xrgb8888, tag);
         let pq = state
             .host
             .color
             .pq_shm
             .filter(|_| state.output_color.is_some())
-            .map(|format| pool.create_buffer(0, state.w, state.h, state.w * 4, format, queue, tag));
-        pool.destroy();
+            .map(|format| pool.packed_buffer(size, format, tag));
+        drop(pool);
 
         let mut dirty = Damage::new(state.w, state.h);
         dirty.add(state.bounds());

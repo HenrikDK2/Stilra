@@ -51,7 +51,7 @@ pub fn ensure() -> io::Result<bool> {
 
     timer.set(TIMEOUT_NS / time_scale())?;
     poll.watch(bus.as_fd(), BUS_TOKEN)?;
-    poll.watch(timer.as_fd(), TIMER_TOKEN)?;
+    timer.watch(&poll, TIMER_TOKEN)?;
 
     // Kept alive until exit; only its fd leaves the poll set once done.
     let mut spawn = match Spawn::connect() {

@@ -74,7 +74,7 @@ libs/                shared libraries
       src/filename.rs  native natural ordering and Unicode filename search
       src/file_uri.rs  local file URI and percent-encoded path bytes
       src/mountinfo.rs  Linux mount table parser
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
+    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
@@ -91,7 +91,7 @@ libs/                shared libraries
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine; optional `node-link` drives the daemon socket, shared memory and graph eventfds
       src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); private display socket guard for benchmark clients; seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
+    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); scope-owned SHM pools and release-tracked buffer slots; private display socket guard for benchmark clients; seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control), data_transfer.rs (readiness-driven selection descriptors)
   toolkit/
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM/GIF/BMP/ICO/WebP/baseline TIFF decoding, static SVG thumbnails via feature `svg` (-> `stilra-svg`), PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
@@ -288,7 +288,7 @@ trace.rs       preallocated event recording
 
 `libs/platform/sys/src/opacity.rs` blends premultiplied surfaces with sampled backdrop rows (AVX2 and scalar).
 
-`libs/platform/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls. `event/signal.rs` routes signals and shutdown. `event/timer.rs` wraps timerfd.
+`libs/platform/sys/src/inherit.rs` passes descriptors across exec and configures nonblocking transfers. `event/interest.rs` changes epoll subscriptions. `event/watchdog.rs` guards dispatch stalls. `event/signal.rs` routes signals and shutdown. `event/timer.rs` wraps timerfd and registers timer readiness with the event loop.
 
 `libs/platform/sys/src/ancillary.rs` sends and receives descriptors with `SCM_RIGHTS` (stack control buffer, CLOEXEC, truncation flags). `eventfd.rs` nonblocking counter or semaphore. `peercred.rs` reads `SO_PEERCRED`. `shared_mapping.rs` maps memfd/shm `MAP_SHARED` with copy-only bounds-checked access; `fault_guard.rs` lets writes survive a peer truncating the file (SIGBUS swaps in private pages). `memory/pixels.rs` lends pixel ranges to other threads (`PixelLease`).
 
@@ -299,7 +299,7 @@ config.rs      binding overrides, spawn command table and pass rules
 config/        output color tuning and night light schedule (color.rs, color/night.rs, parser/night.rs), window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser (lexer, diagnostics and value parsers from `stilra-config`) and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
-layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry
+layout.rs      layout definitions and window tiles; re-exports shared Rect geometry
 focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions; focus/stack.rs the floating stack; focus/tile_drop.rs previews and applies manual tile insertions; focus/area.rs owns usable areas; focus/monitors.rs one monitor per output (shown workspace, crossing, add/remove)
 floating.rs    preferred geometry, size constraints and drag anchors
 ```

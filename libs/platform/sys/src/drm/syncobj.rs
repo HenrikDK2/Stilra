@@ -5,7 +5,7 @@
 //! as a sync_file for KMS or Vulkan, wakes through an eventfd once a point signals, and
 //! signals release points from the CPU or from a GPU fence.
 use super::Card;
-use crate::eventfd::EventFd;
+use crate::{event::Poll, eventfd::EventFd};
 use std::{
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
@@ -247,7 +247,7 @@ impl Timeline {
 
     /// An eventfd the kernel signals once `point` signals, or with `available` once a
     /// fence for it is submitted.
-    pub fn eventfd(&self, point: u64, available: bool) -> io::Result<EventFd> {
+    fn eventfd(&self, point: u64, available: bool) -> io::Result<EventFd> {
         let eventfd = EventFd::new(0, false)?;
         let mut request = Eventfd {
             handle: self.handle,
@@ -262,6 +262,14 @@ impl Timeline {
             .rw(DRM_IOCTL_SYNCOBJ_EVENTFD_NR, &mut request)?;
 
         Ok(eventfd)
+    }
+
+    /// Register a poll wake for the point and return its lifetime handle.
+    pub fn watch_point(&self, point: u64, poll: &Poll, token: u64) -> io::Result<OwnedFd> {
+        let wake = self.eventfd(point, false)?;
+        poll.watch(wake.as_fd(), token)?;
+
+        Ok(wake.into_fd())
     }
 
     /// Signals `point` (and every earlier one) from the CPU.

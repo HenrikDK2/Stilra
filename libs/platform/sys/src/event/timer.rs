@@ -5,7 +5,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd},
 };
 
-use super::O_CLOEXEC;
+use super::{O_CLOEXEC, Poll};
 use crate::{
     syscall::{O_NONBLOCK, check},
     time::{CLOCK_MONOTONIC, NANOSECONDS_PER_SECOND, Timespec},
@@ -34,9 +34,36 @@ unsafe extern "C" {
 }
 
 /// A one-shot CLOCK_MONOTONIC timer; zero disarms it.
+///
+/// ```no_run
+/// use stilra_sys::event::{Poll, Timer};
+///
+/// # fn main() -> std::io::Result<()> {
+/// let poll = Poll::new()?;
+/// let mut timer = Timer::registered(&poll, 1)?;
+/// timer.set(1_000_000)?;
+/// if poll.wait()? == 1 {
+///     timer.consume()?;
+/// }
+/// # Ok(())
+/// # }
+/// ```
 pub struct Timer(File);
 
 impl Timer {
+    /// Create an unarmed timer and register its expiry with the poll.
+    pub fn registered(poll: &Poll, token: u64) -> io::Result<Self> {
+        let timer = Self::new()?;
+        timer.watch(poll, token)?;
+
+        Ok(timer)
+    }
+
+    /// Report this timer's expirations as `token`.
+    pub fn watch(&self, poll: &Poll, token: u64) -> io::Result<()> {
+        poll.watch(self.as_fd(), token)
+    }
+
     pub fn new() -> io::Result<Self> {
         // SAFETY: timerfd_create takes no pointers.
         let fd = check(unsafe { timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC) })?;

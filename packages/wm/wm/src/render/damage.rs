@@ -132,20 +132,9 @@ impl Damage {
 
     /// Add only the exposed portion of a previous placement.
     pub fn outside(&mut self, r: Rect, cover: Rect) {
-        let r = r.clip(self.bounds);
-        let i = r.clip(cover);
-
-        if i.w == 0 || i.h == 0 {
-            self.add(r);
-            return;
+        for piece in r.clip(self.bounds).subtract(cover) {
+            self.add(piece);
         }
-
-        let right = i.x + i.w;
-        let bottom = i.y + i.h;
-        self.add(Rect::new(r.x, r.y, r.w, i.y - r.y));
-        self.add(Rect::new(r.x, bottom, r.w, r.y + r.h - bottom));
-        self.add(Rect::new(r.x, i.y, i.x - r.x, i.h));
-        self.add(Rect::new(right, i.y, r.x + r.w - right, i.h));
     }
 
     /// Damages the border strips of tile `r`, `border_width` pixels wide.
