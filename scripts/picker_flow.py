@@ -260,12 +260,12 @@ def read_png(path):
             row = sub_filter(row)
         elif kind == 2:
             row = up_filter(row, above)
+        elif kind == 3:
+            average_filter(row, above)
+        elif kind == 4:
+            paeth_filter(row, above)
         elif kind != 0:
-            for i in range(stride):
-                left = row[i - 3] if i >= 3 else 0
-                corner = above[i - 3] if i >= 3 else 0
-                guess = (left + above[i]) // 2 if kind == 3 else paeth(left, above[i], corner)
-                row[i] = (row[i] + guess) & 255
+            raise AssertionError(f"PNG filter {kind}")
 
         rows.append(bytes(row))
         above = row
@@ -292,11 +292,33 @@ def up_filter(row, above):
     return bytearray(total.to_bytes(len(row)))
 
 
-def paeth(left, up, corner):
-    estimate = left + up - corner
-    best = min((abs(estimate - v), n) for n, v in enumerate((left, up, corner)))
+def average_filter(row, above):
+    """Adds the mean of the left and upper byte to each byte, in place."""
+    for i in range(len(row)):
+        left = row[i - 3] if i >= 3 else 0
+        row[i] = (row[i] + (left + above[i]) // 2) & 255
 
-    return (left, up, corner)[best[1]]
+
+def paeth_filter(row, above):
+    """Adds the Paeth predictor (nearest of left, up, corner) to each byte, in place.
+
+    Inlined: this runs per byte of every row, and call overhead dominates otherwise.
+    """
+    for i in range(len(row)):
+        left, corner = (row[i - 3], above[i - 3]) if i >= 3 else (0, 0)
+        up = above[i]
+        from_left = abs(up - corner)
+        from_up = abs(left - corner)
+        from_corner = abs(left + up - 2 * corner)
+
+        if from_left <= from_up and from_left <= from_corner:
+            guess = left
+        elif from_up <= from_corner:
+            guess = up
+        else:
+            guess = corner
+
+        row[i] = (row[i] + guess) & 255
 
 
 # Columns the panel may cover when it appears after the first frame.
