@@ -199,9 +199,7 @@ impl Dispatch<inhibitor::ZwpKeyboardShortcutsInhibitorV1, ()> for State {
             }
             // The host moved keyboard focus elsewhere.
             inhibitor::Event::Inactive => {
-                let position = state
-                    .host
-                    .logical_pointer(state.outputs[0].transform, (state.w, state.h));
+                let position = state.host.logical_pointer();
                 state.host.capture.release(position);
             }
             _ => {}
@@ -226,9 +224,7 @@ impl Dispatch<locked::ZwpLockedPointerV1, ()> for State {
             }
             // A oneshot lock that ends never comes back: end the whole capture.
             locked::Event::Unlocked => {
-                let position = state
-                    .host
-                    .logical_pointer(state.outputs[0].transform, (state.w, state.h));
+                let position = state.host.logical_pointer();
                 state.host.capture.release(position);
             }
             _ => {}
@@ -263,8 +259,6 @@ impl Dispatch<relative::ZwpRelativePointerV1, ()> for State {
 
         let micros = (u64::from(utime_hi) << 32) | u64::from(utime_lo);
         let time = (micros / MICROS_PER_MILLI) as u32;
-        let transform = state.outputs[0].transform;
-        let (dx, dy) = transform.point((dx, dy), (0.0, 0.0));
         let (x, y) = state.host.position;
         let scale = state.host.output_scale().factor();
         let x = (x + dx * scale).clamp(0.0, f64::from(state.w - 1));

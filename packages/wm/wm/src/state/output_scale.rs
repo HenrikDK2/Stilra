@@ -27,6 +27,7 @@ impl State {
         self.xnative = native;
 
         let fallback = self.host.output_scale();
+        let nested = self.host.has_windows();
 
         for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
             let settings = named.iter().find(|o| o.name == output.name);
@@ -44,7 +45,13 @@ impl State {
             changed |= transform != output.transform;
             output.scale = scale;
             output.configured_position = position;
-            output.set_transform(transform);
+
+            if nested {
+                // The host window is sized in displayed coordinates.
+                output.transform = transform;
+            } else {
+                output.set_transform(transform);
+            }
         }
 
         self.configured_scale = named
@@ -141,14 +148,15 @@ impl State {
             .configured_scale
             .map_or(self.host.output_scale(), Scale::from_120);
         let primary = &mut self.outputs[0];
-        let resized = (width, height) != primary.native_size();
+        let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
         let scale_changed = primary.scale != scale;
 
         if !resized && !scale_changed {
             return;
         }
 
-        primary.set_native_size((width, height));
+        primary.canvas.w = width;
+        primary.canvas.h = height;
         primary.scale = scale;
         self.repack_outputs();
 

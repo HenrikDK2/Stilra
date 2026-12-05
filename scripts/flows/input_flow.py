@@ -179,6 +179,28 @@ def input_touchscreen_output():
         s.finish()
 
 
+def input_touchscreen_rotated():
+    cases = (
+        ("90", b"120 239", b"60 80"),
+        ("180", b"239 120", b"80 179"),
+        ("270", b"120 80", b"179 239"),
+        ("flipped", b"239 120", b"80 60"),
+    )
+
+    for transform, down, move in cases:
+        config = f"output WM-1 {{\n transform = {transform}\n}}\n"
+
+        with devices(config, SCREEN) as (s, client, fakes):
+            screen = fakes["touchscreen"]
+            screen.down(1_000, (0, 250, 500))
+            line(client.stderr, rb"^touch down 0 " + down + rb"$")
+            screen.move(2_000, (0, 750, 250))
+            line(client.stderr, rb"^touch motion 0 " + move + rb"$")
+            screen.up(3_000, 0)
+            line(client.stderr, rb"^touch up 0$")
+            s.finish()
+
+
 def moved(client, mouse, dx, gap_us):
     """Pixels the pointer moves for `dx` units arriving `gap_us` after the last frame."""
     mouse.send(2_000_000, (EV_REL, REL_Y, 1))
@@ -283,6 +305,7 @@ INPUT_FLOWS = (
     input_buttons,
     input_touchscreen,
     input_touchscreen_output,
+    input_touchscreen_rotated,
     input_tablet,
     input_keyboard_layout,
 )
