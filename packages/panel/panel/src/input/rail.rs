@@ -2,13 +2,14 @@
 //! right click on app tiles and the scroll wheel over pills and tiles.
 
 use super::SurfaceKey;
+use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
+
 use crate::{
     State,
     popup::{Control, Detail},
     rail_actions::RailAction,
     widgets::Kind,
 };
-use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
 /// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
 const SCROLL_STEP: f64 = 10.;
