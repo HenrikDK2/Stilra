@@ -78,12 +78,12 @@ def panel_rail():
         replacement = path.with_suffix(".new")
         replacement.write_text(config("e86735"))
         replacement.replace(path)
-        wait_paint(first)
+        wait_paint(full)
         check_cell("e86735")
 
         # Invalid override falls back to the configured light palette.
         path.write_text(config("invalid"))
-        wait_paint(first)
+        wait_paint(full)
         check_cell("e8930c")
         assert any(b"invalid setting" in record and b"ws-active" in record for record in log)
         assert any(b"set_blur_region" in record for record in log)

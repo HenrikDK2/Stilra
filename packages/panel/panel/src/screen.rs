@@ -1,5 +1,6 @@
 mod paint;
 mod rail;
+mod reflow;
 mod scale;
 use crate::{
     Content, Result, State,
@@ -82,6 +83,7 @@ pub struct Screen {
     slots: Vec<Slot>,
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
+    reflow: stilra_ui::retained::Repaint,
     shapes: Shapes,
     /// Kept across popups, which open and close on every hover change.
     pub popup_shapes: Shapes,
@@ -130,6 +132,7 @@ impl Screen {
             slots: vec![],
             pixels: vec![],
             dirty: vec![],
+            reflow: Default::default(),
             shapes: Shapes::default(),
             popup_shapes: Shapes::default(),
         }
@@ -264,40 +267,20 @@ impl Screen {
                 next.theme != old.theme || next.font != old.font || next.mono != old.mono;
         }
 
-        if next.dock != old.dock || next.icon_theme != old.icon_theme {
+        if next.icon_theme != old.icon_theme {
             self.reset();
             return;
         }
 
         let Some(rail) = &self.rail else { return };
 
-        if self.drawer.is_some() && (next.iso != old.iso || next.theme != old.theme) {
+        if self.drawer.is_some() && next.iso != old.iso {
             self.dirty[rail.widgets.len() + 1] = true;
         }
 
-        let background = |theme: &stilra_ui::Theme| {
-            (
-                theme.shadow,
-                theme.glass,
-                theme.border,
-                theme.highlight,
-                theme.card,
-                theme.separator,
-            )
-        };
-
-        if background(&next.theme) != background(&old.theme)
-            || next.font != old.font
-            || next.mono != old.mono
-        {
+        if next.theme != old.theme || next.font != old.font || next.mono != old.mono {
             self.dirty[0] = true;
             return;
-        }
-
-        for (index, widget) in rail.widgets.iter().enumerate() {
-            self.dirty[index + 1] |= widget.colors(&old.theme) != widget.colors(&next.theme)
-                || rail.pointer.hovered() == Some(index) && old.theme.hover != next.theme.hover
-                || rail.focus.current() == Some(index) && old.theme.focus != next.theme.focus;
         }
 
         if old.clock12 != next.clock12 {

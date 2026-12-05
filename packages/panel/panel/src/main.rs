@@ -131,6 +131,7 @@ impl State {
             screen.reload(&next, &content.config)
         }
 
+        self.desktop.changed |= next.dock != content.config.dock;
         content.config = next;
     }
 

@@ -70,15 +70,7 @@ impl State {
         let plan = content.plan(&self.desktop);
 
         for screen in self.screens.values_mut() {
-            let Some(rail) = &mut screen.rail else {
-                continue;
-            };
-
-            if rail.plan.numbers.len() == plan.numbers.len() && rail.plan.apps == plan.apps {
-                rail.update_desktop(&plan.numbers, &self.desktop, &mut screen.dirty);
-            } else {
-                screen.reset();
-            }
+            screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
         }
     }
 

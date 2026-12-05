@@ -220,30 +220,24 @@ impl Rail {
         let start = self.dock_start();
 
         for (index, widget) in self.widgets.iter_mut().enumerate() {
-            let next = match widget.kind {
-                Kind::Cell(old) => {
-                    let new = desktop.workspace(numbers[index] - 1);
-
-                    if old == new && self.plan.numbers[index] == numbers[index] {
-                        continue;
-                    }
-
-                    Kind::Cell(new)
-                }
-                Kind::Dock(old) => {
-                    let new = desktop.windows_matching(&self.plan.apps[index - start].ids);
-
-                    if old == new {
-                        continue;
-                    }
-
-                    Kind::Dock(new)
-                }
+            let (before, after, next) = match widget.kind {
+                Kind::Cell(_) => (
+                    self.plan.numbers[index],
+                    numbers[index],
+                    Kind::Cell(desktop.workspace(numbers[index] - 1)),
+                ),
+                Kind::Dock(_) => (
+                    index,
+                    index,
+                    Kind::Dock(desktop.windows_matching(&self.plan.apps[index - start].ids)),
+                ),
                 _ => continue,
             };
 
+            let old = stilra_ui::retained::Widget::new(before, widget.kind, widget.rect);
+            let new = stilra_ui::retained::Widget::new(after, next, widget.rect);
+            dirty[index + 1] |= !old.same_pixels(&new);
             widget.kind = next;
-            dirty[index + 1] = true;
         }
 
         self.plan.numbers.copy_from_slice(numbers);

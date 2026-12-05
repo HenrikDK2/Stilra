@@ -26,6 +26,7 @@ pub mod interact;
 pub mod look;
 mod painter;
 mod rect;
+pub mod retained;
 mod shadow;
 mod shapes;
 pub mod text;
