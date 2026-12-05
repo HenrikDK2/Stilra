@@ -3,6 +3,7 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
+use super::layers::EffectImages;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{
@@ -45,6 +46,7 @@ pub struct Area {
 pub struct Canvas {
     pub(super) slot: Submission,
     pub(super) target: OutputTarget,
+    pub(super) effects: EffectImages,
     /// Whether a frame was submitted, so the attachment holds content to keep.
     initialized: bool,
     pub(super) textures: HashMap<u32, Texture>,
@@ -61,6 +63,7 @@ impl Canvas {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
             target: OutputTarget::new(graphics, width, height)?,
+            effects: EffectImages::default(),
             initialized: false,
             textures: HashMap::new(),
             retired: Vec::new(),
@@ -82,6 +85,7 @@ impl Canvas {
 
         self.retired.clear();
         self.uploads.rewind();
+        self.effects.rewind();
 
         Ok(Uploads { canvas: self })
     }
@@ -114,7 +118,13 @@ impl Canvas {
             )
         };
 
-        Paint { canvas: self }
+        let extent = self.target.extent;
+
+        Paint {
+            canvas: self,
+            origin: (0, 0),
+            extent,
+        }
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
@@ -240,6 +250,10 @@ impl Canvas {
 /// Recording access to a canvas inside its render pass.
 pub struct Paint<'a> {
     pub(super) canvas: &'a mut Canvas,
+    /// Output coordinate of attachment pixel (0, 0); nonzero for effect layers.
+    pub(super) origin: (i32, i32),
+    /// Drawable size from `origin`.
+    pub(super) extent: Extent2D,
 }
 
 impl Paint<'_> {
@@ -273,26 +287,34 @@ impl Paint<'_> {
         Ok(())
     }
 
-    /// Sets the viewport to `area` and the scissor to `clip`.
-    /// Fails unless `clip` lies inside the output and `area` is nonempty.
+    /// Sets the viewport to `area` and the scissor to `clip`, both in output
+    /// coordinates. Fails unless `clip` lies inside the drawable extent and
+    /// `area` is nonempty.
     pub(super) fn set_area(&mut self, area: Area, clip: Area) -> Result<()> {
-        let target = &self.canvas.target;
+        let (origin_x, origin_y) = self.origin;
+        let clip = Area {
+            x: clip.x - origin_x,
+            y: clip.y - origin_y,
+            ..clip
+        };
+
         let clip_right = u64::from(clip.x as u32) + u64::from(clip.width);
         let clip_bottom = u64::from(clip.y as u32) + u64::from(clip.height);
 
         if clip.x < 0
             || clip.y < 0
-            || clip_right > u64::from(target.extent.width)
-            || clip_bottom > u64::from(target.extent.height)
+            || clip_right > u64::from(self.extent.width)
+            || clip_bottom > u64::from(self.extent.height)
             || area.width == 0
             || area.height == 0
         {
             return Err(Error::other("invalid quad bounds"));
         }
 
+        let target = &self.canvas.target;
         let viewport = Viewport {
-            x: area.x as f32,
-            y: area.y as f32,
+            x: (area.x - origin_x) as f32,
+            y: (area.y - origin_y) as f32,
             width: area.width as f32,
             height: area.height as f32,
             max_depth: 1.0,

@@ -4,14 +4,25 @@ layout(set=0,binding=0) uniform sampler2D source;
 layout(push_constant) uniform Blur {
     ivec2 dst_origin;
     ivec2 src_origin;
+    ivec2 src_size;
     int scale;
     float sigma;
     int reach;
     int pass;
+    int frost;
 } p;
 
+// effects/frost.rs xorshift noise: 256 nibbles (value + 8), eight per word.
+const uint NOISE[32] = uint[32](
+    0xa5371a3au, 0xf30b12cau, 0xb38592a7u, 0x92733354u, 0x467ff063u, 0x3a48418au,
+    0x1289959bu, 0xd8cedc13u, 0xce4f2740u, 0x2ca9eb78u, 0x4c654497u, 0xc432025cu,
+    0x2949609du, 0x42c618e3u, 0x5930fcc4u, 0xea9de997u, 0x443f6aa0u, 0xabd9d3dbu,
+    0xaab9c5aau, 0x06b6a130u, 0xc720f2c9u, 0x4d64e78fu, 0x7c301c06u, 0xd7a64542u,
+    0x24825c71u, 0x549c84f0u, 0xfca74590u, 0x7f2fe2a2u, 0x6bef674eu, 0x4d5f53c5u,
+    0x6c5cb96au, 0x66903584u);
+
 vec3 fetch(ivec2 pos) {
-    ivec2 index = clamp(pos - p.src_origin, ivec2(0), textureSize(source, 0) - 1);
+    ivec2 index = clamp(pos - p.src_origin, ivec2(0), p.src_size - 1);
     return texelFetch(source, index, 0).rgb;
 }
 
@@ -28,6 +39,16 @@ vec3 expandRow(ivec2 pos, float fx) {
     return floor(mix(fetch(pos), fetch(pos + ivec2(1, 0)), fx) * 255.0 + 0.5);
 }
 
+// Integer frost of effects/frost.rs on 0..255 channels; the phase follows output pixels.
+vec3 frost(vec3 color, ivec2 pos) {
+    if (p.frost == 0) return color;
+    int index = (pos.y & 15) * 16 + (pos.x & 15);
+    int noise = int((NOISE[index >> 3] >> uint((index & 7) * 4)) & 15u) - 8;
+    int bias = (192 + noise) * p.frost + 50;
+    ivec3 channels = (ivec3(color) * (100 - p.frost) + bias) / 100;
+    return vec3(channels);
+}
+
 void main() {
     ivec2 pos = ivec2(gl_FragCoord.xy) + p.dst_origin;
     if (p.pass == 2) {
@@ -36,7 +57,8 @@ void main() {
         vec2 f = fract(coord);
         vec3 a = expandRow(base, f.x);
         vec3 b = expandRow(base + ivec2(0, 1), f.x);
-        pixel = vec4(floor(mix(a, b, floor(f.y * 256.0) / 256.0) + 0.5) / 255.0, 1.0);
+        vec3 color = floor(mix(a, b, floor(f.y * 256.0) / 256.0) + 0.5);
+        pixel = vec4(frost(color, pos) / 255.0, 1.0);
         return;
     }
     vec3 sum = vec3(0.0);

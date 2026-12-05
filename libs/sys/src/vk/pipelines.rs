@@ -1,5 +1,8 @@
 use super::ffi::*;
-use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_SAMPLE_COUNT_1_BIT};
+use super::texture::{
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_SAMPLE_COUNT_1_BIT,
+};
+
 use super::{Device, check};
 use crate::shaders;
 use std::io::Result;
@@ -7,7 +10,14 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 /// `VK_FORMAT_B8G8R8A8_UNORM` from vulkan_core.h.
-const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
+pub(super) const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
+
+/// `VK_FORMAT_R16G16B16A16_SFLOAT` from vulkan_core.h; mandatory for
+/// sampling, color attachments and blending.
+pub(super) const VK_FORMAT_R16G16B16A16_SFLOAT: u32 = 97;
+
+/// Index of the blur pipeline in `QuadPipelines::pipelines`.
+pub(super) const BLUR_PIPELINE: usize = 3;
 
 /// `VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE` from vulkan_core.h.
 const VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: u32 = 2;
@@ -62,8 +72,15 @@ pub struct QuadPipelines {
     /// Pipeline layout: `set_layout` plus one fragment push range sized for
     /// `shaders::Rounded`, the largest push payload.
     pub(super) layout: Handle,
-    /// FILL, BLIT and ROUNDED pipelines, in that order.
-    pub(super) pipelines: [Handle; 3],
+    /// FILL, BLIT, ROUNDED and BLUR pipelines, in that order.
+    pub(super) pipelines: [Handle; 4],
+    /// Like `pass`, but the attachment stays in `GENERAL` so effect layers
+    /// can be sampled after it. Compatible with every pipeline above.
+    pub(super) layer_pass: Handle,
+    /// Single-subpass `GENERAL` render pass for RGBA16F blur intermediates.
+    pub(super) float_pass: Handle,
+    /// BLUR pipeline for `float_pass`.
+    pub(super) float_blur: Handle,
 }
 
 impl QuadPipelines {
@@ -76,10 +93,17 @@ impl QuadPipelines {
             set_layout: null_mut(),
             sampler: null_mut(),
             layout: null_mut(),
-            pipelines: [null_mut(); 3],
+            pipelines: [null_mut(); 4],
+            layer_pass: null_mut(),
+            float_pass: null_mut(),
+            float_blur: null_mut(),
         };
 
-        state.create_pass()?;
+        let attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        state.pass = state.render_pass(VK_FORMAT_B8G8R8A8_UNORM, attachment)?;
+        state.layer_pass = state.render_pass(VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_LAYOUT_GENERAL)?;
+        state.float_pass =
+            state.render_pass(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_LAYOUT_GENERAL)?;
         state.create_layout()?;
         state.create_sampler()?;
 
@@ -94,18 +118,20 @@ impl QuadPipelines {
         Ok(state)
     }
 
-    fn create_pass(&mut self) -> Result<()> {
+    /// Creates a single-subpass render pass that loads and stores one color
+    /// attachment of `format`, kept in `layout` throughout.
+    fn render_pass(&self, format: u32, layout: u32) -> Result<Handle> {
         let attachment = AttachmentDescription {
-            format: VK_FORMAT_B8G8R8A8_UNORM,
+            format,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            initial_layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            final_layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            initial_layout: layout,
+            final_layout: layout,
             ..Default::default()
         };
 
         let color = AttachmentReference {
             attachment: 0,
-            layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            layout,
         };
 
         let subpass = SubpassDescription {
@@ -122,13 +148,17 @@ impl QuadPipelines {
             ..Default::default()
         };
 
+        let mut pass = null_mut();
+
         // SAFETY: all pointers describe live arrays of one element.
         unsafe {
             check(
-                (self.functions.create_pass)(self.device.device, &info, null(), &mut self.pass),
+                (self.functions.create_pass)(self.device.device, &info, null(), &mut pass),
                 "vkCreateRenderPass",
-            )
-        }
+            )?
+        };
+
+        Ok(pass)
     }
 
     fn create_layout(&mut self) -> Result<()> {
@@ -161,7 +191,7 @@ impl QuadPipelines {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
-            size: size_of::<shaders::Rounded>() as u32,
+            size: size_of::<shaders::Rounded>().max(size_of::<shaders::Blur>()) as u32,
         };
 
         let info = PipelineLayoutCreateInfo {
@@ -226,23 +256,35 @@ impl QuadPipelines {
     }
 
     fn create_pipelines(&mut self, vertex: Handle) -> Result<()> {
-        let fragment_shaders = [shaders::FILL, shaders::BLIT, shaders::ROUNDED];
+        let fragment_shaders = [
+            shaders::FILL,
+            shaders::BLIT,
+            shaders::ROUNDED,
+            shaders::BLUR,
+        ];
 
         for (index, code) in fragment_shaders.into_iter().enumerate() {
             let fragment = self.module(code)?;
-            let result = self.pipeline(vertex, fragment);
+            let result = self.pipeline(vertex, fragment, self.pass);
+            let float =
+                (index == BLUR_PIPELINE).then(|| self.pipeline(vertex, fragment, self.float_pass));
 
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
             self.pipelines[index] = result?;
+
+            if let Some(float) = float {
+                self.float_blur = float?;
+            }
         }
 
         Ok(())
     }
 
-    /// Creates one quad pipeline: no vertex input, premultiplied-alpha
-    /// blending, and dynamic viewport and scissor.
-    fn pipeline(&self, vertex: Handle, fragment: Handle) -> Result<Handle> {
+    /// Creates one quad pipeline for `pass`: no vertex input, premultiplied-alpha
+    /// blending, and dynamic viewport and scissor. BLUR writes alpha one, so
+    /// blending leaves its output unchanged.
+    fn pipeline(&self, vertex: Handle, fragment: Handle, pass: Handle) -> Result<Handle> {
         let stages = [
             (VK_SHADER_STAGE_VERTEX_BIT, vertex),
             (VK_SHADER_STAGE_FRAGMENT_BIT, fragment),
@@ -310,7 +352,7 @@ impl QuadPipelines {
             p_color_blend_state: &blend,
             p_dynamic_state: &dynamic,
             layout: self.layout,
-            render_pass: self.pass,
+            render_pass: pass,
             ..Default::default()
         };
 
@@ -349,9 +391,13 @@ impl Drop for QuadPipelines {
                 (self.functions.destroy_pipeline)(device, pipeline, null());
             }
 
+            (self.functions.destroy_pipeline)(device, self.float_blur, null());
             (self.functions.destroy_layout)(device, self.layout, null());
             (self.functions.destroy_set_layout)(device, self.set_layout, null());
-            (self.functions.destroy_pass)(device, self.pass, null());
+
+            for pass in [self.pass, self.layer_pass, self.float_pass] {
+                (self.functions.destroy_pass)(device, pass, null());
+            }
         }
     }
 }

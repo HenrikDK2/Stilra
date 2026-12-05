@@ -97,10 +97,14 @@ pub struct Blur {
     pub dst_origin: [i32; 2],
     /// Global coordinate of source texel (0,0), in pixels for pass 0, cells otherwise.
     pub src_origin: [i32; 2],
+    /// Source texels in use from (0,0); reads clamp into them.
+    pub src_size: [i32; 2],
     pub scale: i32,
     pub sigma: f32,
     pub reach: i32,
     pub pass: i32,
+    /// Frost strength in percent, applied by pass 2 per effects/frost.rs.
+    pub frost: i32,
 }
 
 /// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
@@ -126,6 +130,6 @@ const _: () = {
     use std::mem::{offset_of, size_of};
     assert!(size_of::<Blit>() == 4 && size_of::<Fill>() == 16);
     assert!(size_of::<Rounded>() == 36 && offset_of!(Rounded, opacity) == 32);
-    assert!(size_of::<Blur>() == 32 && offset_of!(Blur, pass) == 28);
+    assert!(size_of::<Blur>() == 44 && offset_of!(Blur, frost) == 40);
     assert!(size_of::<Color>() == 128 && offset_of!(Color, tone) == 112);
 };
