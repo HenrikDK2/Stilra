@@ -12,7 +12,7 @@ use stilra_scale::Scale;
 /// ```
 /// use stilra_ui::{Painter, Rect, Shapes, Text, Theme, text::Style};
 ///
-/// let theme = Theme::base(false);
+/// let theme = Theme::default();
 /// let mut shapes = Shapes::default();
 /// let mut pixels = vec![0; 200 * 2 * 80 * 2];
 /// let mut painter = Painter::new(&mut pixels, (200, 80), 2, &mut shapes)

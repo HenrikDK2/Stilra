@@ -5,7 +5,7 @@ use super::{
     menu::{ITEMS, Item, Menu, View},
 };
 
-use stilra_ui::{Brush, IconKind, Rect, Rgba, interact::State, text::Style, widgets::Button};
+use stilra_ui::{Brush, IconKind, Rect, interact::State, text::Style, widgets::Button};
 
 const CARD_RADIUS: i32 = 18;
 const ICON_SIZE: i32 = 20;
@@ -14,9 +14,6 @@ const LABEL_INSET: i32 = 52;
 const ROW_LABEL: Style = Style::new(15, 500);
 const TITLE: Style = Style::new(18, 650);
 const WARNING: Style = Style::new(13, 400);
-
-/// Dimming behind the card.
-pub(super) const SCRIM: Rgba = Rgba::from_u32(0x0000_0066);
 
 fn icon(item: Item) -> IconKind {
     match item {

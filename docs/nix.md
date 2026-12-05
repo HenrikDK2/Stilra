@@ -58,7 +58,7 @@ while running. Make changes in Nix when using a managed config.
         "Super+Return" = "terminal";
         "Super+D" = null;
       };
-      panel = { theme = "dark"; clock = "24h"; dock = [ "foot" "firefox" "files" ]; };
+      panel = { clock = "24h"; dock = [ "foot" "firefox" "files" ]; };
       wallpaper = { mode = "solid"; color = "#1e1e2e"; };
       theme.accent = "#f5a524";
       gaps = { inner = 8; outer = 12; };
@@ -100,6 +100,8 @@ while running. Make changes in Nix when using a managed config.
 }
 ```
 
+`theme` maps shared color tokens to `#rrggbb` or `#rrggbbaa` strings.
+
 `output`, `outputs`, `keybinds`, `panel`, `wallpaper` and `theme` have
 typed options. Unset fields inherit the Stilra defaults. The freeform settings
 use the names and values from [the config grammar](phase1.md#config).
@@ -133,5 +135,6 @@ The module installs the Stilra Wayland session and registers the portal when
 installing all components. When importing both, set component toggles in both
 profiles so the package set matches.
 
+The greeter reads the shared `theme` colors from `/etc/stilra/config`.
 Set `programs.stilra.installDefaults = true;` on NixOS to install validated
 system-wide settings at `/etc/stilra/config`. A user's config takes precedence.

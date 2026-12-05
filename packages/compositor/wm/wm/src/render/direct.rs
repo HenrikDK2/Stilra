@@ -134,6 +134,7 @@ impl State {
             surfaces: &self.surfaces,
             model: &self.model,
             bounds,
+            background: self.desktop_pixel(),
             pixel_pool: self.pixel_pool.as_ref(),
         };
 

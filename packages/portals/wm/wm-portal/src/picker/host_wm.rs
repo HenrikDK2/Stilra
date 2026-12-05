@@ -131,7 +131,7 @@ impl Host {
             return;
         }
 
-        let Some(surface) = link.overlay(Kind::Consent, None) else {
+        let Some(surface) = link.overlay(Kind::Consent, None, None) else {
             request
                 .object
                 .answer(crate::protocol::share::wm_share_consent_v1::Answer::Deny);

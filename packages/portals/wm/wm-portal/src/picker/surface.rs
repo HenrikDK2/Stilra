@@ -21,10 +21,13 @@ pub enum Kind {
 
 pub type Surface = NamedView<Kind>;
 
-pub(super) const DIM: Rgba = Rgba::new(0, 0, 0, 0x66);
-
 impl Link {
-    pub(super) fn overlay(&self, kind: Kind, output: Option<&WlOutput>) -> Option<Surface> {
+    pub(super) fn overlay(
+        &self,
+        kind: Kind,
+        output: Option<&WlOutput>,
+        scrim: Option<Rgba>,
+    ) -> Option<Surface> {
         let globals = &self.state.globals;
         let queue = self.queue.handle();
         let mut builder = LayerSurface::builder(Layer::Overlay)
@@ -41,8 +44,13 @@ impl Link {
         let role = builder.build_keyed(compositor, globals.shell.as_ref()?, &queue, kind);
         let view = Surface::with_slots(kind, role, &globals.scaling, &queue, 1);
 
-        Some(if kind == Kind::Picker {
-            view.with_solid_backdrop(&globals.solid, compositor, DIM.premultiplied_argb(), &queue)
+        Some(if let Some(scrim) = scrim {
+            view.with_solid_backdrop(
+                &globals.solid,
+                compositor,
+                scrim.premultiplied_argb(),
+                &queue,
+            )
         } else {
             view
         })

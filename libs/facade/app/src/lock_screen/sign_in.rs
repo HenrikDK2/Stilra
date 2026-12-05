@@ -136,15 +136,19 @@ pub struct View<'a> {
 }
 
 impl Painting {
-    /// Use the built-in appearance without reading a user's configuration.
-    pub fn fixed() -> Self {
-        Self::with_look(Look::default())
+    /// Use system colors and built-in fonts for the login screen.
+    pub fn for_greeter() -> Self {
+        Self::with_look(Look {
+            theme: stilra_ui::Theme::for_greeter(),
+            ..Look::default()
+        })
     }
 
     /// Draw a frame into output-sized scratch pixels.
     pub fn sign_in(&mut self, pixels: &mut [u32], size: Size, view: &View) {
         let layout = Layout::new(size);
-        pixels.fill(0xff161922);
+        let background = self.look.theme.greeter_background.premultiplied_argb();
+        pixels.fill(background | 0xff00_0000);
         let mut painter = Painter::new(
             pixels,
             (size.width as i32, size.height as i32),

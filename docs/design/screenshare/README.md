@@ -2,11 +2,11 @@
 
 Current behavior and settings are in [Phase 1](../../phase1.md#screen-sharing). Mockups include planned UI.
 
-Mockup: `mockup.html?state=<s>&theme=dark|light`. Renders:
+Mockup: `mockup.html?state=<s>`. Renders:
 
 | State | File | Shows |
 | --- | --- | --- |
-| `windows` | `windows.png`, `light-windows.png` | picker, Windows tab: card 1 selected, card 2 hovered, card 3 keyboard focus, hidden card, "App asking" card |
+| `windows` | `windows.png` | picker, Windows tab: card 1 selected, card 2 hovered, card 3 keyboard focus, hidden card, "App asking" card |
 | `many` | `many.png` | 12 windows, scrolled: top scroll shadow, cards 10+ unbadged |
 | `empty` | `empty.png` | filter with no match |
 | `screens` | `screens.png` | Screens tab, Ultrawide center chosen (single selection), HDR tooltip on Color |

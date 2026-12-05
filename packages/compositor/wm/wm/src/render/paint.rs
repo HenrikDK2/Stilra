@@ -1,4 +1,4 @@
-use super::{BACKGROUND, Rect, Surface, clear_around, edges, fill};
+use super::{Rect, Surface, clear_around, edges, fill};
 
 pub(super) fn image_rect(surface: &Surface) -> Rect {
     surface.buffer_rect().clip(surface.content())
@@ -10,6 +10,7 @@ pub(super) fn clear_background(
     damage: Rect,
     area: Rect,
     surface: &Surface,
+    background: [u8; 4],
 ) {
     let content = surface.content();
     let image = image_rect(surface);
@@ -20,7 +21,7 @@ pub(super) fn clear_background(
         image.clip(area)
     };
 
-    clear_around(frame, stride, damage, cover, BACKGROUND);
+    clear_around(frame, stride, damage, cover, background);
 }
 
 // Full damage has one rectangle. Before the first paint, the restored image is untouched.
@@ -54,7 +55,7 @@ pub(super) fn paint<const EFFECTS: bool>(
     surface: &Surface,
     tile: Rect,
     damage: Rect,
-    on_background: bool,
+    background: Option<[u8; 4]>,
     prepared: bool,
 ) {
     paint_border::<EFFECTS>(frame, stride, surface, tile, damage);
@@ -63,7 +64,10 @@ pub(super) fn paint<const EFFECTS: bool>(
         return;
     }
 
-    if surface.solid_pixel == Some([0; 4]) && !on_background && !(EFFECTS && surface.force_opaque) {
+    if surface.solid_pixel == Some([0; 4])
+        && background.is_none()
+        && !(EFFECTS && surface.force_opaque)
+    {
         return;
     }
 
@@ -108,12 +112,7 @@ pub(super) fn paint<const EFFECTS: bool>(
         let dest = &mut target[dy * dst_stride..dy * dst_stride + width];
 
         if EFFECTS
-            && crate::effects::solid_effect_row(
-                surface,
-                (y - content.y) as usize,
-                dest,
-                on_background,
-            )
+            && crate::effects::solid_effect_row(surface, (y - content.y) as usize, dest, background)
         {
             continue;
         }
@@ -121,7 +120,7 @@ pub(super) fn paint<const EFFECTS: bool>(
         if surface.alpha
             && let Some(color) = surface.solid_rows[(y - content.y) as usize]
         {
-            blend_solid(dest, color, on_background);
+            blend_solid(dest, color, background);
             continue;
         }
 
@@ -129,11 +128,10 @@ pub(super) fn paint<const EFFECTS: bool>(
         let row = &surface.pixels[start..start + width];
 
         if EFFECTS && !surface.full_opacity() {
-            let backdrop = if on_background {
-                stilra_sys::opacity::Backdrop::Solid(BACKGROUND)
-            } else {
-                stilra_sys::opacity::Backdrop::Frame
-            };
+            let backdrop = background.map_or(
+                stilra_sys::opacity::Backdrop::Frame,
+                stilra_sys::opacity::Backdrop::Solid,
+            );
             crate::handlers::alpha_modifier::blend(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
@@ -148,18 +146,18 @@ pub(super) fn paint<const EFFECTS: bool>(
             stilra_sys::memory::blend_argb(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
-                on_background.then_some(BACKGROUND),
+                background,
             );
         }
     }
 }
 
 #[inline(never)]
-fn blend_solid(dest: &mut [u8], color: [u8; 4], on_background: bool) {
+fn blend_solid(dest: &mut [u8], color: [u8; 4], background: Option<[u8; 4]>) {
     let pixels = dest.as_chunks_mut::<4>().0;
 
-    if on_background {
-        let mut out = [BACKGROUND];
+    if let Some(background) = background {
+        let mut out = [background];
         stilra_sys::memory::blend_argb(&mut out, &[color], None);
         pixels.fill(out[0]);
     } else if color[3] == 255 {
@@ -204,13 +202,19 @@ fn paint_border<const EFFECTS: bool>(
     }
 }
 
-pub(super) fn bell(frame: &mut [u8], stride: usize, damage: Rect, flash: Option<Rect>) {
+pub(super) fn bell(
+    frame: &mut [u8],
+    stride: usize,
+    damage: Rect,
+    flash: Option<Rect>,
+    color: stilra_color::Rgba,
+) {
     if let Some(flash) = flash {
         fill::blend_rect(
             frame,
             stride,
             damage.clip(flash),
-            [255, 255, 255, crate::handlers::system_bell::ALPHA],
+            color.to_u32().to_be_bytes(),
         );
     }
 }

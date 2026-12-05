@@ -21,13 +21,9 @@ impl Surface {
             || self.lock.as_ref().is_some_and(|o| !o.is_alive())
     }
 
-    /// Resolves border colors from config and app rules; the border shows them at once.
-    pub(crate) fn resolve_outline(
-        &mut self,
-        outline: wm_core::config::Outline,
-        apps: &[wm_core::config::App],
-    ) {
-        self.outline = outline.resolve(apps, self.window());
+    /// Applies current theme colors to the border.
+    pub(crate) fn set_outline(&mut self, outline: wm_core::config::Outline) {
+        self.outline = outline;
         self.border_color = self.outline_color(self.active);
     }
 

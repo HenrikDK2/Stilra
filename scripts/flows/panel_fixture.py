@@ -21,13 +21,10 @@ FRAME_READY = b"panel-frame-ready"
 
 
 def panel_config():
-    """Light theme with the bundled test font and the stock palette."""
+    """Bundled test font and default colors."""
     font = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 
-    return (
-        f"panel {{\n    font = {font}\n    mono = {font}\n"
-        "    theme = light\n    dock = flow-client\n}\n"
-    )
+    return f"panel {{\n    font = {font}\n    mono = {font}\n    dock = flow-client\n}}\n"
 
 
 class Pointer:

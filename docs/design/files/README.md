@@ -1,6 +1,6 @@
 # Files: design
 
-Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
+Mockup: `mockup.html?state=<s>`. Rendered with headless Chromium at 1920x1080 and real Inter/Noto fonts: `scripts/dev/render-design docs/design/files <state>...` (checks `fc-match Inter`). Renders:
 
 | State | File | Shows |
 | --- | --- | --- |
@@ -11,7 +11,6 @@ Mockup: `mockup.html?state=<s>&theme=dark|light`. Rendered with headless Chromiu
 | `menu-more` | `menu-more.png` | ⋯ menu open: New window, Show hidden files, Keyboard shortcuts |
 | `extract` | `extract.png` | extract sheet: progress paused on a name conflict, side-by-side compare, apply-to-all |
 | `compress` | `compress.png` | Compress dialog over the list: name field, zip / tar.gz / tar.xz / tar picker, Create |
-| `light` | `light.png` | `main` in the light theme |
 | `bookmark` | `bookmark.png` | dragging a folder into Bookmarks: insertion line, drop hint |
 | `menu-device` | `menu-device.png` | right-click on a USB drive: Unmount, Eject (popup flipped up) |
 | `filter` | `filter.png` | typing filters the folder: path bar becomes the filter field, matches marked |
@@ -142,14 +141,14 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 
 Block, keys and defaults: `phase1.md` `## Files`.
 
-- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
+- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, panel font settings and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
 - Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
 - wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
 - State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
 
 ## Colors
 
-Every color is a token of the shared `theme { }` block (`docs/phase1.md` Panel; `theme = dark|light` base, set tokens override). Panel and Files read the same block; no Files color block, no hardcoded colors. `mockup.html` defines one `:root` block per theme with the token names and uses only those variables (mock desktop wallpaper `--wall-*`/`--blob-*` excepted: not app UI).
+Every color is a token of the shared `theme { }` block (see Panel in `docs/phase1.md`). The mockup defines its colors in `:root` with the same token names.
 
 | Element | Token |
 | --- | --- |

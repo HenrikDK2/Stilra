@@ -234,7 +234,7 @@ fn run() -> Result<i32> {
         seat,
         stage: Stage::Locking,
         focus: Control::Submit,
-        painting: Painting::fixed(),
+        painting: Painting::for_greeter(),
         time: LocalTime::now(),
         deadline: 0,
         users: choices::users(),

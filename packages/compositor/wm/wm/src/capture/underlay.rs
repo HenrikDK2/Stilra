@@ -18,9 +18,6 @@ use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
 
-/// The pixel compose blends onto where nothing is drawn yet: the desktop background.
-const BACKGROUND: [u8; 4] = [30, 24, 21, 255];
-
 /// Saved pixels, laid out like `State.frame`.
 ///
 /// Allocated at output size while hidden content exists and a capture reads
@@ -42,7 +39,7 @@ impl Underlay {
     }
 
     /// Save `area` of `frame`, or the background when nothing is drawn there yet.
-    fn save(&mut self, area: Rect, frame: &[u8], width: i32, on_background: bool) {
+    fn save(&mut self, area: Rect, frame: &[u8], width: i32, background: Option<[u8; 4]>) {
         let stride = width as usize * BYTES_PER_PIXEL;
         let column = area.x as usize * BYTES_PER_PIXEL;
         let span = area.w as usize * BYTES_PER_PIXEL;
@@ -51,10 +48,8 @@ impl Underlay {
             let start = y as usize * stride + column;
             let saved = &mut self.pixels[start..start + span];
 
-            if on_background {
-                for pixel in saved.as_chunks_mut::<4>().0 {
-                    *pixel = BACKGROUND;
-                }
+            if let Some(background) = background {
+                saved.as_chunks_mut::<4>().0.fill(background);
             } else {
                 saved.copy_from_slice(&frame[start..start + span]);
             }
@@ -65,15 +60,14 @@ impl Underlay {
 impl Capture {
     /// Called by compose right before it draws surface `id` into `area`.
     ///
-    /// `on_background` means compose blends that surface onto the background
-    /// constant instead of the pixels in `frame`.
+    /// When supplied, `background` is the solid color used in place of frame pixels.
     pub(crate) fn stash(
         &mut self,
         id: u32,
         area: Rect,
         frame: &[u8],
         width: i32,
-        on_background: bool,
+        background: Option<[u8; 4]>,
     ) {
         if self.exclude.layout.restored.is_empty() {
             return;
@@ -83,7 +77,7 @@ impl Capture {
             let part = piece.rect.clip(area);
 
             if piece.id == id && !part.is_empty() {
-                self.underlay.save(part, frame, width, on_background);
+                self.underlay.save(part, frame, width, background);
             }
         }
     }
@@ -95,6 +89,7 @@ pub(crate) fn overlay<'a>(
     underlay: &'a Underlay,
     frame: &'a [u8],
     width: i32,
+    mask: [u8; 4],
 ) -> Option<Overlay<'a>> {
     if exclude.is_empty() {
         return None;
@@ -102,6 +97,7 @@ pub(crate) fn overlay<'a>(
 
     Some(Overlay {
         layout: &exclude.layout,
+        mask,
         underlay: &underlay.pixels,
         frame,
         stride: width as usize * BYTES_PER_PIXEL,
@@ -126,6 +122,7 @@ impl State {
             model: &self.model,
             banner: self.banner.as_ref().map(|banner| banner.rect),
             bounds: self.bounds(),
+            background: self.desktop_pixel(),
         };
 
         self.capture.exclude.update(&scene, &mut self.dirty);
