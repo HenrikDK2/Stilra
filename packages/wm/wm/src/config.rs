@@ -146,6 +146,18 @@ impl State {
         self.anim.configure(animations);
     }
 
+    /// App rules and screen sharing settings, at startup and on reload.
+    pub(crate) fn apply_apps(
+        &mut self,
+        apps: Vec<wm_core::config::App>,
+        screenshare: wm_core::config::Screenshare,
+    ) {
+        self.policy.configure(screenshare.direct, &apps);
+        self.configure_share(screenshare.settings);
+        self.apps = apps;
+        self.capture.exclude.set_rules(screenshare.exclude);
+    }
+
     pub fn reload(&mut self, config: wm_core::config::Config) {
         for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
             if pressed && *route == KeyRoute::Focus {
@@ -159,11 +171,7 @@ impl State {
         );
         self.model.replace_layouts(config.layouts);
         self.apply_window_settings(config.window, config.outline, config.animations);
-        self.policy
-            .configure(config.screenshare.direct, &config.apps);
-        self.configure_share(config.screenshare.settings);
-        self.apps = config.apps;
-        self.capture.exclude.set_rules(config.screenshare.exclude);
+        self.apply_apps(config.apps, config.screenshare);
 
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
