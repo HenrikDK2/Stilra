@@ -282,7 +282,7 @@ window {
 
 ## Panel
 
-Separate process `panel` (`packages/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette. Every rail control keeps its design size on any output height: dock tiles that would reach the status group (or the LIVE chip) are hidden from the end, and the launcher follows the last shown tile.
+Separate process `panel` (`packages/panel/panel`), a left-docked rail and drawer on the `zwlr_layer_shell_v1` top layer. Layout, sizes, states and interactions: `design/panel/README.md`; reference renders `design/panel/dark.png`, `expanded.png`. Default theme is the dark palette. Interaction design: `design/panel/rail.md`. Rail top to bottom: workspace switcher (one column of pills: occupied and active workspaces plus the lowest empty one), separator, app section, status group, clock. Every rail control keeps its design size on any output height: app tiles that would reach the status group (or the LIVE chip) are hidden from the end.
 
 ```
 panel {
@@ -291,7 +291,7 @@ panel {
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
     week      = iso             # iso | none: week numbers in the calendar
-    dock      = foot firefox nautilus   # pinned app IDs, in order
+    dock      = foot firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
@@ -336,7 +336,8 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 - Dashboard (drawer, status group chevron or Super+S): two-column toggle tiles (Wi-Fi, Ethernet, VPN, Bluetooth, Do not disturb; a lone last tile spans the row), slider rows (brightness, volume; click the track to set, the icon mutes volume), media and notifications rows; with no controls it shows a "No controls available" note; each tile has an icon square, title and state line, chevron rows open detail. No clock or calendar. Chevrons expand detail inline when the output is narrower than 734 px, else an `xdg_popup` child of the layer surface, 12 px notch aimed at the control; Esc closes the innermost surface. Night light has no backend and is absent. Interaction spec: `design/panel/dashboard.md`.
 - Calendar popup: clicking the rail clock or Super+N opens an `xdg_popup` at the clock with big time, long date and the current month (week numbers with `iso`); prev/next buttons, Left/Right/PageUp/PageDown change month, a Today pill returns, a click on a day selects it, clicks on empty area do nothing, Esc or the clock closes it. Opening it closes the dashboard and the reverse.
 - Rail hides indicators without a service snapshot. The playback indicator ellipsizes long titles. Its media popover wraps the full MPRIS title; Up and Down page through long titles.
-- App icons: dock icons from the installed freedesktop theme (`icon-theme`, default Papirus-Dark, then Papirus, `Inherits`, hicolor); theme files never in the repo. Lookup: app ID -> `<id>.desktop` in XDG data dirs (case-insensitive, reverse-DNS suffix) -> `Icon=` -> theme dirs ranked by Size/Scale/Type, then `pixmaps`; no entry: app ID is the name. Lookup and cache live in `libs/icons`; PNG (`stilra-image`), SVG (`stilra-svg`: no filters, text, masks, dashes), drawn at 32 px x scale. Index read when the first icon is wanted; a theme root with a valid `icon-theme.cache` (GTK format, not older than the root) is searched through it and is authoritative; roots without one skip missing directories. Loading runs in steps of about 100 `stat`s, one step per idle turn (no threads), so a miss never stalls input for more than a step; the finished icon repaints its widgets only. Cache: 128 entries, 4 MiB, LRU, remembers misses. Not loaded or missing: built-in symbol, else generic glyph. Every app icon, theme or built-in, sits centered in the 32 px inner square of the shared 44 px tile background. `icon-theme` change rebuilds the dock, no restart.
+- Rail input: left click on a pill switches workspace (`ext_workspace` activate and commit, wm traces `action workspace`); left click on an app tile starts the installed app when it has no window (`stilra-desktop` launch, detached), else focuses its first window, the next one when it already has focus (`zwlr_foreign_toplevel` activate); middle click starts another instance. Bookmarks not installed are skipped; running apps without a bookmark follow the bookmarks, no `.desktop` entry: round badge with the app initial and no launch.
+- App icons: app tile icons from the installed freedesktop theme (`icon-theme`, default Papirus-Dark, then Papirus, `Inherits`, hicolor); theme files never in the repo. Lookup: app ID -> `<id>.desktop` in XDG data dirs (case-insensitive, reverse-DNS suffix) -> `Icon=` -> theme dirs ranked by Size/Scale/Type, then `pixmaps`; no entry: app ID is the name. Lookup and cache live in `libs/icons`; PNG (`stilra-image`), SVG (`stilra-svg`: no filters, text, masks, dashes), drawn at 32 px x scale. Index read when the first icon is wanted; a theme root with a valid `icon-theme.cache` (GTK format, not older than the root) is searched through it and is authoritative; roots without one skip missing directories. Loading runs in steps of about 100 `stat`s, one step per idle turn (no threads), so a miss never stalls input for more than a step; the finished icon repaints its widgets only. Cache: 128 entries, 4 MiB, LRU, remembers misses. Not loaded or missing: built-in symbol, else generic glyph. Every app icon, theme or built-in, sits centered in the 32 px inner square of the shared 44 px tile background. `icon-theme` change rebuilds the dock, no restart.
 - Rendering: in-house anti-aliased vector rasterizer and icon set (`libs/raster`), in-house TrueType/OpenType text with variable-weight support (`libs/font`). Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget.
 - Idle: zero wakeups except the minute tick (clock) and service events. Redraw only damaged widgets. No polling of sysfs or services.
 - Keyboard: Super+N opens the calendar popup, Super+S the dashboard (wm keybind actions `panel clock` and `panel status`, delivered over `wm_panel_v1`); arrows move focus, Enter/Space toggles, Esc closes innermost surface.
@@ -562,7 +563,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `key_in` | `<evdev keycode>:<0\|1>` | key read from backend |
 | `config` | `ok` or `error` | saved configuration applied or rejected |
 | `pass` | window id | key forwarded to an unfocused keyboard |
-| `action` | action name | dispatch finished (spawn: `exec` requested) |
+| `action` | action name | dispatch finished (spawn: `exec` requested); also a workspace activate committed over `ext_workspace_manager_v1` (`workspace`) |
 | `spawn` | child pid | child created |
 | `autostart` | child pid | configured start command spawned |
 | `x_map_request` | XID | WM received X11 MapRequest |

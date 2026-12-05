@@ -31,7 +31,8 @@ pub fn path() -> Result<Option<PathBuf>, &'static str> {
 #[derive(PartialEq)]
 pub struct Config {
     pub theme: Theme,
-    pub dock: Vec<String>,
+    /// Bookmarked app IDs; `None` bookmarks the installed defaults.
+    pub dock: Option<Vec<String>>,
     pub icon_theme: String,
     pub font: String,
     pub mono: String,
@@ -54,10 +55,7 @@ pub fn load(path: Option<&Path>) -> Config {
         .unwrap_or_default();
     let mut config = Config {
         theme: Theme::base(false),
-        dock: "foot firefox nautilus editor chat music settings"
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect(),
+        dock: None,
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         font: DEFAULT_FONT.into(),
         mono: DEFAULT_MONO.into(),
@@ -125,9 +123,7 @@ pub fn load(path: Option<&Path>) -> Config {
             // The compositor reads `enabled`; the panel is already running.
             ("enabled", "yes" | "no") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
-            ("dock", v) if !v.is_empty() => {
-                config.dock = v.split_whitespace().map(str::to_owned).collect()
-            }
+            ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),
             _ => warn(),
         }
     }

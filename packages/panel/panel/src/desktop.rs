@@ -1,6 +1,8 @@
+mod actions;
+
 use crate::{
     State,
-    providers::{AppWindows, Windows, Workspace, Workspaces},
+    providers::{Workspace, Workspaces},
 };
 
 use std::collections::HashMap;
@@ -21,12 +23,26 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
 struct Toplevel {
     app: String,
     active: bool,
+    handle: Option<Window>,
+    /// Order the window appeared in; app tiles list apps by it.
+    seq: u64,
+}
+
+/// A workspace handle with its parsed index and state flags.
+#[derive(Default)]
+struct SpaceSlot {
+    handle: Option<Space>,
+    index: Option<usize>,
+    flags: u32,
 }
 
 /// Desktop snapshots published at each protocol's done boundary.
 #[derive(Default)]
 pub struct Desktop {
-    spaces: HashMap<ObjectId, (Option<usize>, u32)>,
+    spaces: HashMap<ObjectId, SpaceSlot>,
+    manager: Option<Manager>,
+    seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
+    next_seq: u64,
     committed: [Option<Workspace>; 10],
     pending_windows: HashMap<ObjectId, Toplevel>,
     windows: HashMap<ObjectId, Toplevel>,
@@ -43,25 +59,23 @@ impl Workspaces for Desktop {
     fn workspace(&self, index: usize) -> Workspace {
         self.committed[index].unwrap_or(Workspace::Empty)
     }
-
-    fn floating(&self) -> bool {
-        self.committed
-            .iter()
-            .position(|space| *space == Some(Workspace::Active))
-            .is_some_and(|index| self.modes[index])
-    }
 }
 
-impl Windows for Desktop {
-    fn windows(&self, app_id: &str) -> AppWindows {
-        let mut result = AppWindows::default();
+impl Desktop {
+    /// Workspace numbers (1..=10) the switcher shows: every occupied or active one, plus
+    /// the lowest empty one as the slot to go to a new workspace.
+    pub fn visible_workspaces(&self) -> Vec<usize> {
+        let mut numbers: Vec<usize> = (0..10)
+            .filter(|&index| self.workspace(index) != Workspace::Empty)
+            .map(|index| index + 1)
+            .collect();
 
-        for window in self.windows.values().filter(|window| window.app == app_id) {
-            result.focused |= window.active;
-            result.count += 1;
+        if let Some(empty) = (0..10).find(|&index| self.workspace(index) == Workspace::Empty) {
+            numbers.push(empty + 1);
+            numbers.sort_unstable();
         }
 
-        result
+        numbers
     }
 }
 
@@ -83,8 +97,11 @@ impl Dispatch<Manager, ()> for State {
             desktop.committed.fill(None);
 
             if matches!(event, manager::Event::Done) {
-                for &(index, flags) in desktop.spaces.values() {
-                    let Some(index) = index else { continue };
+                for slot in desktop.spaces.values() {
+                    let (Some(index), flags) = (slot.index, slot.flags) else {
+                        continue;
+                    };
+
                     desktop.committed[index] = Some(if flags & space::State::Active.bits() != 0 {
                         Workspace::Active
                     } else if flags & space::State::Hidden.bits() != 0 {
@@ -110,17 +127,18 @@ impl Dispatch<Space, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         let spaces = &mut state.desktop.spaces;
+        spaces.entry(handle.id()).or_default().handle = Some(handle.clone());
 
         match event {
             space::Event::Name { name } => {
-                spaces.entry(handle.id()).or_default().0 = name
+                spaces.entry(handle.id()).or_default().index = name
                     .parse::<usize>()
                     .ok()
                     .filter(|n| (1..=10).contains(n))
                     .map(|n| n - 1)
             }
             space::Event::State { state } => {
-                spaces.entry(handle.id()).or_default().1 = state.into()
+                spaces.entry(handle.id()).or_default().flags = state.into()
             }
             space::Event::Removed => {
                 spaces.remove(&handle.id());
@@ -158,7 +176,16 @@ impl Dispatch<Window, ()> for State {
 
         match event {
             window::Event::AppId { app_id } => {
-                desktop.pending_windows.entry(handle.id()).or_default().app = app_id
+                let seq = desktop.next_seq;
+                let pending = desktop.pending_windows.entry(handle.id()).or_default();
+
+                if pending.handle.is_none() {
+                    pending.handle = Some(handle.clone());
+                    pending.seq = seq;
+                    desktop.next_seq += 1;
+                }
+
+                pending.app = app_id
             }
             window::Event::State { state } => {
                 desktop
@@ -176,6 +203,8 @@ impl Dispatch<Window, ()> for State {
                 let committed = desktop.windows.entry(handle.id()).or_default();
                 committed.app.clone_from(&pending.app);
                 committed.active = pending.active;
+                committed.handle.clone_from(&pending.handle);
+                committed.seq = pending.seq;
                 desktop.changed = true;
             }
             window::Event::Closed => {
@@ -259,6 +288,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 }
 
 pub fn bind(
+    state: &mut State,
     registry: &wayland_client::protocol::wl_registry::WlRegistry,
     name: u32,
     interface: &str,
@@ -267,7 +297,7 @@ pub fn bind(
 ) {
     match interface {
         "ext_workspace_manager_v1" => {
-            registry.bind::<Manager, _, _>(name, 1, queue, ());
+            state.desktop.manager = Some(registry.bind::<Manager, _, _>(name, 1, queue, ()));
         }
         "zwlr_foreign_toplevel_manager_v1" => {
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());

@@ -7,7 +7,7 @@ use crate::{
     Content,
     providers::Workspace,
     text::Style,
-    widgets::{Colors, FIRST_DOCK_WIDGET, Kind, Rail, Widget},
+    widgets::{Colors, Kind, Rail, Widget},
 };
 
 use stilra_color::Rgba;
@@ -109,29 +109,14 @@ impl<'a> Painter<'a> {
         let rect = widget.rect;
 
         match widget.kind {
-            Kind::Mode { floating } => self.icon(
-                index,
-                if floating {
-                    IconKind::Floating
-                } else {
-                    IconKind::Tile
-                },
-                Rect::new(rect.x + 5, rect.y, 16, rect.height),
-                16,
-                colors.icon,
-            ),
-            Kind::Launcher => {
-                self.round(rect, radius, colors.outline, 1);
-                self.icon(index, IconKind::GridLauncher, rect, 20, colors.icon);
-            }
             Kind::Cell(Workspace::Occupied) => self.round(
-                Rect::new(rect.x + rect.width - 7, rect.y + 3, 4, 4),
+                Rect::new(rect.x + rect.width - 10, rect.y + 6, 4, 4),
                 2,
                 colors.detail,
                 0,
             ),
             Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
-            Kind::Dock(_, windows) if windows.count > 0 => {
+            Kind::Dock(windows) if windows.count > 0 => {
                 let h = if windows.focused { 20 } else { 6 };
                 self.round(
                     Rect::new(1, rect.y + (rect.height - h) / 2, 3, h),
@@ -180,7 +165,11 @@ impl<'a> Painter<'a> {
         self.round(glass, 20, theme.glass, 0);
         self.round(glass, 20, theme.border, 1);
         self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
-        self.round(rail.separator, 0, theme.separator, 0);
+
+        if rail.separator.width > 0 {
+            self.round(rail.separator, 0, theme.separator, 0);
+        }
+
         self.round(
             rail.status,
             16,
@@ -206,8 +195,9 @@ impl<'a> Painter<'a> {
             let rect = widget.rect;
 
             let radius = match widget.kind {
-                Kind::Dock(..) | Kind::Clock => 14,
+                Kind::Dock(_) | Kind::Clock => 14,
                 Kind::Live(_) => 16,
+                Kind::Cell(_) => widget.rect.height / 2,
                 _ => 8,
             };
 
@@ -219,10 +209,12 @@ impl<'a> Painter<'a> {
 
             tile.backdrop(&mut self.brush(&mut content.text, theme), state);
 
-            if let Kind::Dock(art, _) = widget.kind {
-                let app_id = &content.config.dock[i - FIRST_DOCK_WIDGET];
-                self.dock_icon(i, rect, (art, app_id), &mut content.icons, colors.icon);
-            }
+            self.app_icon(
+                rail,
+                i,
+                (&mut content.icons, &mut content.text),
+                colors.icon,
+            );
 
             self.decoration(i, widget, &colors, radius);
 
@@ -233,15 +225,10 @@ impl<'a> Painter<'a> {
             };
 
             match widget.kind {
-                Kind::Mode { floating } => label(
-                    if floating { "FLOAT" } else { "TILE" },
-                    Style::Mode,
-                    Rect::new(rect.x + 22, rect.y, rect.width - 24, rect.height),
-                    colors.text,
-                ),
                 Kind::Cell(_) => {
                     let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-                    label(numbers[i - 1], Style::Workspace, rect, colors.text);
+                    let number = rail.workspace_at(i).unwrap_or(1);
+                    label(numbers[number - 1], Style::Workspace, rect, colors.text);
                 }
                 Kind::Status(indicator) if widget.caption.is_some() => {
                     let (_, caption) = Self::status_rects(rect, indicator);

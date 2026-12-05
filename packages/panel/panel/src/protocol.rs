@@ -38,12 +38,10 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 }
                 "wl_seat" if !state.seat.is_attached() => {
                     state.seat_name = Some(name);
-                    state.seat.attach(object.bind::<wl_seat::WlSeat, _, _>(
-                        name,
-                        version.min(5),
-                        queue,
-                        (),
-                    ))
+                    let seat =
+                        object.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ());
+                    state.desktop.set_seat(seat.clone());
+                    state.seat.attach(seat)
                 }
                 "wl_shm" => state.shm = Some(object.bind(name, 1, queue, ())),
                 "ext_background_effect_manager_v1" => {
@@ -53,7 +51,7 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
                 "zwlr_layer_shell_v1" => {
                     state.shell = Some(object.bind(name, version.min(4), queue, ()))
                 }
-                _ => crate::desktop::bind(object, name, &interface, version, queue),
+                _ => crate::desktop::bind(state, object, name, &interface, version, queue),
             },
             wl_registry::Event::GlobalRemove { name } => {
                 state.screens.remove(&name);

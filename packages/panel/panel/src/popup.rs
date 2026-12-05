@@ -61,7 +61,12 @@ impl Screen {
         }
 
         let widget = match detail {
-            Detail::Workspace(index) => rail.widgets.get(index),
+            Detail::Workspace(number) => rail
+                .plan
+                .numbers
+                .iter()
+                .position(|shown| *shown == number)
+                .and_then(|index| rail.widgets.get(index)),
             Detail::Status(control) => rail.widgets.iter().find(|widget| {
                 matches!(widget.kind,
                 crate::widgets::Kind::Status(i) if Control::from_icon(i.icon) == Some(control))

@@ -9,17 +9,12 @@ pub enum Workspace {
 
 pub trait Workspaces {
     fn workspace(&self, index: usize) -> Workspace;
-    fn floating(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct AppWindows {
     pub focused: bool,
     pub count: usize,
-}
-
-pub trait Windows {
-    fn windows(&self, app_id: &str) -> AppWindows;
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -48,26 +43,6 @@ impl Workspaces for Demo {
             0 => Workspace::Active,
             1 | 3 => Workspace::Occupied,
             _ => Workspace::Empty,
-        }
-    }
-
-    fn floating(&self) -> bool {
-        false
-    }
-}
-
-#[cfg(test)]
-impl Windows for Demo {
-    fn windows(&self, app_id: &str) -> AppWindows {
-        let count = match app_id {
-            "firefox" => 2,
-            "foot" | "editor" | "chat" => 1,
-            _ => 0,
-        };
-
-        AppWindows {
-            focused: app_id == "foot",
-            count,
         }
     }
 }

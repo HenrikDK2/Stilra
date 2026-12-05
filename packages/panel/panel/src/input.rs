@@ -1,6 +1,6 @@
 use crate::{State, popup::Detail};
 use stilra_wlclient::{
-    BUTTON_LEFT, KeyEvent, PointerEvent, Seat, SeatHandler,
+    BUTTON_LEFT, BUTTON_MIDDLE, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
@@ -39,13 +39,21 @@ impl SeatHandler for State {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => self.hover(Some((x, y))),
             PointerEvent::Leave => self.hover(None),
             PointerEvent::Button {
-                button: BUTTON_LEFT,
+                button: button @ (BUTTON_LEFT | BUTTON_MIDDLE),
                 pressed,
                 ..
             } => {
                 let Some(screen) = self.screens.get_mut(&key.output) else {
                     return;
                 };
+
+                if button == BUTTON_MIDDLE {
+                    if pressed && !key.popup {
+                        middle_click(screen);
+                    }
+
+                    return;
+                }
 
                 if key.popup
                     && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
@@ -191,7 +199,9 @@ impl State {
                     .hit(x.floor() as i32, y.floor() as i32)
             });
             screen.hover_rail(index);
-            let workspace = index.filter(|i| (1..=10).contains(i));
+            let workspace = index
+                .zip(screen.rail.as_ref())
+                .and_then(|(index, rail)| rail.workspace_at(index));
 
             if workspace.is_some()
                 || matches!(screen.detail, Some(crate::popup::Detail::Workspace(_)))
@@ -200,6 +210,18 @@ impl State {
             }
         }
     }
+}
+
+/// Middle click on an app tile: another window of the app.
+fn middle_click(screen: &mut crate::Screen) {
+    let Some(rail) = &screen.rail else { return };
+    let Some(index) = rail.pointer.hovered() else {
+        return;
+    };
+
+    screen
+        .rail_actions
+        .extend(crate::rail_actions::middle(rail, index));
 }
 
 fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
@@ -241,6 +263,12 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
             return;
         }
         Kind::Status(_) => Origin::Status,
+        Kind::Cell(_) | Kind::Dock(_) => {
+            screen
+                .rail_actions
+                .extend(crate::rail_actions::primary(rail, index));
+            return;
+        }
         _ => return,
     };
 

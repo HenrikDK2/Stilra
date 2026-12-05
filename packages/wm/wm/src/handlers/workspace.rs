@@ -149,6 +149,9 @@ impl Dispatch<Manager, ()> for State {
                     .find(|sub| sub.manager == *obj)
                     .and_then(|sub| sub.pending.take())
                 {
+                    state
+                        .trace
+                        .push(crate::trace::Event::Action(Action::Workspace(i).name()));
                     state.execute(Action::Workspace(i));
                 }
             }

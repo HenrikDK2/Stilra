@@ -15,7 +15,7 @@ PNG_FLAG = 4
 RED, GREEN, BLUE, YELLOW, CYAN = "ff0000", "00ff00", "0000ff", "ffff00", "00ffff"
 # Dock order: icon-less app first, so the last queued load always changes pixels.
 DOCK = ("cache-trap", "missing-app", "svg-app", "inherited-app", "desktop-app", "wmclass-app")
-# Widget centers: rail margin 8, tile 44 px at 227 + 52 per entry.
+# Widget centers: rail margin 8, tile 44 px at 87 + 52 per entry (two switcher pills above).
 CENTER_X = 8 + 14 + 22
 
 
@@ -151,6 +151,13 @@ def fixture(root):
     (applications / "desktop-app.desktop").write_text(
         "[Desktop Entry]\nName=Desktop\nName[de]=Anwendung\nIcon=shared-icon\nType=Application\n"
     )
+
+    # Bookmarks must be installed apps; these have no `Icon=`, so the app ID names the icon.
+    for app in ("cache-trap", "missing-app", "svg-app", "inherited-app"):
+        (applications / f"{app}.desktop").write_text(
+            f"[Desktop Entry]\nName={app}\nExec={app}\nType=Application\n"
+        )
+
     # File name does not match the app ID; StartupWMClass does.
     (applications / "org.example.Unrelated.desktop").write_text(
         "[Desktop Entry]\nName=Class\nIcon=class-icon\n"
@@ -165,7 +172,7 @@ def config(theme_line, font):
 
 
 def center(index):
-    return 8 + 227 + 52 * index + 22
+    return 8 + 87 + 52 * index + 22
 
 
 def sample(frame, index):

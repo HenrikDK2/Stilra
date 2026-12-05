@@ -1,6 +1,6 @@
-"""Panel rail layout at small and large outputs: dock icons stay inside their tiles.
+"""Panel rail layout at small and large outputs: app icons stay inside their tiles.
 
-No icon theme is installed, so each default dock app draws its built-in art, which fills
+No icon theme is installed, so each app draws the round fallback badge, which fills
 the icon square exactly. The rail sits at the output's 8 px margin.
 """
 
@@ -12,12 +12,14 @@ from frame_pixels import Frame
 from session_io import dump_frame
 
 FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
-CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
+APPS = [f"app-{n}" for n in range(7)]
+BOOKMARKS = " ".join(APPS)
+CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n    dock = {BOOKMARKS}\n}}\n"
 MARGIN = 8
-# Design geometry inside the rail (docs/design/panel/README.md).
-TILE_X, TILE_SIZE, DOCK_TOP, TILE_PITCH = 14, 44, 227, 52
+# Design geometry inside the rail (docs/design/panel/rail.md); two switcher pills (the active
+# workspace and one empty slot) sit above the app tiles.
+TILE_X, TILE_SIZE, DOCK_TOP, TILE_PITCH = 14, 44, 87, 52
 ICON_INSET = (TILE_SIZE - 32) // 2
-LAUNCHER_HEIGHT = 32
 
 
 def first_paint(current):
@@ -30,6 +32,14 @@ def first_paint(current):
         "XDG_CACHE_HOME": str(current.path / "cache"),
         "WAYLAND_DEBUG": "1",
     }
+    applications = share / "applications"
+    applications.mkdir(parents=True)
+
+    for app in APPS:
+        (applications / f"{app}.desktop").write_text(
+            f"[Desktop Entry]\nName={app}\nExec={app}\nType=Application\n"
+        )
+
     config = current.path / "panel-config"
     config.write_text(CONFIG)
     panel = current.process([BIN / "panel", "--config", config], env=env, stderr=sp.PIPE)
@@ -91,13 +101,11 @@ def layout(size, shown):
             # The gap below each tile stays empty: no icon spills out.
             assert_glass(frame, tile_top(index) + TILE_SIZE + 1, tile_top(index) + TILE_PITCH - 1)
 
-        # The shown tiles and the launcher below them, then glass: tiles that do not fit
-        # are hidden, never squeezed.
-        launcher_bottom = tile_top(shown) + LAUNCHER_HEIGHT
+        # The shown tiles, then glass: tiles that do not fit are hidden, never squeezed.
         edge = MARGIN + TILE_X + 2
-        column = range(tile_top(0) - 4, launcher_bottom + 20)
+        column = range(tile_top(0) - 4, tile_top(shown) + 4)
         blocks = runs([frame.pixel(edge, y) != frame.pixel(MARGIN + 4, y) for y in column])
-        assert blocks == shown + 1, (blocks, shown)
+        assert blocks == shown, (blocks, shown)
         current.finish()
 
 
@@ -107,8 +115,8 @@ def runs(flags):
 
 
 def small():
-    # 584 px of rail: three of the seven default tiles fit above the status group.
-    layout((800, 600), 3)
+    # 584 px of rail: two of the seven tiles fit above the status group.
+    layout((800, 600), 2)
 
 
 def large():

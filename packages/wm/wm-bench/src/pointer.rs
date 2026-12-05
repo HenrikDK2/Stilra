@@ -9,10 +9,12 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
 delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
-const COMMAND_USAGE: &str = "pointer move X Y | button left|right down|up | drag left|right X Y";
+const COMMAND_USAGE: &str =
+    "pointer move X Y | button left|middle|right down|up | drag left|right X Y";
 
 const BTN_LEFT: u32 = 272;
 const BTN_RIGHT: u32 = 273;
+const BTN_MIDDLE: u32 = 274;
 
 /// Super modifier mask held while a `drag` presses its button.
 const MASK_SUPER: u32 = 64;
@@ -39,7 +41,8 @@ fn button_code(name: &str) -> Result<u32> {
     match name {
         "left" => Ok(BTN_LEFT),
         "right" => Ok(BTN_RIGHT),
-        _ => Err("expected left or right".into()),
+        "middle" => Ok(BTN_MIDDLE),
+        _ => Err("expected left, middle or right".into()),
     }
 }
 

@@ -5,7 +5,7 @@ use crate::{
     config::Config,
     damage,
     paint::{Painter, Shapes},
-    widgets::{FIRST_DOCK_WIDGET, Rail},
+    widgets::Rail,
 };
 
 use stilra_ui::interact::{Change, Focus, Interact};
@@ -29,6 +29,8 @@ pub struct Screen {
     pub drawer_click: Option<crate::drawer::Hit>,
     pub pending_reply: Option<u32>,
     pub commands: Vec<crate::drawer::Command>,
+    /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
+    pub rail_actions: Vec<crate::rail_actions::RailAction>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
     pub output_width: i32,
     pub calendar: crate::calendar::Calendar,
@@ -65,6 +67,7 @@ impl Screen {
             drawer_click: None,
             pending_reply: None,
             commands: Vec::new(),
+            rail_actions: Vec::new(),
             control_values: Default::default(),
             output_width: 0,
             calendar: crate::calendar::Calendar::new(panel_system::Date {
@@ -267,10 +270,12 @@ impl Screen {
     }
 
     /// Repaints the dock widgets that show `app_id`.
-    pub fn invalidate_dock(&mut self, dock: &[String], app_id: &str) {
-        for (position, id) in dock.iter().enumerate() {
-            if id == app_id
-                && let Some(dirty) = self.dirty.get_mut(FIRST_DOCK_WIDGET + position + 1)
+    pub fn invalidate_dock(&mut self, app_id: &str) {
+        let Some(rail) = &self.rail else { return };
+
+        for (position, app) in rail.plan.apps.iter().enumerate() {
+            if app.key == app_id
+                && let Some(dirty) = self.dirty.get_mut(rail.dock_start() + position + 1)
             {
                 *dirty = true;
             }

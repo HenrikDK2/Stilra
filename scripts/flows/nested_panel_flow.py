@@ -11,6 +11,7 @@ from pathlib import Path
 
 from flow_session import BIN, line, scratch, session
 from frame_pixels import Frame
+from panel_drawer_flow import click
 from pointer_flows import NESTED_FLOAT
 from session_io import recorded_frames
 
@@ -21,6 +22,8 @@ NOTIFICATIONS = "org.freedesktop.Notifications"
 HOST = (640, 480)
 NESTED = (400, 360)
 ORIGIN = ((HOST[0] - NESTED[0]) // 2, (HOST[1] - NESTED[1]) // 2)
+# Second switcher pill in host pixels, left of its number.
+PILL = (ORIGIN[0] + 8 + 16 + 6, ORIGIN[1] + 8 + 12 + 30 + 12)
 
 
 def session_bus(s):
@@ -57,7 +60,8 @@ def take_notifications(s):
 
 def nested_panel():
     with scratch("wm-frames-") as frames_dir:
-        env = {"WM_TEST_ANIMATION_FRAMES": str(frames_dir)}
+        # The injected pointer moves in the host output's coordinates.
+        env = {"WM_TEST_ANIMATION_FRAMES": str(frames_dir), "WM_BENCH_SIZE": f"{HOST[0]}x{HOST[1]}"}
         size = f"{HOST[0]}x{HOST[1]}"
 
         with session("--size", size, env=env, config=NESTED_FLOAT) as s:
@@ -112,6 +116,16 @@ def nested_panel():
                     if last.pixel(*spot) != before:
                         break
 
+            # A click on the second workspace pill, through the host pointer into the nested
+            # wm, makes that pill the active (accent) one.
+            before = last.pixel(*PILL)
+            assert not is_accent(before)
+            click(s, str(PILL[0] + 14), str(PILL[1]))
+
+            for ppm in frames:
+                if is_accent(Frame.parse(ppm).pixel(*PILL)):
+                    break
+
             frames.close()
 
             # A panel that dies is reported with its exit status, then restarted.
@@ -121,6 +135,13 @@ def nested_panel():
             nested.send_signal(signal.SIGTERM)
             assert nested.wait() == 0
             s.finish()
+
+
+def is_accent(pixel):
+    """Amber fill of the active pill, with or without the hover tint."""
+    red, green, blue = pixel
+
+    return red > 200 and 140 < green < 200 and blue < 90
 
 
 def rail_visible(frame):

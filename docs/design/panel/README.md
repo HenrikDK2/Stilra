@@ -3,11 +3,11 @@
 Files: `mockup.html` (open with `?theme=light|dark`, `?state=expanded` or `?state=rail`), `dark.png` and `light.png` (drawer opened from the status group), and `expanded.png` (drawer opened from the clock, with a volume popover).
 
 Interaction spec for status group, clock, calendar popup, dashboard and detail views: [dashboard.md](dashboard.md).
+Rail interaction design (switcher, apps, popups): [rail.md](rail.md).
 
 **Layout.** A 72 px rail sits 8 px from the left, top and bottom edges with 20 px corners. Its exclusive zone is 80 px, about 4% of a 1920 px screen. From top to bottom it holds:
-- a Tiling/Floating mode chip
-- a 2x5 workspace grid of 26 px cells with 6 px gaps
-- a dock of seven 44 px app tiles and a launcher
+- a workspace switcher: one column of 40x24 px pills for the occupied and active workspaces plus one empty slot
+- a separator and the app section: 44 px tiles for bookmarked apps, then running apps
 - a flexible gap
 - the status group (Wi-Fi, Ethernet, VPN, Bluetooth, volume, brightness, notifications, battery, drawer chevron)
 - the stacked mono clock
@@ -32,11 +32,11 @@ The drawer is 332 px wide and sits 8 px right of the rail, anchored to the botto
 - Hover: neutral 8 to 9% overlay.
 - Keyboard focus: 2 px accent-text outline with a 2 px offset.
 - Active workspace: solid accent fill.
-- Workspace cells have three levels. Empty: 3.5% fill, a hairline outline and text level 3. Occupied: 10 to 11% fill, text level 1 and a 4 px dot in the top-right corner. Active: as above.
+- Switcher pills have three levels. Empty slot: 3.5% fill, a hairline outline and text level 3. Occupied: 10 to 11% fill, text level 1 and a 4 px dot in the top-right corner. Active: as above.
 - Toggles: on is an accent icon square on a tinted tile; off is neutral; unavailable is muted with a slash (Ethernet).
 - Open: the accent tint plus a 1.5 px inset accent ring, used for the Wi-Fi chevron, the output-device button and the rail icon that owns a popover.
 - Origin tint: whichever rail control opened the drawer stays tinted (the status group or the clock).
-- Dock: the focused app gets a 20 px accent bar on the rail edge, a running app gets a 6 px bar, and an app with two windows gets two dots.
+- App section: the focused app gets a 20 px accent bar on the rail edge, a running app gets a 6 px bar, and an app with two windows gets two dots.
 
 **Interactions.**
 - Opening the drawer from the status group shows the full quick-settings tiles and the compact calendar (week strip and the current event). Media, notifications and System are shown as single collapsed rows.

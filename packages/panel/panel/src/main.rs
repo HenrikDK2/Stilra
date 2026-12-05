@@ -15,6 +15,7 @@ mod paint;
 mod popup;
 mod protocol;
 mod providers;
+mod rail_actions;
 mod screen;
 mod services;
 mod text;
@@ -58,6 +59,7 @@ struct Content {
     clock: ClockReading,
     text: Text,
     icons: stilra_icons::Icons,
+    dock: dock::Dock,
     measure: bool,
     profile: bool,
 }
@@ -79,8 +81,20 @@ impl Content {
         result
     }
 
-    fn rail(&self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
-        widgets::Rail::new(height, &self.config, desktop, desktop, &self.services)
+    /// What the switcher and the app section show for the current desktop.
+    fn plan(&mut self, desktop: &desktop::Desktop) -> widgets::Plan {
+        widgets::Plan {
+            numbers: desktop.visible_workspaces(),
+            apps: self
+                .dock
+                .plan(self.config.dock.as_deref(), &desktop.app_ids()),
+        }
+    }
+
+    fn rail(&mut self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {
+        let plan = self.plan(desktop);
+
+        widgets::Rail::new(height, plan, desktop, &self.services)
     }
 
     /// Starts an empty icon cache when the configured theme changes.
@@ -109,6 +123,28 @@ impl State {
         }
 
         content.config = next;
+    }
+
+    /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
+    /// app tiles came or went.
+    fn sync_desktop(&mut self, content: &mut Content) {
+        if !self.desktop.changed {
+            return;
+        }
+
+        let plan = content.plan(&self.desktop);
+
+        for screen in self.screens.values_mut() {
+            let Some(rail) = &mut screen.rail else {
+                continue;
+            };
+
+            if rail.plan == plan {
+                rail.update_desktop(&self.desktop, &mut screen.dirty);
+            } else {
+                screen.reset();
+            }
+        }
     }
 
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
@@ -147,7 +183,7 @@ impl State {
 
         if let Some(app_id) = loaded {
             for screen in self.screens.values_mut() {
-                screen.invalidate_dock(&content.config.dock, app_id);
+                screen.invalidate_dock(app_id);
             }
         }
 
@@ -198,6 +234,7 @@ fn run() -> Result<()> {
     let mut content = Content {
         text: Text::new(&config.font, &config.mono),
         icons: stilra_icons::Icons::new(&config.icon_theme),
+        dock: dock::Dock::new(),
         config,
         clock: services.system.clock.arm_minute(&timer)?,
         services,
@@ -226,18 +263,14 @@ fn run() -> Result<()> {
     loop {
         queue.dispatch_pending(&mut state)?;
         state.apply_commands(&mut content.services, &poll);
+        state.apply_rail_actions(&mut content.dock);
+        state.sync_desktop(&mut content);
 
         for (&id, screen) in &mut state.screens {
             screen.refresh_details(&content.services, false);
 
             if screen.surface.is_none() {
                 screen.create(id, &compositor, &shell, &handle)
-            }
-
-            if state.desktop.changed
-                && let Some(rail) = &mut screen.rail
-            {
-                rail.update_desktop(&content.config, &state.desktop, &mut screen.dirty);
             }
 
             screen.sync_live(&state.live);
@@ -293,6 +326,7 @@ fn run() -> Result<()> {
                 }
 
                 state.live.tick();
+                content.dock.reap();
             }
             Some(token) => {
                 drop(guard);
