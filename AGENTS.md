@@ -56,23 +56,25 @@ Prefix `nix develop -c`.
 
 ## Tests
 
-- Whole flows only: start headless `wm`, run real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox), drive them by real input like a user, assert outcomes via frames, traces, files, exit status. Synthetic test clients only for protocol paths no real app reaches; say why in the flow. Assert order/exact traces only if specified.
+- Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.
+- Every bug, from any source, adds a real interaction step to the journey that fails before the fix. Never a function test as the regression test; no new standalone flows.
+- Unit tests minimal: only pure parsers, codecs and math hard to reach by interaction.
+- Synthetic clients only for protocol paths no real app reaches; say why. Assert order/exact traces only if specified.
 - No sleeps, fixed waits, polling or retries. Block on socket readiness, protocol event or exit; timeout only to fail hangs. Scale product timeouts with `WM_TEST_TIME_SCALE`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output. Real Mesa EGL/Vulkan (llvmpipe/lavapipe) for GPU clients; both renderers; include fractional scale.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
-- Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
 - Verify per Work loop. Agents skip full `just check` unless brief asks. Markdown-only change: `just check-docs` only, no tests or builds.
 - Benchmarks: batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
 
 ## Work loop
 
 Tools run only to verify finished code; reading and reasoning replace trial runs.
-Brief fields: base SHA, owned paths, exact spec headings, caller entry points, named flows or docs check, baseline and target if measured, lead contact.
+Brief fields: base SHA, owned paths, exact spec headings, caller entry points, journey steps or docs check, baseline and target if measured, lead contact.
 Budget per slice: 60 tool calls by default (40 for planning and review, 10 for edits and handoff, 10 for verification). Batch independent reads and use scope from the brief. Raise the target when required work needs it; report why. Target never cuts scope: finish the whole brief before handoff.
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
-2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
+2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run touched/new flows once (bug fix: new flow fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
+4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run `just journey` once (bug fix: new journey step fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
 5. Commit, rebase, hand off with SHA (lead batch-merges under one full gate).
 Track runs; handoff gives planning/review, edit/handoff and verify call counts, build/test runs, and verification wall time.
 
