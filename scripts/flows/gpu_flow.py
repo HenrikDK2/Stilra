@@ -1,6 +1,7 @@
 """Full-frame comparisons against software, including committed partial damage."""
 
 import animation_flow
+import yuv_flow
 from contextlib import contextmanager
 import subprocess as sp
 from pathlib import Path
@@ -294,6 +295,24 @@ def dmabuf_fallback():
         assert any(row[0] == "dmabuf-lease-import" for row in rows), rows
 
 
+def yuv_sampled():
+    """Vulkan samples GPU Y'CbCr buffers through a sampler conversion, without a
+    copy; pixels match the reference. A new representation imports them again."""
+    if not yuv_flow.available():
+        return
+
+    env = {"WM_VK_RENDER_NODE": "0", "WM_COPY_FLOW_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session("--renderer", "vulkan", env=env) as s:
+        yuv_flow.show(s, "nv12:bt709:limited", "bt709", False, 2, reconvert=("bt601", True))
+        yuv_flow.show(s, "p010:bt2020:limited", "bt2020", False, 3)
+        yuv_flow.show(s, "yu12:bt601:limited:t2", "bt601", False, 2)
+        rows = s.finish()
+
+    textures = [row for row in rows if row[0].startswith("dmabuf-gpu-texture")]
+    assert [row[0] for row in textures] == ["dmabuf-gpu-texture"] * 4, textures
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -307,4 +326,5 @@ if __name__ == "__main__":
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
+    flows["yuv-sampled"] = yuv_sampled
     sys.exit(run(flows, sys.argv[2:]))

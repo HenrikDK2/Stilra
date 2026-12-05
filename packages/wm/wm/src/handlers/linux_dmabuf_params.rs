@@ -204,27 +204,27 @@ impl Slots {
         // selects node zero to exercise GPU import of those images.
         let software_flow = std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
 
-        let map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
-            let Ok(mapping) = dmabuf::map_system_memory(
+        let mut map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
+            let mapping = dmabuf::map_system_memory(
                 fd.as_fd(),
                 usize::try_from(end).map_err(|_| Error::OutOfBounds)?,
-            ) else {
-                return Ok(None);
-            };
-            Some(mapping)
+            );
+
+            match mapping {
+                Ok(mapping) => Some(mapping),
+                // Y'CbCr falls back to the renderer or the copier, like GPU memory.
+                Err(_) if yuv_format.is_some() => None,
+                Err(_) => return Ok(None),
+            }
         } else {
             None
         };
 
-        // The CPU decode reads upright system memory only.
-        let yuv = match yuv_format {
-            Some(_) if map.is_none() || flags.contains(params::Flags::YInvert) => return Ok(None),
-            Some(format) => match super::yuv::Yuv::new(format, width, height, &metadata)? {
-                Some(yuv) => Some(yuv),
-                None => return Ok(None),
-            },
-            None => None,
-        };
+        // Every advertised Y'CbCr buffer is accepted: system memory decodes on
+        // the CPU, GPU memory is sampled by the renderer or copied to the host.
+        let yuv = yuv_format
+            .map(|format| super::yuv::Yuv::attach(format, (width, height), &metadata, &mut map))
+            .transpose()?;
 
         Ok(Some(Image {
             metadata,

@@ -195,7 +195,7 @@ impl RepresentationState {
         self.current
     }
 
-    fn next(&self) -> SurfaceRepresentation {
+    pub(crate) fn next(&self) -> SurfaceRepresentation {
         self.pending
             .unwrap_or_default()
             .apply(self.cached.unwrap_or(self.current))
@@ -264,9 +264,10 @@ impl Surface {
         true
     }
 
-    pub fn apply_representation(&mut self, trace: &mut Trace) {
+    /// Applies the pending or cached representation; true when it changed.
+    pub fn apply_representation(&mut self, trace: &mut Trace) -> bool {
         let Some(state) = &mut self.representation else {
-            return;
+            return false;
         };
 
         let next = if self.sub.is_some() {
@@ -275,8 +276,10 @@ impl Surface {
             state.pending.take().map(|next| next.apply(state.current))
         };
 
+        let changed = next.is_some_and(|next| next != state.current);
+
         if let Some(next) = next
-            && next != state.current
+            && changed
         {
             state.current = next;
             trace.push(Event::ColorRepresentation(RepresentationChange(
@@ -291,6 +294,8 @@ impl Surface {
         {
             self.representation = None;
         }
+
+        changed
     }
 }
 

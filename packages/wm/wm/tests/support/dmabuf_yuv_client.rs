@@ -1,6 +1,7 @@
-//! `dma-yuv:<format>:<matrix>:<range>[:<chroma location>]`: a 320x240 Y'CbCr udmabuf in four
-//! flat quadrants, committed with a color representation. `r` on stdin re-attaches
-//! the same buffer with BT.601 full range, `x` ends.
+//! `dma-yuv:<format>[+d]:<matrix>:<range>[:<chroma location>]`: a 320x240 Y'CbCr udmabuf in
+//! four flat quadrants, committed with a color representation; `+d` puts each plane in its
+//! own udmabuf (a disjoint buffer). `r` on stdin re-attaches the same buffer with BT.601
+//! full range, `c` sets BT.601 full range and commits without attaching, `x` ends.
 //!
 //! Quadrant codes (8-bit Y, Cb, Cr; P010 scales them to 10 bits):
 //! top-left 180/100/160, top-right 60/140/90, bottom-left 16/128/128, bottom-right 250/90/240.
@@ -142,7 +143,11 @@ pub(super) fn exercise(
 ) -> Result<()> {
     let q = &queue.handle();
     let mut parts = mode.split(':').skip(1);
-    let format = layout(parts.next().ok_or("missing format")?)?;
+    let name = parts.next().ok_or("missing format")?;
+    let (name, disjoint) = name
+        .strip_suffix("+d")
+        .map_or((name, false), |name| (name, true));
+    let format = layout(name)?;
     let coefficients = matrix(parts.next().ok_or("missing matrix")?);
 
     let range = match parts.next() {
@@ -153,14 +158,35 @@ pub(super) fn exercise(
     let chroma_location = parts.next().and_then(location);
 
     let size = 320 * 240 * 4;
-    let (mut backing, mem) = OutputMemory::wayland_pool(size)?;
-    backing.copy(0, &contents(&format, size))?;
-    let fd = Udmabuf::open()?.create(mem.as_fd(), 0, size as u64)?;
-
+    let bytes = contents(&format, size);
     let params = manager.create_params(q, ());
 
+    // Disjoint: plane n starts at offset zero of its own udmabuf.
+    let regions: Vec<(usize, usize)> = if disjoint {
+        let mut starts: Vec<usize> = format.planes.iter().map(|&(at, _)| at as usize).collect();
+        starts.push(size);
+        starts.windows(2).map(|pair| (pair[0], pair[1])).collect()
+    } else {
+        vec![(0, size)]
+    };
+
+    let mut fds = Vec::new();
+
+    for &(start, end) in &regions {
+        let pages = (end - start).div_ceil(4096) * 4096;
+        let (mut backing, mem) = OutputMemory::wayland_pool(pages)?;
+        backing.copy(0, &bytes[start..end])?;
+        fds.push(Udmabuf::open()?.create(mem.as_fd(), 0, pages as u64)?);
+    }
+
     for (index, (offset, stride)) in format.planes.iter().enumerate() {
-        params.add(fd.as_fd(), index as u32, *offset, *stride, 0, 0);
+        let (fd, offset) = if disjoint {
+            (&fds[index], 0)
+        } else {
+            (&fds[0], *offset)
+        };
+
+        params.add(fd.as_fd(), index as u32, offset, *stride, 0, 0);
     }
 
     let buffer = params.create_immed(
@@ -215,6 +241,21 @@ pub(super) fn exercise(
         }
 
         eprintln!("dma replaced");
+        std::io::stdin().read_exact(&mut go)?;
+    }
+
+    if go[0] == b'c' {
+        object.set_coefficients_and_range(repr::Coefficients::Bt601, repr::Range::Full);
+        client.surface.frame(q, ());
+        client.done = false;
+        client.surface.commit();
+        queue.roundtrip(client)?;
+
+        while !client.done {
+            queue.blocking_dispatch(client)?;
+        }
+
+        eprintln!("dma reconverted");
         std::io::stdin().read_exact(&mut go)?;
     }
 

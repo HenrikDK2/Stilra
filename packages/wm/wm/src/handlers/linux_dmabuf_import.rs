@@ -34,8 +34,17 @@ impl Image {
         surface
             .solid_rows
             .resize(if surface.alpha { h as usize } else { 0 }, None);
-        if let Some(yuv) = &self.yuv {
-            return self.import_yuv(yuv, surface, w, h);
+
+        // Y'CbCr without a mapping or a host copy shows the placeholder below.
+        if let Some(yuv) = &self.yuv
+            && !fallback
+        {
+            let copy = surface.dma.active_copy.take();
+            let pixels = copy.as_ref().and_then(|copy| copy.pixels().ok()?);
+            let ok = self.import_yuv(yuv, surface, (w, h), pixels);
+            surface.dma.active_copy = copy;
+
+            return ok;
         }
 
         if self.map.is_some() && sync_start(self.fd.as_fd(), Access::Read).is_err() {

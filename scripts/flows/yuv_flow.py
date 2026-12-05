@@ -35,8 +35,9 @@ def reference(matrix, full, codes):
     return tuple(min(255, max(0, round(v * 255))) for v in (r, g, b))
 
 
-def show(s, spec, matrix, full, tolerance=1, replace=None):
-    """Runs a client with `spec`, checks each quadrant, then re-attaches with `replace`."""
+def show(s, spec, matrix, full, tolerance=1, replace=None, reconvert=None):
+    """Runs a client with `spec` and checks each quadrant. Then re-attaches with
+    `replace`, or switches to `reconvert` without attaching."""
     p = s.process([HELPER, "95", f"dma-yuv:{spec}"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(p.stderr, b"dma commit")
     line(p.stderr, b"dma frame")
@@ -47,6 +48,12 @@ def show(s, spec, matrix, full, tolerance=1, replace=None):
         p.stdin.flush()
         line(p.stderr, b"dma replaced")
         expect(s.frame(), *replace, tolerance)
+
+    if reconvert:
+        p.stdin.write(b"c")
+        p.stdin.flush()
+        line(p.stderr, b"dma reconverted")
+        expect(s.frame(), *reconvert, tolerance)
 
     p.stdin.write(b"x")
     p.stdin.flush()
@@ -67,12 +74,13 @@ def expect(frame, matrix, full, tolerance):
 
 
 def yuv_matrix_range():
-    """NV12 follows the surface's matrix and range; changing them re-decodes the same buffer."""
+    """NV12 follows the surface's matrix and range; changing them re-decodes the same
+    buffer, with or without attaching it again."""
     if not available():
         return
 
     with session() as s:
-        show(s, "nv12:bt709:limited", "bt709", False)
+        show(s, "nv12:bt709:limited", "bt709", False, reconvert=("bt601", True))
         show(s, "nv12:bt601:full", "bt601", True)
         # Unset representation: limited-range video; a 240-row buffer is standard definition.
         show(s, "nv12:none:limited", "bt601", False)
@@ -83,7 +91,8 @@ def yuv_matrix_range():
 
 
 def yuv_formats():
-    """P010 (10-bit), YUYV (4:2:2) and three-plane YU12 decode like NV12."""
+    """P010 (10-bit), YUYV (4:2:2) and three-plane YU12, also with each plane in its own
+    dma-buf, decode like NV12."""
     if not available():
         return
 
@@ -91,7 +100,35 @@ def yuv_formats():
         show(s, "p010:bt2020:limited", "bt2020", False, tolerance=2)
         show(s, "yuyv:bt709:limited", "bt709", False)
         show(s, "yu12:bt601:limited:t2", "bt601", False)
+        show(s, "yu12+d:bt709:limited", "bt709", False)
         s.finish()
 
 
-FLOWS = (yuv_matrix_range, yuv_formats)
+def yuv_gpu_memory():
+    """Y'CbCr buffers the CPU cannot map (udmabufs read as GPU memory) are never
+    refused: the device copies their planes, the CPU decodes the copy. A new
+    representation alone converts again."""
+    if not available():
+        return
+
+    # Lavapipe copies; udmabufs then count as GPU memory.
+    env = {"WM_COPY_FLOW_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session(env=env) as s:
+        show(s, "nv12:bt709:limited", "bt709", False, reconvert=("bt601", True))
+        show(s, "p010:bt2020:limited", "bt2020", False, tolerance=2)
+        show(s, "yuyv:bt709:limited", "bt709", False)
+        # Planes in separate dma-bufs: lavapipe sizes each plane of a disjoint
+        # image like the whole image, so the copy fails; the client lives on.
+        p = s.process([HELPER, "95", "dma-yuv:nv12+d:bt709:limited"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(p.stderr, b"dma frame")
+        p.stdin.write(b"x")
+        p.stdin.flush()
+        assert p.wait() == 0
+        rows = s.finish()
+
+    imports = [row for row in rows if row[0] == "dmabuf"]
+    assert imports and all("path=gpu-needed" in row for row in imports), imports[:5]
+
+
+FLOWS = (yuv_matrix_range, yuv_formats, yuv_gpu_memory)
