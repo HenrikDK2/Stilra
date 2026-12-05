@@ -98,7 +98,7 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
     }
 
     if key == KEY_ESCAPE && screen.drawer.is_some() {
-        screen.set_drawer(None);
+        screen.close_drawer();
         return;
     }
 

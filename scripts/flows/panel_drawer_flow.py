@@ -5,6 +5,8 @@ import subprocess
 from flow_session import BIN, line, session
 from panel_app_flow import config
 from panel_audio_fixture import connected, endpoint
+from panel_fixture import HEIGHT, started
+from panel_geometry import chevron_center
 from session_io import dump_frame
 
 
@@ -185,13 +187,52 @@ def panel_calendar_pixels():
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert accent_cells(frame(current)) > 100
 
-        # A click on empty popup area changes nothing.
-        click(current, "200", str(top + 90))
+        # Pick an in-month day. Moving away leaves its selection ring until a click.
+        hover(current, "200", str(top + 205))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        click(current, "200", str(top + 205))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        hover(current, "120", str(top + 40))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        selected = frame(current)
+
         click(current, "120", str(top + 40))
-        assert accent_cells(frame(current)) > 100
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        assert frame(current) != selected
 
         current.send("Escape")
         line(current.wm.stderr, rb"xdg_popup.*destroy")
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert pixel(frame(current), 250, 600, 640) == pixel(closed, 250, 600, 640)
         current.finish()
+
+
+def panel_outside_click():
+    """Outside presses dismiss popups over both the desktop and transparent panel."""
+    with started("nm") as fixture:
+        fixture.rail_ready(chevron_center(HEIGHT))
+        desktop = fixture.frame()
+        calendar = (250, 600)
+        outside = (600, 300)
+
+        def changed(shot, point):
+            return fixture.pixel(shot, *point) != fixture.pixel(desktop, *point)
+
+        fixture.key("Super+n")
+        fixture.until(lambda shot: changed(shot, calendar))
+        fixture.pointer.move(outside)
+        assert changed(fixture.frame(), calendar)
+        fixture.pointer.click(outside)
+        fixture.until(lambda shot: not changed(shot, calendar))
+
+        dashboard = (240, 680)
+
+        for point in (outside, (250, 150)):
+            fixture.key("Super+s")
+            fixture.until(lambda shot: changed(shot, dashboard))
+            fixture.pointer.click(point)
+            fixture.until(lambda shot: not changed(shot, dashboard))

@@ -178,6 +178,7 @@ impl crate::Screen {
             _ if matches!(
                 control,
                 Control::Wifi
+                    | Control::Ethernet
                     | Control::Dnd
                     | Control::NightLight
                     | Control::Bluetooth
@@ -249,7 +250,7 @@ impl crate::Screen {
         let opened = self.expand.slot.map(|slot| Opened {
             slot,
             height: self.expand.height,
-            target: self.expand.target,
+            full_height: self.expand.full_height,
         });
 
         Layout::new(

@@ -91,7 +91,7 @@ impl crate::Screen {
         let card = slot_of(control).is_some_and(|slot| has_chevron(CONTROLS[slot]));
 
         if self.drawer.is_some() && (!card || self.detail == Some(detail)) {
-            self.set_drawer(None);
+            self.close_drawer();
             return;
         }
 

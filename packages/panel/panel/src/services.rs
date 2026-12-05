@@ -70,6 +70,7 @@ impl Services {
             Command::Reply(id, text) => self.media.reply(id, &text)?,
             Command::Connect(path, password) => self.system.connect_secured(&path, &password)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
+            Command::Activate(Control::Ethernet) => self.system.toggle_ethernet()?,
             Command::Activate(Control::Dnd) => {
                 self.media.set_dnd(!self.media.notifications().dnd())
             }

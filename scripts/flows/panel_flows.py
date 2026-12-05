@@ -13,7 +13,12 @@ from panel_app_flow import (
     panel_rail,
     panel_service_pixels,
 )
-from panel_drawer_flow import panel_calendar_pixels, panel_drawer_pixels, panel_drawer_tiles
+from panel_drawer_flow import (
+    panel_calendar_pixels,
+    panel_drawer_pixels,
+    panel_drawer_tiles,
+    panel_outside_click,
+)
 from panel_icons_flow import panel_icons
 
 
@@ -28,6 +33,7 @@ def named_flows():
             panel_drawer_pixels,
             panel_calendar_pixels,
             panel_drawer_tiles,
+            panel_outside_click,
             panel_arrangement,
             panel_icons,
             default_companions,
@@ -49,6 +55,7 @@ def named_flows():
         panel_dashboard_flow.panel_detail_shot,
         panel_dashboard_flow.panel_dashboard_media,
         panel_dashboard_flow.panel_dashboard_tiles,
+        panel_dashboard_flow.panel_ethernet_collapse,
         panel_dashboard_flow.panel_dashboard_slider,
         panel_dashboard_flow.panel_dashboard_color,
     ):

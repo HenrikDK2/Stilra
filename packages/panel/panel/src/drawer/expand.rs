@@ -11,7 +11,9 @@ pub struct Expand {
     /// Slot of the control whose card shows; kept while it closes.
     pub slot: Option<usize>,
     pub height: i32,
-    pub target: i32,
+    /// Full card height, retained while the animation targets zero.
+    pub full_height: i32,
+    target: i32,
     from: i32,
     start: Option<Instant>,
 }
@@ -56,6 +58,10 @@ impl Expand {
     }
 
     fn retarget(&mut self, target: i32, now: Instant) {
+        if target > 0 {
+            self.full_height = target;
+        }
+
         self.from = self.height;
         self.target = target;
         self.start = Some(now);

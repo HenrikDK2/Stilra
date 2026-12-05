@@ -64,19 +64,22 @@ impl Calendar {
 
     pub fn step(&mut self, months: i32) {
         self.offset += months;
+        self.selected = None;
     }
 
     pub fn show_today(&mut self) {
         self.offset = 0;
+        self.selected = None;
     }
 
-    /// Applies a click on `target`.
-    pub fn click(&mut self, target: Target) {
+    /// Applies a click, returning whether the popup needs repainting.
+    pub fn click(&mut self, target: Option<Target>) -> bool {
         match target {
-            Target::Previous => self.step(-1),
-            Target::Next => self.step(1),
-            Target::Today => self.show_today(),
-            Target::Day(row, column) => {
+            None => return self.selected.take().is_some(),
+            Some(Target::Previous) => self.step(-1),
+            Some(Target::Next) => self.step(1),
+            Some(Target::Today) => self.show_today(),
+            Some(Target::Day(row, column)) => {
                 let day = self.shown().month_grid()[row][column];
                 let months = (day.year - self.today.year) * 12 + i32::from(day.month)
                     - i32::from(self.today.month);
@@ -85,6 +88,8 @@ impl Calendar {
                 self.offset = months;
             }
         }
+
+        true
     }
 }
 

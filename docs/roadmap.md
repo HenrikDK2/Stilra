@@ -15,7 +15,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | --- | --- |
 | Multi-output phase 2: per-output scale, `output NAME { scale, position, mode, hdr }`, panel/wallpaper per output, per-output capture and damage | outputs |
 | OSD + power menu | shell |
-| Panel bugs: detail card collapse jump, Ethernet disconnect, calendar focus, outside click closes popups | panel |
 | Qt clients: outputs at startup, text-input enter/leave order | wm |
 | Tooling speed round 2 (optimization rounds) | tooling |
 
@@ -48,6 +47,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
+- **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
 - **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.

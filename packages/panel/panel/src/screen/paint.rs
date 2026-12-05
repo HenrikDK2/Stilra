@@ -231,6 +231,12 @@ impl Screen {
             surface.frame(queue, ());
 
             Self::report_paint(&self.dirty, start, backing_bytes);
+
+            if self.dirty[0]
+                && let Some(layout) = drawer
+            {
+                eprintln!("drawer-glass {}", layout.glass.y);
+            }
         }
 
         self.dirty.fill(false);

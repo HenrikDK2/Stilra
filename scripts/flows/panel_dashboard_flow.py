@@ -211,6 +211,48 @@ def panel_dashboard_tiles():
         fixture.pointer.click(vpn)
         fixture.event(rb"^nm vpn up")
 
+        ethernet = layout.tile(1)
+        changed(fixture, ethernet, lambda: fixture.pointer.click(ethernet))
+        fixture.event(rb"^nm ethernet down")
+        changed(fixture, ethernet, lambda: fixture.pointer.click(ethernet))
+        fixture.event(rb"^nm ethernet up")
+
+
+def panel_ethernet_collapse():
+    """The bottom-anchored dashboard shrinks monotonically as Ethernet folds."""
+    with started(
+        "nm", size="432x648", extra_env={"WM_TEST_ANIMATIONS": "on", "WM_TEST_TIME_SCALE": "2"}
+    ) as fixture:
+        height = 648
+        layout = Dashboard(height, toggles=5, sliders=1, media=False)
+        fixture.rail_ready(chevron_center(height))
+        fixture.key("Super+s")
+
+        def edge():
+            return int(fixture.panel.wait(rb"^drawer-glass ").split()[1]) + 8
+
+        collapsed = layout.top
+
+        while edge() != collapsed:
+            pass
+
+        # Ethernet has seven rows, of which the card displays six at a time.
+        expanded = collapsed - card_height(rows=6) - 8
+        fixture.pointer.click(layout.tile_chevron(1))
+
+        while edge() != expanded:
+            pass
+
+        lowest = expanded
+
+        x, y = layout.tile_chevron(1)
+        fixture.pointer.click((x, y + expanded - collapsed))
+
+        while lowest != collapsed:
+            current = edge()
+            assert lowest <= current <= collapsed, (lowest, current, collapsed)
+            lowest = current
+
 
 def panel_dashboard_slider():
     """Dragging the brightness track sets the level live; the wheel moves it by 5 %."""

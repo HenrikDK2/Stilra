@@ -22,7 +22,10 @@ pub fn has_chevron(control: Control) -> bool {
 
 /// Tiles split in two: the left part switches, the chevron part expands.
 pub fn is_split(control: Control) -> bool {
-    matches!(control, Control::Wifi | Control::Vpn | Control::Bluetooth)
+    matches!(
+        control,
+        Control::Wifi | Control::Ethernet | Control::Vpn | Control::Bluetooth
+    )
 }
 
 /// Width of one media transport button.
@@ -74,12 +77,12 @@ const GLASS_WIDTH: i32 = 332;
 pub const EMPTY_HEIGHT: i32 = 36;
 
 /// The detail card open under its row: control slot, current height (animated) and the
-/// height it grows towards.
+/// full height used to scale the gap during both animation directions.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Opened {
     pub slot: usize,
     pub height: i32,
-    pub target: i32,
+    pub full_height: i32,
 }
 
 /// Dashboard geometry in logical coordinates relative to the parent layer surface.
@@ -163,11 +166,10 @@ impl Layout {
         let right_end = x >= rect.x + rect.width - CHEVRON_ZONE;
 
         match control {
-            Control::Ethernet | Control::Notifications => return Zone::Chevron,
-            Control::Wifi | Control::Vpn | Control::Bluetooth if right_end => {
+            Control::Notifications => return Zone::Chevron,
+            _ if right_end && (is_split(control) || control == Control::Volume) => {
                 return Zone::Chevron;
             }
-            Control::Volume if right_end => return Zone::Chevron,
             _ => {}
         }
 
@@ -218,7 +220,7 @@ impl Layout {
             };
 
             stack.card = Rect::new(CONTENT_X, *cursor, CONTENT_WIDTH, opened.height);
-            *cursor += opened.height + GAP * opened.height / opened.target.max(1);
+            *cursor += opened.height + GAP * opened.height / opened.full_height.max(1);
         };
 
         for slot in tiles.slots().filter(|slot| SLIDERS.contains(slot)) {

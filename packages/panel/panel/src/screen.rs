@@ -205,15 +205,11 @@ impl Screen {
         self.expand = Default::default();
         self.drawer_focus = Focus::default();
         self.drawer_pointer = Interact::default();
+        self.card_hit = None;
+        self.drawer_click = None;
+        self.slider_drag = None;
 
         if resize {
-            if origin.is_none()
-                && let Some(role) = &self.role
-                && role.version() >= 4
-            {
-                role.set_keyboard_interactivity(KeyboardInteractivity::None);
-            }
-
             self.resize(origin.is_some());
         } else if let Some(rail) = &self.rail {
             self.dirty[rail.widgets.len() + 1] = true;
@@ -225,6 +221,17 @@ impl Screen {
                 }
             }
         }
+    }
+
+    pub fn close_drawer(&mut self) {
+        if self.drawer.is_some()
+            && let Some(role) = &self.role
+            && role.version() >= 4
+        {
+            role.set_keyboard_interactivity(KeyboardInteractivity::None);
+        }
+
+        self.set_drawer(None);
     }
 
     pub fn reset(&mut self) {

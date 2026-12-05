@@ -95,15 +95,15 @@ def percentile(samples, fraction):
     return samples[math.ceil(fraction * len(samples)) - 1]
 
 
-def drawer_step(panel, keys, combo):
-    """Sends one key and blocks until the resulting full repaint is committed.
+def drawer_step(panel, input_stream, command):
+    """Sends input and blocks until the resulting full repaint is committed.
 
-    Returns the key-to-commit latency and the panel's paint time, both in ns. The wait for
+    Returns the input-to-commit latency and the panel's paint time, both in ns. The wait for
     the frame callback only synchronizes; it is quantized by the output's frame clock.
     """
     start = time.perf_counter_ns()
-    keys.stdin.write(f"{combo}\n".encode())
-    keys.stdin.flush()
+    input_stream.stdin.write(f"{command}\n".encode())
+    input_stream.stdin.flush()
     painted = line(panel.stderr, b"full-redraw ")
     latency = time.perf_counter_ns() - start
     line(panel.stderr, b"panel-frame-ready")
@@ -111,13 +111,17 @@ def drawer_step(panel, keys, combo):
     return latency, int(painted.split()[2])
 
 
-def measure_drawer(current, panel, size, smoke):
+def measure_drawer(current, panel, pointer, size, smoke):
     """Opens and closes the dashboard: latency, paint time and CPU per open."""
     keys = current.process(
         [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     line(keys.stdout, b"ready")
+    pointer.stdin.write(b"move 500 100\n")
+    pointer.stdin.flush()
+    assert pointer.stdout.readline().strip().isdigit()
     opens = []
+    closes = []
     paints = []
     before_cpu, _ = schedstat(panel.pid)
 
@@ -125,10 +129,16 @@ def measure_drawer(current, panel, size, smoke):
         latency, paint = drawer_step(panel, keys, "Super+s")
         opens.append(latency)
         paints.append(paint)
-        drawer_step(panel, keys, "Escape")
+        latency, _ = drawer_step(panel, pointer, "button left down")
+        closes.append(latency)
+        assert pointer.stdout.readline().strip().isdigit()
+        pointer.stdin.write(b"button left up\n")
+        pointer.stdin.flush()
+        assert pointer.stdout.readline().strip().isdigit()
 
     after_cpu, _ = schedstat(panel.pid)
     opens.sort()
+    closes.sort()
     paints.sort()
 
     if not smoke:
@@ -140,6 +150,12 @@ def measure_drawer(current, panel, size, smoke):
             f"paint min={paints[0] / 1000:.0f}us p50={percentile(paints, 0.50) / 1000:.0f}us "
             f"cpu={(after_cpu - before_cpu) / len(opens) / 1000:.0f}us/open+close "
             f"pss={metric(panel.pid, 'Pss', 'smaps_rollup')}KiB",
+            flush=True,
+        )
+        print(
+            f"{size}: drawer dismiss click-to-commit min={closes[0] / 1000:.0f}us "
+            f"p50={percentile(closes, 0.50) / 1000:.0f}us "
+            f"p99={percentile(closes, 0.99) / 1000:.0f}us",
             flush=True,
         )
 
@@ -274,7 +290,7 @@ def measure(size, smoke, services, profile):
         after_cpu, _ = schedstat(panel.pid)
 
         if smoke:
-            measure_drawer(current, panel, size, smoke)
+            measure_drawer(current, panel, pointer, size, smoke)
             measure_popup(pointer, panel, size, smoke)
 
             return
@@ -297,7 +313,7 @@ def measure(size, smoke, services, profile):
             flush=True,
         )
         assert wakes == 0
-        measure_drawer(current, panel, size, smoke)
+        measure_drawer(current, panel, pointer, size, smoke)
         measure_popup(pointer, panel, size, smoke)
 
 
