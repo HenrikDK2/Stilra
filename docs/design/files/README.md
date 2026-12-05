@@ -316,11 +316,11 @@ Contract first; each slice own worktree and branch. Done (merged): S0. S7 create
 | Slice | Paths | Depends on |
 | --- | --- | --- |
 | S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/compositor/wm/wm-core/src/config/parser*` | none |
-| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/services/config/`, `packages/shell/panel/panel/src/{config,theme}.rs` | S0 |
-| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `libs/platform/keymap/` | none |
-| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `libs/platform/sys/` | none |
-| S5 `files-core` model | `packages/apps/files/files-core/` | S0 |
-| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `libs/toolkit/image/` | none |
+| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change. Done (merged): shared syntax, diagnostics, config watch, panel migration and reusable theme reader in `stilra-ui::Look`. | `libs/services/config/`, `packages/shell/panel/panel/src/config/` | S0 |
+| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat. Done (merged): full slice. | `libs/platform/keymap/` | none |
+| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat`. Done (merged): priority interest, exclusive rename, multi-directory change flag. Remaining: named events, dynamic watch control, `statvfs` and `mkdirat`. | `libs/platform/sys/` | none |
+| S5 `files-core` model. Missing. No S4 row in this design. | `packages/apps/files/files-core/` | S0 |
+| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter. Done (merged): JPEG decode and EXIF orientation. Remaining: downscale, thumbnail, metadata and worker limit. | `libs/toolkit/image/` | none |
 | S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/apps/files/files/`, `packages/apps/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
