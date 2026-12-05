@@ -66,7 +66,7 @@ impl Devices {
         let device = id(path)?;
 
         if let std::collections::hash_map::Entry::Vacant(slot) = self.inputs.entry(device) {
-            slot.insert(Some(self.seat.take(device)?));
+            slot.insert(self.seat.take_input_or_active_device(device)?);
         }
 
         let fd = self.inputs[&device]

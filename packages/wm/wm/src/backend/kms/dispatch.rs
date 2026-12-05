@@ -68,7 +68,10 @@ impl Session<'_> {
             return self.input_nodes_changed(s);
         }
 
-        let Some(slot) = token.checked_sub(16).map(|slot| slot as usize) else {
+        let Some(slot) = token
+            .checked_sub(super::INPUT_TOKEN_BASE)
+            .map(|slot| slot as usize)
+        else {
             return Ok(());
         };
 

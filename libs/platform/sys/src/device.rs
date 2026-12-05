@@ -14,10 +14,10 @@ const DEV_INPUT: &str = "/dev/input";
 
 // linux/input-event-codes.h bits in the lowest capability word.
 const KEY_A_BIT: u64 = 1 << 30;
-const REL_X_BIT: u64 = 1 << 0;
+const REL_POINTER_BITS: u64 = 0b11 | (1 << 6) | (1 << 8) | (1 << 11) | (1 << 12);
 const ABS_XY_BITS: u64 = 0b11;
 const ABS_MT_XY_BITS: u64 = 0b11 << 0x35;
-const REL_Y_BIT: u64 = 1 << 1;
+const BTN_LEFT: usize = 0x110;
 
 #[derive(Debug)]
 pub struct Card {
@@ -100,13 +100,14 @@ fn read_input(event_name: &str) -> io::Result<Input> {
     let name = fs::read_to_string(device.join("name"))?;
 
     let capabilities = device.join("capabilities");
-    let keys = lowest_capability_word(&capabilities, "key")?;
-    let relative = lowest_capability_word(&capabilities, "rel")?;
-    let absolute = lowest_capability_word(&capabilities, "abs")?;
+    let keys = fs::read_to_string(capabilities.join("key"))?;
+    let relative = capability_word(&fs::read_to_string(capabilities.join("rel"))?, 0)?;
+    let absolute = capability_word(&fs::read_to_string(capabilities.join("abs"))?, 0)?;
+    let buttons = capability_word(&keys, BTN_LEFT / 64)? >> (BTN_LEFT % 64);
 
     Ok(Input {
-        keyboard: keys & KEY_A_BIT != 0,
-        relative_pointer: relative & (REL_X_BIT | REL_Y_BIT) == REL_X_BIT | REL_Y_BIT,
+        keyboard: capability_word(&keys, 0)? & KEY_A_BIT != 0,
+        relative_pointer: relative & REL_POINTER_BITS != 0 || buttons & 0xff != 0,
         absolute: absolute & ABS_XY_BITS == ABS_XY_BITS
             || absolute & ABS_MT_XY_BITS == ABS_MT_XY_BITS,
         node: Path::new(DEV_INPUT).join(event_name),
@@ -114,13 +115,10 @@ fn read_input(event_name: &str) -> io::Result<Input> {
     })
 }
 
-/// Lowest 64 codes of a sysfs capability bitmap. The file lists hex words
-/// from the highest to the lowest.
-fn lowest_capability_word(capabilities: &Path, kind: &str) -> io::Result<u64> {
-    let text = fs::read_to_string(capabilities.join(kind))?;
-    let lowest = text.split_whitespace().next_back().unwrap_or("0");
-
-    u64::from_str_radix(lowest, 16).map_err(io::Error::other)
+/// Sysfs lists 64-bit capability words from the highest to the lowest.
+fn capability_word(text: &str, index: usize) -> io::Result<u64> {
+    let word = text.split_whitespace().rev().nth(index).unwrap_or("0");
+    u64::from_str_radix(word, 16).map_err(io::Error::other)
 }
 
 /// Major number of a `dev_t`, as glibc `gnu_dev_major` decodes it.

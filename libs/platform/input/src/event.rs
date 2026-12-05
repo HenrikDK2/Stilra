@@ -12,6 +12,11 @@ pub struct Raw {
 /// What a device did, in pixels and Linux button codes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Event {
+    /// Absolute pointer position normalized to the output.
+    AbsoluteMotion {
+        x: f64,
+        y: f64,
+    },
     /// Relative pointer motion after acceleration.
     Motion {
         dx: f64,

@@ -101,6 +101,7 @@ impl FakeDevices {
                     single: false,
                 },
                 "mouse" => Spec::Mouse,
+                "absolute-mouse" => Spec::AbsoluteMouse([FAKE_SCREEN; 2]),
                 "tablet" => Spec::Tablet(TabletAxes {
                     x: FAKE_SCREEN,
                     y: FAKE_SCREEN,

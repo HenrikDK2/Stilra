@@ -68,9 +68,15 @@ impl Capabilities {
             return Some(Kind::Keyboard);
         }
 
-        let relative = has_code(&self.relative, REL_X) && has_code(&self.relative, REL_Y);
+        self.mouse_events().then_some(Kind::Mouse)
+    }
 
-        relative.then_some(Kind::Mouse)
+    /// Motion, wheel or mouse buttons can arrive on separate event nodes.
+    pub fn mouse_events(&self) -> bool {
+        [REL_X, REL_Y, 6, 8, 11, 12]
+            .iter()
+            .any(|&code| has_code(&self.relative, code))
+            || (0x110..=0x117).any(|code| self.has_key(code))
     }
 }
 

@@ -242,10 +242,27 @@ def input_scroll():
         line(client.stderr, rb"^axis_source wheel$")
         line(client.stderr, rb"^axis vertical -10\.0$")
 
+        # Half a detent, then a report carrying both wheel encodings.
+        mouse.send(3_200, (EV_REL, 11, 60))
+        line(client.stderr, rb"^axis vertical -5\.0$")
+        mouse.send(3_400, (EV_REL, REL_WHEEL, 1), (EV_REL, 11, 120))
+        line(client.stderr, rb"^axis vertical -10\.0$")
+
         reconfigure(s, "input *mouse {\n natural-scroll = yes\n}\n")
         mouse.send(4_000, (EV_REL, REL_WHEEL, 1))
         line(client.stderr, rb"^axis_source wheel$")
         line(client.stderr, rb"^axis vertical 10\.0$")
+
+
+def input_absolute_mouse():
+    with devices("", ("absolute-mouse", "Absolute Mouse")) as (_, client, fakes):
+        mouse = fakes["absolute-mouse"]
+        mouse.send(1_000, (EV_ABS, ABS_X, 400), (EV_ABS, ABS_Y, 500))
+        line(client.stderr, rb"^enter$")
+        mouse.send(2_000, (EV_ABS, ABS_X, 500))
+        line(client.stderr, rb"^motion ")
+        mouse.send(3_000, (EV_KEY, BTN_LEFT, 1))
+        line(client.stderr, rb"^button 272 down$")
 
 
 def input_buttons():
@@ -299,6 +316,7 @@ def input_relative_scaled():
 
 
 INPUT_FLOWS = (
+    input_absolute_mouse,
     input_relative_scaled,
     input_accel,
     input_scroll,

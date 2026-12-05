@@ -32,16 +32,18 @@ impl Routed {
     /// the session decodes itself.
     pub fn classify(kind: Kind, name: &str, device: &evdev::Device) -> Option<Option<Self>> {
         let spec = match kind {
-            Kind::Keyboard
-                if device
-                    .capabilities()
-                    .is_ok_and(|caps| caps.relative[0] & 3 == 3) =>
-            {
+            Kind::Keyboard if device.capabilities().is_ok_and(|caps| caps.mouse_events()) => {
                 Spec::Mouse
             }
 
             Kind::Keyboard => return Some(None),
-            Kind::Mouse => Spec::Mouse,
+            Kind::Mouse => match (
+                axis_range(device, codes::ABS_X),
+                axis_range(device, codes::ABS_Y),
+            ) {
+                (Some(x), Some(y)) => Spec::AbsoluteMouse([x, y]),
+                _ => Spec::Mouse,
+            },
             Kind::Touchpad => Spec::Touchpad(pad_geometry(device)),
             Kind::Touchscreen => screen_geometry(device)?,
             Kind::Tablet => Spec::Tablet(TabletAxes {
@@ -158,7 +160,7 @@ impl Session<'_> {
             return;
         };
 
-        let pointer = matches!(routed.spec, Spec::Mouse | Spec::Touchpad(_));
+        let pointer = matches!(routed.spec, Spec::Mouse | Spec::AbsoluteMouse(_) | Spec::Touchpad(_));
         state.device_records(id, &records[..batch.len().min(records.len())]);
 
         if pointer {

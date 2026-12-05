@@ -135,7 +135,8 @@ impl Session<'_> {
             .iter()
             .position(Option::is_none)
             .unwrap_or(self.inputs.len());
-        self.poll.watch(device.as_fd(), 16 + slot as u64)?;
+        self.poll
+            .watch(device.as_fd(), super::INPUT_TOKEN_BASE + slot as u64)?;
         let mut pressed = [false; 280];
 
         for code in [29, 97, 56, 100, 42, 54, 125, 126] {

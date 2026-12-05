@@ -29,6 +29,11 @@ pub struct Mouse {
     accel: Accel,
     /// Motion since the last frame, in device units.
     pending: (i32, i32),
+    absolute: Option<[crate::touchscreen::Range; 2]>,
+    position: [f64; 2],
+    absolute_changed: bool,
+    // Per-axis legacy detents and optional high-resolution units in this report.
+    wheel_axes: [(i32, Option<i32>); 2],
     last_frame_us: u64,
     scroll_button_down: bool,
     scrolling: bool,
@@ -40,10 +45,19 @@ impl Mouse {
             settings,
             accel: Accel::new(settings.profile, settings.speed),
             pending: (0, 0),
+            absolute: None,
+            position: [0.0; 2],
+            absolute_changed: false,
+            wheel_axes: Default::default(),
             last_frame_us: 0,
             scroll_button_down: false,
             scrolling: false,
         }
+    }
+
+    pub fn with_absolute_axes(mut self, axes: [crate::touchscreen::Range; 2]) -> Self {
+        self.absolute = Some(axes);
+        self
     }
 
     pub fn configure(&mut self, settings: Settings) {
@@ -53,10 +67,22 @@ impl Mouse {
 
     pub fn event(&mut self, raw: Raw, out: &mut impl FnMut(Event)) {
         match (raw.kind, raw.code) {
+            (EV_ABS, code @ (ABS_X | ABS_Y)) => {
+                if let Some(axes) = self.absolute {
+                    let index = usize::from(code == ABS_Y);
+                    self.position[index] = axes[index].normalize(raw.value);
+                    self.absolute_changed = true;
+                }
+            }
             (EV_REL, REL_X) => self.pending.0 += raw.value,
             (EV_REL, REL_Y) => self.pending.1 += raw.value,
-            (EV_REL, REL_WHEEL) => self.wheel(0.0, -f64::from(raw.value), out),
-            (EV_REL, REL_HWHEEL) => self.wheel(f64::from(raw.value), 0.0, out),
+            (EV_REL, code @ (REL_WHEEL | REL_HWHEEL)) => {
+                self.wheel_axes[usize::from(code == REL_WHEEL)].0 += raw.value;
+            }
+            (EV_REL, code @ (REL_WHEEL_HI_RES | REL_HWHEEL_HI_RES)) => {
+                let axis = &mut self.wheel_axes[usize::from(code == REL_WHEEL_HI_RES)];
+                *axis.1.get_or_insert(0) += raw.value;
+            }
             (EV_KEY, code @ BTN_LEFT..=BTN_TASK) if raw.value != 2 => {
                 self.button(code, raw.value == 1, out)
             }
@@ -95,6 +121,17 @@ impl Mouse {
     }
 
     fn frame(&mut self, time_us: u64, out: &mut impl FnMut(Event)) {
+        if std::mem::take(&mut self.absolute_changed) {
+            let [x, y] = self.position;
+            out(Event::AbsoluteMotion { x, y });
+        }
+
+        let [horizontal, vertical] = std::mem::take(&mut self.wheel_axes)
+            .map(|(legacy, precise)| precise.map_or(f64::from(legacy), |v| f64::from(v) / 120.0));
+        if horizontal != 0.0 || vertical != 0.0 {
+            self.wheel(horizontal, -vertical, out);
+        }
+
         let elapsed = time_us.saturating_sub(self.last_frame_us);
         self.last_frame_us = time_us;
 

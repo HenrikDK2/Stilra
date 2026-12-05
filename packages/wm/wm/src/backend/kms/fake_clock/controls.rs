@@ -16,7 +16,7 @@ use stilra_sys::{event::Poll, inotify::DirectoryWatch};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
 pub(crate) const NODES: u64 = (1 << 55) + 1;
-pub(crate) const POINTER: u64 = NODES + 1;
+pub(crate) const POINTER: u64 = super::super::INPUT_TOKEN_BASE;
 const O_NONBLOCK: i32 = 0o4000;
 const RECORD_BYTES: usize = 24;
 
