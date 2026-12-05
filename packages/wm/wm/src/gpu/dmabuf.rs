@@ -3,6 +3,7 @@
 //! on the GPU (`Uploads::dmabuf`).
 use super::Renderer;
 use crate::handlers::linux_dmabuf::{Image, copier};
+use crate::scale::Scale;
 use crate::state::{PixelStorage, Surface};
 use crate::trace::{Event, Trace};
 use std::collections::HashMap;
@@ -22,6 +23,8 @@ pub(super) struct Imports {
     /// Import outcome and surface id per first use, until the next compose
     /// moves them to the trace.
     events: Vec<(&'static str, u32)>,
+    /// Output scale at the last compose; `None` before the first.
+    scale: Option<Scale>,
 }
 
 impl Imports {
@@ -47,8 +50,11 @@ impl Imports {
         sampled
     }
 
-    /// Moves import outcomes since the last compose to `trace`.
-    pub(super) fn trace(&mut self, trace: &mut Trace) {
+    /// Moves import outcomes since the last compose to `trace` and records the
+    /// output scale later commits are placed at.
+    pub(super) fn begin_compose(&mut self, trace: &mut Trace, scale: Scale) {
+        self.scale = Some(scale);
+
         for (event, surface) in self.events.drain(..) {
             trace.push(Event::Number(event, surface.into()));
         }
@@ -62,7 +68,13 @@ impl Imports {
         surface: &Surface,
         alpha: bool,
     ) -> std::io::Result<bool> {
-        let Some(buffer) = surface.dma.current.as_ref() else {
+        // A resampled surface shows its physical-size pixels, not the buffer.
+        let Some(buffer) = surface
+            .dma
+            .current
+            .as_ref()
+            .filter(|_| !surface.scaling.resample)
+        else {
             return Ok(false);
         };
 
@@ -130,8 +142,16 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
     };
 
     let (width, height) = gpu.canvas.size();
+    let size = (image.width, image.height);
 
-    let eligible = !image.inverted
+    // Resampled buffers (`State::begin_scaled_import`) need their pixels.
+    let unscaled = gpu.imports.scale.is_some_and(|scale| {
+        let placement = surface.scaling.pending.place(size, scale);
+        placement.is_ok_and(|placement| placement.is_identity(size))
+    });
+
+    let eligible = unscaled
+        && !image.inverted
         && image.format[2] != b'3'
         && image.width as u32 <= width
         && image.height as u32 <= height;
@@ -143,9 +163,10 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
 /// so the commit copies no pixels. Keeps `surface.pixels` sized for software
 /// readers; their contents stay zero until a copier commit fills them.
 pub(crate) fn sampled(gpu: &Option<Renderer>, surface: &mut Surface, buffer: &WlBuffer) -> bool {
-    let imported = gpu
-        .as_ref()
-        .is_some_and(|gpu| matches!(gpu.imports.buffers.get(buffer), Some(Some(_))));
+    let imported = !surface.scaling.resample
+        && gpu
+            .as_ref()
+            .is_some_and(|gpu| matches!(gpu.imports.buffers.get(buffer), Some(Some(_))));
 
     if imported {
         let rows = surface.image_h as usize;

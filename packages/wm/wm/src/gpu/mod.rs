@@ -170,7 +170,7 @@ impl State {
         }
 
         let mut gpu = self.gpu.take().unwrap();
-        gpu.imports.trace(&mut self.trace);
+        gpu.imports.begin_compose(&mut self.trace, self.scale);
 
         if compose_now {
             // A direct frame skips composition on the software path; returning
