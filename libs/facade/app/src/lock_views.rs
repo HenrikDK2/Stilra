@@ -76,6 +76,7 @@ pub struct LockViews<D, V> {
     shm: WlShm,
     queue: QueueHandle<D>,
     locked: bool,
+    native_scale: bool,
 }
 
 impl<D, V: Default> LockViews<D, V>
@@ -105,6 +106,7 @@ where
             shm,
             queue: queue.clone(),
             locked: false,
+            native_scale: false,
         };
 
         for id in views.outputs.iter().map(Output::id).collect::<Vec<_>>() {
@@ -114,15 +116,26 @@ where
         Ok(views)
     }
 
+    /// Draw native-resolution buffers while keeping configure and input in logical pixels.
+    pub fn native_scale(mut self) -> Self {
+        self.native_scale = true;
+        self
+    }
+
     pub fn changed(&mut self, id: OutputId) {
         if let (Some(lock), Some(output)) = (&self.lock, self.outputs.get(id)) {
-            self.screens.entry(id).or_insert_with(|| Screen {
+            let screen = self.screens.entry(id).or_insert_with(|| Screen {
                 role: lock.surface(&self.compositor, output.wl_output(), &self.queue, id),
                 target: BufferedSurface::builder().build(),
                 model: V::default(),
                 size: Size::default(),
                 dirty: true,
             });
+
+            if self.native_scale && screen.target.scale() != Scale::from_integer(output.scale()) {
+                screen.target.set_integer_scale(output.scale());
+                screen.dirty = true;
+            }
         }
     }
 }
@@ -201,6 +214,20 @@ impl<D, V> LockViews<D, V> {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
+        self.paint_scaled(|id, view, size, _, memory| draw(id, view, size, memory))
+    }
+
+    /// Like `paint`, with the buffer's scale supplied to the painter.
+    pub fn paint_scaled(
+        &mut self,
+        mut draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory),
+    ) -> Result<usize, Error>
+    where
+        D: Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlShmPool, ()>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
         let mut count = 0;
 
         for (&id, screen) in &mut self.screens {
@@ -208,12 +235,14 @@ impl<D, V> LockViews<D, V> {
                 continue;
             }
 
+            let scale = screen.target.scale();
+
             if let Some(mut slot) =
                 screen
                     .target
                     .acquire(screen.role.surface(), screen.size, &self.shm, &self.queue)?
             {
-                draw(id, &mut screen.model, screen.size, slot.pixels().0);
+                draw(id, &mut screen.model, screen.size, scale, slot.pixels().0);
                 slot.present(SurfaceDamage::Full);
                 screen.dirty = false;
                 count += 1;

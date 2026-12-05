@@ -47,12 +47,24 @@ impl Accounts {
         })
     }
 
+    /// Home directory recorded for a local account.
+    pub fn home(&self, user: &str) -> Option<&std::path::Path> {
+        let home = self.fields(user)?.nth(4)?;
+        let path = std::path::Path::new(home);
+
+        path.is_absolute().then_some(path)
+    }
+
+    fn fields(&self, user: &str) -> Option<impl Iterator<Item = &str>> {
+        self.passwd.lines().find_map(|line| {
+            let mut fields = line.split(':');
+
+            (fields.next()? == user).then_some(fields)
+        })
+    }
+
     pub fn display_name(&self, user: &str) -> Option<&str> {
-        let line = self
-            .passwd
-            .lines()
-            .find(|line| line.split(':').next() == Some(user))?;
-        let name = line.split(':').nth(4)?.split(',').next()?.trim();
+        let name = self.fields(user)?.nth(3)?.split(',').next()?.trim();
 
         (!name.is_empty()).then_some(name)
     }

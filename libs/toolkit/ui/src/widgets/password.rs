@@ -89,6 +89,7 @@ pub struct PasswordField {
     caps: bool,
     error: bool,
     offset: i32,
+    reserved: i32,
 }
 
 impl PasswordField {
@@ -99,6 +100,7 @@ impl PasswordField {
             caps: false,
             error: false,
             offset: 0,
+            reserved: 0,
         }
     }
 
@@ -117,6 +119,12 @@ impl PasswordField {
     /// Moves the field sideways, for the wrong-password shake.
     pub fn offset(mut self, dx: i32) -> Self {
         self.offset = dx;
+        self
+    }
+
+    /// Leaves room for a trailing control inside the field.
+    pub fn reserve_right(mut self, width: i32) -> Self {
+        self.reserved = width;
         self
     }
 
@@ -150,7 +158,7 @@ impl PasswordField {
         }
 
         if self.caps {
-            let hint = Rect::new(rect.right() - 92, rect.y, 84, rect.height);
+            let hint = Rect::new(rect.right() - self.reserved - 92, rect.y, 84, rect.height);
             let style = Style::new(12, 500);
 
             brush
@@ -165,7 +173,7 @@ impl PasswordField {
 
     /// Dots from the left edge; the newest ones stay visible when the row overflows.
     fn paint_dots(&self, brush: &mut Brush, rect: Rect) {
-        let room = (rect.width - 28 - if self.caps { 92 } else { 0 }).max(DOT);
+        let room = (rect.width - self.reserved - 28 - if self.caps { 92 } else { 0 }).max(DOT);
         let fit = ((room + GAP) / (DOT + GAP)).max(1) as usize;
         let hidden = self.dots.saturating_sub(fit);
         let y = rect.y + (rect.height - DOT) / 2;

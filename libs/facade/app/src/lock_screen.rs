@@ -4,6 +4,7 @@ mod identity;
 mod paint;
 pub mod shake;
 pub mod sign_in;
+pub mod wallpaper;
 use crate::{OutputMemory, Size};
 pub use identity::Identity;
 pub use paint::{Painting, View};

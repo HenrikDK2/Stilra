@@ -36,6 +36,16 @@ pub enum RequestKind<'a> {
     },
 }
 
+impl PowerAction {
+    /// Check whether an unprivileged client can suspend without interaction.
+    pub fn can_suspend() -> io::Result<bool> {
+        let query = Message::call(SERVICE, MANAGER_PATH, MANAGER, "CanSuspend", vec![]);
+        let reply = RequestKind::run_message(query)?;
+
+        Ok(matches!(reply.body.first(), Some(Value::String(answer)) if answer == "yes"))
+    }
+}
+
 impl RequestKind<'_> {
     /// Send on a caller-owned bus. Check the returned request on bus readiness.
     pub fn send(self, bus: &mut Connection) -> io::Result<Request> {
@@ -46,13 +56,13 @@ impl RequestKind<'_> {
 
     /// Issue a one-shot request and wait for its reply on a private connection.
     pub fn run(self) -> io::Result<()> {
-        Self::run_message(self.message())
+        Self::run_message(self.message()).map(|_| ())
     }
 
     /// Issue a one-shot request on a background thread.
     pub fn spawn(self, completed: impl FnOnce(io::Result<()>) + Send + 'static) {
         let message = self.message();
-        std::thread::spawn(move || completed(Self::run_message(message)));
+        std::thread::spawn(move || completed(Self::run_message(message).map(|_| ())));
     }
 
     fn message(self) -> Message {
@@ -76,7 +86,7 @@ impl RequestKind<'_> {
         }
     }
 
-    fn run_message(message: Message) -> io::Result<()> {
+    fn run_message(message: Message) -> io::Result<Message> {
         const BUS: u64 = 1;
         const TIMEOUT: u64 = 2;
         const WAIT: Duration = Duration::from_secs(5);
@@ -100,7 +110,7 @@ impl RequestKind<'_> {
             if let Some(reply) = request.read_reply(&mut bus)? {
                 return match reply.kind {
                     Kind::Error => Err(io::Error::other(error_text(&reply))),
-                    _ => Ok(()),
+                    _ => Ok(reply),
                 };
             }
         }

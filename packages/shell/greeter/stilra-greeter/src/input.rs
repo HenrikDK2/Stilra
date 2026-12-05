@@ -16,26 +16,41 @@ const ENTER: u32 = 28;
 const KEYPAD_ENTER: u32 = 96;
 const LEFT: u32 = 105;
 const RIGHT: u32 = 106;
+const UP: u32 = 103;
+const DOWN: u32 = 108;
 const PRIMARY_BUTTON: u32 = 272;
 const MAX_ANSWER: usize = 4096;
 
 impl App {
     fn activate(&mut self, direction: isize) {
+        if !self.enabled().any(|control| control == self.focus) {
+            return;
+        }
+
         match (self.stage, self.focus) {
-            (Stage::Choose, Control::User) => cycle(&mut self.user, self.users.len(), direction),
-            (Stage::Choose, Control::Session) => {
-                cycle(&mut self.session, self.sessions.len(), direction)
+            (Stage::Choose, Control::User) => {
+                cycle(&mut self.user, self.users.len(), direction);
+                self.secret.clear();
+                self.choose();
+                self.load_wallpaper();
             }
-            (Stage::Choose, Control::Submit) => {
+            (Stage::Choose, Control::Session) => self.menu = Some(self.session),
+            (Stage::Choose, Control::Answer | Control::Submit) => {
                 if let Some(user) = self.users.get(self.user) {
-                    self.request(auth::Request::Create(user.name.clone()));
+                    let request = auth::Request::Create {
+                        user: user.name.clone(),
+                        password: std::mem::take(&mut self.secret),
+                    };
+
+                    self.request(request);
                 }
             }
+            (Stage::Choose, Control::Suspend) => self.power(PowerAction::Suspend),
             (Stage::Choose, Control::Reboot) => self.power(PowerAction::Reboot),
             (Stage::Choose, Control::PowerOff) => self.power(PowerAction::PowerOff),
             (Stage::Prompt(kind), Control::Answer | Control::Submit) => {
-                let answer =
-                    matches!(kind, Prompt::Secret | Prompt::Visible).then(|| self.secret.reveal());
+                let answer = matches!(kind, Prompt::Secret | Prompt::Visible)
+                    .then(|| std::mem::take(&mut self.secret));
                 self.request(auth::Request::Answer(answer));
             }
             _ => {}
@@ -45,19 +60,32 @@ impl App {
     }
 
     fn traverse(&mut self, backwards: bool) {
-        let controls = self.enabled();
-        let Some(mut index) = controls.iter().position(|&id| id == self.focus) else {
-            return;
+        let next = if backwards {
+            self.enabled()
+                .take_while(|&control| control != self.focus)
+                .last()
+                .or_else(|| self.enabled().last())
+        } else {
+            self.enabled()
+                .skip_while(|&control| control != self.focus)
+                .nth(1)
+                .or_else(|| self.enabled().next())
         };
 
-        cycle(&mut index, controls.len(), if backwards { -1 } else { 1 });
-        self.focus = controls[index];
+        if let Some(control) = next {
+            self.focus = control;
+        }
+
         self.screens.invalidate();
     }
 
     fn edit(&mut self, event: KeyEvent) {
         if self.focus != Control::Answer
-            || !matches!(self.stage, Stage::Prompt(Prompt::Secret | Prompt::Visible))
+            || !matches!(
+                self.stage,
+                Stage::Choose | Stage::Prompt(Prompt::Secret | Prompt::Visible)
+            )
+            || self.users.is_empty()
         {
             return;
         }
@@ -75,6 +103,49 @@ impl App {
         }
 
         self.screens.invalidate();
+    }
+
+    fn menu_key(&mut self, mut cursor: usize, event: KeyEvent) {
+        match event.key {
+            ENTER | KEYPAD_ENTER => self.select_session(cursor),
+            ESCAPE => self.menu = None,
+            TAB => {
+                self.menu = None;
+                self.traverse(event.mods.shift());
+            }
+            UP | DOWN | LEFT | RIGHT => {
+                let direction = if matches!(event.key, UP | LEFT) {
+                    -1
+                } else {
+                    1
+                };
+                cycle(&mut cursor, self.sessions.len(), direction);
+                self.menu = Some(cursor);
+            }
+            _ => return,
+        }
+
+        self.screens.invalidate();
+    }
+
+    fn select_session(&mut self, index: usize) {
+        self.session = index;
+        self.menu = None;
+        self.focus = Control::Answer;
+    }
+
+    fn escape(&mut self) {
+        if self.secret.is_empty() && matches!(self.stage, Stage::Prompt(_)) {
+            self.request(auth::Request::Cancel);
+        } else if matches!(self.stage, Stage::Choose | Stage::Prompt(_)) {
+            self.secret.clear();
+
+            if self.enabled().any(|control| control == Control::Answer) {
+                self.focus = Control::Answer;
+            }
+
+            self.screens.invalidate();
+        }
     }
 }
 
@@ -96,13 +167,18 @@ impl SeatHandler for App {
     }
 
     fn key_event(&mut self, _: OutputId, event: KeyEvent) {
+        if let Some(cursor) = self.menu {
+            self.menu_key(cursor, event);
+            return;
+        }
+
         match event.key {
             TAB => self.traverse(event.mods.shift()),
             ENTER | KEYPAD_ENTER => self.activate(1),
             LEFT | RIGHT if matches!(self.focus, Control::User | Control::Session) => {
                 self.activate(if event.key == LEFT { -1 } else { 1 });
             }
-            ESCAPE if matches!(self.stage, Stage::Prompt(_)) => self.request(auth::Request::Cancel),
+            ESCAPE => self.escape(),
             _ => self.edit(event),
         }
     }
@@ -115,15 +191,33 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
-        if let PointerEvent::Button {
+        let PointerEvent::Button {
             button: PRIMARY_BUTTON,
             pressed: false,
             x,
             y,
         } = event
-            && let Some(size) = self.screens.size(output)
-            && let Some(control) = Layout::new(size).hit(x as i32, y as i32)
-            && self.enabled().contains(&control)
+        else {
+            return;
+        };
+        let Some(size) = self.screens.size(output) else {
+            return;
+        };
+
+        let layout = Layout::new(size);
+        let (x, y) = (x as i32, y as i32);
+
+        if let Some(cursor) = self.menu.take() {
+            if let Some(index) = layout.session_at(x, y, cursor, self.sessions.len()) {
+                self.select_session(index);
+            }
+
+            self.screens.invalidate();
+            return;
+        }
+
+        if let Some(control) = layout.hit(x, y)
+            && self.enabled().any(|enabled| enabled == control)
         {
             self.focus = control;
 
