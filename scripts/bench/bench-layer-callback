@@ -59,7 +59,9 @@ def first_frame(display, osd, picker):
         display.send("Escape")
 
     if picker:
-        line(log, rb"zwlr_layer_surface_v1@\d+\.destroy")
+        destroy = line(log, rb"zwlr_layer_surface_v1@\d+\.destroy")
+        role = re.search(rb"zwlr_layer_surface_v1@(\d+)\.destroy", destroy)[1]
+        line(log, rb"wl_display@\d+\.delete_id, \(" + role + rb"\)")
     else:
         if not osd:
             app.terminate()
@@ -69,7 +71,7 @@ def first_frame(display, osd, picker):
     return committed, received
 
 
-def run(size, count, osd, picker):
+def run(size, count, osd, picker, fullscreen_underlay=False):
     environment = {"WM_BENCH_COMPOSE": "1", "WAYLAND_DEBUG": None}
 
     if picker:
@@ -93,9 +95,26 @@ def run(size, count, osd, picker):
 
     with display_session as display:
         samples = []
+        underlay = None
 
-        for _ in range(count):
+        if fullscreen_underlay:
             signal.alarm(10)
+            underlay = display.process(
+                [BIN / "wm-bench", "surface", "step", "fullscreen"],
+                env={"WM_BENCH_SIZE": size},
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+            )
+            line(underlay.stdout, rb"^shown")
+
+        for sample in range(count):
+            signal.alarm(10)
+
+            if underlay and sample:
+                underlay.stdin.write(b"next\n")
+                underlay.stdin.flush()
+                line(underlay.stdout, rb"^shown")
+
             samples.append(first_frame(display, osd, picker))
 
         display.finish()
@@ -160,9 +179,14 @@ if __name__ == "__main__":
     group.add_argument(
         "--picker", type=Path, help="directory with a wm-portal probe requesting a frame callback"
     )
+    parser.add_argument(
+        "--fullscreen-underlay",
+        action="store_true",
+        help="draw a fullscreen window behind the layer",
+    )
     parser.add_argument("--count", type=int, default=100)
     args = parser.parse_args()
     claim()
     signal.signal(signal.SIGALRM, timeout)
     for size in ("1920x1080", "5120x1440"):
-        run(size, args.count, args.osd, args.picker)
+        run(size, args.count, args.osd, args.picker, args.fullscreen_underlay)

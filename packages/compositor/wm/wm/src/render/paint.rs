@@ -1,5 +1,45 @@
 use super::{BACKGROUND, Rect, Surface, clear_around, edges, fill};
 
+pub(super) fn image_rect(surface: &Surface) -> Rect {
+    surface.buffer_rect().clip(surface.content())
+}
+
+pub(super) fn clear_background(
+    frame: &mut [u8],
+    stride: usize,
+    damage: Rect,
+    area: Rect,
+    surface: &Surface,
+) {
+    let content = surface.content();
+    let image = image_rect(surface);
+
+    let cover = if image == content {
+        area
+    } else {
+        image.clip(area)
+    };
+
+    clear_around(frame, stride, damage, cover, BACKGROUND);
+}
+
+// Full damage has one rectangle. Before the first paint, the restored image is untouched.
+pub(super) fn reuses_frame(
+    restored: Option<u32>,
+    painted: Option<Rect>,
+    area: Rect,
+    bounds: Rect,
+    surface: &Surface,
+) -> bool {
+    restored == Some(surface.id)
+        && painted.is_none()
+        && area == bounds
+        && !surface.alpha
+        && !surface.border
+        && surface.content() == bounds
+        && surface.buffer_rect() == bounds
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "quality backlog: group related parameters"
