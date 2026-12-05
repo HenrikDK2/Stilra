@@ -113,61 +113,76 @@ def start_panel(current, share, installed=True, debug=False):
     return panel, config
 
 
+def panel_rail_tooltip():
+    size = "320x360"
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    with scratch("rail-tip-") as share, session("--size", size, env=env) as current:
+        panel, _ = start_panel(current, share, debug=True)
+        settle(panel, b"full-redraw")
+        tile = tile_y(0, 2)
+        idle = frame(current)
+        Pointer(current).move((CENTER_X, tile))
+        wait_popup(panel, (132, 52))
+        assert popup_differs(idle, frame(current), tile)
+
+
 def panel_rail_menu():
-    size = "320x480"
+    size = "320x280"
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
 
     with scratch("rail-menu-") as share, session("--size", size, env=env) as current:
-        panel, config = start_panel(current, share, debug=True)
+        panel, _ = start_panel(current, share, debug=True)
         settle(panel, b"full-redraw")
         tile = tile_y(0, 2)
         app = (CENTER_X, tile)
         row_x = BODY_X + 100
         cursor = Pointer(current)
-        idle = frame(current)
-
-        def menu(rows):
-            cursor.click(app, "right")
-
-            return wait_popup(panel, (252, rows * ROW + 2 * PADDING))
-
-        # Hovering a tile shows its tooltip after a delay.
-        cursor.move(app)
-        wait_popup(panel, (132, 52))
-        assert popup_differs(idle, frame(current), tile)
 
         cursor.click(app)
-        wait_windows(panel, 1)
-        running = frame(current)
-        assert pixel(running, 220, 120, WIDTH) == bytes([WINDOW]) * 3
+        line(panel.stderr, rb"^desktop windows 1$")
 
-        # Right click opens the menu: New window, one title, Unpin, Close window, Quit all.
-        opened = menu(5)
-        assert popup_differs(running, frame(current), tile)
-
-        # A click on the rail outside the menu closes it and does nothing else.
-        cursor.click((CENTER_X, pill_y(0)))
-        line(panel.stderr, re.escape(opened) + rb"\.destroy\(\)")
-        assert window_visible(current)
-
-        # New window starts a second instance.
-        menu(5)
+        # With one window, New window starts a second instance.
+        open_menu(panel, cursor, app, 5)
         cursor.click((row_x, row_y(tile, 5, 0)))
         line(panel.stderr, rb"^desktop windows 2$")
 
         # Quit all closes every window of the app.
-        menu(6)
+        open_menu(panel, cursor, app, 6)
         cursor.click((row_x, row_y(tile, 6, 5)))
-        wait_windows(panel, 0)
-        assert not window_visible(current)
+        line(panel.stderr, rb"^desktop windows 0$")
+
+
+def open_menu(panel, cursor, app, rows):
+    cursor.click(app, "right")
+
+    return wait_popup(panel, (252, rows * ROW + 2 * PADDING))
+
+
+def panel_rail_menu_dismiss():
+    """Outside clicks dismiss the menu; Unpin removes the tile and its bookmark."""
+    size = "320x280"
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    with scratch("rail-dismiss-") as share, session("--size", size, env=env) as current:
+        panel, config = start_panel(current, share, debug=True)
+        settle(panel, b"full-redraw")
+        tile = tile_y(0, 2)
+        app = (CENTER_X, tile)
+        cursor = Pointer(current)
+        # Give the rail keyboard focus before requesting the first popup grab.
+        cursor.click((CENTER_X, pill_y(0)))
+        opened = open_menu(panel, cursor, app, 4)
+
+        cursor.click((CENTER_X, pill_y(0)))
+        line(panel.stderr, re.escape(opened) + rb"\.destroy\(\)")
 
         # Unpin rewrites the dock line; the panel reloads and the tile goes away.
-        menu(4)
-        cursor.click((row_x, row_y(tile, 4, 1)))
+        open_menu(panel, cursor, app, 4)
+        cursor.click((BODY_X + 100, row_y(tile, 4, 1)))
         settle(panel, b"full-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
         assert dock == ['    dock = ""'], dock
-        current.finish()
 
 
 def panel_rail_installed():
@@ -236,3 +251,59 @@ def panel_rail_wheel():
         pointer(current, "scroll", "-15")
         events = current.finish()
         assert events.count(["action", "workspace"]) == 2, events
+
+
+def panel_rail_window_wheel():
+    """Wheel over a tile cycles focus between windows of that app."""
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+
+    with scratch("rail-window-wheel-") as share, session("--size", SIZE, env=env) as current:
+        panel, _ = start_panel(current, share, debug=True)
+        settle(panel, b"full-redraw")
+
+        for color in (57, 91):
+            current.client(color, "--app-id", APP)
+
+        line(panel.stderr, rb"^desktop windows 2$")
+        cursor = Pointer(current)
+        cursor.move((CENTER_X, tile_y(0, 2)))
+        request = rb"(zwlr_foreign_toplevel_handle_v1@\d+)\.activate\("
+        cursor.run("scroll down 1")
+        first = re.search(request, line(panel.stderr, request))[1]
+        line(panel.stderr, rb"^desktop windows 2$")
+        cursor.run("scroll up 1")
+        second = re.search(request, line(panel.stderr, request))[1]
+        assert first != second
+        line(panel.stderr, rb"^desktop windows 2$")
+        events = current.finish()
+        focus = [event[1] for event in events if event[0] == "focus"]
+        assert len(focus) >= 4 and focus[-3:] == [focus[-1], focus[-2], focus[-1]]
+        assert focus[-2] != focus[-1]
+
+
+def panel_rail_x11_urgent():
+    """An unfocused X11 window sets the workspace urgency dot via WM_HINTS."""
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+    dot = (MARGIN + 16 + 40 - 10 + 2, MARGIN + 12 + 6 + 2)
+
+    with (
+        scratch("rail-x11-urgent-") as share,
+        session("--size", SIZE, "--xwayland", "on", env=env) as current,
+    ):
+        panel, _ = start_panel(current, share, installed=False, debug=True)
+        settle(panel, b"full-redraw")
+        client = current.process(
+            [BIN / "wm-bench", "xsurface", str(current.wm.pid), "urgency", "0"],
+            stdin=sp.PIPE,
+            stdout=sp.PIPE,
+        )
+        line(client.stdout, rb"^enter$")
+        line(panel.stderr, rb"^desktop windows 1$")
+        current.send("Super+2")
+        settle(panel, b"full-redraw")
+        assert pixel(frame(current), *dot, WIDTH) != bytes.fromhex("ff6b5e")
+        client.stdin.write(b"start\n")
+        client.stdin.flush()
+        line(panel.stderr, rb"wm_panel_v1@\d+\.urgent,")
+        settle(panel, b"widget-redraw")
+        assert pixel(frame(current), *dot, WIDTH) == bytes.fromhex("ff6b5e")

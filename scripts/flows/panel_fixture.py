@@ -39,9 +39,10 @@ class Pointer:
         line(self.process.stdout, b"ready")
 
     def run(self, *commands):
-        for command in commands:
-            self.process.stdin.write(f"{command}\n".encode())
-            self.process.stdin.flush()
+        self.process.stdin.write("".join(f"{command}\n" for command in commands).encode())
+        self.process.stdin.flush()
+
+        for _ in commands:
             line(self.process.stdout, rb"^\d+")
 
     def move(self, point):
@@ -173,7 +174,7 @@ def broker(current, address):
 
 
 @contextmanager
-def started(*fixtures, size=SIZE, extra_env=None, audio=None, config=None):
+def started(*fixtures, size=SIZE, extra_env=None, audio=None, config=None, debug=True):
     """Session with both buses, the named fixtures and a panel. Yields a `Fixture`.
 
     `audio` (bytes of `sink_input` streams, possibly empty) adds a Pulse endpoint with
@@ -199,7 +200,9 @@ def started(*fixtures, size=SIZE, extra_env=None, audio=None, config=None):
         path = current.path / "panel-config"
         path.write_text(panel_config())
         panel = current.process(
-            ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path], stderr=subprocess.PIPE
+            [BIN / "panel", "--config", path],
+            env={"WAYLAND_DEBUG": "1" if debug else None},
+            stderr=subprocess.PIPE,
         )
 
         fixture = Fixture(current, services, panel, int(size.split("x")[0]))

@@ -50,6 +50,8 @@ pub struct Popup {
     configured: bool,
     pub dirty: bool,
     pub slot: Option<Slot>,
+    pub media_page: usize,
+    media_title: String,
     pixels: Vec<u32>,
 }
 
@@ -64,7 +66,11 @@ impl Screen {
                 .iter()
                 .position(|shown| *shown == number)
                 .and_then(|index| rail.widgets.get(index)),
-            // Detail cards open inside the dashboard, never as a popup.
+            Detail::Status(Control::Media) => rail.widgets.iter().find(|widget| {
+                matches!(widget.kind, crate::widgets::Kind::Status(indicator)
+                    if Control::from_icon(indicator.icon) == Some(Control::Media))
+            }),
+            // All other status detail cards open inside the dashboard.
             Detail::Status(_) => None,
             Detail::Calendar => rail
                 .widgets
@@ -180,6 +186,8 @@ impl Screen {
             configured: false,
             dirty: true,
             slot: None,
+            media_page: 0,
+            media_title: String::new(),
             pixels: Vec::new(),
         });
     }
@@ -228,6 +236,17 @@ impl Popup {
         data: crate::details::DetailData<'_>,
         shapes: &mut Shapes,
     ) -> Result<()> {
+        if self.detail == Detail::Status(Control::Media) {
+            let (_, title) = Control::Media.description(&content.services);
+
+            if self.media_title != title {
+                self.media_title.clear();
+                self.media_title.push_str(title);
+                self.media_page = 0;
+                self.dirty = true;
+            }
+        }
+
         if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
             return Ok(());
         }
@@ -263,6 +282,8 @@ impl Popup {
             painter.app_tip(body, tip, content);
         } else if self.detail == Detail::Calendar {
             painter.calendar_popup(content, data.calendar, body);
+        } else if self.detail == Detail::Status(Control::Media) {
+            painter.media_title(body, content, &self.media_title, &mut self.media_page);
         } else {
             painter.detail(body, self.detail, content, data.desktop);
         }

@@ -44,6 +44,27 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
+    if let Some(popup) = screen
+        .popup
+        .as_mut()
+        .filter(|popup| popup.detail == crate::popup::Detail::Status(crate::popup::Control::Media))
+    {
+        match key {
+            KEY_ESCAPE => screen.detail = None,
+            KEY_UP => {
+                popup.media_page = popup.media_page.saturating_sub(1);
+                popup.dirty = true;
+            }
+            KEY_DOWN => {
+                popup.media_page = popup.media_page.saturating_add(1);
+                popup.dirty = true;
+            }
+            _ => {}
+        }
+
+        return;
+    }
+
     let slider = match key {
         KEY_LEFT | KEY_DOWN => Some(SliderKey::Step(-5)),
         KEY_RIGHT | KEY_UP => Some(SliderKey::Step(5)),

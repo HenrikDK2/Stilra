@@ -160,8 +160,8 @@ def measure_drawer(current, panel, pointer, size, smoke):
         )
 
 
-def measure_layout(size, smoke):
-    """Measures a wm layout switch through the rail's label repaint."""
+def measure_switches(size, smoke, workspace):
+    """Measures workspace pill and keyboard layout label repaints."""
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
     costs = []
 
@@ -176,16 +176,18 @@ def measure_layout(size, smoke):
         )
         line(keys.stdout, b"ready")
 
-        for _ in range(2 if smoke else 30):
-            keys.stdin.write(b"Super+Shift+Space\n")
+        for index in range(2 if smoke else 30):
+            key = (b"Super+2\n", b"Super+1\n")[index % 2] if workspace else b"Super+Shift+Space\n"
+            keys.stdin.write(key)
             keys.stdin.flush()
-            cost, _ = wait_redraw(panel)
+            cost, _ = wait_redraw(panel, expected=2 if workspace else 1)
             costs.append(cost)
 
     if not smoke:
         costs.sort()
+        label = "workspace switch" if workspace else "layout label"
         print(
-            f"{size}: layout label paint p50={percentile(costs, 0.50) / 1000:.2f}us "
+            f"{size}: {label} paint p50={percentile(costs, 0.50) / 1000:.2f}us "
             f"p99={percentile(costs, 0.99) / 1000:.2f}us",
             flush=True,
         )
@@ -324,6 +326,7 @@ def timeout(*_):
 arguments = argparse.ArgumentParser(description=__doc__)
 arguments.add_argument("binaries", type=Path)
 arguments.add_argument("--layout", action="store_true", help="measure layout label redraws")
+arguments.add_argument("--workspace", action="store_true", help="measure workspace switch redraws")
 arguments.add_argument(
     "--smoke", action="store_true", help="check frame and redraw synchronization"
 )
@@ -337,8 +340,8 @@ signal.signal(signal.SIGALRM, timeout)
 for size in ("1920x1080", "5120x1440"):
     signal.alarm(90)
 
-    if options.layout:
-        measure_layout(size, options.smoke)
+    if options.layout or options.workspace:
+        measure_switches(size, options.smoke, options.workspace)
     else:
         measure(size, options.smoke, options.services, options.profile)
 

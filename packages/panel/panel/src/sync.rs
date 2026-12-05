@@ -74,8 +74,8 @@ impl State {
                 continue;
             };
 
-            if rail.plan == plan {
-                rail.update_desktop(&self.desktop, &mut screen.dirty);
+            if rail.plan.numbers.len() == plan.numbers.len() && rail.plan.apps == plan.apps {
+                rail.update_desktop(&plan.numbers, &self.desktop, &mut screen.dirty);
             } else {
                 screen.reset();
             }
