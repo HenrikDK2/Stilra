@@ -43,7 +43,11 @@ lint-rust:
     @cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
-check: lint test build
+check:
+    @flock --close "/tmp/wm-check-$(id -u).lock" just check-local
+
+[private]
+check-local: lint test build
 
 # Run the whole desktop nested in a window on your session: owner only, never agents.
 # Options: --size WxH, --config FILE, --private-bus.

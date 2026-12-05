@@ -84,6 +84,17 @@ class Session:
         for var in ("WAYLAND_SOCKET", "DISPLAY"):
             self.env.pop(var, None)
 
+        selection = "VK_LOADER_DRIVERS_SELECT"
+        driver_override = self.env.keys() & {selection, "VK_DRIVER_FILES", "VK_ICD_FILENAMES"}
+        wm_env = {"VK_LOADER_LAYERS_DISABLE": "*"}
+
+        # Skip hardware ICD initialization when a fixture explicitly requests lavapipe.
+        if not driver_override:
+            if self.env.get("WM_COPY_FLOW_NODE") == "0":
+                self.env[selection] = "lvp_icd*"
+            elif self.env.get("WM_VK_RENDER_NODE") == "0":
+                wm_env[selection] = "lvp_icd*"
+
         self.wm = self.process(
             [
                 wm,
@@ -99,6 +110,7 @@ class Session:
                 path / "trace",
                 *extra,
             ],
+            env=wm_env,
             stdout=sp.PIPE,
             stderr=sp.PIPE,
         )
