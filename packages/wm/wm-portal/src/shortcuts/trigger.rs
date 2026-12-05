@@ -38,7 +38,7 @@ impl Trigger {
         let mut description = Vec::new();
 
         for part in parts {
-            // NUM is Num Lock being on; wm tracks the lock from its key presses.
+            // NUM is Num Lock being on.
             let (wm_name, shown) = match part.to_ascii_uppercase().as_str() {
                 "CTRL" => ("ctrl", "Ctrl"),
                 "ALT" => ("alt", "Alt"),

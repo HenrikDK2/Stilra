@@ -193,18 +193,23 @@ impl<'a> Session<'a> {
 
     fn open_inputs(&mut self, state: &mut State) -> Result<()> {
         let mut keyboard = false;
+        let mut num_lock = None;
 
         for input in plan::readable_inputs(false)? {
             let plan::ReadableInput {
                 path,
                 name,
-                device: d,
+                device: mut d,
                 kind,
                 keyboard: is_keyboard,
             } = input;
             let Some(mut routed) = Routed::classify(kind, &name, &d) else {
                 continue;
             };
+
+            if is_keyboard && let Ok(writable) = evdev::Device::open_with_led_control(&path) {
+                d = writable;
+            }
 
             if matches!(
                 kind,
@@ -236,6 +241,10 @@ impl<'a> Session<'a> {
                 device.register(state);
             }
 
+            if is_keyboard && num_lock.is_none() {
+                num_lock = d.num_lock_led().ok().flatten();
+            }
+
             keyboard |= is_keyboard;
             self.inputs.push(Some(KeyboardPointer {
                 is_keyboard,
@@ -248,6 +257,10 @@ impl<'a> Session<'a> {
 
         if !keyboard {
             return Err("no accessible evdev keyboard for emergency exit".into());
+        }
+
+        if let Some(enabled) = num_lock.or_else(|| self.tty.num_lock_led().ok()) {
+            state.set_num_lock(enabled);
         }
 
         Ok(())

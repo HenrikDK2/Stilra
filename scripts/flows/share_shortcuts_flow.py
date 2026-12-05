@@ -32,6 +32,8 @@ def share_shortcuts():
         s.send("Ctrl+n")
         assert not [token for token in portal.poll() if token.startswith("shortcut:")]
         s.send("NumLock", "Ctrl+n")
+        assert not [token for token in portal.poll() if token.startswith("shortcut:")]
+        s.send("Num+Ctrl+n")
         events = portal.poll()
         assert "shortcut:sess:num:1" in events, events
 

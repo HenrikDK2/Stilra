@@ -17,9 +17,6 @@ struct Shortcut {
     num: bool,
 }
 
-/// Evdev `KEY_NUMLOCK`.
-const KEY_NUM_LOCK: u32 = 69;
-
 /// A shortcut whose key is down; its release is sent to the same portal even
 /// after the shortcut was unbound or the modifiers changed.
 struct Held {
@@ -34,18 +31,10 @@ struct Held {
 pub(crate) struct Shortcuts {
     entries: Vec<Shortcut>,
     held: Vec<Held>,
-    /// Num Lock as the wm saw its key presses; clients keep their own state.
-    num_lock: bool,
+    pub(crate) num_lock_led: Option<bool>,
 }
 
 impl Shortcuts {
-    /// A Num Lock press toggles the state `NUM` triggers test.
-    pub(crate) fn track_num_lock(&mut self, key: u32, down: bool) {
-        if key == KEY_NUM_LOCK && down {
-            self.num_lock = !self.num_lock;
-        }
-    }
-
     /// A portal connection ended: its shortcuts and held keys go with it.
     pub(crate) fn drop_bind(&mut self, bind: &WmShareV1) {
         self.entries.retain(|entry| &entry.bind != bind);
@@ -121,9 +110,8 @@ impl State {
 
     /// A key went down with no wm action: true when a portal shortcut took it.
     pub(crate) fn portal_shortcut_press(&mut self, time: u32, key: u32, combo: Combo) -> bool {
+        let num_lock = self.mods[2] & crate::input::NUM_LOCK_MODIFIER != 0;
         let shortcuts = &mut self.share.shortcuts;
-
-        let num_lock = shortcuts.num_lock;
 
         let Some(entry) = shortcuts
             .entries

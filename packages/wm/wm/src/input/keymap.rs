@@ -12,6 +12,14 @@ impl State {
     }
 
     pub fn modifiers(&mut self, mut mods: [u32; 4]) {
+        if let Some(enabled) = self.share.shortcuts.num_lock_led {
+            mods[2] &= !NUM_LOCK_MODIFIER;
+
+            if enabled {
+                mods[2] |= NUM_LOCK_MODIFIER;
+            }
+        }
+
         if let Some(layouts) = &self.keyboard_layouts {
             mods[3] = layouts.group();
             mods[0] = self.configured_alt(mods[0]);

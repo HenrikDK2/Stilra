@@ -10,7 +10,7 @@ pub use kind::{AbsoluteRange, Kind};
 
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Read},
+    io::{self, Read, Write},
     os::{
         fd::{AsFd, AsRawFd, BorrowedFd},
         unix::fs::OpenOptionsExt,
@@ -25,6 +25,7 @@ const EVIOCGID_NUMBER: usize = 0x02;
 const EVIOCGNAME_NUMBER: usize = 0x06;
 const EVIOCGPROP_NUMBER: usize = 0x09;
 const EVIOCGKEY_NUMBER: usize = 0x18;
+const EVIOCGLED_NUMBER: usize = 0x19;
 /// `EVIOCGBIT(ev, len)` uses request number `0x20 + ev`.
 const EVIOCGBIT_NUMBER_BASE: usize = 0x20;
 /// `EVIOCGRAB = _IOW('E', 0x90, int)`.
@@ -37,6 +38,8 @@ const _: () = assert!(io_read(EVDEV_IOCTL_TYPE, EVIOCGBIT_NUMBER_BASE + EV_KEY, 
 const EV_KEY: usize = 0x01;
 const EV_REL: usize = 0x02;
 const EV_ABS: usize = 0x03;
+const EV_LED: usize = 0x11;
+const LED_NUML: usize = 0;
 const KEY_A: usize = 30;
 const REL_X: usize = 0x00;
 const REL_Y: usize = 0x01;
@@ -86,8 +89,18 @@ impl AsFd for Device {
 
 impl Device {
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
+        Self::open_access(path, false)
+    }
+
+    /// Opens a keyboard for reading input and setting its indicators.
+    pub fn open_with_led_control(path: impl AsRef<Path>) -> io::Result<Self> {
+        Self::open_access(path, true)
+    }
+
+    fn open_access(path: impl AsRef<Path>, write: bool) -> io::Result<Self> {
         let file = OpenOptions::new()
             .read(true)
+            .write(write)
             .custom_flags(O_NONBLOCK)
             .open(path)?;
         super::device::check_node(&file, INPUT_MAJOR)?;
@@ -156,6 +169,42 @@ impl Device {
         self.query(EVIOCGKEY_NUMBER, &mut keys)?;
 
         Ok(keys)
+    }
+
+    /// Kernel state of the keyboard's Num Lock LED, if the device has one.
+    pub fn num_lock_led(&self) -> io::Result<Option<bool>> {
+        let mut leds = [0; 8];
+        self.query(EVIOCGBIT_NUMBER_BASE + EV_LED, &mut leds)?;
+
+        if !has_code(&leds, LED_NUML) {
+            return Ok(None);
+        }
+
+        leds.fill(0);
+        self.query(EVIOCGLED_NUMBER, &mut leds)?;
+
+        Ok(Some(has_code(&leds, LED_NUML)))
+    }
+
+    /// Sets Num Lock on the grabbed keyboard and confirms its kernel LED state.
+    pub fn set_num_lock_led(&self, enabled: bool) -> io::Result<Option<bool>> {
+        let events = [
+            InputEvent {
+                kind: EV_LED as u16,
+                code: LED_NUML as u16,
+                value: i32::from(enabled),
+                ..InputEvent::default()
+            },
+            InputEvent::default(), // SYN_REPORT
+        ];
+        // SAFETY: InputEvent consists of initialized integers with no padding.
+        let bytes = unsafe {
+            std::slice::from_raw_parts(events.as_ptr().cast(), std::mem::size_of_val(&events))
+        };
+
+        (&self.0).write_all(bytes)?;
+
+        self.num_lock_led()
     }
 
     /// Fill `events` with whole records and return how many were read.
