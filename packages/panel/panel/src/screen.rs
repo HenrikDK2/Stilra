@@ -27,7 +27,8 @@ pub struct Screen {
     pub option_hover: Option<usize>,
     pub options: crate::details::Options,
     pub drawer_click: Option<crate::drawer::Hit>,
-    pub pending_reply: Option<u32>,
+    /// Slider row held by the pointer, and the last level sent while dragging it.
+    pub slider_drag: Option<(usize, u8)>,
     pub commands: Vec<crate::drawer::Command>,
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
@@ -36,6 +37,8 @@ pub struct Screen {
     pub calendar: crate::calendar::Calendar,
     /// Whether the rail clock is painted as the calendar popup owner.
     clock_open: bool,
+    /// Dashboard glass painted last; a change repaints the surface.
+    glass: stilra_ui::Rect,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
@@ -65,7 +68,7 @@ impl Screen {
             option_hover: None,
             options: Default::default(),
             drawer_click: None,
-            pending_reply: None,
+            slider_drag: None,
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
@@ -76,6 +79,7 @@ impl Screen {
                 day: 1,
             }),
             clock_open: false,
+            glass: Default::default(),
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),

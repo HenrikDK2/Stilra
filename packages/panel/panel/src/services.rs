@@ -11,6 +11,8 @@ use stilra_raster::IconKind::*;
 
 use stilra_sys::event::{Poll, Timer};
 
+mod actions;
+
 const SYSTEM: u64 = 1 << 32;
 const MEDIA: u64 = 2 << 32;
 const EXPIRY: u64 = 3 << 32;
@@ -27,7 +29,7 @@ pub struct Services {
 impl Services {
     pub fn command(&mut self, poll: &Poll, command: crate::drawer::Command) -> io::Result<()> {
         use crate::{drawer::Command, popup::Control};
-        use panel_media::{AudioCommand, Transport};
+        use panel_media::AudioCommand;
 
         match command {
             Command::Choose(action) => {
@@ -42,16 +44,17 @@ impl Services {
                     Action::Dismiss(id) => self.media.dismiss(id)?,
                     Action::Notify(id, key) => self.media.invoke(id, &key)?,
                     Action::Dnd(enabled) => self.media.set_dnd(enabled),
-                    Action::Reply(_) => {}
+                    Action::ClearAll => self.clear_notifications()?,
+                    Action::Reply(_) | Action::Secure(_) => {}
                 }
             }
             Command::Reply(id, text) => self.media.reply(id, &text)?,
+            Command::Connect(path, password) => self.system.connect_secured(&path, &password)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
             Command::Activate(Control::Dnd) => {
                 self.media.set_dnd(!self.media.notifications().dnd())
             }
             Command::Activate(Control::Bluetooth) => self.system.toggle_bluetooth()?,
-            Command::Activate(Control::Media) => self.media.transport(Transport::PlayPause)?,
             Command::Activate(Control::Notifications) => {
                 if let Some(id) = self
                     .media
@@ -73,6 +76,9 @@ impl Services {
                 .media
                 .audio_command(AudioCommand::Volume(u32::from(level) * 65536 / 100))?,
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
+            Command::Secondary(control) => self.secondary(control)?,
+            Command::Transport(button) => self.media.transport(button)?,
+            Command::Step(control, direction) => self.step(control, direction)?,
             _ => {}
         }
 

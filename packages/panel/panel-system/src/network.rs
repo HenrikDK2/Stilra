@@ -7,6 +7,9 @@ use crate::{
 use std::io;
 use stilra_dbus::{Message, Type, Value};
 
+mod ethernet;
+pub use ethernet::Ethernet;
+
 pub(crate) const NM: &str = "org.freedesktop.NetworkManager";
 pub(crate) const ROOT: &str = "/org/freedesktop/NetworkManager";
 /// Access point `Flags` bit set when the point requires privacy.
@@ -157,7 +160,18 @@ impl System {
         self.send(Change::Network, msg, Pending::Command)
     }
 
+    /// Connects to `access_point` with its saved profile, or as an open network.
     pub fn connect(&mut self, access_point: &str) -> io::Result<()> {
+        self.connect_with(access_point, None)
+    }
+
+    /// Connects to a secured `access_point` that has no saved profile, creating one
+    /// that stores `password` as its WPA key.
+    pub fn connect_secured(&mut self, access_point: &str, password: &str) -> io::Result<()> {
+        self.connect_with(access_point, Some(password))
+    }
+
+    fn connect_with(&mut self, access_point: &str, password: Option<&str>) -> io::Result<()> {
         let network = self.network().ok_or_else(unavailable)?;
         let point = network.ap(access_point).ok_or_else(unavailable)?;
         let (device, _) = network
@@ -172,15 +186,12 @@ impl System {
         let (member, first) = if let Some(profile) = network.saved_profile(&point) {
             ("ActivateConnection", Value::Path(profile.into()))
         } else if point.open {
-            let settings = Type::parse("a{sa{sv}}")?.remove(0);
-            let Type::Array(entry) = settings else {
-                unreachable!()
-            };
-
-            ("AddAndActivateConnection", Value::Array(*entry, vec![]))
+            ("AddAndActivateConnection", settings(None)?)
+        } else if let Some(password) = password {
+            ("AddAndActivateConnection", settings(Some(password))?)
         } else {
             return Err(io::Error::other(
-                "secured access point needs a saved profile",
+                "secured access point needs a saved profile or a password",
             ));
         };
         let msg = Message::call(
@@ -220,6 +231,29 @@ impl System {
 
         self.send(Change::Network, msg, Pending::Command)
     }
+}
+
+/// Connection settings (`a{sa{sv}}`) for a new profile: empty for an open network,
+/// or a WPA key for a secured one. NetworkManager fills in the rest from the access point.
+fn settings(password: Option<&str>) -> io::Result<Value> {
+    let Type::Array(entry) = Type::parse("a{sa{sv}}")?.remove(0) else {
+        unreachable!()
+    };
+
+    let Some(password) = password else {
+        return Ok(Value::Array(*entry, vec![]));
+    };
+
+    let security = Value::dict_sv([
+        ("key-mgmt".into(), Value::String("wpa-psk".into())),
+        ("psk".into(), Value::String(password.into())),
+    ]);
+    let section = Value::Entry(
+        Box::new(Value::String("802-11-wireless-security".into())),
+        Box::new(security),
+    );
+
+    Ok(Value::Array(*entry, vec![section]))
 }
 
 fn matching_ssid(props: &Properties, ssid: &[Value]) -> bool {

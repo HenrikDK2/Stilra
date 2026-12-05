@@ -48,7 +48,7 @@ pub struct Players {
 }
 
 /// Playback control sent to the active player.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport {
     PlayPause,
     Next,

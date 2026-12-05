@@ -1,4 +1,5 @@
 use super::activate_drawer;
+use crate::details::Prompt;
 use stilra_wlclient::KeyEvent;
 
 // wl_keyboard.key uses Linux evdev keycodes.
@@ -161,11 +162,13 @@ impl crate::Screen {
         match key {
             KEY_ESCAPE => self.options.reply = None,
             KEY_ENTER => {
-                if let Some((id, message)) = self.options.reply.take()
+                if let Some((prompt, message)) = self.options.reply.take()
                     && !message.is_empty()
                 {
-                    self.commands
-                        .push(crate::drawer::Command::Reply(id, message));
+                    self.commands.push(match prompt {
+                        Prompt::Reply(id) => crate::drawer::Command::Reply(id, message),
+                        Prompt::Password(path) => crate::drawer::Command::Connect(path, message),
+                    });
                 }
             }
             KEY_BACKSPACE => {

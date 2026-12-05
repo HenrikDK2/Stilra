@@ -125,6 +125,13 @@ fn service_controls_and_recovery() {
     });
     let network = flow.system.network().unwrap();
     assert_eq!(network.ethernet_connected, Some(true));
+    let link = network.ethernet().unwrap();
+    assert_eq!(link.interface, "enp3s0");
+    assert_eq!(link.speed, Some(2500));
+    assert_eq!(link.mac, Some("52:54:00:12:34:56"));
+    assert_eq!(link.address.as_deref(), Some("192.168.1.20/24"));
+    assert_eq!(link.gateway, Some("192.168.1.1"));
+    assert_eq!(link.dns, ["1.1.1.1"]);
     assert_eq!(
         network.active_wifi().unwrap().ssid().collect::<Vec<_>>(),
         b"A"

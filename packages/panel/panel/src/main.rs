@@ -206,7 +206,6 @@ impl State {
 
     fn update_status(&mut self, services: &services::Services) {
         let indicators = services.indicators();
-        let title = services.track_title();
 
         for screen in self.screens.values_mut() {
             screen.refresh_details(services, true);
@@ -216,7 +215,7 @@ impl State {
             }
 
             if let Some(rail) = &mut screen.rail {
-                rail.update_status(indicators, title, |index| screen.dirty[index] = true);
+                rail.update_status(indicators, |index| screen.dirty[index] = true);
             }
 
             screen.update_controls(services, &indicators);

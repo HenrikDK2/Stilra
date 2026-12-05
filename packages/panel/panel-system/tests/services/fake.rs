@@ -38,6 +38,25 @@ fn dictionary(signature: &str, items: Vec<(Value, Value)>) -> Value {
     )
 }
 
+/// An `aa{sv}` list of `address` entries, each with a `prefix` when given.
+fn address_list(items: &[(&str, Option<u32>)]) -> Value {
+    let item_type = Type::parse("a{sv}").unwrap().remove(0);
+    let entries = items
+        .iter()
+        .map(|(address, prefix)| {
+            let mut fields = vec![("address", string(address))];
+
+            if let Some(prefix) = prefix {
+                fields.push(("prefix", Value::U32(*prefix)));
+            }
+
+            props(fields)
+        })
+        .collect();
+
+    Value::Array(item_type, entries)
+}
+
 fn object(object_path: &str, interface: &str, properties: Vec<(&str, Value)>) -> (Value, Value) {
     (
         path(object_path),
@@ -79,7 +98,25 @@ fn network() -> Value {
             object(
                 "/eth",
                 "org.freedesktop.NetworkManager.Device.Wired",
-                vec![("Carrier", Value::Bool(true))],
+                vec![
+                    ("Carrier", Value::Bool(true)),
+                    ("Speed", Value::U32(2500)),
+                    ("HwAddress", string("52:54:00:12:34:56")),
+                ],
+            ),
+            object(
+                "/eth",
+                "org.freedesktop.NetworkManager.Device",
+                vec![("Interface", string("enp3s0")), ("Ip4Config", path("/ip4"))],
+            ),
+            object(
+                "/ip4",
+                "org.freedesktop.NetworkManager.IP4Config",
+                vec![
+                    ("AddressData", address_list(&[("192.168.1.20", Some(24))])),
+                    ("Gateway", string("192.168.1.1")),
+                    ("NameserverData", address_list(&[("1.1.1.1", None)])),
+                ],
             ),
         ],
     )

@@ -4,14 +4,22 @@ use stilra_ui::interact::Change;
 mod layout;
 mod tiles;
 
-pub use layout::{EMPTY_HEIGHT, Layout, has_chevron, slider_track};
+pub use layout::{EMPTY_HEIGHT, Layout, has_chevron, media_buttons, slider_track};
 pub use tiles::{SLIDERS, Tiles};
 
 pub enum Command {
     Choose(crate::details::Action),
     Reply(u32, String),
+    /// Connect to a secured Wi-Fi access point with this password.
+    Connect(String, String),
     Activate(Control),
     Level(Control, u8),
+    /// Right click on a rail icon.
+    Secondary(Control),
+    /// Scroll over a slider: one step up (1) or down (-1).
+    Step(Control, i8),
+    /// Media card button.
+    Transport(panel_media::Transport),
 }
 
 #[derive(Default)]
@@ -19,7 +27,6 @@ pub struct Value {
     indicator: Option<crate::providers::Indicator>,
     description: String,
     body: String,
-    pub reply_id: Option<u32>,
 }
 
 /// Part of a dashboard row under the pointer.
@@ -33,6 +40,8 @@ pub enum Zone {
     Track(u8),
     /// The right edge that opens the detail view.
     Chevron,
+    /// A transport button of the media card.
+    Transport(panel_media::Transport),
 }
 
 #[derive(Clone, Copy)]
@@ -110,21 +119,8 @@ impl crate::Screen {
                 None
             };
             let body = entry.map_or("", |entry| entry.body.as_str());
-            let reply_id = entry
-                .filter(|entry| {
-                    entry
-                        .actions
-                        .iter()
-                        .any(|action| action.key == "inline-reply")
-                })
-                .map(|entry| entry.id);
 
-            if old.indicator != indicator
-                || old.description != description
-                || old.body != body
-                || old.reply_id != reply_id
-            {
-                old.reply_id = reply_id;
+            if old.indicator != indicator || old.description != description || old.body != body {
                 old.indicator = indicator;
                 old.description.clear();
                 old.description.push_str(description);
@@ -145,17 +141,15 @@ impl crate::Screen {
 
         match zone {
             Some(Zone::Chevron) => self.drawer_detail(index),
+            Some(Zone::Transport(button)) => self.commands.push(Command::Transport(button)),
             Some(Zone::Track(percent)) => {
+                self.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
             }
             Some(Zone::Icon) if control == Control::Brightness => {}
             _ if matches!(
                 control,
-                Control::Wifi
-                    | Control::Dnd
-                    | Control::Bluetooth
-                    | Control::Media
-                    | Control::Volume
+                Control::Wifi | Control::Dnd | Control::Bluetooth | Control::Volume
             ) =>
             {
                 self.commands.push(Command::Activate(control));
@@ -202,8 +196,9 @@ impl crate::Screen {
             && matches!(self.detail, Some(crate::popup::Detail::Status(_)))
     }
 
-    /// Dashboard geometry for the current output; narrow outputs reserve room for an inline detail.
+    /// Dashboard geometry for the current output. The glass grows only while an inline
+    /// detail is open.
     pub fn drawer_layout(&self) -> Layout {
-        Layout::new(self.logical.1 as i32, &self.tiles, self.narrow())
+        Layout::new(self.logical.1 as i32, &self.tiles, self.inline_detail())
     }
 }
