@@ -169,3 +169,13 @@ def input_during(session):
     pressed = first("key_in", lambda arg: arg == "30:1")
     assert started is not None and pressed is not None, stamped[-12:]
     assert ended is None or pressed < ended, (pressed, ended)
+
+
+def named_flows(session, bg, focus, dim):
+    """Animation flows by name, for the session-smoke runner."""
+    return {
+        "animations": lambda: run(session, bg, focus, dim),
+        "animations-off": lambda: off(session, focus),
+        "animation-input": lambda: input_during(session),
+        "animation-outline": lambda: outline(session),
+    }

@@ -269,10 +269,6 @@ if __name__ == "__main__":
         {
             "kms-hdr": lambda: kms_hdr_flow.run(BIN / "wm"),
             "background-blur": background_effect_flow.background_blur,
-            "animations": lambda: animation_flow.run(session, BG, FOCUS, DIM),
-            "animations-off": lambda: animation_flow.off(session, FOCUS),
-            "animation-input": lambda: animation_flow.input_during(session),
-            "animation-outline": lambda: animation_flow.outline(session),
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
@@ -295,6 +291,7 @@ if __name__ == "__main__":
         }
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))
+    flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
     for radius in (4, 12, 24, 48):
         for frost in (0, 20):
             flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(
