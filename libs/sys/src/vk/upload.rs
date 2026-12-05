@@ -197,13 +197,25 @@ impl Uploads<'_> {
     pub fn color_cube(
         &mut self,
         id: u32,
-        grid: &crate::color_lut::Grid,
+        side: u32,
+        texels: &[[f32; 4]],
         changed: bool,
     ) -> Result<()> {
-        let (side, bytes) = grid.texels();
-        let width = side * side;
+        let width = side
+            .checked_mul(side)
+            .ok_or_else(|| Error::other("color cube dimensions overflow"))?;
+
+        if side == 0 || u64::from(width) * u64::from(side) != texels.len() as u64 {
+            return Err(Error::other("invalid color cube texel count"));
+        }
 
         if self.texture_as(id, width, side, true, Format::Rgba32Float)? || changed {
+            // SAFETY: Each RGBA32F texel is four initialized f32 values, and
+            // the byte view shares the lifetime and extent of the input slice.
+            let bytes = unsafe {
+                std::slice::from_raw_parts(texels.as_ptr().cast(), std::mem::size_of_val(texels))
+            };
+
             self.write(
                 id,
                 Area {

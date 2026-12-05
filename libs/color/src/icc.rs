@@ -96,7 +96,7 @@ impl IccProfile {
     }
 
     /// Trilinear grid in RGB order, with blue varying fastest.
-    pub fn lut_grid(&self, hdr: bool) -> Option<(usize, &[[f32; 3]])> {
+    pub(crate) fn lut_grid(&self, hdr: bool) -> Option<(usize, &[[f32; 3]])> {
         let pipeline = self.pipeline.as_ref()?;
         let grid = if hdr { &pipeline.hdr } else { &pipeline.sdr };
 

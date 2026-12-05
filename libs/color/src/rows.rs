@@ -209,7 +209,7 @@ impl Transform {
 
 impl Rows {
     /// Opaque destination code for SDR display light in cd/m².
-    pub fn sdr_code(&self, light: f32) -> u8 {
+    pub(crate) fn sdr_code(&self, light: f32) -> u8 {
         (self.encode.get(light) * 255.).round() as u8
     }
 

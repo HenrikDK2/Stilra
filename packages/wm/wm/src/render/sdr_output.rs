@@ -10,11 +10,8 @@ use super::output_icc::read_profile;
 use crate::state::State;
 use std::rc::Rc;
 use std::sync::Arc;
-use stilra_color::{ColorDescription, IccProfile, Options, Rows, Transform};
-use stilra_sys::{
-    color_lut::{Grid, SdrMatrix},
-    pool::Pool,
-};
+use stilra_color::{ColorDescription, IccGrid, IccProfile, IccSdr, Options, Rows, Transform};
+use stilra_sys::pool::Pool;
 
 use wm_core::config::ColorTuning;
 
@@ -28,8 +25,7 @@ pub(crate) struct SdrOutput {
     rows: Rows,
     pub(crate) transform: Transform,
     pub(crate) lut: Rc<[u8; 1024]>,
-    pub(crate) cube: Option<Arc<Grid>>,
-    matrix: Option<SdrMatrix>,
+    icc: Option<IccSdr>,
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
     /// Tuned copy of the composed frame, XRGB8888 little endian.
@@ -90,23 +86,15 @@ impl SdrOutput {
             }
         }));
 
-        let cube = profile
-            .as_ref()
-            .and_then(|p| p.lut_grid(false))
-            .map(|(side, nodes)| {
-                let signals: [f32; 256] = std::array::from_fn(|code| code as f32 / 255.);
-                Arc::new(Grid::new(side, nodes, &signals))
-            });
         let rows = transform.rows();
-        let matrix = cube.as_ref().map(|_| matrix(&transform, &rows));
+        let icc = profile.as_ref().and_then(|p| IccSdr::new(p, &transform));
 
         Self {
             rows,
             transform,
             correction,
             lut,
-            cube,
-            matrix,
+            icc,
             tuning,
             profile,
             temperature,
@@ -116,6 +104,10 @@ impl SdrOutput {
         }
     }
 
+    pub(crate) fn icc_grid(&self) -> Option<&Arc<IccGrid>> {
+        self.icc.as_ref().map(IccSdr::grid)
+    }
+
     fn rect(
         &mut self,
         composed: &[u8],
@@ -123,7 +115,7 @@ impl SdrOutput {
         area: wm_core::layout::Rect,
         pool: Option<&Pool>,
     ) {
-        if let (Some(grid), Some(matrix)) = (&self.cube, &self.matrix) {
+        if let Some(icc) = &self.icc {
             let stride = width * BYTES_PER_PIXEL;
             let top = area.y as usize;
             let x = area.x as usize * BYTES_PER_PIXEL;
@@ -132,7 +124,7 @@ impl SdrOutput {
             let convert = |first, rows: &mut [u8]| {
                 for (offset, row) in rows.chunks_exact_mut(stride).enumerate() {
                     let start = (top + first + offset) * stride;
-                    grid.sdr(&composed[start + x..start + end], &mut row[x..end], matrix);
+                    icc.apply(&composed[start + x..start + end], &mut row[x..end]);
                 }
             };
 
@@ -183,17 +175,6 @@ impl SdrOutput {
             };
         }
     }
-}
-
-fn matrix(transform: &Transform, rows: &Rows) -> SdrMatrix {
-    let shader = transform.shader();
-    SdrMatrix::new(
-        transform.linear_matrix(),
-        shader.src[0],
-        shader.dst[0].min(shader.dst[1]),
-        shader.dst_y,
-        |light| rows.sdr_code(light),
-    )
 }
 
 impl State {
@@ -250,10 +231,11 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     output.temperature = kelvin;
     output.transform = transform(&output.tuning, kelvin, &output.profile);
     output.rows = output.transform.rows();
-    output.matrix = output
-        .cube
-        .as_ref()
-        .map(|_| matrix(&output.transform, &output.rows));
+
+    if let Some(icc) = &mut output.icc {
+        icc.set_transform(&output.transform);
+    }
+
     state.dirty.add(state.bounds());
 }
 

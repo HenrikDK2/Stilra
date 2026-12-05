@@ -1,54 +1,35 @@
 //! Packed output rows using the same trilinear interpolation on RGB lanes.
 use core::arch::x86_64::*;
 
-#[derive(Clone, Copy)]
-struct Coordinate {
-    vertex: usize,
-    fraction: f32,
-}
-
-/// A sampled RGB correction and the code coordinates used by the row kernels.
+/// Packed vertices and coordinates for the SIMD row kernels.
 pub struct Grid {
     vertices: Vec<[f32; 4]>,
-    axes: [Vec<Coordinate>; 3],
+    axes: [Vec<(usize, f32)>; 3],
     side: usize,
 }
 
 impl Grid {
-    /// Cube dimensions and RGBA32F texels for the shader's 2D cube layout.
-    pub(crate) fn texels(&self) -> (u32, &[u8]) {
-        let vertices = self.vertices.as_flattened();
-
-        // SAFETY: the initialized f32 lanes have no padding, and the byte slice
-        // borrows the same allocation for the same lifetime.
-        let bytes = unsafe {
-            std::slice::from_raw_parts(vertices.as_ptr().cast(), std::mem::size_of_val(vertices))
-        };
-
-        (self.side as u32, bytes)
+    /// Cube dimensions and RGBA32F texels.
+    pub fn texels(&self) -> (u32, &[[f32; 4]]) {
+        (self.side as u32, &self.vertices)
     }
 
-    /// Builds a cube from blue-major RGB nodes and one transfer lookup per axis.
-    pub fn new(side: usize, nodes: &[[f32; 3]], signals: &[f32]) -> Self {
-        assert!(side >= 2 && side.checked_pow(3) == Some(nodes.len()));
-        assert!(matches!(signals.len(), 256 | 1024));
+    /// Validates prepared vertex offsets before they are used by SIMD.
+    pub fn new(side: usize, vertices: Vec<[f32; 4]>, axes: [Vec<(usize, f32)>; 3]) -> Self {
+        assert!(side >= 2 && side.checked_pow(3) == Some(vertices.len()));
+        assert!(matches!(axes[0].len(), 256 | 1024));
+
+        for (axis, stride) in axes.iter().zip([side * side, side, 1]) {
+            assert_eq!(axis.len(), axes[0].len());
+            assert!(
+                axis.iter()
+                    .all(|&(vertex, _)| vertex <= (side - 2) * stride)
+            );
+        }
 
         Self {
-            vertices: nodes.iter().map(|&[r, g, b]| [r, g, b, 0.]).collect(),
-            axes: [side * side, side, 1].map(|stride| {
-                signals
-                    .iter()
-                    .map(|&signal| {
-                        let position = signal.clamp(0., 1.) * (side - 1) as f32;
-                        let lower = (position as usize).min(side - 2);
-
-                        Coordinate {
-                            vertex: lower * stride,
-                            fraction: position - lower as f32,
-                        }
-                    })
-                    .collect()
-            }),
+            vertices,
+            axes,
             side,
         }
     }
@@ -57,6 +38,7 @@ impl Grid {
     pub fn sdr(&self, source: &[u8], target: &mut [u8], matrix: &SdrMatrix) {
         assert_eq!(self.axes[0].len(), 256);
         assert_eq!(source.len(), target.len());
+        assert!(source.len().is_multiple_of(4));
         let mut previous = u32::MAX;
         let mut result = [0; 4];
 
@@ -106,18 +88,19 @@ impl Grid {
     #[inline]
     fn sample(&self, [red, green, blue]: [usize; 3]) -> [f32; 3] {
         // SAFETY: callers derive indices from 8- or 10-bit fields and verify
-        // that the grid has the corresponding number of code coordinates.
+        // that the grid has the corresponding number of code coordinates. Grid
+        // construction bounds each offset so the eight neighboring vertices fit.
         // SSE is required by the x86-64 ABI.
         unsafe {
-            let red = *self.axes[0].get_unchecked(red);
-            let green = *self.axes[1].get_unchecked(green);
-            let blue = *self.axes[2].get_unchecked(blue);
-            let base = red.vertex + green.vertex + blue.vertex;
+            let (r_base, r) = *self.axes[0].get_unchecked(red);
+            let (g_base, g) = *self.axes[1].get_unchecked(green);
+            let (b_base, b) = *self.axes[2].get_unchecked(blue);
+            let base = r_base + g_base + b_base;
             let plane = self.side * self.side;
             let load = |i: usize| _mm_loadu_ps(self.vertices.get_unchecked(i).as_ptr());
-            let b = _mm_set1_ps(blue.fraction);
-            let g = _mm_set1_ps(green.fraction);
-            let r = _mm_set1_ps(red.fraction);
+            let b = _mm_set1_ps(b);
+            let g = _mm_set1_ps(g);
+            let r = _mm_set1_ps(r);
             let along_blue = |i| lerp(load(i), load(i + 1), b);
             let along_green = |i| lerp(along_blue(i), along_blue(i + self.side), g);
             let value = lerp(along_green(base), along_green(base + plane), r);
@@ -142,53 +125,19 @@ pub struct SdrMatrix {
     peak: f32,
 }
 
-const CODE_SHIFT: u32 = 15;
-const CODE_BASE: u32 = (127 - 32) << (23 - CODE_SHIFT);
-const BIN_SIZE: u32 = 1 << CODE_SHIFT;
-
 impl SdrMatrix {
-    /// Retains the exact quantization threshold in each floating-point bin.
+    /// Number of low float bits used to locate the transition within a bin.
+    pub const CODE_SHIFT: u32 = 15;
+    /// First bin stored in the SDR code table.
+    pub const CODE_BASE: u32 = (127 - 32) << (23 - Self::CODE_SHIFT);
+
+    /// Prepares the SIMD kernel with precomputed contributions and code thresholds.
     pub fn new(
-        matrix: [[f32; 3]; 3],
-        source_white: f32,
-        peak: f32,
+        contributions: Box<[[[f32; 4]; 256]; 3]>,
+        encode: Vec<(u16, u8)>,
         weights: [f32; 3],
-        code: impl Fn(f32) -> u8,
+        peak: f32,
     ) -> Self {
-        let decode: [f32; 256] =
-            std::array::from_fn(|code| (code as f32 / 255.).powf(2.2) * source_white);
-        let contributions = Box::new(std::array::from_fn(|axis| {
-            decode.map(|light| {
-                let [r, g, b] = matrix.map(|row| row[axis] * light);
-                [r, g, b, 0.]
-            })
-        }));
-        let encode = (CODE_BASE..=peak.to_bits() >> CODE_SHIFT)
-            .map(|bin| {
-                let start = bin << CODE_SHIFT;
-                let low = code(f32::from_bits(start));
-                let next = code(f32::from_bits(start + BIN_SIZE - 1));
-                let mut left = 0;
-                let mut right = BIN_SIZE;
-
-                if next != low {
-                    debug_assert_eq!(next - low, 1);
-
-                    while left < right {
-                        let mid = (left + right) / 2;
-
-                        if code(f32::from_bits(start + mid)) == low {
-                            left = mid + 1;
-                        } else {
-                            right = mid;
-                        }
-                    }
-                }
-
-                (right as u16, low)
-            })
-            .collect();
-
         Self {
             contributions,
             encode,
@@ -234,14 +183,15 @@ impl SdrMatrix {
 
         [light[0], light[1], light[2]].map(|value| {
             let bits = value.to_bits() & 0x7fff_ffff;
-            let bin = bits >> CODE_SHIFT;
+            let bin = bits >> Self::CODE_SHIFT;
 
-            if bin < CODE_BASE {
+            if bin < Self::CODE_BASE {
                 return 0;
             }
 
-            let (threshold, low) = self.encode[(bin - CODE_BASE) as usize];
-            usize::from(low) + usize::from((bits & (BIN_SIZE - 1)) >= u32::from(threshold))
+            let (threshold, low) = self.encode[(bin - Self::CODE_BASE) as usize];
+            let mask = (1 << Self::CODE_SHIFT) - 1;
+            (usize::from(low) + usize::from((bits & mask) >= u32::from(threshold))).min(255)
         })
     }
 }

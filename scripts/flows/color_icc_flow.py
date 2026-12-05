@@ -2,7 +2,7 @@
 
 import struct
 
-from color_tuning_flow import PATCH, assert_codes, pq_code, reconfigure, show_patch
+from color_tuning_flow import PATCH, assert_codes, patch_surface, pq_code, reconfigure, show_patch
 from flow_session import line, session
 
 # Display P3 colorants adapted to D50 (ICC PCS), one XYZ per primary.
@@ -19,8 +19,10 @@ LUT_PATCHES = ("255 255 0", "210 200 30", "23 169 245", "124 3 117", "2 1 4", "2
 
 def assert_lut_patches(s, expected):
     """Compare output codes against the reference ICC conversion to one LSB."""
+    surface = patch_surface(s)
+
     for color, reference in zip(LUT_PATCHES, expected, strict=True):
-        show_patch(s, color)
+        show_patch(s, color, surface)
         actual = s.frame().pixel(*PATCH)
         assert all(abs(a - b) <= 1 for a, b in zip(actual, reference)), (color, actual, reference)
 

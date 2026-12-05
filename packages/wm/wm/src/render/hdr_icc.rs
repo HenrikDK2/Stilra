@@ -1,44 +1,21 @@
-//! PQ input and output code tables around the display's multidimensional ICC correction.
+//! Applies the display's ICC correction to composed PQ damage.
 
 use super::{output_color::OutputColor, visibility};
 use crate::state::State;
-use std::sync::Arc;
-use stilra_color::{IccProfile, pq_decode, pq_encode};
-use stilra_sys::color_lut::Grid;
+use stilra_color::{IccPq, IccProfile};
 use wm_core::layout::Rect;
-
-const PQ_CODES: usize = 1024;
-const ENCODE_SIZE: usize = 16_384;
 
 pub(super) struct HdrIcc {
     profile: IccProfile,
-    pub(super) grid: Arc<Grid>,
-    encode: Box<[u16; ENCODE_SIZE]>,
+    pub(super) correction: IccPq,
 }
 
 impl HdrIcc {
     pub fn new(profile: IccProfile, peak: f32) -> Option<Self> {
-        let peak = peak.clamp(1., 10_000.);
-
-        let (side, nodes) = profile.lut_grid(true)?;
-        let signals: [f32; PQ_CODES] = std::array::from_fn(|code| {
-            let light = pq_decode(code as f32 / (PQ_CODES - 1) as f32);
-            (light / peak).clamp(0., 1.).powf(1. / 2.2)
-        });
-        let grid = Arc::new(Grid::new(side, nodes, &signals));
-
+        let correction = IccPq::new(&profile, peak)?;
         Some(Self {
             profile,
-            grid,
-            encode: (0..ENCODE_SIZE)
-                .map(|code| {
-                    let light = (code as f32 / (ENCODE_SIZE - 1) as f32).powf(2.2) * peak;
-                    (pq_encode(light) * (PQ_CODES - 1) as f32).round() as u16
-                })
-                .collect::<Vec<_>>()
-                .into_boxed_slice()
-                .try_into()
-                .expect("PQ encoder table length"),
+            correction,
         })
     }
 
@@ -83,12 +60,12 @@ pub(super) fn convert(state: &mut State) {
             let band = &mut pixels[top * stride..(top + area.h as usize) * stride];
             let convert = |_, rows: &mut [u32]| {
                 if x == 0 && end == stride {
-                    icc.grid.pq(rows, &icc.encode);
+                    icc.correction.apply(rows);
                     return;
                 }
 
                 for row in rows.chunks_exact_mut(stride) {
-                    icc.grid.pq(&mut row[x..end], &icc.encode);
+                    icc.correction.apply(&mut row[x..end]);
                 }
             };
 

@@ -3,7 +3,7 @@
 import subprocess as sp
 
 from color_icc_flow import LUT_PATCHES, P3, apply, lut_profile, matrix_profile, reverse_profile
-from color_tuning_flow import show_patch
+from color_tuning_flow import patch_surface, show_patch
 from flow_session import HELPER, line, session
 
 
@@ -61,14 +61,21 @@ def icc(s):
 
 def icc_lut(s):
     profile = s.path / "lut.icc"
+    apply(s, profile, lut_profile(P3, interaction=0.25))
+    surface = patch_surface(s)
     outputs = []
 
-    for data in (lut_profile(P3, interaction=0.25), reverse_profile()):
-        apply(s, profile, data)
+    colors = LUT_PATCHES[::2]
 
-        for color in LUT_PATCHES[::2]:
-            show_patch(s, color)
-            outputs.append(s.frame())
+    for color in colors:
+        show_patch(s, color, surface)
+        outputs.append(s.frame())
+
+    apply(s, profile, reverse_profile())
+
+    for color in colors:
+        show_patch(s, color, surface)
+        outputs.append(s.frame())
 
     return outputs
 

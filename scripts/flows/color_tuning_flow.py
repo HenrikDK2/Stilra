@@ -15,12 +15,18 @@ def pq_code(nits):
     return signal * 1023
 
 
-def show_patch(s, color):
+def patch_surface(s):
     bg = s.process([HELPER, "0", "patch"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(bg.stderr, b"background ready")
-    bg.stdin.write(f"{PATCH[0]} {PATCH[1]} 3 2 {color}\n".encode())
-    bg.stdin.flush()
-    line(bg.stderr, b"patch shown")
+
+    return bg
+
+
+def show_patch(s, color, surface=None):
+    surface = patch_surface(s) if surface is None else surface
+    surface.stdin.write(f"{PATCH[0]} {PATCH[1]} 3 2 {color}\n".encode())
+    surface.stdin.flush()
+    line(surface.stderr, b"patch shown")
 
 
 def assert_codes(frame, expected, tolerance=2):

@@ -6,6 +6,7 @@
 mod curve;
 mod description;
 mod icc;
+mod icc_output;
 mod matrix;
 mod rgba;
 mod rows;
@@ -21,6 +22,7 @@ pub use description::{
 };
 
 pub use icc::IccProfile;
+pub use icc_output::{IccGrid, IccPq, IccSdr};
 pub use rgba::Rgba;
 pub use shader::ShaderTransform;
 
