@@ -179,7 +179,10 @@ pub(super) fn exercise(
             p.create(1, 1, XR24, params::Flags::from_bits_retain(8));
             Some(4)
         }
-        "dma-pixels" | "dma-fence" | "dma-disconnect" | "dma-fullscreen"
+        "dma-pixels"
+        | "dma-fence"
+        | "dma-disconnect"
+        | "dma-fullscreen"
         | "dma-fullscreen-fence" => None,
         _ => return Err("unknown dma test".into()),
     };
