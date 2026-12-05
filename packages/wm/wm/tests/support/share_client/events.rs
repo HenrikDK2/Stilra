@@ -2,7 +2,7 @@
 use std::mem;
 
 use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, delegate_noop, event_created_child,
+    Connection, Dispatch, QueueHandle, delegate_noop, event_created_child,
     globals::GlobalListContents, protocol::wl_registry,
 };
 
@@ -78,19 +78,11 @@ impl Dispatch<WmShareV1, ()> for Portal {
                 state.private = on;
                 state.note_after_bind(format!("private:{on}"));
             }
-            share::Event::PickerRequest { kind, session } => {
-                let name = session
-                    .as_ref()
-                    .and_then(|session| session.data::<String>())
-                    .map_or("-", String::as_str);
-
-                state
-                    .events
-                    .push(format!("picker:{}:{name}", u32::from(kind)));
-            }
-            share::Event::ScopeRequest { pid, desktop_id } => {
-                state.events.push(format!("scope:{pid}:{desktop_id}"));
-            }
+            notification @ (share::Event::PickerRequest { .. }
+            | share::Event::ScopeRequest { .. }
+            | share::Event::RevokeGrant { .. }
+            | share::Event::ShortcutStatus { .. }
+            | share::Event::ShortcutActivated { .. }) => state.note_notification(notification),
             share::Event::ConsentRequest {
                 id,
                 exe,
@@ -103,7 +95,6 @@ impl Dispatch<WmShareV1, ()> for Portal {
                 state.events.push(token);
                 state.consents.push_back(id);
             }
-            share::Event::RevokeGrant { id } => state.events.push(format!("revoke:{id}")),
             other => panic!("unexpected wm_share_v1 event {other:?}"),
         }
     }

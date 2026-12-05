@@ -161,8 +161,8 @@ Unsafe: only `libs/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SCM_RIG
 - wm sets the same variables for all children. Without `XDG_SESSION_TYPE=wayland` Electron/Chromium use XWayland and libwebrtc's X11 capturer (Wayland windows black).
 - Only `start` commands get app scopes. wm sends `scope_request(pid, desktop_id)` for the escaped `app` label; the portal calls `StartTransientUnit` with `PIDs` for `app-wm-<desktop_id>-<n>.scope`. Requests drop while the portal is unavailable. `terminal` and `launcher` stay unscoped.
 - Shipped files (`packages/wm/wm-portal/data/`):
-  - `wm.portal`: `[portal]`, `DBusName=org.freedesktop.impl.portal.desktop.wm`, `Interfaces=org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot`.
-  - `wm-portals.conf`: `[preferred]`, `default=kde;gtk`, `org.freedesktop.impl.portal.ScreenCast=wm`, `org.freedesktop.impl.portal.Screenshot=wm`. Default list = installed backends (here: kde).
+  - `wm.portal`: `[portal]`, `DBusName=org.freedesktop.impl.portal.desktop.wm`, `Interfaces=org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot;org.freedesktop.impl.portal.GlobalShortcuts`.
+  - `wm-portals.conf`: `[preferred]`, `default=kde;gtk`, `org.freedesktop.impl.portal.ScreenCast=wm`, `org.freedesktop.impl.portal.Screenshot=wm`, `org.freedesktop.impl.portal.GlobalShortcuts=wm`. Default list = installed backends (here: kde).
   - `org.freedesktop.impl.portal.desktop.wm.service`: `[D-BUS Service]`, `Name=org.freedesktop.impl.portal.desktop.wm`, `Exec=<bindir>/wm-portal --ensure`.
   - `nixos.nix` snippet: `xdg.portal.extraPortals = [ wm ]`, `xdg.portal.config.wm = { default = [ "kde" "gtk" ]; "org.freedesktop.impl.portal.ScreenCast" = [ "wm" ]; "org.freedesktop.impl.portal.Screenshot" = [ "wm" ]; }`.
 
@@ -187,12 +187,15 @@ Private `packages/wm/wm/protocols/wm-share-v1.xml` (portal connection only):
 - wm sends `consent_request` (consent object, executable and source details), `picker_request` and `scope_request`. The portal replies to consent with `answer`.
 - Portal → wm: `viewer_added`, `viewer_removed`, `transport`, `grant`, `grant_removed`. wm relays panel actions via `stop_viewer`, `picker_request` and `revoke_grant`.
 
+`wm_share_v1` v2 (GlobalShortcuts): `bind_shortcut(session, id, trigger)` registers wm combo text (`ctrl+alt+a`), `unbind_shortcuts(session)` drops a session's. wm answers `shortcut_status(session, id, bound)`: 0 for an unparsable trigger, a wm key bind on the combo (wm wins) or a combo another portal shortcut holds. `shortcut_activated(session, id, time, pressed)` follows each press and its release. An old wm advertises v1: the portal binds nothing.
+
 `wm_panel_v1` carries sessions, stats, viewers, grants and panel controls (panel spec).
 
 D-Bus (portal side, impl interfaces):
 - Caller check: every impl.portal method call must come from the current unique-name owner of `org.freedesktop.portal.Desktop` (GetNameOwner at start, refreshed on NameOwnerChanged). Any other sender: `org.freedesktop.DBus.Error.AccessDenied`.
 - `org.freedesktop.impl.portal.ScreenCast` version 6: CreateSession, SelectSources, Start; AvailableSourceTypes = MONITOR|WINDOW (VIRTUAL after multi-output); AvailableCursorModes = 3 (Hidden|Embedded) until Metadata ships in S15, then 7.
 - `org.freedesktop.impl.portal.Screenshot` version 3: Screenshot (PNG `file://` uri, `target` option), PickColor (region loupe), AvailableTargets matching the picker tabs.
+- `org.freedesktop.impl.portal.GlobalShortcuts` version 1: CreateSession, BindShortcuts, ListShortcuts; signals Activated, Deactivated (ShortcutsChanged not sent yet).
 - `org.freedesktop.impl.portal.Request` (Close) at each handle; `org.freedesktop.impl.portal.Session` (Close, Closed) at each session handle.
 - Start replies only after core BoundProps supplies the node's global id and `object.serial`. Results: `streams a(ua{sv})`: node_id = bound global id, `pipewire-serial` t = `object.serial`, `position` (ii), `size` (ii), `source_type` (WINDOW for toplevel; MONITOR for output, region, ultrawide, switchable unless app requested VIRTUAL), `mapping_id`; plus `persist_mode` = min(requested, user choice), 0 when Remember is hidden. Include `restore_data` only for nonzero modes.
 

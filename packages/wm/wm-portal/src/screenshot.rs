@@ -5,7 +5,8 @@
 //! captured as one still through wm, encoded as PNG on a worker thread and
 //! saved under `<pictures>/Screenshots`. A call answers with the file's
 //! `file://` URI; Print only saves. Non-interactive calls skip the picker and
-//! capture the first output. PickColor is not implemented (response 2).
+//! capture the first output. PickColor shares the capture path (see `color`).
+mod color;
 mod job;
 mod request;
 mod save;
@@ -23,6 +24,7 @@ use crate::{
 use job::{Job, Origin, Stage};
 use saver::Saver;
 use std::{io, os::fd::BorrowedFd};
+use stilra_color::Rgba;
 use stilra_dbus::{Interface, Value};
 
 pub const INTERFACE: &str = "org.freedesktop.impl.portal.Screenshot";
@@ -58,6 +60,8 @@ pub struct Env<'a> {
 enum Outcome {
     /// `file://` URI of the saved PNG.
     Saved(String),
+    /// PickColor: the clicked pixel.
+    Color(Rgba),
     Cancelled,
     Failed,
 }
@@ -121,6 +125,7 @@ impl Screenshots {
 
         match outcome {
             PickOutcome::Chosen { selection, .. } => self.locate(key, Some(selection), env),
+            PickOutcome::Color(color) => self.finish(key, Outcome::Color(color), env),
             PickOutcome::Cancelled => self.finish(key, Outcome::Cancelled, env),
             PickOutcome::Failed => self.finish(key, Outcome::Failed, env),
         }
@@ -146,14 +151,26 @@ impl Screenshots {
 
         let job = self.jobs.remove(index);
 
-        env.requests.push(WmRequest::Stop {
-            key,
-            reason: reason::CLIENT,
-        });
+        // A color pick's session ended with its frame.
+        if !matches!(job.stage, Stage::Choosing) {
+            env.requests.push(WmRequest::Stop {
+                key,
+                reason: reason::CLIENT,
+            });
+        }
 
-        let Origin::Request { call, .. } = job.origin else {
-            report_print(&outcome);
-            return Ok(());
+        let call = match job.origin {
+            Origin::Request { call, .. } => call,
+            Origin::Color { call, .. } => {
+                // No-op when the picker itself ended the pick.
+                env.picker.close(key);
+
+                call
+            }
+            Origin::Print => {
+                report_print(&outcome);
+                return Ok(());
+            }
         };
 
         let (code, results) = match outcome {
@@ -161,6 +178,7 @@ impl Screenshots {
                 RESPONSE_SUCCESS,
                 vec![("uri".to_owned(), Value::String(uri))],
             ),
+            Outcome::Color(color) => (RESPONSE_SUCCESS, color::color_results(color)),
             Outcome::Cancelled => (RESPONSE_CANCELLED, vec![]),
             Outcome::Failed => (RESPONSE_OTHER, vec![]),
         };
@@ -174,6 +192,6 @@ fn report_print(outcome: &Outcome) {
     match outcome {
         Outcome::Saved(uri) => eprintln!("wm-portal: screenshot saved {uri}"),
         Outcome::Failed => eprintln!("wm-portal: screenshot failed"),
-        Outcome::Cancelled => {}
+        Outcome::Color(_) | Outcome::Cancelled => {}
     }
 }

@@ -20,6 +20,7 @@ mod revoke;
 pub mod scope;
 mod screencast;
 mod screenshot;
+mod shortcuts;
 mod slot;
 mod stream;
 pub mod streams;

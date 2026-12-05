@@ -31,6 +31,8 @@ use wayland_protocols_wlr::layer_shell::v1::client::{
 pub enum Event {
     Configure(Kind, i32, i32, u32),
     Closed(Kind),
+    /// The surface entered an output (`State::output_of` knows it).
+    Entered(Kind),
     Released(Kind),
     Key(Kind, Key),
     Pointer(Kind, Pointer),
@@ -175,6 +177,7 @@ impl Dispatch<WlSurface, Kind> for State {
                 .find(|known| known.proxy == output)
         {
             state.entered.push((*kind, known.name.clone()));
+            state.events.push(Event::Entered(*kind));
         }
     }
 }

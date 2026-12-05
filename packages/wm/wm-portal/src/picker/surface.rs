@@ -25,6 +25,7 @@ use super::session::State;
 pub enum Kind {
     Picker,
     Region,
+    Color,
     Consent,
 }
 

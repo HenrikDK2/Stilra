@@ -5,7 +5,7 @@
     design: docs/design/screenshare/README.md.
   </copyright>
 
-  <interface name="wm_share_v1" version="1">
+  <interface name="wm_share_v1" version="2">
     <description summary="screen sharing between wm and wm-portal">
       Advertised only on the private connection wm hands to the wm-portal process
       it spawns (WAYLAND_SOCKET). Any other client never sees this global.
@@ -231,6 +231,23 @@
       <arg name="id" type="string"/>
     </request>
 
+    <request name="bind_shortcut" since="2">
+      <description summary="register a GlobalShortcuts trigger">
+        The portal asks wm to deliver one key combo of a GlobalShortcuts session.
+        trigger is wm combo text (`ctrl+alt+a`, `super+return`). wm answers with
+        shortcut_status. Same session and id again: replaces the earlier trigger.
+        A wm key bind on the same combo wins.
+      </description>
+      <arg name="session" type="string" summary="session object path"/>
+      <arg name="id" type="string" summary="shortcut id chosen by the app"/>
+      <arg name="trigger" type="string"/>
+    </request>
+
+    <request name="unbind_shortcuts" since="2">
+      <description summary="drop every shortcut of a session"/>
+      <arg name="session" type="string"/>
+    </request>
+
     <event name="revoke_grant">
       <description summary="panel Revoke or Forget">
         The portal deletes the grant (and its PermissionStore entries), then
@@ -301,6 +318,28 @@
       </description>
       <arg name="pid" type="uint"/>
       <arg name="desktop_id" type="string"/>
+    </event>
+
+    <event name="shortcut_status" since="2">
+      <description summary="answer to bind_shortcut">
+        bound 1: the combo now reaches the portal. bound 0: rejected (trigger
+        unparsable, a wm key bind owns the combo, or another portal shortcut
+        holds it).
+      </description>
+      <arg name="session" type="string"/>
+      <arg name="id" type="string"/>
+      <arg name="bound" type="uint"/>
+    </event>
+
+    <event name="shortcut_activated" since="2">
+      <description summary="a bound combo was pressed or released">
+        pressed 1 on the key press, 0 on its release, even when modifiers changed
+        in between. time is the input event time in ms.
+      </description>
+      <arg name="session" type="string"/>
+      <arg name="id" type="string"/>
+      <arg name="time" type="uint"/>
+      <arg name="pressed" type="uint"/>
     </event>
   </interface>
 

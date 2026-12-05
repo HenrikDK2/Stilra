@@ -1,0 +1,45 @@
+//! Portal glue for [`GlobalShortcuts`]: calls, frontend changes and wm events.
+use super::Portal;
+use crate::shortcuts::{Env, GlobalShortcuts};
+
+use std::io;
+use stilra_dbus::Message;
+
+impl Portal {
+    /// Runs `step` on the shortcut sessions with the services they need.
+    fn with_shortcuts<R>(&mut self, step: impl FnOnce(&mut GlobalShortcuts, &mut Env) -> R) -> R {
+        let mut env = Env {
+            bus: &mut self.bus,
+            wm: self.wm.as_mut(),
+        };
+
+        step(&mut self.shortcuts, &mut env)
+    }
+
+    pub(super) fn shortcuts_call(&mut self, call: &Message) -> io::Result<()> {
+        self.with_shortcuts(|shortcuts, env| shortcuts.call(call, env))
+    }
+
+    pub(super) fn shortcuts_close_all(&mut self) -> io::Result<()> {
+        self.with_shortcuts(|shortcuts, env| shortcuts.close_all(env))
+    }
+
+    pub(super) fn shortcut_status(
+        &mut self,
+        session: &str,
+        id: &str,
+        bound: bool,
+    ) -> io::Result<()> {
+        self.with_shortcuts(|shortcuts, env| shortcuts.status(session, id, bound, env))
+    }
+
+    pub(super) fn shortcut_activated(
+        &mut self,
+        session: &str,
+        id: &str,
+        time: u32,
+        pressed: bool,
+    ) -> io::Result<()> {
+        self.with_shortcuts(|shortcuts, env| shortcuts.activated(session, id, time, pressed, env))
+    }
+}

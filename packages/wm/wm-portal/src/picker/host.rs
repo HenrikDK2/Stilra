@@ -2,6 +2,7 @@
 //! and the data feed, and reports outcomes to the portal.
 use super::{
     PickKind, PickOutcome, PickRequest,
+    color_ui::ColorUi,
     consent::Consent,
     model::{Context, Model, Purpose},
     region_ui::RegionUi,
@@ -33,6 +34,12 @@ pub(super) struct Active {
     pub hover: Option<super::hit::Hit>,
     /// Region launched without the picker: Esc ends the request.
     pub region_only: bool,
+    /// Color pick overlay (`PickKind::Color`); the model and picker surface
+    /// stay unused then.
+    pub color: Option<ColorUi>,
+    pub color_surface: Option<Surface>,
+    /// The portal knows which output the color overlay covers.
+    pub color_reported: bool,
 }
 
 pub(super) struct ActiveConsent {
@@ -56,6 +63,8 @@ pub struct Host {
     pub(super) waiting: VecDeque<PickRequest>,
     pub(super) waiting_consent: VecDeque<super::ConsentRequest>,
     pub(super) outcomes: Vec<(u64, PickOutcome)>,
+    /// Color overlays that are up: ticket and output, for the portal to take.
+    pub(super) views: Vec<(u64, String)>,
     pub(super) look: Option<Look>,
     pub(super) text: Option<Text>,
     pub(super) shapes: Shapes,
@@ -76,6 +85,7 @@ impl Host {
             waiting: VecDeque::new(),
             waiting_consent: VecDeque::new(),
             outcomes: Vec::new(),
+            views: Vec::new(),
             look: None,
             text: None,
             shapes: Shapes::default(),
@@ -172,12 +182,19 @@ impl Host {
             return;
         };
 
-        if link.state.feed.object.is_none() {
+        let color = request.kind == PickKind::Color;
+
+        // A color pick shows no sources, so it needs no catalog feed.
+        if !color && link.state.feed.object.is_none() {
             link.state.feed.object = Some(link.share.get_picker(&queue, ()));
         }
 
         let surface = Surface::new(
-            super::surface::Kind::Picker,
+            if color {
+                super::surface::Kind::Color
+            } else {
+                super::surface::Kind::Picker
+            },
             compositor,
             shell,
             None,
@@ -187,7 +204,7 @@ impl Host {
         let purpose = match request.kind {
             PickKind::ScreenCast => Purpose::ScreenCast,
             PickKind::Switch => Purpose::Switch,
-            PickKind::Screenshot => Purpose::Screenshot,
+            PickKind::Screenshot | PickKind::Color => Purpose::Screenshot,
         };
 
         let context = Context {
@@ -197,15 +214,24 @@ impl Host {
             remember: request.remember,
         };
 
+        let (picker_surface, color_surface) = if color {
+            (None, Some(surface))
+        } else {
+            (Some(surface), None)
+        };
+
         self.active = Some(Active {
             ticket: request.ticket,
             model: Model::new(context),
-            surface: Some(surface),
+            surface: picker_surface,
             region: None,
             region_surface: None,
             region_output: None,
             hover: None,
             region_only: false,
+            color: None,
+            color_surface,
+            color_reported: false,
         });
         let _ = link.connection.flush();
     }

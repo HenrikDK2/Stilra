@@ -11,6 +11,7 @@ pub mod wm_capture;
 pub mod wm_frames;
 mod wm_requests;
 mod wm_session;
+pub mod wm_shortcuts;
 
 pub use flow::{Flow, PeerId};
 pub use portal::ChildId;

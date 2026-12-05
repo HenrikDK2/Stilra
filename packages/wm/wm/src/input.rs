@@ -154,23 +154,15 @@ impl State {
             }
         }
 
+        self.portal_shortcuts_release_all();
         self.pressed.fill(false);
         self.routes.fill(KeyRoute::Focus);
 
         self.modifiers([0; 4])
     }
 
-    pub fn key(&mut self, time: u32, key: u32, down: bool) {
-        self.trace.push(Event::Key(key, down));
-        let i = key as usize;
-
-        if i >= self.pressed.len() {
-            return;
-        }
-
-        self.pass_xkey(time, key, down);
-        self.pressed[i] = down;
-
+    /// Recomputes the depressed modifier mask when `key` is a modifier key.
+    fn update_modifiers(&mut self, key: u32) {
         let modifier = match key {
             42 | 54 => Some((SHIFT, 42, 54)),
             56 | 100 => Some((ALT, 56, 100)),
@@ -189,10 +181,26 @@ impl State {
 
             self.modifiers(mods)
         }
+    }
+
+    pub fn key(&mut self, time: u32, key: u32, down: bool) {
+        self.trace.push(Event::Key(key, down));
+        let i = key as usize;
+
+        if i >= self.pressed.len() {
+            return;
+        }
+
+        self.pass_xkey(time, key, down);
+        self.pressed[i] = down;
+        self.update_modifiers(key);
 
         if !down {
             match std::mem::take(&mut self.routes[i]) {
-                KeyRoute::Binding => return,
+                KeyRoute::Binding => {
+                    self.portal_shortcut_release(time, key);
+                    return;
+                }
                 KeyRoute::Pass => {
                     self.release_pass(time, key);
                     return;
@@ -231,6 +239,12 @@ impl State {
             self.routes[i] = KeyRoute::Binding;
             self.execute(action);
             self.trace.push(Event::Action(action.name()));
+            return;
+        }
+
+        // No wm action: a portal GlobalShortcuts trigger may own the combo.
+        if shortcuts && self.portal_shortcut_press(time, key, combo) {
+            self.routes[i] = KeyRoute::Binding;
             return;
         }
 

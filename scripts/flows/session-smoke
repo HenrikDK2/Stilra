@@ -116,6 +116,7 @@ from policy_flow import (
     policy_wlr,
 )
 from share_live_flow import share_live_chip, share_live_saved
+from share_shortcuts_flow import share_shortcuts
 from share_flow import (
     share_actions,
     share_launch,
@@ -244,6 +245,7 @@ if __name__ == "__main__":
             share_pacing,
             share_pool,
             share_region,
+            share_shortcuts,
             share_sources,
             share_switch,
             share_thumbnail,

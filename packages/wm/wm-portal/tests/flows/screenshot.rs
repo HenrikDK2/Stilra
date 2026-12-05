@@ -12,17 +12,17 @@ use super::streams::{FULL, wait_armed};
 use std::path::PathBuf;
 use stilra_dbus::{Message, Value};
 
-const APP: &str = "org.example.Shooter";
+pub(super) const APP: &str = "org.example.Shooter";
 const REQUEST: &str = "/org/freedesktop/portal/desktop/request/1_1/shot";
-const OUTPUT: &str = "HEADLESS-1";
+pub(super) const OUTPUT: &str = "HEADLESS-1";
 
 /// `wm_share_session_v1.reason` client.
 const REASON_CLIENT: u32 = 0;
 
-const ORANGE: u32 = 0x00ff_8000;
+pub(super) const ORANGE: u32 = 0x00ff_8000;
 
 /// Starts the portal with a fake wm and the scripted pick.
-fn portal(pick: &str) -> (Flow, PeerId) {
+pub(super) fn portal(pick: &str) -> (Flow, PeerId) {
     let mut flow = Flow::new();
     let frontend = flow.frontend();
 
@@ -48,7 +48,7 @@ fn screenshot_call(interactive: bool) -> Message {
 }
 
 /// Produces the one frame of the first still session.
-fn produce(flow: &mut Flow, crop: Rect) {
+pub(super) fn produce(flow: &mut Flow, crop: Rect) {
     wait_armed(flow);
     flow.wm().produce(
         0,

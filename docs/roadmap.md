@@ -24,7 +24,8 @@ Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel
 
 Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`. Done incl. optimization phase, LIVE chip, data-control, primary selection.
 
-- Missing: PickColor.
+- Done: Screenshot PickColor (loupe over frozen wm capture), GlobalShortcuts (portal over `wm_share_v1` v2, remembered binds, wm binds win).
+- Missing: GlobalShortcuts `ShortcutsChanged` + approval UI; flow for the real PickColor overlay.
 - Optimization rule (owner): a few ms extra share latency is fine. Use every technique that cuts wm main-thread time, CPU or memory: async capture off the main thread (pool job + eventfd completion), GPU/dmabuf copies, frame coalescing, pacing to consumer demand, damage-only copies, deferred low-priority work. The display path never pays for sharing.
 
 ### Zero-copy and GPU renderer (decision 0003)
@@ -47,9 +48,8 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Other missing features
 
-In flight: PickColor + GlobalShortcuts; `set_window_geometry` + scaled borders + cursor surfaces; color (vividness, brightness, night light, ICC, HDR->SDR captures). Queued after GPU optimization: YCbCr, S12-S14. Queued after panel: `stilra-wlclient` fractional scale. Later: XWayland native scaling, multi-output scales.
+In flight: `set_window_geometry` + scaled borders + cursor surfaces; color (vividness, brightness, night light, ICC, HDR->SDR captures). Queued after GPU optimization: YCbCr, S12-S14. Queued after panel: `stilra-wlclient` fractional scale. Later: XWayland native scaling, multi-output scales.
 
-- `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.
 - Per-output "SDR vividness" 0-100 % (default 0).
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
 - Brightness control scales reference white, not the PQ signal.

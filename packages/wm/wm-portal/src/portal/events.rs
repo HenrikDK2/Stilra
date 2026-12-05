@@ -67,6 +67,15 @@ impl Portal {
                 WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
                 WmEvent::Picker(kind) => self.picker.direct(kind),
                 WmEvent::MaxFps(max_fps) => self.streams.set_max_fps(max_fps),
+                WmEvent::ShortcutStatus { session, id, bound } => {
+                    self.shortcut_status(&session, &id, bound)?
+                }
+                WmEvent::ShortcutActivated {
+                    session,
+                    id,
+                    time,
+                    pressed,
+                } => self.shortcut_activated(&session, &id, time, pressed)?,
                 WmEvent::Capture { key, event } if self.screenshots.owns_key(key) => {
                     self.screenshot_capture(key, event)?
                 }
@@ -114,6 +123,13 @@ impl Portal {
     /// Delivers finished picks and stream starts, then mirrors grant changes.
     pub(super) fn drain_seams(&mut self) -> io::Result<()> {
         let mut outcomes = Vec::new();
+        let mut views = Vec::new();
+
+        self.picker.take_views(&mut views);
+
+        if !views.is_empty() {
+            self.screenshot_views(views)?;
+        }
 
         self.picker.take_outcomes(&mut outcomes);
 

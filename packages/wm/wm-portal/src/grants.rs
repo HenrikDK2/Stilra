@@ -4,6 +4,7 @@
 //! and app key to a selection. Permanent grants also live in the grants file;
 //! session grants live in memory, so a portal restart forgets them.
 mod file;
+pub(crate) use file::{escape, state_file, unescape, write_atomic};
 pub mod source;
 
 use source::Selection;

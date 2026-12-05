@@ -13,6 +13,9 @@ pub(super) enum Origin {
     },
     /// The Print key: the file is the only result; the PNG also goes to the clipboard.
     Print,
+    /// A PickColor call; `handle` is its Request object path. The still is
+    /// never saved: the picker reads the pixel from it.
+    Color { call: Box<Message>, handle: String },
 }
 
 impl Origin {
@@ -21,6 +24,15 @@ impl Origin {
         match self {
             Self::Request { copy, .. } => *copy,
             Self::Print => true,
+            Self::Color { .. } => false,
+        }
+    }
+
+    /// The Request object path of the call, if a call started the job.
+    pub(super) fn handle(&self) -> Option<&str> {
+        match self {
+            Self::Request { handle, .. } | Self::Color { handle, .. } => Some(handle),
+            Self::Print => None,
         }
     }
 }
@@ -38,6 +50,8 @@ pub(super) enum Stage {
     Capturing,
     /// The worker thread encodes and writes the file.
     Saving,
+    /// Color pick: the frame is with the picker, the user has not clicked yet.
+    Choosing,
 }
 
 /// What wm offered for the still session.

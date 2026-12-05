@@ -11,6 +11,7 @@ use crate::{
     revoke,
     screencast::{self, GrantNotice, ScreenCast, Services},
     screenshot::{self, Screenshots},
+    shortcuts::{self, GlobalShortcuts},
     streams::{self, Streams},
     wm::{WmEvent, WmLink},
 };
@@ -22,6 +23,7 @@ use stilra_sys::event::Poll;
 
 mod events;
 mod screenshots;
+mod shortcut_calls;
 
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";
 pub const OBJECT_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -43,6 +45,7 @@ pub struct Portal {
     picker: Box<dyn Picker>,
     streams: Box<dyn Streams>,
     screenshots: Screenshots,
+    shortcuts: GlobalShortcuts,
     wm: Option<WmLink>,
     /// Grant changes from the last ScreenCast step, mirrored to wm.
     notices: Vec<GrantNotice>,
@@ -75,6 +78,7 @@ pub fn serve() -> io::Result<()> {
         picker: picker::from_environment(),
         streams,
         screenshots: Screenshots::new()?,
+        shortcuts: GlobalShortcuts::new(),
         wm,
         notices: Vec::new(),
         remember: true,
@@ -107,6 +111,7 @@ fn portal_objects() -> ObjectServer {
     screencast.property("version", Value::U32(6), false);
     objects.export(OBJECT_PATH, screencast::INTERFACE, screencast);
     objects.export(OBJECT_PATH, screenshot::INTERFACE, screenshot::interface());
+    objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
 
     objects
 }
@@ -216,6 +221,10 @@ impl Portal {
             return self.screenshot_call(call);
         }
 
+        if self.shortcuts.handles(call) {
+            return self.shortcuts_call(call);
+        }
+
         let (mut services, screencast) = self.services();
 
         screencast.call(call, &mut services)
@@ -227,6 +236,7 @@ impl Portal {
             let (mut services, screencast) = self.services();
 
             screencast.close_all(&mut services);
+            self.shortcuts_close_all()?;
         }
 
         Ok(())

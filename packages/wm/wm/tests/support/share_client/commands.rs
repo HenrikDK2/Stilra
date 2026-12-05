@@ -11,6 +11,7 @@ use super::protocol::{
 use super::{Offer, Outcome, PickerView, Portal, Stream};
 
 mod frames;
+mod mirror;
 
 /// Owns the connection objects the commands refer to by flow name.
 pub(super) struct Driver {
@@ -92,16 +93,7 @@ impl Driver {
                 self.stream(name)?.session.viewer_removed(id.parse()?);
                 self.acknowledge()
             }
-            ["grant", id, app_key, label, mode] => {
-                let (id, app_key, label) = ((*id).to_owned(), (*app_key).to_owned(), *label);
-                self.share
-                    .grant(id, app_key, label.to_owned(), mode.parse()?);
-                self.acknowledge()
-            }
-            ["ungrant", id] => {
-                self.share.grant_removed((*id).to_owned());
-                self.acknowledge()
-            }
+            ["grant" | "ungrant" | "shortcut" | "unshortcuts", ..] => self.mirror(&words),
             ["destroy", name] => {
                 self.sources
                     .remove(*name)
