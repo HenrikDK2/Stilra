@@ -67,7 +67,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
-    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
+    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles to primaries (`icc.rs`: matrix and LUT, v2/v4); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
@@ -149,7 +149,7 @@ pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads
 render.rs      composition, damage (latency-critical)
-render/        animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), plane leases and what composition skips under KMS planes (plane_lease.rs), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
+render/        night light schedule, fade and temperature (night_light.rs), ICC file loading with fast-path check (output_icc.rs), output tuning rebuild (output_color.rs), animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), plane leases and what composition skips under KMS planes (plane_lease.rs), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
 effects/cache/ tile building and cold wallpaper tile batches
 autostart.rs   schedule configured starts at readiness and reload
@@ -184,7 +184,7 @@ trace.rs       preallocated event recording
 
 ```
 config.rs      binding overrides, spawn command table and pass rules
-config/        window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser (lexer, diagnostics and value parsers from `stilra-config`) and printable defaults
+config/        output color tuning and night light schedule (color.rs, color/night.rs, parser/night.rs), window, output, app, panel, theme and wallpaper settings, skipped files block, shortcut key codes, command quoting, block parser (lexer, diagnostics and value parsers from `stilra-config`) and printable defaults
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry
