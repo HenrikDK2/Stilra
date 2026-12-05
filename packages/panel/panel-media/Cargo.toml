@@ -1,0 +1,16 @@
+[package]
+name = "panel-media"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+stilra-os = { workspace = true }
+stilra-dbus = { workspace = true }
+stilra-sys = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-test = { workspace = true }

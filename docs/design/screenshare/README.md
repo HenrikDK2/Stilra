@@ -145,13 +145,13 @@ app com.obsproject.Studio {    # portal options match the frontend app id
 ## Architecture
 
 Processes:
-1. `wm`: all pixel work. `packages/wm/compositor/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, policy; each < 300 lines). One handler per file: `handlers/image_capture_source.rs`, `image_copy_capture.rs`, `foreign_toplevel_list.rs`, `wlr_screencopy.rs`, `share.rs` (wm_share_v1).
-2. `packages/wm/portal` (`wm-portal`): D-Bus backend, PipeWire producer I/O, picker UI, grants, app scopes. Single epoll thread. Reads slot pixels only for thumbnails, screenshots and PickColor.
-3. `shared/pipewire`: pure codec and state machine (POD encode/decode, native protocol v3 messages, core/client-node state, activation layout view over caller-supplied atomic accessors). No fds, no syscalls, `#![forbid(unsafe_code)]`, depends on nothing. Panel volume reuses it.
+1. `wm`: all pixel work. `packages/wm/wm/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, policy; each < 300 lines). One handler per file: `handlers/image_capture_source.rs`, `image_copy_capture.rs`, `foreign_toplevel_list.rs`, `wlr_screencopy.rs`, `share.rs` (wm_share_v1).
+2. `packages/wm/wm-portal` (`wm-portal`): D-Bus backend, PipeWire producer I/O, picker UI, grants, app scopes. Single epoll thread. Reads slot pixels only for thumbnails, screenshots and PickColor.
+3. `libs/pipewire`: pure codec and state machine (POD encode/decode, native protocol v3 messages, core/client-node state, activation layout view over caller-supplied atomic accessors). No fds, no syscalls, `#![forbid(unsafe_code)]`, depends on nothing. Panel volume reuses it.
 4. `panel`: LIVE chip and popover.
 5. Stock `xdg-desktop-portal` 1.22 frontend, PipeWire + WirePlumber daemons (unmodified).
 
-Unsafe: only `shared/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SCM_RIGHTS), `eventfd`, `peercred` (SO_PEERCRED + `/proc/<pid>/exe`), `SharedMapping` (mmap of foreign memfd; safe atomic u32/u64 load/store at bounds- and alignment-checked offsets). Existing: `memory` (memfd, seal, Mapping), `dmabuf` (Udmabuf, sync), `vk`. No libpipewire, no dlopen of it. `wm-portal` (binary) -> `wm-sys`, `shared-pipewire`, `shared-dbus`, `shared-raster`, `shared-font`.
+Unsafe: only `libs/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SCM_RIGHTS), `eventfd`, `peercred` (SO_PEERCRED + `/proc/<pid>/exe`), `SharedMapping` (mmap of foreign memfd; safe atomic u32/u64 load/store at bounds- and alignment-checked offsets). Existing: `memory` (memfd, seal, Mapping), `dmabuf` (Udmabuf, sync), `vk`. No libpipewire, no dlopen of it. `wm-portal` (binary) -> `stilra-sys`, `stilra-pipewire`, `stilra-dbus`, `stilra-raster`, `stilra-font`.
 
 ### Launch and registration
 
@@ -160,7 +160,7 @@ Unsafe: only `shared/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SCM_R
 - Portal startup: claim name; `UpdateActivationEnvironment` and systemd `SetEnvironment` with `XDG_CURRENT_DESKTOP=wm`, `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`; then `TryRestartUnit xdg-desktop-portal.service` once if its environment lacked `XDG_CURRENT_DESKTOP=wm`.
 - wm sets the same variables for all children. Without `XDG_SESSION_TYPE=wayland` Electron/Chromium use XWayland and libwebrtc's X11 capturer (Wayland windows black).
 - Only `start` commands get app scopes. wm sends `scope_request(pid, desktop_id)` for the escaped `app` label; the portal calls `StartTransientUnit` with `PIDs` for `app-wm-<desktop_id>-<n>.scope`. Requests drop while the portal is unavailable. `terminal` and `launcher` stay unscoped.
-- Shipped files (`packages/wm/portal/data/`):
+- Shipped files (`packages/wm/wm-portal/data/`):
   - `wm.portal`: `[portal]`, `DBusName=org.freedesktop.impl.portal.desktop.wm`, `Interfaces=org.freedesktop.impl.portal.ScreenCast;org.freedesktop.impl.portal.Screenshot`.
   - `wm-portals.conf`: `[preferred]`, `default=kde;gtk`, `org.freedesktop.impl.portal.ScreenCast=wm`, `org.freedesktop.impl.portal.Screenshot=wm`. Default list = installed backends (here: kde).
   - `org.freedesktop.impl.portal.desktop.wm.service`: `[D-BUS Service]`, `Name=org.freedesktop.impl.portal.desktop.wm`, `Exec=<bindir>/wm-portal --ensure`.
@@ -176,7 +176,7 @@ Public Wayland globals wm adds:
 - Both adapters track wm damage per client `wl_buffer`. ext also includes the client's `damage_buffer`.
 - `wm_share_launcher_v1.ensure_portal` ensures the portal runs; it grants no access.
 
-Private `packages/wm/compositor/protocols/wm-share-v1.xml` (portal connection only):
+Private `packages/wm/wm/protocols/wm-share-v1.xml` (portal connection only):
 - Sources: `output_source`, `toplevel_source`, output-local logical `region_source` (optional window pin), `ultrawide_source`, `switchable_source`. `thumbnail_source` ends with the picker. `still_source` supplies one native frame for Screenshot, Print or PickColor. Both omit the capture ring, LIVE entry and trace.
 - `create_session`: wm sends `constraints`, `format` and `modifier` offers, `policy`, then `done(serial)`. Masks are plain `uint` values.
 - `buffer_pool` echoes the latest `done` serial and selects slot count, format, modifiers, memory and maximum size. The pool emits `slot_memfd` or `slot_dmabuf` per offered memory type, then `done`; stale serials get `alloc_failed`.
@@ -302,7 +302,7 @@ Bench (`just bench` scenarios): capture off vs on at 5120x1440@120 and 1920x1080
   - Frame-callback behaviour for hidden captured toplevels in `## Presentation feedback`.
   - `## Session environment`: `XDG_SESSION_TYPE`, `XDG_CURRENT_DESKTOP`, `NIXOS_OZONE_WL`, `ELECTRON_OZONE_PLATFORM_HINT`; app scopes.
 - `docs/decisions/0004-screen-sharing.md`: in-house PipeWire in a separate portal process; wm-allocated buffers; client-node v6 message set, driver cycle, fixation, version gate, pinned `private.h` commit.
-- `docs/architecture.md`: `capture/`, `packages/wm/portal`, `shared/pipewire`; dependency line `wm-portal` -> `wm-sys`, shared crates; `shared-pipewire` depends on nothing.
+- `docs/architecture.md`: `capture/`, `packages/wm/wm-portal`, `libs/pipewire`; dependency line `wm-portal` -> `stilra-sys`, shared crates; `stilra-pipewire` depends on nothing.
 
 ## Test strategy
 
@@ -313,9 +313,9 @@ Headless flows, no real daemons, no network:
 - wlr-screencopy adapter: same assertions via screencopy client; per-buffer damage via `copy_with_damage`.
 - Policy: `direct = deny` → `stopped`, foreign-toplevel-list absent; `ask` → `consent_request` to fake portal client, list empty until allowed; answer once/session/always/deny.
 - wm_share_v1: fake portal client; `buffer_pool` returns memfds; damage events + `ready`; retarget keeps size; pause/private placeholder; window close placeholder; launcher spawn idempotent.
-- shared-pipewire (pure, no sockets): POD round trips; garbage fails closed; client-node state machine fed scripted daemon messages: handshake, Update/PortUpdate, core AddMem, client-node Transport/SetIO, SetActivation, SetActive(true), PortUseBuffers with ALLOC → PortBuffers, PortSetMixInfo (second mix refused), two-step modifier fixation, per-format Buffers dataType, Start/Pause/Suspend (slots kept), driver cycle writes (position, pending, status, signal_time), version mismatch → error. Activation and `spa_io_buffers` offsets asserted against constants from the 1.6.11 tarball.
-- wm-portal I/O: in-process fake daemon on a socketpair through wm-sys `ancillary`/`eventfd`/`SharedMapping`.
-- Portal D-Bus: in-house bus from shared-dbus test support; fake frontend owns `org.freedesktop.portal.Desktop` and calls CreateSession/SelectSources/Start; foreign sender gets AccessDenied; picker auto-answer via test hook; streams (node_id, pipewire-serial from core BoundProps, source_type); Request/Session Close; restore with live grant id → no picker; forged or revoked id → picker; empty app_id → no Remember; `--ensure` against fake bus activation exits only after the name appears.
+- stilra-pipewire (pure, no sockets): POD round trips; garbage fails closed; client-node state machine fed scripted daemon messages: handshake, Update/PortUpdate, core AddMem, client-node Transport/SetIO, SetActivation, SetActive(true), PortUseBuffers with ALLOC → PortBuffers, PortSetMixInfo (second mix refused), two-step modifier fixation, per-format Buffers dataType, Start/Pause/Suspend (slots kept), driver cycle writes (position, pending, status, signal_time), version mismatch → error. Activation and `spa_io_buffers` offsets asserted against constants from the 1.6.11 tarball.
+- wm-portal I/O: in-process fake daemon on a socketpair through stilra-sys `ancillary`/`eventfd`/`SharedMapping`.
+- Portal D-Bus: in-house bus from stilra-dbus test support; fake frontend owns `org.freedesktop.portal.Desktop` and calls CreateSession/SelectSources/Start; foreign sender gets AccessDenied; picker auto-answer via test hook; streams (node_id, pipewire-serial from core BoundProps, source_type); Request/Session Close; restore with live grant id → no picker; forged or revoked id → picker; empty app_id → no Remember; `--ensure` against fake bus activation exits only after the name appears.
 - Picker UI: headless wm + portal; drive keys; assert trace and frame-dump pixel probes (selected vs focus ring, Ctrl+n tab switch, region scrim and minimum).
 - Product timeouts (respawn backoff, Allow arming, toast, keepalive) via `WM_TEST_TIME_SCALE`.
 
@@ -327,21 +327,21 @@ Contract first; each slice own worktree and branch. Done (merged): S0, S1, S5, S
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |
-| S0 contract: `wm-share-v1.xml`, launcher XML, phase1 sections, trace rows, decision 0004, restore_data format, architecture deps | `docs/`, `packages/wm/compositor/protocols/` | none |
+| S0 contract: `wm-share-v1.xml`, launcher XML, phase1 sections, trace rows, decision 0004, restore_data format, architecture deps | `docs/`, `packages/wm/wm/protocols/` | none |
 | S1 capture core + output source + ext-image-copy-capture (shm, linux-dmabuf), async Pool copy, HDR fallback forcing, slot POLLOUT reuse, trace, flows | `compositor/src/capture/`, `handlers/image_capture_source.rs`, `handlers/image_copy_capture.rs`, one-line hook in `render/hdr_surface.rs` | S0 |
 | S2 ext-foreign-toplevel-list, toplevel source, off-screen window composite, `captured` shm import flag, hidden frame callbacks | `handlers/foreign_toplevel_list.rs`, `capture/window.rs`, hook in `handlers/shm.rs` | S1, wm-toplevel-mgmt |
 | S3 cursor embed + cursor session, exclusions (mask/blur), underlay save, direct-present override | `capture/cursor.rs`, `capture/exclude.rs`, `capture/underlay.rs` | S1 |
 | S4 wlr-screencopy adapter, per-buffer damage | `handlers/wlr_screencopy.rs` | S1 |
-| S5 wm-sys wrappers: ancillary, eventfd, peercred, SharedMapping | `shared/sys/` | none |
+| S5 stilra-sys wrappers: ancillary, eventfd, peercred, SharedMapping | `libs/sys/` | none |
 | S6 wm_share_v1 + launcher: buffer pool (max size, VideoCrop), region/ultrawide/switchable/thumbnail sources, armed slots, portal spawn before clients, session env vars, scope requests, keybind actions | `handlers/share.rs`, `capture/ring.rs`, `spawn.rs` hook, `core/action.rs` | S1, S0 |
 | S7 direct-capture policy + consent, toplevel-list gating | `capture/policy.rs` | S1, S5, S6 |
-| S8 shared-pipewire codec + state machine + ABI pin tests | `shared/pipewire/` | S0 |
-| S9 portal D-Bus: ScreenCast v6, Screenshot stub, Request/Session, caller check, grants (random ids), PermissionStore delete, env push, scopes, `--ensure` wait, registration files, nixos snippet | `packages/wm/portal/` | S0, shared-dbus |
-| S10 portal streams: wm_share_v1 client ↔ PipeWire node I/O, capture pacing, MemFd, version gate, mixes | `packages/wm/portal/` | S5, S6, S8, S9 |
-| S11 picker UI + region tool + consent dialog | `packages/wm/portal/` (picker module) | S6 data, shared-raster, shared-font |
+| S8 stilra-pipewire codec + state machine + ABI pin tests | `libs/pipewire/` | S0 |
+| S9 portal D-Bus: ScreenCast v6, Screenshot stub, Request/Session, caller check, grants (random ids), PermissionStore delete, env push, scopes, `--ensure` wait, registration files, nixos snippet | `packages/wm/wm-portal/` | S0, stilra-dbus |
+| S10 portal streams: wm_share_v1 client ↔ PipeWire node I/O, capture pacing, MemFd, version gate, mixes | `packages/wm/wm-portal/` | S5, S6, S8, S9 |
+| S11 picker UI + region tool + consent dialog | `packages/wm/wm-portal/` (picker module) | S6 data, stilra-raster, stilra-font |
 | S12 panel LIVE chip + popover + saved permissions; `wm_panel_v1` capture events | `packages/panel/`, panel protocol | S6, panel |
-| S13 DmaBuf opt-in: udmabuf pod, fixation, live OBS check | `packages/wm/portal/`, `capture/ring.rs` | S10 |
-| S14 Screenshot portal v3 + PNG encoder + Print | `packages/wm/portal/`, `shared/image/` | S9, S6 |
+| S13 DmaBuf opt-in: udmabuf pod, fixation, live OBS check | `packages/wm/wm-portal/`, `capture/ring.rs` | S10 |
+| S14 Screenshot portal v3 + PNG encoder + Print | `packages/wm/wm-portal/`, `libs/image/` | S9, S6 |
 | S15 later: virtual output, 10-bit PQ, Metadata cursor (AvailableCursorModes 7), Vulkan target | various | multi-output, GPU renderer |
 
 Order: S0, S5 → S1, S8, S9 → S2, S3, S4, S6 → S7, S10, S11 → S12, S13, S14. First shippable: S1 (OBS direct). Discord/Chromium/Firefox: S10 + S11. Then optimization agent.

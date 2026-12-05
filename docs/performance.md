@@ -35,7 +35,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 ## Move less data
 
-- Cache pixels already scaled to the final size and premultiplied, and draw them 1:1; resampling per draw is the cost to avoid (32 px icon 33.10 -> 1.03 µs, 64 px 131.37 -> 4.40 µs, `shared-raster` timings test).
+- Cache pixels already scaled to the final size and premultiplied, and draw them 1:1; resampling per draw is the cost to avoid (32 px icon 33.10 -> 1.03 µs, 64 px 131.37 -> 4.40 µs, `stilra-raster` timings test).
 - Reuse matching input storage as the output. Hold it through replacement and rebuild derived pixels only when the output needs them (d707a86, fullscreen video 482 → 26 µs at 1080p and 2366 → 34 µs at 5120×1440, [measurements](benchmarks/2026-12-04-direct-present.json)).
 - Write into the final destination; no staging buffer plus full copy (5396d0d client CPU 19.8 -> 5.7 ms/frame; 55960aa, caf8eaf).
 - Stream large inputs in rows or chunks; no whole-input intermediates (f523004, bd76d0c).
@@ -74,11 +74,11 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Parse key-file indexes in one streaming pass into borrowed `&str` keyed by section, keeping only the needed keys; a generic section list with a linear section lookup per entry is quadratic (300-directory `index.theme`: first icon resolver build 3.10 -> 2.73 ms, PSS -76 KiB, min of 4 alternated runs).
 - Reuse existing kernels, pools and caches before writing new ones (5375da2).
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
-- Rasterize vector art once per (source, size, scale) at the target size, never per draw, and never from a larger intermediate (SVG icon at 48 px: 145 µs per file including read, 8509 Papirus icons mean 163 µs, `shared-svg`).
+- Rasterize vector art once per (source, size, scale) at the target size, never per draw, and never from a larger intermediate (SVG icon at 48 px: 145 µs per file including read, 8509 Papirus icons mean 163 µs, `stilra-svg`).
 - Kernels over full frames: SIMD with scalar tail and identical output in the first version (1820b42 16.6 -> 1.35 ms). Shared crates: autovectorizable loops (no unsafe).
 - Split SIMD kernels into `#[target_feature]` helpers (rustc rejects `#[inline(always)]` there) and check release asm for leftover calls (f551c3ab identical asm; b167ceb1 6.76 -> 6.72 ns/px).
 - Pass hot-kernel inputs as separate arguments; packing them into one struct was rejected (b167ceb1 try: HDR over10 row +5% ns/px).
-- Threads only through the wm-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
+- Threads only through the stilra-sys pool, only when single-thread SIMD misses budget by measurement, min 16384 px per job (f15899e; 027db3a -> 5f336cf).
 - Readability refactors of inner loops: re-time them. Read loop-invariant fields into locals before the loop; do not hide per-element work behind a helper that re-reads them (bbf277e: a progressive JPEG coefficient helper cost 3.5–5 %, so it was folded back inline).
 - One-shot heavy work on an event-loop process (PNG encode of a screenshot) runs on a worker thread that wakes the loop with an eventfd; split the data into bands with independent deflate streams (sync-flushed, Adler combined) so scoped threads share it (screenshot, key to file written: 25 ms at 1080p, 51 ms at 5120x1440, `scripts/bench-screenshot`).
 

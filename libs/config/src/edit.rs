@@ -1,0 +1,194 @@
+//! Layout-preserving edits: change settings of one block and leave every other
+//! byte of the file (comments, spacing, line endings, other blocks) alone.
+
+use crate::{block_header, uncomment};
+use std::{error::Error, fmt, io};
+
+/// Indent of settings added to a block.
+const INDENT: &str = "    ";
+
+/// Why a block could not be edited.
+#[derive(Debug)]
+pub enum EditError {
+    /// The block name appears more than once, so the target is ambiguous.
+    DuplicateBlock(String),
+    /// The block has no closing `}`.
+    UnclosedBlock(String),
+    /// Reading or writing the file failed.
+    Io(io::Error),
+}
+
+impl fmt::Display for EditError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::DuplicateBlock(block) => write!(formatter, "duplicate {block} block"),
+            Self::UnclosedBlock(block) => write!(formatter, "unclosed {block} block"),
+            Self::Io(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl Error for EditError {}
+
+impl From<io::Error> for EditError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// Sets `settings` in the unnamed top-level `block` of `source` and returns the new text.
+///
+/// A setting that exists keeps its line, comment and spacing; only its value changes.
+/// Missing settings are appended before the block's `}`, and a missing block is
+/// appended to the file. Line endings follow the file (`\r\n` if it uses them).
+///
+/// ```
+/// use stilra_config::set_block_settings;
+///
+/// let source = "output {\n    peak = 800 # nits\n}\n";
+/// let edited = set_block_settings(source, "output", &[("peak", "950"), ("min", "0.1")]).unwrap();
+/// assert_eq!(edited, "output {\n    peak = 950 # nits\n    min = 0.1\n}\n");
+///
+/// let created = set_block_settings("# mine\n", "output", &[("peak", "950")]).unwrap();
+/// assert_eq!(created, "# mine\noutput {\n    peak = 950\n}\n");
+/// ```
+pub fn set_block_settings<V: AsRef<str>>(
+    source: &str,
+    block: &str,
+    settings: &[(&str, V)],
+) -> Result<String, EditError> {
+    let mut editor = Editor {
+        block,
+        settings,
+        newline: if source.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        },
+        out: String::with_capacity(source.len()),
+        seen: vec![false; settings.len()],
+        inside: false,
+        found: false,
+    };
+
+    for line in source.split_inclusive('\n') {
+        editor.line(line)?;
+    }
+
+    editor.finish(source)
+}
+
+/// State while copying the file line by line.
+struct Editor<'a, V> {
+    block: &'a str,
+    settings: &'a [(&'a str, V)],
+    newline: &'static str,
+    out: String,
+    /// Which settings were rewritten in place.
+    seen: Vec<bool>,
+    /// The cursor is between the block's `{` and `}`.
+    inside: bool,
+    found: bool,
+}
+
+impl<V: AsRef<str>> Editor<'_, V> {
+    fn line(&mut self, line: &str) -> Result<(), EditError> {
+        let code = uncomment(line.trim_end_matches(['\r', '\n']));
+        let text = code.trim();
+
+        if let Some(header) = block_header(text)
+            && header.trim() == self.block
+        {
+            return self.open(line, code, text.ends_with('}'));
+        }
+
+        if self.inside && text == "}" {
+            self.append_missing();
+            self.inside = false;
+        } else if self.inside && self.assign(line, code) {
+            return Ok(());
+        }
+
+        self.out.push_str(line);
+
+        Ok(())
+    }
+
+    /// Handles the block's header line; `closed` when it ends in `}` on the same line.
+    fn open(&mut self, line: &str, code: &str, closed: bool) -> Result<(), EditError> {
+        if self.found {
+            return Err(EditError::DuplicateBlock(self.block.into()));
+        }
+
+        self.found = true;
+        self.inside = !closed;
+
+        if closed {
+            let close = code.rfind('}').unwrap();
+            self.out.push_str(&line[..close]);
+            self.out.push_str(self.newline);
+            self.append_missing();
+            self.out.push_str(&line[close..]);
+        } else {
+            self.out.push_str(line);
+        }
+
+        Ok(())
+    }
+
+    /// Rewrites the value of a known setting in place; returns whether `code` was one.
+    fn assign(&mut self, line: &str, code: &str) -> bool {
+        let Some((key, value)) = code.split_once('=') else {
+            return false;
+        };
+
+        let Some(index) = self
+            .settings
+            .iter()
+            .position(|(name, _)| *name == key.trim())
+        else {
+            return false;
+        };
+
+        let start = key.len() + 1 + (value.len() - value.trim_start().len());
+        let end = start + value.trim().len();
+        self.out.push_str(&line[..start]);
+        self.out.push_str(self.settings[index].1.as_ref());
+        self.out.push_str(&line[end..]);
+        self.seen[index] = true;
+
+        true
+    }
+
+    fn append_missing(&mut self) {
+        for ((key, value), seen) in self.settings.iter().zip(&self.seen) {
+            if !seen {
+                let value = value.as_ref();
+                let newline = self.newline;
+                self.out
+                    .push_str(&format!("{INDENT}{key} = {value}{newline}"));
+            }
+        }
+    }
+
+    fn finish(mut self, source: &str) -> Result<String, EditError> {
+        if self.inside {
+            return Err(EditError::UnclosedBlock(self.block.into()));
+        }
+
+        if !self.found {
+            if !source.is_empty() && !source.ends_with('\n') {
+                self.out.push_str(self.newline);
+            }
+
+            self.out.push_str(self.block);
+            self.out.push_str(" {");
+            self.out.push_str(self.newline);
+            self.append_missing();
+            self.out.push('}');
+            self.out.push_str(self.newline);
+        }
+
+        Ok(self.out)
+    }
+}

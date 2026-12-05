@@ -1,0 +1,174 @@
+use crate::{backend::kms::Pixels, state::State, trace::Event};
+use stilra_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
+
+pub(crate) struct OutputColor {
+    pub(super) description: ColorDescription,
+    pub(super) rows: SdrPqRows,
+    pub(super) scratch: Vec<u32>,
+    pub(crate) pixels: Pixels,
+}
+
+fn kernel(white: u16) -> SdrPqRows {
+    let mut src = ColorDescription::default();
+    src.luminance.reference_white = f32::from(white);
+    src.luminance.max = f32::from(white);
+    let mut dst = ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        ..src
+    };
+
+    dst.luminance.max = 10000.;
+
+    Transform::new(&src, &dst, Default::default())
+        .sdr_pq_rows()
+        .expect("SDR fits the BT.2020 PQ output")
+        .with_kernel(stilra_sys::color::sdr)
+}
+
+type Settings = (Option<u16>, Option<f64>, Option<f64>);
+fn description((white, peak, min): Settings) -> ColorDescription {
+    let peak = peak
+        .map(|p| p as f32)
+        .filter(|p| p.is_finite() && *p > 0.)
+        .unwrap_or(1000.);
+    let min = min.unwrap_or(0.005) as f32;
+
+    ColorDescription {
+        primaries: Primaries::Bt2020,
+        transfer: Transfer::Pq,
+        luminance: stilra_color::Luminance {
+            reference_white: white.unwrap_or(203).into(),
+            max: peak,
+            min: if min < peak { min } else { 0. },
+            ..ColorDescription::default().luminance
+        },
+        mastering: None,
+    }
+}
+
+pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
+    let description = description(settings);
+    let white = description.luminance.reference_white as u16;
+    s.output_color = Some(Box::new(OutputColor {
+        description,
+        rows: kernel(white),
+        scratch: vec![0; s.w as usize],
+        pixels,
+    }));
+    s.set_output_color(description);
+    s.trace.push(Event::OutputColor(white));
+    s.dirty.add(s.bounds());
+}
+
+pub(crate) fn reload(s: &mut State, settings: Settings) {
+    let mut description = description(settings);
+
+    if let Some(output) = &s.output_color
+        && matches!(output.pixels, Pixels::Pending(_))
+    {
+        description.luminance.max = output.description.luminance.max;
+        description.luminance.min = output.description.luminance.min;
+    }
+
+    let white = description.luminance.reference_white as u16;
+
+    if let Some(output) = &mut s.output_color
+        && output.description != description
+    {
+        output.rows = kernel(white);
+        output.description = description;
+        s.dirty.add(s.bounds());
+        s.set_output_color(description);
+        s.trace.push(Event::OutputColor(white));
+    }
+}
+
+impl OutputColor {
+    pub(crate) fn cursor_white(&self) -> u32 {
+        let mut white = [0];
+        self.rows.xrgb2101010(&[0x00ff_ffff], &mut white);
+
+        white[0]
+    }
+
+    fn span(&mut self, frame: &[u8], start: usize, len: usize) {
+        let input = &mut self.scratch[..len];
+
+        for (word, bytes) in input
+            .iter_mut()
+            .zip(frame[start * 4..(start + len) * 4].as_chunks::<4>().0)
+        {
+            *word = u32::from_le_bytes(*bytes);
+        }
+
+        self.rows
+            .xrgb2101010(input, &mut self.pixels[start..start + len]);
+    }
+}
+
+pub(crate) fn convert(s: &mut State) {
+    if let Some(output) = &mut s.output_color {
+        let width = s.w as usize;
+
+        if output.scratch.len() > width
+            && !(s.hdr_active
+                && s.surfaces.iter().any(|w| {
+                    w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over"))
+                }))
+        {
+            output.scratch.truncate(width);
+            output.scratch.shrink_to_fit();
+        }
+
+        if let Pixels::Pending(damage) = &mut output.pixels {
+            for r in s.dirty.iter() {
+                damage.add(r);
+            }
+
+            return;
+        }
+    }
+
+    if s.hdr_active && super::hdr_surface::covers_output(s) {
+        super::hdr_surface::paint(s);
+        return;
+    }
+
+    let Some(output) = &mut s.output_color else {
+        return;
+    };
+
+    let mut pixels = 0;
+
+    for r in s.dirty.iter() {
+        if let Some(words) = output.pixels.packed_mut()
+            && super::parallel::convert(
+                s.pixel_pool.as_ref(),
+                &output.rows,
+                &s.frame,
+                words,
+                s.w as usize,
+                r,
+            )
+        {
+            pixels += r.w as u64 * r.h as u64;
+            continue;
+        }
+
+        for y in r.y..r.y + r.h {
+            output.span(
+                &s.frame,
+                y as usize * s.w as usize + r.x as usize,
+                r.w as usize,
+            );
+            pixels += r.w as u64;
+        }
+    }
+
+    super::hdr_surface::paint(s);
+
+    if pixels > 0 {
+        s.trace.push(Event::Number("output-color-pixels", pixels));
+    }
+}

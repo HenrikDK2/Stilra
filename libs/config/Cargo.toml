@@ -1,0 +1,11 @@
+[package]
+name = "stilra-config"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-os = { workspace = true }
+
+[lints]
+workspace = true
+

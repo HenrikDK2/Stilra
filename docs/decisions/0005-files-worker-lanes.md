@@ -11,7 +11,7 @@
   - operations: copy, move, trash, delete, fsync, and the archiver child (extract, compress).
 - Slow filesystem: a loader job blocked > 300 ms on one filesystem moves that filesystem's pending jobs to an extra lane; at most 2 extra (4 lanes total); an extra lane exits when drained.
 - Lanes block on a futex-backed channel while idle (0 wakeups); results return through a bounded queue plus one completion eventfd watched by the main loop.
-- Pixel work on a lane runs single-threaded: `shared-image` calls pass worker count 1.
+- Pixel work on a lane runs single-threaded: `stilra-image` calls pass worker count 1.
 
 ## Why
 
@@ -19,5 +19,5 @@ A slow disk, network mount or long copy must never delay a frame or a listing of
 
 ## Consequences
 
-- Threads come from `std`; any new sync primitive with unsafe lives in `shared/sys`.
+- Threads come from `std`; any new sync primitive with unsafe lives in `libs/sys`.
 - Benches report idle wakeups and CPU per lane; lanes must not raise idle wakeups above 0.

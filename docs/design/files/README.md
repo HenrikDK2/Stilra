@@ -142,7 +142,7 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 
 Block, keys and defaults: `phase1.md` `## Files`.
 
-- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `shared-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
+- Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, `panel.theme` and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
 - Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
 - wm accepts the `files` block and skips its body, nested blocks included (no diagnostics); it does not start the app. Dock: `panel { dock = foot firefox files }`.
 - State (not config): `$XDG_STATE_HOME/wm/files` holds window size, sidebar width, collapsed sections, per-folder view/sort overrides (512 folders, LRU). Bookmarks live in the GTK file (default) or `$XDG_STATE_HOME/wm/files-bookmarks`.
@@ -178,20 +178,20 @@ New component group `packages/files/` (own process, talks to wm only over Waylan
 
 | Crate | Kind | Holds |
 | --- | --- | --- |
-| `files/app` | bin `files` | Wayland client, event loop, views, menus, dialogs, input, config reload, FileManager1 server |
-| `files/core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
-| `files/ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
-| `shared/keymap` | lib `shared-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
-| `shared/config` | lib `shared-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel/app` |
+| `files/files` | bin `files` | Wayland client, event loop, views, menus, dialogs, input, config reload, FileManager1 server |
+| `files/files-core` | lib `files-core` | pure model, no I/O: entry table, natural sort, filter, selection, history, undo log, bookmarks file format, user-dirs parse, mountinfo parse, trashinfo format, conflict naming |
+| `files/files-ops` | lib `files-ops` | workers and jobs: listing, stat batches, statvfs, MIME/apps load, thumbnails, copy/move/trash/delete, extract, busy-process scan; job queues + completion eventfd |
+| `libs/keymap` | lib `stilra-keymap` | XKB v1 text keymap parser for clients: keycode → keysym → UTF-8, modifier levels, repeat |
+| `libs/config` | lib `stilra-config` | reader for the documented `## Config` syntax (quoting, comments, nested blocks, diagnostics) and `theme` tokens; replaces the ad-hoc reader in `panel` |
 
-Reuses: `shared-raster` (shapes, icons), `shared-font` (text), `shared-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `shared-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `wm-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and `renameat2(RENAME_NOREPLACE)`). Deps stay workspace + `wayland-*`; archives go through the external `bsdtar` program (runtime tool, not a crate). wm-core keeps its own parser (libraries depend on nothing); `shared-config` is flow-tested against the same config fixtures.
+Reuses: `stilra-raster` (shapes, icons), `stilra-font` (text), `stilra-image` (PNG/JPEG/PPM decode, scaling, EXIF orientation), `stilra-dbus` (UDisks2 on the system bus, FileManager1 on the session bus), `stilra-sys` (epoll, eventfd, timers, inotify, signals; new statvfs and `renameat2(RENAME_NOREPLACE)`). Deps stay workspace + `wayland-*`; archives go through the external `bsdtar` program (runtime tool, not a crate). wm-core keeps its own parser (libraries depend on nothing); `stilra-config` is flow-tested against the same config fixtures.
 
 Threads:
 - Main thread: one epoll loop (Wayland fd, inotify fd, mountinfo fd, D-Bus fds, completion eventfd, signalfd, timerfd). File I/O only for config (start and change), fonts at start and procfs reads (mountinfo, which never block); everything else, including the archiver lookup, runs on a lane.
 - Loader lane: listing, stat batches, statvfs, thumbnails, MIME/apps, properties sums. Priority: visible listing > visible thumbnails > metadata/statvfs > prefetch.
 - Operations lane: copy, move, trash, delete, fsync, and the archiver child (extract, compress: spawned, `-v` output read from a pipe, waited on by this lane). Kept separate so a slow USB write never delays a listing.
 - A loader job blocked > 300 ms on one filesystem (sleeping disk, NFS) moves that filesystem's pending jobs to a lane of its own (max 2 extra, exit when drained); the folder shows "Waiting for disk…".
-- `shared-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1. Lanes: `decisions/0005-files-worker-lanes.md` (ADR 0002 covers compositor pixel threads only).
+- `stilra-image` spawns its own scoped threads per call today (scale: up to 8 when output ≥ 1 MPx; JPEG packing: up to 4 at ≥ 4 MPx). S6 adds a worker-count parameter; thumbnails pass 1. Lanes: `decisions/0005-files-worker-lanes.md` (ADR 0002 covers compositor pixel threads only).
 
 ## Data sources (in-house only)
 
@@ -200,8 +200,8 @@ Threads:
 - User dirs: `$XDG_CONFIG_HOME/user-dirs.dirs` (`XDG_*_DIR="$HOME/…"`), defaults when absent.
 - Mounts: `/proc/self/mountinfo` parsed at start (main thread, procfs never blocks); re-read on `EPOLLPRI` from the open fd (kernel signals mount table changes; no polling). Kept: sources under `/dev/` (not `loop` unless under `/run/media`), plus mounts under `/run/media/$USER`, `/media`, `/mnt`. Filesystems collapse by `major:minor` (btrfs subvolumes `/`, `/home`, `/nix` → one); hidden: `devices.hide`, pseudo filesystems, `/boot`, `/efi`.
 - Drives: each filesystem's block device maps to its disk via `/sys/class/block/<part>/..` (partition → parent; device-mapper/LUKS via `/sys/class/block/dm-N/slaves/`), or UDisks2 `Block.Drive`. One row per disk; mount point for Open = largest mounted filesystem. Name: label of that filesystem from `/dev/disk/by-label/*` (`read_link`), else UDisks2 `Drive.Model`, else "System" when it holds `/`. Removable: `/sys/class/block/<disk>/removable` or UDisks2 `Drive.Removable`; model from `/sys/class/block/<disk>/device/model`.
-- Free space: `statvfs(mount point)` via new `wm-sys::fs::statvfs` (safe wrapper): free `f_bavail * f_frsize`, total `f_blocks * f_frsize`, summed per drive. Runs as a loader job (never on the main loop; a hung network mount blocks only its lane). Triggered on: first frame done, mountinfo change, navigation into the filesystem, completion of an operation touching it, coalesced inotify writes in the shown folder (at most once per second, deadline armed only while events arrive), keyboard focus gain. No periodic timer.
-- Unmounted drives, mount/unmount/eject: UDisks2 over `shared-dbus` (system bus, async on epoll) after the first frame: `ObjectManager.GetManagedObjects` once; then `AddMatch` rules with `sender=org.freedesktop.UDisks2,path_namespace=/org/freedesktop/UDisks2` for `InterfacesAdded`/`InterfacesRemoved` and for `PropertiesChanged` with `arg0` = `org.freedesktop.UDisks2.Filesystem`, `.Block`, `.Drive` only (not `Drive.Ata`, `Drive.Nvme`, `Job`, which refresh on timers). Calls: `Filesystem.Mount/Unmount`, `Drive.PowerOff`; polkit prompts come from the user's agent. UDisks2 absent: Devices shows mounted drives only; Unmount/Eject hidden.
+- Free space: `statvfs(mount point)` via new `stilra-sys::fs::statvfs` (safe wrapper): free `f_bavail * f_frsize`, total `f_blocks * f_frsize`, summed per drive. Runs as a loader job (never on the main loop; a hung network mount blocks only its lane). Triggered on: first frame done, mountinfo change, navigation into the filesystem, completion of an operation touching it, coalesced inotify writes in the shown folder (at most once per second, deadline armed only while events arrive), keyboard focus gain. No periodic timer.
+- Unmounted drives, mount/unmount/eject: UDisks2 over `stilra-dbus` (system bus, async on epoll) after the first frame: `ObjectManager.GetManagedObjects` once; then `AddMatch` rules with `sender=org.freedesktop.UDisks2,path_namespace=/org/freedesktop/UDisks2` for `InterfacesAdded`/`InterfacesRemoved` and for `PropertiesChanged` with `arg0` = `org.freedesktop.UDisks2.Filesystem`, `.Block`, `.Drive` only (not `Drive.Ata`, `Drive.Nvme`, `Job`, which refresh on timers). Calls: `Filesystem.Mount/Unmount`, `Drive.PowerOff`; polkit prompts come from the user's agent. UDisks2 absent: Devices shows mounted drives only; Unmount/Eject hidden.
 - Trash (freedesktop Trash spec): home filesystem → `$XDG_DATA_HOME/Trash`. Other filesystem → `$topdir/.Trash/$uid` if `$topdir/.Trash` exists, has the sticky bit and is not a symlink; else `$topdir/.Trash-$uid` (mode 0700). Steps: create `info/<name>.trashinfo` with `create_new` (suffix on exists), then `rename(2)` into `files/<name>`; on rename failure unlink the info file. `Path=` relative to `$topdir` for topdir trashes, absolute for home. Never copies across filesystems into home Trash. uid from the `Uid:` line of `/proc/self/status`.
 - Copy: `std::io::copy` on `File::take(chunk)` per chunk (kernel `copy_file_range`, reflink on btrfs/xfs): 8 MiB chunks, 1 MiB on removable targets; progress per chunk; `fsync` at the end on removable targets; mode and mtime preserved (`File::set_times`).
 - MIME and apps: extension globs from `$XDG_DATA_DIRS/mime/globs2` plus magic for PNG/JPEG/ZIP/PDF/ELF; apps from `$XDG_DATA_DIRS/applications/*.desktop` and `mimeapps.list`. Loader job prefetched once idle after the first frame; refreshed when those directories' mtimes change (stat checked on the loader at menu open).
@@ -224,7 +224,7 @@ Threads:
 - Guards before writing: total size above free space of the destination (statvfs) refuses with a message; total / archive size > 1000:1 and total > 1 GiB asks first. Encrypted archives ("passphrase" in bsdtar's error): message "Encrypted archives are not supported"; no passphrase prompt.
 - Extract: `mkdirat` a fresh hidden temp folder `.<stem>.extract-<n>` (mode 0700) inside the destination, then `bsdtar -x -v -f <archive> -C <temp> --no-same-owner`. Never `-P`, so bsdtar's default security stays on: absolute paths and `..` components are refused and nothing is written through a symlink (secure-symlinks default).
 - Verify: walk the temp folder without following links (`symlink_metadata`). Symlinks whose target, resolved lexically from the link's own folder in the final location, leaves the destination are removed and listed as skipped. Devices, FIFOs and sockets are removed and listed. Mode bits keep bsdtar's umask handling.
-- Move into place with `renameat2(RENAME_NOREPLACE)` (new `wm-sys` wrapper): one top folder → that folder moves into the destination; several top items → the temp folder gets mode 0777 masked by the umask (`Umask:` in `/proc/self/status`), then itself becomes `<stem>` (` (2)` when taken); `extract-here = flat` or Extract to folder… into an existing folder → each top item moves. A taken name opens the conflict dialog (Merge walks the folder and moves per file; Skip; Keep both). Merge never follows a destination symlink: a link is a file conflict. Temp folder removed at the end.
+- Move into place with `renameat2(RENAME_NOREPLACE)` (new `stilra-sys` wrapper): one top folder → that folder moves into the destination; several top items → the temp folder gets mode 0777 masked by the umask (`Umask:` in `/proc/self/status`), then itself becomes `<stem>` (` (2)` when taken); `extract-here = flat` or Extract to folder… into an existing folder → each top item moves. A taken name opens the conflict dialog (Merge walks the folder and moves per file; Skip; Keep both). Merge never follows a destination symlink: a link is a file conflict. Temp folder removed at the end.
 - RAR fallback: bsdtar exit status ≠ 0 (listing or extract) on a `Rar!` file and `unrar` on `PATH`: temp folder emptied, top-level entries from `unrar lb <archive>`, then `unrar x -o- -y <archive> <temp>/` (unrar refuses `..` and absolute paths by default); same verify and move. Progress counts files only (no sizes).
 - Progress: each `x <name>` line on bsdtar's stderr marks the previous entry complete; completed bytes = sum of their listed sizes / listed total; file count; ETA from a 2 s moving window. Footer pill and sheet read the same job state.
 - Cancel: SIGTERM to the child's process group, wait on the lane, remove the temp folder; items already moved are removed by Undo only. Errors: bsdtar's last stderr line in the sheet with Retry / Cancel; temp folder removed.
@@ -236,10 +236,10 @@ Threads:
 - Requested only for rows/tiles in view plus one screen ahead in scroll direction; cancelled when scrolled out (job generation counter).
 - Target sizes (4:3, cover-cropped): list 22x22 → 24x24 tile; grid 96 → 96x72, 144 → 144x108, 192 → 192x144; all doubled at output scale 2. Largest tile 384x288 = 432 KiB.
 - Per image: cache hit → one `read` of the raw premultiplied tile (≤ 61 KiB at 144/scale 1, ≤ 432 KiB at 192/scale 2) → blit. Miss: JPEG EXIF thumbnail when it is at least the target (160x120 typical: list and grid 96/144 at scale 1 only), else decode, EXIF orientation, box-filter scale, premultiply, write cache. Images over `thumbnail-pixels` or `thumbnail-max` keep the type glyph.
-- `shared-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
+- `stilra-image` additions (S6, required by S9): JPEG DCT-domain downscale (1/2, 1/4, 1/8), EXIF thumbnail, `Model` and `DateTimeOriginal`, worker-count parameter.
 - Disk cache: `$XDG_CACHE_HOME/wm/files/thumbs/<aa>/<hash>` (dir 0700), hash = 64-bit FNV-1a of (st_dev, st_ino, mtime_ns, size, tile size). Header: magic, w, h. Index file (key, bytes, last-use tick) loaded lazily on the loader, ticks updated in memory on hits, written back when idle or at exit, rebuilt by one directory scan if missing or corrupt. When the running total passes `thumbnail-cache`, evict LRU in a batch down to 90 %; no scan per write.
 - Memory cache: LRU of decoded tiles sized from the working set: 2 × (visible + prefetch tiles) × tile bytes for the current grid step and scale, recomputed on resize, grid-size or scale change, capped at 64 MiB.
-- Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame), BMP, ICO, TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `shared/image` and share its scaling, EXIF and premultiply code.
+- Formats: PNG, JPEG, PPM at S9. S17 adds, in-house, one decoder per format: WebP (lossy, lossless, alpha), GIF (first frame), BMP, ICO, TIFF (baseline), SVG (static; basic shapes, paths, gradients), AVIF (later slice, larger decoder). HEIC not supported: the HEVC decoder is too large for in-house. Unsupported or undecodable files keep the type glyph. Decode runs on the loader lane, never the UI loop; results cached on disk (see below). All decoders live in `libs/image` and share its scaling, EXIF and premultiply code.
 
 ## Performance design
 
@@ -277,7 +277,7 @@ Targets (share = % of an 8.33 ms frame for per-frame ops):
 | Extract / compress throughput | bsdtar's (report MB/s per format, child peak RSS) | same | – |
 | Binary size, stripped | ≤ panel binary | same | – |
 
-Miss timings assume `shared-image` with 1 worker; re-measure in S9.
+Miss timings assume `stilra-image` with 1 worker; re-measure in S9.
 
 ## Safety and privacy
 
@@ -288,7 +288,7 @@ Miss timings assume `shared-image` with 1 worker; re-measure in S9.
 ## Spec changes (contract slice)
 
 - `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
-- `architecture.md`: map entries for `files/*`, `shared/keymap`, `shared/config` (planned).
+- `architecture.md`: map entries for `files/*`, `libs/keymap`, `libs/config` (planned).
 - wm: `spawn <command>` keybind action; default `Mod+E = spawn files`.
 - `decisions/0005-files-worker-lanes.md`: lanes in the files process.
 - `roadmap.md`: Files under features.
@@ -300,7 +300,7 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
 - `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
-- Archive fixtures: small, checked in under `packages/files/app/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
+- Archive fixtures: small, checked in under `packages/files/files/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
 - `files_extract_conflict`: Extract here on the zip; asserts tree, skipped evil entries, nothing written outside, no temp folder left, conflict answer applied to all; repeated for tar.gz, tar.xz, 7z (smart folder), RAR5.
 - `files_extract_cancel`: cancel during a large generated tar (bsdtar creates it in the flow's private dir); asserts child gone, temp folder removed, destination unchanged.
 - `files_rar_fallback`: `archiver` set to a stub that exits 1, `unrar` stub on `PATH` records its arguments; asserts the retry and the moved tree.
@@ -311,20 +311,20 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 
 ## Implementation slices
 
-Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/wm/bench/`, `scripts/`).
+Contract first; each slice own worktree and branch. Done (merged): S0. S7 creates the module split so later slices own disjoint paths: `app/{window,list,filter,pathbar,menu,input,theme}`, `app/sidebar/{places,bookmarks,devices}`, `app/{ops_ui,grid,open_with,properties,instance,clipboard}`, `ops/{lanes,listing,statvfs,fileops,thumb,extract,devices,apps}`. Shared files take one-line hooks only. Each slice that touches a latency/resource path adds its bench rows (`packages/wm/wm-bench/`, `scripts/`).
 
 | Slice | Paths | Depends on |
 | --- | --- | --- |
-| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/wm/core/src/config/parser*` | none |
-| S1 `shared-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `shared/config/`, `packages/panel/app/src/{config,theme}.rs` | S0 |
-| S2 `shared-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `shared/keymap/` | none |
-| S3 `wm-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `shared/sys/` | none |
-| S5 `files-core` model | `packages/files/core/` | S0 |
-| S6 `shared-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `shared/image/` | none |
-| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/files/app/`, `packages/files/ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
+| S0 contract: phase1 `## Files`, config grammar, architecture entries; wm-core accepts `files { }` and skips its body including nested blocks, flow proves no banner | `docs/`, `packages/wm/wm-core/src/config/parser*` | none |
+| S1 `stilra-config` (documented syntax, nested blocks, diagnostics, theme tokens), panel switched over, no behavior change | `libs/config/`, `packages/panel/panel/src/{config,theme}.rs` | S0 |
+| S2 `stilra-keymap`: XKB v1 text keymap → keysyms, UTF-8, levels, repeat | `libs/keymap/` | none |
+| S3 `stilra-sys`: `statvfs`; inotify with names and multiple watches; `EPOLLPRI` interest; `renameat2(RENAME_NOREPLACE)` + `mkdirat` | `libs/sys/` | none |
+| S5 `files-core` model | `packages/files/files-core/` | S0 |
+| S6 `stilra-image`: JPEG DCT downscale, EXIF thumbnail + Model + DateTimeOriginal, worker-count parameter | `libs/image/` | none |
+| S7 app skeleton: window, header, list, navigation, keyboard, filter, path bar, theme + live reload, loader + operations lanes, inotify, sidebar Places + Bookmarks (read-only) + Devices (mounted, statvfs via loader), Open in terminal, menu framework, module split; bench: start, navigate 10k, scroll, filter typing, idle, PSS | `packages/files/files/`, `packages/files/files-ops/{lanes,listing,statvfs}`, bench | S1, S2, S3, S5 |
 | S8 file operations: copy, move, trash, delete, rename, new folder, conflict dialog, footer queue, undo; bench: navigate during copy | `app/ops_ui*`, `ops/fileops*`, bench | S7 |
 | S9 grid view, thumbnail pipeline (lanes, disk index, LRU, cancel) for PNG + JPEG; bench: thumbnail fill cold/warm | `app/grid*`, `ops/thumb*`, bench | S7, S6 |
-| S17 thumbnail decoders, one slice per format, each decodes into `shared-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `shared/image/` (one module per format) | S6, S9 |
+| S17 thumbnail decoders, one slice per format, each decodes into `stilra-image`'s pixel buffer and plugs into `ops/thumb*`: WebP (lossy + lossless + alpha), GIF (first frame), BMP + ICO, TIFF (baseline), SVG (static: basic shapes, paths, gradients), AVIF (last, larger decoder) | `libs/image/` (one module per format) | S6, S9 |
 | S10 extract via `bsdtar` subprocess (Archive extraction): magic sniff, listing, guards, temp folder + verify + move, unrar fallback, smart Extract here for all formats, Extract to folder… popover, progress sheet, cancel, conflicts via S8, archiver-missing state; bench: MB/s per format, app CPU and memory, child peak RSS, navigate during extract | `ops/extract*`, `ops/archiver*`, `app/ops_ui/extract*`, fixtures, bench | S3, S8 |
 | S11 bookmarks editing: drag add, reorder, rename, remove, GTK file sync | `app/sidebar/bookmarks*` | S7 |
 | S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |

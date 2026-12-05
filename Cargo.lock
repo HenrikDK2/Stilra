@@ -63,46 +63,37 @@ name = "panel"
 version = "0.1.0"
 dependencies = [
  "panel-media",
- "panel-protocol",
  "panel-system",
- "shared-config",
- "shared-dbus",
- "shared-font",
- "shared-icons",
- "shared-image",
- "shared-keymap",
- "shared-raster",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-font",
+ "stilra-icons",
+ "stilra-image",
+ "stilra-keymap",
+ "stilra-panel-protocol",
+ "stilra-raster",
+ "stilra-sys",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
- "wm-sys",
 ]
 
 [[package]]
 name = "panel-media"
 version = "0.1.0"
 dependencies = [
- "shared-dbus",
- "shared-os",
- "shared-test",
- "wm-sys",
-]
-
-[[package]]
-name = "panel-protocol"
-version = "0.1.0"
-dependencies = [
- "wayland-backend",
- "wayland-client",
- "wayland-scanner",
+ "stilra-dbus",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-test",
 ]
 
 [[package]]
 name = "panel-system"
 version = "0.1.0"
 dependencies = [
- "shared-dbus",
- "wm-sys",
+ "stilra-dbus",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -152,110 +143,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "share-protocol"
-version = "0.1.0"
-dependencies = [
- "wayland-backend",
- "wayland-client",
- "wayland-scanner",
- "wayland-server",
-]
-
-[[package]]
-name = "shared-color"
-version = "0.1.0"
-dependencies = [
- "wm-sys",
-]
-
-[[package]]
-name = "shared-config"
-version = "0.1.0"
-dependencies = [
- "shared-os",
-]
-
-[[package]]
-name = "shared-dbus"
-version = "0.1.0"
-dependencies = [
- "shared-dbus",
- "shared-test",
-]
-
-[[package]]
-name = "shared-desktop"
-version = "0.1.0"
-dependencies = [
- "shared-os",
- "shared-test",
-]
-
-[[package]]
-name = "shared-font"
-version = "0.1.0"
-dependencies = [
- "shared-os",
- "shared-raster",
- "shared-test",
-]
-
-[[package]]
-name = "shared-icons"
-version = "0.1.0"
-dependencies = [
- "shared-desktop",
- "shared-image",
- "shared-os",
- "shared-raster",
- "shared-svg",
-]
-
-[[package]]
-name = "shared-image"
-version = "0.1.0"
-
-[[package]]
-name = "shared-keymap"
-version = "0.1.0"
-
-[[package]]
-name = "shared-os"
-version = "0.1.0"
-
-[[package]]
-name = "shared-pipewire"
-version = "0.1.0"
-
-[[package]]
-name = "shared-raster"
-version = "0.1.0"
-
-[[package]]
-name = "shared-svg"
-version = "0.1.0"
-dependencies = [
- "shared-raster",
-]
-
-[[package]]
-name = "shared-test"
-version = "0.1.0"
-dependencies = [
- "wm-sys",
-]
-
-[[package]]
-name = "shared-wlclient"
-version = "0.1.0"
-dependencies = [
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "wm-sys",
-]
-
-[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -268,21 +155,127 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
+name = "stilra-color"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-config"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+]
+
+[[package]]
+name = "stilra-dbus"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-test",
+]
+
+[[package]]
+name = "stilra-desktop"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-test",
+]
+
+[[package]]
+name = "stilra-font"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-raster",
+ "stilra-test",
+]
+
+[[package]]
+name = "stilra-icons"
+version = "0.1.0"
+dependencies = [
+ "stilra-desktop",
+ "stilra-image",
+ "stilra-os",
+ "stilra-raster",
+ "stilra-svg",
+]
+
+[[package]]
+name = "stilra-image"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-keymap"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-os"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-panel-protocol"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
+name = "stilra-pipewire"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-raster"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-share-protocol"
+version = "0.1.0"
+dependencies = [
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+ "wayland-server",
+]
+
+[[package]]
+name = "stilra-svg"
+version = "0.1.0"
+dependencies = [
+ "stilra-raster",
+]
+
+[[package]]
+name = "stilra-sys"
+version = "0.1.0"
+
+[[package]]
+name = "stilra-test"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-wlclient"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
-
-[[package]]
-name = "wallpaper"
-version = "0.1.0"
-dependencies = [
- "shared-config",
- "shared-image",
- "shared-os",
- "shared-wlclient",
- "wm-sys",
-]
 
 [[package]]
 name = "wayland-backend"
@@ -402,10 +395,11 @@ dependencies = [
 name = "wm"
 version = "0.1.0"
 dependencies = [
- "panel-protocol",
- "share-protocol",
- "shared-color",
- "shared-keymap",
+ "stilra-color",
+ "stilra-keymap",
+ "stilra-panel-protocol",
+ "stilra-share-protocol",
+ "stilra-sys",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -415,7 +409,6 @@ dependencies = [
  "wayland-server",
  "wm-core",
  "wm-display",
- "wm-sys",
  "wm-x11",
 ]
 
@@ -423,12 +416,12 @@ dependencies = [
 name = "wm-bench"
 version = "0.1.0"
 dependencies = [
- "shared-keymap",
+ "stilra-keymap",
+ "stilra-sys",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
- "wm-sys",
  "wm-x11",
 ]
 
@@ -436,9 +429,9 @@ dependencies = [
 name = "wm-calibrate"
 version = "0.1.0"
 dependencies = [
- "shared-color",
- "shared-config",
- "shared-wlclient",
+ "stilra-color",
+ "stilra-config",
+ "stilra-wlclient",
  "wayland-client",
  "wayland-protocols",
 ]
@@ -447,7 +440,7 @@ dependencies = [
 name = "wm-core"
 version = "0.1.0"
 dependencies = [
- "shared-config",
+ "stilra-config",
 ]
 
 [[package]]
@@ -458,30 +451,37 @@ version = "0.1.0"
 name = "wm-portal"
 version = "0.1.0"
 dependencies = [
- "share-protocol",
- "shared-dbus",
- "shared-font",
- "shared-image",
- "shared-keymap",
- "shared-os",
- "shared-pipewire",
- "shared-raster",
+ "stilra-dbus",
+ "stilra-font",
+ "stilra-image",
+ "stilra-keymap",
+ "stilra-os",
+ "stilra-pipewire",
+ "stilra-raster",
+ "stilra-share-protocol",
+ "stilra-sys",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
- "wm-sys",
 ]
 
 [[package]]
-name = "wm-sys"
+name = "wm-wallpaper"
 version = "0.1.0"
+dependencies = [
+ "stilra-config",
+ "stilra-image",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-wlclient",
+]
 
 [[package]]
 name = "wm-x11"
 version = "0.1.0"
 dependencies = [
- "shared-os",
- "shared-test",
+ "stilra-os",
+ "stilra-test",
 ]

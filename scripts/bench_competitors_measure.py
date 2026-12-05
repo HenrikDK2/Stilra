@@ -16,7 +16,7 @@ from bench_competitors_setup import (
     wait_for_socket,
 )
 
-RELEASE = Path(__file__).resolve().parents[1] / "target/release"
+RELEASE = Path(__file__).resolve().parents[1] / ".target/release"
 WALLPAPER_SEED = "29"
 WARMUP_COMMITS = 10
 MEASURED_COMMITS = 121

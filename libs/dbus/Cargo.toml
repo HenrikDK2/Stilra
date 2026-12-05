@@ -1,0 +1,17 @@
+[package]
+name = "stilra-dbus"
+version.workspace = true
+edition.workspace = true
+
+[features]
+# Private dbus-daemon and scripted peers for tests. Enable from dev-dependencies.
+test-support = ["dep:stilra-test"]
+
+[dependencies]
+stilra-test = { workspace = true, optional = true }
+
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "stilra-icons"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-raster = { workspace = true }
+stilra-image = { workspace = true }
+stilra-svg = { workspace = true }
+stilra-os = { workspace = true }
+stilra-desktop = { workspace = true }

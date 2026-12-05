@@ -1,0 +1,108 @@
+use std::{
+    fs::File,
+    io::{self, BufWriter, Write},
+    path::PathBuf,
+};
+
+pub enum Event {
+    Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
+    HdrSurface(u32, &'static str),
+    OutputColor(u16),
+    Flip(bool),
+    Present(crate::render::direct::PresentPath),
+    ColorRepresentation(crate::handlers::color_representation::RepresentationChange),
+    Color(crate::handlers::color_management::ColorChange),
+    Float(u32, bool),
+    Key(u32, bool),
+    Config(&'static str),
+    Action(&'static str),
+    Number(&'static str, u64),
+    Capture(crate::capture::CaptureEvent),
+}
+
+pub struct Trace {
+    buf: Option<Vec<(u64, Event)>>,
+    path: Option<PathBuf>,
+    lost: bool,
+}
+
+impl Trace {
+    pub fn new(path: Option<PathBuf>, capacity: usize) -> io::Result<Self> {
+        let mut buf = Vec::new();
+
+        if path.is_some() {
+            buf.try_reserve_exact(capacity).map_err(io::Error::other)?;
+        }
+
+        Ok(Self {
+            buf: path.as_ref().map(|_| buf),
+            path,
+            lost: false,
+        })
+    }
+
+    pub fn push(&mut self, event: Event) {
+        if let Some(buf) = &mut self.buf {
+            if buf.len() < buf.capacity() {
+                buf.push((stilra_sys::time::monotonic_ns(), event))
+            } else {
+                self.lost = true
+            }
+        }
+    }
+
+    pub fn write(&self) -> io::Result<()> {
+        if let (Some(path), Some(buf)) = (&self.path, &self.buf) {
+            let mut out = BufWriter::new(File::create(path)?);
+
+            for (ns, event) in buf {
+                match event {
+                    Event::Dmabuf(id, fmt, modifier, exporter, cpu) => writeln!(
+                        out,
+                        "{ns} dmabuf surface={id} fmt={} mod={modifier:#x} exporter={exporter} path={}",
+                        std::str::from_utf8(fmt).unwrap(),
+                        if *cpu { "cpu" } else { "gpu-needed" }
+                    )?,
+                    Event::Present(path) => {
+                        use crate::render::direct::PresentPath::*;
+                        writeln!(
+                            out,
+                            "{ns} present path={}",
+                            match path {
+                                Direct | DirectCopy => "direct",
+                                Compose => "compose",
+                            }
+                        )?
+                    }
+                    Event::OutputColor(n) => {
+                        writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")?
+                    }
+                    Event::HdrSurface(id, path) => {
+                        writeln!(out, "{ns} hdr-surface id={id} path={path}")?
+                    }
+                    Event::Flip(enabled) => writeln!(
+                        out,
+                        "{ns} flip {}",
+                        if *enabled { "async" } else { "vsync" }
+                    )?,
+                    Event::ColorRepresentation(change) => writeln!(out, "{ns} {change}")?,
+                    Event::Color(change) => writeln!(out, "{ns} {change}")?,
+                    Event::Capture(event) => writeln!(out, "{ns} {event}")?,
+                    Event::Config(status) => writeln!(out, "{ns} config {status}")?,
+                    Event::Float(id, on) => writeln!(out, "{ns} float {id}:{}", u8::from(*on))?,
+                    Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p))?,
+                    Event::Action(name) => writeln!(out, "{ns} action {name}")?,
+                    Event::Number(k, n) => writeln!(out, "{ns} {k} {n}")?,
+                }
+            }
+
+            out.flush()?;
+
+            if self.lost {
+                return Err(io::Error::other("trace capacity exceeded"));
+            }
+        }
+
+        Ok(())
+    }
+}

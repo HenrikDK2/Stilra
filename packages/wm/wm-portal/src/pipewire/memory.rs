@@ -1,0 +1,173 @@
+//! Memory blocks the daemon shares with `AddMem`, mapped through
+//! `stilra-sys` [`SharedMapping`] and exposed to the client node as
+//! [`Memory`] regions with real atomics.
+
+use std::fs::File;
+use std::io;
+use std::os::fd::OwnedFd;
+
+use stilra_pipewire::abi::data_type;
+use stilra_pipewire::node::Memory;
+use stilra_pipewire::protocol::flags::mem;
+use stilra_pipewire::shm::{SharedWords, word_range};
+use stilra_pipewire::{Error, Result};
+use stilra_sys::shared_mapping::SharedMapping;
+
+const U32_SIZE: usize = size_of::<u32>();
+
+const U64_SIZE: usize = size_of::<u64>();
+
+/// One mapped block. The mapping starts at byte 0 of the block's fd and
+/// covers the whole file, so daemon offsets index it directly.
+pub(crate) struct MappedBlock {
+    mapping: SharedMapping,
+}
+
+impl MappedBlock {
+    /// Copies `source` into the block at `offset`.
+    pub(crate) fn write_bytes(&self, offset: usize, source: &[u8]) -> Result<()> {
+        let inside = offset
+            .checked_add(source.len())
+            .is_some_and(|end| end <= self.mapping.len());
+
+        if !inside {
+            return Err(out_of_bounds(offset, source.len()));
+        }
+
+        self.mapping.write(offset, source).map_err(read_only)
+    }
+
+    /// Checks `size` bytes at `offset` as one aligned word; every word
+    /// access goes through here so errors carry the codec's variants.
+    fn checked(&self, offset: usize, size: usize) -> Result<()> {
+        word_range(self.mapping.len(), offset, size).map(|_| ())
+    }
+}
+
+/// Any remaining mapping failure after the bounds and alignment checks
+/// means the block was mapped read-only.
+fn read_only(_: io::Error) -> Error {
+    Error::State("memory block is read-only")
+}
+
+fn out_of_bounds(offset: usize, size: usize) -> Error {
+    Error::OutOfBounds { offset, size }
+}
+
+impl SharedWords for MappedBlock {
+    fn byte_len(&self) -> usize {
+        self.mapping.len()
+    }
+
+    fn load_u32(&self, offset: usize) -> Result<u32> {
+        self.checked(offset, U32_SIZE)?;
+
+        self.mapping
+            .load_u32(offset)
+            .map_err(|_| out_of_bounds(offset, U32_SIZE))
+    }
+
+    fn store_u32(&mut self, offset: usize, value: u32) -> Result<()> {
+        self.checked(offset, U32_SIZE)?;
+
+        self.mapping.store_u32(offset, value).map_err(read_only)
+    }
+
+    fn load_u64(&self, offset: usize) -> Result<u64> {
+        self.checked(offset, U64_SIZE)?;
+
+        self.mapping
+            .load_u64(offset)
+            .map_err(|_| out_of_bounds(offset, U64_SIZE))
+    }
+
+    fn store_u64(&mut self, offset: usize, value: u64) -> Result<()> {
+        self.checked(offset, U64_SIZE)?;
+
+        self.mapping.store_u64(offset, value).map_err(read_only)
+    }
+
+    fn compare_exchange_u32(&mut self, offset: usize, current: u32, new: u32) -> Result<bool> {
+        self.checked(offset, U32_SIZE)?;
+
+        self.mapping
+            .compare_exchange_u32(offset, current, new)
+            .map_err(read_only)
+    }
+
+    fn swap_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
+        self.checked(offset, U32_SIZE)?;
+
+        self.mapping.swap_u32(offset, value).map_err(read_only)
+    }
+
+    fn fetch_sub_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
+        self.checked(offset, U32_SIZE)?;
+
+        self.mapping.fetch_sub_u32(offset, value).map_err(read_only)
+    }
+}
+
+/// Blocks by mem id. Few blocks exist (activations, IO areas, buffer
+/// metas), so a vector beats a map.
+#[derive(Default)]
+pub(crate) struct MemoryBlocks {
+    blocks: Vec<(u32, MappedBlock)>,
+}
+
+impl MemoryBlocks {
+    /// Maps `fd` as block `mem_id` when it is a mappable memfd; other
+    /// blocks (dmabufs, unmappable memory) are only closed. The mapping
+    /// covers the whole file and is writable only when `flags` allow it.
+    pub(crate) fn map(
+        &mut self,
+        mem_id: u32,
+        mem_type: u32,
+        flags: u32,
+        fd: OwnedFd,
+    ) -> io::Result<()> {
+        self.unmap(mem_id);
+
+        if mem_type != data_type::MEM_FD || flags & mem::UNMAPPABLE != 0 {
+            return Ok(());
+        }
+
+        let file = File::from(fd);
+        let length = usize::try_from(file.metadata()?.len())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "memory block too large"))?;
+
+        let mapping = if flags & mem::WRITABLE != 0 {
+            SharedMapping::read_write(&file, length)?
+        } else {
+            SharedMapping::read_only(&file, length)?
+        };
+
+        self.blocks.push((mem_id, MappedBlock { mapping }));
+
+        Ok(())
+    }
+
+    /// Unmaps block `mem_id`; unknown ids are ignored.
+    pub(crate) fn unmap(&mut self, mem_id: u32) {
+        self.blocks.retain(|(id, _)| *id != mem_id);
+    }
+
+    /// Mapped block `mem_id`.
+    pub(crate) fn block(&self, mem_id: u32) -> Option<&MappedBlock> {
+        self.blocks
+            .iter()
+            .find(|(id, _)| *id == mem_id)
+            .map(|(_, block)| block)
+    }
+}
+
+impl Memory for MemoryBlocks {
+    type Region = MappedBlock;
+
+    fn region(&mut self, mem_id: u32) -> Option<&mut MappedBlock> {
+        self.blocks
+            .iter_mut()
+            .find(|(id, _)| *id == mem_id)
+            .map(|(_, block)| block)
+    }
+}

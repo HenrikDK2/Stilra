@@ -1,0 +1,53 @@
+//! Wayland event handlers. Each updates `State` and the affected `Screen`.
+
+use crate::{State, screen::Screen};
+use stilra_wlclient::{LayerHandler, Output, OutputHandler, OutputId, Outputs, Size};
+
+stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_outputs!(State);
+stilra_wlclient::delegate_layer!(State);
+
+impl OutputHandler for State {
+    fn outputs(&mut self) -> &mut Outputs {
+        &mut self.outputs
+    }
+
+    /// A new output gets a screen; a renamed or rescaled one starts over.
+    fn output_changed(&mut self, id: OutputId) {
+        let scale = self.outputs.get(id).map_or(1, Output::scale);
+
+        match self.screens.get_mut(&id) {
+            Some(screen) => {
+                screen.scale = scale;
+                screen.reset();
+            }
+            None => {
+                self.screens.insert(id, Screen::new(scale));
+            }
+        }
+    }
+
+    fn output_removed(&mut self, id: OutputId) {
+        self.screens.remove(&id);
+    }
+}
+
+/// Layer surfaces are keyed by the id of the output they cover.
+impl LayerHandler for State {
+    type Key = OutputId;
+
+    fn layer_configure(&mut self, id: OutputId, size: Size) {
+        let Some(screen) = self.screens.get_mut(&id) else {
+            return;
+        };
+
+        if screen.logical != size {
+            screen.logical = size;
+            screen.reset();
+        }
+    }
+
+    fn layer_closed(&mut self, id: OutputId) {
+        self.screens.remove(&id);
+    }
+}

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Fail if the crate graph breaks the modular component rule.
 
-Layout: crates/<group>/<part>. `shared` is the shared group; every other group
-is a component. `wm-sys` (shared/sys) counts as shared.
+Layout: packages/<group>/<crate> and libs/<crate>. `libs` is the shared group; every other group
+is a component.
 
 Rules (AGENTS.md "Modular"):
-- A component crate depends on crates of its own group, shared crates and wm-sys.
-- A shared crate depends on shared crates and wm-sys only.
+- A component crate depends on crates of its own group and libs crates.
+- A libs crate depends on libs crates only.
 - Dev-dependencies follow the same rules unless listed in TEST_ONLY.
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
 """
@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-SHARED = "shared"
+LIBS = "libs"
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
 TEST_ONLY = {}
@@ -39,11 +39,11 @@ packages = {p["name"]: p for p in meta["packages"]}
 
 
 def group_of(path):
-    """The package name of a path inside packages/, or `shared`."""
+    """The package name of a path inside packages/, or `libs`."""
     relative = Path(path).resolve().relative_to(root)
 
-    if relative.parts[0] == SHARED:
-        return SHARED
+    if relative.parts[0] == LIBS:
+        return LIBS
 
     return relative.parts[1]
 
@@ -52,10 +52,10 @@ groups = {name: group_of(p["manifest_path"]) for name, p in packages.items()}
 
 
 def allowed(owner, dependency):
-    if groups[dependency] == SHARED:
+    if groups[dependency] == LIBS:
         return True
 
-    return groups[owner] != SHARED and groups[owner] == groups[dependency]
+    return groups[owner] != LIBS and groups[owner] == groups[dependency]
 
 
 problems = []
@@ -76,7 +76,7 @@ for name, package in packages.items():
             print(f"test-only exception: {name} -> {target}: {TEST_ONLY[edge]}")
             continue
 
-        owner_kind = "shared crate" if groups[name] == SHARED else f"package {groups[name]}"
+        owner_kind = "libs crate" if groups[name] == LIBS else f"package {groups[name]}"
         problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
 
 for edge in sorted(set(TEST_ONLY) - used_exceptions):
@@ -84,13 +84,13 @@ for edge in sorted(set(TEST_ONLY) - used_exceptions):
 
 
 def reaches_other_package(owner, target):
-    """True when `owner` reads a file that lives outside its package and shared/."""
+    """True when `owner` reads a file that lives outside its package and libs/."""
     try:
         other = group_of(target)
     except ValueError:
         return False
 
-    return other != groups[owner] and other != SHARED
+    return other != groups[owner] and other != LIBS
 
 
 for name, package in packages.items():

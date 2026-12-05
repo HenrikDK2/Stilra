@@ -1,0 +1,19 @@
+[package]
+name = "wm-wallpaper"
+version.workspace = true
+edition.workspace = true
+
+# The installed binary keeps its short name.
+[[bin]]
+name = "wallpaper"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-config = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-wlclient = { workspace = true }
+stilra-sys = { workspace = true }

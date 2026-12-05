@@ -16,7 +16,7 @@ def source_files():
             "--exclude-standard",
             "scripts",
             "packages",
-            "shared",
+            "libs",
         ]
     )
 

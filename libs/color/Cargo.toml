@@ -1,0 +1,10 @@
+[package]
+name = "stilra-color"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-sys = { workspace = true }

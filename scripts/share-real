@@ -28,7 +28,7 @@ from session_io import dump_frame
 from share_real_portal import Bus, Cast
 from share_real_sandbox import REPO, Sandbox
 
-sys.path.insert(0, str(REPO / "packages/wm/bench/src"))
+sys.path.insert(0, str(REPO / "packages/wm/wm-bench/src"))
 from bench_session import stats
 
 SIZES = ("1920x1080", "5120x1440")

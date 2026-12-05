@@ -16,7 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(ROOT / "packages/wm/bench/src"))
+sys.path.insert(0, str(ROOT / "packages/wm/wm-bench/src"))
 
 import bench_session as bench
 from bench_drag import GRAB_SCENARIOS, drag_latency
@@ -131,7 +131,7 @@ def build_shared_helpers(args):
 
     if build_helper:
         sp.run(
-            ["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wallpaper"],
+            ["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wm-wallpaper"],
             cwd=ROOT,
             check=True,
         )

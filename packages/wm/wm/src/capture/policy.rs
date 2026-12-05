@@ -1,0 +1,279 @@
+//! Policy for clients that capture directly (ext-image-copy-capture, wlr-screencopy,
+//! ext-foreign-toplevel-list): who may capture, who is asked, who is refused.
+//!
+//! Behavior: `docs/phase1.md` `## Screen sharing`, direct clients. A usability gate, not a
+//! sandbox: the client is identified by its executable, which a same-user process can spoof.
+
+use super::{CaptureEvent, Source, StopReason};
+use crate::{handlers::share::consent::Pending, state::State, trace::Event};
+
+use std::{
+    fs,
+    io::{self, Write},
+    os::unix::{fs::OpenOptionsExt, net::UnixStream},
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use wayland_protocols::ext::foreign_toplevel_list::v1::server as foreign;
+use wayland_server::{
+    Client, Resource,
+    backend::{ClientData, ClientId, DisconnectReason},
+};
+
+use wm_core::config::{App, Direct};
+
+/// A toplevel list global resource.
+pub(crate) type ExtList = foreign::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
+
+/// Test override: `ask`, `allow` or `deny` replaces `screenshare.direct` when the config omits it.
+const DEFAULT_ENV: &str = "WM_TEST_SHARE_DIRECT";
+
+/// What a new direct capture request needs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Allow,
+    Ask,
+    Deny,
+}
+
+/// Client data of every public client: its executable and what the user answered.
+pub(crate) struct Origin {
+    /// `/proc/<pid>/exe` at connect time; empty when it cannot be read.
+    pub(crate) exe: String,
+    /// The list global is not advertised: `deny` applied when the client connected.
+    list_hidden: bool,
+    /// Allowed until the client disconnects (consent answer `session`).
+    allowed: AtomicBool,
+    /// Consent was denied: later sessions stop at creation, no second dialog.
+    denied: AtomicBool,
+    gone: AtomicBool,
+}
+
+impl Origin {
+    pub(crate) fn new(stream: &UnixStream, policy: &Policy) -> Self {
+        let exe = stilra_sys::peercred::peer_credentials(stream)
+            .ok()
+            .and_then(|credentials| fs::read_link(format!("/proc/{}/exe", credentials.pid)).ok())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        Self {
+            list_hidden: policy.mode(&exe) == Direct::Deny,
+            exe,
+            allowed: AtomicBool::new(false),
+            denied: AtomicBool::new(false),
+            gone: AtomicBool::new(false),
+        }
+    }
+
+    pub(crate) fn allow_for_connection(&self) {
+        self.allowed.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn deny_for_connection(&self) {
+        self.denied.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_gone(&self) -> bool {
+        self.gone.load(Ordering::Relaxed)
+    }
+}
+
+impl ClientData for Origin {
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {
+        self.gone.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Whether `ext_foreign_toplevel_list_v1` is advertised to `client`.
+pub(crate) fn offers_list(client: &Client) -> bool {
+    client
+        .get_data::<Origin>()
+        .is_none_or(|origin| !origin.list_hidden)
+}
+
+/// Rules, saved answers and the consent state of direct clients.
+pub(crate) struct Policy {
+    /// `screenshare.direct`, else the test override, else `ask`.
+    pub(crate) default: Direct,
+    /// Used while the config sets no `screenshare.direct`.
+    fallback: Direct,
+    /// `share-direct` app rules: executable basename and mode. Set by config reload.
+    pub(crate) rules: Vec<(String, Direct)>,
+    /// Executables answered `always`, from `$XDG_STATE_HOME/wm/share-direct`.
+    saved: Vec<String>,
+    file: Option<PathBuf>,
+    pub(crate) pending: Vec<Pending>,
+    /// Lists that stay empty until their client is allowed.
+    gated: Vec<ExtList>,
+}
+
+impl Policy {
+    pub(crate) fn load() -> Self {
+        let fallback = std::env::var(DEFAULT_ENV)
+            .ok()
+            .and_then(|word| Direct::parse(&word))
+            .unwrap_or(Direct::Ask);
+
+        let file = saved_file();
+
+        let saved = file
+            .as_ref()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .map(|text| {
+                text.lines()
+                    .filter(|l| !l.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Self {
+            default: fallback,
+            fallback,
+            rules: Vec::new(),
+            saved,
+            file,
+            pending: Vec::new(),
+            gated: Vec::new(),
+        }
+    }
+
+    /// Applies `screenshare.direct` and the apps' `share-direct` rules; startup and every reload.
+    pub(crate) fn configure(&mut self, direct: Option<Direct>, apps: &[App]) {
+        self.default = direct.unwrap_or(self.fallback);
+
+        self.rules = apps
+            .iter()
+            .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))
+            .collect();
+    }
+
+    /// Precedence: exe-basename rule, saved `always`, then `screenshare.direct`.
+    fn mode(&self, exe: &str) -> Direct {
+        let basename = exe.rsplit('/').next().unwrap_or(exe);
+
+        if let Some((_, mode)) = self.rules.iter().find(|(name, _)| name == basename) {
+            return *mode;
+        }
+
+        if !exe.is_empty() && self.saved.iter().any(|saved| saved == exe) {
+            return Direct::Allow;
+        }
+
+        self.default
+    }
+
+    fn verdict(&self, origin: Option<&Origin>) -> Verdict {
+        let Some(origin) = origin else {
+            return match self.default {
+                Direct::Allow => Verdict::Allow,
+                Direct::Ask => Verdict::Ask,
+                Direct::Deny => Verdict::Deny,
+            };
+        };
+
+        if origin.denied.load(Ordering::Relaxed) {
+            return Verdict::Deny;
+        }
+
+        match self.mode(&origin.exe) {
+            Direct::Allow => Verdict::Allow,
+            Direct::Deny => Verdict::Deny,
+            Direct::Ask if origin.allowed.load(Ordering::Relaxed) => Verdict::Allow,
+            Direct::Ask => Verdict::Ask,
+        }
+    }
+
+    /// Remember `exe` as always allowed; the answer still applies if the file cannot be written.
+    pub(crate) fn save(&mut self, exe: &str) {
+        if exe.is_empty() || self.saved.iter().any(|saved| saved == exe) {
+            return;
+        }
+
+        self.saved.push(exe.to_owned());
+
+        if let Some(path) = &self.file
+            && let Err(error) = append_line(path, exe)
+        {
+            eprintln!("share-direct save failed: {error}");
+        }
+    }
+
+    pub(crate) fn gate(&mut self, list: ExtList) {
+        self.gated.push(list);
+    }
+
+    pub(crate) fn ungate(&mut self, list: &ExtList) {
+        self.gated.retain(|held| held != list);
+    }
+
+    pub(crate) fn forget_dead_lists(&mut self) {
+        self.gated.retain(Resource::is_alive);
+    }
+
+    /// Whether `list` may announce toplevels.
+    pub(crate) fn lists(&self, list: &ExtList) -> bool {
+        self.gated.is_empty() || !self.gated.contains(list)
+    }
+}
+
+/// `$XDG_STATE_HOME/wm/share-direct`, else `$HOME/.local/state/wm/share-direct`.
+fn saved_file() -> Option<PathBuf> {
+    let state = match std::env::var_os("XDG_STATE_HOME").filter(|value| !value.is_empty()) {
+        Some(state) => PathBuf::from(state),
+        None => PathBuf::from(std::env::var_os("HOME")?).join(".local/state"),
+    };
+
+    Some(state.join("wm/share-direct"))
+}
+
+fn append_line(path: &std::path::Path, line: &str) -> io::Result<()> {
+    if let Some(directory) = path.parent() {
+        fs::create_dir_all(directory)?;
+    }
+
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(path)?;
+
+    writeln!(file, "{line}")
+}
+
+impl State {
+    /// What a direct client's new session needs. Asking needs a portal that can show the dialog.
+    pub(crate) fn admit(&self, client: &Client) -> Verdict {
+        match self.policy.verdict(client.get_data::<Origin>()) {
+            Verdict::Ask if self.ready_bind().is_none() => Verdict::Deny,
+            verdict => verdict,
+        }
+    }
+
+    /// Title of the toplevel a source names; `None` for the output or a window gone already.
+    pub(crate) fn source_title(&self, source: Option<&Source>) -> Option<String> {
+        let Some(Source::Toplevel {
+            surface,
+            generation,
+        }) = source
+        else {
+            return None;
+        };
+
+        self.surfaces
+            .iter()
+            .find(|s| s.id == *surface && s.map_generation == *generation)
+            .map(|s| s.title.clone())
+    }
+
+    /// Trace a direct session refused at creation; it never gets a capture session.
+    pub(crate) fn refuse_direct(&mut self) {
+        let id = self.capture.allocate_id();
+        let reason = StopReason::Denied;
+
+        self.trace
+            .push(Event::Capture(CaptureEvent::Stop { id, reason }));
+    }
+}

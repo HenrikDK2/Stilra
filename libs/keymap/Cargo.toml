@@ -1,0 +1,7 @@
+[package]
+name = "stilra-keymap"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

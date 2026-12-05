@@ -1,0 +1,28 @@
+//! Test support shared by every crate's tests: a sandbox directory with XDG
+//! environment, child processes that die with the test, a hang watchdog and
+//! blocking descriptor waits.
+//!
+//! Add as a dev-dependency only. Waits block on events and never sleep or poll;
+//! their timeouts only turn a hung test into a failure.
+//!
+//! ```
+//! use stilra_test::{KillOnDrop, Sandbox};
+//! use std::process::Command;
+//!
+//! let sandbox = Sandbox::new("example");
+//! let mut command = Command::new("true");
+//! sandbox.apply_xdg(&mut command);
+//!
+//! let mut child = KillOnDrop::spawn(&mut command).unwrap();
+//! assert!(child.wait().unwrap().success());
+//! ```
+
+mod process;
+mod sandbox;
+mod wait;
+mod watchdog;
+
+pub use process::KillOnDrop;
+pub use sandbox::Sandbox;
+pub use wait::{HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};
+pub use watchdog::Watchdog;

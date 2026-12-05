@@ -1,0 +1,30 @@
+[package]
+name = "wm-portal"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "wm-portal"
+path = "src/main.rs"
+
+[dependencies]
+stilra-dbus = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-pipewire = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-raster = { workspace = true }
+stilra-font = { workspace = true }
+stilra-keymap = { workspace = true }
+stilra-share-protocol = { workspace = true, features = ["client"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-backend = "0.3"
+wayland-scanner = "0.31"
+
+[dev-dependencies]
+stilra-share-protocol = { workspace = true, features = ["server"] }
+wayland-server = "0.31"

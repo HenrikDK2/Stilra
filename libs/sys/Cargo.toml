@@ -1,0 +1,10 @@
+[package]
+name = "stilra-sys"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+flow-client = []

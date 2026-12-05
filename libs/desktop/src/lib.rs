@@ -1,0 +1,34 @@
+//! Desktop entries and key files: app ID to `.desktop`, `Exec` field codes, localized names,
+//! `StartupWMClass`, `NoDisplay`, and file name to MIME type.
+//!
+//! Standard library plus `stilra-os` only. Nothing here reads a directory before the first query.
+//!
+//! ```no_run
+//! use stilra_desktop::{Applications, MimeGlobs};
+//!
+//! let globs = MimeGlobs::installed();
+//! let mime = globs.lookup("notes.md").unwrap_or("application/octet-stream");
+//!
+//! let applications = Applications::installed();
+//! let handlers = applications.for_mime(mime);
+//!
+//! if let Some(command) = handlers.first().and_then(|app| app.command(&["/tmp/notes.md"])) {
+//!     std::process::Command::new(&command[0]).args(&command[1..]).spawn().unwrap();
+//! }
+//! ```
+
+#![forbid(unsafe_code)]
+
+mod applications;
+mod dirs;
+mod entry;
+mod exec;
+pub mod ini;
+mod locale;
+mod mime;
+
+pub use applications::Applications;
+pub use dirs::{application_dirs, data_dirs, mime_dirs};
+pub use entry::DesktopEntry;
+pub use locale::Locale;
+pub use mime::MimeGlobs;

@@ -1,0 +1,31 @@
+[package]
+name = "wm"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-keymap = { workspace = true }
+wm-x11 = { workspace = true }
+wm-core = { workspace = true }
+wm-display = { workspace = true }
+stilra-sys = { workspace = true }
+wayland-scanner = "0.31"
+wayland-backend = "0.3"
+wayland-server = "0.31"
+wayland-protocols = { version = "0.32", features = ["server", "client", "unstable", "staging"] }
+wayland-protocols-misc = { version = "0.3", features = ["server"] }
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
+
+[dev-dependencies]
+stilra-share-protocol = { workspace = true, features = ["client"] }
+stilra-panel-protocol = { workspace = true }
+stilra-sys = { workspace = true, features = ["flow-client"] }
+
+[[example]]
+name = "flow-client"
+path = "tests/support/client.rs"

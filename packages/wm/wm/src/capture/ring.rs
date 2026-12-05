@@ -1,0 +1,138 @@
+//! Share buffer ring: wm-allocated sealed memfd slots of one `wm_share_pool_v1`.
+//!
+//! Allocated once at `buffer_pool` at the pool's maximum size, never per frame.
+//! Pages commit on first write, so slots of a cropped stream cost only what is used.
+
+use super::{damage::FrameDamage, target::Target};
+use std::{fs::File, io};
+use stilra_sys::shared_mapping::SharedMapping;
+use wm_core::layout::Rect;
+
+const BYTES_PER_PIXEL: usize = 4;
+
+const PAGE_SIZE: usize = 4096;
+
+/// Slots per pool the protocol allows.
+pub(crate) const SLOT_RANGE: std::ops::RangeInclusive<u32> = 2..=8;
+
+/// One ring slot: its memfd, the copy target over it, and damage since its last write.
+pub(crate) struct Slot {
+    pub(crate) file: File,
+    pub(crate) target: Target,
+    pub(crate) damage: FrameDamage,
+    /// Arm order while a `capture` is pending; the oldest armed slot fills first.
+    armed: Option<u64>,
+}
+
+/// Every slot of one pool, all `width` x `height` XRGB8888 with one stride.
+pub(crate) struct Ring {
+    pub(crate) slots: Vec<Slot>,
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+    pub(crate) stride: usize,
+    /// Bytes of each slot memfd: stride * height rounded up to the page size.
+    pub(crate) size: usize,
+    next_arm: u64,
+}
+
+/// Why a `capture` request cannot arm a slot.
+pub(crate) enum ArmError {
+    BadSlot,
+    AlreadyArmed,
+}
+
+impl Ring {
+    /// Allocate `count` slots of `width` x `height`, each fully damaged.
+    pub(crate) fn allocate(count: u32, width: i32, height: i32) -> io::Result<Self> {
+        let stride = width as usize * BYTES_PER_PIXEL;
+        let size = (stride * height as usize).next_multiple_of(PAGE_SIZE);
+        let full = FrameDamage::full(Rect::new(0, 0, width, height));
+        let mut slots = Vec::with_capacity(count as usize);
+
+        for _ in 0..count {
+            let file = stilra_sys::memory::anonymous_file()?;
+            file.set_len(size as u64)?;
+            stilra_sys::memory::seal_size(&file)?;
+            let map = SharedMapping::read_write(&file, size)?;
+
+            slots.push(Slot {
+                file,
+                target: Target::mapped(map, stride),
+                damage: full,
+                armed: None,
+            });
+        }
+
+        Ok(Self {
+            slots,
+            width,
+            height,
+            stride,
+            size,
+            next_arm: 0,
+        })
+    }
+
+    pub(crate) fn bounds(&self) -> Rect {
+        Rect::new(0, 0, self.width, self.height)
+    }
+
+    /// Add `rect` (slot pixels) to the damage of every slot.
+    pub(crate) fn damage(&mut self, rect: Rect) {
+        let rect = rect.clip(self.bounds());
+
+        for slot in &mut self.slots {
+            slot.damage.add(rect);
+        }
+    }
+
+    /// Mark every slot fully damaged: new pool, retarget, state change, refresh.
+    pub(crate) fn damage_all(&mut self) {
+        self.damage(self.bounds());
+    }
+
+    pub(crate) fn arm(&mut self, index: u32) -> Result<(), ArmError> {
+        let slot = self
+            .slots
+            .get_mut(index as usize)
+            .ok_or(ArmError::BadSlot)?;
+
+        if slot.armed.is_some() {
+            return Err(ArmError::AlreadyArmed);
+        }
+
+        slot.armed = Some(self.next_arm);
+        self.next_arm += 1;
+
+        Ok(())
+    }
+
+    /// The slot armed longest ago, if any capture is pending.
+    pub(crate) fn oldest_armed(&self) -> Option<usize> {
+        (0..self.slots.len())
+            .filter(|index| self.slots[*index].armed.is_some())
+            .min_by_key(|index| self.slots[*index].armed)
+    }
+
+    /// Clear the pending capture and damage of a slot just written.
+    pub(crate) fn written(&mut self, index: usize) {
+        let slot = &mut self.slots[index];
+        slot.armed = None;
+        slot.damage.clear();
+    }
+
+    /// Drop every pending capture; returns their slot indices, oldest first.
+    pub(crate) fn disarm_all(&mut self) -> impl Iterator<Item = u32> + use<> {
+        let mut armed: [Option<(u64, u32)>; 8] = [None; 8];
+
+        for (index, slot) in self.slots.iter_mut().enumerate() {
+            if let Some(order) = slot.armed.take() {
+                armed[index] = Some((order, index as u32));
+            }
+        }
+
+        armed.sort_unstable_by_key(|entry| entry.map_or(u64::MAX, |(order, _)| order));
+
+        armed.into_iter().flatten().map(|(_, index)| index)
+    }
+}

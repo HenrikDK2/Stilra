@@ -1,0 +1,13 @@
+[package]
+name = "stilra-desktop"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-os = { workspace = true }
+
+[dev-dependencies]
+stilra-test = { workspace = true }

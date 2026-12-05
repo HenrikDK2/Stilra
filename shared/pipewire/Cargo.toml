@@ -1,7 +1,0 @@
-[package]
-name = "shared-pipewire"
-version.workspace = true
-edition.workspace = true
-
-[lints]
-workspace = true

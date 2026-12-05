@@ -1,0 +1,11 @@
+[package]
+name = "wm-x11"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+stilra-os = { workspace = true }
+stilra-test = { workspace = true }

@@ -1,8 +1,7 @@
-# wm
+# Stilra
 
-This desktop-environment project starts with a minimal Rust window manager.
-The current binary prints its version and exits. Smithay is under consideration
-for the Wayland backend.
+Stilra is a Wayland desktop environment written in Rust: a compositor (`wm`), a panel, a
+wallpaper client, a screen-sharing portal and shared libraries, all on `wayland-*` crates only.
 
 ## Quickstart
 
@@ -13,9 +12,15 @@ nix develop -c just check
 ```
 
 For interactive development, enter the shell with `nix develop`.
-Use `just build-dev` and run `./target/debug/wm` to see the stub's version.
-Use `nix build` to produce the release executable at `result/bin/wm`.
-Nested runs, isolated graphical sessions and benchmarks are still pending.
+Build output goes to `.target/`; `just build-dev` builds a development `wm` at `.target/debug/wm`.
+Use `nix build .#wm`, `.#panel` or `.#desktop` for installable packages under `result/`.
 
-The window manager lives in [packages/wm/compositor](packages/wm/compositor/); [docs/architecture.md](docs/architecture.md) maps the repository.
-See [docs](docs/) for project research and [AGENTS.md](AGENTS.md) for workspace instructions.
+## Layout
+
+- `packages/<package>/<crate>/`: components, folder name = crate name (`packages/wm/wm` builds binary `wm`).
+- `libs/<part>/`: shared library crates, named `stilra-<part>`.
+- `docs/`: [docs/architecture.md](docs/architecture.md) maps the repository.
+- `scripts/`: entry points behind the `.justfile` recipes.
+- `nix/`: Rust toolchain pin read by `flake.nix`.
+
+See [AGENTS.md](AGENTS.md) for workspace instructions.
