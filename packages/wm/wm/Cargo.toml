@@ -31,6 +31,7 @@ wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
+stilra-test = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys = { workspace = true, features = ["flow-client"] }

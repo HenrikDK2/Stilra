@@ -64,6 +64,32 @@ macro_rules! requests {
  ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
 }
 
+/// Declare a manager request that creates one child per surface.
+/// For example, `surface_extension!(manager::WpContentTypeManagerV1,
+/// GetSurfaceContentType, |surface| surface.content_type.claim(),
+/// manager::Error::AlreadyConstructed, "duplicate content type");` initializes
+/// the child and posts the error if the surface already has that extension.
+macro_rules! surface_extension {
+    ($module:ident::$iface:ident, $get:ident, |$surface:ident| $claim:expr,
+     $duplicate:path, $message:literal $(,)?) => {
+        requests!($module::$iface, (), |state,
+                                        object,
+                                        request,
+                                        _data,
+                                        init| {
+            if let $module::Request::$get { id, surface } = request {
+                init.init(id, surface.clone());
+
+                if let Some($surface) = state.surface_mut(&surface)
+                    && !$claim
+                {
+                    object.post_error($duplicate, $message);
+                }
+            }
+        });
+    };
+}
+
 pub(crate) mod activation;
 pub mod alpha_modifier;
 pub mod background_effect;

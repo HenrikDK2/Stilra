@@ -331,6 +331,7 @@ version = "0.1.0"
 name = "stilra-test"
 version = "0.1.0"
 dependencies = [
+ "stilra-os",
  "stilra-sys",
 ]
 
@@ -498,6 +499,7 @@ dependencies = [
  "stilra-scale",
  "stilra-share-protocol",
  "stilra-sys",
+ "stilra-test",
  "stilra-time",
  "stilra-wlclient",
  "wayland-backend",

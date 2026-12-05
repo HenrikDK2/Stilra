@@ -57,22 +57,29 @@ def background(s, color):
     return patch
 
 
+def assert_damage_pair(s, make_capture):
+    """Check full and patched RGB frames, then return the live capture client."""
+    patch = background(s, 40)
+    capture = make_capture()
+    capture.request()
+    rects, pixels = capture.frame()
+    assert rects == FULL, rects
+    assert pixels == s.pixels()
+
+    capture.request()
+    patch(32, 16, 64, 48, 200)
+    rects, pixels = capture.frame()
+    assert rects == "32,16,64,48", rects
+    assert pixels == s.pixels()
+    assert pixels[(20 * 320 + 40) * 3] == 200
+
+    return capture
+
+
 def frames(mode, open_session=session):
     """Full first frame, then damage-only frames; pixels equal the composed frame."""
     with open_session() as s:
-        patch = background(s, 40)
-        capture = Capture(s, mode)
-        capture.request()
-        rects, pixels = capture.frame()
-        assert rects == FULL, rects
-        assert pixels == s.pixels()
-
-        capture.request()
-        patch(32, 16, 64, 48, 200)
-        rects, pixels = capture.frame()
-        assert rects == "32,16,64,48", rects
-        assert pixels == s.pixels()
-        assert pixels[(20 * 320 + 40) * 3] == 200
+        capture = assert_damage_pair(s, lambda: Capture(s, mode))
 
         # Nothing changed since the last frame: the capture waits.
         capture.request()

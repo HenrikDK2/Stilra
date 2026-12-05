@@ -8,6 +8,7 @@ packages/wm/wm-bench/src/desktop_resources.py
 packages/wm/wm-bench/src/driver.py
 packages/wm/wm/tests/xwayland/split_ready.py
 scripts/bench/bench
+scripts/bench/bench_deadline.py
 scripts/bench/bench-ab
 scripts/bench/bench-capture
 scripts/bench/bench-competitors
@@ -125,6 +126,7 @@ scripts/flows/protocol_batch_flows.py
 scripts/flows/share_live_flow.py
 scripts/flows/companion_flow.py
 scripts/lib/bench_slot.py
+scripts/lib/directory_events.py
 scripts/flows/nested_flows.py
 scripts/dev/desktop
 scripts/flows/scale_flow.py

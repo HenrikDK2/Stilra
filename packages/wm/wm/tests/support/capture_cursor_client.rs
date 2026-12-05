@@ -9,7 +9,8 @@
 //! ARGB8888 frame, prints `captured <seq> rects=<x,y,w,h;...>` and writes the
 //! raw BGRA buffer to `OUT`; `x` exits.
 use super::*;
-use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
+use std::io::BufRead;
+use stilra_test::{CaptureDump, DumpFormat};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1 as source, ext_output_image_capture_source_manager_v1 as sources,
 };
@@ -60,7 +61,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let (width, height) = state.size.ok_or("no buffer size")?;
     assert!(state.shm_argb, "ARGB8888 shm not advertised");
-    let len = width as usize * height as usize * 4;
+    let len = CaptureDump::pixel_bytes(width, height)?;
     let file = crate::harness::shm_file(len)?;
     let format = wl_shm::Format::Argb8888;
     let buffer = crate::harness::file_buffer(&globals, handle, &file, width, height, format)?;
@@ -113,7 +114,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         seq += 1;
-        write_raw(&file, len, &out)?;
+        CaptureDump::new(&file, len).write(&out, DumpFormat::Raw)?;
 
         let rects: Vec<String> = state
             .damage
@@ -129,16 +130,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     queue.roundtrip(&mut state)?;
 
     Ok(())
-}
-
-/// Write the captured buffer bytes unchanged, replacing `out` atomically.
-fn write_raw(file: &File, len: usize, out: &str) -> std::io::Result<()> {
-    let mut pixels = vec![0; len];
-    file.read_exact_at(&mut pixels, 0)?;
-    let temporary = format!("{out}.tmp");
-    std::fs::write(&temporary, pixels)?;
-
-    std::fs::rename(temporary, out)
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Cursor {

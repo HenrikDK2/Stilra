@@ -1,9 +1,7 @@
 """Output capture flows over wlr-screencopy v3."""
 
-from capture_flow import FULL, Capture, background, udmabuf
+from capture_flow import FULL, Capture, assert_damage_pair, background, udmabuf
 from flow_session import line, session
-
-WIDTH = 320
 
 
 class Screencopy(Capture):
@@ -23,19 +21,7 @@ class Screencopy(Capture):
 def frames(mode):
     """Full first frame, then damage-only frames; plain copy is always whole and has no damage."""
     with session() as s:
-        patch = background(s, 40)
-        capture = Screencopy(s, mode)
-        capture.request()
-        rects, pixels = capture.frame()
-        assert rects == FULL, rects
-        assert pixels == s.pixels()
-
-        capture.request()
-        patch(32, 16, 64, 48, 200)
-        rects, pixels = capture.frame()
-        assert rects == "32,16,64,48", rects
-        assert pixels == s.pixels()
-        assert pixels[(20 * WIDTH + 40) * 3] == 200
+        capture = assert_damage_pair(s, lambda: Screencopy(s, mode))
 
         # Plain copy does not wait for damage and reports none.
         capture.request("c")

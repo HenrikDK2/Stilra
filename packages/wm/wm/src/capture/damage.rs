@@ -57,10 +57,7 @@ impl FrameDamage {
         self.len = kept;
 
         if self.len == MAX_RECTS {
-            let bounds = self
-                .rects()
-                .iter()
-                .fold(rect, |all, held| union(all, *held));
+            let bounds = self.rects().iter().copied().fold(rect, Rect::union);
             self.rects[0] = bounds;
             self.len = 1;
             return;
@@ -91,13 +88,4 @@ impl FrameDamage {
 
 fn contains(outer: Rect, inner: Rect) -> bool {
     outer.clip(inner) == inner
-}
-
-fn union(first: Rect, second: Rect) -> Rect {
-    let x = first.x.min(second.x);
-    let y = first.y.min(second.y);
-    let right = (first.x + first.w).max(second.x + second.w);
-    let bottom = (first.y + first.h).max(second.y + second.h);
-
-    Rect::new(x, y, right - x, bottom - y)
 }

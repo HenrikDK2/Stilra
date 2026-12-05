@@ -15,13 +15,13 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 /// partial one: write a unique temporary file next to it, fsync, rename.
 ///
 /// Missing parent directories are created. An existing file keeps its
-/// permissions; [`mode`](Self::mode) only applies to a new file. Data is
-/// fsynced unless [`without_sync`](Self::without_sync) is set.
+/// permissions unless [`private`](Self::private) is used. Data is fsynced
+/// unless [`without_sync`](Self::without_sync) is set.
 ///
 /// ```no_run
 /// use stilra_os::AtomicWrite;
 ///
-/// AtomicWrite::new("/tmp/app/state").mode(0o600).write(b"ready\n").unwrap();
+/// AtomicWrite::private("/tmp/app/state").write(b"ready\n").unwrap();
 /// AtomicWrite::new("/tmp/app/log")
 ///     .write_with(|file| {
 ///         use std::io::Write;
@@ -32,6 +32,7 @@ static NEXT_TEMPORARY: AtomicU64 = AtomicU64::new(0);
 pub struct AtomicWrite {
     path: PathBuf,
     mode: Option<u32>,
+    private: bool,
     sync: bool,
 }
 
@@ -41,11 +42,20 @@ impl AtomicWrite {
         Self {
             path: path.into(),
             mode: None,
+            private: false,
             sync: true,
         }
     }
 
-    /// Permission bits for a file that does not exist yet.
+    /// Create or replace a file with owner-only read and write permissions.
+    pub fn private(path: impl Into<PathBuf>) -> Self {
+        Self {
+            private: true,
+            ..Self::new(path)
+        }
+    }
+
+    /// Permission bits for a new file. Private writes always use mode 0600.
     pub fn mode(mut self, mode: u32) -> Self {
         self.mode = Some(mode);
 
@@ -95,13 +105,16 @@ impl AtomicWrite {
         result
     }
 
-    /// Fill, copy the old permissions, and flush to disk.
+    /// Set final permissions before filling and flushing to disk.
     fn finish(
         &self,
         output: &mut File,
         writer: impl FnOnce(&mut File) -> io::Result<()>,
     ) -> io::Result<()> {
-        if let Ok(existing) = self.path.metadata() {
+        if self.private {
+            use std::os::unix::fs::PermissionsExt;
+            output.set_permissions(fs::Permissions::from_mode(0o600))?;
+        } else if let Ok(existing) = self.path.metadata() {
             output.set_permissions(existing.permissions())?;
         }
 
@@ -124,7 +137,9 @@ impl AtomicWrite {
             let mut options = OpenOptions::new();
             options.write(true).create_new(true);
 
-            if let Some(mode) = self.mode {
+            if self.private {
+                options.mode(0o600);
+            } else if let Some(mode) = self.mode {
                 options.mode(mode);
             }
 

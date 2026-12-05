@@ -8,7 +8,8 @@
 //! lines: `f` captures one frame, prints `captured <seq> rects=<x,y,w,h;...>`
 //! and writes the buffer as raw RGB to `OUT` (skipped for `-`); `x` exits.
 use super::*;
-use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
+use std::{fs::File, io::BufRead};
+use stilra_test::{CaptureDump, DumpFormat};
 use wayland_protocols::ext::image_capture_source::v1::client::{
     ext_image_capture_source_v1 as source, ext_output_image_capture_source_manager_v1 as sources,
 };
@@ -95,7 +96,7 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     assert!(state.shm_xrgb, "XRGB8888 shm not advertised");
     assert!(state.dmabuf_xr24, "XR24 dma-buf not advertised");
-    let len = width as usize * height as usize * 4;
+    let len = CaptureDump::pixel_bytes(width, height)?;
 
     // `capture-small` attaches a buffer below the advertised size.
     let (file, buffer) = if mode == "capture-small" {
@@ -154,7 +155,7 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
 
         // The benchmark passes `-`: it measures delivery, not the client's readback.
         if out != "-" {
-            write_rgb(&file, len, &out)?;
+            CaptureDump::new(&file, len).write(&out, DumpFormat::Rgb8)?;
         }
 
         let rects: Vec<String> = state
@@ -229,22 +230,6 @@ fn allocate(
     let buffer = crate::harness::file_buffer(globals, handle, &file, width, height, format)?;
 
     Ok((file, buffer))
-}
-
-/// Write the captured XRGB8888 buffer as raw RGB, replacing `out` atomically.
-fn write_rgb(file: &File, len: usize, out: &str) -> std::io::Result<()> {
-    let mut pixels = vec![0; len];
-    file.read_exact_at(&mut pixels, 0)?;
-    let rgb: Vec<u8> = pixels
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
-        .collect();
-    let temporary = format!("{out}.tmp");
-    std::fs::write(&temporary, rgb)?;
-
-    std::fs::rename(temporary, out)
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Capture {

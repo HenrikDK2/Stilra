@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Measure PQ surface composition on a private 5120x1440 output."""
 
-import signal
 import statistics
 import subprocess as sp
 import sys
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_deadline import scenario_deadline
 from bench_slot import claim
 from flow_session import BIN, HELPER, line, session
 from session_io import dump_frame
@@ -129,20 +129,14 @@ def measure(path, frames=DEFAULT_FRAMES):
     print(f"| {path} | {median:.3f} | {p95:.3f} |", flush=True)
 
 
-def stalled(*_):
-    raise TimeoutError("HDR surface benchmark stalled")
-
-
 def main():
     claim()
-    signal.signal(signal.SIGALRM, stalled)
     print("| Path | Compose p50 ms | p95 ms |\n| --- | ---: | ---: |")
     frames = SMOKE_FRAMES if "--smoke" in sys.argv else DEFAULT_FRAMES
 
     for path in sys.argv[2:3] or PATHS:
-        signal.alarm(SCENARIO_ALARM_SECONDS)
-        measure(path, frames)
-        signal.alarm(0)
+        with scenario_deadline(SCENARIO_ALARM_SECONDS, label="HDR surface benchmark"):
+            measure(path, frames)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 """Wait for the compositor's atomic rename of a completed PPM."""
 
-import ctypes
 import os
 import signal
-import struct
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from directory_events import DirectoryEvents, MOVED_TO
 
 
 timings = None
@@ -33,70 +35,33 @@ def phase(name):
 @phase("first_frame")
 def dump_frame(pidfd, path):
     path = Path(path)
-    libc = ctypes.CDLL(None, use_errno=True)
-    fd = libc.inotify_init1(os.O_CLOEXEC)
 
-    if fd < 0:
-        raise OSError(ctypes.get_errno(), "inotify_init1")
-
-    try:
-        if libc.inotify_add_watch(fd, os.fsencode(path.parent), 0x80) < 0:
-            raise OSError(ctypes.get_errno(), "inotify_add_watch")
-
+    with DirectoryEvents(path.parent, MOVED_TO) as events:
         signal.pidfd_send_signal(pidfd, signal.SIGUSR1)
 
-        while True:
-            batch = os.read(fd, 4096)
-            offset = 0
-
-            while offset < len(batch):
-                _, _, _, length = struct.unpack_from("iIII", batch, offset)
-                offset += 16
-                name = batch[offset : offset + length].rstrip(b"\0")
-
-                if name == os.fsencode(path.name):
-                    return path.read_bytes()
-
-                offset += length
-    finally:
-        os.close(fd)
+        for name in events.names():
+            if name == os.fsencode(path.name):
+                return path.read_bytes()
 
 
 def recorded_frames(directory):
-    """An iterator over each PPM wm renames into `directory` (`WM_TEST_ANIMATION_FRAMES`).
+    """Yield PPM frames from a watch registered before returning the iterator."""
+    frames = _renamed_frames(Path(directory))
+    next(frames)
 
-    The watch starts at the call, so call it before the frames of interest can be written.
-    """
-    libc = ctypes.CDLL(None, use_errno=True)
-    fd = libc.inotify_init1(os.O_CLOEXEC)
-
-    if fd < 0:
-        raise OSError(ctypes.get_errno(), "inotify_init1")
-
-    # IN_MOVED_TO: wm writes each frame to a temporary name, then renames it.
-    if libc.inotify_add_watch(fd, os.fsencode(directory), 0x80) < 0:
-        error = OSError(ctypes.get_errno(), "inotify_add_watch")
-        os.close(fd)
-        raise error
-
-    return _renamed_frames(fd, Path(directory))
+    return frames
 
 
-def _renamed_frames(fd, directory):
-    try:
+def _renamed_frames(directory):
+    with DirectoryEvents(directory, MOVED_TO) as events:
+        # Prime the generator so close() also works before the first frame.
+        yield
+
+        names = events.names()
+
         while True:
             with phase("first_frame"):
-                batch = os.read(fd, 4096)
+                name = next(names)
 
-            offset = 0
-
-            while offset < len(batch):
-                _, _, _, length = struct.unpack_from("iIII", batch, offset)
-                offset += 16
-                name = batch[offset : offset + length].rstrip(b"\0")
-                offset += length
-
-                if name.endswith(b".ppm"):
-                    yield (directory / os.fsdecode(name)).read_bytes()
-    finally:
-        os.close(fd)
+            if name.endswith(b".ppm"):
+                yield (directory / os.fsdecode(name)).read_bytes()

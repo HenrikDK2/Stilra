@@ -17,11 +17,13 @@
 //! assert!(child.wait().unwrap().success());
 //! ```
 
+mod capture_dump;
 mod process;
 mod sandbox;
 mod wait;
 mod watchdog;
 
+pub use capture_dump::{CaptureDump, DumpFormat};
 pub use process::KillOnDrop;
 pub use sandbox::Sandbox;
 pub use wait::{HANG_TIMEOUT, Ready, wait_readable, wait_ready, wait_until};

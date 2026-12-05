@@ -68,23 +68,12 @@ pub fn register(display: &DisplayHandle) {
 
 global!(manager::WpAlphaModifierV1);
 
-requests!(
+surface_extension!(
     manager::WpAlphaModifierV1,
-    (),
-    |state, object, req, _data, init| {
-        if let manager::Request::GetSurface { id, surface } = req {
-            init.init(id, surface.clone());
-
-            if let Some(surface) = state.surface_mut(&surface)
-                && !surface.alpha_modifier.claim()
-            {
-                object.post_error(
-                    manager::Error::AlreadyConstructed,
-                    "surface already has an alpha modifier",
-                );
-            }
-        }
-    }
+    GetSurface,
+    |surface| surface.alpha_modifier.claim(),
+    manager::Error::AlreadyConstructed,
+    "surface already has an alpha modifier",
 );
 
 requests!(

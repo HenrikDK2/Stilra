@@ -33,25 +33,12 @@ pub fn register(display: &DisplayHandle) {
 
 global!(manager::WpTearingControlManagerV1);
 
-requests!(
+surface_extension!(
     manager::WpTearingControlManagerV1,
-    (),
-    |state, manager, req, _data, init| {
-        if let manager::Request::GetTearingControl { id, surface } = req {
-            init.init(id, surface.clone());
-
-            if let Some(surface) = state.surface_mut(&surface) {
-                if surface.tearing.active {
-                    manager.post_error(
-                        manager::Error::TearingControlExists,
-                        "duplicate tearing control",
-                    );
-                } else {
-                    surface.tearing.active = true;
-                }
-            }
-        }
-    }
+    GetTearingControl,
+    |surface| !std::mem::replace(&mut surface.tearing.active, true),
+    manager::Error::TearingControlExists,
+    "duplicate tearing control",
 );
 
 requests!(

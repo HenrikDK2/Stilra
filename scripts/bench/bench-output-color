@@ -2,7 +2,6 @@
 """Measure output color on private headless outputs."""
 
 from pathlib import Path
-import signal
 import statistics
 import subprocess as sp
 import sys
@@ -11,6 +10,7 @@ import time
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_deadline import scenario_deadline
 from bench_slot import claim
 from color_icc_flow import P3, lut_profile
 from flow_session import BIN, line, session
@@ -124,10 +124,6 @@ def measure(
     )
 
 
-def stalled(*_):
-    raise TimeoutError("headless benchmark stalled")
-
-
 def idle_counters(pid):
     """Return (CPU ns, context switches, pixel worker threads) of the compositor."""
     switches = 0
@@ -170,18 +166,17 @@ def measure_icc(smoke, renderer="software", threads=1):
             print(TABLE_HEADER)
 
             for hdr in HDR_MODES:
-                signal.alarm(SCENARIO_ALARM_SECONDS)
-                measure(hdr, WORKLOAD_FULL, threads, config, renderer, size=size, smoke=smoke)
-                signal.alarm(0)
+                with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                    measure(hdr, WORKLOAD_FULL, threads, config, renderer, size=size, smoke=smoke)
 
 
 def main():
     claim()
-    signal.signal(signal.SIGALRM, stalled)
 
     if sys.argv[2:] == ["idle"]:
-        signal.alarm(IDLE_ALARM_SECONDS)
-        idle()
+        with scenario_deadline(IDLE_ALARM_SECONDS, label="headless benchmark"):
+            idle()
+
         return
 
     if sys.argv[2:3] == ["icc-lut"]:
@@ -195,24 +190,22 @@ def main():
 
     if "sdr-vulkan" in sys.argv[2:]:
         for config in list(TUNINGS)[1:]:
-            signal.alarm(SCENARIO_ALARM_SECONDS)
-            measure("off", WORKLOAD_FULL, 1, config, "vulkan")
+            with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                measure("off", WORKLOAD_FULL, 1, config, "vulkan")
 
         return
 
     if sys.argv[2:] == ["vulkan"]:
         for config in (None, *TUNINGS):
-            signal.alarm(SCENARIO_ALARM_SECONDS)
-            measure("on", WORKLOAD_FULL, 1, config, "vulkan")
-            signal.alarm(0)
+            with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                measure("on", WORKLOAD_FULL, 1, config, "vulkan")
 
         return
 
     if sys.argv[2:] == ["tuned"]:
         for config in TUNINGS:
-            signal.alarm(SCENARIO_ALARM_SECONDS)
-            measure("on", WORKLOAD_FULL, 1, config)
-            signal.alarm(0)
+            with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                measure("on", WORKLOAD_FULL, 1, config)
 
         return
 
@@ -221,14 +214,12 @@ def main():
 
         for threads in thread_counts:
             for workload in (WORKLOAD_FULL, WORKLOAD_FOCUS):
-                signal.alarm(SCENARIO_ALARM_SECONDS)
-                measure(hdr, workload, threads)
-                signal.alarm(0)
+                with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                    measure(hdr, workload, threads)
 
     for config in TUNINGS:
-        signal.alarm(SCENARIO_ALARM_SECONDS)
-        measure("on", WORKLOAD_FULL, 1, config)
-        signal.alarm(0)
+        with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+            measure("on", WORKLOAD_FULL, 1, config)
 
 
 if __name__ == "__main__":
