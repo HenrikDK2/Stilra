@@ -47,6 +47,7 @@ Prefix `nix develop -c`.
 - New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
 - Every performance finding that can be made generic goes into `docs/performance.md` (new rule, evidence, or disproved rule), from any slice incl. rejected tries. Commits with a measured change state before -> after with unit (`9.95 -> 1.85 ms`); `just lint` then requires a branch commit touching `docs/performance.md` or trailer `Perf-doc: <why not generic>`. Report line: `perf doc: <SHA | reason>`.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
+- Slice done: update its `docs/roadmap.md` entry (move to Done, list what stays Missing).
 - Scope is the brief. Done = brief met, `docs/performance.md` applied, targets reported, checks pass. No extra polish; list leftovers in the report for other agents.
 - Session cap: context ≥ 200k: finish step, commit, report done + leftovers + handoff, stop. Lead stops agents past 250k. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.

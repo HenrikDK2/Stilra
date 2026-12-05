@@ -15,28 +15,35 @@ Feature order: finish one before starting the next (its optimization phase inclu
 
 ### Side panel
 
-Spec `phase1.md#panel`, design `design/panel/`. Done incl. optimization phase; sharing indicator ships with screen sharing (S12).
+Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel/dashboard.md`. Done: rail, drawer, LIVE chip, calendar popup, tiles hidden without hardware, close never kills layer surfaces.
+
+- In flight: rail rework (working app/workspace clicks, installed apps only, bookmarks + running, no TILE/app grid, switcher redesign, app menu, tooltips, scroll, urgency); dashboard part 2 (fit height, status group redesign, Ethernet detail, Wi-Fi connect, Bluetooth pair, per-app volume, media skip, slider drag/scroll, notifications clear).
+- Missing: optimization phase after the rework; fractional scale in `stilra-wlclient` (see Output scale).
 
 ### Screen sharing
 
-Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`.
+Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`. Done incl. optimization phase, LIVE chip, data-control, primary selection.
 
-- Missing: S12 panel sharing indicator, PickColor, optimization phase.
+- Missing: PickColor.
 - Optimization rule (owner): a few ms extra share latency is fine. Use every technique that cuts wm main-thread time, CPU or memory: async capture off the main thread (pool job + eventfd completion), GPU/dmabuf copies, frame coalescing, pacing to consumer demand, damage-only copies, deferred low-priority work. The display path never pays for sharing.
 
 ### Zero-copy and GPU renderer (decision 0003)
 
-Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: headless Vulkan renderer (`--renderer`) behind software default, numbers in `benchmarks/2026-12-04-s10-gpu-renderer.md`.
+Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`) behind software default.
 
-- S7 plane planner done: `render/planes.rs`, headless `--planes`, `just bench-planes`. S4 bench rows done: `scripts/bench/bench-zero-copy`.
-- S8 KMS scanout done, hardware unverified: `backend/kms/scanout.rs`, `--scanout auto`, headless `--kms-fake`.
-- S11 GPU effects done: blur, frost and blur regions on Vulkan with per-surface GPU blur caches, numbers in `benchmarks/2026-12-05-s11-gpu-effects.md`.
-- Missing, in order: S11 optimization phase (blur pass cost, fixed per-GPU-frame cost), KMS dmabuf path (skip CPU import when scanned out; skip CPU fence wait), S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
+- Done: S4 bench rows, S7 plane planner, S8 KMS scanout (hardware unverified), S10 renderer, S11 GPU effects + optimization phase, udmabuf direct present, KMS dmabuf latch (no CPU fence wait on planes), tiled game dmabufs on planes with async lease import, client dmabufs sampled in place on Vulkan.
+- In flight: GPU + game path optimization phase (game path numbers, staging copy, lease-import stale frame, software fallback pixels).
+- Missing, in order: S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
 
 ### Output scale
 
 - Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload. Bench row `client_frames_scaled`.
 - Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling, scaled window borders (`BORDER` stays 2 physical px), `xdg_surface.set_window_geometry`, `wl_pointer.set_cursor` surfaces, multi-output scales, fractional scale in `stilra-wlclient` (panel, wallpaper, portal picker are upscaled today).
+
+### Window management and input
+
+- Done: animations (open, close, retile, workspace slide, outline focus fade), focus follows mouse, cursor-shape, xdg-activation, toplevel icons, text-input-v3 + input-method-v2 (IME), nested desktop (`just desktop`: input capture, software cursor, live resize).
+- In flight: CPU-path optimization phase (animations, scale, nested, IME, input path); shared-libs optimization phase.
 
 ### Other missing features
 
