@@ -24,6 +24,7 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
+            Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::TimeZone(Some(zone)) => {
                 self.zone = zone;
@@ -52,10 +53,13 @@ impl App {
                     }
                 }
 
-                self.sidebar.places = places;
-                self.sidebar.bookmarks = bookmarks;
+                self.replace_places(places, bookmarks);
                 self.sidebar.watched = watched;
                 self.damage.add(self.layout.sidebar);
+
+                if self.sidebar.edits.reload {
+                    self.queue_places();
+                }
             }
             Loaded::Devices(drives) => {
                 self.sidebar.drives = drives;

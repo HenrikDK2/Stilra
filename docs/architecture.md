@@ -52,6 +52,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
     files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
+      src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
 libs/                shared libraries

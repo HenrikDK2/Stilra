@@ -9,6 +9,10 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if self.bookmark_pointer(event) {
+            return;
+        }
+
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
                 self.input.at = (x as i32, y as i32);
@@ -106,6 +110,10 @@ impl App {
     }
 
     fn context(&mut self, (x, y): (i32, i32), row: Option<usize>) {
+        if self.bookmark_context((x, y)) {
+            return;
+        }
+
         let (kind, target) = if self.layout.sidebar.contains(x, y) {
             let Some(path) = self.sidebar.target(self.layout.sidebar, (x, y)) else {
                 return;
@@ -113,7 +121,7 @@ impl App {
 
             (MenuKind::Place, Some(path))
         } else if self.layout.list.area().contains(x, y) {
-            self.input.sidebar_focused = false;
+            self.clear_sidebar_focus();
 
             if let Some(index) = row
                 && let Some((path, kind)) = self.row_path(index)
@@ -142,7 +150,7 @@ impl App {
         self.show_menu(kind, (x, y), target);
     }
 
-    fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {
+    pub(in crate::app) fn primary_click(&mut self, (x, y): (i32, i32), row: Option<usize>) {
         if self.operation_click(x, y) {
             return;
         }
@@ -151,6 +159,10 @@ impl App {
             self.header_click(x, y);
         } else if self.layout.sidebar.contains(x, y) {
             self.input.sidebar_focused = true;
+            self.input.sidebar_cursor = self
+                .sidebar
+                .cursor_at(self.layout.sidebar, (x, y))
+                .unwrap_or(0);
 
             if let Some(path) = self.sidebar.click(self.layout.sidebar, (x, y)) {
                 self.navigate(path, Direction::Visit);
@@ -162,7 +174,7 @@ impl App {
         } else if let Some(index) = row {
             self.click_row(index);
         } else if self.layout.list.area().contains(x, y) {
-            self.input.sidebar_focused = false;
+            self.clear_sidebar_focus();
             self.list.entries.clear_selection();
             self.list_changed();
         }
@@ -231,7 +243,7 @@ impl App {
     }
 
     fn click_row(&mut self, index: usize) {
-        self.input.sidebar_focused = false;
+        self.clear_sidebar_focus();
         let mods = self.input.mods;
         self.list
             .choose(index, self.layout, mods.ctrl(), mods.shift());

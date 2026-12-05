@@ -1,4 +1,4 @@
-mod bookmarks;
+pub(super) mod bookmarks;
 mod devices;
 mod places;
 
@@ -14,6 +14,7 @@ use stilra_app::ui::{Brush, Rect, text::Style};
 use stilra_sys::{fs::Space, inotify::WatchId};
 
 pub(super) struct Sidebar {
+    pub edits: bookmarks::Editor,
     pub width: i32,
     pub places: Vec<Place>,
     pub bookmarks: Vec<Place>,
@@ -26,6 +27,7 @@ pub(super) struct Sidebar {
 impl Default for Sidebar {
     fn default() -> Self {
         Self {
+            edits: bookmarks::Editor::default(),
             width: 240,
             places: Vec::new(),
             bookmarks: Vec::new(),
@@ -45,6 +47,11 @@ enum Row<'a> {
 }
 
 impl Sidebar {
+    pub fn cursor_at(&self, area: Rect, at: (i32, i32)) -> Option<usize> {
+        self.rows(area)
+            .position(|(rect, _)| rect.contains(at.0, at.1))
+    }
+
     fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
         let [places, bookmarks, devices] = self.collapsed;
         std::iter::once(Row::Section(0, "PLACES"))
@@ -106,25 +113,39 @@ impl Sidebar {
         self.click(area, at)
     }
 
-    pub fn paint(&self, brush: &mut Brush, area: Rect, current: &Path) {
+    pub fn paint(&self, brush: &mut Brush, area: Rect, current: &Path, input: &super::Input) {
         if !area.intersects(brush.painter.clip()) {
             return;
         }
 
-        for (rect, row) in self.rows(area) {
+        for (index, (rect, row)) in self.rows(area).enumerate() {
             if !rect.intersects(brush.painter.clip()) {
                 continue;
             }
 
             match row {
+                Row::Section(1, title) => self.edits.paint_heading(brush, rect, title),
                 Row::Section(_, title) => {
                     brush.label_left(title, Style::new(11, 550), rect.inset(7), brush.theme.text3)
                 }
                 Row::Place(place) => places::paint(brush, rect, place, current),
-                Row::Bookmark(place) => bookmarks::paint(brush, rect, place, current),
+                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
                 Row::Drive(drive) => devices::paint(brush, rect, drive, &self.spaces, current),
             }
+
+            if input.sidebar_focused
+                && input.sidebar_cursor == index
+                && matches!(row, Row::Bookmark(_))
+            {
+                brush.painter.fill(
+                    Rect::new(rect.x, rect.y + 5, 2, rect.height - 10),
+                    1,
+                    brush.theme.focus,
+                );
+            }
         }
+
+        self.edits.paint_drop(brush);
     }
 
     pub fn current_space(&self, path: &Path) -> Option<(&str, Space)> {

@@ -111,7 +111,7 @@ impl App {
                     pathbar.paint(&mut brush, layout.path, query);
                 }
 
-                sidebar.paint(&mut brush, layout.sidebar, current);
+                sidebar.paint(&mut brush, layout.sidebar, current, &self.input);
                 list.paint_columns(&mut brush, layout, self.settings.sort);
 
                 if !viewport {

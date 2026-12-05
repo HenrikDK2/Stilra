@@ -189,7 +189,7 @@ impl App {
     fn update(&mut self) -> Result<ControlFlow<(), Option<u64>>> {
         let now = monotonic_ns();
 
-        if self.window.closed {
+        if self.window.closed && !self.sidebar.edits.writing() {
             return Ok(match self.finish_operations_on_close(now) {
                 Some(due) => ControlFlow::Continue(Some(due)),
                 None => ControlFlow::Break(()),
@@ -269,6 +269,8 @@ impl App {
     }
 
     pub fn queue_places(&mut self) {
+        self.sidebar.edits.reload = self.services.places_pending;
+
         if !self.services.places_pending {
             self.services.places_pending = self.lanes.load(
                 PLACES_TOKEN,

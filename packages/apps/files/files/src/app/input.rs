@@ -12,6 +12,7 @@ use stilra_app::{
 
 use super::{
     App,
+    bindings::Action,
     menu::{Command, MenuKind, PopupMenu},
     navigation::Direction,
 };
@@ -23,7 +24,7 @@ pub(super) struct Input {
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
     pub(super) sidebar_focused: bool,
-    sidebar_cursor: usize,
+    pub(super) sidebar_cursor: usize,
     scroll_rest: f64,
     pub keyboard_active: bool,
 }
@@ -62,7 +63,7 @@ impl App {
         self.damage.add(self.layout.footer);
     }
 
-    fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
+    pub(super) fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
         self.hide_menu();
         self.menu = Some(PopupMenu::new(self, kind, at, target));
     }
@@ -112,8 +113,10 @@ impl App {
                     self.navigate(path, Direction::Visit);
                 }
             }
+            Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::PasteInto(path)) => self.paste_into(path),
+            Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
             None => {}
         }
     }

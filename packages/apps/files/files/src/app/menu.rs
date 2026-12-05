@@ -24,6 +24,7 @@ pub(super) enum MenuKind {
     Context,
     Folder,
     Place,
+    Bookmark(bool, Option<u32>),
     Shortcuts,
 }
 
@@ -35,6 +36,7 @@ pub(super) enum Command {
     Open(PathBuf),
     Operation(Action),
     PasteInto(PathBuf),
+    Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
 }
 
 pub(super) struct PopupMenu {
@@ -55,9 +57,16 @@ impl PopupMenu {
         let height = match kind {
             MenuKind::More => 108,
             MenuKind::Context if target.is_some() => 166,
-            MenuKind::Context => 106,
-            MenuKind::Folder => 226,
+            MenuKind::Context => 136,
+            MenuKind::Folder => 256,
             MenuKind::Place => 76,
+            MenuKind::Bookmark(available, _) => {
+                if available {
+                    136
+                } else {
+                    76
+                }
+            }
             MenuKind::Shortcuts => 204,
         };
 
@@ -68,10 +77,15 @@ impl PopupMenu {
             .anchor(Anchor::BottomRight)
             .gravity(Gravity::BottomRight)
             .constraints(ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideX);
+        let serial = match kind {
+            MenuKind::Bookmark(_, Some(press)) => press,
+            _ => app.seat.serial(),
+        };
+
         if let Some(seat) = app.seat.wl_seat()
-            && app.seat.serial() != 0
+            && serial != 0
         {
-            builder = builder.grab(seat, app.seat.serial());
+            builder = builder.grab(seat, serial);
         }
 
         let role = builder.build(
@@ -99,9 +113,9 @@ impl PopupMenu {
         }
     }
 
-    fn items(&self, hidden: bool) -> ([MenuItem<'static>; 7], usize) {
+    fn items(&self, hidden: bool) -> ([MenuItem<'static>; 8], usize) {
         let blank = MenuItem::Row("");
-        let mut items = [blank; 7];
+        let mut items = [blank; 8];
         let paste = MenuItem::Row;
 
         let values: &[MenuItem<'static>] = match self.kind {
@@ -121,6 +135,7 @@ impl PopupMenu {
                 MenuItem::Row("New folder"),
                 paste("Paste"),
                 MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Bookmark this folder"),
             ],
             MenuKind::Folder => &[
                 MenuItem::Row("Open"),
@@ -130,8 +145,10 @@ impl PopupMenu {
                 paste("Paste into"),
                 MenuItem::Row("Rename"),
                 MenuItem::Row("Move to Trash"),
+                MenuItem::Row("Bookmark"),
             ],
             MenuKind::Place => &[MenuItem::Row("Open"), MenuItem::Row("Open in terminal")],
+            MenuKind::Bookmark(available, _) => super::sidebar::bookmarks::menu_items(available),
             MenuKind::Shortcuts => &[
                 MenuItem::Row("Edit path     Ctrl+L"),
                 MenuItem::Row("Filter     Ctrl+F"),
@@ -158,7 +175,18 @@ impl PopupMenu {
     }
 
     pub fn command(&self, action: MenuAction) -> Option<Command> {
+        use super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
+
         match (self.kind, action) {
+            (MenuKind::Bookmark(available, _), MenuAction::Activate(index)) => {
+                menu_command(available, index, self.target.clone()?)
+            }
+            (MenuKind::Folder, MenuAction::Activate(7)) => {
+                Some(Command::Bookmark(Bookmark::Add, self.target.clone()?))
+            }
+            (MenuKind::Context, MenuAction::Activate(3)) if self.target.is_none() => {
+                Some(Command::Operation(Action::Bookmark))
+            }
             (MenuKind::More, MenuAction::Activate(0)) => Some(Command::NewWindow),
             (MenuKind::More, MenuAction::Toggle(1, hidden)) => Some(Command::Hidden(hidden)),
             (MenuKind::More, MenuAction::Activate(2)) => Some(Command::Shortcuts),
