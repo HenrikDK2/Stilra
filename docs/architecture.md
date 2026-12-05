@@ -117,6 +117,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 
 ## Docs
 
+- [Structure moves](design/structure-moves.md): package roles, source paths and commit order
 - [Shell client API](design/app-api.md): facade design, package counts and migration slices
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
