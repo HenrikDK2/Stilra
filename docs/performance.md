@@ -42,7 +42,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Move blocking work to a worker over a revocable lease. Validate results on readiness without waiting or retrying on unrelated events (main thread 1769 -> 5 µs/frame, DmaBuf share p99 17068 -> 3586 µs).
 - Split idle-turn jobs into bounded steps with a resumable cursor (stall 8.67 -> 0.26 ms).
 - Queue heavy jobs on a worker with eventfd readiness. Band parallel work (screenshot 51 ms at 5120x1440).
-- Retire final mappings on a bounded worker after client flush. Drain result-free completions on the next release (5120x1440 commit delivery 12.76 -> 0.51 ms, reclaim 12.11 -> 0 ms on dispatch, +7024 B lead-approved).
+- Retire final mappings on a bounded worker after client flush. Drain result-free completions on the next release (5120x1440 commit delivery 12.76 -> 0.51 ms, reclaim 12.11 -> 0 ms on dispatch, +7024 B on bf795b3a, +7840 B after c1d54a5d, lead-approved).
 - Threads only via the shared pool, only when single-thread SIMD misses budget, min 16384 px per job (f15899e).
 
 ## Damage and redraw
@@ -131,7 +131,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
-- Test traversal changes with warm cache entries (2ffd9788, cached blur compose 4.84 -> 4.85 ms with scanline order).
+- Accumulate separable taps across contiguous rows in tap order (5120x1440 cold blur 237.95 -> 147.87 ms, +840 B lead-approved). Time warm hits too (2ffd9788, cached blur compose 4.84 -> 4.85 ms).
 
 ## Measure honestly
 
