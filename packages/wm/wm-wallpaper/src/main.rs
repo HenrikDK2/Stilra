@@ -26,7 +26,7 @@ use std::{
 };
 
 use stilra_wlclient::{
-    Deadline, OutputId, Outputs, Poll, Source,
+    Deadline, OutputId, Outputs, Poll, Scaling, Source,
     layer::ZwlrLayerShellV1,
     monotonic_ns,
     wayland_client::{
@@ -91,6 +91,7 @@ struct State {
     shell: ZwlrLayerShellV1,
     shm: WlShm,
     outputs: Outputs,
+    scaling: Scaling,
     screens: BTreeMap<OutputId, Screen>,
     jobs: Sender<Job>,
 }
@@ -133,7 +134,12 @@ impl State {
             };
 
             if screen.layer.is_none() {
-                screen.create(id, output.wl_output(), &self.compositor, &self.shell, queue);
+                screen.create(
+                    id,
+                    output.wl_output(),
+                    (&self.compositor, &self.shell, &self.scaling),
+                    queue,
+                );
             }
 
             let Some(size) = screen.size() else {
@@ -244,6 +250,7 @@ fn run(options: Options) -> Result<()> {
         shell: globals.bind(&queue, MAX_LAYER_SHELL_VERSION)?,
         shm: globals.bind(&queue, SHM_VERSION)?,
         outputs: Outputs::new(&globals, &queue),
+        scaling: Scaling::bind(&globals, &queue),
         screens: BTreeMap::new(),
         jobs,
     };
