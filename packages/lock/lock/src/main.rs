@@ -12,11 +12,7 @@ mod app;
 mod auth;
 mod background;
 mod fingerprint;
-mod identity;
-mod paint;
-mod screen;
-mod shake;
-mod watch;
+use stilra_app::lock_watch as watch;
 
 const USAGE: &str = "lock [--watch [--sleep on|off] [--idle SECONDS]]";
 
@@ -60,7 +56,7 @@ fn main() {
     });
 
     let result = match options {
-        Some(options) => watch::run(options).map(|()| 0),
+        Some(options) => options.run().map(|()| 0),
         None => app::run(),
     };
 

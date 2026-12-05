@@ -1,23 +1,23 @@
 //! The blurred wallpaper behind the lock screen.
 
 use std::path::{Path, PathBuf};
-use stilra_image::{BackdropBlur, Image, Mode, decode, render};
+use stilra_app::lock_screen::Backdrop;
+use stilra_image::{BackdropBlur, Image, decode};
 
 /// Fill when no wallpaper can be read, as 0xRRGGBB.
 const FALLBACK: u32 = 0x0014_161c;
 
 /// Opaque `w` x `h` pixels: the blurred wallpaper, or a solid color.
-pub fn blurred(w: usize, h: usize) -> Vec<u32> {
-    let solid = || render(None, w, h, Mode::Solid, FALLBACK).unwrap_or_default();
-
+pub fn blurred(w: usize, h: usize) -> Backdrop {
     let Some(image) = wallpaper_path().and_then(|path| load(&path)) else {
-        return solid();
+        return Backdrop::Solid(FALLBACK);
     };
 
     BackdropBlur::default()
         .background(FALLBACK)
         .render(&image, (w, h))
-        .unwrap_or_else(|_| solid())
+        .map(Backdrop::Image)
+        .unwrap_or(Backdrop::Solid(FALLBACK))
 }
 
 fn load(path: &Path) -> Option<Image> {

@@ -1,0 +1,55 @@
+//! Deliver worker results on the application's existing readiness loop.
+use crate::Runtime;
+use std::{
+    io,
+    sync::{Arc, mpsc},
+};
+
+use stilra_sys::eventfd::EventFd;
+
+/// A worker's sending end of [Runtime::mailbox].
+///
+/// ```ignore
+/// let replies = runtime.mailbox(|app, reply| { app.receive(reply); Ok(()) })?;
+/// std::thread::spawn(move || replies.send(calculate()));
+/// ```
+pub struct Mailbox<T> {
+    sender: mpsc::Sender<T>,
+    wake: Arc<EventFd>,
+}
+
+impl<T> Clone for Mailbox<T> {
+    fn clone(&self) -> Self {
+        Self {
+            sender: self.sender.clone(),
+            wake: self.wake.clone(),
+        }
+    }
+}
+
+impl<T> Mailbox<T> {
+    pub fn send(&self, value: T) -> io::Result<()> {
+        self.sender
+            .send(value)
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        self.wake.signal(1)
+    }
+}
+
+impl<'a, M: 'static> Runtime<'a, M> {
+    pub fn mailbox<T: Send + 'a>(
+        &mut self,
+        mut receive: impl FnMut(&mut M, T) -> Result<(), Box<dyn std::error::Error>> + 'a,
+    ) -> Result<Mailbox<T>, Box<dyn std::error::Error>> {
+        let (sender, receiver) = mpsc::channel();
+        let wake = Arc::new(EventFd::new(0, false)?);
+        self.on_readable(wake.clone(), move |model, counter| {
+            for _ in 0..counter.read()?.unwrap_or_default() {
+                receive(model, receiver.try_recv()?)?;
+            }
+
+            Ok(true)
+        })?;
+        Ok(Mailbox { sender, wake })
+    }
+}

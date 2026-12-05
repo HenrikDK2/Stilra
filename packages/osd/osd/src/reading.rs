@@ -23,8 +23,8 @@ pub enum Reading {
     Layout(String),
 }
 
-impl Reading {
-    pub fn icon(&self) -> Option<IconKind> {
+impl stilra_app::timed_overlay::Card for Reading {
+    fn icon(&self) -> Option<IconKind> {
         let icon = match self {
             Self::Volume { muted: true, .. } => IconKind::VolumeMute,
             Self::Volume { percent, .. } if *percent < 34 => IconKind::VolumeLow,
@@ -40,7 +40,7 @@ impl Reading {
     }
 
     /// Level bar fill, for readings that have a level.
-    pub fn level(&self) -> Option<u16> {
+    fn level(&self) -> Option<u16> {
         match self {
             Self::Volume { percent, muted } => Some(if *muted { 0 } else { *percent }),
             Self::Brightness { percent } => Some(*percent),
@@ -49,7 +49,7 @@ impl Reading {
     }
 
     /// Text beside the icon.
-    pub fn caption(&self) -> String {
+    fn caption(&self) -> String {
         match self {
             Self::Volume { muted: true, .. } => "Muted".into(),
             Self::Volume { percent, .. } | Self::Brightness { percent } => format!("{percent}%"),
@@ -60,4 +60,23 @@ impl Reading {
             Self::Layout(name) => name.clone(),
         }
     }
+}
+
+/// Caps Lock LED directories, replaceable for tests.
+const LED_ROOT_VARIABLE: &str = "OSD_LED_ROOT";
+const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
+
+/// Caps Lock state from the keyboard LED, off when none exists.
+pub fn caps_led() -> bool {
+    let root = std::env::var(LED_ROOT_VARIABLE).unwrap_or_else(|_| DEFAULT_LED_ROOT.into());
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return false;
+    };
+
+    entries.flatten().any(|entry| {
+        let named = entry.file_name().to_string_lossy().ends_with("::capslock");
+        let lit = std::fs::read_to_string(entry.path().join("brightness"));
+
+        named && lit.is_ok_and(|value| value.trim() != "0")
+    })
 }

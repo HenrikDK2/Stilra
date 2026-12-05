@@ -24,14 +24,25 @@ mod deadline;
 mod instance;
 mod layer_dispatch;
 mod layers;
-pub use instance::cli;
+pub use instance::{cli, command_cli};
+mod lock_loop;
+#[cfg(feature = "lock-screen")]
+pub mod lock_screen;
 mod lock_views;
+#[cfg(feature = "lock-watch")]
+pub mod lock_watch;
 mod named;
+#[cfg(feature = "ui")]
+pub mod overlay;
+#[cfg(feature = "ui")]
+pub mod timed_overlay;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
 pub use named::{NamedView, ViewRole};
+mod mailbox;
+pub use mailbox::Mailbox;
 mod runtime;
 mod services;
 mod subscription;

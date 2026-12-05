@@ -29,6 +29,22 @@ pub struct CommandSocket {
 }
 
 impl CommandSocket {
+    /// Decode complete lines in arrival order, ignoring unrecognized commands.
+    pub fn commands<'a, M: 'static, C: std::str::FromStr>(
+        self,
+        runtime: &mut crate::Runtime<'a, M>,
+        mut receive: impl FnMut(&mut M, C) -> io::Result<()> + 'a,
+    ) -> io::Result<()> {
+        runtime.attach(self, move |model, line| {
+            if let Ok(command) = line.parse() {
+                receive(model, command)?;
+            }
+
+            Ok(())
+        })?;
+        Ok(())
+    }
+
     pub fn new(listener: UnixListener) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
         Ok(Self {

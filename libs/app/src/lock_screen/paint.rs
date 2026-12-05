@@ -1,14 +1,14 @@
 //! One frame of the lock screen: scrim, clock, date, avatar, name, password field.
 
-use crate::identity::{AVATAR, Identity};
+use super::identity::{AVATAR, Identity};
 use stilra_time::LocalTime;
 use stilra_ui::{
-    Brush, Look, Painter, Rect, Rgba, Shapes, Text, interact::State, text::Style, wash,
+    Brush, Look, Painter, Rect, Rgba, Shapes, Text, interact::State, text::Style,
     widgets::PasswordField,
 };
 
 /// Darkens the wallpaper so text stays readable.
-const SCRIM: Rgba = Rgba::new(0, 0, 0, 96);
+pub(super) const SCRIM: Rgba = Rgba::new(0, 0, 0, 96);
 
 const CLOCK: Style = Style::new(96, 300);
 const DATE: Style = Style::new(22, 400);
@@ -19,7 +19,14 @@ const INITIAL: Style = Style::new(40, 500);
 const FIELD_WIDTH: i32 = 280;
 const FIELD_HEIGHT: i32 = 44;
 
-/// What one frame shows.
+/// One frame of lock-screen content.
+///
+/// ```ignore
+/// let view = View {
+///     identity: &account, time: &now, dots: 0, caps: false,
+///     note: None, failed: false, shake: 0,
+/// };
+/// ```
 pub struct View<'a> {
     pub identity: &'a Identity,
     pub time: &'a LocalTime,
@@ -65,10 +72,21 @@ impl Layout {
 }
 
 /// Fonts, theme and cached shapes shared by every frame.
+///
+/// ```ignore
+/// let mut painting = Painting::default();
+/// screen.draw(size, memory, &mut painting, &view, background);
+/// ```
 pub struct Painting {
     look: Look,
     text: Text,
     shapes: Shapes,
+}
+
+impl Default for Painting {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Painting {
@@ -90,19 +108,8 @@ impl Painting {
         }
     }
 
-    /// Draws `view` over `background` (opaque pixels) into `pixels`, `size` logical pixels.
-    pub fn frame(
-        &mut self,
-        background: &[u32],
-        pixels: &mut Vec<u32>,
-        size: (i32, i32),
-        view: &View,
-    ) {
+    pub(super) fn frame(&mut self, pixels: &mut [u32], size: (i32, i32), view: &View) {
         let layout = Layout::new(size.0, size.1);
-
-        pixels.clear();
-        pixels.extend_from_slice(background);
-        wash(pixels, SCRIM);
 
         if let Some(picture) = &view.identity.picture {
             blend_circle(pixels, size.0 as usize, layout.avatar, picture);
@@ -189,10 +196,14 @@ fn blend_circle(pixels: &mut [u32], stride: usize, rect: Rect, picture: &[u32]) 
             continue;
         }
 
-        let row = rect.y as usize + index / AVATAR;
-        let column = rect.x as usize + index % AVATAR;
+        let row = rect.y + (index / AVATAR) as i32;
+        let column = rect.x + (index % AVATAR) as i32;
 
-        if let Some(below) = pixels.get_mut(row * stride + column) {
+        if row < 0 || column < 0 || column as usize >= stride {
+            continue;
+        }
+
+        if let Some(below) = pixels.get_mut(row as usize * stride + column as usize) {
             *below = mix(*below, *pixel, cover);
         }
     }

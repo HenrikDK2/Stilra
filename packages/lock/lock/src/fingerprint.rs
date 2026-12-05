@@ -1,9 +1,13 @@
 //! Optional fprintd verification on the lock client's readiness loop.
 
-use std::{io, os::fd::AsFd};
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+};
+
+use stilra_app::{EventService, Interest};
 
 use stilra_dbus::{Connection, Kind, Message, NameWatch, Value};
-use stilra_wlclient::Poll;
 
 const SERVICE: &str = "net.reactivated.Fprint";
 const DEVICE: &str = "net.reactivated.Fprint.Device";
@@ -34,7 +38,7 @@ pub enum Status {
 }
 
 impl Fingerprint {
-    pub fn open(user: &str, poll: &Poll, token: u64) -> io::Result<Self> {
+    pub fn open(user: &str) -> io::Result<Self> {
         let mut bus = Connection::system()?;
         let owners = NameWatch::name(&mut bus, SERVICE)?;
         bus.add_match(concat!(
@@ -49,8 +53,6 @@ impl Fingerprint {
             Vec::new(),
         ))?;
 
-        poll.watch_service(bus.as_fd(), token, true, bus.wants_write(), false)?;
-
         Ok(Self {
             bus,
             owners,
@@ -63,8 +65,7 @@ impl Fingerprint {
         })
     }
 
-    pub fn ready(&mut self, poll: &Poll, token: u64) -> io::Result<Status> {
-        let before = self.bus.wants_write();
+    fn dispatch(&mut self) -> io::Result<Status> {
         self.bus.flush()?;
 
         for message in self.bus.poll_read()? {
@@ -79,12 +80,6 @@ impl Fingerprint {
             if !matches!(status, Status::Pending) {
                 return Ok(status);
             }
-        }
-
-        let after = self.bus.wants_write();
-
-        if before != after {
-            poll.interest(self.bus.as_fd(), token, true, after)?;
         }
 
         Ok(Status::Pending)
@@ -178,5 +173,36 @@ impl Drop for Fingerprint {
             let _ = self.call(Step::Stop, "VerifyStop", Vec::new());
             let _ = self.call(Step::Stop, "Release", Vec::new());
         }
+    }
+}
+
+/// Remove the fd and release the device when verification becomes unavailable.
+pub struct Verification(pub Option<Fingerprint>);
+
+impl EventService for Verification {
+    type Event = ();
+    fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
+        if let Some(reader) = &self.0 {
+            visit(
+                0,
+                reader.bus.as_fd(),
+                Interest {
+                    writable: reader.bus.wants_write(),
+                    ..Interest::READ
+                },
+            );
+        }
+    }
+
+    fn ready(&mut self, _: u32) -> io::Result<Option<()>> {
+        if let Some(reader) = &mut self.0 {
+            match reader.dispatch() {
+                Ok(Status::Matched) => return Ok(Some(())),
+                Ok(Status::Pending) => {}
+                _ => self.0 = None,
+            }
+        }
+
+        Ok(None)
     }
 }

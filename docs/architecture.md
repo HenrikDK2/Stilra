@@ -43,11 +43,11 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   osd/               the osd package
-    osd/             bin `osd`: layer-shell indicators and power menu on stilra-app named views and Runtime; CommandSocket forwards indicator updates, LazyClient opens Pulse on demand
+    osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   lock/              the lock screen package
-    lock/            bin `lock`: session lock on stilra-app LockViews (app.rs loop and lock round trips, app/seat.rs input, screen.rs per-output wallpaper and scratch pixels, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
+    lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   libs/            code used by several packages
-    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, UI and Pulse subscriptions, worker delivery
+    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend

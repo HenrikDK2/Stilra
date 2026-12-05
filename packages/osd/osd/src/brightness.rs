@@ -3,12 +3,30 @@ use crate::{command::Command, reading::Reading};
 use stilra_backlight::{Backlight, SYSFS};
 use stilra_login::RequestKind;
 
-pub fn find() -> Option<Backlight> {
+#[derive(Default)]
+pub struct Brightness(Option<Backlight>);
+
+impl Brightness {
+    pub fn change(&mut self, command: &Command) -> Option<Reading> {
+        if self.0.is_none() {
+            self.0 = find();
+        }
+
+        let Some(backlight) = &mut self.0 else {
+            eprintln!("osd: no backlight device");
+            return None;
+        };
+
+        Some(apply(backlight, command))
+    }
+}
+
+fn find() -> Option<Backlight> {
     let root = std::env::var("OSD_BACKLIGHT_ROOT").unwrap_or_else(|_| SYSFS.into());
     Backlight::builder().requested_level().discover(root)
 }
 
-pub fn apply(backlight: &mut Backlight, command: &Command) -> Reading {
+fn apply(backlight: &mut Backlight, command: &Command) -> Reading {
     const STEP: i16 = 5;
     const MINIMUM_RAW: u32 = 1;
 
