@@ -45,7 +45,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 ## Done
 
 - **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
-
+- **Agent tooling:** token cuts: `just read`, `just review`, quiet build and flow output, read guard for Git, slimmer AGENTS.md, Codex compaction at 120k, lead-owned roadmap edits.
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
