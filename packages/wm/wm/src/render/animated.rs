@@ -157,29 +157,55 @@ pub(crate) fn paint(
         return;
     }
 
+    // Same width: destination columns map one to one onto source columns.
+    let one_to_one = target.w == source.w;
+    let first_column = (source.x + area.x - target.x) as usize;
+
     // Nearest source column for each destination column, sampled at pixel centers.
-    scratch.columns.clear();
-    scratch.columns.extend((area.x..area.x + area.w).map(|x| {
-        let column = sample(x - target.x, target.w, source.w);
-        (source.x + column) as usize
-    }));
+    if !one_to_one {
+        scratch.columns.clear();
+        scratch.columns.extend((area.x..area.x + area.w).map(|x| {
+            let column = sample(x - target.x, target.w, source.w);
+            (source.x + column) as usize
+        }));
+    }
+
     scratch.row.resize(area.w as usize, [0; 4]);
 
     let source_stride = picture.width as usize;
     let pixels = picture.pixels.as_chunks::<4>().0;
 
+    // Source row held in `scratch.row`; stretched rows repeat, so each gathers once.
+    let mut gathered = None;
+
     for y in area.y..area.y + area.h {
         let source_row = (source.y + sample(y - target.y, target.h, source.h)) as usize;
+        let solid = picture.solid_rows.get(source_row).copied().flatten();
 
-        if let Some(color) = picture.solid_rows.get(source_row).copied().flatten() {
-            scratch.row.fill(color);
+        let line: &[[u8; 4]] = if let Some(color) = solid {
+            if gathered != Some(source_row) {
+                scratch.row.fill(color);
+                gathered = Some(source_row);
+            }
+
+            &scratch.row
         } else {
             let row = &pixels[source_row * source_stride..(source_row + 1) * source_stride];
 
-            for (out, &column) in scratch.row.iter_mut().zip(&scratch.columns) {
-                *out = row[column];
+            if one_to_one {
+                &row[first_column..first_column + area.w as usize]
+            } else {
+                if gathered != Some(source_row) {
+                    for (out, &column) in scratch.row.iter_mut().zip(&scratch.columns) {
+                        *out = row[column];
+                    }
+
+                    gathered = Some(source_row);
+                }
+
+                &scratch.row
             }
-        }
+        };
 
         let start = (y as usize * stride + area.x as usize) * 4;
         let dest = frame[start..start + area.w as usize * 4]
@@ -187,11 +213,11 @@ pub(crate) fn paint(
             .0;
 
         if opacity >= 100 && !picture.alpha {
-            dest.copy_from_slice(&scratch.row);
+            dest.copy_from_slice(line);
         } else if opacity >= 100 {
-            stilra_sys::memory::blend_argb(dest, &scratch.row, None);
+            stilra_sys::memory::blend_argb(dest, line, None);
         } else {
-            blend(dest, &scratch.row, Backdrop::Frame, opacity, picture.alpha);
+            blend(dest, line, Backdrop::Frame, opacity, picture.alpha);
         }
     }
 }

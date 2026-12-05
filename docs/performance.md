@@ -37,6 +37,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - One barrier per frame after all uploads, not one per copy; the previous submission completing orders the first copies (Vulkan effects off 1080p 1.64 -> 1.32 ms).
 - Fast paths for special content need a size threshold and ~0 cost on miss (24d8186).
 - Exact integer resample ratios get their own loop (2093 -> 628 µs).
+- A moved but unscaled window blends straight from its source row, no per-row gather; stretched rows reuse the last gathered row (software retile 1080p p50 4365 -> 1987 µs).
 
 ## Move less data
 
