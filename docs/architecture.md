@@ -18,7 +18,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/events/     X11 wire packet decoding
       src/wm/         atoms, EWMH messages, decoded window metadata
       tests/flows/    private X11 flows; tests/support/ runs isolated Xvfb servers
-    wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs
+    wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement; bench_drag.py measures held grabs; bench_session.py runs private sessions, bench_proc.py samples their resource windows
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
       src/step.rs    calibration step order, value ranges and increments
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker; decision 0004
@@ -85,7 +85,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
   flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
-  bench/             bench entry scripts (`bench`, `bench-*`, `share-real`) and their helpers; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
+  bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
   hooks/             Claude hooks (referenced from .claude/settings.json) and git hooks (commit-msg, strip-attribution)

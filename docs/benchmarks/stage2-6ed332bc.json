@@ -1,0 +1,1506 @@
+{
+  "schema": 1,
+  "revision": "e1dabf7a3447b22abff60533e933ca070be3911a (uncommitted)",
+  "machine": {
+    "host": "6ed332bc",
+    "kernel": "7.3.7-cachyos-lto",
+    "cpus": [
+      2,
+      3,
+      10,
+      11
+    ]
+  },
+  "recorded_at": "2026-12-05T09:04:19.248900+00:00",
+  "samples": 1000,
+  "repeats": 3,
+  "renderers": [
+    "software",
+    "vulkan"
+  ],
+  "rows": [
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 23672,
+      "pss_kib": 21351,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 631973,
+        "p50": 881378,
+        "p95": 1121613,
+        "p99": 1309737,
+        "max": 2454850
+      },
+      "cpu_ns": 898878654,
+      "rss_kib": 41864,
+      "pss_kib": 39547,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1451489,
+        "p50": 1782476,
+        "p95": 6398581,
+        "p99": 8664547,
+        "max": 15163590
+      },
+      "cpu_ns": 2244843279,
+      "rss_kib": 59016,
+      "pss_kib": 56521,
+      "wakeups": 1978,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10624358,
+        "p50": 11484815,
+        "p95": 25551744,
+        "p99": 33138990,
+        "max": 48473574
+      },
+      "cpu_ns": 12848152788,
+      "rss_kib": 48140,
+      "pss_kib": 45820,
+      "wakeups": 1970,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 26890,
+        "p50": 62401,
+        "p95": 71661,
+        "p99": 89301,
+        "max": 163543
+      },
+      "cpu_ns": 29507508,
+      "rss_kib": 23672,
+      "pss_kib": 21350,
+      "wakeups": 1008,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14064889,
+        "p50": 19524712,
+        "p95": 50178333,
+        "p99": 57499673,
+        "max": 65780254
+      },
+      "cpu_ns": 7702675816,
+      "rss_kib": 24032,
+      "pss_kib": 21707,
+      "wakeups": 2889,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14887017,
+        "p50": 17622664,
+        "p95": 34209856,
+        "p99": 43364605,
+        "max": 51657247
+      },
+      "cpu_ns": 8082901504,
+      "rss_kib": 58480,
+      "pss_kib": 55982,
+      "wakeups": 2918,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 20591,
+        "p50": 33221,
+        "p95": 125353,
+        "p99": 1158254,
+        "max": 1790797
+      },
+      "cpu_ns": 47574442,
+      "rss_kib": 25840,
+      "pss_kib": 23515,
+      "wakeups": 2008,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 23690,
+        "p50": 57911,
+        "p95": 1629314,
+        "p99": 1990301,
+        "max": 3383910
+      },
+      "cpu_ns": 43515237,
+      "rss_kib": 25840,
+      "pss_kib": 23513,
+      "wakeups": 1994,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 88936,
+      "pss_kib": 82900,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1674525,
+        "p50": 2487822,
+        "p95": 3670246,
+        "p99": 4354631,
+        "max": 4923172
+      },
+      "cpu_ns": 1772768658,
+      "rss_kib": 97092,
+      "pss_kib": 91079,
+      "wakeups": 3019,
+      "gpu_ns": 708976538
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1696165,
+        "p50": 2023692,
+        "p95": 2481322,
+        "p99": 2787298,
+        "max": 3183116
+      },
+      "cpu_ns": 1411891645,
+      "rss_kib": 99164,
+      "pss_kib": 93016,
+      "wakeups": 3032,
+      "gpu_ns": 661083202
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10893597,
+        "p50": 11194183,
+        "p95": 13512142,
+        "p99": 15696436,
+        "max": 16859321
+      },
+      "cpu_ns": 10864853252,
+      "rss_kib": 97184,
+      "pss_kib": 91150,
+      "wakeups": 3028,
+      "gpu_ns": 591797988
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 64988,
+      "pss_kib": 62665,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1805208,
+        "p50": 2118374,
+        "p95": 2525523,
+        "p99": 2738747,
+        "max": 5571736
+      },
+      "cpu_ns": 2184246667,
+      "rss_kib": 124484,
+      "pss_kib": 122161,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5618118,
+        "p50": 6839133,
+        "p95": 18360134,
+        "p99": 24097394,
+        "max": 31615142
+      },
+      "cpu_ns": 7981111830,
+      "rss_kib": 184396,
+      "pss_kib": 181899,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 36863673,
+        "p50": 38158351,
+        "p95": 51309178,
+        "p99": 59739024,
+        "max": 99154944
+      },
+      "cpu_ns": 39438043302,
+      "rss_kib": 146796,
+      "pss_kib": 144469,
+      "wakeups": 2010,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 15650,
+        "p50": 21671,
+        "p95": 24150,
+        "p99": 29111,
+        "max": 207864
+      },
+      "cpu_ns": 44908492,
+      "rss_kib": 64988,
+      "pss_kib": 62663,
+      "wakeups": 1008,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 48454415,
+        "p50": 53329884,
+        "p95": 77530791,
+        "p99": 97616302,
+        "max": 152048918
+      },
+      "cpu_ns": 18020503692,
+      "rss_kib": 113016,
+      "pss_kib": 110694,
+      "wakeups": 3003,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 50891580,
+        "p50": 57003888,
+        "p95": 89992380,
+        "p99": 113028322,
+        "max": 145968573
+      },
+      "cpu_ns": 22972288678,
+      "rss_kib": 172928,
+      "pss_kib": 170431,
+      "wakeups": 2987,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 22690,
+        "p50": 81072,
+        "p95": 132903,
+        "p99": 392328,
+        "max": 2018913
+      },
+      "cpu_ns": 67403683,
+      "rss_kib": 67196,
+      "pss_kib": 64873,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 22590,
+        "p50": 38551,
+        "p95": 82262,
+        "p99": 146843,
+        "max": 426559
+      },
+      "cpu_ns": 46614986,
+      "rss_kib": 67216,
+      "pss_kib": 64893,
+      "wakeups": 2010,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 150984,
+      "pss_kib": 145193,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4669290,
+        "p50": 5205481,
+        "p95": 6000948,
+        "p99": 6571090,
+        "max": 7900618
+      },
+      "cpu_ns": 3504329866,
+      "rss_kib": 181468,
+      "pss_kib": 175643,
+      "wakeups": 3028,
+      "gpu_ns": 1815758645
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4738521,
+        "p50": 5553248,
+        "p95": 11147288,
+        "p99": 15308907,
+        "max": 22326717
+      },
+      "cpu_ns": 4250133217,
+      "rss_kib": 181620,
+      "pss_kib": 175681,
+      "wakeups": 3031,
+      "gpu_ns": 2053332812
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 1,
+      "latency_ns": {
+        "n": 1000,
+        "min": 36982002,
+        "p50": 39508565,
+        "p95": 72355387,
+        "p99": 103693336,
+        "max": 125563686
+      },
+      "cpu_ns": 40955908339,
+      "rss_kib": 174868,
+      "pss_kib": 168998,
+      "wakeups": 3023,
+      "gpu_ns": 2210310373
+    },
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 23672,
+      "pss_kib": 21350,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 644914,
+        "p50": 784127,
+        "p95": 981241,
+        "p99": 1138095,
+        "max": 2035704
+      },
+      "cpu_ns": 806704216,
+      "rss_kib": 41864,
+      "pss_kib": 39542,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1471511,
+        "p50": 1669696,
+        "p95": 2319720,
+        "p99": 2713178,
+        "max": 4069777
+      },
+      "cpu_ns": 1840258740,
+      "rss_kib": 59016,
+      "pss_kib": 56522,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10573037,
+        "p50": 11440296,
+        "p95": 20731876,
+        "p99": 27417159,
+        "max": 34442720
+      },
+      "cpu_ns": 12491040099,
+      "rss_kib": 48140,
+      "pss_kib": 45819,
+      "wakeups": 1971,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14750,
+        "p50": 21360,
+        "p95": 23480,
+        "p99": 28150,
+        "max": 61911
+      },
+      "cpu_ns": 18405696,
+      "rss_kib": 23672,
+      "pss_kib": 21352,
+      "wakeups": 1007,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 13579262,
+        "p50": 16001974,
+        "p95": 23962505,
+        "p99": 34624794,
+        "max": 44506017
+      },
+      "cpu_ns": 6246446773,
+      "rss_kib": 25732,
+      "pss_kib": 23409,
+      "wakeups": 2996,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14419711,
+        "p50": 16770632,
+        "p95": 30174950,
+        "p99": 36098448,
+        "max": 62445645
+      },
+      "cpu_ns": 7188224275,
+      "rss_kib": 58484,
+      "pss_kib": 55989,
+      "wakeups": 2976,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 22640,
+        "p50": 45351,
+        "p95": 89942,
+        "p99": 142173,
+        "max": 1027292
+      },
+      "cpu_ns": 51219052,
+      "rss_kib": 25840,
+      "pss_kib": 23513,
+      "wakeups": 2010,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 23760,
+        "p50": 56941,
+        "p95": 82191,
+        "p99": 712546,
+        "max": 1691476
+      },
+      "cpu_ns": 41017488,
+      "rss_kib": 24140,
+      "pss_kib": 21816,
+      "wakeups": 2006,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 89004,
+      "pss_kib": 83256,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1672096,
+        "p50": 2043884,
+        "p95": 2585356,
+        "p99": 3611398,
+        "max": 4033997
+      },
+      "cpu_ns": 1446727491,
+      "rss_kib": 99080,
+      "pss_kib": 93277,
+      "wakeups": 3029,
+      "gpu_ns": 668083069
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1551993,
+        "p50": 1846930,
+        "p95": 2150096,
+        "p99": 2607476,
+        "max": 3948745
+      },
+      "cpu_ns": 1264174585,
+      "rss_kib": 99124,
+      "pss_kib": 93262,
+      "wakeups": 3032,
+      "gpu_ns": 620309641
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10743952,
+        "p50": 11127580,
+        "p95": 13063402,
+        "p99": 17957298,
+        "max": 24372046
+      },
+      "cpu_ns": 10794225835,
+      "rss_kib": 97236,
+      "pss_kib": 91445,
+      "wakeups": 3019,
+      "gpu_ns": 601501265
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 64988,
+      "pss_kib": 62663,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1845100,
+        "p50": 2464093,
+        "p95": 4907966,
+        "p99": 7593304,
+        "max": 10241892
+      },
+      "cpu_ns": 2701036550,
+      "rss_kib": 124484,
+      "pss_kib": 122162,
+      "wakeups": 2008,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5345136,
+        "p50": 6255546,
+        "p95": 16648700,
+        "p99": 22534277,
+        "max": 35694992
+      },
+      "cpu_ns": 7911088812,
+      "rss_kib": 184396,
+      "pss_kib": 181902,
+      "wakeups": 2009,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 36696016,
+        "p50": 37724057,
+        "p95": 52554948,
+        "p99": 53857106,
+        "max": 62552195
+      },
+      "cpu_ns": 39737441533,
+      "rss_kib": 146792,
+      "pss_kib": 144471,
+      "wakeups": 2008,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 15341,
+        "p50": 18100,
+        "p95": 21960,
+        "p99": 28610,
+        "max": 50922
+      },
+      "cpu_ns": 32272365,
+      "rss_kib": 64988,
+      "pss_kib": 62667,
+      "wakeups": 1007,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 48531775,
+        "p50": 53030692,
+        "p95": 61281400,
+        "p99": 87020650,
+        "max": 104438009
+      },
+      "cpu_ns": 17642170711,
+      "rss_kib": 113016,
+      "pss_kib": 110695,
+      "wakeups": 3018,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 51614973,
+        "p50": 57585923,
+        "p95": 92967032,
+        "p99": 107612272,
+        "max": 120016131
+      },
+      "cpu_ns": 22640422920,
+      "rss_kib": 168804,
+      "pss_kib": 166308,
+      "wakeups": 3012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 19500,
+        "p50": 27921,
+        "p95": 38801,
+        "p99": 43150,
+        "max": 118543
+      },
+      "cpu_ns": 46157323,
+      "rss_kib": 67216,
+      "pss_kib": 64894,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 22860,
+        "p50": 33071,
+        "p95": 40480,
+        "p99": 63661,
+        "max": 210435
+      },
+      "cpu_ns": 42845661,
+      "rss_kib": 67216,
+      "pss_kib": 64894,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 150344,
+      "pss_kib": 145087,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4779734,
+        "p50": 6186335,
+        "p95": 9578919,
+        "p99": 12074523,
+        "max": 24099855
+      },
+      "cpu_ns": 4649126995,
+      "rss_kib": 181220,
+      "pss_kib": 175718,
+      "wakeups": 3025,
+      "gpu_ns": 1977139038
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4782464,
+        "p50": 5701104,
+        "p95": 7878111,
+        "p99": 14723691,
+        "max": 24513055
+      },
+      "cpu_ns": 4037792445,
+      "rss_kib": 181396,
+      "pss_kib": 175991,
+      "wakeups": 3031,
+      "gpu_ns": 2027198087
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 2,
+      "latency_ns": {
+        "n": 1000,
+        "min": 37494589,
+        "p50": 38756666,
+        "p95": 56230487,
+        "p99": 58091058,
+        "max": 60352947
+      },
+      "cpu_ns": 39649470623,
+      "rss_kib": 174572,
+      "pss_kib": 169327,
+      "wakeups": 3028,
+      "gpu_ns": 2091750364
+    },
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 23672,
+      "pss_kib": 21352,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 628174,
+        "p50": 823878,
+        "p95": 2845562,
+        "p99": 4140811,
+        "max": 5836637
+      },
+      "cpu_ns": 1083382928,
+      "rss_kib": 41864,
+      "pss_kib": 39545,
+      "wakeups": 2003,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1468332,
+        "p50": 1694947,
+        "p95": 2388532,
+        "p99": 2575206,
+        "max": 4426537
+      },
+      "cpu_ns": 1848780079,
+      "rss_kib": 59016,
+      "pss_kib": 56518,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10439528,
+        "p50": 10866338,
+        "p95": 11843609,
+        "p99": 13301831,
+        "max": 15544120
+      },
+      "cpu_ns": 10996159450,
+      "rss_kib": 48140,
+      "pss_kib": 45819,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14801,
+        "p50": 16600,
+        "p95": 22151,
+        "p99": 26481,
+        "max": 32671
+      },
+      "cpu_ns": 16687402,
+      "rss_kib": 23672,
+      "pss_kib": 21351,
+      "wakeups": 1007,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 13647528,
+        "p50": 17495263,
+        "p95": 31453408,
+        "p99": 37291645,
+        "max": 44497163
+      },
+      "cpu_ns": 7568560421,
+      "rss_kib": 23056,
+      "pss_kib": 20734,
+      "wakeups": 2984,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 14572519,
+        "p50": 17637766,
+        "p95": 23448503,
+        "p99": 28565615,
+        "max": 39032954
+      },
+      "cpu_ns": 7364304391,
+      "rss_kib": 58480,
+      "pss_kib": 55984,
+      "wakeups": 3021,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 18990,
+        "p50": 28751,
+        "p95": 36481,
+        "p99": 67651,
+        "max": 110293
+      },
+      "cpu_ns": 38741946,
+      "rss_kib": 25840,
+      "pss_kib": 23519,
+      "wakeups": 2012,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "1920x1080",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 21950,
+        "p50": 31970,
+        "p95": 55862,
+        "p99": 69591,
+        "max": 2117226
+      },
+      "cpu_ns": 35356409,
+      "rss_kib": 25840,
+      "pss_kib": 23520,
+      "wakeups": 2013,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 88828,
+      "pss_kib": 83351,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1638106,
+        "p50": 3116789,
+        "p95": 6361189,
+        "p99": 7865882,
+        "max": 12163917
+      },
+      "cpu_ns": 1688100735,
+      "rss_kib": 99088,
+      "pss_kib": 93431,
+      "wakeups": 2906,
+      "gpu_ns": 663893085
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1609125,
+        "p50": 2085025,
+        "p95": 6145775,
+        "p99": 7887983,
+        "max": 10628323
+      },
+      "cpu_ns": 1562431420,
+      "rss_kib": 99148,
+      "pss_kib": 93382,
+      "wakeups": 2970,
+      "gpu_ns": 668375632
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "1920x1080",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 10749496,
+        "p50": 11183685,
+        "p95": 29729101,
+        "p99": 32201566,
+        "max": 34488116
+      },
+      "cpu_ns": 12394354663,
+      "rss_kib": 95340,
+      "pss_kib": 89598,
+      "wakeups": 2978,
+      "gpu_ns": 612311538
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 64988,
+      "pss_kib": 62673,
+      "wakeups": 0,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 1706967,
+        "p50": 2076975,
+        "p95": 2904954,
+        "p99": 3900095,
+        "max": 6273887
+      },
+      "cpu_ns": 2217923905,
+      "rss_kib": 124484,
+      "pss_kib": 122164,
+      "wakeups": 2010,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 5122522,
+        "p50": 6167655,
+        "p95": 10878369,
+        "p99": 21480031,
+        "max": 30033228
+      },
+      "cpu_ns": 7153244094,
+      "rss_kib": 184396,
+      "pss_kib": 181895,
+      "wakeups": 2013,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 37017272,
+        "p50": 38418323,
+        "p95": 41745055,
+        "p99": 52741217,
+        "max": 65146639
+      },
+      "cpu_ns": 39061206942,
+      "rss_kib": 145052,
+      "pss_kib": 142733,
+      "wakeups": 2007,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Key press",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 15550,
+        "p50": 18080,
+        "p95": 22310,
+        "p99": 28201,
+        "max": 53901
+      },
+      "cpu_ns": 34106467,
+      "rss_kib": 64988,
+      "pss_kib": 62669,
+      "wakeups": 1007,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 48849372,
+        "p50": 54298112,
+        "p95": 64115298,
+        "p99": 106476649,
+        "max": 140303051
+      },
+      "cpu_ns": 18121252282,
+      "rss_kib": 113016,
+      "pss_kib": 110687,
+      "wakeups": 3015,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Float resize",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 53668819,
+        "p50": 60765675,
+        "p95": 99325792,
+        "p99": 114278843,
+        "max": 154309943
+      },
+      "cpu_ns": 23677458404,
+      "rss_kib": 171192,
+      "pss_kib": 168735,
+      "wakeups": 3005,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 21361,
+        "p50": 42741,
+        "p95": 741327,
+        "p99": 1740248,
+        "max": 2110556
+      },
+      "cpu_ns": 63997941,
+      "rss_kib": 67216,
+      "pss_kib": 64900,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Game commit->present (CPU load)",
+      "size": "5120x1440",
+      "renderer": "software",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 22581,
+        "p50": 35981,
+        "p95": 66791,
+        "p99": 84591,
+        "max": 1536203
+      },
+      "cpu_ns": 43316804,
+      "rss_kib": 67216,
+      "pss_kib": 64897,
+      "wakeups": 2011,
+      "gpu_ns": null
+    },
+    {
+      "operation": "Idle",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": null,
+      "cpu_ns": 0,
+      "rss_kib": 150684,
+      "pss_kib": 124620,
+      "wakeups": 0,
+      "gpu_ns": 0
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4615001,
+        "p50": 5423589,
+        "p95": 14218243,
+        "p99": 17364171,
+        "max": 25442920
+      },
+      "cpu_ns": 4743226077,
+      "rss_kib": 181524,
+      "pss_kib": 161074,
+      "wakeups": 3029,
+      "gpu_ns": 2028442316
+    },
+    {
+      "operation": "Client commit/frame",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "on",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 4792636,
+        "p50": 6527434,
+        "p95": 11044293,
+        "p99": 15497921,
+        "max": 21420221
+      },
+      "cpu_ns": 4917085027,
+      "rss_kib": 180352,
+      "pss_kib": 174875,
+      "wakeups": 3032,
+      "gpu_ns": 2223994320
+    },
+    {
+      "operation": "Client commit/frame (scale 1.5)",
+      "size": "5120x1440",
+      "renderer": "vulkan",
+      "effects": "off",
+      "run": 3,
+      "latency_ns": {
+        "n": 1000,
+        "min": 37101667,
+        "p50": 38850065,
+        "p95": 45530863,
+        "p99": 56400522,
+        "max": 58378644
+      },
+      "cpu_ns": 37776309017,
+      "rss_kib": 175076,
+      "pss_kib": 169428,
+      "wakeups": 3025,
+      "gpu_ns": 2124858878
+    }
+  ],
+  "binary_bytes": 5244872,
+  "binaries_sha256": {
+    "wm": "0f775e09dd3f4a93a8ac2299ea8a2cdb1d3504e4d4b29b3b9f91a96660849e85",
+    "wm-bench": "1d80831ae09e932de78ae88be050374a653e68359c6d3f81dded3281d20bb59e",
+    "wallpaper": "fa8bfed3db2e87634c390798d0a7327835906dcb00e3953d251fe905b1d14413",
+    "examples/flow-client": "e4e8e03305d2b348eb9e01d492f3804123e851a42a54af87bcd8af59c76e03a7"
+  }
+}

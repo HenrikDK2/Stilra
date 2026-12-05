@@ -1,5 +1,64 @@
 # Desktop cost ranking
 
+## Stage 2 starting order
+
+Game tails and missed frames lead. The desktop table below weights p50 by
+[usage frequency](usage-profile.md). Use separate measurements for costs
+with different units or workloads. Historical tails seed the order and
+should be repeated on the same slot before tuning.
+
+| Priority | Area | Starting evidence or next input |
+| ---: | --- | --- |
+| 1 | Fixed-refresh games | Fake KMS at 5120x1440 historically varied from 15 to 33 ms p99. Repeat with load and measure hardware input/commit-to-photon, VRR and direct scanout. |
+| 2 | Float resize at 5120x1440 | Historical p99 59–102 ms against an 8.33 ms frame. Repeat stock and effects workloads. |
+| 3 | Software ICC LUT composition | Historical cost 22 ms at 1920x1080. Separate composition, LUT application and staged output. |
+| 4 | Swipe preview under load | Measure frame gaps with an active client. Frequency and missed-frame count pending. |
+| 5 | GPU resample | Use scale-1.5 client commits and compare existing GPU/CPU paths at both sizes. |
+| 6 | SDR stage speed, night-shift kernel, staging copy, submit floor | Start with the [GPU renderer](2026-12-04-s10-gpu-renderer.md) and [GPU effects](2026-12-05-s11-gpu-effects.md) measurements. Isolate SDR and night-shift time, host copy and fence latency. Exclude any verified hardware floor from the round score. |
+| 7 | Panel geometry repaint and panel repaint | Geometry target 250 µs. Slider focus repaint historical p99 2.3 ms. Measure panel CPU and wakeups with the real panel. |
+| 8 | Rotated wlr capture at 5120x1440 | Historical p99 1.1 ms. Repeat per buffer kind with capture enabled and compare compose with and without capture. |
+| 9 | Losing sway rows | Repeat CPU per callback, PSS with one client, and key latency at 1920x1080 on matched workloads. |
+| 10 | XWayland first start and key delivery | Keep cold-start and already-running key latency separate. |
+
+Re-measure paths flagged by the [bench overfit audit](../research/2026-12-04-bench-overfit-audit.md)
+before promoting their numbers to optimization targets.
+
+## Stage 2 measured inputs
+
+Source [6ed332bc Stage 2 baseline](stage2-6ed332bc.json). Each percentile
+is the median of three pinned sessions with 1,000 observations each.
+Game controls come first, then rows over one 120 Hz frame, then remaining
+rows. Within the latter groups, sort by p50 × usage frequency. The
+scaled commit row uses the same frequency as unscaled commit as an
+alternative configuration. Costs overlap and cannot be summed.
+
+| Workload | Output | Renderer / effects | p50 ms | p99 ms (repeat range) | 8.33 ms | p50 × rate (s/h) |
+| --- | --- | --- | ---: | ---: | --- | ---: |
+| SHM game commit->present (CPU load) | 1920x1080 | software / off | 0.057 | 0.713 (0.070–1.990) | — | — |
+| SHM game commit->present | 5120x1440 | software / off | 0.043 | 0.392 (0.043–1.740) | — | — |
+| SHM game commit->present | 1920x1080 | software / off | 0.033 | 0.142 (0.068–1.158) | — | — |
+| SHM game commit->present (CPU load) | 5120x1440 | software / off | 0.036 | 0.085 (0.064–0.147) | — | — |
+| Client commit/frame (scale 1.5) | 5120x1440 | vulkan / off | 38.850 | 58.091 (56.401–103.693) | over | 4195.807 |
+| Client commit/frame (scale 1.5) | 5120x1440 | software / off | 38.158 | 53.857 (52.741–59.739) | over | 4121.102 |
+| Client commit/frame (scale 1.5) | 1920x1080 | software / off | 11.440 | 27.417 (13.302–33.139) | over | 1235.552 |
+| Client commit/frame (scale 1.5) | 1920x1080 | vulkan / off | 11.184 | 17.957 (15.696–32.202) | over | 1207.838 |
+| Client commit/frame | 5120x1440 | software / on | 6.256 | 22.534 (21.480–24.097) | over | 675.599 |
+| Client commit/frame | 5120x1440 | vulkan / on | 5.701 | 15.309 (14.724–15.498) | over | 615.719 |
+| Client commit/frame | 5120x1440 | vulkan / off | 5.424 | 12.075 (6.571–17.364) | over | 585.748 |
+| Float resize | 5120x1440 | software / on | 57.586 | 113.028 (107.612–114.279) | over | 20.731 |
+| Float resize | 5120x1440 | software / off | 53.330 | 97.616 (87.021–106.477) | over | 19.199 |
+| Float resize | 1920x1080 | software / on | 17.623 | 36.098 (28.566–43.365) | over | 6.344 |
+| Float resize | 1920x1080 | software / off | 17.495 | 37.292 (34.625–57.500) | over | 6.298 |
+| Client commit/frame | 1920x1080 | vulkan / off | 2.488 | 4.355 (3.611–7.866) | — | 268.685 |
+| Client commit/frame | 5120x1440 | software / off | 2.118 | 3.900 (2.739–7.593) | — | 228.784 |
+| Client commit/frame | 1920x1080 | vulkan / on | 2.024 | 2.787 (2.607–7.888) | — | 218.559 |
+| Client commit/frame | 1920x1080 | software / on | 1.695 | 2.713 (2.575–8.665) | — | 183.054 |
+| Client commit/frame | 1920x1080 | software / off | 0.824 | 1.310 (1.138–4.141) | — | 88.979 |
+| Key press | 1920x1080 | software / off | 0.021 | 0.028 (0.026–0.089) | — | 0.128 |
+| Key press | 5120x1440 | software / off | 0.018 | 0.029 (0.028–0.029) | — | 0.109 |
+
+## Historical desktop matrix
+
 quiet machine, no agents running, 367d63a
 
 Source [2026-12-04-6ed332bc-1920x1080-desktop.json](2026-12-04-6ed332bc-1920x1080-desktop.json). Three independent runs per row. Costs are medians of run percentiles. Spread is maximum minus minimum run p99, in the cost unit. Cold max is the worst of the first five qualifying frames across the three fixed-effects runs.

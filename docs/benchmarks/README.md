@@ -74,6 +74,18 @@ Static clients default to a terminal or browser. Animated load and commit client
 
 ## Desktop ranking
 
+### Stage 2 rounds
+
+- Capture: `nix develop -c just bench-stage2 --output /tmp/after.json`. Use `--smoke` for a path check, or `--software-only` for hosts without Vulkan. Omit `--output` to write `stage2-<host hash>.json` beside this file, with a suffix for either variant.
+- Compare: `nix develop -c just bench-gate BEFORE.json AFTER.json`. Exit 0 means no regression, 1 means at least one regression, and 2 means invalid or incompatible reports. The gate runs separately from `just check`.
+- For a shorter round, collect with `--only resize --output /tmp/after.json` (repeat `--only` for more scenarios). Both comparison commands accept partial reports when you name the matching rows explicitly with `--row`.
+- Report: `nix develop -c just bench-round BEFORE.json AFTER.json`. Use repeated `--row 'Operation / Size / Renderer / Effects'` to select the area and omit proven hardware-floor rows. Include `--row 'wm executable'` to count size in a scoped round.
+- Each timed row takes 1,000 observations after four warmups, in each of three fresh sessions. Nearest-rank p99 leaves ten observations above its rank per session. Judge tail stability from the independent session spread, since adjacent frames can correlate. Idle has three independent two-second windows and no latency percentile.
+- Game rows use a fullscreen shared-memory client with fake KMS enabled. They measure compositor commit to direct present with and without two CPU workers. GPU DMA-BUF plane and physical input-to-photon timing need their own runs.
+- CPU is summed compositor scheduler time, wakeups use voluntary context switches, and RSS/PSS are endpoint snapshots. Active resource totals include workload setup and warmup and cover the same fixed action count. GPU uses elapsed DRM engine time summed across distinct compositor client/engine pairs, so parallel engines can overlap. Unavailable GPU counters are null. Executable size is release `wm` bytes.
+- The gate compares medians of session summaries. Each threshold is the largest of 5%, three times the larger MAD across the two sides, and the metric's absolute floor (`bench_compare.py`). Binary size has an exact threshold. Match host, kernel, CPU slot and workloads. For example, set `WM_BENCH_SLOT=0` to reproduce a slot 0 baseline. Keep neighbouring slots quiet and finish builds before measuring.
+- The round score gives each metric category one vote. It averages signed percent gains within each category, then sums them. Latency uses p99 and RAM uses PSS. Other percentiles and RSS stay visible for diagnosis. Unavailable GPU measurements are skipped. A primary metric rising from zero makes the stop verdict undefined.
+
 Full and quick runs also measure the [usage profile](usage-profile.md) in three fresh runs per operation at 1920×1080 and 5120×1440. One scenario alone: `python3 packages/wm/wm-bench/src/desktop_report.py target/release/wm-bench --only wallpaper` (JSON rows, ns). Effects on sets window opacity to 80% and blur radius to 20. The headless callback target is 120 Hz. Slow frames can lower the delivered rate.
 
 - Fixed effects rows measure compositor compose time over wallpaper at 75% opacity, blur radius 24 and 20% frost. Redraw uses a still wallpaper. Fade counts frames that rebuild blur. Each run takes the first five qualifying frames after window map for cold max and uses the rest for percentiles. Both full and quick use 512 client callbacks per run. The separate `just bench effects` command keeps its 80% opacity, blur radius 20 and 0% frost defaults.

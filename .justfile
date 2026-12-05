@@ -132,6 +132,22 @@ gpu-flow: flow-tools
 bench mode="":
     ./scripts/bench/bench {{mode}}
 
+# Capture a pinned, repeated Stage 2 run.
+[positional-arguments]
+bench-stage2 *args:
+    python3 scripts/bench/bench_stage2.py "$@"
+
+# Print regressions against a saved Stage 2 run.
+[no-exit-message]
+[positional-arguments]
+bench-gate +args:
+    @python3 scripts/bench/bench_compare.py gate "$@"
+
+# Compute one optimization round's summed gain.
+[positional-arguments]
+bench-round +args:
+    @python3 scripts/bench/bench_compare.py round "$@"
+
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
     wc -c "${CARGO_TARGET_DIR:-.target}/release/wm"

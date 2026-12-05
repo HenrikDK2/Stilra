@@ -65,6 +65,7 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
 /// `sys.argv` carries the module sources first, then the driver command line.
 const PYTHON_BOOTSTRAP: &str = r#"import sys, types
 for name in (
+    "bench_proc",
     "bench_session",
     "bench_xwayland",
     "bench_drag",
@@ -140,6 +141,7 @@ fn exec_python_driver(args: &[String]) -> Result<()> {
         .arg("-c")
         .arg(PYTHON_BOOTSTRAP)
         .args([
+            include_str!("bench_proc.py"),
             include_str!("bench_session.py"),
             include_str!("bench_xwayland.py"),
             include_str!("bench_drag.py"),
