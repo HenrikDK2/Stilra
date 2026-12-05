@@ -78,6 +78,10 @@ pub mod format {
     pub const VIDEO_FRAMERATE: u32 = 0x20004;
     /// Fraction.
     pub const VIDEO_MAX_FRAMERATE: u32 = 0x20005;
+    pub const VIDEO_COLOR_RANGE: u32 = 0x2000c;
+    pub const VIDEO_COLOR_MATRIX: u32 = 0x2000d;
+    pub const VIDEO_TRANSFER_FUNCTION: u32 = 0x2000e;
+    pub const VIDEO_COLOR_PRIMARIES: u32 = 0x2000f;
 }
 
 /// Media types (`enum spa_media_type` in `spa/include/spa/param/format.h`).
@@ -174,3 +178,11 @@ pub mod prop_flag {
     pub const DONT_FIXATE: u32 = 1 << 4;
     pub const DROP: u32 = 1 << 5;
 }
+
+/// Full-range RGB colorimetry for a BT.2020 PQ stream.
+pub(crate) const PQ_COLORIMETRY: [(u32, u32); 4] = [
+    (format::VIDEO_COLOR_RANGE, 1),
+    (format::VIDEO_COLOR_MATRIX, 1),
+    (format::VIDEO_TRANSFER_FUNCTION, 14),
+    (format::VIDEO_COLOR_PRIMARIES, 7),
+];

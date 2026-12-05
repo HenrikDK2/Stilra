@@ -320,3 +320,11 @@ mod scatter;
 pub use blend::blend_argb;
 pub use opaque::copy_opaque;
 pub use pixels::{PixelLease, PixelMemory};
+
+/// View initialized packed pixel words in native byte order.
+#[cfg(target_endian = "little")]
+pub fn pixel_bytes(words: &[u32]) -> &[u8] {
+    // SAFETY: u32 has no padding. The shared byte slice covers the same
+    // initialized memory and does not outlive the borrowed words.
+    unsafe { std::slice::from_raw_parts(words.as_ptr().cast(), std::mem::size_of_val(words)) }
+}

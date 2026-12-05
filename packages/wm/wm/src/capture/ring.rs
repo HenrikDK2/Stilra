@@ -76,9 +76,10 @@ impl Slot {
     }
 }
 
-/// Every slot of one pool, all `width` x `height` XRGB8888 with one stride.
+/// Every slot of one pool, all `width` x `height` packed RGB with one stride.
 pub(crate) struct Ring {
     pub(crate) slots: Vec<Slot>,
+    pub(crate) fourcc: u32,
     pub(crate) width: i32,
     pub(crate) height: i32,
     pub(crate) stride: usize,
@@ -99,7 +100,13 @@ pub(crate) enum ArmError {
 impl Ring {
     /// Allocate `count` slots of `width` x `height`, each fully damaged; with
     /// `dmabuf`, each slot also gets a udmabuf over its memfd.
-    pub(crate) fn allocate(count: u32, width: i32, height: i32, dmabuf: bool) -> io::Result<Self> {
+    pub(crate) fn allocate(
+        count: u32,
+        width: i32,
+        height: i32,
+        dmabuf: bool,
+        fourcc: u32,
+    ) -> io::Result<Self> {
         let stride = width as usize * BYTES_PER_PIXEL;
         let size = (stride * height as usize).next_multiple_of(PAGE_SIZE);
         let full = FrameDamage::full(Rect::new(0, 0, width, height));
@@ -130,6 +137,7 @@ impl Ring {
 
         Ok(Self {
             slots,
+            fourcc,
             width,
             height,
             stride,

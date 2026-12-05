@@ -13,6 +13,7 @@ use super::{
     copy::Source,
     cursor::{self, Draw, Placed},
     damage::FrameDamage,
+    hdr_stream::{self, XR30},
     jobs::{Finished, Jobs, Outcome, Owner},
     slot_write::{self, Picture},
     source::Desktop,
@@ -29,7 +30,7 @@ use crate::{
 };
 
 use std::{os::fd::AsFd, sync::Arc};
-use stilra_sys::{dmabuf, event::Poll, time::monotonic_ns};
+use stilra_sys::{event::Poll, time::monotonic_ns};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -47,6 +48,7 @@ impl State {
         self.sync_stream_states();
 
         let stride = self.w as usize * BYTES_PER_PIXEL;
+        let pq = self.share_pq_pixels().cloned();
         let mut failed = Vec::new();
 
         for stream in &mut self.capture.streams {
@@ -54,6 +56,7 @@ impl State {
 
             let delivery = Delivery {
                 frame: &self.frame,
+                pq: pq.as_ref().filter(|_| stream.pq_offered),
                 stride,
                 pointer,
                 locked: self.session_lock.locked(),
@@ -82,14 +85,36 @@ impl State {
         };
 
         let keepalive_ms = self.share.settings.keepalive_ms;
+        let readable = self.hdr_capture_available();
 
         for stream in &mut self.capture.streams {
             let resolved = stream.source.resolve(&desktop);
             stream.update(resolved);
 
+            let pq_offered = stream.offers_pq(readable);
+
+            let pq_changed = pq_offered != stream.pq_offered;
+
+            if pq_changed {
+                stream.pq_offered = pq_offered;
+
+                if let Some(copy) = &mut stream.copying
+                    && stream.ring.as_ref().is_some_and(|ring| ring.fourcc == XR30)
+                {
+                    copy.masked = true;
+                }
+
+                stream.damage_all();
+            }
+
             // The old pool keeps working, cropped, until the portal replaces it.
-            if stream.outgrown() && !stream.renegotiated {
+            let outgrown = stream.outgrown() && !stream.renegotiated;
+
+            if outgrown {
                 stream.renegotiated = true;
+            }
+
+            if pq_changed || outgrown {
                 negotiate(stream, keepalive_ms);
             }
         }
@@ -141,6 +166,7 @@ fn report_metadata(stream: &mut Stream, pointer: Option<&Placed>) {
 /// What one stream's delivery reads, and the worker queue it hands the write to.
 struct Delivery<'a> {
     frame: &'a PixelStorage,
+    pq: Option<&'a Arc<Vec<u32>>>,
     stride: usize,
     pointer: Option<&'a Placed>,
     locked: bool,
@@ -239,12 +265,25 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
         cursor: draw,
     };
 
-    let lease = delivery.frame.lend();
+    let hdr = ring.fourcc == XR30;
+    let pq = hdr.then(|| delivery.pq.cloned()).flatten();
+    let lease = (!hdr).then(|| delivery.frame.lend());
     let frame_stride = delivery.stride;
     let protected = std::mem::take(&mut stream.protect);
     let job_target = target.clone();
 
     let write = move || {
+        let Some(lease) = lease else {
+            let frame = pq.as_deref().map(Vec::as_slice);
+            return hdr_stream::write(
+                &job_target,
+                &damage,
+                &picture,
+                frame,
+                frame_stride / BYTES_PER_PIXEL,
+            );
+        };
+
         let source = Source {
             frame: lease.bytes(),
             stride: frame_stride,
@@ -252,17 +291,7 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
             lease: (!protected).then_some(&lease),
         };
 
-        // CPU access to a dma-buf slot is bracketed so the exporter keeps caches
-        // coherent; the busy check above means the start does not wait.
-        let Some(fd) = &dmabuf else {
-            return slot_write::write(&job_target, &damage, &picture, &source);
-        };
-
-        dmabuf::sync_start(fd.as_fd(), dmabuf::Access::Write)?;
-        let written = slot_write::write(&job_target, &damage, &picture, &source);
-        let ended = dmabuf::sync_end(fd.as_fd(), dmabuf::Access::Write);
-
-        written.and(ended)
+        slot_write::write_sdr(&job_target, &damage, &picture, &source, dmabuf.as_deref())
     };
 
     delivery

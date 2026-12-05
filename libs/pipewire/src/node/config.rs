@@ -28,6 +28,8 @@ pub enum VideoFormat {
     Rgbx,
     /// `SPA_VIDEO_FORMAT_RGBA`, `DRM_FORMAT_ABGR8888`.
     Rgba,
+    /// Packed XRGB2101010 carrying full-range BT.2020 PQ.
+    Xrgb2101010Pq,
 }
 
 impl VideoFormat {
@@ -39,15 +41,22 @@ impl VideoFormat {
             Self::Bgra => ids::video_format::BGRA,
             Self::Rgbx => ids::video_format::RGBX,
             Self::Rgba => ids::video_format::RGBA,
+            Self::Xrgb2101010Pq => ids::video_format::XRGB_210LE,
         }
     }
 
     /// Format for an `enum spa_video_format` value; `None` when the node
     /// does not support it.
     pub fn from_spa_id(spa_id: u32) -> Option<Self> {
-        [Self::Bgrx, Self::Bgra, Self::Rgbx, Self::Rgba]
-            .into_iter()
-            .find(|format| format.spa_id() == spa_id)
+        [
+            Self::Bgrx,
+            Self::Bgra,
+            Self::Rgbx,
+            Self::Rgba,
+            Self::Xrgb2101010Pq,
+        ]
+        .into_iter()
+        .find(|format| format.spa_id() == spa_id)
     }
 
     /// DRM fourcc of the same memory layout (`drm_fourcc.h`).
@@ -57,6 +66,7 @@ impl VideoFormat {
             Self::Bgra => b"AR24",
             Self::Rgbx => b"XB24",
             Self::Rgba => b"AB24",
+            Self::Xrgb2101010Pq => b"XR30",
         };
 
         u32::from_le_bytes(*code)

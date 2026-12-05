@@ -65,9 +65,10 @@ impl UploadRing {
         &mut self,
         graphics: &Rc<QuadPipelines>,
         size: usize,
+        alignment: usize,
     ) -> Result<(&mut Staging, usize)> {
         while let Some(chunk) = self.chunks.get_mut(self.index) {
-            if chunk.staging.len() - chunk.used >= size {
+            if chunk.staging.len() - chunk.used.next_multiple_of(alignment) >= size {
                 break;
             }
 
@@ -81,8 +82,8 @@ impl UploadRing {
         }
 
         let chunk = &mut self.chunks[self.index];
-        let offset = chunk.used;
-        chunk.used += size;
+        let offset = chunk.used.next_multiple_of(alignment);
+        chunk.used = offset + size;
         Ok((&mut chunk.staging, offset))
     }
 }
@@ -147,14 +148,20 @@ impl Canvas {
 
 /// Checks that `rect` is nonempty and inside a `width` x `height` texture, and that
 /// `pixels` holds the whole texture.
-fn upload_region_valid(rect: Area, width: u32, height: u32, pixels: &[u8]) -> bool {
+fn upload_region_valid(
+    rect: Area,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    pixel_bytes: usize,
+) -> bool {
     rect.x >= 0
         && rect.y >= 0
         && rect.width != 0
         && rect.height != 0
         && rect.width <= width.saturating_sub(rect.x as u32)
         && rect.height <= height.saturating_sub(rect.y as u32)
-        && pixels.len() >= width as usize * height as usize * BYTES_PER_PIXEL
+        && pixels.len() >= width as usize * height as usize * pixel_bytes
 }
 
 /// Copy of tightly packed `rect` rows at `buffer_offset` into the same texture region.
@@ -186,6 +193,45 @@ pub struct Uploads<'a> {
 }
 
 impl Uploads<'_> {
+    /// Uploads a cube for an output calibration pass if its profile changed.
+    pub fn color_cube(
+        &mut self,
+        id: u32,
+        side: u32,
+        texels: &[[f32; 4]],
+        changed: bool,
+    ) -> Result<()> {
+        let width = side
+            .checked_mul(side)
+            .ok_or_else(|| Error::other("color cube dimensions overflow"))?;
+
+        if side == 0 || u64::from(width) * u64::from(side) != texels.len() as u64 {
+            return Err(Error::other("invalid color cube texel count"));
+        }
+
+        if self.texture_as(id, width, side, true, Format::Rgba32Float)? || changed {
+            // SAFETY: Each RGBA32F texel is four initialized f32 values, and
+            // the byte view shares the lifetime and extent of the input slice.
+            let bytes = unsafe {
+                std::slice::from_raw_parts(texels.as_ptr().cast(), std::mem::size_of_val(texels))
+            };
+
+            self.write(
+                id,
+                Area {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height: side,
+                },
+                bytes,
+                &[],
+            )?;
+        }
+
+        Ok(())
+    }
+
     /// Moves textures whose id `keep` rejects to the retired list, since recorded
     /// commands may still reference them.
     pub fn retain(&mut self, keep: impl Fn(u32) -> bool) {
@@ -250,28 +296,36 @@ impl Uploads<'_> {
             .ok_or_else(|| Error::other("unknown texture"))?;
         let (width, height, _) = texture.dimensions;
 
-        if !upload_region_valid(rect, width, height, pixels) {
+        let pixel_bytes = texture.pixel_bytes;
+
+        if !upload_region_valid(rect, width, height, pixels, pixel_bytes) {
             return Err(Error::other("invalid texture upload region"));
         }
 
         // Copies wait only for passes recorded earlier in this frame.
         canvas.before_upload();
 
-        let row = rect.width as usize * BYTES_PER_PIXEL;
+        let row = rect.width as usize * pixel_bytes;
         let size = row * rect.height as usize;
-        let (chunk, offset) = canvas.uploads.reserve(&canvas.target.graphics, size)?;
+        let (chunk, offset) = canvas
+            .uploads
+            .reserve(&canvas.target.graphics, size, pixel_bytes)?;
 
-        let start = (rect.y as usize * width as usize + rect.x as usize) * BYTES_PER_PIXEL;
+        let start = (rect.y as usize * width as usize + rect.x as usize) * pixel_bytes;
 
         for (row_index, source_row) in pixels[start..]
-            .chunks(width as usize * BYTES_PER_PIXEL)
+            .chunks(width as usize * pixel_bytes)
             .take(rect.height as usize)
             .enumerate()
         {
-            let solid = solid_rows
-                .get(rect.y as usize + row_index)
-                .copied()
-                .flatten();
+            let solid = if pixel_bytes == BYTES_PER_PIXEL {
+                solid_rows
+                    .get(rect.y as usize + row_index)
+                    .copied()
+                    .flatten()
+            } else {
+                None
+            };
             chunk.write_row(offset + row_index * row, &source_row[..row], solid);
         }
 

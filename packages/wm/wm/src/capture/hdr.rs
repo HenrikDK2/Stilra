@@ -39,7 +39,7 @@ impl State {
         let bytes = &mut self.capture.hdr_bytes;
         bytes.resize(words.len() * 4, 0);
 
-        for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+        for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words.iter()) {
             *chunk = word.to_le_bytes();
         }
 

@@ -21,7 +21,7 @@ use crate::capture::{
 use crate::trace::Event;
 use wayland_server::backend::ClientId;
 
-/// DRM fourcc of the only stream format: little-endian B, G, R, X bytes.
+/// DRM fourcc of the SDR stream format: little-endian B, G, R, X bytes.
 pub(super) const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
 /// DRM_FORMAT_MOD_LINEAR, the only modifier of udmabuf slots.
@@ -114,6 +114,7 @@ impl State {
             stream.cursor = StreamCursor::new(Mode::from_protocol(mode));
         }
 
+        stream.pq_offered = stream.offers_pq(self.hdr_capture_available());
         negotiate(&mut stream, self.share.settings.keepalive_ms);
 
         if stream.traced() {
@@ -196,6 +197,10 @@ pub(crate) fn negotiate(stream: &mut Stream, keepalive_ms: u32) {
         stream.max.1 as u32,
     );
     object.format(XRGB8888);
+
+    if stream.pq_offered {
+        object.format(crate::capture::hdr_stream::XR30);
+    }
 
     // udmabuf slots are plain linear memory.
     if stream.dmabuf && crate::capture::ring::udmabuf_usable() {

@@ -7,7 +7,7 @@ use super::pipelines::{
     QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
-use super::{Area, Paint, Uploads};
+use super::{Area, Format, Paint, Uploads};
 use crate::shaders::Color;
 use std::io::{Error, Result};
 use std::os::fd::OwnedFd;
@@ -27,12 +27,14 @@ impl Uploads<'_> {
         let graphics = canvas.target.graphics.clone();
         let command = canvas.slot.command;
         let extent = canvas.target.extent;
-        let Some(texture) = canvas
-            .textures
-            .get(&lut)
-            .filter(|t| t.dimensions.0 == 256 && t.dimensions.1 == 1)
-        else {
+        let Some(texture) = canvas.textures.get(&lut) else {
             return Err(Error::other("missing SDR correction texture"));
+        };
+
+        let pipeline = if texture.format == Format::Rgba32Float.raw() {
+            graphics.hdr.icc_sdr
+        } else {
+            graphics.hdr.sdr
         };
         let lut = texture.set;
         let fresh = canvas.sdr.is_none();
@@ -81,11 +83,7 @@ impl Uploads<'_> {
         // SAFETY: both sets and the pipeline match this layout and render pass.
         // Resources remain owned by the canvas until the frame completes.
         unsafe {
-            (graphics.functions.bind_pipeline)(
-                command,
-                VK_PIPELINE_BIND_POINT_GRAPHICS,
-                graphics.hdr.sdr,
-            );
+            (graphics.functions.bind_pipeline)(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
             (graphics.functions.bind_set)(
                 command,
                 VK_PIPELINE_BIND_POINT_GRAPHICS,

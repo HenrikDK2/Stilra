@@ -1,4 +1,8 @@
-use super::output_icc::load_profile;
+use super::{
+    hdr_icc::{self, HdrIcc},
+    output_icc::load_profile,
+};
+
 use crate::{backend::kms::Pixels, state::State, trace::Event};
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
 use wm_core::config::ColorTuning;
@@ -10,6 +14,7 @@ pub(crate) struct OutputColor {
     pub(super) temperature: Option<f32>,
     /// Measured display primaries from the ICC profile.
     pub(super) display: Option<Primaries>,
+    pub(super) icc: Option<HdrIcc>,
     pub(super) rows: SdrPqRows,
     pub(super) scratch: Vec<u32>,
     pub(crate) pixels: Pixels,
@@ -102,13 +107,15 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 
     let description = description(&settings);
     let night = settings.tuning.night.clone();
-    let display = load_profile(&settings.tuning);
+    let profile = load_profile(&settings.tuning);
+    let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
     let white = description.luminance.reference_white as u16;
     let tuning = settings.tuning.clone();
     s.output_color = Some(Box::new(OutputColor {
         description,
         rows: kernel(white, options(&settings.tuning, None, display)),
         display,
+        icc: profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max)),
         temperature: None,
         tuning: settings.tuning,
         scratch: vec![0; s.w as usize],
@@ -139,7 +146,12 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
     let tuning = settings.tuning.clone();
-    let display = load_profile(&settings.tuning);
+    let profile = s
+        .output_color
+        .is_some()
+        .then(|| load_profile(&settings.tuning))
+        .flatten();
+    let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
 
     if let Some(output) = &s.output_color
         && matches!(output.pixels, Pixels::Pending(_))
@@ -153,7 +165,8 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     if let Some(output) = &mut s.output_color
         && (output.description != description
             || output.tuning != settings.tuning
-            || output.display != display)
+            || output.display != display
+            || output.icc.as_ref().map(HdrIcc::profile) != profile.as_ref().filter(|p| p.has_lut()))
     {
         let described = output.description != description;
 
@@ -162,6 +175,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
             options(&settings.tuning, output.temperature, display),
         );
         output.display = display;
+        output.icc = profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max));
         output.description = description;
         output.tuning = settings.tuning;
         s.dirty.add(s.bounds());
@@ -195,9 +209,21 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
 }
 
 impl OutputColor {
+    pub(crate) fn needs_icc_pass(&self) -> bool {
+        self.icc.is_some()
+    }
+
+    pub(crate) fn icc_grid(&self) -> Option<&std::sync::Arc<stilra_color::IccGrid>> {
+        self.icc.as_ref().map(|icc| icc.correction.grid())
+    }
+
+    pub(crate) fn icc_peak(&self) -> f32 {
+        self.description.luminance.max.clamp(1., 10_000.)
+    }
+
     pub(crate) fn resize_memory(&mut self, width: i32, height: i32) {
         if let Pixels::Memory(words) = &mut self.pixels {
-            words.resize(width as usize * height as usize, 0);
+            std::sync::Arc::make_mut(words).resize(width as usize * height as usize, 0);
             self.scratch.resize(width as usize, 0);
         }
     }
@@ -277,6 +303,7 @@ pub(crate) fn convert(s: &mut State) {
 
     if s.hdr_active && super::hdr_surface::covers_output(s) {
         super::hdr_surface::paint(s);
+        hdr_icc::convert(s);
         return;
     }
 
@@ -329,6 +356,7 @@ pub(crate) fn convert(s: &mut State) {
     }
 
     super::hdr_surface::paint(s);
+    hdr_icc::convert(s);
 
     if pixels > 0 {
         s.trace.push(Event::Number("output-color-pixels", pixels));

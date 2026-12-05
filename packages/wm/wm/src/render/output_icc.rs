@@ -1,7 +1,7 @@
 //! ICC display profile of the output, read from the `icc` config key.
 
 use super::output_color::{options, try_kernel};
-use stilra_color::{IccProfile, Primaries};
+use stilra_color::IccProfile;
 use wm_core::config::ColorTuning;
 
 /// Reference white used only to test that the profile keeps the fast SDR path.
@@ -28,11 +28,12 @@ pub(crate) fn read_profile(tuning: &ColorTuning) -> Option<IccProfile> {
 
 /// Measured primaries of the configured profile for the PQ output. A too
 /// narrow profile logs why and leaves the output uncorrected.
-pub(super) fn load_profile(tuning: &ColorTuning) -> Option<Primaries> {
-    let display = Some(read_profile(tuning)?.primaries());
+pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
+    let profile = read_profile(tuning)?;
+    let display = Some(profile.primaries());
 
     if try_kernel(PROBE_WHITE, options(tuning, None, display)).is_some() {
-        return display;
+        return Some(profile);
     }
 
     let path = tuning.icc.as_deref().unwrap_or_default();

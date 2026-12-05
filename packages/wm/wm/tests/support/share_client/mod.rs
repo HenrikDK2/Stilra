@@ -93,7 +93,7 @@ struct Offer {
 /// Whether wm answered a `buffer_pool` request yet.
 enum Allocation {
     Pending,
-    Ready(Size),
+    Ready(Size, u32),
     Failed,
 }
 

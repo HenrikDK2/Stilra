@@ -128,6 +128,10 @@ impl State {
             .map(|output| output.description)
             .unwrap_or_default();
         let color_matches = self.sdr_output.is_none()
+            && self
+                .output_color
+                .as_ref()
+                .is_none_or(|output| !output.needs_icc_pass())
             && (yuv.is_some() || surface.ten_bit == output_ten_bit)
             && *self.surface_color(surface) == output_description;
 

@@ -271,7 +271,10 @@ pub(super) fn paint_rect(
         };
 
         let (pixels, stride) = match &mut out.pixels {
-            Pixels::Memory(words) => (words.as_mut_slice(), scene.bounds.w as usize),
+            Pixels::Memory(words) => (
+                std::sync::Arc::make_mut(words).as_mut_slice(),
+                scene.bounds.w as usize,
+            ),
             Pixels::Scanout { map, stride, .. } => (map.words_mut(), *stride),
             Pixels::Pending(_) => unreachable!("missing scanout target"),
         };

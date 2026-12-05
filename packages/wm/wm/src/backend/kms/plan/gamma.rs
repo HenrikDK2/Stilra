@@ -1,13 +1,6 @@
-//! Hardware `GAMMA_LUT` of the SDR color tuning.
-//!
-//! Brightness, night light and an ICC tone response are per-channel curves, so
-//! one CRTC lookup table holds them and the compositor skips its software SDR
-//! stage. Display primaries (ICC) and vividness mix channels and need `CTM`
-//! with a degamma table: those tunings stay on the software stage.
-//!
-//! Only the dry run reads this plan; the live commit never sets the property.
+//! Dry-run CRTC gamma tables for SDR output tuning.
 
-use crate::render::{output_icc::read_profile, sdr_output};
+use crate::render::sdr_output;
 use stilra_color::{IccProfile, NEUTRAL_KELVIN, Primaries};
 use wm_core::config::ColorTuning;
 
@@ -23,50 +16,75 @@ pub(super) struct GammaLut {
 
 /// The table for a CRTC with `size` entries, or `None` when the tuning is neutral
 /// or needs the software stage. A configured night light shows its on state.
-pub(super) fn plan(tuning: &ColorTuning, size: u32) -> Option<GammaLut> {
-    if size < 2 {
+pub(super) fn plan(
+    tuning: &ColorTuning,
+    profile: &Option<IccProfile>,
+    size: u32,
+) -> Option<GammaLut> {
+    if !sdr_output::needed(tuning, profile) {
         return None;
     }
 
-    let profile = read_profile(tuning);
+    let transform = sdr_output::transform(tuning, temperature(tuning), profile);
+    Some(output_table(profile, size, |signal| {
+        transform.pixel([signal; 3])
+    }))
+}
 
-    if !sdr_output::needed(tuning, &profile) || mixes_channels(tuning, &profile) {
-        return None;
-    }
-
-    let kelvin = tuning
+pub(super) fn temperature(tuning: &ColorTuning) -> Option<f32> {
+    tuning
         .night
         .as_ref()
         .map(|night| f32::from(night.kelvin))
-        .filter(|kelvin| *kelvin < NEUTRAL_KELVIN);
+        .filter(|kelvin| *kelvin < NEUTRAL_KELVIN)
+}
 
-    let transform = sdr_output::transform(tuning, kelvin, &profile);
+pub(super) fn linear_output(
+    tuning: &ColorTuning,
+    profile: &Option<IccProfile>,
+    size: u32,
+) -> GammaLut {
+    let brightness = f32::from(tuning.brightness) / 100.;
+    output_table(profile, size, |light| {
+        [(light * brightness).powf(1. / 2.2); 3]
+    })
+}
+
+fn output_table(
+    profile: &Option<IccProfile>,
+    size: u32,
+    convert: impl Fn(f32) -> [f32; 3],
+) -> GammaLut {
     let correction = profile.as_ref().and_then(IccProfile::gamma22_correction);
 
+    table(size, |level| {
+        let signal = convert(level);
+
+        match &correction {
+            Some(tables) => {
+                std::array::from_fn(|channel| corrected(&tables[channel], signal[channel]))
+            }
+            None => signal,
+        }
+    })
+}
+
+pub(super) fn table(size: u32, convert: impl Fn(f32) -> [f32; 3]) -> GammaLut {
     let entries = (0..size)
         .map(|index| {
             let level = index as f32 / (size - 1) as f32;
-            let output = transform.pixel([level; 3]);
-
-            std::array::from_fn(|channel| {
-                let signal = match &correction {
-                    Some(tables) => corrected(&tables[channel], output[channel]),
-                    None => output[channel],
-                };
-
-                (signal.clamp(0., 1.) * MAX_CODE).round() as u16
-            })
+            convert(level).map(|signal| (signal.clamp(0., 1.) * MAX_CODE).round() as u16)
         })
         .collect();
 
-    Some(GammaLut { entries })
+    GammaLut { entries }
 }
 
 /// The tuning needs a matrix, which a per-channel table cannot hold.
-fn mixes_channels(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
+pub(super) fn mixes_channels(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
     let wide_display = profile
         .as_ref()
-        .is_some_and(|profile| !is_srgb(profile.primaries()));
+        .is_some_and(|profile| profile.has_lut() || !is_srgb(profile.primaries()));
 
     wide_display || (profile.is_some() && tuning.vividness > 0)
 }
@@ -105,6 +123,10 @@ fn corrected(table: &[u8; 256], signal: f32) -> f32 {
 impl GammaLut {
     /// One dry-run line: table size and the first, middle and last entries.
     pub fn print(&self, id: u32) {
+        self.print_property("GAMMA_LUT", id);
+    }
+
+    pub fn print_property(&self, key: &str, id: u32) {
         let at = |index: usize| {
             let [red, green, blue] = self.entries[index];
 
@@ -112,11 +134,12 @@ impl GammaLut {
         };
 
         println!(
-            "GAMMA_LUT id={id} entries={} first={} mid={} last={}",
+            "{key} id={id} entries={} first={} mid={} last={} bytes={}",
             self.entries.len(),
             at(0),
             at(self.entries.len() / 2),
             at(self.entries.len() - 1),
+            self.entries.len() * 8,
         );
     }
 }

@@ -181,9 +181,11 @@ impl Scanout {
             self.reset(state);
         }
 
-        self.tag(false);
-
-        if state.host.imports.failed && state.output_color.take().is_some() {
+        if state.host.imports.failed
+            && state.host.color.pq_shm.is_none()
+            && state.output_color.take().is_some()
+        {
+            self.tag(false);
             self.color = None;
             state.set_output_color(Default::default());
             state.dirty.add(state.bounds());
@@ -192,7 +194,7 @@ impl Scanout {
         false
     }
 
-    fn tag(&mut self, enabled: bool) {
+    pub(super) fn tag(&mut self, enabled: bool) {
         if let Some(color) = &self.color
             && self.tagged != enabled
         {

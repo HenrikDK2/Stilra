@@ -180,6 +180,12 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         }
     }
 
+    let icc = output.icc_grid().map(|_| {
+        let mut params = frame;
+        params.dst[1] = output.icc_peak();
+        params
+    });
+
     light.submit(
         state
             .dirty
@@ -187,5 +193,6 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             .map(|damage| damage.clip(scene.bounds))
             .filter(|damage| visible(*damage))
             .map(area),
+        icc.as_ref().map(|params| (super::color::LUT, params)),
     )
 }

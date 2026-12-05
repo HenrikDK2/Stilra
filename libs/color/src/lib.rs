@@ -6,6 +6,7 @@
 mod curve;
 mod description;
 mod icc;
+mod icc_output;
 mod matrix;
 mod rgba;
 mod rows;
@@ -21,6 +22,7 @@ pub use description::{
 };
 
 pub use icc::IccProfile;
+pub use icc_output::{IccGrid, IccPq, IccSdr};
 pub use rgba::Rgba;
 pub use shader::ShaderTransform;
 
@@ -102,6 +104,11 @@ impl Transform {
     /// True when `pixel` returns its input unchanged.
     pub fn is_identity(&self) -> bool {
         self.identity
+    }
+
+    /// Linear-light RGB coefficients before tone and gamut mapping.
+    pub fn linear_matrix(&self) -> [[f32; 3]; 3] {
+        self.matrix
     }
 
     fn map_light(&self, rgb: Rgb) -> Rgb {

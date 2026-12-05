@@ -47,7 +47,7 @@ impl Overlay {
 
     /// Blends the cursor over `memory`, a host buffer holding `state.frame`. Only the
     /// pixels under the sprite are written.
-    pub(super) fn paint(&mut self, state: &State, memory: &mut OutputMemory) {
+    pub(super) fn paint(&mut self, state: &State, memory: &mut OutputMemory, pq: bool) {
         let Some(shown) = self.shown else {
             return;
         };
@@ -57,6 +57,36 @@ impl Overlay {
         let width = shown.w as usize;
         let column = (shown.x - sprite.x) as usize;
         self.row.resize(width, 0);
+
+        if pq {
+            let output = state.output_color.as_ref().expect("PQ output");
+            let white = output.cursor_white();
+
+            for y in shown.y..shown.y + shown.h {
+                let start = (y * state.w + shown.x) as usize;
+                let source = (y - sprite.y) as usize * image.width as usize + column;
+                let colors = &image.pixels[source..source + width];
+                let background = &output.pixels[start..start + width];
+
+                for ((pixel, &under), &over) in self.row.iter_mut().zip(background).zip(colors) {
+                    let alpha = over >> 24;
+                    *pixel =
+                        [0, 10, 20]
+                            .into_iter()
+                            .zip([0, 8, 16])
+                            .fold(0, |packed, (dst, src)| {
+                                let top = (over >> src) & 255;
+                                let base = (under >> dst) & 1023;
+                                let maximum = (white >> dst) & 1023;
+                                packed | ((base * (255 - alpha) + top * maximum + 127) / 255) << dst
+                            });
+                }
+
+                memory.copy_pixels(start, &self.row);
+            }
+
+            return;
+        }
 
         for y in shown.y..shown.y + shown.h {
             let start = (y * state.w + shown.x) as usize;

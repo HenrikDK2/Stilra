@@ -1,10 +1,14 @@
 //! PQ output storage. The renderer addresses one logical scanline at a time.
 use crate::render::Damage;
-use std::ops::{Index, IndexMut, Range};
+use std::{
+    ops::{Index, IndexMut, Range},
+    sync::Arc,
+};
+
 use stilra_sys::drm::DumbMapping;
 
 pub(crate) enum Pixels {
-    Memory(Vec<u32>),
+    Memory(Arc<Vec<u32>>),
     Pending(Box<Damage>),
     Scanout {
         map: DumbMapping<'static>,
@@ -16,7 +20,7 @@ pub(crate) enum Pixels {
 impl Pixels {
     pub(crate) fn packed_mut(&mut self) -> Option<&mut [u32]> {
         match self {
-            Self::Memory(words) => Some(words),
+            Self::Memory(words) => Some(Arc::make_mut(words).as_mut_slice()),
             Self::Scanout { map, width, stride } if width == stride => Some(map.words_mut()),
             _ => None,
         }
@@ -46,7 +50,7 @@ impl Index<Range<usize>> for Pixels {
 impl IndexMut<Range<usize>> for Pixels {
     fn index_mut(&mut self, range: Range<usize>) -> &mut [u32] {
         match self {
-            Self::Memory(words) => &mut words[range],
+            Self::Memory(words) => &mut Arc::make_mut(words)[range],
             Self::Scanout { map, width, stride } => {
                 let x = range.start % *width;
                 let start = range.start / *width * *stride + x;

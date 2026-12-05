@@ -51,18 +51,22 @@ fn cross(lhs: Rgb, rhs: Rgb) -> Rgb {
 
 /// Inverts through the adjugate: the cofactor rows are cross products of the other two rows.
 pub(crate) fn inverse(matrix: Matrix) -> Matrix {
+    try_inverse(matrix).expect("singular primaries")
+}
+
+pub(crate) fn try_inverse(matrix: Matrix) -> Option<Matrix> {
     let cofactors = [
         cross(matrix[1], matrix[2]),
         cross(matrix[2], matrix[0]),
         cross(matrix[0], matrix[1]),
     ];
     let determinant = dot(matrix[0], cofactors[0]);
-    assert!(
-        determinant.is_finite() && determinant.abs() > MIN_DETERMINANT,
-        "singular primaries"
-    );
 
-    transpose(cofactors).map(|row| row.map(|value| value / determinant))
+    if !determinant.is_finite() || determinant.abs() <= MIN_DETERMINANT {
+        return None;
+    }
+
+    Some(transpose(cofactors).map(|row| row.map(|value| value / determinant)))
 }
 
 /// XYZ of an xy chromaticity at unit luminance.

@@ -15,6 +15,7 @@ use super::super::*;
 use crate::{
     capture::{
         CaptureEvent,
+        hdr_stream::XR30,
         jobs::Owner,
         ring::{ArmError, Ring, SLOT_RANGE},
     },
@@ -65,10 +66,13 @@ impl State {
         let memory_offered = request.memory == memfd
             || (request.memory == memfd | dmabuf && stream.dmabuf && request.linear);
 
+        let format_offered = request.fourcc == XRGB8888
+            || (request.fourcc == XR30 && stream.pq_offered && request.memory == memfd);
+
         let valid = SLOT_RANGE.contains(&request.slots)
             && (1..=stream.max.0 as u32).contains(&width)
             && (1..=stream.max.1 as u32).contains(&height)
-            && request.fourcc == XRGB8888
+            && format_offered
             && memory_offered;
 
         if !valid {
@@ -78,11 +82,13 @@ impl State {
 
         let with_dmabuf = request.memory & dmabuf != 0;
         let slots = request.slots;
+        let fourcc = request.fourcc;
         let owner = Owner::Pool(id, pool.id().protocol_id());
 
         // udmabuf pins every page at creation (about 2 ms per 8 MB slot): the
         // worker allocates, `pool_allocated` announces the slots.
-        let allocate = move || Ring::allocate(slots, width as i32, height as i32, with_dmabuf);
+        let allocate =
+            move || Ring::allocate(slots, width as i32, height as i32, with_dmabuf, fourcc);
 
         // A pool requested before the previous one finished allocating replaces it.
         if let Some(superseded) = stream.allocating.replace(pool.clone()) {
@@ -127,6 +133,14 @@ impl State {
             return;
         };
 
+        let fourcc = ring.fourcc;
+
+        if fourcc == XR30 && !stream.pq_offered {
+            pool.alloc_failed();
+            self.capture.jobs.release(&self.dma_poll, Some(ring));
+            return;
+        }
+
         let (width, height) = (ring.width as u32, ring.height as u32);
         let with_dmabuf = ring.slots.iter().any(|slot| slot.dmabuf.is_some());
 
@@ -152,14 +166,19 @@ impl State {
             }
         }
 
-        pool.done(XRGB8888, 0, 0, width, height);
+        pool.done(fourcc, 0, 0, width, height);
         ring.damage_all();
         stream.ring = Some(ring);
         stream.renegotiated = false;
         stream.pool = Some(pool);
 
         let traced = stream.traced();
+        let previous_pq = previous.as_ref().is_some_and(|ring| ring.fourcc == XR30);
         self.capture.jobs.release(&self.dma_poll, previous);
+
+        if previous_pq != (fourcc == XR30) {
+            self.dirty.add(self.bounds());
+        }
 
         if traced {
             self.trace.push(Event::Capture(CaptureEvent::Format {
@@ -169,7 +188,7 @@ impl State {
                 } else {
                     crate::capture::Kind::Shm
                 },
-                fourcc: crate::capture::XRGB8888,
+                fourcc: fourcc.to_le_bytes(),
                 width: width as i32,
                 height: height as i32,
             }));

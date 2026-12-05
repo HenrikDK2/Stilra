@@ -208,6 +208,11 @@ impl Transform {
 }
 
 impl Rows {
+    /// Opaque destination code for SDR display light in cd/m².
+    pub(crate) fn sdr_code(&self, light: f32) -> u8 {
+        (self.encode.get(light) * 255.).round() as u8
+    }
+
     /// Decode a PQ output pixel for linear-light composition.
     pub fn backdrop(&self, pixel: u32) -> Rgb {
         channels10(pixel).map(|code| self.backdrop[code])

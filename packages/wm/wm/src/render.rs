@@ -7,6 +7,7 @@ pub(crate) mod color_control;
 mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
+mod hdr_icc;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;

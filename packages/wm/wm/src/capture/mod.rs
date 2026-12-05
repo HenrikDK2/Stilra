@@ -11,6 +11,7 @@ mod flush;
 mod frame;
 mod handoff;
 mod hdr;
+pub(crate) mod hdr_stream;
 pub(crate) mod jobs;
 mod lifecycle;
 mod main_copy;
@@ -111,7 +112,14 @@ impl Capture {
 
     /// Whether a capture shows `area`; HDR surfaces there must render into `State.frame`.
     pub(crate) fn covers(&self, area: wm_core::layout::Rect) -> bool {
-        self.reads_frame() && area.w > 0 && area.h > 0
+        let sdr = self.streams.iter().any(|stream| {
+            stream
+                .ring
+                .as_ref()
+                .is_none_or(|ring| ring.fourcc != hdr_stream::XR30)
+        }) || self.sessions.iter().any(Session::reads_frame);
+
+        sdr && area.w > 0 && area.h > 0
     }
 
     pub(crate) fn allocate_id(&mut self) -> u32 {
