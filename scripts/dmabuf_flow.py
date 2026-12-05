@@ -193,3 +193,14 @@ def dmabuf_fence():
             pixels(s, fd, lambda: fcntl.ioctl(timeline, 0x40045701, struct.pack("I", 1)))
         finally:
             os.close(fd)
+
+
+# Registered by session-smoke in this order.
+FLOWS = (
+    dmabuf_feedback,
+    dmabuf_errors,
+    dmabuf_pixels,
+    dmabuf_direct,
+    dmabuf_disconnect,
+    dmabuf_fence,
+)
