@@ -5,7 +5,8 @@ use super::{
     slots::Pacer,
 };
 
-use crate::{capture::WmRequest, pipewire::FrameMeta};
+use crate::capture::WmRequest;
+use stilra_pipewire::link::FrameMeta;
 
 use std::slice;
 use stilra_pipewire::meta::Region;

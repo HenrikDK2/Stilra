@@ -6,11 +6,11 @@ use std::fs::File;
 use std::io;
 use std::os::fd::OwnedFd;
 
-use stilra_pipewire::abi::data_type;
-use stilra_pipewire::node::Memory;
-use stilra_pipewire::protocol::flags::mem;
-use stilra_pipewire::shm::{SharedWords, word_range};
-use stilra_pipewire::{Error, Result};
+use crate::abi::data_type;
+use crate::node::Memory;
+use crate::protocol::flags::mem;
+use crate::shm::{SharedWords, word_range};
+use crate::{Error, Result};
 use stilra_sys::shared_mapping::SharedMapping;
 
 const U32_SIZE: usize = size_of::<u32>();
@@ -19,13 +19,13 @@ const U64_SIZE: usize = size_of::<u64>();
 
 /// One mapped block. The mapping starts at byte 0 of the block's fd and
 /// covers the whole file, so daemon offsets index it directly.
-pub(crate) struct MappedBlock {
+pub(super) struct MappedBlock {
     mapping: SharedMapping,
 }
 
 impl MappedBlock {
     /// Copies `source` into the block at `offset`.
-    pub(crate) fn write_bytes(&self, offset: usize, source: &[u8]) -> Result<()> {
+    pub(super) fn write_bytes(&self, offset: usize, source: &[u8]) -> Result<()> {
         let inside = offset
             .checked_add(source.len())
             .is_some_and(|end| end <= self.mapping.len());
@@ -111,7 +111,7 @@ impl SharedWords for MappedBlock {
 /// Blocks by mem id. Few blocks exist (activations, IO areas, buffer
 /// metas), so a vector beats a map.
 #[derive(Default)]
-pub(crate) struct MemoryBlocks {
+pub(super) struct MemoryBlocks {
     blocks: Vec<(u32, MappedBlock)>,
 }
 
@@ -119,7 +119,7 @@ impl MemoryBlocks {
     /// Maps `fd` as block `mem_id` when it is a mappable memfd; other
     /// blocks (dmabufs, unmappable memory) are only closed. The mapping
     /// covers the whole file and is writable only when `flags` allow it.
-    pub(crate) fn map(
+    pub(super) fn map(
         &mut self,
         mem_id: u32,
         mem_type: u32,
@@ -148,12 +148,12 @@ impl MemoryBlocks {
     }
 
     /// Unmaps block `mem_id`; unknown ids are ignored.
-    pub(crate) fn unmap(&mut self, mem_id: u32) {
+    pub(super) fn unmap(&mut self, mem_id: u32) {
         self.blocks.retain(|(id, _)| *id != mem_id);
     }
 
     /// Mapped block `mem_id`.
-    pub(crate) fn block(&self, mem_id: u32) -> Option<&MappedBlock> {
+    pub(super) fn block(&self, mem_id: u32) -> Option<&MappedBlock> {
         self.blocks
             .iter()
             .find(|(id, _)| *id == mem_id)

@@ -2,33 +2,26 @@
 //! fallback.
 #![forbid(unsafe_code)]
 
+use stilra_app::command_status;
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
-    let code = match arguments.as_slice() {
-        [] => match wm_portal::serve() {
-            Ok(()) => 0,
-            Err(error) => {
-                eprintln!("wm-portal: {error}");
-                1
+    match arguments.as_slice() {
+        [] => command_status("wm-portal", || {
+            wm_portal::serve()?;
+            Ok(0)
+        }),
+        [flag] if flag == "--ensure" => command_status("wm-portal --ensure", || {
+            if wm_portal::ensure()? {
+                Ok(0)
+            } else {
+                Err("portal did not appear".into())
             }
-        },
-        [flag] if flag == "--ensure" => match wm_portal::ensure() {
-            Ok(true) => 0,
-            Ok(false) => {
-                eprintln!("wm-portal --ensure: portal did not appear");
-                1
-            }
-            Err(error) => {
-                eprintln!("wm-portal --ensure: {error}");
-                1
-            }
-        },
+        }),
         _ => {
             eprintln!("usage: wm-portal [--ensure]");
-            2
+            std::process::exit(2)
         }
-    };
-
-    std::process::exit(code)
+    }
 }

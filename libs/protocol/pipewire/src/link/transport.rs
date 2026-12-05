@@ -7,11 +7,9 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 
-use stilra_pipewire::node::{
-    ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane, VideoFormat,
-};
+use crate::node::{ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane, VideoFormat};
 
-use stilra_pipewire::{Error, Result};
+use crate::{Error, Result};
 use stilra_sys::eventfd::EventFd;
 
 use super::incoming::{Fill, Receiver};
@@ -41,7 +39,19 @@ pub(super) struct PeerSignal {
 ///
 /// Invariant: every block the node may reference is in `memory` before
 /// the next daemon message is handled.
-pub(crate) struct NodeLink {
+///
+/// ```no_run
+/// use stilra_pipewire::{link::{NodeLink, socket_path}, node::Config, pod::Rectangle};
+///
+/// # fn example() -> std::io::Result<()> {
+/// let path = socket_path().ok_or(std::io::ErrorKind::NotFound)?;
+/// let config = Config::video("recorder", Rectangle { width: 1920, height: 1080 }, 60);
+/// let node = NodeLink::connect(&path, &config)?;
+/// // Register node.socket() with the application's poll.
+/// # Ok(())
+/// # }
+/// ```
+pub struct NodeLink {
     pub(super) stream: UnixStream,
     pub(super) node: ClientNode,
     pub(super) outbox: Outbox,
@@ -55,59 +65,59 @@ pub(crate) struct NodeLink {
     pub(super) global_id: Option<u32>,
 }
 
-/// Connects to the daemon at `path` and sends the node handshake
-/// ([`ClientNode::connect`]).
-pub(crate) fn connect(path: &Path, config: &Config<'_>) -> io::Result<NodeLink> {
-    let stream = UnixStream::connect(path)?;
-
-    stream.set_nonblocking(true)?;
-
-    let mut outbox = Outbox::new();
-    let node = ClientNode::connect(config, &mut outbox).map_err(codec_error)?;
-
-    let mut link = NodeLink {
-        stream,
-        node,
-        outbox,
-        sender: Sender::default(),
-        receiver: Receiver::new(),
-        memory: MemoryBlocks::default(),
-        transport: None,
-        peers: Vec::new(),
-        slot_fds: SlotFds::default(),
-        global_id: None,
-    };
-
-    link.flush()?;
-
-    Ok(link)
-}
-
 impl NodeLink {
+    /// Connects to the daemon at `path` and sends the node handshake
+    /// ([`ClientNode::connect`]).
+    pub fn connect(path: &Path, config: &Config<'_>) -> io::Result<Self> {
+        let stream = UnixStream::connect(path)?;
+
+        stream.set_nonblocking(true)?;
+
+        let mut outbox = Outbox::new();
+        let node = ClientNode::connect(config, &mut outbox).map_err(codec_error)?;
+
+        let mut link = Self {
+            stream,
+            node,
+            outbox,
+            sender: Sender::default(),
+            receiver: Receiver::new(),
+            memory: MemoryBlocks::default(),
+            transport: None,
+            peers: Vec::new(),
+            slot_fds: SlotFds::default(),
+            global_id: None,
+        };
+
+        link.flush()?;
+
+        Ok(link)
+    }
+
     /// Socket to watch: always readable interest, writable interest while
     /// [`wants_write`](Self::wants_write).
-    pub(crate) fn socket(&self) -> BorrowedFd<'_> {
+    pub fn socket(&self) -> BorrowedFd<'_> {
         self.stream.as_fd()
     }
 
     /// Unsent bytes wait for the socket to become writable.
-    pub(crate) fn wants_write(&self) -> bool {
+    pub fn wants_write(&self) -> bool {
         self.sender.wants_write()
     }
 
     /// Sends queued messages; partial sends stay queued.
-    pub(crate) fn flush(&mut self) -> io::Result<()> {
+    pub fn flush(&mut self) -> io::Result<()> {
         self.sender
             .flush(self.stream.as_fd(), &mut self.outbox, &mut self.slot_fds)
     }
 
-    pub(crate) fn negotiated_format(&self) -> Option<NegotiatedFormat> {
+    pub fn negotiated_format(&self) -> Option<NegotiatedFormat> {
         self.node.negotiated_format()
     }
 
     /// Buffers of the current DmaBuf modifier cannot be allocated: drop
     /// that modifier and re-announce the remaining formats (MemFd at least).
-    pub(crate) fn modifier_failed(&mut self) -> Result<()> {
+    pub fn modifier_failed(&mut self) -> Result<()> {
         self.node.modifier_failed(&mut self.outbox)?;
 
         self.flush()
@@ -115,7 +125,7 @@ impl NodeLink {
     }
 
     /// Replaces the announced formats and modifiers and re-announces them.
-    pub(crate) fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
+    pub fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
         self.node
             .set_formats(formats, modifiers, &mut self.outbox)?;
 
@@ -127,7 +137,7 @@ impl NodeLink {
     /// Memory, Transport and peer events are applied here; every other
     /// event goes to `events`. A node failure arrives as
     /// [`Event::Failed`]; end of stream and io errors are errors.
-    pub(crate) fn on_readable(&mut self, events: &mut Vec<Event>) -> io::Result<()> {
+    pub fn on_readable(&mut self, events: &mut Vec<Event>) -> io::Result<()> {
         loop {
             let fill = self.receiver.fill(self.stream.as_fd())?;
 
@@ -143,14 +153,14 @@ impl NodeLink {
 
     /// Drains events raised by commands (for example
     /// [`Event::BuffersReady`] after [`provide_buffers`](Self::provide_buffers)).
-    pub(crate) fn take_events(&mut self, events: &mut Vec<Event>) -> io::Result<()> {
+    pub fn take_events(&mut self, events: &mut Vec<Event>) -> io::Result<()> {
         self.apply_events(&(0..0), events)
     }
 
     /// Answers [`Event::AllocateBuffers`] with the caller's slots. Slot
     /// fds are duplicated and kept until the next call, since the node
     /// offers the same slots again on later negotiations.
-    pub(crate) fn provide_buffers(&mut self, slots: &[SlotPlanes<'_>]) -> Result<()> {
+    pub fn provide_buffers(&mut self, slots: &[SlotPlanes<'_>]) -> Result<()> {
         let mut table = Vec::new();
         let mut slot_planes: Vec<Vec<Plane>> = Vec::with_capacity(slots.len());
 
@@ -185,7 +195,7 @@ impl NodeLink {
     /// Removes the node (Core Destroy) and sends it best-effort; drop the
     /// link afterwards to close the connection. The wake fd stays open
     /// until then, so the caller can take it out of its epoll set first.
-    pub(crate) fn destroy(&mut self) {
+    pub fn destroy(&mut self) {
         if self.node.destroy(&mut self.outbox).is_ok() {
             // The connection closes right after; a failed send changes
             // nothing, the daemon frees the node on disconnect anyway.

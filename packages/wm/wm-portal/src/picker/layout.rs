@@ -100,10 +100,6 @@ impl Layout {
         }
     }
 
-    pub fn card(&self, index: usize) -> Rect {
-        self.grid.cell(index, self.scroll)
-    }
-
     pub fn remember_cells(&self) -> Vec<Rect> {
         segments(self.remember, 3)
     }

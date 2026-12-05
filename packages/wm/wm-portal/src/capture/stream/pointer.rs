@@ -7,10 +7,8 @@
 //! (chunk size 0) and publishes it, paced to the stream's rate cap.
 use super::session::{Buffers, Stream};
 
-use crate::{
-    capture::CaptureEvent,
-    pipewire::{CursorFrame, FrameMeta},
-};
+use crate::capture::CaptureEvent;
+use stilra_pipewire::link::{CursorFrame, FrameMeta};
 
 use std::{fs::File, io::Read, os::fd::OwnedFd};
 use stilra_pipewire::meta::Region;

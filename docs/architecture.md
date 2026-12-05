@@ -87,11 +87,11 @@ libs/                shared libraries
   protocol/
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
-    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; `Connection::session_activation` connects to the activating bus; `BusSource` drives a connection on epoll; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
+    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; `Connection::session_activation` connects to the activating bus; `BusSource` drives a connection on epoll; `ReplyBus` matches typed call context to replies; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
       src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
       src/session_instance.rs  poll-driven name claims, activation, launch forwarding and object dispatch
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
-    pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
+    pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine; optional `node-link` drives the daemon socket, shared memory and graph eventfds
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); private display socket guard for benchmark clients; seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control), data_transfer.rs (readiness-driven selection descriptors)
@@ -310,7 +310,7 @@ floating.rs    preferred geometry, size constraints and drag anchors
 main.rs        `wm-portal [--ensure]`
 lib.rs         portal library entry and public module paths
 dbus/portal.rs  epoll loop, bus name, caller routing; dbus/portal/events.rs handles wm requests and seam completions
-dbus/bus.rs    session bus connection with reply bookkeeping
+dbus/bus.rs    portal reply context for stilra-dbus `ReplyBus`
 dbus/frontend.rs  caller check: unique owner of org.freedesktop.portal.Desktop (via stilra-dbus `NameWatch`)
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
 screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver)
@@ -323,7 +323,6 @@ capture/messages.rs  messages between the stream producer and wm (WmRequest, Cap
 capture/streams.rs   seam to the stream producer and flow fake
 capture/slot.rs      memfd slot pixel reads
 capture/stream/      stream producer: selection, wm session, buffer negotiation, node events, damage, pacing and cursor metadata
-capture/pipewire/    PipeWire socket I/O for one client node: framing, fd passing, mapped blocks, eventfds and metas
 config/              embedded screenshare defaults
 ```
 

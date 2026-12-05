@@ -2,14 +2,14 @@
 //! chunk, written into the graph buffer's meta block. Stack scratch
 //! only, no allocation.
 
-use stilra_pipewire::abi::{chunk, meta};
-use stilra_pipewire::meta::{self as writers, Chunk, HeaderMeta};
-use stilra_pipewire::node::MetaArea;
-use stilra_pipewire::{Error, Result};
+use crate::abi::{chunk, meta};
+use crate::meta::{self as writers, Chunk, HeaderMeta};
+use crate::node::MetaArea;
+use crate::{Error, Result};
 
 use super::FrameMeta;
-use super::link::NodeLink;
 use super::memory::MappedBlock;
+use super::transport::NodeLink;
 
 /// Scratch bytes per meta area: 32 damage regions. Larger damage areas
 /// are filled up to this size; the end marker stops readers there.
@@ -20,9 +20,9 @@ const DATA_PLANE: usize = 0;
 
 impl NodeLink {
     /// Writes `frame`'s metadata into graph buffer `buffer_id`, using the
-    /// offsets of [`stilra_pipewire::node::ClientNode::buffer_layout`].
+    /// offsets of [`crate::node::ClientNode::buffer_layout`].
     /// Metas the consumer did not negotiate are skipped.
-    pub(crate) fn write_frame(&mut self, buffer_id: u32, frame: &FrameMeta<'_>) -> Result<()> {
+    pub fn write_frame(&mut self, buffer_id: u32, frame: &FrameMeta<'_>) -> Result<()> {
         let layout = *self
             .node
             .buffer_layout(buffer_id)

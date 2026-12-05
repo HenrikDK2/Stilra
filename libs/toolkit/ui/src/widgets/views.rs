@@ -43,6 +43,13 @@ impl ListView {
         self
     }
 
+    /// Visit each visible cell in model order for a custom row or tile painter.
+    pub fn visible_cells(self) -> impl Iterator<Item = (usize, Rect)> {
+        self.geometry
+            .visible(self.count, self.scroll)
+            .map(move |index| (index, self.geometry.cell(index, self.scroll)))
+    }
+
     pub fn paint<T>(
         self,
         brush: &mut Brush,
@@ -58,9 +65,7 @@ impl ListView {
 
         brush.painter.set_clip(clip);
 
-        for index in self.geometry.visible(self.count, self.scroll) {
-            let row = self.geometry.cell(index, self.scroll);
-
+        for (index, row) in self.visible_cells() {
             if !row.intersects(clip) {
                 continue;
             }
@@ -210,8 +215,7 @@ impl GridView {
 
         let (width, height) = self.preview_size;
 
-        for index in view.geometry.visible(view.count, view.scroll) {
-            let cell = view.geometry.cell(index, view.scroll);
+        for (index, cell) in view.visible_cells() {
             let clipped = clip.intersection(cell);
 
             if clipped.is_empty() {

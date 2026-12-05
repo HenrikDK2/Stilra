@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use crate::{Rect, text::Style};
+use crate::{Rect, Rgba, text::Style};
 
 use super::Brush;
 
@@ -87,11 +87,8 @@ impl<T> Breadcrumb<T> {
         placeholder: Option<&str>,
         invalid: bool,
     ) {
-        brush.painter.fill(area, 9, brush.theme.card);
-
-        if invalid {
-            brush.painter.ring(area, 9, 1, brush.theme.danger);
-        }
+        let border = invalid.then_some(brush.theme.danger);
+        Breadcrumb::paint_entry_frame(brush, area, 9, border);
 
         let hint = placeholder.filter(|_| value.is_empty());
         brush.label_left(
@@ -104,5 +101,16 @@ impl<T> Breadcrumb<T> {
                 brush.theme.text1
             },
         );
+    }
+}
+
+impl Breadcrumb<()> {
+    /// Paint the entry background while the caller owns text and cursor painting.
+    pub fn paint_entry_frame(brush: &mut Brush, area: Rect, radius: i32, border: Option<Rgba>) {
+        brush.painter.fill(area, radius, brush.theme.card);
+
+        if let Some(border) = border {
+            brush.painter.ring(area, radius, 1, border);
+        }
     }
 }

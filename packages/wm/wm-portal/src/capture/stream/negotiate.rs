@@ -5,10 +5,8 @@ use super::{
     slots::{MAX_SLOTS, Slots},
 };
 
-use crate::{
-    capture::{WmRequest, memory, reason},
-    pipewire::{self, PlaneFd, SlotPlanes},
-};
+use crate::capture::{WmRequest, memory, reason};
+use stilra_pipewire::link::{NodeLink, PlaneFd, SlotPlanes};
 
 use stilra_pipewire::{
     node::{BufferRequest, Config, VideoFormat},
@@ -32,25 +30,16 @@ impl Stream {
         let (formats, modifiers) = self.offered_formats();
         let node_name = format!("wm-share-{}", self.key);
         let description = format!("wm: {}", self.request.selection.source.label());
-        let config = Config {
-            client_props: &CLIENT_PROPS,
-            node_name: &node_name,
-            node_description: &description,
-            formats: &formats,
-            stream_size: Rectangle {
-                width: self.offer.stream.0,
-                height: self.offer.stream.1,
-            },
-            max_size: Rectangle {
-                width: self.offer.max.0,
-                height: self.offer.max.1,
-            },
-            max_framerate: resolved.refresh_hz,
-            dmabuf_modifiers: &modifiers,
-            cursor_meta: self.pointer.enabled,
-        };
+        let config = Config::video(
+            &node_name,
+            rectangle(self.offer.stream),
+            resolved.refresh_hz,
+        )
+        .identity(&description, &CLIENT_PROPS)
+        .buffers(rectangle(self.offer.max), &formats, &modifiers)
+        .cursor_metadata(self.pointer.enabled);
 
-        match pipewire::connect(path, &config) {
+        match NodeLink::connect(path, &config) {
             Ok(node) => {
                 self.node = Some(node);
                 self.advertised = (formats, modifiers);
@@ -298,4 +287,8 @@ fn format_of(fourcc: u32) -> Option<VideoFormat> {
     ]
     .into_iter()
     .find(|format| format.drm_fourcc() == fourcc)
+}
+
+fn rectangle((width, height): (u32, u32)) -> Rectangle {
+    Rectangle { width, height }
 }

@@ -11,7 +11,7 @@ use super::{
     },
 };
 
-use stilra_ui::{Rect, Rgba, text::Style};
+use stilra_ui::{Rect, Rgba, text::Style, widgets::ListView};
 
 const CARD_TITLE: Style = Style::new(13, 600);
 const BIG: Style = Style::new(15, 600);
@@ -28,9 +28,10 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
 
     painter.clip(layout.grid.area());
 
-    for index in layout.grid.visible(cards.len(), layout.scroll) {
+    let tiles = ListView::new(layout.grid, cards.len()).position(layout.scroll, None);
+
+    for (index, rect) in tiles.visible_cells() {
         let card = &cards[index];
-        let rect = layout.card(index);
         let selected = view.model.choice == Some(Choice::Window(card.toplevel.handle));
         let state = State {
             hover: view.hovered(Hit::Card(index)) && !card.toplevel.excluded(),

@@ -10,10 +10,8 @@ use super::{
     slots::SlotState,
 };
 
-use crate::{
-    capture::{WmRequest, reason},
-    pipewire::Wake,
-};
+use crate::capture::{WmRequest, reason};
+use stilra_pipewire::link::Wake;
 
 const NSEC_PER_SEC: u64 = 1_000_000_000;
 

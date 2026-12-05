@@ -21,7 +21,6 @@ mod wm_events;
 
 use crate::{
     capture::{CaptureEvent, Key, WmRequest},
-    pipewire,
     streams::{StreamEvent, StreamRequest, Streams},
 };
 
@@ -144,7 +143,7 @@ impl Streams for Producer {
             request,
             self.max_fps,
             self.time_scale,
-            pipewire::socket_path(),
+            stilra_pipewire::link::socket_path(),
         );
 
         self.requests.push(WmRequest::QueryTopology { key });
