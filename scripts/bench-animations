@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Measure compose cost during retile and focus-fade animations on private headless outputs.
+"""Measure compose cost during window animations on private headless outputs.
 
 Usage: bench-animations RELEASE [--smoke] [--size WxH] [--renderer software|vulkan]
 
-Three tiled content windows, then one Super+Tab (retile) or Super+Right (focus fade).
+Three tiled content windows, then one Super+Tab (retile), Super+Right (focus fade),
+Alt+F4 (close snapshot) or Super+2 (workspace slide-out).
 Rows: compose-ns of the frames between the key and the last matching animation end,
 compared with `animations = off` (WM_TEST_ANIMATIONS=off), then idle wakeups and
-CPU per frame. Fixed content: text, ui and photo windows.
+CPU per frame. Vulkan rows add gpu_p50_us, recording until fence completion.
+Fixed content: text, ui and photo windows.
 """
 
 import argparse
@@ -24,7 +26,13 @@ from flow_session import BIN, line, session
 
 SIZES = ("1920x1080", "5120x1440")
 CONTENT = ("text", "ui", "photo")
-SCENARIOS = {"retile": "Super+Tab", "focus": "Super+Right"}
+SCENARIOS = {
+    "retile": "Super+Tab",
+    "focus": "Super+Right",
+    # A closing snapshot and windows sliding out of a hidden workspace.
+    "close": "Alt+F4",
+    "workspace": "Super+2",
+}
 CLIENT_TIMEOUT_SECONDS = 20
 POLL_SECONDS = 0.05
 QUIET_POLLS = 6  # A quiet 0.3 s means the frame clock stopped.
@@ -68,6 +76,8 @@ def settle(pid, wait_for_activity):
 
 
 def open_windows(current, size):
+    clients = []
+
     for content in CONTENT:
         client = current.process(
             [BIN / "wm-bench", "surface", "ready-keys"],
@@ -75,6 +85,9 @@ def open_windows(current, size):
             stdout=sp.PIPE,
         )
         line(client.stdout, b"shown")
+        clients.append(client)
+
+    return clients
 
 
 def run_scenario(args, size, scenario, animated):
@@ -84,10 +97,15 @@ def run_scenario(args, size, scenario, animated):
 
     with session(*extra, env=env, config="") as current:
         pid = current.wm.pid
-        open_windows(current, size)
+        clients = open_windows(current, size)
         settle(pid, wait_for_activity=False)
         before = counters(pid)
         current.send(SCENARIOS[scenario])
+
+        if scenario == "close":
+            # The bench client ignores close requests; the newest window has focus.
+            clients[-1].kill()
+
         settle(pid, wait_for_activity=animated)
         after = counters(pid)
         time.sleep(IDLE_SECONDS)
@@ -100,8 +118,8 @@ def run_scenario(args, size, scenario, animated):
     return rows, after.cpu_ns - before.cpu_ns, idle
 
 
-def animation_frames(rows, scenario):
-    """Compose (timestamp, ns) pairs from the scenario's action up to its last animation
+def animation_frames(rows, scenario, event_name="compose-ns"):
+    """`event_name` (timestamp, ns) pairs from the scenario's action up to its last animation
     end; with animations off, up to the exit action."""
     actions = [(t, arg) for t, event, arg in rows if event == "action"]
     first = max(t for t, arg in actions if arg != "exit")
@@ -109,7 +127,7 @@ def animation_frames(rows, scenario):
     marks = [t for t, event, arg in rows if event == "animation" and arg.startswith(scenario)]
     last = max(marks) if marks else exit_at
 
-    return [(t, int(arg)) for t, event, arg in rows if event == "compose-ns" and first <= t <= last]
+    return [(t, int(arg)) for t, event, arg in rows if event == event_name and first <= t <= last]
 
 
 def report(args, size, scenario, animated):
@@ -133,6 +151,13 @@ def report(args, size, scenario, animated):
         animation_events=len(started),
         idle_wakeups_1s=idle,
     )
+
+    if args.renderer == "vulkan":
+        # Software fallback frames have no GPU completion; compare the counts.
+        gpu = animation_frames(rows, scenario, "gpu-compose-ns")
+        result["gpu_frames"] = len(gpu)
+        result["gpu_p50_us"] = stats([ns // 1000 for _, ns in gpu])["p50"] if gpu else None
+
     print(json.dumps(result), flush=True)
 
 
