@@ -8,7 +8,6 @@ use crate::{
 
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
 use stilra_raster::IconKind;
-use stilra_ui::interact::{Direction, Edge, step_row};
 
 /// What the open text entry of a detail list is for.
 #[derive(Clone, PartialEq)]
@@ -103,15 +102,13 @@ impl Options {
     /// Next selectable row after `from` (or before it when `forward` is false), staying
     /// put at either end.
     pub fn step(&self, from: usize, forward: bool) -> usize {
-        let rows = (0..self.rows.len()).filter(|&index| self.rows[index].selectable());
+        let found = if forward {
+            (from + 1..self.rows.len()).find(|&index| self.rows[index].selectable())
+        } else {
+            (0..from).rev().find(|&index| self.rows[index].selectable())
+        };
 
-        step_row(
-            rows,
-            Some(from),
-            Direction::from_forward(forward),
-            Edge::Stop,
-        )
-        .unwrap_or(from)
+        found.unwrap_or(from)
     }
 
     /// The first selectable row, or 0.
