@@ -22,6 +22,8 @@ STREAMS = 30
 SUBSCRIBE = 35
 SUBSCRIPTION_EVENT = 66
 SET_STREAM_VOLUME = 37
+SET_STREAM_MUTE = 40
+FACILITY_SINK_INPUT = 2
 SET_SINK_MUTE = 39
 SAMPLE_SPEC = b"a\x03\x02" + struct.pack(">I", 48000)
 
@@ -51,7 +53,7 @@ def sink(volume):
     )
 
 
-def sink_input(index, app, volume):
+def sink_input(index, app, volume, muted=False):
     """One playing application stream named `app` at `volume` (65536 = 100 %)."""
     channels = b"v\x02" + struct.pack(">II", volume, volume)
     latency = b"U" + bytes(8)
@@ -73,7 +75,7 @@ def sink_input(index, app, volume):
             latency,
             string(b"speex"),
             string(b"PipeWire"),
-            b"0",
+            b"1" if muted else b"0",
             proplist,
         ]
     )
@@ -109,6 +111,12 @@ class Pulse:
         self.answer(SERVER_INFO, server + SAMPLE_SPEC + string(b"analog") + b"N" + number(335))
         self.answer(SINKS, sink(65536))
         self.answer(STREAMS, self.streams)
+
+    def set_streams(self, streams):
+        """Replaces the stream list (`sink_input`s); the panel re-queries it on the event."""
+        event = number(FACILITY_SINK_INPUT) + number(0)
+        self.send(SUBSCRIPTION_EVENT, 0xFFFFFFFF, event)
+        self.answer(STREAMS, streams)
 
     def update(self, volume):
         self.send(SUBSCRIPTION_EVENT, 0xFFFFFFFF, number(0x10) + number(1))

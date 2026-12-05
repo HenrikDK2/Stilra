@@ -47,6 +47,12 @@ pub enum CardHit {
         stream: u32,
         percent: u8,
     },
+    /// The mute button of an application volume row, with the state it is in now.
+    Mute {
+        row: usize,
+        stream: u32,
+        muted: bool,
+    },
 }
 
 impl CardHit {
@@ -54,7 +60,7 @@ impl CardHit {
     pub fn row(self) -> Option<usize> {
         match self {
             Self::Switch => None,
-            Self::Row(row) | Self::Level { row, .. } => Some(row),
+            Self::Row(row) | Self::Level { row, .. } | Self::Mute { row, .. } => Some(row),
         }
     }
 }
@@ -172,7 +178,14 @@ impl Card {
         let track = level_track(rect);
 
         match options.rows[index].kind {
-            Kind::Level(stream, _) if x >= track.x - 8 => Some(CardHit::Level {
+            Kind::Level(stream, _, muted) if level_mute(rect).contains(x, y) => {
+                Some(CardHit::Mute {
+                    row: index,
+                    stream,
+                    muted,
+                })
+            }
+            Kind::Level(stream, _, _) if x >= track.x - 8 => Some(CardHit::Level {
                 row: index,
                 stream,
                 percent: stilra_ui::widgets::Slider::percent_at(track, x),
@@ -186,9 +199,19 @@ impl Card {
     }
 }
 
-/// Track of an application volume row, right of its label.
+/// Track of an application volume row, between its label and the mute button.
 pub fn level_track(row: Rect) -> Rect {
-    Rect::new(row.x + 110, row.y + row.height / 2 - 3, row.width - 122, 6)
+    Rect::new(row.x + 130, row.y + row.height / 2 - 3, row.width - 174, 6)
+}
+
+/// Mute button at the right end of an application volume row.
+pub fn level_mute(row: Rect) -> Rect {
+    Rect::new(row.x + row.width - 36, row.y + 6, 28, 28)
+}
+
+/// App icon cell at the left end of an application volume row.
+pub fn level_icon(row: Rect) -> Rect {
+    Rect::new(row.x + 6, row.y + 6, 28, 28)
 }
 
 /// First and end index of the rows that fit `LIST_MAX`, keeping the selection visible.

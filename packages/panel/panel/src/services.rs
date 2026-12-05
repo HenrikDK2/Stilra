@@ -73,6 +73,9 @@ impl Services {
                 self.media
                     .audio_command(AudioCommand::StreamVolume { index, volume })?
             }
+            Command::StreamMute(index, mute) => self
+                .media
+                .audio_command(AudioCommand::StreamMute { index, mute })?,
             _ => {}
         }
 

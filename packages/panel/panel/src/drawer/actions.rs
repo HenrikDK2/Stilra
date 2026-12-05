@@ -62,6 +62,9 @@ impl crate::Screen {
             CardHit::Level {
                 stream, percent, ..
             } => self.commands.push(Command::StreamLevel(stream, percent)),
+            CardHit::Mute { stream, muted, .. } => {
+                self.commands.push(Command::StreamMute(stream, !muted))
+            }
         }
     }
 
@@ -71,7 +74,7 @@ impl crate::Screen {
             return false;
         };
 
-        if let Some(Kind::Level(_, percent)) = self.options.rows.get(row).map(|row| row.kind) {
+        if let Some(Kind::Level(_, percent, _)) = self.options.rows.get(row).map(|row| row.kind) {
             let level = (i16::from(percent) + STEP * i16::from(direction)).clamp(0, 100);
 
             self.commands

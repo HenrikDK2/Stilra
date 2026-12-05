@@ -138,7 +138,7 @@ Accordion: a chevron opens a full-width card (card fill, radius 18) directly und
 |---|---|---|---|---|
 | Wi-Fi | Wi-Fi on/off | Networks strongest first: signal bars, lock on secured, check on the connected one. New networks list in place | Connect (open or saved); secured unsaved: password field inline under the row (Enter connects, Esc cancels) | now |
 | Bluetooth | Adapter power | Connected devices, "Connected" note and check | none | now; pairing and paired devices later |
-| Sound | none | Outputs (check on default), "Applications" section, one volume slider per stream | Output: make default. App track: click sets, wheel ±5 % | now; inputs later (no Pulse sources) |
+| Sound | none | Outputs (check on default), "Applications" section, one row per stream: app icon (stream `application.icon_name`, else binary name, else initial badge), name, volume slider, mute button (speaker icon, slashed when muted) | Output: make default. App track: click sets, wheel ±5 %. Mute button toggles that stream. Rows follow stream add/remove live | now; inputs later (no Pulse sources) |
 | VPN | none | Profiles, check on active | Toggle profile | now |
 | Ethernet | none | Interface, State, IPv4, Gateway, DNS, Speed, MAC | none | now |
 | Notifications | Notifications shown (off = Do not disturb) | Per open entry: summary, body, actions, Mark read; Clear all with two or more | Action runs (NotificationClosed reason 2 on Mark read and Clear all); Reply opens an inline field | now |
