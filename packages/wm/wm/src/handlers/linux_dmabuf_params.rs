@@ -21,7 +21,7 @@ pub(super) struct Plane {
     pub(super) fd: OwnedFd,
     pub(super) offset: u32,
     pub(super) stride: u32,
-    modifier: u64,
+    pub(super) modifier: u64,
 }
 
 pub(super) struct Planes(Mutex<Slots>, Account);
@@ -50,9 +50,23 @@ pub(crate) struct Image {
     pub width: i32,
     pub height: i32,
     pub inverted: bool,
+    /// Set for Y'CbCr formats: planes mapped for the CPU decode.
+    pub yuv: Option<super::yuv::Yuv>,
 }
 
 impl Image {
+    pub(crate) fn alpha(&self) -> bool {
+        self.yuv.is_none() && self.format[0] == b'A'
+    }
+
+    /// Ten-bit surface pixels: packed `XR30`/`AR30`, or a decoded 10-bit Y'CbCr format.
+    pub(crate) fn ten_bit(&self) -> bool {
+        match &self.yuv {
+            Some(yuv) => yuv.format.bit_depth() == 10,
+            None => self.format[2] == b'3',
+        }
+    }
+
     /// Each memory plane as (fd, offset, stride), first plane first.
     pub(crate) fn memory_planes(
         &self,
@@ -149,7 +163,15 @@ impl Slots {
             return Err(Error::InvalidFormat);
         }
 
-        let row = width as u64 * 4;
+        let yuv_format = stilra_color::YuvFormat::from_fourcc(format);
+
+        if yuv_format.is_some() && ((width | height) & 1 != 0) {
+            return Err(Error::InvalidDimensions);
+        }
+
+        let row = yuv_format.map_or(width as u64 * 4, |yuv| {
+            yuv.row_bytes(0, width as usize) as u64
+        });
         let end = u64::from(plane.offset) + u64::from(plane.stride) * height as u64;
 
         if plane.modifier == 0 && u64::from(plane.stride) < row {
@@ -193,6 +215,17 @@ impl Slots {
         } else {
             None
         };
+
+        // The CPU decode reads upright system memory only.
+        let yuv = match yuv_format {
+            Some(_) if map.is_none() || flags.contains(params::Flags::YInvert) => return Ok(None),
+            Some(format) => match super::yuv::Yuv::new(format, width, height, &metadata)? {
+                Some(yuv) => Some(yuv),
+                None => return Ok(None),
+            },
+            None => None,
+        };
+
         Ok(Some(Image {
             metadata,
             _permit: plane.permit,
@@ -206,6 +239,7 @@ impl Slots {
             width,
             height,
             inverted: flags.contains(params::Flags::YInvert),
+            yuv,
         }))
     }
 }

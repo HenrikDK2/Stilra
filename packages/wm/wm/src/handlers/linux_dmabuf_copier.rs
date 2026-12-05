@@ -64,7 +64,11 @@ impl Copier {
         let device = Rc::new(Device::open(node)?);
         let mut formats = FORMATS.to_vec();
 
-        for &(fourcc, _, _) in FORMATS {
+        // Y'CbCr dma-bufs are decoded on the CPU; the copier handles packed RGB.
+        for &(fourcc, _, _) in FORMATS
+            .iter()
+            .filter(|(fourcc, _, _)| stilra_color::YuvFormat::from_fourcc(*fourcc).is_none())
+        {
             for modifier in device.copy_modifiers(format(fourcc))? {
                 if modifier.value != 0 {
                     formats.push((fourcc, modifier.value, modifier.planes));

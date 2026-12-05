@@ -34,6 +34,10 @@ impl Image {
         surface
             .solid_rows
             .resize(if surface.alpha { h as usize } else { 0 }, None);
+        if let Some(yuv) = &self.yuv {
+            return self.import_yuv(yuv, surface, w, h);
+        }
+
         if self.map.is_some() && sync_start(self.fd.as_fd(), Access::Read).is_err() {
             return false;
         }
@@ -117,8 +121,8 @@ impl State {
         let surface = &mut self.surfaces[index];
         let w = image.width.min(max_w);
         let h = image.height.min(max_h);
-        let alpha = image.format[0] == b'A';
-        let ten_bit = image.format[2] == b'3';
+        let alpha = image.alpha();
+        let ten_bit = image.ten_bit();
         let new_image = !surface.mapped
             || (
                 surface.image_w,

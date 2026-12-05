@@ -97,6 +97,7 @@ from capture_window_flow import (
 )
 from dmabuf_flow import FLOWS as DMABUF_FLOWS
 from syncobj_flow import FLOWS as SYNCOBJ_FLOWS
+from yuv_flow import FLOWS as YUV_FLOWS
 from calibrate_flow import calibrate
 from lock_flow import session_lock, session_lock_crash, session_lock_password
 from planes_flow import planes_compose, planes_overlay, planes_scanout
@@ -207,6 +208,7 @@ if __name__ == "__main__":
             capture_window_shown,
             *DMABUF_FLOWS,
             *SYNCOBJ_FLOWS,
+            *YUV_FLOWS,
             planes_compose,
             planes_overlay,
             planes_scanout,

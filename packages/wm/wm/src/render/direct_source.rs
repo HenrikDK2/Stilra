@@ -49,7 +49,9 @@ impl<'a> Source<'a> {
             });
         }
 
-        let image = buffer.data::<Image>().filter(|image| !image.inverted)?;
+        let image = buffer
+            .data::<Image>()
+            .filter(|image| !image.inverted && image.yuv.is_none())?;
 
         Some(Self {
             map: image.map.as_ref()?,
@@ -142,13 +144,14 @@ impl BufferInfo {
             });
         }
 
-        let image = buffer.data::<Image>()?;
+        // Y'CbCr buffers are decoded to RGB on import, never presented as they are.
+        let image = buffer.data::<Image>().filter(|image| image.yuv.is_none())?;
 
         Some(Self {
             width: image.width,
             height: image.height,
-            alpha: image.format[0] == b'A',
-            ten_bit: image.format[2] == b'3',
+            alpha: image.alpha(),
+            ten_bit: image.ten_bit(),
             readable: false,
         })
     }
