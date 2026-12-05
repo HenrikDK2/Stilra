@@ -8,6 +8,7 @@ pub(crate) mod direct;
 pub(crate) mod direct_source;
 pub(crate) mod output_color;
 mod parallel;
+mod plane_lease;
 pub(crate) mod planes;
 pub use damage::Damage;
 mod fill;
@@ -108,6 +109,12 @@ impl State {
             }
 
             changed = true;
+
+            // An opaque overlay plane hides everything composed here.
+            if self.plane_covers(r) {
+                continue;
+            }
+
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
             // Start at the highest surface that supplies every damaged pixel.
@@ -115,7 +122,7 @@ impl State {
                 .ordered()
                 .filter(|s| {
                     // Pixels under content hidden from captures must be composed.
-                    if self.capture.exclude.hides(s.id) {
+                    if self.capture.exclude.hides(s.id) || self.overlay_shows(s.id) {
                         return false;
                     }
 
@@ -167,7 +174,10 @@ impl State {
                         }
                     }
 
-                    let Some(tile) = s.visual.map(|v| v.tile).or(s.rect) else {
+                    // An overlay plane shows a surface above the composed frame.
+                    let composed = s.visual.map(|v| v.tile).or(s.rect);
+
+                    let Some(tile) = composed.filter(|_| !self.overlay_shows(s.id)) else {
                         continue;
                     };
 

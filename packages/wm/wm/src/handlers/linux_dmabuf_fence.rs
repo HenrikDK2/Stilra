@@ -2,6 +2,7 @@ use super::{
     Image,
     commit::{Color, Commit},
 };
+
 use crate::state::State;
 
 use std::{
@@ -22,7 +23,10 @@ pub(crate) struct Pending {
     pub(super) placeholder: bool,
     pub(super) retain_pixels: bool,
     pub(super) active_copy: Option<Copy>,
-    spare: Option<stilra_sys::vk::external::HostBuffer>,
+    /// `active_copy` imports the current buffer after it left a plane
+    /// (`State::import_lease`); later commits queue behind it.
+    pub(super) restoring: bool,
+    pub(super) spare: Option<stilra_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
 }
 
@@ -69,12 +73,15 @@ impl State {
         }
 
         let gpu_image = image.filter(|image| image.map.is_none());
-        let needs_copy = gpu_image.is_some() && !surface.dma.queue.is_empty();
+        let idle = surface.dma.queue.is_empty() && !surface.dma.restoring;
+        let needs_copy = gpu_image.is_some() && !idle;
 
-        if surface.dma.queue.is_empty() {
+        if idle {
             if let Some(image) = gpu_image {
+                // Pixels behind a plane lease were never imported.
                 surface.dma.retain_pixels = surface.mapped
                     && !surface.dma.placeholder
+                    && surface.held.is_none()
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
@@ -125,25 +132,28 @@ impl State {
         true
     }
 
-    /// A dma-buf bound for the primary plane latches at once: KMS waits on its acquire
-    /// fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor. Composed buffers
-    /// keep the CPU wait until the renderer can wait on fences. Explicit sync
+    /// A dma-buf bound for a KMS plane (primary or overlay) latches at once: KMS waits on
+    /// its acquire fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor, and
+    /// GPU dma-bufs skip the Vulkan copier while on the plane. Composed buffers keep the
+    /// CPU wait until the renderer can wait on fences. Explicit sync
     /// (`linux-drm-syncobj-v1`) adds its acquire point here.
     ///
-    /// Only a mapped surface already on the primary plane qualifies: a buffer that ends
-    /// up composed would wait for its fence when its pixels are read.
+    /// A CPU-readable buffer qualifies only on a mapped surface already on a plane: one
+    /// that ends up composed waits for its fence when its pixels are read. A GPU buffer
+    /// may also map a surface: if composition needs it, the Vulkan import waits for the
+    /// fence on the device (`State::import_lease`).
     fn latch_for_scanout(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let dmabuf = surface
+        let image = surface
             .pending
             .as_ref()
             .and_then(Option::as_ref)
-            .is_some_and(|buffer| buffer.data::<Image>().is_some());
+            .and_then(|buffer| buffer.data::<Image>());
 
-        let latch = dmabuf
-            && surface.mapped
+        let latch = image.is_some_and(|image| surface.mapped || image.map.is_none())
             && self.scanout.is_some()
             && surface.dma.queue.is_empty()
+            && !surface.dma.restoring
             && self.retain_candidate(index);
 
         if latch {
@@ -174,6 +184,10 @@ impl State {
                         }
                     }
                 }
+            }
+
+            if self.finish_lease_import(index) {
+                continue;
             }
 
             loop {
@@ -237,6 +251,10 @@ impl Pending {
         self.retain_pixels = false;
     }
 
+    pub(super) fn queue_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     pub(super) fn holds(&self, buffer: &WlBuffer) -> bool {
         self.current.as_ref() == Some(buffer)
             || self
@@ -251,7 +269,13 @@ impl Pending {
         id: u32,
         trace: &mut crate::trace::Trace,
     ) {
-        releases.retire(self.current.take());
+        // A lease import still reads the current buffer: release it once the copy ends.
+        let restoring = std::mem::take(&mut self.restoring).then(|| self.active_copy.take());
+
+        match (restoring.flatten(), self.current.take()) {
+            (Some(copy), Some(buffer)) => releases.orphans.push((copy, buffer)),
+            (_, buffer) => releases.retire(buffer),
+        }
 
         for mut commit in self.queue.drain(..) {
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);

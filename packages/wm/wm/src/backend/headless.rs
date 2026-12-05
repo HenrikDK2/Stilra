@@ -9,23 +9,37 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
 
-    if let Some(frame) = &s.presented {
-        let b = frame.source();
+    if let Some(frame) = s.presented.clone() {
+        let ten_bit = frame.ten_bit();
         let mut row = vec![0; w as usize * 4];
-        writeln!(out, "P6\n{w} {h}\n{}", if b.ten_bit { 1023 } else { 255 })?;
+        writeln!(out, "P6\n{w} {h}\n{}", if ten_bit { 1023 } else { 255 })?;
+
+        // A GPU dma-buf on a KMS plane has no CPU view; the dump copies it on the GPU.
+        let gpu = frame
+            .is_gpu()
+            .then(|| s.read_lease(frame.buffer()).unwrap_or_default());
+        let source = frame.source();
         let mut readable = true;
 
         for y in 0..h as usize {
             let width = row.len();
 
-            if readable && !b.copy_rows((0, y), &mut row, width, width, 1) {
+            if let Some(pixels) = &gpu {
+                match pixels.get(y * width..(y + 1) * width) {
+                    Some(copied) => row.copy_from_slice(copied),
+                    None => row.fill(0),
+                }
+            } else if let Some(b) = &source
+                && readable
+                && !b.copy_rows((0, y), &mut row, width, width, 1)
+            {
                 frame.fault();
                 readable = false;
                 row.fill(0);
             }
 
             for p in row.as_chunks::<4>().0 {
-                if b.ten_bit {
+                if ten_bit {
                     let word = u32::from_ne_bytes(*p);
 
                     for shift in [20, 10, 0] {
@@ -187,6 +201,7 @@ impl Events {
         if self.requested
             && !state.anim.active()
             && !state.gpu_busy()
+            && !state.lease_import_pending()
             && (state.gpu.is_none() || state.dirty.is_empty())
         {
             if let Some(path) = &self.dump {

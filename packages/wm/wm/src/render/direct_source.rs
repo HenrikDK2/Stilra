@@ -2,7 +2,9 @@
 //!
 //! Direct present keeps the client buffer instead of copying it, so readers that
 //! still need pixels (frame dumps, window capture, leaving direct present) read
-//! them here, at their own cost, never on the commit path.
+//! them here, at their own cost, never on the commit path. GPU dma-bufs, leased only
+//! while a KMS plane shows them, have no CPU view: leaving the plane imports them
+//! through the Vulkan copier (`State::restore_lease`).
 use super::direct::{DirectPresent, PresentPath};
 use crate::{
     handlers::{Buffer, linux_dmabuf::Image},
@@ -91,20 +93,64 @@ impl<'a> Source<'a> {
 }
 
 impl DirectPresent {
-    /// Lease a CPU-readable dma-buf; shm buffers use `from_resource`.
+    /// Lease a dma-buf; shm buffers use `from_resource`. GPU dma-bufs are leased only
+    /// while a KMS plane shows them (`State::retain_candidate`).
     pub(crate) fn from_dmabuf(buffer: &WlBuffer) -> Option<Self> {
         buffer.data::<Image>()?;
-        Source::of(buffer)?;
 
         Some(Self::hold(buffer))
     }
 
-    pub(crate) fn source(&self) -> Source<'_> {
-        Source::of(self.buffer()).expect("leases hold readable buffers")
+    /// CPU view of the leased pixels; `None` for GPU dma-bufs.
+    pub(crate) fn source(&self) -> Option<Source<'_>> {
+        Source::of(self.buffer())
+    }
+
+    /// A dma-buf without a CPU view: readers import it with the Vulkan copier.
+    pub(crate) fn is_gpu(&self) -> bool {
+        self.source().is_none()
+    }
+
+    pub(crate) fn ten_bit(&self) -> bool {
+        BufferInfo::of(self.buffer()).is_some_and(|info| info.ten_bit)
     }
 
     pub(crate) fn is_shm(&self) -> bool {
         self.buffer().data::<Buffer>().is_some()
+    }
+}
+
+/// Size and format of a shm or dma-buf client buffer, readable or not.
+pub(crate) struct BufferInfo {
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+    pub(crate) alpha: bool,
+    pub(crate) ten_bit: bool,
+    /// The CPU can read the pixels: shm, or a system-memory dma-buf.
+    pub(crate) readable: bool,
+}
+
+impl BufferInfo {
+    pub(crate) fn of(buffer: &WlBuffer) -> Option<Self> {
+        if let Some(source) = Source::of(buffer) {
+            return Some(Self {
+                width: source.width,
+                height: source.height,
+                alpha: source.alpha,
+                ten_bit: source.ten_bit,
+                readable: true,
+            });
+        }
+
+        let image = buffer.data::<Image>()?;
+
+        Some(Self {
+            width: image.width,
+            height: image.height,
+            alpha: image.format[0] == b'A',
+            ten_bit: image.format[2] == b'3',
+            readable: false,
+        })
     }
 }
 

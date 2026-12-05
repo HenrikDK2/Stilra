@@ -15,6 +15,8 @@ pub(crate) mod copier;
 pub(crate) mod fence;
 #[path = "linux_dmabuf_import.rs"]
 mod import;
+#[path = "linux_dmabuf_lease.rs"]
+mod lease;
 #[path = "linux_dmabuf_params.rs"]
 mod parameters;
 pub(crate) use parameters::Image;

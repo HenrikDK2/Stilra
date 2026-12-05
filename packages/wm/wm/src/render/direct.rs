@@ -1,5 +1,5 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
-use super::{State, Surface, direct_source::Source, image_rect, visibility};
+use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
 use crate::{handlers::Buffer, trace::Event};
 use std::sync::atomic::Ordering;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -71,13 +71,17 @@ impl Drop for DirectPresent {
 }
 
 impl Surface {
-    /// Copies the held buffer into surface pixels; true when it was a dma-buf.
+    /// Copies a CPU-readable held buffer into surface pixels; true when it was a dma-buf.
+    /// GPU leases go through `State::restore_lease`.
     pub(crate) fn restore_direct(&mut self) -> bool {
         let Some(frame) = self.held.take() else {
             return false;
         };
 
-        let source = frame.source();
+        let Some(source) = frame.source() else {
+            return false;
+        };
+
         let stride = source.width as usize * 4;
         let rows = source.height as usize;
 
@@ -158,13 +162,27 @@ impl State {
             return false;
         };
 
-        let Some(source) = Source::of(buffer) else {
+        let Some(source) = BufferInfo::of(buffer) else {
             return false;
         };
 
         // A capture forces composition; a retained buffer would drop the
         // surface's converted image on every commit.
-        !self.capture.blocks_direct()
+        if self.capture.blocks_direct() {
+            return false;
+        }
+
+        // KMS overlay planes show dma-bufs as they are; the planner checked the colour.
+        let dmabuf = buffer
+            .data::<crate::handlers::linux_dmabuf::Image>()
+            .is_some();
+
+        if dmabuf && surface.mapped && self.overlay_shows(surface.id) {
+            return true;
+        }
+
+        // GPU dma-bufs have no CPU view; only a KMS plane presents them.
+        (source.readable || self.scanout.is_some())
             && source.width == self.w
             && source.height == self.h
             && (!source.alpha || surface.opaque.covers(self.bounds()))
@@ -185,11 +203,16 @@ impl State {
             return None;
         }
 
-        let surface = &mut self.surfaces[index];
+        // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
+        let unmapping = matches!(self.surfaces[index].pending, Some(None));
 
-        if surface.pending.is_some() && surface.restore_direct() {
-            trace_import(&mut self.trace, surface.id);
+        if unmapping {
+            self.surfaces[index].held = None;
+        } else if self.surfaces[index].pending.is_some() && self.restore_lease(index) {
+            trace_import(&mut self.trace, self.surfaces[index].id);
         }
+
+        let surface = &self.surfaces[index];
 
         if self.presented.is_some() || surface.held.is_some() {
             None
@@ -203,7 +226,7 @@ impl State {
             .top_candidate()
             .filter(|_| !self.capture.blocks_direct())
             .filter(|surface| self.primary_allows(surface.id))?;
-        let ten_bit = surface.held.as_ref()?.source().ten_bit;
+        let ten_bit = surface.held.as_ref()?.ten_bit();
 
         (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, ten_bit))
             .then(|| {
@@ -258,7 +281,10 @@ impl State {
             .flatten();
 
         for index in 0..self.surfaces.len() {
-            if Some(index) != direct_index && self.surfaces[index].held.is_some() {
+            let surface = &self.surfaces[index];
+            let leased = surface.held.is_some() && !self.overlay_shows(surface.id);
+
+            if Some(index) != direct_index && leased {
                 let surface = &mut self.surfaces[index];
 
                 // The first-buffer import reads shm pools only.
@@ -269,8 +295,8 @@ impl State {
                     continue;
                 }
 
-                if surface.restore_direct() {
-                    trace_import(&mut self.trace, surface.id);
+                if self.restore_lease(index) {
+                    trace_import(&mut self.trace, self.surfaces[index].id);
                 }
 
                 self.surfaces[index].damage.add(bounds);
