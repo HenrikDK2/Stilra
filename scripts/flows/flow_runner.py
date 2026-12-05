@@ -1,4 +1,7 @@
-"""Run independent Linux interaction flows in parallel and enforce wall budgets."""
+"""Run independent Linux interaction flows in parallel and enforce wall budgets.
+
+Set WM_FLOW_TIMINGS=1 to print passing flow timings.
+"""
 
 from fnmatch import fnmatchcase
 import math
@@ -69,24 +72,31 @@ def run(flows, names):
             with ctx.Pool(workers, initializer=init_worker, initargs=(flows,)) as pool:
                 timings.extend(pool.map(timed_flow, group, chunksize=1))
 
-    ok = True
+    verbose = os.environ.get("WM_FLOW_TIMINGS") == "1"
+    failures = 0
 
     for name, elapsed, passed in timings:
         budget = (
             next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5)
             * scale
         )
-        message = f"{name}: {elapsed:.2f} s"
+        over_budget = elapsed > budget
 
-        if elapsed > budget:
-            message += f", budget {budget:.2f} s — tests must not wait on real time"
-            passed = False
+        if not passed or over_budget:
+            failures += 1
+            message = f"FAILED {name}: {elapsed:.2f} s, budget {budget:.2f} s"
 
-        print(message)
-        ok &= passed
+            if over_budget:
+                message += " — tests must not wait on real time"
 
-    if ok:
+            print(message)
+        elif verbose:
+            print(f"{name}: {elapsed:.2f} s")
+
+    if verbose and not failures:
         slowest = sorted(timings, key=lambda row: row[1], reverse=True)[:3]
         print("Slowest: " + ", ".join(f"{n} {t:.2f} s" for n, t, _ in slowest))
 
-    return 0 if ok else 1
+    print(f"Flows: {len(timings) - failures} passed, {failures} failed")
+
+    return int(failures > 0)
