@@ -100,3 +100,4 @@ scripts/planes_flow.py
 packages/wm/wm-bench/src/desktop_zero_copy.py
 scripts/bench-zero-copy
 scripts/animation_flow.py
+scripts/bench-animations
