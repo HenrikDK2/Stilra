@@ -51,6 +51,8 @@ pub struct Surface {
     pub pass_combos: Vec<wm_core::config::Combo>,
     pub top: Option<XdgToplevel>,
     pub layer: Option<ZwlrLayerSurfaceV1>,
+    /// `ext_session_lock_surface_v1` role: covers the output while the session is locked.
+    pub lock: Option<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
     /// Layer-shell namespace; empty for other roles.
     pub layer_namespace: String,
     pub initial_layer: i8,

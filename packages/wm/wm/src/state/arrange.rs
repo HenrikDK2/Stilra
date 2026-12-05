@@ -1,13 +1,26 @@
 use super::*;
 
 impl State {
+    /// Places layer surfaces and picks who should hold keyboard focus: the lock
+    /// surface while locked, else an exclusive layer surface, else the current window.
+    fn keyboard_target(&mut self, current: Option<u32>) -> Option<u32> {
+        let layer_focus = self.arrange_layers();
+
+        if self.session_lock.locked() {
+            self.lock_surface_id()
+        } else {
+            layer_focus.or(current)
+        }
+    }
+
     pub fn arrange(&mut self) {
         self.foreign.changed();
         self.panel.dirty = true;
         self.xwindows_changed = true;
         let current = self.model.current();
         let bounds = self.bounds();
-        let focus = self.arrange_layers().or(current);
+        let locked = self.session_lock.locked();
+        let focus = self.keyboard_target(current);
         let change =
             self.anim
                 .layout_change(self.model.active_workspace(), self.drag.is_some(), self.w);
@@ -29,6 +42,9 @@ impl State {
 
             let rect = if !s.mapped {
                 None
+            } else if locked || s.lock.is_some() {
+                // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
+                (locked && s.lock.is_some()).then_some(bounds)
             } else if s.layer.is_some() {
                 Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
             } else if let Some((id, area)) = full {
@@ -38,7 +54,7 @@ impl State {
             };
             let active = focus == Some(s.id);
             let full = full.map(|(id, _)| id);
-            let border = s.layer.is_none() && full != Some(s.id);
+            let border = s.layer.is_none() && s.lock.is_none() && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
             let floating = self.model.floating(s.id);
@@ -68,6 +84,10 @@ impl State {
                     role.configure(self.serial, w as u32, h as u32);
                     s.configured = Some(cfg);
                 }
+            }
+
+            if let Some(r) = rect {
+                crate::handlers::session_lock::configure(s, r, self.scale, &mut self.serial);
             }
 
             let floating = self.model.floating(s.id);
@@ -112,6 +132,7 @@ impl State {
             .surfaces
             .iter()
             .rev()
+            .filter(|_| !locked)
             .find(|s| {
                 s.rect.is_some() && s.popup.as_ref().is_some_and(|p| p.grabbed && !p.dismissed)
             })

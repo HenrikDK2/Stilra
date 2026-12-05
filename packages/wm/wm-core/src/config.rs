@@ -37,6 +37,8 @@ const DEFAULT_TERMINAL: &str = "foot";
 const DEFAULT_LAUNCHER: &str = "lookapp";
 /// Command of the default `Mod+E` binding, at `keymap::FILES_COMMAND`.
 const DEFAULT_FILES: &str = "files";
+/// Command of the default `Mod+L` binding, at `keymap::LOCK_COMMAND`.
+const DEFAULT_LOCK: &str = "lock";
 
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
@@ -70,7 +72,7 @@ impl Default for Keys {
     fn default() -> Self {
         Self {
             overrides: BTreeMap::new(),
-            commands: vec![DEFAULT_FILES.into()],
+            commands: vec![DEFAULT_FILES.into(), DEFAULT_LOCK.into()],
             pass: Vec::new(),
             pass_modes: Vec::new(),
         }

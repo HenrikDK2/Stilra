@@ -54,6 +54,7 @@ impl State {
             pass_combos: Vec::new(),
             top: None,
             layer: None,
+            lock: None,
             layer_namespace: String::new(),
             initial_layer: 0,
             layer_layout: Default::default(),
@@ -230,6 +231,7 @@ impl State {
                 s.title.clear();
                 s.top = None;
                 s.layer = None;
+                s.lock = None;
                 s.stack = 0;
             }
 

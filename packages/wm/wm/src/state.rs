@@ -38,6 +38,7 @@ use wayland_protocols::xdg::shell::server::{
     xdg_toplevel::{self, XdgToplevel},
 };
 
+use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::{
     Resource,
@@ -76,6 +77,7 @@ pub struct State {
     pub(crate) activation: crate::handlers::activation::Activation,
     pub(crate) toplevel_icons: crate::handlers::toplevel_icon::ToplevelIcons,
     pub(crate) input_lock: crate::handlers::input_lock::InputLock,
+    pub(crate) session_lock: crate::handlers::session_lock::SessionLock,
     pub(crate) ime: crate::handlers::input_method::InputMethod,
     pub host: crate::backend::nested::HostEvents,
     pub w: i32,
@@ -180,6 +182,7 @@ impl State {
             activation: Default::default(),
             toplevel_icons: Default::default(),
             input_lock: Default::default(),
+            session_lock: Default::default(),
             ime: Default::default(),
             w,
             h,

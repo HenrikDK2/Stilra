@@ -12,6 +12,12 @@ use wm_core::{
     keymap::{ALT, SHIFT, SUPER},
 };
 
+/// Evdev code of Caps Lock, which toggles the locked Lock modifier.
+const KEY_CAPS_LOCK: u32 = 58;
+
+/// Lock (Caps Lock) bit in `wl_keyboard.modifiers` masks.
+const LOCK_MODIFIER: u32 = 1 << 1;
+
 #[derive(Copy, Clone, Default, PartialEq, Eq)]
 pub enum KeyRoute {
     #[default]
@@ -158,7 +164,8 @@ impl State {
         self.pressed.fill(false);
         self.routes.fill(KeyRoute::Focus);
 
-        self.modifiers([0; 4])
+        // Caps Lock is a toggle, not a held key: it survives the reset.
+        self.modifiers([0, 0, self.mods[2], 0])
     }
 
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
@@ -191,10 +198,19 @@ impl State {
             return;
         }
 
-        self.pass_xkey(time, key, down);
+        if !self.session_lock.locked() {
+            self.pass_xkey(time, key, down);
+        }
+
         self.pressed[i] = down;
         self.share.shortcuts.track_num_lock(key, down);
         self.update_modifiers(key);
+
+        if down && key == KEY_CAPS_LOCK {
+            let mut mods = self.mods;
+            mods[2] ^= LOCK_MODIFIER;
+            self.modifiers(mods);
+        }
 
         if !down {
             match std::mem::take(&mut self.routes[i]) {

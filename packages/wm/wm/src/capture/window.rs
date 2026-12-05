@@ -234,6 +234,12 @@ impl State {
             .capture
             .exclude
             .mode(&self.surfaces[root], &self.surfaces);
+        // A locked session shows no window content to any capture.
+        let mode = if self.session_lock.locked() {
+            Some(wm_core::config::ExcludeMode::Mask)
+        } else {
+            mode
+        };
         let window = session.window.as_deref_mut().ok_or(())?;
 
         if window.exclusion.cover_all(bounds, mode) {
