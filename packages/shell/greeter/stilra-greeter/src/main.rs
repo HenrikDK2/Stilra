@@ -1,8 +1,10 @@
 //! Stilra's greetd client, presented on a private compositor connection.
 
+mod accounts;
 mod auth;
 mod choices;
 mod input;
+mod remember;
 mod view;
 
 use std::{error::Error, thread};
@@ -12,7 +14,6 @@ use stilra_app::{
     lock_screen::{
         Painting,
         sign_in::{Control, Screen},
-        wallpaper::Wallpaper,
     },
     lock_views,
 };
@@ -44,6 +45,10 @@ struct App {
     time: LocalTime,
     deadline: u64,
     users: Vec<choices::User>,
+    user_labels: Vec<String>,
+    other: Option<choices::User>,
+    picker: Option<accounts::Picker>,
+    remember: remember::Remember,
     sessions: Vec<choices::Session>,
     user: usize,
     session: usize,
@@ -51,7 +56,7 @@ struct App {
     menu: Option<usize>,
     suspend: bool,
     background: view::Background,
-    appearance: Mailbox<(u64, Option<Wallpaper>)>,
+    appearance: Mailbox<(u64, view::Appearance)>,
     secret: Secret,
     caps: bool,
     note: String,
@@ -76,15 +81,16 @@ impl App {
 
     fn choose(&mut self) {
         self.stage = Stage::Choose;
-        self.focus = Control::Answer;
+        self.focus = if self.selected_user().is_some() {
+            Control::Answer
+        } else {
+            Control::User
+        };
         self.failed = false;
         self.menu = None;
+        self.picker = None;
         self.secret.clear();
-        self.note = if self.users.is_empty() {
-            "No login accounts found".into()
-        } else {
-            String::new()
-        };
+        self.note.clear();
         self.screens.invalidate();
     }
 
@@ -183,6 +189,28 @@ fn run() -> Result<i32> {
         }
     });
 
+    let users = choices::users();
+    let remember = remember::Remember::load();
+    let user = users
+        .iter()
+        .position(|user| user.name == remember.last())
+        .unwrap_or(0);
+    let session = users
+        .get(user)
+        .and_then(|user| remember.session(&user.name))
+        .and_then(|id| sessions.iter().position(|session| session.id == id))
+        .unwrap_or(0);
+    let user_labels = users
+        .iter()
+        .map(|user| {
+            if user.label == user.name {
+                user.label.clone()
+            } else {
+                format!("{} · {}", user.label, user.name)
+            }
+        })
+        .collect();
+
     let mut app = App {
         screens: LockViews::request(&globals, &queue)?.native_scale(),
         seat,
@@ -191,18 +219,22 @@ fn run() -> Result<i32> {
         painting: Painting::for_greeter(),
         time: LocalTime::now(),
         deadline: 0,
-        users: choices::users(),
+        users,
+        user_labels,
+        other: None,
+        picker: None,
+        remember,
         sessions,
         session_labels,
         menu: None,
         suspend: false,
         background: view::Background::default(),
-        appearance: runtime.mailbox(|app: &mut App, (revision, wallpaper)| {
-            app.wallpaper_loaded(revision, wallpaper);
+        appearance: runtime.mailbox(|app: &mut App, (revision, assets)| {
+            app.appearance_loaded(revision, assets);
             Ok(())
         })?,
-        user: 0,
-        session: 0,
+        user,
+        session,
         secret: Secret::default(),
         caps: false,
         note: String::new(),
@@ -222,7 +254,15 @@ fn run() -> Result<i32> {
         })?,
     };
 
-    runtime.run_lock(&mut app, App::frame, |_, _| Ok(()))
+    let status = runtime.run_lock(&mut app, App::frame, |_, _| Ok(()))?;
+
+    if status == 0
+        && let Some(user) = app.other.as_ref().or_else(|| app.users.get(app.user))
+    {
+        app.remember.save(&user.name, &app.sessions[app.session].id);
+    }
+
+    Ok(status)
 }
 
 fn main() {

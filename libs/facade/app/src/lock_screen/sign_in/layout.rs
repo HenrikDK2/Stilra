@@ -44,22 +44,35 @@ pub enum Answer<'a> {
     Hidden,
 }
 
+impl Answer<'_> {
+    /// Whether a credential has text to submit, or the prompt needs acknowledgement.
+    pub fn submit_visible(&self) -> bool {
+        match self {
+            Self::Secret { dots, .. } => *dots > 0,
+            Self::Visible(value) => !value.is_empty(),
+            Self::Hidden => true,
+        }
+    }
+}
+
 /// A sign-in frame and its hit test share the same control bounds.
 ///
 /// ```
 /// use stilra_app::{Size, lock_screen::sign_in::Layout};
-/// assert!(Layout::new(Size::new(800, 600)).hit(0, 0).is_none());
+/// assert!(Layout::new(Size::new(800, 600), true).hit(0, 0, false).is_none());
 /// ```
 pub struct Layout {
     pub(super) clock: Rect,
+    pub(super) card: Rect,
     pub(super) avatar: Rect,
     pub(super) name: Rect,
-    pub(super) card: Rect,
+    height: i32,
     menu: Rect,
     suspend: Rect,
     pub(super) date: Rect,
-    user: Rect,
+    pub(super) user: Rect,
     pub(super) session: Rect,
+    pub(super) caps: Rect,
     pub(super) note: Rect,
     pub(super) answer: Rect,
     pub(super) submit: Rect,
@@ -68,42 +81,63 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub fn new(size: Size) -> Self {
+    pub fn new(size: Size, sleep: bool) -> Self {
         let width = size.width as i32;
         let height = size.height as i32;
-        let panel_width = (width - 32).clamp(96, 352);
-        let x = (width - panel_width) / 2;
-        let clock = Rect::new(0, (height / 10).min((height - 420).max(0)), width, 100);
-        let date = Rect::new(0, clock.bottom(), width, 30);
-        let top = (height / 2 - 48).max(date.bottom() + 16);
-        let card = Rect::new(x, top, panel_width, 224);
-        let avatar = card.place(68, 68, 0.5, 0.0).offset(0, 20);
-        let name = Rect::new(x + 50, avatar.bottom() + 10, panel_width - 100, 30);
-        let user = Rect::new(name.right() + 4, name.y, 30, 30);
-        let answer = Rect::new(x + 20, name.bottom() + 12, panel_width - 40, 46);
-        let submit = Rect::new(answer.right() - 41, answer.y + 5, 36, 36);
-        let note = Rect::new(answer.x, answer.bottom() + 6, answer.width, 48);
-        let session = Rect::new(
-            20,
-            height - 58,
-            width.saturating_sub(188).clamp(24, 164),
-            38,
+        let unit = height.min(1800);
+        let px = |value: i32| (unit * value / 1000_i32).max(1);
+        let centered = |y, w: i32, h| Rect::new((width - w.min(width)) / 2, y, w.min(width), h);
+        let clock = centered(px(95), width, px(66));
+        let date = centered(clock.bottom() + px(2), width, px(24));
+        let card = centered((height - px(338)) / 2, px(408), px(338));
+        let avatar_side = px(100).min(card.width);
+        let avatar = centered(card.y + px(24), avatar_side, avatar_side);
+        let name = centered(avatar.bottom() + px(12), card.width - px(34), px(36));
+        let answer = centered(name.bottom() + px(19), card.width - px(52), px(49));
+        let inset = px(5);
+        let submit_side = (answer.height - inset * 2).max(0);
+        let submit = Rect::new(
+            answer.right() - inset - submit_side,
+            answer.y + inset,
+            submit_side,
+            submit_side,
         );
-        let menu = Rect::new(session.x, session.y - 8, (width - 40).clamp(24, 230), 0);
-        let power = Rect::new(width - 58, session.y, 38, 38);
-        let reboot = power.offset(-46, 0);
-        let suspend = reboot.offset(-46, 0);
+        let caps = centered(answer.bottom() + px(6), answer.width, px(19));
+        let note = centered(caps.bottom(), answer.width, px(38));
+        let lane = width / 3;
+        let margin = px(20).min(lane / 4);
+        let gap = px(7).min(lane / 10);
+        let power_side = px(40).min((lane - margin - 2 * gap) / 3);
+        let step = power_side + gap;
+        let power = Rect::new(
+            width - margin - power_side,
+            height - margin - power_side,
+            power_side,
+            power_side,
+        );
+        let reboot = power.offset(-step, 0);
+
+        let suspend = if sleep {
+            reboot.offset(-step, 0)
+        } else {
+            Rect::default()
+        };
+        let session = Rect::new(margin, power.y, px(145).min(lane - margin), power_side);
+        let user = centered(power.y, session.width, power_side);
+        let menu = Rect::new(session.x, session.y - px(7), px(210).min(width - margin), 0);
 
         Self {
+            height: unit,
             clock,
+            card,
             avatar,
             name,
-            card,
             menu,
             suspend,
             date,
             user,
             session,
+            caps,
             note,
             answer,
             submit,
@@ -112,10 +146,14 @@ impl Layout {
         }
     }
 
-    pub fn hit(&self, x: i32, y: i32) -> Option<Control> {
+    pub(super) fn px(&self, per_thousand: i32) -> i32 {
+        (self.height * per_thousand / 1000).max(1)
+    }
+
+    pub fn hit(&self, x: i32, y: i32, submit_visible: bool) -> Option<Control> {
         Control::ALL
             .into_iter()
-            .find(|&id| self.bounds(id).contains(x, y))
+            .find(|&id| (id != Control::Submit || submit_visible) && self.bounds(id).contains(x, y))
     }
 
     pub fn session_at(&self, x: i32, y: i32, cursor: usize, count: usize) -> Option<usize> {
@@ -128,7 +166,7 @@ impl Layout {
         cursor: usize,
         count: usize,
     ) -> impl Iterator<Item = (usize, Rect)> {
-        let row_height = 34;
+        let row_height = self.px(36).max(22);
         let visible = count
             .min(SESSION_ROWS)
             .min((self.menu.y.max(0) / row_height) as usize);

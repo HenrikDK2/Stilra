@@ -1,10 +1,10 @@
 //! Who is locked out: display name and avatar picture.
 
-use std::path::PathBuf;
+use std::path::Path;
 use stilra_image::{Mode, decode, render};
 
-/// Avatar side in logical pixels.
-pub const AVATAR: usize = 88;
+/// Side of the normalized avatar image in pixels.
+pub const AVATAR: usize = 192;
 
 /// Name shown under the avatar and the picture, when the account has one.
 ///
@@ -28,27 +28,34 @@ impl Identity {
         }
     }
 
-    /// First letter of the name, drawn when there is no picture.
-    pub fn initial(&self) -> String {
-        self.name
-            .chars()
-            .next()
-            .map(|letter| letter.to_uppercase().collect())
-            .unwrap_or_default()
+    /// Reads the AccountsService icon for a local account, if present.
+    ///
+    /// ```no_run
+    /// use stilra_app::lock_screen::Identity;
+    /// let pixels = Identity::account_picture("alice");
+    /// ```
+    pub fn account_picture(user: &str) -> Option<Vec<u32>> {
+        if user.is_empty() || user.contains('/') || matches!(user, "." | "..") {
+            return None;
+        }
+
+        read_picture(
+            Path::new("/var/lib/AccountsService/icons")
+                .join(user)
+                .as_path(),
+        )
     }
 }
 
 /// `~/.face`, else the AccountsService icon.
 fn picture(user: &str) -> Option<Vec<u32>> {
-    let home = stilra_os::xdg::home()?;
-    let candidates: [PathBuf; 2] = [
-        home.join(".face"),
-        format!("/var/lib/AccountsService/icons/{user}").into(),
-    ];
+    stilra_os::xdg::home()
+        .and_then(|home| read_picture(&home.join(".face")))
+        .or_else(|| Identity::account_picture(user))
+}
 
-    let image = candidates
-        .iter()
-        .find_map(|path| decode(&std::fs::read(path).ok()?).ok())?;
+fn read_picture(path: &Path) -> Option<Vec<u32>> {
+    let image = decode(&super::wallpaper::read(path, 8 * 1024 * 1024)?).ok()?;
 
     render(Some(&image), AVATAR, AVATAR, Mode::Fill, 0).ok()
 }
