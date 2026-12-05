@@ -4,8 +4,13 @@ following a window across, and the pointer crossing in logical space."""
 
 import re
 import subprocess as sp
+import tempfile
+from pathlib import Path
 
 from flow_session import BIN, HELPER, line, session
+from capture_flow import Capture, FULL, background
+from picker_flow import FONT_CONFIG, open_picker, picker_session, read_png, released
+from screencopy_flow import Screencopy
 
 SCALE_2 = "output WM-2 {\n scale = 2\n}\n"
 
@@ -87,4 +92,88 @@ def outputs_wallpaper():
     assert not re.search(enter, rest), rest
 
 
-MULTI_OUTPUT_SCALE_FLOWS = (outputs_scale_buffers, outputs_scale_pointer, outputs_wallpaper)
+def capture_output(capture_type, mode):
+    with session("--outputs", "2", config=SCALE_2) as s:
+        left = background(s, 40)
+        pointer(s, "move", 400, 60)
+        right = s.process(
+            [HELPER, "shared-window", "capture-right", "120", "plain", "156x116"],
+            stdin=sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        line(right.stderr, b"window ready")
+        capture = capture_type(s, mode, output=1)
+        capture.request()
+        damage, pixels = capture.frame()
+        assert damage == FULL, damage
+        assert pixels == s.frame().crop(320, 0, 320, 240).data
+
+        capture.request()
+        left(0, 0, 16, 16, 50)
+        right.stdin.write(b"16 16 8 8 200\n")
+        right.stdin.flush()
+        line(right.stderr, b"frame done")
+        damage, pixels = capture.frame()
+        assert damage and damage != FULL, damage
+        assert pixels == s.frame().crop(320, 0, 320, 240).data
+
+        if capture_type is Screencopy:
+            capture.request("r 16 20 32 24")
+            damage, pixels = capture.frame()
+            assert damage == "0,0,64,48", damage
+            assert pixels == s.frame().crop(352, 40, 64, 48).data
+
+        capture.stop()
+        s.finish()
+
+
+def outputs_ext_capture():
+    capture_output(Capture, "capture-shm")
+
+
+def outputs_wlr_capture():
+    capture_output(Screencopy, "screencopy-shm")
+
+
+def picker_second_output():
+    """Pick WM-2 at scale 2 and save only its pixels at physical size."""
+    config = FONT_CONFIG + "\n" + SCALE_2
+    size = (320, 240)
+
+    with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
+        env = {"XDG_PICTURES_DIR": pictures, "WAYLAND_DEBUG": None}
+
+        with picker_session(config=config, env=env, size=size, outputs=2) as s:
+            s.client(120)
+            s.send("Super+2")
+            s.client(200)
+            s.send("Super+1")
+            listener = s.process([HELPER, "control-ext", "listen"], stderr=sp.PIPE)
+            line(listener.stderr, b"control ready")
+            open_picker(s)
+            s.send("ctrl+1")
+            line(s.portal_log, rb'-> wm_share_v1@\d+\.output_source.*"WM-2"')
+            released(s)
+            s.send("2")
+            released(s)
+            s.send("Return")
+            line(s.portal_log, rb'-> wm_share_v1@\d+\.output_source.*"WM-2"')
+            line(s.portal_log, rb"-> wm_share_v1@\d+\.still_source")
+            line(listener.stderr, b"control selection image/png png")
+            saved = list((Path(pictures) / "Screenshots").glob("*.png"))
+            assert len(saved) == 1, saved
+            width, height, rgb = read_png(saved[0])
+            assert (width, height) == size, (width, height)
+
+            assert rgb.count(bytes([200] * 3)) > 100
+            s.finish()
+
+
+MULTI_OUTPUT_SCALE_FLOWS = (
+    outputs_scale_buffers,
+    outputs_scale_pointer,
+    outputs_wallpaper,
+    outputs_ext_capture,
+    outputs_wlr_capture,
+    picker_second_output,
+)

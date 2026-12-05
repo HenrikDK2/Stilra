@@ -62,7 +62,7 @@ pub fn run(requested: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
     let (_, globals, mut queue) = harness::connect::<Capture>()?;
     let handle = &queue.handle();
-    let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
+    let output = harness::capture_output(&globals, handle)?;
     let sources: sources::ExtOutputImageCaptureSourceManagerV1 = globals.bind(handle, 1..=1, ())?;
     let manager: manager::ExtImageCopyCaptureManagerV1 = globals.bind(handle, 1..=1, ())?;
     let mut state = Capture::default();

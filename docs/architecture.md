@@ -52,7 +52,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1; protocols/ holds its XML (compositor builds the server side)
-    share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side)
+    share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features; protocols/ holds its XML (compositor still generates its own server side); picker.rs shares the output catalog and optional thumbnail cache
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling and opaque backdrop blur (`BackdropBlur`)
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
@@ -61,7 +61,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), the one logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`)
+    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
@@ -189,7 +189,7 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  clipboard and primary selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
-handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
+handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed (picker/output.rs tracks output changes), share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
 capture/       HDR XRGB2101010 offer and PQ copy (hdr.rs), main-thread copy (main_copy.rs); capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
 ```

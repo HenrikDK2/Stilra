@@ -65,27 +65,31 @@ impl Dispatch<ZwlrScreencopyManagerV1, Sessions> for State {
         handle: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        // Every wl_output names the single output; logical and pixel coordinates agree.
-        let bounds = state.bounds();
-
-        let (frame, crop) = match request {
-            manager::Request::CaptureOutput { frame, .. } => (frame, bounds),
+        let (frame, output, region) = match request {
+            manager::Request::CaptureOutput { frame, output, .. } => (frame, output, None),
             manager::Request::CaptureOutputRegion {
                 frame,
                 x,
                 y,
                 width,
                 height,
+                output,
                 ..
-            } => (frame, Rect::new(x, y, width, height).clip(bounds)),
+            } => (frame, output, Some(Rect::new(x, y, width, height))),
             _ => return,
         };
 
-        let session = if crop.is_empty() {
-            None
-        } else {
-            state.frame_session(client, handle, sessions)
-        };
+        let output_id = super::output::output_id(&output);
+        let output = state.outputs.iter().find(|output| output.id == output_id);
+        let crop = output.map_or_else(Rect::default, |output| {
+            region.map_or(output.canvas, |rect| {
+                crate::capture::source::output_crop(output, rect)
+            })
+        });
+        let selected = output.map(|output| (output.id, output.canvas));
+        let session = selected
+            .filter(|_| !crop.is_empty())
+            .and_then(|selected| state.frame_session(client, handle, sessions, selected));
 
         let object = init.init(frame, FrameData::new(session.unwrap_or(0)));
         state.start_frame(session, object, crop);
@@ -157,6 +161,7 @@ impl State {
         client: &Client,
         handle: &DisplayHandle,
         sessions: &Sessions,
+        output: (u32, Rect),
     ) -> Option<u32> {
         let mut ids = sessions.ids();
         ids.retain(|id| self.capture.session_mut(*id).is_some());
@@ -164,7 +169,7 @@ impl State {
         let idle = ids.iter().copied().find(|id| {
             self.capture
                 .session_mut(*id)
-                .is_some_and(|session| session.frame.is_none())
+                .is_some_and(|session| session.frame.is_none() && session.output == Some(output))
         });
 
         if idle.is_some() || self.capture.live() >= MAX_SESSIONS {
@@ -179,13 +184,23 @@ impl State {
         }
 
         let id = self.capture.allocate_id();
-        self.start_capture(id, None, crate::capture::Content::Output { cursor: false });
+        self.start_capture(
+            id,
+            None,
+            crate::capture::Content::Output { cursor: false },
+            Some(output),
+        );
         ids.push(id);
 
         if verdict == Verdict::Ask {
+            let label = self
+                .outputs
+                .iter()
+                .find(|candidate| candidate.id == output.0)
+                .map_or_else(|| OUTPUT_NAME.to_owned(), |output| output.name.clone());
             let subject = Subject {
                 kind: SourceKind::Output,
-                label: OUTPUT_NAME,
+                label: &label,
             };
 
             self.hold(client, handle, Held::Session(id), &subject);

@@ -11,6 +11,8 @@
 // makes cargo rebuild the bindings when the protocol changes.
 const _: &[u8] = include_bytes!("../protocols/wm-share-v1.xml");
 
+pub mod picker;
+
 #[cfg(feature = "client")]
 pub mod client {
     use ::wayland_client;

@@ -54,7 +54,7 @@ def bus():
 
 
 @contextmanager
-def picker_session(config=FONT_CONFIG, env=None, size=SIZE):
+def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
     """Headless wm that spawns the real wm-portal on a private bus.
 
     The portal's protocol debug goes to its own FIFO (`s.portal_log`): sharing
@@ -75,7 +75,14 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE):
             **(env or {}),
         }
 
-        with session("--size", f"{size[0]}x{size[1]}", env=environment, config=config) as s:
+        with session(
+            "--size",
+            f"{size[0]}x{size[1]}",
+            "--outputs",
+            str(outputs),
+            env=environment,
+            config=config,
+        ) as s:
             s.portal_log = log
 
             # wm's protocol debug on stderr is read late, if at all: a full 64 KiB pipe blocks

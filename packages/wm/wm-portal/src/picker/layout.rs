@@ -117,18 +117,17 @@ fn tabs(x: i32, y: i32) -> [Rect; 3] {
 
 /// Display tiles drawn to scale and the ultrawide chip row below them.
 fn screens(area: Rect, catalog: &Catalog) -> (Vec<Rect>, Vec<(usize, UltrawidePart, Rect)>, Rect) {
-    let left = catalog.outputs.iter().map(|o| o.x).min().unwrap_or(0);
-    let top = catalog.outputs.iter().map(|o| o.y).min().unwrap_or(0);
-    let right = catalog
-        .outputs
-        .iter()
-        .map(|o| o.x + o.width as i32)
+    let modes = catalog.outputs.iter().map(|output| output.mode);
+    let left = modes.clone().map(|mode| mode.x).min().unwrap_or(0);
+    let top = modes.clone().map(|mode| mode.y).min().unwrap_or(0);
+    let right = modes
+        .clone()
+        .map(|mode| mode.x + mode.width as i32)
         .max()
         .unwrap_or(1);
-    let bottom = catalog
-        .outputs
-        .iter()
-        .map(|o| o.y + o.height as i32)
+    let bottom = modes
+        .clone()
+        .map(|mode| mode.y + mode.height as i32)
         .max()
         .unwrap_or(1);
     let space = Rect::new(
@@ -147,15 +146,13 @@ fn screens(area: Rect, catalog: &Catalog) -> (Vec<Rect>, Vec<(usize, UltrawidePa
         0.0,
     );
 
-    let displays = catalog
-        .outputs
-        .iter()
-        .map(|o| {
+    let displays = modes
+        .map(|mode| {
             Rect::new(
-                origin.x + ((o.x - left) as f32 * scale) as i32,
-                origin.y + ((o.y - top) as f32 * scale) as i32,
-                (o.width as f32 * scale) as i32 - 6,
-                (o.height as f32 * scale) as i32 - 6,
+                origin.x + ((mode.x - left) as f32 * scale) as i32,
+                origin.y + ((mode.y - top) as f32 * scale) as i32,
+                (mode.width as f32 * scale) as i32 - 6,
+                (mode.height as f32 * scale) as i32 - 6,
             )
         })
         .collect();
@@ -163,7 +160,7 @@ fn screens(area: Rect, catalog: &Catalog) -> (Vec<Rect>, Vec<(usize, UltrawidePa
     let label = Rect::new(area.x, space.bottom() + 56, area.width, 20);
     let mut chips = Vec::new();
 
-    if let Some(index) = catalog.outputs.iter().position(|o| o.ultrawide()) {
+    if let Some(index) = catalog.outputs.iter().position(|o| o.mode.ultrawide()) {
         for (slot, part) in [
             UltrawidePart::Center,
             UltrawidePart::Left,

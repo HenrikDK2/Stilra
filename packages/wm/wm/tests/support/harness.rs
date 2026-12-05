@@ -4,9 +4,9 @@
 use std::{fs::File, io, os::fd::AsFd, os::unix::fs::FileExt};
 
 use wayland_client::{
-    Connection, Dispatch, EventQueue, QueueHandle,
+    Connection, Dispatch, EventQueue, Proxy, QueueHandle,
     globals::{GlobalList, GlobalListContents, registry_queue_init},
-    protocol::{wl_buffer, wl_callback, wl_registry, wl_shm, wl_shm_pool},
+    protocol::{wl_buffer, wl_callback, wl_output, wl_registry, wl_shm, wl_shm_pool},
 };
 
 /// Text a flow waits for, printed once the compositor has handled everything the
@@ -64,6 +64,24 @@ where
     let (globals, queue) = registry_queue_init::<S>(&connection)?;
 
     Ok((connection, globals, queue))
+}
+
+/// Bind the requested output global index (zero-based) for multi-output flows.
+pub fn capture_output<S: Dispatch<wl_output::WlOutput, ()> + 'static>(
+    globals: &GlobalList,
+    handle: &QueueHandle<S>,
+) -> Result<wl_output::WlOutput, Box<dyn std::error::Error>> {
+    let index =
+        std::env::var("WM_TEST_CAPTURE_OUTPUT").map_or(Ok(0usize), |value| value.parse())?;
+    let output = globals.contents().with_list(|list| {
+        list.iter()
+            .filter(|global| global.interface == wl_output::WlOutput::interface().name)
+            .nth(index)
+            .map(|global| (global.name, global.version.min(4)))
+    });
+    let (name, version) = output.ok_or("missing capture output")?;
+
+    Ok(globals.registry().bind(name, version, handle, ()))
 }
 
 /// A zero-filled anonymous file of `len` bytes, ready for `wl_shm.create_pool`.

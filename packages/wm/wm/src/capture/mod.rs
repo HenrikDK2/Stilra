@@ -51,8 +51,8 @@ pub(crate) const TOKEN: u64 = 12;
 /// What a capture source shows.
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
-    /// The single output.
-    Output,
+    /// One output, identified by its wl_output data.
+    Output(u32),
     /// One toplevel's surface tree, named by surface id and map generation.
     Toplevel { surface: u32, generation: u64 },
 }

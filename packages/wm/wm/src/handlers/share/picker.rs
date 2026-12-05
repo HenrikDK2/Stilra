@@ -11,10 +11,10 @@ use crate::{
     state::Surface,
 };
 
+use stilra_share_protocol::picker::Outputs;
 use wm_core::layout::Rect;
 
-/// Output scale in 1/120 units; the single output has scale 1.
-const SCALE_120: u32 = 120;
+mod output;
 
 /// One toplevel as last sent to the pickers.
 struct Toplevel {
@@ -24,6 +24,7 @@ struct Toplevel {
     title: String,
     workspace: u32,
     visible: bool,
+    output: String,
     rect: Rect,
 }
 
@@ -36,6 +37,7 @@ struct View<'a> {
     title: &'a str,
     workspace: u32,
     visible: bool,
+    output: &'a str,
     rect: Rect,
 }
 
@@ -47,6 +49,7 @@ impl Toplevel {
             && self.title == view.title
             && self.workspace == view.workspace
             && self.visible == view.visible
+            && self.output == view.output
             && self.rect == view.rect
     }
 }
@@ -60,27 +63,20 @@ impl From<View<'_>> for Toplevel {
             title: view.title.to_owned(),
             workspace: view.workspace,
             visible: view.visible,
+            output: view.output.to_owned(),
             rect: view.rect,
         }
     }
-}
-
-/// Output facts a picker shows; resent when they change.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-struct Output {
-    width: i32,
-    height: i32,
-    hdr: bool,
 }
 
 #[derive(Default)]
 pub(crate) struct Pickers {
     objects: Vec<WmSharePickerV1>,
     sent: Vec<Toplevel>,
-    sent_output: Output,
-    sent_region: Option<Rect>,
+    sent_outputs: Outputs,
+    sent_region: Option<(String, Rect)>,
     /// Region of the newest region session, output-local logical pixels.
-    pub(crate) last_region: Option<Rect>,
+    last_region: Option<(String, Rect)>,
     /// Keyboard focus as last seen, and the wm-wide focus counter.
     focused: Option<wl_surface::WlSurface>,
     focus_counter: u32,
@@ -95,15 +91,15 @@ fn listed(surface: &Surface) -> bool {
 
 impl State {
     pub(super) fn open_picker(&mut self, object: WmSharePickerV1) {
-        let output = self.picker_output();
-        let region = self.share.picker.last_region;
-        send_output(&object, output, self.share.refresh_mhz);
+        let mut outputs = Outputs::default();
+        output::sync(&mut outputs, self, std::slice::from_ref(&object));
+        let region = &self.share.picker.last_region;
 
         for surface in self.surfaces.iter().filter(|s| listed(s)) {
             send_toplevel(&object, &self.view(surface));
         }
 
-        send_region(&object, region);
+        send_region(&object, region.as_ref());
         object.done();
 
         // The first picker starts the change baseline; later ones may see a change twice.
@@ -116,19 +112,11 @@ impl State {
                 .collect();
 
             self.share.picker.sent = current;
-            self.share.picker.sent_output = output;
-            self.share.picker.sent_region = region;
+            self.share.picker.sent_outputs = outputs;
+            self.share.picker.sent_region = region.clone();
         }
 
         self.share.picker.objects.push(object);
-    }
-
-    fn picker_output(&self) -> Output {
-        Output {
-            width: self.w,
-            height: self.h,
-            hdr: self.hdr_active,
-        }
     }
 
     /// Track focus serials and send picker changes. Runs once per loop pass.
@@ -142,18 +130,9 @@ impl State {
         }
 
         let mut sent = std::mem::take(&mut self.share.picker.sent);
+        let mut outputs = std::mem::take(&mut self.share.picker.sent_outputs);
         let objects = &self.share.picker.objects;
-        let mut changed = false;
-
-        let output = self.picker_output();
-
-        if output != self.share.picker.sent_output {
-            changed = true;
-
-            for object in objects {
-                send_output(object, output, self.share.refresh_mhz);
-            }
-        }
+        let mut changed = output::sync(&mut outputs, self, objects);
 
         sent.retain(|held| {
             let alive = self
@@ -188,14 +167,14 @@ impl State {
             }
         }
 
-        let region = self.share.picker.last_region;
-
-        if region != self.share.picker.sent_region {
+        if self.share.picker.last_region != self.share.picker.sent_region {
             changed = true;
 
             for object in objects {
-                send_region(object, region);
+                send_region(object, self.share.picker.last_region.as_ref());
             }
+
+            self.share.picker.sent_region = self.share.picker.last_region.clone();
         }
 
         if changed {
@@ -205,8 +184,7 @@ impl State {
         }
 
         self.share.picker.sent = sent;
-        self.share.picker.sent_output = output;
-        self.share.picker.sent_region = region;
+        self.share.picker.sent_outputs = outputs;
     }
 
     fn track_focus(&mut self) {
@@ -233,7 +211,21 @@ impl State {
 
     fn view<'a>(&'a self, surface: &'a Surface) -> View<'a> {
         let workspace = self.model.workspace_of(surface.id);
-        let visible = workspace.is_none_or(|w| w == self.model.active_workspace());
+        let monitor = workspace.and_then(|w| self.model.monitor_of_workspace(w));
+        let visible = workspace.is_none() || monitor.is_some();
+        let output = &self.outputs[monitor.unwrap_or(0)];
+        let rect = surface
+            .rect
+            .filter(|_| visible)
+            .map_or_else(Rect::default, |rect| {
+                let (x, y, w, h) = output.scale.rect_to_logical((
+                    rect.x - output.canvas.x,
+                    rect.y - output.canvas.y,
+                    rect.w,
+                    rect.h,
+                ));
+                Rect::new(x, y, w, h)
+            });
 
         let focus_serial = self
             .share
@@ -250,11 +242,8 @@ impl State {
             title: &surface.title,
             workspace: workspace.map_or(0, |w| w as u32 + 1),
             visible,
-            rect: if visible {
-                surface.rect.unwrap_or_default()
-            } else {
-                Rect::default()
-            },
+            output: &output.name,
+            rect,
         }
     }
 
@@ -280,29 +269,18 @@ impl State {
 
     /// Remember the region of a new region session for the picker's `R` key.
     pub(crate) fn remember_region(&mut self, source: &ShareSource) {
-        if let ShareSource::Region { rect, .. } = source.content() {
-            self.share.picker.last_region = Some(*rect);
+        if let ShareSource::Region { output, rect, .. } = source.content() {
+            self.share.picker.last_region = Some((output.clone(), *rect));
         }
     }
 }
 
-fn send_output(object: &WmSharePickerV1, output: Output, refresh_mhz: u32) {
-    object.output(
-        OUTPUT_NAME.into(),
-        0,
-        0,
-        output.width as u32,
-        output.height as u32,
-        SCALE_120,
-        refresh_mhz,
-        output.hdr.into(),
-    );
-}
-
-fn send_region(object: &WmSharePickerV1, region: Option<Rect>) {
-    let region = region.unwrap_or_default();
+fn send_region(object: &WmSharePickerV1, region: Option<&(String, Rect)>) {
+    let (name, region) = region.map_or((OUTPUT_NAME, Rect::default()), |(name, rect)| {
+        (name.as_str(), *rect)
+    });
     object.last_region(
-        OUTPUT_NAME.into(),
+        name.into(),
         region.x,
         region.y,
         region.w as u32,
@@ -324,7 +302,7 @@ fn send_toplevel(object: &WmSharePickerV1, toplevel: &View<'_>) {
         toplevel.title.to_owned(),
         toplevel.workspace,
         state,
-        OUTPUT_NAME.into(),
+        toplevel.output.to_owned(),
         toplevel.rect.x,
         toplevel.rect.y,
         toplevel.rect.w as u32,

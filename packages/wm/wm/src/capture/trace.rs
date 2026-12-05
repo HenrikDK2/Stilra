@@ -2,7 +2,7 @@ use super::{source::Label, target::Kind};
 
 use std::fmt;
 
-/// Name of the single output, as advertised by `wl_output.name`.
+/// Default output name for traces without explicit output data.
 pub(crate) const OUTPUT_NAME: &str = "WM-1";
 
 /// Why a capture session ended (`capture-stop reason=`).
@@ -12,7 +12,7 @@ pub(crate) enum StopReason {
     User,
     Denied,
     Version,
-    /// The captured toplevel was unmapped or destroyed.
+    /// The captured toplevel or output is no longer available.
     SourceGone,
     Error,
 }

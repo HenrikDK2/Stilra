@@ -5,12 +5,14 @@
 //! [`WmRequest::QueryTopology`]: crate::capture::WmRequest::QueryTopology
 use super::{State, WmEvent};
 use crate::{
-    capture::{CaptureEvent, Key, OutputInfo, ToplevelInfo, Topology},
+    capture::{CaptureEvent, Key, ToplevelInfo, Topology},
     protocol::share::{
         wm_share_picker_v1::{self, WmSharePickerV1},
         wm_share_v1::WmShareV1,
     },
 };
+
+use stilra_share_protocol::picker::{Output, OutputMode};
 
 use std::collections::HashMap;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, backend::ObjectId};
@@ -54,22 +56,21 @@ impl Dispatch<WmSharePickerV1, Key> for State {
                 height,
                 scale,
                 refresh_mhz,
-                ..
-            } => {
-                topology.outputs.retain(|output| output.name != name);
-
-                topology.outputs.push(OutputInfo {
-                    name,
+                hdr,
+            } => topology.outputs.set(Output::new(
+                name,
+                OutputMode {
                     x,
                     y,
                     width,
                     height,
                     scale,
                     refresh_mhz,
-                });
-            }
+                    hdr: hdr != 0,
+                },
+            )),
             wm_share_picker_v1::Event::OutputRemoved { name } => {
-                topology.outputs.retain(|output| output.name != name);
+                topology.outputs.remove(&name);
             }
             wm_share_picker_v1::Event::Toplevel {
                 handle,

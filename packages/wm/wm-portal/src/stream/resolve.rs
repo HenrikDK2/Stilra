@@ -2,9 +2,11 @@
 //! wm names and handles, session options, and the numbers the Start reply
 //! and the PipeWire node need (rate cap, logical position and size).
 use crate::{
-    capture::{CaptureSource, OutputInfo, ToplevelInfo, Topology},
+    capture::{CaptureSource, ToplevelInfo, Topology},
     grants::source::{Rect, Selection, Source, UltrawidePart},
 };
+
+use stilra_share_protocol::picker::{Output, OutputMode};
 
 /// `wm_share_v1.cursor_mode` bits (same as ScreenCast).
 const CURSOR_HIDDEN: u32 = 1;
@@ -54,6 +56,7 @@ pub fn resolve(
     topology: &Topology,
 ) -> Option<Resolved> {
     let (source, output, logical) = locate(&selection.source, topology)?;
+    let mode = output.mode;
     let options = &selection.options;
 
     let cursor_mode = match options.cursor.as_deref() {
@@ -70,7 +73,7 @@ pub fn resolve(
         _ => SIZE_MODE_FIT,
     };
 
-    let refresh_hz = match output.refresh_mhz / 1000 {
+    let refresh_hz = match mode.refresh_mhz / 1000 {
         0 => FALLBACK_REFRESH_HZ,
         hz => hz,
     };
@@ -80,10 +83,10 @@ pub fn resolve(
         switchable: options.switchable,
         cursor_mode,
         size_mode,
-        stream_size: stream_size(options.size.as_deref(), logical, output.scale),
+        stream_size: stream_size(options.size.as_deref(), logical, mode.scale),
         refresh_hz,
         fps: options.fps,
-        position: (logical.x, logical.y),
+        position: (mode.x + logical.x, mode.y + logical.y),
         size: (logical.width as i32, logical.height as i32),
     })
 }
@@ -92,15 +95,15 @@ pub fn resolve(
 fn locate<'a>(
     source: &Source,
     topology: &'a Topology,
-) -> Option<(CaptureSource, &'a OutputInfo, Rect)> {
+) -> Option<(CaptureSource, &'a Output, Rect)> {
     match source {
         Source::Output { name } => {
             let output = find_output(topology, name)?;
             let rect = Rect {
                 x: 0,
                 y: 0,
-                width: output.width,
-                height: output.height,
+                width: output.mode.width,
+                height: output.mode.height,
             };
 
             Some((CaptureSource::Output { name: name.clone() }, output, rect))
@@ -126,7 +129,7 @@ fn locate<'a>(
         }
         Source::Ultrawide { output, part } => {
             let info = find_output(topology, output)?;
-            let (part, rect) = ultrawide(info, *part);
+            let (part, rect) = ultrawide(info.mode, *part);
 
             let source = CaptureSource::Ultrawide {
                 output: output.clone(),
@@ -157,8 +160,8 @@ fn locate<'a>(
     }
 }
 
-fn find_output<'a>(topology: &'a Topology, name: &str) -> Option<&'a OutputInfo> {
-    topology.outputs.iter().find(|output| output.name == name)
+fn find_output<'a>(topology: &'a Topology, name: &str) -> Option<&'a Output> {
+    topology.outputs.named(name)
 }
 
 /// Most recently focused capturable toplevel matching `wanted`.
@@ -172,7 +175,7 @@ fn newest(topology: &Topology, wanted: impl Fn(&ToplevelInfo) -> bool) -> Option
 
 /// Protocol part and logical rectangle, as wm cuts it: center is 16:9 at
 /// full height (the whole output when narrower), left and right halves.
-fn ultrawide(output: &OutputInfo, part: UltrawidePart) -> (u32, Rect) {
+fn ultrawide(output: OutputMode, part: UltrawidePart) -> (u32, Rect) {
     let half = output.width / 2;
     let center_width = (output.height * 16 / 9).min(output.width);
 

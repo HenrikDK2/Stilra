@@ -1,10 +1,11 @@
 //! `wm_share_picker_v1`: the data feed behind the picker.
 use super::{
-    data::{Catalog, LastRegion, Output, Toplevel, Visibility},
+    data::{Catalog, LastRegion, Toplevel, Visibility},
     session::State,
 };
 
 use crate::protocol::share::wm_share_picker_v1::{self, ToplevelState, WmSharePickerV1};
+use stilra_share_protocol::picker::{Output, OutputMode};
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 #[derive(Default)]
@@ -38,17 +39,19 @@ impl Dispatch<WmSharePickerV1, ()> for State {
                 scale,
                 refresh_mhz,
                 hdr,
-            } => feed.catalog.set_output(Output {
+            } => feed.catalog.outputs.set(Output::new(
                 name,
-                x,
-                y,
-                width,
-                height,
-                scale,
-                refresh_mhz,
-                hdr: hdr != 0,
-            }),
-            wm_share_picker_v1::Event::OutputRemoved { name } => feed.catalog.remove_output(&name),
+                OutputMode {
+                    x,
+                    y,
+                    width,
+                    height,
+                    scale,
+                    refresh_mhz,
+                    hdr: hdr != 0,
+                },
+            )),
+            wm_share_picker_v1::Event::OutputRemoved { name } => feed.catalog.outputs.remove(&name),
             wm_share_picker_v1::Event::Toplevel {
                 handle,
                 focus_serial,

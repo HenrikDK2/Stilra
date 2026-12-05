@@ -299,6 +299,7 @@ version = "0.1.0"
 name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [
+ "stilra-image",
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
@@ -484,6 +485,7 @@ dependencies = [
  "stilra-keymap",
  "stilra-os",
  "stilra-panel-protocol",
+ "stilra-scale",
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-time",
