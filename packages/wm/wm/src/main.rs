@@ -87,7 +87,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let (config::Loaded { config, keyboard }, errors) = config::startup(loaded, modifier);
+    let (
+        config::Loaded {
+            mut config,
+            keyboard,
+        },
+        errors,
+    ) = config::startup(loaded, modifier);
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
@@ -146,7 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         programs,
         trace::Trace::new(path, trace_events)?,
         modifier,
-        config.layouts,
+        std::mem::take(&mut config.layouts),
     )?;
     s.start_outputs(&handle, refresh_mhz, outputs, &config.named_outputs);
     let canvas = (s.w, s.h);
@@ -157,22 +163,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
-    s.set_output_scales(config.scale_120, &config.named_outputs, config.xwayland_scale, true);
-    s.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
-    s.programs.configure_spawns(&config.keys.commands);
-    s.programs.configure_bell(config.bell.as_deref());
-    s.keys = config.keys;
-    s.host.capture.host_key = config.nested_host_key;
-    s.apply_window_settings(config.window, config.outline, config.animations);
-    s.apply_apps(config.apps, config.screenshare);
-    s.configure_input(config.input, config.workspace_swipe.unwrap_or(true));
-    s.configure_keyboard_layouts(keyboard)?;
+    let config::startup::Companions {
+        wallpaper,
+        wallpaper_off,
+        panel,
+    } = s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
     s.notice.configure(term, launch, config_path.as_deref());
-    s.configure_wallpaper(config.wallpaper, config.wallpaper_off);
-    s.configure_panel(config.panel, config_path.as_deref());
+    s.configure_wallpaper(wallpaper, wallpaper_off);
+    s.configure_panel(panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
     s.open_fake_input(&poll)?;
     s.watch_timers(&poll)?;

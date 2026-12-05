@@ -81,16 +81,7 @@ impl State {
                 self.dirty.borders(r, s.border_width())
             }
 
-            if let (Some(role), Some(r)) = (&s.layer, rect) {
-                let cfg = (r.w, r.h, false, false);
-
-                if s.configured != Some(cfg) {
-                    self.serial = self.serial.wrapping_add(1);
-                    let (w, h) = s.scale.size_to_logical((r.w, r.h));
-                    role.configure(self.serial, w as u32, h as u32);
-                    s.configured = Some(cfg);
-                }
-            }
+            s.configure_arranged_layer(rect, &mut self.serial);
 
             let floating = self.model.floating(s.id);
 
@@ -194,6 +185,23 @@ impl State {
             }
 
             s.configured = Some(cfg);
+        }
+    }
+}
+
+impl Surface {
+    fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
+        let (Some(role), Some(rect)) = (&self.layer, rect) else {
+            return;
+        };
+
+        let size = (rect.w, rect.h, false, false);
+
+        if self.configured != Some(size) {
+            *serial = serial.wrapping_add(1);
+            let (width, height) = self.scale.size_to_logical((rect.w, rect.h));
+            role.configure(*serial, width as u32, height as u32);
+            self.configured = Some(size);
         }
     }
 }

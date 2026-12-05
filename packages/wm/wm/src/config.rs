@@ -4,6 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use wm_core::config::{Config, Diagnostic};
 
+pub(crate) mod startup;
+
 /// The `--config` path, else `$XDG_CONFIG_HOME/stilra/config` (`~/.config/stilra/config`).
 pub fn path(explicit: Option<PathBuf>) -> Option<PathBuf> {
     explicit.or_else(|| stilra_os::xdg::config_home().map(|dir| dir.join("stilra/config")))
@@ -206,7 +208,12 @@ impl State {
         );
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;
-        self.set_output_scales(config.scale_120, &config.named_outputs, config.xwayland_scale, false);
+        self.set_output_scales(
+            config.scale_120,
+            &config.named_outputs,
+            config.xwayland_scale,
+            false,
+        );
         self.apply_output_states(&config.named_outputs);
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
