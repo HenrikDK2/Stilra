@@ -4,19 +4,18 @@
 //! `Media::expire`. Player progress can be sampled at render time with `Player::position_us`.
 #![forbid(unsafe_code)]
 mod image;
-mod mpris;
 mod notifications;
-mod player;
+mod players;
 pub use image::Image;
-pub use mpris::{Players, Transport};
 pub use notifications::{Action, HISTORY_LIMIT, Notification, Notifications};
 use notifications::{CloseReason, NO_REPLY_EXPECTED_FLAG};
-pub use player::{Playback, Player};
+pub use players::Players;
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
 use stilra_dbus::{Connection, Kind, Message, OwnedName, Ownership, Type, Value, own_name};
+pub use stilra_mpris::{Playback, Player, Transport};
 pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
 
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
@@ -71,7 +70,7 @@ impl Media {
         let session = address.and_then(|address| {
             let mut bus = Connection::connect(address).ok()?;
             let name = own_name(&mut bus, notifications::NAME, 0).ok()?;
-            players.start(&mut bus).ok()?;
+            players = Players::attach(&mut bus).ok()?;
             Some((bus, name))
         });
         let (bus, name) = session.unzip();
@@ -182,7 +181,7 @@ impl Media {
                     let error = msg.error(ERROR_UNKNOWN_INTERFACE, "Unknown interface");
                     bus.send(error)?;
                 }
-            } else if self.players.handle(bus, &msg)? {
+            } else if self.players.dispatch(bus, &msg)? {
                 changes.push(Change::Players);
             }
         }

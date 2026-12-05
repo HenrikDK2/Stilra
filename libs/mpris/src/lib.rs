@@ -1,4 +1,9 @@
-use crate::{Playback, Player};
+//! MPRIS discovery, snapshots and playback commands on an application-owned session bus.
+#![forbid(unsafe_code)]
+
+mod player;
+
+pub use player::{Playback, Player};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, Value};
@@ -38,16 +43,44 @@ struct Refetch {
     owner: String,
 }
 
-/// Players remain hidden until their first property snapshot arrives.
+/// Player snapshots on a single session bus. Players appear after their first full snapshot.
+///
+/// Attach once per connection, feed it each message and drop it when the connection closes.
+/// Use the same connection for dispatch and transport.
+///
+/// ```no_run
+/// # fn main() -> std::io::Result<()> {
+/// use stilra_dbus::Connection;
+/// use stilra_mpris::{Players, Transport};
+///
+/// let mut bus = Connection::session()?;
+/// let mut players = Players::attach(&mut bus)?;
+/// // In the event loop, flush on write readiness and dispatch messages on read readiness.
+/// for message in bus.poll_read()? {
+///     players.dispatch(&mut bus, &message)?;
+/// }
+/// if let Some(player) = players.all().next() {
+///     players.transport(&mut bus, &player.name, Transport::Next)?;
+/// }
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Default)]
 pub struct Players {
     players: BTreeMap<String, Player>,
     pending: HashMap<u32, Request>,
-    /// Who owns each player name; `None` until `start`.
+    /// Who owns each player name; absent in the disconnected default snapshot.
     owners: Option<NameWatch>,
+    artwork_filter: Option<fn(&str) -> bool>,
 }
 
-/// Playback control sent to the active player.
+/// Playback control for a player selected by the application.
+///
+/// ```
+/// use stilra_mpris::Transport;
+///
+/// let skip_button = Transport::Next;
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transport {
     PlayPause,
@@ -55,25 +88,74 @@ pub enum Transport {
     Previous,
 }
 
+/// Configures discovery before attaching to a session bus. All artwork URLs pass by default.
+///
+/// ```no_run
+/// # fn main() -> std::io::Result<()> {
+/// use stilra_dbus::Connection;
+/// use stilra_mpris::Players;
+///
+/// let mut bus = Connection::session()?;
+/// let players = Players::builder()
+///     .artwork_filter(|url| url.starts_with("file://"))
+///     .attach(&mut bus)?;
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Default)]
+pub struct PlayersBuilder {
+    artwork_filter: Option<fn(&str) -> bool>,
+}
+
+impl PlayersBuilder {
+    /// Keep artwork URLs that pass the predicate when metadata arrives.
+    pub fn artwork_filter(mut self, filter: fn(&str) -> bool) -> Self {
+        self.artwork_filter = Some(filter);
+        self
+    }
+
+    /// Queue discovery on the application's session bus.
+    pub fn attach(self, bus: &mut Connection) -> io::Result<Players> {
+        for rule in MATCH_RULES {
+            bus.add_match(rule)?;
+        }
+
+        Ok(Players {
+            owners: Some(NameWatch::namespace(bus, NAMESPACE)?),
+            artwork_filter: self.artwork_filter,
+            ..Players::default()
+        })
+    }
+}
+
 impl Players {
+    /// Configure discovery and snapshot options.
+    pub fn builder() -> PlayersBuilder {
+        PlayersBuilder::default()
+    }
+
+    /// Queue discovery with default options.
+    pub fn attach(bus: &mut Connection) -> io::Result<Self> {
+        Self::builder().attach(bus)
+    }
+
     /// Players with a property snapshot, ordered by bus name.
     pub fn all(&self) -> impl Iterator<Item = &Player> {
         self.players.values().filter(|player| player.ready)
     }
 
-    /// Prefers a playing player, then a paused one, then any.
-    pub fn active(&self) -> Option<&Player> {
-        self.all()
-            .find(|player| player.playback == Playback::Playing)
-            .or_else(|| {
-                self.all()
-                    .find(|player| player.playback == Playback::Paused)
-            })
-            .or_else(|| self.all().next())
-    }
-
-    pub(crate) fn command(&self, bus: &mut Connection, command: Transport) -> io::Result<()> {
-        let player = self.active().ok_or(io::ErrorKind::NotConnected)?;
+    /// Queue a command for the current owner of a visible player, by its well-known bus name.
+    pub fn transport(
+        &self,
+        bus: &mut Connection,
+        name: &str,
+        command: Transport,
+    ) -> io::Result<()> {
+        let player = self
+            .players
+            .get(name)
+            .filter(|player| player.ready)
+            .ok_or(io::ErrorKind::NotConnected)?;
 
         let member = match command {
             Transport::PlayPause => "PlayPause",
@@ -83,16 +165,6 @@ impl Players {
 
         let call = Message::call(&player.owner, PATH, INTERFACE, member, vec![]);
         bus.send(call)?;
-
-        Ok(())
-    }
-
-    pub(crate) fn start(&mut self, bus: &mut Connection) -> io::Result<()> {
-        for rule in MATCH_RULES {
-            bus.add_match(rule)?;
-        }
-
-        self.owners = Some(NameWatch::namespace(bus, NAMESPACE)?);
 
         Ok(())
     }
@@ -132,7 +204,7 @@ impl Players {
     }
 
     /// Returns whether a visible player changed.
-    pub(crate) fn handle(&mut self, bus: &mut Connection, msg: &Message) -> io::Result<bool> {
+    pub fn dispatch(&mut self, bus: &mut Connection, msg: &Message) -> io::Result<bool> {
         if let Some(owners) = &mut self.owners
             && let Some(change) = owners.handle(bus, msg)?
         {
@@ -188,7 +260,7 @@ impl Players {
         }
 
         *player = Player::new(name, owner);
-        player.update(props);
+        player.update(props, self.artwork_filter);
         player.ready = true;
 
         true
@@ -221,7 +293,7 @@ impl Players {
                         Value::Array(_, invalidated),
                     ],
                 ) if interface == INTERFACE => {
-                    player.update(props);
+                    player.update(props, self.artwork_filter);
 
                     // Invalidated properties carry no value; fetch them all again.
                     if !invalidated.is_empty() {
