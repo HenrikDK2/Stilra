@@ -6,8 +6,13 @@ use layer::{LayerBuilder, ZwlrLayerShellV1, ZwlrLayerSurfaceV1};
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor,
-        wl_output::WlOutput, wl_region::WlRegion, wl_shm::WlShm, wl_shm_pool::WlShmPool,
+        wl_buffer::WlBuffer,
+        wl_callback::WlCallback,
+        wl_compositor::WlCompositor,
+        wl_output::WlOutput,
+        wl_region::WlRegion,
+        wl_shm::{Format, WlShm},
+        wl_shm_pool::WlShmPool,
         wl_surface::WlSurface,
     },
 };
@@ -51,6 +56,7 @@ pub struct LayerViews<V: OutputModel> {
     shell: ZwlrLayerShellV1,
     scaling: Scaling,
     shm: WlShm,
+    format: Format,
     screens: BTreeMap<OutputId, Entry<V>>,
 }
 
@@ -65,7 +71,26 @@ impl<V: OutputModel> LayerViews<V> {
             + Dispatch<WpViewporter, ()>
             + 'static,
     {
+        Self::bind_format(globals, queue, Format::Xrgb8888)
+    }
+
+    /// Select the format of every view, including views added after startup.
+    pub fn bind_format<D>(
+        globals: &Globals,
+        queue: &QueueHandle<D>,
+        format: Format,
+    ) -> Result<Self, Error>
+    where
+        D: Dispatch<WlOutput, OutputId>
+            + Dispatch<WlCompositor, ()>
+            + Dispatch<WlShm, ()>
+            + Dispatch<ZwlrLayerShellV1, ()>
+            + Dispatch<WpFractionalScaleManagerV1, ()>
+            + Dispatch<WpViewporter, ()>
+            + 'static,
+    {
         Ok(Self {
+            format,
             outputs: Outputs::new(globals, queue),
             compositor: globals.bind(queue, 4)?,
             shell: globals.bind(queue, 4)?,
@@ -102,12 +127,13 @@ impl<V: OutputModel> LayerViews<V> {
     ) -> Result<(), E>
     where
         D: LayerHandler<Key = OutputId>
-            + ScaleHandler<Key = OutputId>
+            + ScaleHandler
             + Dispatch<WlSurface, ()>
             + Dispatch<WlRegion, ()>
             + Dispatch<ZwlrLayerSurfaceV1, LayerData<OutputId>>
-            + Dispatch<WpFractionalScaleV1, scale::ScaleData<OutputId>>
+            + Dispatch<WpFractionalScaleV1, scale::ScaleData<<D as ScaleHandler>::Key>>
             + Dispatch<WpViewport, ()>,
+        <D as ScaleHandler>::Key: From<OutputId>,
     {
         for (&id, entry) in &mut self.screens {
             let Some(output) = self.outputs.get(id) else {
@@ -121,10 +147,16 @@ impl<V: OutputModel> LayerViews<V> {
                     queue,
                     id,
                 );
-                let scale = SurfaceScale::new(&self.scaling, layer.surface(), queue, id);
+                let scale = SurfaceScale::new(&self.scaling, layer.surface(), queue, id.into());
                 scale.set_fallback(Scale::from_integer(output.scale()));
                 entry.scale = scale.scale();
-                (layer, BufferedSurface::builder().scale(scale).build())
+                (
+                    layer,
+                    BufferedSurface::builder()
+                        .format(self.format)
+                        .scale(scale)
+                        .build(),
+                )
             });
 
             if !entry.logical.is_empty() {
