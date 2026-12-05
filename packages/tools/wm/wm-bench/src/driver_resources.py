@@ -52,7 +52,9 @@ def resources():
             f"foot+child ({foot})": [foot, *descendants(foot)],
             "bench clients": [s.keyboard.pid, os.getpid()],
         }
+        s.mark("measured")
         idle = window(groups, lambda: time.sleep(IDLE_WINDOW_SECONDS))
+        s.mark("client-start")
         workers = s.workers()
         load = s.surface(True, progress=True)
         groups["bench clients"] += [p.pid for p in [load, *workers]]
@@ -61,6 +63,7 @@ def resources():
             load.stdin.write(b"start\n")
             receive(load, ACTIVE_FRAMES, timeout=ACTIVE_TIMEOUT_SECONDS)
 
+        s.mark("measured")
         active = window(groups, animate)
         s.finish()
         artifact_sizes = {

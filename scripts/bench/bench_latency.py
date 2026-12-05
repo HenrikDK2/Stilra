@@ -3,7 +3,9 @@
 from dataclasses import dataclass
 import json
 import os
+from pathlib import Path
 import subprocess as sp
+import sys
 
 FOCUS_ITERATIONS = (12, 1000)
 LAUNCH_ITERATIONS = (4, 100)
@@ -15,6 +17,7 @@ DRAG_SCENARIOS = ("drag", "drag-over-tile", "drag-tile-preview", "resize-visible
 RANKED_DRAG = ("drag", "5120x1440")
 RANKED_DRAG_REPEATS = 3
 SYNTHETIC_BLANK_LAUNCH = "synthetic-blank"
+DRIVER = Path(__file__).resolve().parents[2] / "packages/tools/wm/wm-bench/src/driver.py"
 
 
 @dataclass
@@ -26,7 +29,7 @@ class LatencyRun:
 
 
 class BenchRunner:
-    """Invoke wm-bench, collecting each run's JSON output in the scratch directory."""
+    """Run the current harness with the snapshot's native clients."""
 
     def __init__(self, exe, out, size):
         self.exe = exe
@@ -38,14 +41,19 @@ class BenchRunner:
 
         `stock` drops the benchmark config so the run measures the default setup.
         """
-        env = dict(os.environ, WM_BENCH_SIZE=self.size)
+        env = dict(
+            os.environ,
+            WM_BENCH_SIZE=self.size,
+            WM_BENCH_EXE=str(self.exe),
+            PYTHONDONTWRITEBYTECODE="1",
+        )
 
         if stock:
             env.pop("WM_BENCH_CONFIG", None)
 
         data_index = len(list(self.out.iterdir()))
         path = self.out / f"data{data_index}.json"
-        sp.run([self.exe, *args, "--output", path], check=True, env=env)
+        sp.run([sys.executable, DRIVER, *args, "--output", path], check=True, env=env)
 
         return json.loads(path.read_text())
 

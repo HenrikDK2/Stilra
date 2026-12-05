@@ -118,7 +118,9 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False, smo
         intervals = []
         width = int(size.split("x")[0])
 
-        for index, position in enumerate(sweep(x, width, iterations + warmup)):
+        for index, position in zip(
+            s.trials(iterations, warmup), sweep(x, width, iterations + warmup)
+        ):
             if index == warmup:
                 before = runtime()
 
@@ -132,6 +134,7 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False, smo
 
         cpu = runtime() - before
         # Let the last motion's frame happen before the session ends.
+        s.mark("idle-gap")
         time.sleep(MOTION_PERIOD_SECONDS * 4)
         pointer.command(f"button {button} up")
         s.finish()

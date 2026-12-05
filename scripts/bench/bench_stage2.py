@@ -97,8 +97,10 @@ def idle(_count):
         client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
         bench.receive(client, "shown")
         # The first callback can reach the client before startup has drained.
+        session.mark("idle-gap")
         time.sleep(IDLE_SETTLE_SECONDS)
         bench.resource_observer.get()(session.wm.pid, "start")
+        session.mark("measured")
         time.sleep(IDLE_SECONDS)
         session.finish()
 
@@ -188,8 +190,8 @@ def measure_gpu(config, count, repeats):
                 )
 
 
-def measure(config, renderers, count, repeats, only):
-    for run in range(1, repeats + 1):
+def measure(config, renderers, count, repeats, only, first=1):
+    for run in range(first, repeats + 1):
         for size in OUTPUT_SIZES:
             bench.SIZE = size
 
@@ -226,24 +228,31 @@ def measure(config, renderers, count, repeats, only):
                         )
 
 
-def collect(out, snapshot, renderers, count, repeats, only, gpu_dmabuf):
+def capture_rows(out, snapshot, renderers, count, repeats, only, gpu_dmabuf, first=1):
     environment = {
-        key: value for key, value in os.environ.items() if not key.startswith("WM_BENCH_")
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("WM_BENCH_") or key == "WM_BENCH_PHASES"
     }
     config = out / "config"
     environment.update(
-        WM_BENCH_EXE=str(snapshot.wm_bench), WM_BENCH_CONFIG=str(config), WM_BENCH_COMPOSE="1"
-    )
-    machine = dict(
-        host=hostname_hash(), kernel=platform.release(), cpus=sorted(os.sched_getaffinity(0))
+        WM_BENCH_EXE=str(snapshot.wm_bench),
+        WM_BENCH_CONFIG=str(config),
+        WM_BENCH_COMPOSE="1",
+        WM_BENCH_WALLPAPER_CACHE=str(out / "wallpapers"),
     )
 
     with patch.dict(os.environ, environment, clear=True):
         if gpu_dmabuf:
-            rows = list(measure_gpu(config, count, repeats))
-        else:
-            rows = list(measure(config, renderers, count, repeats, only))
+            return list(measure_gpu(config, count, repeats))
 
+        return list(measure(config, renderers, count, repeats, only, first=first))
+
+
+def make_report(snapshot, renderers, count, repeats, rows):
+    machine = dict(
+        host=hostname_hash(), kernel=platform.release(), cpus=sorted(os.sched_getaffinity(0))
+    )
     return dict(
         schema=1,
         revision=snapshot.revision(),
@@ -256,6 +265,51 @@ def collect(out, snapshot, renderers, count, repeats, only, gpu_dmabuf):
         binary_bytes=(snapshot.directory / "wm").stat().st_size,
         binaries_sha256=snapshot.binary_hashes(),
     )
+
+
+def paired_reports(out, releases, renderers):
+    """Snapshot each release once and alternate full Stage 2 repeats on one slot."""
+    directories = [out / side for side in ("a", "b")]
+    snapshots = []
+
+    with phase("prepare A/B binaries"):
+        for directory, release in zip(directories, releases):
+            directory.mkdir()
+            snapshots.append(build_snapshot(directory, release=release))
+
+    claim_stage2()
+    rows = [[], []]
+
+    for run in range(1, REPEATS + 1):
+        order = (0, 1) if run % 2 else (1, 0)
+
+        for side in order:
+            print(f"bench side {'AB'[side]}, repeat {run}/{REPEATS}", file=sys.stderr, flush=True)
+            rows[side].extend(
+                capture_rows(
+                    directories[side],
+                    snapshots[side],
+                    renderers,
+                    SAMPLES,
+                    run,
+                    None,
+                    False,
+                    first=run,
+                )
+            )
+
+    return [
+        make_report(snapshot, renderers, SAMPLES, REPEATS, results)
+        for snapshot, results in zip(snapshots, rows)
+    ]
+
+
+def claim_stage2():
+    os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
+    claim_timed()
+
+    if os.environ.get(ACTIVE) in (None, "none"):
+        sys.exit("Stage 2 benchmarks require a pinned CPU slot")
 
 
 def main():
@@ -310,12 +364,9 @@ def main():
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
         snapshot = build_snapshot(out, input_trace=args.input_trace, release=args.release_dir)
-        claim_timed()
-
-        if os.environ.get(ACTIVE) in (None, "none"):
-            sys.exit("Stage 2 benchmarks require a pinned CPU slot")
-
-        result = collect(out, snapshot, renderers, count, repeats, args.only, args.gpu_dmabuf)
+        claim_stage2()
+        rows = capture_rows(out, snapshot, renderers, count, repeats, args.only, args.gpu_dmabuf)
+        result = make_report(snapshot, renderers, count, repeats, rows)
 
     with tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as report:
         json.dump(result, report, indent=2, allow_nan=False)

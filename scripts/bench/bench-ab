@@ -198,7 +198,11 @@ def compare(args, directory, stack):
 
     config = directory / "config"
     config.write_text(EFFECTS if args.effects else "")
-    os.environ.update(WM_BENCH_CONFIG=str(config), WM_BENCH_COMPOSE="1")
+    os.environ.update(
+        WM_BENCH_CONFIG=str(config),
+        WM_BENCH_COMPOSE="1",
+        WM_BENCH_WALLPAPER_CACHE=str(directory / "wallpapers"),
+    )
     bench.SIZE = args.size
 
     # Alternate which side runs first in each pair to cancel drift.

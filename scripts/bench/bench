@@ -78,6 +78,7 @@ def run_report(quick, release):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         snapshot = build_snapshot(out, release=release)
+        os.environ["WM_BENCH_WALLPAPER_CACHE"] = str(out / "wallpapers")
         # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
         claim_timed(exclusive=not quick)
         report(quick, out, snapshot)

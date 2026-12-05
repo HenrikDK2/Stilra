@@ -1,12 +1,36 @@
-"""Procfs counters and resource windows for private compositor sessions."""
+"""Procfs counters and wall timing for private compositor sessions."""
 
 from pathlib import Path
+import sys
 import time
 
 CLOCK = time.monotonic_ns
 PROC_STAT_UTIME_INDEX = 11  # Fields after the closing ")" of /proc/<pid>/stat.
 PROC_STAT_STIME_INDEX = 12
 WINDOW_SNAPSHOT_KEYS = ("rss_kib", "pss_kib")  # Endpoint values, not deltas.
+
+
+class PhaseTimes:
+    """Track benchmark wall phases without logging during a sample."""
+
+    def __init__(self):
+        self.started = CLOCK()
+        self.previous = None
+        self.totals = {}
+
+    def mark(self, name):
+        now = CLOCK()
+
+        if self.previous is not None:
+            self.totals[self.previous] = self.totals.get(self.previous, 0) + now - self.started
+
+        self.started = now
+        self.previous = name
+
+    def report(self):
+        self.mark(None)
+        fields = " ".join(f"{name}={ns / 1e9:.6f}s" for name, ns in self.totals.items())
+        print(f"bench phases: {fields}", file=sys.stderr, flush=True)
 
 
 def cpu_time(pid):

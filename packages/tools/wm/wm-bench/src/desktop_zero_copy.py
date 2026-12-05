@@ -100,12 +100,16 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
 
         client = s.process([s.bench, "surface", "commits", "fullscreen"], stdout=sp.PIPE)
         starts = []
+        s.mark("warmup")
 
         while len(starts) < count + WARMUP + 1:
             line = receive(client)
 
             if line.startswith("commit "):
                 starts.append(int(line.split()[1]))
+
+                if len(starts) == WARMUP + 1:
+                    s.mark("measured")
 
         trace = list(events(s))
 
@@ -166,7 +170,7 @@ def game_fixed_input(count, load=True, damage="full"):
         receipts = []
         callbacks = []
 
-        for _ in range(count + WARMUP):
+        for _ in s.trials(count):
             presses.append(s.send("a"))
             stamps = dict(receive(client).split() for _ in range(2))
             receipts.append(int(stamps["received"]))
@@ -318,7 +322,7 @@ def gpu_steps(count, damage, reimport=False, plane=None):
         samples = []
         starts = []
 
-        for step in range(count + WARMUP):
+        for step in s.trials(count):
             if step == WARMUP and (observer := resource_observer.get()):
                 observer(s.wm.pid, "start")
 
