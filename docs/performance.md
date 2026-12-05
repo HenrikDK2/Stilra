@@ -174,7 +174,7 @@ See the [bench slot reference](benchmarks/README.md) for the slot allocator.
 - Feature slices skip benchmark runs unless the brief overrides. Hot-path changes add or extend a bench row and run only `--smoke`; collect numbers in optimization. Feature reports answer the design checklist and name bench rows added.
 - Optimization and perf slices measure before and after once on a fixed base; record its SHA. Remeasure after rebase only if main changed measured paths. Smoke-test edited scenarios before full runs. Report known-bug failures without rerunning.
 - Once a feature works and is committed, lead starts a fresh optimization agent. Profile, measure latency, CPU, memory, wakeups and binary size, then cut waste. Commit each kept change separately with before/after numbers. Report the measurement table and rejected tries.
-- Work in rounds of several tweaks. When summed percentage gains from round start across latency, CPU time, RAM, GPU time, wakeups and binary size fall below 10%, report and move to the next area.
+- Work in rounds of several tweaks. When summed percentage gains from round start across latency, CPU time, RAM, GPU time and wakeups fall below 10% (binary size is reported, never counted), report and move to the next area.
 
 ## Keeping this file current
 
