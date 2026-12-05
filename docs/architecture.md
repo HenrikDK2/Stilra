@@ -171,7 +171,6 @@ and completion live in `capture/pace_copy.rs`.
 
 ## Docs
 
-- [Structure moves](design/structure-moves.md): component folders, source paths and commit order
 - [Shell client API](design/app-api.md): facade design, package counts and migration slices
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
@@ -179,13 +178,8 @@ and completion live in `capture/pace_copy.rs`.
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
-- [Desktop API reuse audit](research/2026-12-05-reuse-audit.md): shared API proposals, estimates and slice order
-- [Second desktop API reuse audit](research/2026-12-05-reuse-audit-2.md): server handlers, app policies, capture fixtures and benchmark tooling
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
 - designs and mockups: [polkit](design/polkit/README.md), [greeter](design/greeter.md), [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
-- [Phase 1 flow coverage gaps](research/2026-12-05-flow-coverage-gaps.md): audit and closure status
-- [Agent tool use](research/2026-12-05-agent-tool-minimum.md): worker call and wall-time baseline
-- research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 
 `just lint` checks links and doc reachability from here and `AGENTS.md`.

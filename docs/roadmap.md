@@ -58,7 +58,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Panel on `stilra-app`:** Runtime, LayerViews, adapters; main 324 -> 138 lines.
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
-- **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered; fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
 - **Stage 2 Vulkan startup:** load only the render node's Vulkan driver (direct driver loading, fallback to stock enumeration): idle startup 190 -> 105 ms, no lavapipe/dzn mappings (+7536 B).
 - **Stage 2 capture (#8, closed at -7.8%):** portal job allocation per frame removed (-5472 B); rotated capture rows measured; narrow Vulkan ring passes rejected (ring +150/+250 µs targets open).
 - **Stage 2 GPU resample (#5, round 1):** scale-1.5 commit p99 -12 to -19% (5120x1440 Vulkan 50.2 -> 40.5 ms), exact frames, -112 B.
@@ -102,7 +102,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Shell:** dashboard Lock and Power buttons, OSD layout-change popup, initial Caps Lock state.
 - **Screen sharing (outputs):** per-output capture sources at output scale, picker with output previews.
 - **Outputs:** all eight transforms (render, input, touch, capture upright, nested presentation, KMS rotation dry run).
-- **Structure:** wm src grouped by concern (67 files) and protocol handlers by family (97 files) ([plan](design/structure-moves.md)).
+- **Structure:** wm src grouped by concern (67 files) and protocol handlers by family (97 files).
 - **Tests:** stock resize bench waits for resized frames (`bench-resize-frames` flow).
 - **Color:** KMS `CTM` + `DEGAMMA_LUT` (dry run), cached A2B/B2A ICC LUTs (Vulkan), 10-bit PQ portal streams.
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
@@ -140,4 +140,4 @@ Stop rule (owner): per area, rounds of several tweaks; a round whose % gains sum
 
 Areas to optimize: capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load (round 2 running).
 
-Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
+Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
