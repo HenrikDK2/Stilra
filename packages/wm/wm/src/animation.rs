@@ -8,6 +8,8 @@ mod advance;
 mod ghost;
 mod hooks;
 mod path;
+mod preview;
+pub(crate) use preview::Highlight;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
@@ -68,6 +70,7 @@ pub struct Animations {
     tracks: Vec<Track>,
     pub(crate) ghosts: Vec<Ghost>,
     fades: Vec<Fade>,
+    preview: preview::Preview,
     /// Workspace shown at the last arrangement.
     workspace: usize,
     pub(crate) scratch: crate::render::animated::Scratch,
@@ -90,13 +93,16 @@ impl Animations {
 
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
-        !self.tracks.is_empty() || !self.ghosts.is_empty() || !self.fades.is_empty()
+        !self.tracks.is_empty()
+            || !self.ghosts.is_empty()
+            || !self.fades.is_empty()
+            || self.preview.active()
     }
 
     /// Windows are drawn away from their committed geometry; shortcuts that
     /// present or keep a client image 1:1 must stay off.
     pub fn moving(&self) -> bool {
-        !self.tracks.is_empty() || !self.ghosts.is_empty()
+        !self.tracks.is_empty() || !self.ghosts.is_empty() || self.preview.drawn.is_some()
     }
 
     /// Clock for a motion starting at `now`; `None` when the motion is off.

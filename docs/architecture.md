@@ -149,7 +149,7 @@ handlers/dnd.rs, dnd_offer.rs, toplevel_drag.rs  pointer drag grab, target offer
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
-drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)
+drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs); drag/tile.rs owns the preview toggle and drop; animation/preview.rs animates the highlight; render/tile_preview.rs supplies rounded spans to both renderers
 handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
@@ -208,7 +208,7 @@ config/        output color tuning and night light schedule (color.rs, color/nig
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry
-focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions; focus/stack.rs the floating stack; focus/area.rs owns usable areas; focus/monitors.rs one monitor per output (shown workspace, crossing, add/remove)
+focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions; focus/stack.rs the floating stack; focus/tile_drop.rs previews and applies manual tile insertions; focus/area.rs owns usable areas; focus/monitors.rs one monitor per output (shown workspace, crossing, add/remove)
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 

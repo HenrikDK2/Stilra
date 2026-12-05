@@ -29,7 +29,9 @@ fn image_rect(s: &Surface) -> Rect {
 mod limited;
 mod pad;
 mod paint;
+pub(crate) mod tile_preview;
 use paint::paint;
+use tile_preview::paint_tile_preview;
 
 impl State {
     pub fn compose(&mut self) -> bool {
@@ -89,6 +91,8 @@ impl State {
         }
 
         let mut changed = imported.is_some();
+        let tile_highlight = self.tile_highlight();
+        let split = tile_highlight.is_some();
 
         let floats = if !EFFECTS && self.model.stack().next().is_some() {
             &self.surfaces[..]
@@ -168,8 +172,17 @@ impl State {
                 .map(|s| s.id);
             let mut covered = first.is_some();
 
-            for layer in -2..=2 {
-                for s in scene.layer(layer) {
+            for layer in -2..=2 + i8::from(split) {
+                paint_tile_preview(
+                    tile_highlight.filter(|_| layer == 1 && !covered),
+                    self.scale,
+                    &mut self.frame,
+                    stride,
+                    r,
+                    &mut painted,
+                );
+
+                for s in scene.paint_stage(layer, split) {
                     if covered {
                         covered = first != Some(s.id);
 
@@ -281,7 +294,7 @@ impl State {
                 }
 
                 // Closing snapshots sit above the windows they leave behind.
-                if layer == 0 && !covered {
+                if layer == i8::from(split) && !covered {
                     for ghost in &self.anim.ghosts {
                         let Some(visual) = ghost.drawn else { continue };
                         let area = visual.tile.clip(r);

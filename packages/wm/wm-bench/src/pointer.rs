@@ -11,7 +11,7 @@ delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str = concat!(
     "pointer move X Y | button left|middle|right down|up | drag left|right X Y",
-    " | scroll DY | scroll up|down [NOTCHES]",
+    " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up",
 );
 
 const BTN_LEFT: u32 = 272;
@@ -81,6 +81,11 @@ impl Injector {
 
         match words.as_slice() {
             ["move", x, y] => self.move_to(time_ms, x, y)?,
+            ["key", code, edge] => {
+                let pressed = button_state(edge)? == ButtonState::Pressed;
+                self.keyboard
+                    .key(time_ms, code.parse()?, u32::from(pressed));
+            }
             ["button", name, edge] => {
                 let button = button_code(name)?;
                 self.pointer.button(time_ms, button, button_state(edge)?);

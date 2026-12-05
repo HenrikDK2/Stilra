@@ -69,6 +69,8 @@ pub struct Keys {
     /// The default `files` command is always first.
     pub commands: Vec<String>,
     pub pass: Vec<PassRule>,
+    /// `tile-drag-key`: evdev key, or either Shift key by default.
+    pub tile_drag_key: Option<u32>,
     /// `pass` indexed by combo, sorted for binary search; `true` marks exclusive.
     /// An exclusive rule wins over a shared rule for the same combo.
     pass_modes: Vec<(Combo, bool)>,
@@ -80,6 +82,7 @@ impl Default for Keys {
             overrides: BTreeMap::new(),
             commands: vec![DEFAULT_FILES.into(), DEFAULT_LOCK.into()],
             pass: Vec::new(),
+            tile_drag_key: None,
             pass_modes: Vec::new(),
         }
     }

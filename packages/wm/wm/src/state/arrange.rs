@@ -130,6 +130,7 @@ impl State {
         self.resolve_effects();
         let popup = self.grabbed_popup().filter(|_| !locked);
         self.change_focus(popup.or(focus));
+        self.refresh_tile_preview();
     }
 
     /// The topmost visible popup holding a grab.

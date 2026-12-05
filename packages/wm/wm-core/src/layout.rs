@@ -112,6 +112,14 @@ struct ColumnSpan {
 }
 
 impl Layout {
+    /// Column occupied by a slot, including overflow rows.
+    pub(super) fn slot_column(&self, slot: usize) -> usize {
+        self.columns
+            .iter()
+            .position(|column| column.slots.binary_search(&slot).is_ok())
+            .unwrap_or(self.overflow)
+    }
+
     /// `weights` holds one entry per column; `order[slot]` is the column of
     /// each explicit slot.
     pub(crate) fn new(
@@ -152,20 +160,38 @@ impl Layout {
         gap_scale: u32,
         mut place: impl FnMut(usize, Rect),
     ) {
-        let scaled = |gap: Option<i32>| {
-            let gap = i64::from(gap.unwrap_or(0));
-            ((gap * i64::from(gap_scale) + 60) / 120) as i32
-        };
-
-        let gaps = GapSizes {
-            inner: scaled(self.gaps.inner),
-            outer: scaled(self.gaps.outer),
-        };
+        let gaps = self.scaled_gaps(gap_scale);
 
         if gaps.inner == 0 && gaps.outer == 0 {
             self.tiles::<false>(w, h, count, gaps, &mut place)
         } else {
             self.tiles::<true>(w, h, count, gaps, &mut place)
+        }
+    }
+
+    /// The usable tile when manually placing the first window on a workspace.
+    pub(super) fn full_tile(&self, area: Rect, gap_scale: u32) -> Rect {
+        let gaps = self.scaled_gaps(gap_scale);
+        let horizontal = spacing(area.w, 1, gaps);
+        let vertical = spacing(area.h, 1, gaps);
+
+        Rect::new(
+            area.x + horizontal.edge,
+            area.y + vertical.edge,
+            horizontal.usable,
+            vertical.usable,
+        )
+    }
+
+    fn scaled_gaps(&self, gap_scale: u32) -> GapSizes {
+        let scaled = |gap: Option<i32>| {
+            let gap = i64::from(gap.unwrap_or(0));
+            ((gap * i64::from(gap_scale) + 60) / 120) as i32
+        };
+
+        GapSizes {
+            inner: scaled(self.gaps.inner),
+            outer: scaled(self.gaps.outer),
         }
     }
 

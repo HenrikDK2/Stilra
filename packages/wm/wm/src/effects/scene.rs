@@ -11,14 +11,27 @@ pub struct Scene<'a> {
 
 impl<'a> Scene<'a> {
     pub fn layer(self, layer: i8) -> impl Iterator<Item = &'a Surface> {
+        self.paint_stage(layer, false)
+    }
+
+    /// With a preview, split the normal window layer at the floating stack.
+    pub(crate) fn paint_stage(self, layer: i8, split: bool) -> impl Iterator<Item = &'a Surface> {
         let windows = self
             .surfaces
             .iter()
-            .filter(move |s| s.stack == layer && s.stack_root.is_none());
+            .take(if split && layer == 1 {
+                0
+            } else {
+                self.surfaces.len()
+            })
+            .filter(move |s| {
+                s.stack == if split && layer > 1 { layer - 1 } else { layer }
+                    && s.stack_root.is_none()
+            });
         let floats = self
             .model
             .stack()
-            .take_while(move |_| layer == 0)
+            .take_while(move |_| layer == i8::from(split))
             .flat_map(move |id| {
                 self.surfaces
                     .iter()

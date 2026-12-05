@@ -193,6 +193,21 @@ impl<'a> Block<'a> {
             BlockKind::Window => {
                 self.effects(errors).apply(&mut config.window);
                 self.outline(errors).apply(&mut config.outline);
+
+                if let Some(value) = self.fields.get("tile-drag-key")
+                    && !value.text.eq_ignore_ascii_case("shift")
+                {
+                    if let Some(key) =
+                        super::super::HostKey::parse(value.text).filter(|key| key.code != 1)
+                    {
+                        config.keys.tile_drag_key = Some(key.code);
+                    } else {
+                        errors.push(value.problem((
+                            "invalid tile drag key",
+                            "Shift or a key other than Escape",
+                        )));
+                    }
+                }
             }
             BlockKind::Animations => config.animations = self.animations(config.animations, errors),
             BlockKind::App => {

@@ -60,6 +60,7 @@ pub(super) const WINDOW: &[&str] = &[
     "frost",
     "outline-active",
     "outline-inactive",
+    "tile-drag-key",
 ];
 pub(super) const ANIMATIONS: &[&str] = &[
     "enabled",

@@ -66,7 +66,9 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Other missing features
 
-In flight: multi-output phase 2; GlobalShortcuts approval UI. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2). Shift-drag tiling preview, font sharpness (owner).
+In flight: multi-output phase 2; GlobalShortcuts approval UI. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2); font sharpness.
+
+- Added by owner, done: Shift-toggle tile preview and drop during floating moves (including across outputs).
 
 - YCbCr surface rendering, remaining: KMS overlay planes for YUV (planner `render/planes/scene.rs`, COLOR_ENCODING/COLOR_RANGE, fake device / dry-run); disjoint-plane import verified on lavapipe only as refused (it sizes each plane like the whole image), untested on hardware. Done: CPU decode of udmabuf NV12/P010/YUYV/YU12 (`libs/color` `yuv`); Vulkan `VkSamplerYcbcrConversion` sampling of GPU Y'CbCr buffers, pipelines cached per conversion; copier plane readback for everything else, so no advertised buffer is refused; reconversion on representation change without attach.
 

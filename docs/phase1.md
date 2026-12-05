@@ -196,6 +196,9 @@ Tooling:
 - Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. Minimize is ignored. X11 `_NET_WM_MOVERESIZE` maps the same way.
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
+- While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
+- The preview uses the workspace shown on the output under the cursor. It inserts next to the nearest tile on the cursor’s left or right half, or top or bottom half when the two slots share a column. An empty tiled workspace uses the full usable area with outer gaps, even with kept-empty columns. The highlight glides and fades beneath floating windows, with a translucent accent fill, 6 logical px corners and a 2 logical px outline in the active outline color.
+- Set `tile-drag-key` in the `window` block. `Shift` (either Shift key) is the default. Named keys and evdev `code<N>` work. Escape always cancels.
 - Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.
 - `Mod+Arrow` picks floating and tiled windows alike by geometry. For overlapping windows, use center direction; ties prefer the nearer center. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
@@ -671,6 +674,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `animation` | `<kind>:<window id>:start\|end` | animation started or finished; kinds `open`, `close`, `retile`, `workspace`, `focus` |
 | `focus` | surface id, or 0 for no focus | keyboard focus changed |
 | `float` | window id:0 or 1 | returned to tiling or became floating |
+| `tile-drop` | `<window id> <x> <y> <width> <height>` | interactive drop placed a tile in canvas pixels |
 | `blur` | surface id | backdrop recomputed for the surface |
 | `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
 | `blur-quality` | cache row spacing | costly damage enables compact blur rows |
