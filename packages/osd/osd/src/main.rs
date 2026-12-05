@@ -10,22 +10,25 @@ mod audio;
 mod brightness;
 mod command;
 mod indicator;
-mod instance;
 mod power;
 mod reading;
 
 use command::{Command, USAGE};
-use instance::Claim;
+use stilra_app::CommandSocket;
 
 fn run(command: Command) -> app::Result<()> {
     if command == Command::Power {
         return power::run();
     }
 
-    match instance::claim(&command)? {
-        Claim::Forwarded => Ok(()),
-        Claim::Serve(server) => indicator::run(command, server),
+    let path = stilra_os::xdg::runtime_dir()
+        .ok_or_else(|| std::io::Error::other("XDG_RUNTIME_DIR is not set"))?
+        .join("osd.sock");
+    if let Some(socket) = CommandSocket::claim(path, &command.line())? {
+        indicator::run(command, socket)?;
     }
+
+    Ok(())
 }
 
 fn main() {

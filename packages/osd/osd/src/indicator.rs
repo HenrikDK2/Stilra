@@ -4,33 +4,25 @@
 //! update it. It exits when the popup hides.
 
 use crate::{
-    app::{App, Result, Window},
-    audio::Audio,
-    brightness,
+    app::{App, Result},
+    audio, brightness,
     command::Command,
-    instance::Server,
     reading::Reading,
 };
 
-use std::{os::fd::AsFd, time::Duration};
+use std::{cell::RefCell, ops::ControlFlow, time::Duration};
+use stilra_app::{
+    CommandSocket, Runtime, ServiceHandle,
+    pulse::{self, AudioEvent, LazyClient},
+};
+
 use stilra_backlight::Backlight;
-
-use stilra_sys::event::{Poll, Signals};
-use stilra_ui::{
-    Brush, Look, Rect, Text,
-    widgets::{Indicator as IndicatorCard, TimedIndicator},
-};
-
+use stilra_sys::{event::Signals, time::monotonic_ns};
+use stilra_ui::{Brush, Look, Rect, Text, widgets::Indicator as IndicatorCard};
 use stilra_wlclient::{
-    ClientWait, Size, Wake,
-    layer::{Anchor, KeyboardInteractivity},
-    wayland_client::QueueHandle,
+    Size,
+    layer::{Anchor, Layer, LayerSurface},
 };
-
-const TOKEN_TERMINATION: u64 = 2;
-const TOKEN_HIDE: u64 = 3;
-const TOKEN_COMMANDS: u64 = 4;
-const TOKEN_AUDIO: u64 = 5;
 
 /// How long the popup stays after the last change.
 const VISIBLE: Duration = Duration::from_millis(1500);
@@ -43,11 +35,11 @@ const LED_ROOT_VARIABLE: &str = "OSD_LED_ROOT";
 const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
 
 struct Indicator {
-    popup: TimedIndicator<Reading>,
+    visible: Option<(Reading, u64)>,
     look: Look,
     text: Text,
     dirty: bool,
-    audio: Option<Audio>,
+    audio: Option<ServiceHandle<LazyClient>>,
     /// Audio commands waiting for the Pulse snapshot.
     waiting: Vec<Command>,
     backlight: Option<Backlight>,
@@ -69,26 +61,26 @@ fn caps_led() -> bool {
 }
 
 impl Indicator {
-    fn new() -> Result<Self> {
+    fn new() -> Self {
         let look = Look::load();
-        let visible = VISIBLE / stilra_os::time::scale();
-
-        Ok(Self {
-            popup: TimedIndicator::new(visible)?,
+        Self {
+            visible: None,
             text: Text::from_look(&look),
             look,
             dirty: false,
             audio: None,
             waiting: Vec::new(),
             backlight: None,
-        })
+        }
     }
 
     fn show(&mut self, reading: Reading) {
-        match self.popup.show(reading) {
-            Ok(()) => self.dirty = true,
-            Err(error) => eprintln!("osd: could not show indicator: {error}"),
-        }
+        let duration = VISIBLE / stilra_os::time::scale();
+        self.visible = Some((
+            reading,
+            monotonic_ns().saturating_add(duration.as_nanos() as u64),
+        ));
+        self.dirty = true;
     }
 
     /// Runs one command, or queues it until Pulse answers.
@@ -120,132 +112,129 @@ impl Indicator {
     }
 
     fn audio_command(&mut self, command: Command) {
-        if self.audio.is_none() {
-            self.audio = Audio::connect();
-        }
-
-        match &mut self.audio {
-            None => eprintln!("osd: no Pulse server"),
-            Some(audio) if audio.ready() => match audio.apply(&command) {
-                Ok(reading) => self.show(reading),
-                Err(error) => eprintln!("osd: audio: {error}"),
-            },
-            Some(_) => self.waiting.push(command),
-        }
-    }
-
-    /// Reads Pulse packets and runs commands that waited for them.
-    fn audio_ready(&mut self) {
-        let Some(audio) = &mut self.audio else {
+        let Some(audio) = &self.audio else {
+            eprintln!("osd: no Pulse server");
             return;
         };
 
-        if let Err(error) = audio.dispatch() {
-            eprintln!("osd: audio: {error}");
-            self.audio = None;
-            self.waiting.clear();
+        let reading = audio.command(|audio| {
+            let Ok(client) = audio.connect() else {
+                eprintln!("osd: no Pulse server");
+                return Ok(None);
+            };
 
-            return;
+            if client.snapshot.available {
+                audio::apply(client, &command).map(Some)
+            } else {
+                self.waiting.push(command);
+                Ok(None)
+            }
+        });
+
+        match reading {
+            Ok(Some(reading)) => self.show(reading),
+            Ok(None) => {}
+            Err(error) => eprintln!("osd: audio: {error}"),
         }
+    }
 
-        if audio.ready() {
-            for command in std::mem::take(&mut self.waiting) {
-                self.audio_command(command);
+    fn audio_ready(&mut self, event: AudioEvent) {
+        match event {
+            AudioEvent::Changed => {
+                let ready = self.audio.as_ref().is_some_and(|handle| {
+                    handle.state(|audio| {
+                        audio
+                            .client()
+                            .is_some_and(|client| client.snapshot.available)
+                    })
+                });
+
+                if ready {
+                    for command in std::mem::take(&mut self.waiting) {
+                        self.audio_command(command);
+                    }
+                }
+            }
+            AudioEvent::Disconnected(error) => {
+                eprintln!("osd: audio: {error}");
+                self.waiting.clear();
             }
         }
     }
 
-    /// Keeps the Pulse socket's write interest current.
-    fn watch_audio(&self, poll: &Poll) {
-        if let Some(audio) = &self.audio {
-            let _ = poll.watch_service(audio.fd(), TOKEN_AUDIO, true, audio.wants_write(), false);
+    fn update(&mut self, app: &mut App) -> Result<ControlFlow<(), Option<u64>>> {
+        if app.closed {
+            return Ok(ControlFlow::Break(()));
         }
-    }
 
-    /// Nothing is shown and nothing can still produce something.
-    fn idle(&self) -> bool {
-        self.popup.visible().is_none() && self.waiting.is_empty()
-    }
-
-    fn draw(&mut self, app: &mut App, queue: &QueueHandle<App>) -> Result<()> {
-        let Some(reading) = self.popup.visible().filter(|_| self.dirty) else {
-            return Ok(());
+        let Some((reading, deadline)) = &self.visible else {
+            return Ok(if self.waiting.is_empty() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(None)
+            });
         };
 
-        let caption = reading.caption();
-        let mut card = IndicatorCard::new(&caption);
-
-        if let Some(icon) = reading.icon() {
-            card = card.icon(icon);
+        if monotonic_ns() >= *deadline {
+            return Ok(ControlFlow::Break(()));
         }
 
-        if let Some(level) = reading.level() {
-            card = card.level(level);
+        if std::mem::take(&mut self.dirty) {
+            app.invalidate();
         }
 
         let (text, theme) = (&mut self.text, &self.look.theme);
-        let drawn = app.draw(queue, |painter, size| {
+        app.draw(|painter, size| {
+            let caption = reading.caption();
+            let mut card = IndicatorCard::new(&caption);
+
+            if let Some(icon) = reading.icon() {
+                card = card.icon(icon);
+            }
+
+            if let Some(level) = reading.level() {
+                card = card.level(level);
+            }
+
             let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
             card.paint(&mut Brush::new(painter, text, theme), rect, 0);
         })?;
-        self.dirty = !drawn;
 
-        Ok(())
+        Ok(ControlFlow::Continue(Some(*deadline)))
     }
 }
 
-pub fn run(first: Command, server: Server) -> Result<()> {
+pub fn run(first: Command, socket: CommandSocket) -> Result<()> {
     let signals = Signals::new()?;
-    let (source, mut app) = App::connect(false)?;
-    let queue = source.handle();
-    let mut wait = ClientWait::new(source, Poll::new()?)?;
-    let mut indicator = Indicator::new()?;
     let (width, height) = IndicatorCard::SIZE;
+    let role = LayerSurface::builder(Layer::Overlay)
+        .namespace("osd")
+        .anchor(Anchor::Bottom)
+        .size(Size::new(width, height))
+        .margin(0, 0, BOTTOM_MARGIN, 0)
+        .exclusive_zone(-1)
+        .input_passthrough();
+    let (source, mut app) = App::connect(role, false)?;
+    let indicator = RefCell::new(Indicator::new());
+    let mut runtime = Runtime::new(source)?;
+    runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
 
-    app.open(
-        &queue,
-        &Window {
-            namespace: "osd",
-            anchor: Anchor::Bottom,
-            size: Size::new(width, height),
-            bottom_margin: BOTTOM_MARGIN,
-            keyboard: KeyboardInteractivity::None,
-            passthrough: true,
-        },
-    );
-
-    wait.poll()
-        .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    indicator.popup.watch(wait.poll(), TOKEN_HIDE)?;
-    wait.poll().watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
-    indicator.handle(first);
-
-    loop {
-        wait.dispatch_pending(&mut app)?;
-
-        if app.closed || indicator.idle() {
-            break;
-        }
-
-        indicator.draw(&mut app, &queue)?;
-        indicator.watch_audio(wait.poll());
-
-        match wait.wait(false)? {
-            Wake::Dispatch => continue,
-            Wake::External(TOKEN_TERMINATION) | Wake::Disconnected(_) => break,
-            Wake::External(TOKEN_HIDE) => {
-                indicator.popup.expire()?;
-                break;
-            }
-            Wake::External(TOKEN_COMMANDS) => {
-                for command in server.commands() {
-                    indicator.handle(command);
-                }
-            }
-            Wake::External(TOKEN_AUDIO) => indicator.audio_ready(),
-            _ => unreachable!(),
-        }
+    if let Some(path) = pulse::path() {
+        indicator.borrow_mut().audio =
+            Some(runtime.attach(LazyClient::new(path), |_, event| {
+                indicator.borrow_mut().audio_ready(event);
+                Ok(())
+            })?);
     }
 
-    Ok(())
+    runtime.attach(socket, |_, line| {
+        if let Ok(command) = Command::from_line(&line) {
+            indicator.borrow_mut().handle(command);
+        }
+
+        Ok(())
+    })?;
+    indicator.borrow_mut().handle(first);
+
+    runtime.run_until(&mut app, |app| indicator.borrow_mut().update(app))
 }

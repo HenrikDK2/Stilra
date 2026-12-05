@@ -7,10 +7,10 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-app = { workspace = true, features = ["audio"] }
 stilra-backlight = { workspace = true }
 stilra-login = { workspace = true }
 stilra-os = { workspace = true }
-stilra-pulse = { workspace = true }
 stilra-sys = { workspace = true }
-stilra-ui = { workspace = true, features = ["timed"] }
+stilra-ui = { workspace = true }
 stilra-wlclient = { workspace = true }

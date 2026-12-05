@@ -37,7 +37,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   osd/               the osd package
-    osd/             bin `osd`: layer-shell indicators and power menu
+    osd/             bin `osd`: layer-shell indicators and power menu on stilra-app named views and Runtime; CommandSocket forwards indicator updates, LazyClient opens Pulse on demand
   lock/              the lock screen package
     lock/            bin `lock`: ext-session-lock client (app.rs loop, app/seat.rs input, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
   libs/            code used by several packages

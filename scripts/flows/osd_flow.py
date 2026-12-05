@@ -31,7 +31,7 @@ FILL_PROBE = (100, 144)
 SIZE = ("--size", "640x480")
 # The pointer injector maps coordinates onto this extent.
 POINTER_SPACE = {"WM_BENCH_SIZE": "640x480"}
-MENU_DRAWN = rb"damage_buffer\(0, 0, 640, 480\)"
+MENU_DRAWN = rb"damage(?:_buffer)?\(0, 0, 640, 480\)"
 KEYBOARD_ENTERED = rb"wl_keyboard.*enter"
 POINTER_SEEN = rb"wl_pointer.*(enter|motion)"
 ROW_CENTER_X = 320
