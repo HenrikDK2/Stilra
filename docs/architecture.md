@@ -103,6 +103,7 @@ libs/                shared libraries
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
+    udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands
     login/           lib `stilra-login`: local accounts, session lookup, seat control and device leases, sleep inhibitors and logind action requests
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD

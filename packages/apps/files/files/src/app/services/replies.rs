@@ -63,17 +63,8 @@ impl App {
                     self.queue_places();
                 }
             }
-            Loaded::Devices(drives) => {
-                self.sidebar.drives = drives;
-                self.sidebar.spaces.retain(|point, _| {
-                    self.sidebar
-                        .drives
-                        .iter()
-                        .any(|drive| drive.points.contains(point))
-                });
-                self.damage.add(self.layout.sidebar);
-                self.queue_space();
-            }
+            Loaded::Devices(drives) => self.mounted_devices(drives),
+            Loaded::BusyDevice(process) => self.device_busy(process),
             Loaded::Space(path, Some(space)) => {
                 self.trace.emit(format_args!(
                     "files-free mount={} free={}",
