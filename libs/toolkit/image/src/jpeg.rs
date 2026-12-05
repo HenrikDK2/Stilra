@@ -2,6 +2,10 @@
 
 mod bits;
 mod exif;
+mod options;
+mod reduced;
+pub use exif::{Exif, jpeg_metadata};
+pub use options::{JpegScale, decode_jpeg};
 mod pixels;
 mod scan;
 
@@ -117,7 +121,7 @@ struct Component {
     /// Block rows covering the image, without MCU padding.
     block_rows: usize,
     /// Pixel samples per block; baseline scans fill these directly.
-    samples: Vec<[u8; 64]>,
+    samples: Vec<u8>,
     /// Coefficients per block; only used by progressive frames until `finish`.
     blocks: Vec<[i32; 64]>,
     /// Lowest successive-approximation bit decoded so far per coefficient;
@@ -139,6 +143,8 @@ struct Decoder {
     /// Minimum coded unit rows.
     mcu_rows: usize,
     progressive: bool,
+    scale: JpegScale,
+    worker_limit: usize,
     /// Scaled DCT basis, see `pixels::matrix`.
     matrix: [[f64; 8]; 8],
     /// Quantization tables in natural order; an all-zero table is undefined.
@@ -154,7 +160,7 @@ struct Decoder {
 }
 
 impl Decoder {
-    fn new() -> Self {
+    fn new(scale: JpegScale, worker_limit: usize) -> Self {
         Self {
             components: Vec::new(),
             width: 0,
@@ -164,7 +170,9 @@ impl Decoder {
             mcu_columns: 0,
             mcu_rows: 0,
             progressive: false,
-            matrix: pixels::matrix(),
+            scale,
+            worker_limit,
+            matrix: pixels::matrix(scale.side()),
             quant: [[0; 64]; TABLE_SLOTS],
             huffman: Default::default(),
             restart_interval: 0,
@@ -326,7 +334,9 @@ impl Decoder {
             if self.progressive {
                 component.blocks.resize(block_count, [0; 64]);
             } else {
-                component.samples.resize(block_count, [0; 64]);
+                component
+                    .samples
+                    .resize(block_count * self.scale.side().pow(2), 0);
             }
         }
 
@@ -335,12 +345,16 @@ impl Decoder {
 }
 
 /// Decodes a complete JPEG file, applying its EXIF orientation.
-pub fn decode(mut source: &[u8]) -> Result<Image, Error> {
+pub fn decode(source: &[u8]) -> Result<Image, Error> {
+    decode_with(source, JpegScale::Full, usize::MAX)
+}
+
+fn decode_with(mut source: &[u8], scale: JpegScale, workers: usize) -> Result<Image, Error> {
     if marker(&mut source)? != SOI {
         return Err("missing JPEG SOI");
     }
 
-    let mut decoder = Decoder::new();
+    let mut decoder = Decoder::new(scale, workers.max(1));
 
     loop {
         let tag = marker(&mut source)?;

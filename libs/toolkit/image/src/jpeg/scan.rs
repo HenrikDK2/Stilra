@@ -3,7 +3,7 @@
 mod coefficients;
 
 use super::bits::{Bits, byte};
-use super::{AC_TABLE_BASE, Component, Decoder, RST0, TABLE_SLOTS, pixels};
+use super::{AC_TABLE_BASE, Component, Decoder, RST0, TABLE_SLOTS};
 use crate::Error;
 use coefficients::{AcScan, decode_dc};
 
@@ -235,7 +235,9 @@ impl Decoder {
 
         if !self.progressive {
             let quant = &self.quant[component.quant_table];
-            component.samples[index] = pixels::idct(block, quant, &self.matrix);
+            let stride = self.scale.side().pow(2);
+            let output = &mut component.samples[index * stride..][..stride];
+            self.scale.block(block, quant, &self.matrix, output);
         }
 
         Ok(())

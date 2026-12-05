@@ -66,6 +66,19 @@ pub fn render(
     mode: Mode,
     color: u32,
 ) -> Result<Vec<u32>, Error> {
+    render_with_workers(image, w, h, mode, color, usize::MAX)
+}
+
+/// Render with a cap on total workers, including the calling thread.
+/// A cap of one (or zero) keeps all scaling on the calling thread.
+pub fn render_with_workers(
+    image: Option<&Image>,
+    w: usize,
+    h: usize,
+    mode: Mode,
+    color: u32,
+    workers: usize,
+) -> Result<Vec<u32>, Error> {
     let mut canvas = Canvas {
         pixels: vec![color | OPAQUE; dimensions(w, h)?],
         width: w,
@@ -86,7 +99,7 @@ pub fn render(
     match mode {
         Mode::Center => place_unscaled(&mut canvas, source, Placement::Center),
         Mode::Tile => place_unscaled(&mut canvas, source, Placement::Tile),
-        _ => place_scaled(&mut canvas, source, mode),
+        _ => place_scaled(&mut canvas, source, mode, workers.max(1)),
     }
 
     Ok(canvas.pixels)
@@ -137,7 +150,7 @@ fn place_unscaled(canvas: &mut Canvas, source: &Image, placement: Placement) {
 
 /// Resamples the source to cover (`Fill`), fit inside (`Fit`) or exactly
 /// match (`Stretch`) the canvas.
-fn place_scaled(canvas: &mut Canvas, source: &Image, mode: Mode) {
+fn place_scaled(canvas: &mut Canvas, source: &Image, mode: Mode, workers: usize) {
     let (width, height) = (canvas.width, canvas.height);
     let x_ratio = source.width as f64 / width as f64;
     let y_ratio = source.height as f64 / height as f64;
@@ -182,26 +195,34 @@ fn place_scaled(canvas: &mut Canvas, source: &Image, mode: Mode) {
     if scaled_width > SEPARABLE_MAX_WIDTH || source.width > SEPARABLE_MAX_WIDTH {
         raster.paint_exact(band);
     } else {
-        paint_separable(&raster, band, scaled_height);
+        paint_separable(&raster, band, scaled_height, workers);
     }
 }
 
 /// Threads used to paint `pixels` scaled pixels.
-fn worker_count(pixels: usize) -> usize {
-    if pixels >= PARALLEL_MIN_PIXELS {
-        std::thread::available_parallelism().map_or(1, |count| count.get().min(MAX_WORKERS))
+fn worker_count(pixels: usize, limit: usize) -> usize {
+    if limit > 1 && pixels >= PARALLEL_MIN_PIXELS {
+        std::thread::available_parallelism()
+            .map_or(1, |count| count.get().min(MAX_WORKERS).min(limit))
     } else {
         1
     }
 }
 
 /// Paints `rows` scaled rows into `band`, splitting them across worker threads.
-fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize) {
+fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: usize) {
     let width = raster.scaled_width;
     let stride = raster.stride;
     let taps = TapTable::new(&raster.x_axis, width);
 
-    let workers = worker_count(width * rows);
+    let workers = worker_count(width * rows, limit);
+
+    if workers == 1 {
+        let mut scratch = vec![[0.; 3]; 2 * width];
+        raster.rows(band, 0, &taps, &mut scratch);
+        return;
+    }
+
     let rows_per_part = rows.div_ceil(workers);
     let part_count = rows.div_ceil(rows_per_part);
 

@@ -34,6 +34,9 @@ impl Decoder {
     pub(super) fn finish(mut self) -> Result<Image, Error> {
         self.finish_components()?;
 
+        let divisor = 8 / self.scale.side();
+        self.width = self.width.div_ceil(divisor);
+        self.height = self.height.div_ceil(divisor);
         let (width, height) = (self.width, self.height);
         let mut pixels = vec![0; width * height];
         let transposed = self.orientation >= FIRST_TRANSPOSED_ORIENTATION;
@@ -68,8 +71,18 @@ impl Decoder {
                 return Err("missing JPEG component data");
             }
 
-            for block in &component.blocks {
-                component.samples.push(idct(block, quant, &self.matrix));
+            let stride = self.scale.side().pow(2);
+
+            if !component.blocks.is_empty() {
+                component.samples.resize(component.blocks.len() * stride, 0);
+            }
+
+            for (block, output) in component
+                .blocks
+                .iter()
+                .zip(component.samples.chunks_exact_mut(stride))
+            {
+                self.scale.block(block, quant, &self.matrix, output);
             }
 
             component.blocks = Vec::new();
@@ -80,8 +93,12 @@ impl Decoder {
 
     /// Threads used to pack rows; rotated or mirrored output is packed on one thread.
     fn row_workers(&self, pixel_count: usize) -> usize {
-        if self.orientation == ORIENTATION_UPRIGHT && pixel_count >= PARALLEL_PIXEL_THRESHOLD {
-            std::thread::available_parallelism().map_or(1, |n| n.get().min(MAX_ROW_WORKERS))
+        if self.worker_limit > 1
+            && self.orientation == ORIENTATION_UPRIGHT
+            && pixel_count >= PARALLEL_PIXEL_THRESHOLD
+        {
+            std::thread::available_parallelism()
+                .map_or(1, |n| n.get().min(MAX_ROW_WORKERS).min(self.worker_limit))
         } else {
             1
         }
@@ -147,7 +164,7 @@ impl Decoder {
             let sample_row = y * component.vertical / self.max_vertical;
 
             if first_row || sample_row != (y - 1) * component.vertical / self.max_vertical {
-                component.expand_row(row, self.max_horizontal, sample_row);
+                component.expand_row(row, self.max_horizontal, sample_row, self.scale.side());
             }
         }
     }
@@ -226,7 +243,7 @@ fn ycbcr_to_argb(luma: u8, cb: u8, cr: u8) -> u32 {
 
 /// DCT basis: `matrix[x][u]` is the weight of frequency `u` at sample position `x`,
 /// including the 1/2 and 1/sqrt(2) normalization of the 8-point IDCT.
-pub(super) fn matrix() -> [[f64; 8]; 8] {
+pub(super) fn matrix(side: usize) -> [[f64; 8]; 8] {
     std::array::from_fn(|x| {
         std::array::from_fn(|u| {
             let norm = if u == 0 {
@@ -234,13 +251,14 @@ pub(super) fn matrix() -> [[f64; 8]; 8] {
             } else {
                 1.
             };
-            0.5 * norm * ((2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / 16.).cos()
+            0.5 * norm
+                * ((2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / (2 * side) as f64).cos()
         })
     })
 }
 
 /// Level-shifts an IDCT output by 128 and rounds it half up to a clamped sample.
-fn sample(value: f64) -> u8 {
+pub(super) fn sample(value: f64) -> u8 {
     let shifted = (128. + value).clamp(0., 255.);
     let whole = shifted as u8;
 
@@ -296,25 +314,29 @@ pub(super) fn idct(block: &[i32; 64], quant: &[u16; 64], matrix: &[[f64; 8]; 8])
 impl Component {
     /// Copies sample row `sample_row` of this component into `out`, replicating samples
     /// horizontally when the component is subsampled relative to `max_horizontal`.
-    fn expand_row(&self, out: &mut [u8], max_horizontal: usize, sample_row: usize) {
-        let first_block = sample_row / 8 * self.stride;
-        let blocks = &self.samples[first_block..first_block + self.stride];
-        let row_offset = sample_row % 8 * 8;
+    fn expand_row(&self, out: &mut [u8], max_horizontal: usize, sample_row: usize, side: usize) {
+        let stride = side * side;
+        let first_block = sample_row / side * self.stride * stride;
+        let blocks = &self.samples[first_block..][..self.stride * stride];
+        let row_offset = sample_row % side * side;
 
         if self.horizontal == max_horizontal {
-            for (chunk, block) in out.chunks_mut(8).zip(blocks) {
+            for (chunk, block) in out.chunks_mut(side).zip(blocks.chunks_exact(stride)) {
                 chunk.copy_from_slice(&block[row_offset..row_offset + chunk.len()]);
             }
         } else if self.horizontal * 2 == max_horizontal {
-            for (chunk, block) in out.chunks_mut(16).zip(blocks) {
-                for (pair, &sample) in chunk.chunks_mut(2).zip(&block[row_offset..row_offset + 8]) {
+            for (chunk, block) in out.chunks_mut(side * 2).zip(blocks.chunks_exact(stride)) {
+                for (pair, &sample) in chunk
+                    .chunks_mut(2)
+                    .zip(&block[row_offset..row_offset + side])
+                {
                     pair.fill(sample);
                 }
             }
         } else {
             for (x, dst) in out.iter_mut().enumerate() {
                 let source_column = x * self.horizontal / max_horizontal;
-                *dst = blocks[source_column / 8][row_offset + source_column % 8];
+                *dst = blocks[source_column / side * stride + row_offset + source_column % side];
             }
         }
     }
