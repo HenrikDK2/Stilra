@@ -7,7 +7,7 @@
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { nixpkgs, rust-overlay, ... }:
+  outputs = { self, nixpkgs, rust-overlay, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs {
@@ -18,6 +18,7 @@
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
         rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
+        revision = self.rev or self.dirtyRev or "unknown";
       };
       inherit (packagesFor pkgs) rust libraries buildInputs packages;
       inherit (packages) desktop compositor;

@@ -35,6 +35,15 @@ impl Request {
         let result = client
             .map_or_else(Client::connect, Ok)
             .and_then(|mut client| {
+                let state = match self {
+                    Self::Create { .. } => "create",
+                    Self::Answer(_) => "answer",
+                    Self::Start { .. } => "start",
+                    Self::Cancel => "cancel",
+                };
+
+                stilra_log::info!("auth", state = state, "greetd request");
+
                 let response = match &self {
                     Self::Create { user, password } => {
                         let reply = client.create(user)?;
@@ -45,6 +54,7 @@ impl Request {
                         );
 
                         if !password.is_empty() && asks_for_password {
+                            log_reply(&reply);
                             respond(&mut client, Some(password))
                         } else {
                             Ok(reply)
@@ -54,6 +64,7 @@ impl Request {
                     Self::Start { command, desktop } => client.start(command, desktop),
                     Self::Cancel => client.cancel(),
                 }?;
+                log_reply(&response);
 
                 let outcome = match response {
                     Reply::Success => match self {
@@ -81,10 +92,25 @@ impl Request {
                 })
             });
 
-        result.unwrap_or_else(|error: io::Error| Result {
-            client: None,
-            outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
+        result.unwrap_or_else(|error: io::Error| {
+            stilra_log::warn!("auth", "cannot reach greetd: {error}");
+            Result {
+                client: None,
+                outcome: Outcome::Failed(format!("Cannot reach greetd: {error}")),
+            }
         })
+    }
+}
+
+fn log_reply(reply: &Reply) {
+    match reply {
+        Reply::Success => stilra_log::info!("auth", reply = "success", "greetd reply"),
+        Reply::Message { kind, .. } => {
+            stilra_log::info!("auth", reply = "prompt", kind = kind, "greetd reply")
+        }
+        Reply::Error { denied, .. } => {
+            stilra_log::warn!("auth", reply = "error", denied = denied, "greetd reply")
+        }
     }
 }
 

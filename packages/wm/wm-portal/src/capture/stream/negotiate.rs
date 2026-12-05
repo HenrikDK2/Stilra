@@ -46,7 +46,7 @@ impl Stream {
                 self.phase = Phase::Binding;
             }
             Err(error) => {
-                eprintln!("wm-portal: PipeWire connect failed: {error}");
+                stilra_log::warn!("app", "wm-portal: PipeWire connect failed: {error}");
                 self.end(Some(reason::ERROR), requests);
             }
         }
@@ -88,7 +88,7 @@ impl Stream {
         };
 
         if let Err(error) = node.set_formats(&offered.0, &offered.1) {
-            eprintln!("wm-portal: format refresh failed: {error:?}");
+            stilra_log::warn!("app", "wm-portal: format refresh failed: {error:?}");
             return self.end(Some(reason::ERROR), requests);
         }
 
@@ -195,7 +195,7 @@ impl Stream {
         self.buffers = Buffers::Cleared;
 
         if let Err(error) = node.modifier_failed() {
-            eprintln!("wm-portal: DmaBuf fallback failed: {error:?}");
+            stilra_log::warn!("app", "wm-portal: DmaBuf fallback failed: {error:?}");
             return self.end(Some(reason::ERROR), requests);
         }
 
@@ -252,7 +252,7 @@ impl Stream {
         self.buffers = Buffers::Cleared;
 
         if let Err(error) = node.provide_buffers(&slots) {
-            eprintln!("wm-portal: PipeWire buffers refused: {error:?}");
+            stilra_log::warn!("app", "wm-portal: PipeWire buffers refused: {error:?}");
             return self.end(Some(reason::ERROR), requests);
         }
 

@@ -124,14 +124,11 @@ def resume_output(peer, wm, ack):
 
 
 def session_wrapper():
-    source = Path(__file__).resolve().parents[2] / "packages/wm/stilra-session"
-
     with scratch() as root:
-        shutil.copy(source, root)
+        shutil.copy(BIN / "stilra-session", root)
 
         for name, script in {
             "dbus-update-activation-environment": 'echo "import $*"',
-            "systemd-cat": 'cat > "$XDG_STATE_HOME/journal"',
             "wm": 'echo "$XDG_SESSION_TYPE $XDG_CURRENT_DESKTOP $WAYLAND_DISPLAY $*"; exit 42',
         }.items():
             path = root / name
@@ -139,11 +136,11 @@ def session_wrapper():
             path.chmod(0o755)
 
         env = dict(os.environ, PATH=f"{root}:{os.environ['PATH']}", XDG_STATE_HOME=str(root))
-        result = sp.run(["bash", root / source.name], env=env, capture_output=True)
+        result = sp.run([root / "stilra-session"], env=env, capture_output=True, timeout=2)
         assert result.returncode == 42
-        log = (root / "stilra/session.log").read_text()
-        assert log == (root / "journal").read_text()
-        imported = log.splitlines()[0].split()
+        log = (root / "stilra/logs/stilra-session.log").read_bytes()
+        assert b"component=stilra-session" in log and log in result.stderr
+        imported = result.stdout.decode().splitlines()[0].split()
         assert imported[:2] == ["import", "--systemd"]
         assert {
             "WAYLAND_DISPLAY",
@@ -151,6 +148,6 @@ def session_wrapper():
             "XDG_SESSION_TYPE",
             "XDG_SESSION_DESKTOP",
         }.issubset(imported[2:])
-        session_type, desktop, display, *args = log.splitlines()[-1].split()
+        session_type, desktop, display, *args = result.stdout.decode().splitlines()[-1].split()
         assert (session_type, desktop) == ("wayland", "wm")
         assert args == ["--backend", "kms", "--socket", display]

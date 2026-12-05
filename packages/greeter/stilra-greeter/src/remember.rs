@@ -54,7 +54,10 @@ impl Remember {
         }
 
         if let Err(error) = write(path, user, session) {
-            eprintln!("stilra-greeter: could not remember account and session: {error}");
+            stilra_log::warn!(
+                "app",
+                "stilra-greeter: could not remember account and session: {error}"
+            );
         }
     }
 }

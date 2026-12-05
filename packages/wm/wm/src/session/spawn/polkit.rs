@@ -39,6 +39,12 @@ impl Agent {
                     .env("WAYLAND_DISPLAY", socket);
                 signals.restore_in_child(&mut command);
                 self.child = Some(command.spawn()?);
+            } else {
+                stilra_log::info!(
+                    "startup",
+                    binary = "stilra-polkit",
+                    "optional binary missing"
+                );
             }
         }
 

@@ -184,7 +184,7 @@ fn prepare_image(job: Job) -> Ready {
     });
     let (width, height) = job.size;
     let pixels = playlist.next(width, height, job.resume, |path, error| {
-        eprintln!("wallpaper: {}: {error}", path.display());
+        stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
     });
 
     Ready {
@@ -219,6 +219,8 @@ fn run(options: Options) -> Result<()> {
 }
 
 fn main() {
+    let _logs = stilra_log::init("wallpaper");
+
     let options = stilra_app::usage_or_exit("wallpaper", options::USAGE, Options::parse());
 
     stilra_app::command("wallpaper", || run(options));

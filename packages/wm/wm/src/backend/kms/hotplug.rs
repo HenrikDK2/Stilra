@@ -83,7 +83,12 @@ impl Session<'_> {
         let routes = || inputs().filter_map(|input| input.routed.as_ref());
         let pointers = routes().filter(|route| route.pointer()).count();
         let touch = routes().filter(|route| route.touch()).count();
-        eprintln!("KMS input: pointer={pointers} keyboard={keyboards} touch={touch}");
+        stilra_log::info!(
+            "input",
+            pointer = pointers, keyboard = keyboards, touch = touch,
+            "KMS input inventory"
+        );
+        stilra_log::debug!("input", opened = inputs().count(), "Probed evdev devices");
 
         if keyboards == 0 {
             return Err("no accessible evdev keyboard for emergency exit".into());
@@ -120,7 +125,8 @@ impl Session<'_> {
             keyboard,
         } = input;
         let Some(mut routed) = Routed::classify(kind, &name, &device) else {
-            eprintln!(
+            stilra_log::warn!(
+                "input",
                 "skipping {} ({name}): invalid {kind:?} axis ranges",
                 path.display()
             );
@@ -132,12 +138,16 @@ impl Session<'_> {
             evdev::Kind::Keyboard | evdev::Kind::Mouse | evdev::Kind::Touchpad
         ) && let Err(error) = device.grab(true)
         {
-            eprintln!("skipping {}: {error}", path.display());
+            stilra_log::warn!("input", "skipping {}: {error}", path.display());
             return Ok(());
         }
 
         let (Ok(keys), Ok(metadata)) = (device.key_state(), device.metadata()) else {
-            eprintln!("skipping {}: device state unavailable", path.display());
+            stilra_log::warn!(
+                "input",
+                "skipping {}: device state unavailable",
+                path.display()
+            );
             return Ok(());
         };
 
@@ -148,7 +158,8 @@ impl Session<'_> {
             .unwrap_or(self.inputs.len());
         self.poll
             .watch(device.as_fd(), super::INPUT_TOKEN_BASE + slot as u64)?;
-        eprintln!(
+        stilra_log::warn!(
+            "input",
             "KMS input slot={slot} {} ({name}) kind={kind:?}",
             path.display()
         );

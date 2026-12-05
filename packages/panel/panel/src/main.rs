@@ -63,6 +63,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn run() -> Result<()> {
     let explicit = config::explicit_path()?;
     let (path, config) = config::startup(explicit.as_deref());
+    stilra_log::info!("startup", config = path, "panel configuration");
     let timer = MinuteClock::new()?;
     let content = RefCell::new(Content::new(config, &timer)?);
 
@@ -103,7 +104,7 @@ fn run() -> Result<()> {
 
         // Flows wait for this line: earlier repaints are not this reload's.
         if content.measure {
-            eprintln!("applications reloaded");
+            stilra_log::info!("app", "applications reloaded");
         }
 
         Ok(())
@@ -145,5 +146,7 @@ fn run() -> Result<()> {
 }
 
 fn main() {
+    let _logs = stilra_log::init("panel");
+
     stilra_app::command("panel", run);
 }

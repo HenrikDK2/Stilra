@@ -1,5 +1,6 @@
 [package]
 name = "wm"
+default-run = "wm"
 version.workspace = true
 edition.workspace = true
 
@@ -10,6 +11,7 @@ workspace = true
 input-trace = []
 
 [dependencies]
+stilra-log.workspace = true
 stilra-dbus.workspace = true
 stilra-login.workspace = true
 stilra-color = { workspace = true }

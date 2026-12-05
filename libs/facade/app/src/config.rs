@@ -44,7 +44,7 @@ impl<T: Config, M: ConfigModel<T>> Service<M> for Subscription<T> {
         if self.watch.changed()? {
             match fs::read_to_string(&self.path).and_then(|source| T::parse(&source)) {
                 Ok(snapshot) => return Ok(model.configured(snapshot)),
-                Err(error) => eprintln!("{}: {error}", self.path.display()),
+                Err(error) => stilra_log::warn!("config", "{}: {error}", self.path.display()),
             }
         }
 

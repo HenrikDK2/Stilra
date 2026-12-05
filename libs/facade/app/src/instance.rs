@@ -29,7 +29,8 @@ pub fn command_cli<C, E: std::fmt::Display>(
 ) {
     let words: Vec<_> = env::args().skip(1).collect();
     let command = parse(&words).unwrap_or_else(|error| {
-        eprintln!("{name}: {error}\n{usage}");
+        crate::log(name, format_args!("{error}\n{usage}"));
+        stilra_log::flush();
         std::process::exit(2)
     });
     crate::command(name, || run(command));

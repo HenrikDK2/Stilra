@@ -190,8 +190,8 @@ impl Screenshots {
 /// Print has no caller: the log is its only report.
 fn report_print(outcome: &Outcome) {
     match outcome {
-        Outcome::Saved(uri) => eprintln!("wm-portal: screenshot saved {uri}"),
-        Outcome::Failed => eprintln!("wm-portal: screenshot failed"),
+        Outcome::Saved(uri) => stilra_log::info!("app", "wm-portal: screenshot saved {uri}"),
+        Outcome::Failed => stilra_log::warn!("app", "wm-portal: screenshot failed"),
         Outcome::Color(_) | Outcome::Cancelled => {}
     }
 }

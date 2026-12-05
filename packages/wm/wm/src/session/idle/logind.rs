@@ -18,7 +18,7 @@ impl State {
 
             match request.connect(&self.dma_poll, SUSPEND_TOKEN) {
                 Ok(suspend) => self.idle.suspend = Some(suspend),
-                Err(error) => eprintln!("idle suspend: {error}"),
+                Err(error) => stilra_log::warn!("app", "idle suspend: {error}"),
             }
         }
     }
@@ -31,7 +31,7 @@ impl State {
         match suspend.ready(&self.dma_poll) {
             Ok(false) => self.idle.suspend = Some(suspend),
             Ok(true) => {}
-            Err(error) => eprintln!("idle suspend: {error}"),
+            Err(error) => stilra_log::warn!("app", "idle suspend: {error}"),
         }
     }
 }

@@ -92,7 +92,7 @@ impl Trace {
         if let Some(path) = &self.archiver_ready
             && let Err(error) = std::fs::File::create(path)
         {
-            eprintln!("files: could not signal archiver readiness: {error}");
+            stilra_log::warn!("app", "files: could not signal archiver readiness: {error}");
         }
     }
 

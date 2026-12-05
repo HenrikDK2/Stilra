@@ -95,14 +95,18 @@ impl Grants {
         let permanent = grant.persist == Persist::Permanent;
 
         if permanent && !grant.selection.round_trips() {
-            eprintln!("wm-portal: {} cannot be stored", grant.selection.source);
+            stilra_log::warn!(
+                "app",
+                "wm-portal: {} cannot be stored",
+                grant.selection.source
+            );
             return None;
         }
 
         let id = match self.unused_id() {
             Ok(id) => id,
             Err(error) => {
-                eprintln!("wm-portal: no grant id: {error}");
+                stilra_log::warn!("app", "wm-portal: no grant id: {error}");
                 return None;
             }
         };
@@ -195,14 +199,18 @@ impl Grants {
         };
 
         if self.rejected {
-            eprintln!("wm-portal: not overwriting unusable {}", path.display());
+            stilra_log::warn!(
+                "app",
+                "wm-portal: not overwriting unusable {}",
+                path.display()
+            );
             return false;
         }
 
         let saved = file::save(path, self.entries.iter());
 
         if let Err(error) = &saved {
-            eprintln!("wm-portal: cannot save {}: {error}", path.display());
+            stilra_log::warn!("app", "wm-portal: cannot save {}: {error}", path.display());
         }
 
         saved.is_ok()

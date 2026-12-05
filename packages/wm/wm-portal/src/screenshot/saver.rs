@@ -73,7 +73,7 @@ impl Saver {
                 if let (true, Some(bytes)) = (copy, png)
                     && let Err(error) = clipboard::copy("image/png", &bytes)
                 {
-                    eprintln!("wm-portal: screenshot not copied: {error}");
+                    stilra_log::warn!("app", "wm-portal: screenshot not copied: {error}");
                 }
             })
             .map(drop)

@@ -20,7 +20,15 @@ const MAX_BACKOFF: Duration = Duration::from_secs(30);
 /// Client data of the private portal connection; marks the only client that sees `wm_share_v1`.
 pub(crate) struct PortalPeer;
 
-impl wayland_server::backend::ClientData for PortalPeer {}
+impl wayland_server::backend::ClientData for PortalPeer {
+    fn disconnected(
+        &self,
+        client: wayland_server::backend::ClientId,
+        reason: wayland_server::backend::DisconnectReason,
+    ) {
+        crate::diagnostics::disconnected(client, reason);
+    }
+}
 
 /// The wm-spawned `wm-portal` process and its respawn backoff.
 ///
@@ -166,7 +174,10 @@ fn command() -> Option<Vec<OsString>> {
         let binary = if super::is_executable(&sibling) {
             sibling
         } else {
-            super::executable(NAME)?
+            super::executable(NAME).or_else(|| {
+                stilra_log::info!("startup", binary = NAME, "optional binary missing");
+                None
+            })?
         };
 
         return Some(vec![binary.into_os_string()]);

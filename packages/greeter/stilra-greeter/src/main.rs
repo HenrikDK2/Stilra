@@ -260,5 +260,7 @@ fn run() -> Result<i32> {
 }
 
 fn main() {
+    let _logs = stilra_log::init("stilra-greeter");
+
     stilra_app::command_status("stilra-greeter", run);
 }

@@ -13,6 +13,34 @@ use wayland_server::{Display, DisplayHandle, ListeningSocket};
 use crate::State;
 use idle::screensaver::ScreenSaver;
 
+pub(crate) fn signal(
+    state: &mut State,
+    poll: &Poll,
+    greeter: &mut Option<greeter::Greeter>,
+    xserver: &mut Option<crate::xwayland::Server>,
+    headless: &mut crate::backend::headless::Events,
+    unmanaged: bool,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    match state.programs.signals.read()? {
+        (12, _) if unmanaged => state.exit = true,
+        (17, _) => {
+            if let Some(greeter) = greeter {
+                return Ok(greeter.exited()?);
+            }
+
+            state.reap_programs();
+
+            if let Some(server) = xserver {
+                server.reap(state, poll)?;
+            }
+        }
+        (10, _) if unmanaged => headless.request_dump(),
+        _ => {}
+    }
+
+    Ok(false)
+}
+
 pub(crate) fn watch(
     state: &mut State,
     poll: &Poll,

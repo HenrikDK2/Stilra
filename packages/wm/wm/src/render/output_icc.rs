@@ -19,7 +19,7 @@ pub(crate) fn read_profile(tuning: &ColorTuning) -> Option<IccProfile> {
     match profile {
         Ok(profile) => Some(profile),
         Err(error) => {
-            eprintln!("icc {path}: {error}");
+            stilra_log::warn!("app", "icc {path}: {error}");
 
             None
         }
@@ -37,7 +37,10 @@ pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
     }
 
     let path = tuning.icc.as_deref().unwrap_or_default();
-    eprintln!("icc {path}: display gamut does not cover sRGB, ignored");
+    stilra_log::warn!(
+        "app",
+        "icc {path}: display gamut does not cover sRGB, ignored"
+    );
 
     None
 }

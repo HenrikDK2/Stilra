@@ -29,6 +29,7 @@ impl Devices {
     pub fn new() -> io::Result<Self> {
         let seat = Seat::acquire()?;
         let console = stilra_sys::device::vt::ManagedConsole::guard(&seat)?;
+        stilra_log::info!("logind", "seat acquired and VT console guarded");
 
         Ok(Self {
             seat,
@@ -45,6 +46,7 @@ impl Devices {
             }
 
             let device = id(path)?;
+            stilra_log::info!("logind", device = device, path = path, "TakeDevice DRM");
             let fd = self.seat.take(device)?;
             self.card = Some(device);
             Card::from_file(fd.into())
@@ -66,6 +68,7 @@ impl Devices {
         let device = id(path)?;
 
         if let std::collections::hash_map::Entry::Vacant(slot) = self.inputs.entry(device) {
+            stilra_log::info!("logind", device = device, path = path, "TakeDevice input");
             slot.insert(self.seat.take_input_or_active_device(device)?);
         }
 
@@ -117,6 +120,13 @@ pub(super) fn changes(
     let events = devices.borrow_mut().seat.events()?;
 
     for event in events {
+        match &event {
+            DeviceEvent::Pause(id, kind) => {
+                stilra_log::info!("logind", device = id, kind = kind, "PauseDevice")
+            }
+            DeviceEvent::Resume(id, _) => stilra_log::info!("logind", device = id, "ResumeDevice"),
+        }
+
         match event {
             DeviceEvent::Pause(id, kind) => {
                 if devices.borrow().is_card(id) {

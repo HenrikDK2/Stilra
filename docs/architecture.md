@@ -8,6 +8,8 @@ packages/<component>/<crate>/
     stilra-session   session launcher
     stilra.desktop   Wayland session entry
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
+      src/bin/stilra-session.rs  session launcher and activation environment import
+      src/diagnostics.rs  startup output and Wayland protocol error reporting
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
@@ -71,6 +73,7 @@ libs/                shared libraries
   facade/
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions and worker delivery
   support/
+    log/             lib `stilra-log`: component diagnostics, buffered sinks, rotation and crash reports
     trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose

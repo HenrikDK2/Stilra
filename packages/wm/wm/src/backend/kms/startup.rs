@@ -14,7 +14,9 @@ pub fn deadline(scale: u32) -> io::Result<Sender<()>> {
             if receiver.recv_timeout(Duration::from_secs(10) / scale)
                 == Err(RecvTimeoutError::Timeout)
             {
-                eprintln!("Stilra startup watchdog: no output presented within startup deadline");
+                stilra_log::fatal(
+                    "Stilra startup watchdog: no output presented within startup deadline",
+                );
                 std::process::exit(1);
             }
         })?;

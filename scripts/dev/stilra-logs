@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+dir=${STILRA_LOG_DIR:-${XDG_STATE_HOME:-"${HOME:?Set HOME or STILRA_LOG_DIR}/.local/state"}/stilra/logs}
+level=
+component=
+since=0
+lines=20
+bundle=
+follow=()
+
+while (( $# )); do
+    case $1 in
+        --dir) dir=$2; shift ;;
+        --level) level=${2,,}; shift ;;
+        --component) component=$2; shift ;;
+        --since) since=$(date -d "$2" +%s); shift ;;
+        --lines) lines=$2; shift ;;
+        --follow) follow=(-F) ;;
+        --bundle) bundle=$2; shift ;;
+        --help)
+            echo 'Usage: just logs [--dir PATH] [--level LEVEL] [--component NAME] [--since DATE] [--lines N] [--follow] [--bundle FILE.tar.gz]'
+            exit ;;
+        *) echo "Unknown option: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+printf 'Log directory: %s\n' "$dir" >&2
+shopt -s nullglob
+if [[ -n $bundle ]]; then
+    umask 077
+    staging=$(mktemp -d)
+    trap 'rm -rf -- "$staging"' EXIT
+    files=("$dir"/*.log "$dir"/*.log.[12])
+    if (( ${#files[@]} )); then
+        cp -- "${files[@]}" "$staging/"
+    fi
+    {
+        uname -srm
+        cat /etc/os-release
+    } > "$staging/system.txt"
+    tar -czf "$bundle" -C "$staging" .
+    exit
+fi
+
+files=("$dir"/*.log)
+active=()
+for file in "${files[@]}"; do
+    name=${file##*/}
+    [[ $name == crash-* ]] || active+=("$file")
+done
+(( ${#active[@]} )) || exit 0
+
+tail -q -n "$lines" "${follow[@]}" -- "${active[@]}" |
+    awk -v level="$level" -v component="$component" -v since="$since" '
+        $1 ~ /^wall=/ && substr($1, 6) + 0 >= since &&
+        (level == "" || tolower($4) == "level=" level) &&
+        (component == "" || $5 == "component=" component || $6 == "category=" component) {
+            print
+            fflush()
+        }
+    '

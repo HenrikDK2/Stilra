@@ -71,7 +71,9 @@ impl Companion {
         match self.start(socket, signals) {
             Ok(()) => {}
             // An absent component leaves its feature off; wm keeps running.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                stilra_log::info!("startup", binary = self.name, "optional binary missing");
+            }
             Err(_) => {
                 self.retried = true;
                 self.start(socket, signals)?;
@@ -88,7 +90,7 @@ impl Companion {
             self.child = None;
 
             // The child's own stderr is inherited; this line says why it went away.
-            eprintln!("{} exited with {status}", self.name);
+            stilra_log::warn!("app", "{} exited with {status}", self.name);
 
             if self.retried {
                 return Err(std::io::Error::other(format!("exited with {status}")));

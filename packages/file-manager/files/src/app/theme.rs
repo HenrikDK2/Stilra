@@ -129,7 +129,8 @@ impl Settings {
             };
 
             if !valid {
-                eprintln!(
+                stilra_log::warn!(
+                    "config",
                     "files: config line {}: invalid setting {key} = {value}",
                     index + 1
                 );

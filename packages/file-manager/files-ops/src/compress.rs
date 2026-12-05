@@ -138,7 +138,10 @@ impl Compression {
         if let Err(error) =
             stilra_config::edit_file(&self.config, "files", &[("compress-format", format)])
         {
-            eprintln!("files: could not remember compression format: {error}");
+            stilra_log::warn!(
+                "app",
+                "files: could not remember compression format: {error}"
+            );
         }
 
         Ok(archive)

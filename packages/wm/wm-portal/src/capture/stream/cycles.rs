@@ -126,7 +126,7 @@ impl Stream {
             }
             Ok(Wake::Spurious) => {}
             Err(error) => {
-                eprintln!("wm-portal: PipeWire cycle failed: {error}");
+                stilra_log::warn!("app", "wm-portal: PipeWire cycle failed: {error}");
                 self.end(Some(reason::ERROR), requests);
             }
         }

@@ -3,6 +3,8 @@ mod app;
 use std::{env, io, path::PathBuf};
 
 fn main() {
+    let _logs = stilra_log::init("files");
+
     stilra_app::command("files", run);
 }
 
@@ -44,6 +46,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     let config = config.unwrap_or_else(|| PathBuf::from("/etc/stilra/config"));
+    stilra_log::info!("startup", config = config, "file manager configuration");
     app::run(config, directory)?;
 
     Ok(())

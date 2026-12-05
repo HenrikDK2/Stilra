@@ -44,7 +44,7 @@ pub fn saved(
                 ("ok", "config ok\n")
             }
             Err(errors) => {
-                eprintln!("{}", errors.join("\n"));
+                stilra_log::warn!("config", "{}", errors.join("\n"));
                 s.show_errors(&errors)?;
                 ("error", "config error\n")
             }
@@ -269,7 +269,7 @@ impl State {
         }
 
         if let Err(e) = self.programs.lock_watch(!companions_off()) {
-            eprintln!("lock watcher failed: {e}");
+            stilra_log::warn!("config", "lock watcher failed: {e}");
         }
     }
 

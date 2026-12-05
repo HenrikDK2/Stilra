@@ -43,7 +43,7 @@ pub fn load(path: &Path) -> Option<Vec<(String, Grant)>> {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Some(Vec::new()),
         Err(error) => {
-            eprintln!("wm-portal: cannot read {}: {error}", path.display());
+            stilra_log::warn!("app", "wm-portal: cannot read {}: {error}", path.display());
             return None;
         }
     };
@@ -55,7 +55,7 @@ pub fn load(path: &Path) -> Option<Vec<(String, Grant)>> {
     let mut lines = text.lines();
 
     if lines.next() != Some(HEADER) {
-        eprintln!("wm-portal: {} has an unknown header", path.display());
+        stilra_log::warn!("app", "wm-portal: {} has an unknown header", path.display());
         return None;
     }
 

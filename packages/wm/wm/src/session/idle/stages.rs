@@ -71,7 +71,7 @@ impl State {
         match self.programs.run_session(words) {
             Ok(pid) => self.trace.push(Event::Number("idle-spawn", pid.into())),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => eprintln!("idle {}: {error}", words[0]),
+            Err(error) => stilra_log::warn!("app", "idle {}: {error}", words[0]),
         }
     }
 

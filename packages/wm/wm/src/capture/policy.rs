@@ -97,8 +97,9 @@ impl Origin {
 }
 
 impl ClientData for Origin {
-    fn disconnected(&self, _: ClientId, _: DisconnectReason) {
+    fn disconnected(&self, client: ClientId, reason: DisconnectReason) {
         self.gone.store(true, Ordering::Relaxed);
+        crate::diagnostics::disconnected(client, reason);
     }
 }
 
@@ -213,7 +214,7 @@ impl Policy {
         if let Some(path) = &self.file
             && let Err(error) = append_line(path, exe)
         {
-            eprintln!("share-direct save failed: {error}");
+            stilra_log::warn!("app", "share-direct save failed: {error}");
         }
     }
 

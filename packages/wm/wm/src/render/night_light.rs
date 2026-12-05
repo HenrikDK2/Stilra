@@ -156,7 +156,7 @@ impl State {
         let delay = next_change.map_or(0, |seconds| (seconds * NANOS_PER_SECOND / scale).max(1));
 
         if let Err(error) = self.night.timer.set(delay) {
-            eprintln!("night light timer: {error}");
+            stilra_log::warn!("app", "night light timer: {error}");
         }
 
         let duration_ns = fade.as_nanos() as u64 / scale;

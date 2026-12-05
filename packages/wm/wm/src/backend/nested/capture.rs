@@ -152,7 +152,7 @@ impl Capture {
             host.toplevel.set_title(TITLE_IDLE.into());
         }
 
-        eprintln!("wm: input released");
+        stilra_log::info!("app", "wm: input released");
     }
 
     /// Handles the host key; true when the key is consumed and must not reach the wm.
@@ -192,7 +192,8 @@ impl Dispatch<inhibitor::ZwpKeyboardShortcutsInhibitorV1, ()> for State {
     ) {
         match event {
             inhibitor::Event::Active => {
-                eprintln!(
+                stilra_log::warn!(
+                    "app",
                     "wm: input captured; {} releases",
                     state.host.capture.host_key.name
                 );

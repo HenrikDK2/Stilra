@@ -12,6 +12,8 @@ use command::{Command, USAGE};
 use stilra_app::timed_overlay::TimedOverlay;
 
 fn main() {
+    let _logs = stilra_log::init("osd");
+
     stilra_app::command_cli("osd", USAGE, Command::parse, |command| {
         if command == Command::Power {
             return power::run();

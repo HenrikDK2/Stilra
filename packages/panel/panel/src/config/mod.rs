@@ -57,7 +57,7 @@ pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {
     let source = stilra_config::load_block(explicit, "panel", DEFAULT)
         .and_then(|_| stilra_ui::Look::load_theme(path.as_deref()))
         .unwrap_or_else(|error| {
-            eprintln!("panel: cannot load defaults: {error}");
+            stilra_log::warn!("config", "panel: cannot load defaults: {error}");
 
             path.as_deref()
                 .and_then(|path| fs::read_to_string(path).ok())
@@ -85,7 +85,7 @@ pub fn load(path: Option<&Path>) -> Config {
             Ok(s) => Some(s),
             Err(e) => {
                 if e.kind() != std::io::ErrorKind::NotFound {
-                    eprintln!("panel: {}: {e}", p.display())
+                    stilra_log::warn!("config", "panel: {}: {e}", p.display())
                 }
 
                 None
@@ -134,7 +134,15 @@ fn parse(source: &str) -> Config {
             continue;
         }
 
-        let warn = || eprintln!("panel: line {}: invalid setting: {}", i + 1, line.trim());
+        let warn = || {
+            stilra_log::warn!(
+                "config",
+                "panel: line {}: invalid setting: {}",
+                i + 1,
+                line.trim()
+            )
+        };
+
         let Some((key, value)) = text.split_once('=') else {
             warn();
             continue;

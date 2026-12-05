@@ -74,7 +74,10 @@ impl Host {
             return requested;
         }
 
-        eprintln!("wm: host lacks keyboard shortcut inhibit; Mod is Alt");
+        stilra_log::warn!(
+            "app",
+            "wm: host lacks keyboard shortcut inhibit; Mod is Alt"
+        );
 
         wm_core::keymap::ALT
     }

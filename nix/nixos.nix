@@ -39,13 +39,17 @@ in {
     programs.stilra.enable = lib.mkDefault true;
     services.displayManager.defaultSession = lib.mkDefault "stilra";
     services.greetd.enable = true;
-    systemd.tmpfiles.rules = [ "d /var/lib/stilra-greeter 0700 greeter greeter -" ];
+    systemd.tmpfiles.rules = [
+      "d /var/lib/stilra-greeter 0700 greeter greeter -"
+      "d /var/lib/stilra-greeter/logs 0700 greeter greeter -"
+    ];
     services.greetd.settings.default_session = {
       user = "greeter";
       command = lib.escapeShellArgs ([
         "${pkgs.systemd}/bin/systemd-cat" "--identifier=stilra-greeter"
         "${pkgs.coreutils}/bin/env"
         "XDG_STATE_HOME=/var/lib/stilra-greeter"
+        "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
       ] ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [
         "${stilraPackages.compositor}/bin/wm"

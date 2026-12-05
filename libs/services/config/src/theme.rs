@@ -102,7 +102,10 @@ palette! {
 impl Theme {
     /// Reads only the appearance tokens from the system config for the login screen.
     pub fn for_greeter() -> Self {
-        match std::fs::read_to_string("/etc/stilra/config") {
+        let path = "/etc/stilra/config";
+        stilra_log::info!("config", path = path, "greeter theme configuration");
+
+        match std::fs::read_to_string(path) {
             Ok(source) => Self::parse(&source, "greeter"),
             Err(_) => Self::default(),
         }
@@ -117,7 +120,10 @@ impl Theme {
     pub fn parse(source: &str, component: &str) -> Self {
         let mut theme = Self::default();
         theme.apply(block_settings(source, "theme"), |key, value| {
-            eprintln!("{component}: invalid setting {key} = {value} in theme");
+            stilra_log::warn!(
+                "config",
+                "{component}: invalid setting {key} = {value} in theme"
+            );
         });
 
         theme

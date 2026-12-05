@@ -172,7 +172,7 @@ impl App {
 
     fn finished(&mut self) {
         if self.stage == Stage::Locking {
-            eprintln!("lock: another client holds the session lock");
+            stilra_log::warn!("app", "lock: another client holds the session lock");
         }
 
         self.exit = Some(1);

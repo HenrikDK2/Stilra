@@ -87,7 +87,7 @@ impl Session<'_> {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => n,
                 result => {
-                    eprintln!("input disconnected: {result:?}");
+                    stilra_log::warn!("kms", "input disconnected: {result:?}");
                     self.remove_input(slot, s);
 
                     return Ok(());
@@ -212,6 +212,7 @@ impl Session<'_> {
                             if down && ctrl_alt {
                                 s.trace.push(Event::Key(code.into(), true));
                                 self.vt_keys |= bit;
+                                stilra_log::info!("logind", vt = vt, "switch VT");
                                 self.devices.borrow_mut().seat.switch_vt(vt.into())?;
                                 continue;
                             }

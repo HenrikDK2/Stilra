@@ -30,6 +30,7 @@ stilra-udisks = { path = "libs/services/udisks" }
 stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
+stilra-log = { path = "libs/support/log" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }

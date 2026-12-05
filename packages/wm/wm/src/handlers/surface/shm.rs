@@ -159,7 +159,7 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
                 );
             }
             Err(error) => {
-                eprintln!("wm: cannot map SHM pool of {size} bytes: {error}");
+                stilra_log::warn!("shm", bytes = size, "Cannot map SHM pool: {error}");
                 init.post_error(id, wl_shm::Error::InvalidFd, "cannot map pool");
             }
         }
@@ -186,9 +186,11 @@ requests!(
                         p.len = size as usize;
                     }
                     Err(error) => {
-                        eprintln!(
-                            "wm: cannot resize SHM pool from {} to {size}: {error}",
-                            p.len
+                        stilra_log::warn!(
+                            "shm",
+                            old_bytes = p.len,
+                            new_bytes = size,
+                            "Cannot resize SHM pool: {error}"
                         );
                         obj.post_error(wl_shm::Error::InvalidFd, "cannot grow pool");
                     }
@@ -224,10 +226,11 @@ requests!(
                         + i64::from(width) * 4
                         > p.len as i64
                 {
-                    eprintln!(
-                        "wm: invalid SHM buffer {width}x{height}: \
-                         offset={offset} stride={stride} pool={}",
-                        p.len
+                    stilra_log::warn!(
+                        "shm",
+                        width = width, height = height, offset = offset,
+                        stride = stride, pool_bytes = p.len,
+                        "Invalid SHM buffer bounds"
                     );
                     init.post_error(id, wl_shm::Error::InvalidStride, "invalid buffer bounds");
                     return;
