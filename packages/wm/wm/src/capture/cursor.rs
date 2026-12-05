@@ -368,9 +368,9 @@ impl State {
 
             session.damage(size);
 
+            if let Some(object) = session.object.as_ref().filter(|_| resized) {
                 let size = (size.w, size.h);
                 super::lifecycle::send_constraints(object, size, session.content, false);
-                super::lifecycle::send_constraints(object, (size.w, size.h), session.content, false);
             }
         }
     }
