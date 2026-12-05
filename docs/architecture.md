@@ -39,7 +39,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
   osd/               the osd package
     osd/             bin `osd`: layer-shell indicators and power menu on stilra-app named views and Runtime; CommandSocket forwards indicator updates, LazyClient opens Pulse on demand
   lock/              the lock screen package
-    lock/            bin `lock`: ext-session-lock client (app.rs loop, app/seat.rs input, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
+    lock/            bin `lock`: session lock on stilra-app LockViews (app.rs loop and lock round trips, app/seat.rs input, screen.rs per-output wallpaper and scratch pixels, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
   libs/            code used by several packages
     app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, UI and Pulse subscriptions, worker delivery
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
