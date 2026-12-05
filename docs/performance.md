@@ -29,6 +29,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Build tables, indexes and rules once at load; keep them across unchanged reloads (d361c64).
 - Reconcile only objects that changed (73074b9).
 - Clamp an effect's input to the area it fills (rail blur 335 -> 4.6 µs/frame).
+- A filter moved to the GPU keeps its cache: retain intermediates (blurred grid cells per surface) on the GPU, refilter only cells under changed input (Vulkan blur redraw 1080p 6.22 -> 1.90 ms to fence).
 - Fast paths for special content need a size threshold and ~0 cost on miss (24d8186).
 - Exact integer resample ratios get their own loop (2093 -> 628 µs).
 
@@ -87,6 +88,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Measure honestly
 
 - Measure in the same slice as the change: timing plus identical-output check.
+- GPU frames count from recording to fence completion (`gpu-compose-ns`); recording time alone hides GPU work (blur redraw 0.94 vs 1.90 ms).
 - Bench row ships with the feature: p50/p99, CPU per frame/event, PSS, idle wakeups, at 1080p and 5120x1440.
 - Realistic content (`WM_BENCH_CONTENT`, partial damage) and a neighbour scenario (active window beside, changing background); synthetic only as labelled extras.
 - Subscriptions: controlled peer, then idle sample with it connected.

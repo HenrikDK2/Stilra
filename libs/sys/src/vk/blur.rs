@@ -1,0 +1,281 @@
+//! Backdrop blur: offscreen layers, the separable blur passes of
+//! `shaders::Blur` (blur_passes.rs) and the reconstruction drawn into a
+//! paint pass.
+//!
+//! ```ignore
+//! let mut layer = uploads.layer(source)?;
+//! layer.fill(source, background)?;
+//! let blurred = uploads.blur(layer.finish(), target, spec)?;
+//! let mut paint = uploads.paint();
+//! paint.blurred(&blurred, target)?;
+//! ```
+use super::canvas::{Area, Paint};
+use super::ffi::*;
+use super::layers::{Kind, Stage};
+use super::pipelines::{
+    BLUR_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
+};
+
+use super::upload::Uploads;
+use crate::shaders;
+use std::io::{Error, Result};
+use std::ops::{Deref, DerefMut};
+use std::ptr::{from_ref, null};
+
+/// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
+const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
+
+/// Blur grid and frost of one effect; the grid follows the wm's effects/blur.rs.
+#[derive(Clone, Copy)]
+pub struct BlurSpec {
+    /// Output pixels per grid cell.
+    pub scale: i32,
+    /// Gaussian sigma in cells.
+    pub sigma: f32,
+    /// Kernel half-width in cells.
+    pub reach: i32,
+    /// Frost strength in percent.
+    pub frost: u8,
+}
+
+impl BlurSpec {
+    /// First and last grid cell that reconstructing output `area` reads.
+    pub(super) fn cells(&self, area: Area) -> ([i32; 2], [i32; 2]) {
+        let scale = self.scale;
+        let first = [area.x.div_euclid(scale), area.y.div_euclid(scale)];
+        let last = [
+            (area.x + area.width as i32 - 1).div_euclid(scale) + 1,
+            (area.y + area.height as i32 - 1).div_euclid(scale) + 1,
+        ];
+
+        (first, last)
+    }
+
+    pub(super) fn valid(&self, area: Area) -> bool {
+        self.scale >= 1 && self.reach >= 0 && area.width != 0 && area.height != 0
+    }
+}
+
+/// A finished backdrop layer. Valid for the frame that recorded it.
+#[must_use]
+pub struct LayerImage {
+    pub(super) image: usize,
+    pub(super) area: Area,
+}
+
+/// Where blurred grid cells live.
+#[derive(Clone, Copy)]
+pub(super) enum Cells {
+    /// A pool image of this frame.
+    Pool(usize),
+    /// A cache kept across frames.
+    Cache(u32),
+}
+
+/// Blurred backdrop for one output area, drawn by `Paint::blurred`. Valid
+/// for the frame that produced it.
+#[derive(Clone, Copy)]
+pub struct Blurred {
+    pub(super) source: Cells,
+    /// Grid cell of image texel (0, 0).
+    pub(super) cells: [i32; 2],
+    pub(super) size: [i32; 2],
+    pub(super) spec: BlurSpec,
+}
+
+/// An offscreen paint pass in output coordinates. Draw with `Paint`
+/// methods, then `finish` to sample it.
+pub struct Layer<'a> {
+    paint: Paint<'a>,
+    image: usize,
+    area: Area,
+}
+
+impl<'a> Deref for Layer<'a> {
+    type Target = Paint<'a>;
+
+    fn deref(&self) -> &Paint<'a> {
+        &self.paint
+    }
+}
+
+impl DerefMut for Layer<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.paint
+    }
+}
+
+impl Layer<'_> {
+    /// Ends the pass and makes the layer readable by later passes.
+    pub fn finish(self) -> LayerImage {
+        let canvas = self.paint.canvas;
+        let command = canvas.slot.command;
+
+        // SAFETY: `Uploads::layer` began exactly one inline subpass.
+        unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+        canvas
+            .effects
+            .get(self.image)
+            .barrier(command, Stage::Written);
+
+        LayerImage {
+            image: self.image,
+            area: self.area,
+        }
+    }
+}
+
+impl super::Canvas {
+    /// Bytes held by effect images and blur caches.
+    pub fn effect_bytes(&self) -> usize {
+        self.effects.bytes()
+    }
+}
+
+impl Uploads<'_> {
+    /// Frees effect images this frame has not used, for a scene without effects.
+    pub fn release_effects(&mut self) {
+        self.canvas.effects.release_idle();
+    }
+
+    /// Begins an offscreen layer covering output `area`. Its contents are
+    /// undefined until drawn.
+    pub fn layer(&mut self, area: Area) -> Result<Layer<'_>> {
+        if area.width == 0 || area.height == 0 {
+            return Err(Error::other("empty effect layer"));
+        }
+
+        let canvas = &mut *self.canvas;
+        let graphics = canvas.target.graphics.clone();
+        let image = canvas
+            .effects
+            .acquire(&graphics, Kind::Layer, area.width, area.height)?;
+        let extent = Extent2D {
+            width: area.width,
+            height: area.height,
+        };
+
+        let render_area = Rect2D {
+            offset: Offset2D::default(),
+            extent,
+        };
+
+        let effect = canvas.effects.get(image);
+        effect.barrier(canvas.slot.command, Stage::Discard);
+        begin(
+            canvas,
+            effect.kind.pass(&graphics),
+            effect.framebuffer,
+            render_area,
+        );
+
+        Ok(Layer {
+            paint: Paint {
+                canvas,
+                origin: (area.x, area.y),
+                extent,
+            },
+            image,
+            area,
+        })
+    }
+}
+
+impl Paint<'_> {
+    /// Draws the reconstructed, frosted backdrop of `blurred` into `clip`,
+    /// replacing what lies there.
+    pub fn blurred(&mut self, blurred: &Blurred, clip: Area) -> Result<()> {
+        self.set_area(clip, clip)?;
+
+        let canvas = &self.canvas;
+        let graphics = &canvas.target.graphics;
+        let functions = &graphics.functions;
+        let command = canvas.slot.command;
+
+        let set = match blurred.source {
+            Cells::Pool(index) => canvas.effects.get(index).set,
+            Cells::Cache(id) => {
+                let cache = canvas.effects.cached(id);
+                cache
+                    .ok_or_else(|| Error::other("dropped blur cache"))?
+                    .image
+                    .set
+            }
+        };
+
+        let push = shaders::Blur {
+            dst_origin: [self.origin.0, self.origin.1],
+            src_origin: blurred.cells,
+            src_size: blurred.size,
+            ..push(blurred.spec, 2)
+        };
+
+        // SAFETY: a pass is active; the set samples a finished blur image of
+        // this frame, and the push matches the BLUR layout range.
+        unsafe {
+            (functions.bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                graphics.pipelines[BLUR_PIPELINE],
+            );
+            (functions.bind_set)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                graphics.layout,
+                0,
+                1,
+                &set,
+                0,
+                null(),
+            );
+            (functions.push)(
+                command,
+                graphics.layout,
+                VK_SHADER_STAGE_FRAGMENT_BIT,
+                0,
+                size_of::<shaders::Blur>() as u32,
+                from_ref(&push).cast(),
+            );
+            (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+        }
+
+        Ok(())
+    }
+}
+
+/// Push constants of `pass` for `spec`; origins and sizes are zero.
+pub(super) fn push(spec: BlurSpec, pass: i32) -> shaders::Blur {
+    shaders::Blur {
+        dst_origin: [0; 2],
+        src_origin: [0; 2],
+        src_size: [0; 2],
+        scale: spec.scale,
+        sigma: spec.sigma,
+        reach: spec.reach,
+        pass,
+        frost: i32::from(spec.frost),
+    }
+}
+
+/// Begins `pass` on `framebuffer` over `render_area`.
+pub(super) fn begin(
+    canvas: &super::Canvas,
+    pass: Handle,
+    framebuffer: Handle,
+    render_area: Rect2D,
+) {
+    let graphics = &canvas.target.graphics;
+
+    let info = RenderPassBeginInfo {
+        render_pass: pass,
+        framebuffer,
+        render_area,
+        ..Default::default()
+    };
+
+    // SAFETY: callers record outside any pass, with a render area inside the
+    // framebuffer; effect passes load without clears.
+    unsafe {
+        (graphics.functions.begin_pass)(canvas.slot.command, &info, VK_SUBPASS_CONTENTS_INLINE)
+    };
+}

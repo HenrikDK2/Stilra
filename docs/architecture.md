@@ -136,7 +136,7 @@ cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/curso
 input.rs       keyboard routing; commands.rs applies wm-core actions
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
-gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion
+gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos
 render.rs      composition, damage (latency-critical)
 render/        animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
@@ -155,7 +155,7 @@ capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, da
 trace.rs       preallocated event recording
 ```
 
-`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission.
+`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction.
 
 `libs/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.
 

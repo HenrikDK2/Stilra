@@ -68,6 +68,12 @@ def parse_args():
     parser.add_argument(
         "--ranking", action="store_true", help="measure fixed effects for the cost ranking"
     )
+    parser.add_argument(
+        "--renderer",
+        choices=("software", "vulkan"),
+        default="software",
+        help="vulkan compose time includes GPU execution until the fence signals",
+    )
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--animate", action="store_true", help="run transitions only")
     parser.add_argument("--size", help="run a single output size")
@@ -157,7 +163,9 @@ def run_frames(args, binary, size, mode, config):
         "WM_BENCH_COMPOSE": "1",
     }
 
-    with session("--size", size, config=config, env=env) as current:
+    renderer = ["--renderer", args.renderer]
+
+    with session("--size", size, *renderer, config=config, env=env) as current:
         start_wallpaper(binary, current, mode == MODE_ANIMATE, size)
         terminal = current.process(
             [binary / "wm-bench", "surface", "gated", str(args.frames)],
@@ -175,19 +183,23 @@ def run_frames(args, binary, size, mode, config):
     return rss_kib, events
 
 
-def collect_samples(events, mode, ranking):
+def collect_samples(events, mode, ranking, renderer):
     """Pick the qualifying compose frames out of the trace.
 
     Frames count once the surface is mapped; in animate mode only frames that blurred.
+    Vulkan frames count from recording to the fence completion.
     """
     samples = TraceSamples()
     blurred = False
     mapped = not ranking
+    vulkan = renderer == "vulkan"
+    blur_event = "gpu-blur" if vulkan else "blur"
+    compose_event = "gpu-compose-ns" if vulkan else "compose-ns"
 
     for event, value, *_ in events:
         if event == "map":
             mapped = True
-        elif event == "blur":
+        elif event == blur_event:
             blurred = True
             samples.blur_events += 1
         elif event == "blur-ns":
@@ -196,7 +208,7 @@ def collect_samples(events, mode, ranking):
             samples.blur_cache_bytes.append(int(value))
         elif event == "compose-idle-ns":
             samples.idle_compose_ns.append(int(value))
-        elif event == "compose-ns":
+        elif event == compose_event:
             if mapped and (mode != MODE_ANIMATE or blurred):
                 samples.compose_ns.append(int(value))
 
@@ -247,10 +259,11 @@ def print_summary_row(size, mode, focus_us, rss_kib, samples):
 def measure(args, size, mode, run):
     binary = args.binaries.resolve()
     config = effects_config(args, mode)
-    measure_focus = mode != MODE_ANIMATE and not args.ranking
+    # wm-bench latency starts its own software compositor.
+    measure_focus = mode != MODE_ANIMATE and not args.ranking and args.renderer == "software"
     focus_us = focus_latency_us(binary, size, config) if measure_focus else None
     rss_kib, events = run_frames(args, binary, size, mode, config)
-    samples = collect_samples(events, mode, args.ranking)
+    samples = collect_samples(events, mode, args.ranking, args.renderer)
 
     if args.ranking:
         print_ranking_row(size, mode, run, samples.compose_ns)

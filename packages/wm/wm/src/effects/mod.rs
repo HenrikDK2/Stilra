@@ -1,6 +1,7 @@
 mod area;
 pub use area::{BackgroundBlur, REGION_RADIUS};
 mod geometry;
+pub use geometry::History;
 mod sample;
 mod scene;
 mod tile;
@@ -9,6 +10,7 @@ mod region;
 pub use region::Region;
 mod backdrop;
 mod blur;
+pub use blur::Grid;
 mod cache;
 mod frost;
 use crate::state::State;

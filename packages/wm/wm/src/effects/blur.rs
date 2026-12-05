@@ -35,6 +35,16 @@ impl Grid {
         (self.reach + 2) * self.scale
     }
 
+    /// Gaussian sigma in grid cells.
+    pub fn sigma(&self) -> f32 {
+        self.sigma
+    }
+
+    /// Kernel half-width in grid cells.
+    pub fn reach(&self) -> i32 {
+        self.reach
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"

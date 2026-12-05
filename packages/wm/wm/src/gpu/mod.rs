@@ -1,5 +1,7 @@
 mod callbacks;
+mod effects;
 mod options;
+mod propagation;
 mod scene;
 use crate::{
     render::Damage,
@@ -22,6 +24,10 @@ pub struct Renderer {
     pending: Option<OwnedFd>,
     software: bool,
     completed_callbacks: bool,
+    propagation: propagation::Propagation,
+    caches: effects::BlurCaches,
+    /// Start of the measured frame in flight, for its GPU-inclusive compose time.
+    measured_ns: Option<u64>,
 }
 
 impl Renderer {
@@ -32,6 +38,9 @@ impl Renderer {
             pending: None,
             software: true,
             completed_callbacks: false,
+            propagation: propagation::Propagation::default(),
+            caches: effects::BlurCaches::default(),
+            measured_ns: None,
         }
     }
 
@@ -44,6 +53,7 @@ impl Renderer {
             return;
         }
 
+        self.propagation.commit(surface);
         let size = (surface.image_w, surface.image_h);
         let entry = self
             .damage
@@ -58,7 +68,8 @@ impl Renderer {
         }
     }
 
-    fn draw(&mut self, state: &State) -> Result<OwnedFd> {
+    /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
+    fn draw(&mut self, state: &State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
         let mapped = |id| {
             state
@@ -100,10 +111,11 @@ impl Renderer {
             }
         }
 
+        let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
         let mut paint = uploads.paint();
-        scene::paint(state, &mut paint)?;
+        scene::paint(state, &mut paint, &backdrops)?;
 
-        paint.submit()
+        Ok((paint.submit()?, refiltered))
     }
 }
 
@@ -117,7 +129,15 @@ impl State {
             poll.unwatch(fd.as_fd())?;
             self.finish_dma_release();
             let ready = callbacks::complete(self, refresh);
-            self.gpu.as_mut().unwrap().completed_callbacks = ready;
+            let gpu = self.gpu.as_mut().unwrap();
+            gpu.completed_callbacks = ready;
+
+            if let Some(start) = gpu.measured_ns.take() {
+                // Recording, submission and GPU execution until the fence wakes the loop.
+                let elapsed = stilra_sys::time::monotonic_ns() - start;
+                self.trace.push(Event::Number("gpu-compose-ns", elapsed));
+            }
+
             self.seq += 1;
             self.trace.push(Event::Number("frame", self.seq));
         }
@@ -154,10 +174,19 @@ impl State {
             }
 
             if software {
+                gpu.propagation.clear();
+                gpu.caches.clear();
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
-                let fd = gpu.draw(self)?;
+                gpu.propagation.apply(self, &mut gpu.caches);
+                let (fd, refiltered) = gpu.draw(self)?;
+
+                if refiltered != 0 {
+                    self.trace
+                        .push(Event::Number("gpu-blur", refiltered as u64));
+                }
+
                 poll.watch(fd.as_fd(), COMPLETE)?;
                 callbacks::submit(self);
                 self.dma_release.submit();
@@ -170,6 +199,8 @@ impl State {
                         stilra_sys::time::monotonic_ns() - start,
                     ));
                 }
+
+                gpu.measured_ns = start;
             }
         }
 
