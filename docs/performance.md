@@ -136,6 +136,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
 - Accumulate separable taps across contiguous rows in tap order (5120x1440 cold blur 237.95 -> 147.87 ms, +840 B lead-approved). Time warm hits too (2ffd9788, cached blur compose 4.84 -> 4.85 ms).
+- Prewarm large static wallpaper blur off the software render thread. Repaint with the result only when its backdrop generation still matches. The lead approved an 18,664 B release size allowance. The shared worker and tile construction use 13,992 B of that allowance against `25c06634`.
 
 ## Measure honestly
 

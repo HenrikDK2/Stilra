@@ -66,6 +66,10 @@ impl Cache {
         self.prewarm.ready(dirty);
     }
 
+    pub(crate) fn set_prewarm(&mut self, enabled: bool) {
+        self.prewarm.disabled = !enabled;
+    }
+
     pub fn bytes(&self) -> usize {
         self.retained
     }
@@ -108,8 +112,11 @@ impl Cache {
                 }
             });
         });
-        self.prewarm.start(poll, scene.bounds);
-        self.publish_prewarm(scene, trace);
+
+        if !self.prewarm.disabled {
+            self.prewarm.start(poll, scene.bounds);
+            self.publish_prewarm(scene, trace);
+        }
     }
 
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
@@ -159,9 +166,24 @@ impl Cache {
             self.reduced = true;
         }
 
-        let mut recomputed = 0;
-        let mut fallback = None;
-        let mut started = false;
+        let (fallback, mut recomputed) = if self.defer_wallpaper(scene, s, area, tiles) {
+            trace.push(Event::Number("blur-prewarm-pending", s.id.into()));
+
+            let entry = Entry {
+                generation: 0,
+                displaced: Default::default(),
+                used: Default::default(),
+                build_ns: 0,
+                row_step: 1,
+                pixels: vec![BACKGROUND; TILE as usize],
+                sources: Vec::new(),
+                input: area,
+            };
+
+            (Some(entry), 0)
+        } else {
+            (None, self.cold_wallpaper(scene, s, area, tiles))
+        };
 
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -188,26 +210,6 @@ impl Cache {
                     }
 
                     continue;
-                }
-
-                if !started {
-                    started = true;
-
-                    if self.defer_wallpaper(scene, s, area, tiles) {
-                        trace.push(Event::Number("blur-prewarm-pending", s.id.into()));
-                        fallback = Some(Entry {
-                            generation: 0,
-                            displaced: Default::default(),
-                            used: Default::default(),
-                            build_ns: 0,
-                            row_step: 1,
-                            pixels: vec![BACKGROUND; TILE as usize],
-                            sources: Vec::new(),
-                            input: area,
-                        });
-                    } else {
-                        recomputed += self.cold_wallpaper(scene, s, area, tiles);
-                    }
                 }
 
                 if let Some(entry) = &fallback {

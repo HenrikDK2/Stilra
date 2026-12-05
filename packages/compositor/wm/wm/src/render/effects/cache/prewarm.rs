@@ -1,7 +1,9 @@
 //! One in-flight software backdrop build. Only the renderer publishes tiles.
+use super::batch::{WallpaperTiles, tile_range, wallpaper_source};
 use super::*;
 use crate::effects::{Scene, backdrop::Image};
 use std::os::fd::AsFd;
+use std::sync::{Arc, Mutex};
 use stilra_sys::{event::Poll, memory::PixelLease, pool::Background};
 
 pub(crate) const TOKEN: u64 = 16;
@@ -9,17 +11,15 @@ const MIN_TILES: i32 = 64;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Request {
-    key: Key,
-    source: u32,
-    generation: u64,
+    batch: WallpaperTiles,
     target: u32,
     tiles: Rect,
     bounds: Rect,
     buffer: Rect,
-    row_step: i32,
 }
 
 impl Request {
+    #[inline(never)]
     fn new<'a>(scene: Scene<'a>, target: &Surface, reduced: bool) -> Option<(Self, &'a Surface)> {
         if target.blur_limited() || target.full_opacity() {
             return None;
@@ -34,63 +34,33 @@ impl Request {
         } else {
             visible
         };
-        let (x, y) = (area.x / TILE, area.y / TILE);
-        let cols = (area.x + area.w + TILE - 1) / TILE - x;
-        let rows = (area.y + area.h + TILE - 1) / TILE - y;
-        let count = i64::from(cols) * i64::from(rows);
 
-        if visible.w == 0
-            || visible.h == 0
-            || count < i64::from(MIN_TILES)
-            || count > (BYTE_LIMIT / (TILE_BYTES + size_of::<Entry>() + 4)) as i64
-        {
+        if visible.w == 0 || visible.h == 0 {
             return None;
         }
 
-        let mut lower = scene
-            .ordered()
-            .take_while(|surface| surface.id != target.id)
-            .filter(|surface| surface.rect.is_some());
-        let source = lower.next()?;
+        let tiles = tile_range(area)?;
+        let (source, _) = wallpaper_source(scene, target)?;
 
-        if lower.next().is_some()
-            || source.stack >= 0
-            || source.effects.blur != 0
-            || source.effects.frost != 0
-            || source.pixels.len() > BYTE_LIMIT
-            || Image::from_sources(&[source], scene.bounds, scene.bounds).is_none()
-        {
+        if source.stack >= 0 || source.pixels.len() > BYTE_LIMIT {
             return None;
         }
 
-        let (signature, _) = scene.backdrop(target, scene.bounds);
-        let radius = target.effects.blur;
-        let frost = target.effects.frost;
-
-        let row_step = if (reduced || target.stack_root.is_some()) && frost == 0 {
-            Grid::new(radius).scale.min(TILE)
-        } else {
-            1
-        };
+        let mut batch = WallpaperTiles::new(
+            scene,
+            target,
+            source.id,
+            reduced || target.stack_root.is_some(),
+        );
+        batch.generation = source.commit_generation;
 
         Some((
             Self {
-                key: Key {
-                    x: 0,
-                    y: 0,
-                    radius,
-                    frost,
-                    scene: signature,
-                    sole: false,
-                    limit: [0; 4],
-                },
-                source: source.id,
-                generation: source.commit_generation,
+                batch,
                 target: target.id,
-                tiles: Rect::new(x, y, cols, rows),
+                tiles,
                 bounds: scene.bounds,
                 buffer: source.buffer_rect(),
-                row_step,
             },
             source,
         ))
@@ -100,8 +70,8 @@ impl Request {
         let start = stilra_sys::time::monotonic_ns();
         let bytes = snapshot(lease)?;
         let image = Image::new(&bytes, width, self.buffer, self.bounds);
-        let repeated = image.repeated_rows(self.source, &mut None);
-        let grid = Grid::new(self.key.radius);
+        let repeated = image.repeated_rows(self.batch.source, &mut None);
+        let grid = Grid::new(self.batch.key.radius);
         let count = (self.tiles.w * self.tiles.h) as usize;
         let mut tiles: Vec<(Key, Entry)> = Vec::with_capacity(count);
         let halo = grid.halo();
@@ -116,25 +86,13 @@ impl Request {
                 let pixels = image.tile(
                     (x, y),
                     &grid,
-                    self.row_step,
+                    self.batch.row_step,
                     repeated,
                     0..TILE,
-                    self.key.frost,
+                    self.batch.key.frost,
                     above,
                 );
-                tiles.push((
-                    Key { x, y, ..self.key },
-                    Entry {
-                        generation: self.generation,
-                        displaced: Default::default(),
-                        used: Default::default(),
-                        build_ns: 0,
-                        row_step: self.row_step,
-                        pixels,
-                        sources: vec![self.source],
-                        input: Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo),
-                    },
-                ));
+                tiles.push(self.batch.entry((x, y), pixels, halo, 0));
             }
         }
 
@@ -179,22 +137,17 @@ struct Pending {
     damage: Rect,
 }
 
-struct Job {
-    request: Request,
-    lease: PixelLease,
-    width: usize,
-}
-
-impl Job {
-    fn build(self) -> Option<Built> {
-        self.request.build(self.lease, self.width)
-    }
+struct Worker {
+    thread: Background<()>,
+    output: Arc<Mutex<Option<Built>>>,
 }
 
 #[derive(Default)]
 pub(super) struct Prewarm {
-    worker: Option<Background<Option<Built>, Job>>,
-    results: Vec<Option<Built>>,
+    // Keep Vulkan's software fallback synchronous, including after device loss.
+    pub(super) disabled: bool,
+    worker: Option<Worker>,
+    result: Option<Option<Built>>,
     pending: Option<Pending>,
     changed_source: Option<u32>,
 }
@@ -206,10 +159,13 @@ impl Prewarm {
 
         if self.worker.is_none()
             && i64::from(cols) * i64::from(rows) >= i64::from(MIN_TILES)
-            && let Ok(worker) = Background::with_jobs("blur", Job::build)
-            && poll.watch(worker.as_fd(), TOKEN).is_ok()
+            && let Ok(thread) = Background::new("blur")
+            && poll.watch(thread.as_fd(), TOKEN).is_ok()
         {
-            self.worker = Some(worker);
+            self.worker = Some(Worker {
+                thread,
+                output: Arc::default(),
+            });
         }
     }
 
@@ -220,7 +176,7 @@ impl Prewarm {
 
         if let Some(pending) = &mut self.pending {
             if pending.request.target != request.target
-                || pending.request.generation != request.generation
+                || pending.request.batch.generation != request.batch.generation
             {
                 return false;
             }
@@ -229,10 +185,10 @@ impl Prewarm {
         } else {
             let width = source.image_w as usize;
             let lease = source.pixels.lend();
-            worker.submit(Job {
-                request,
-                lease,
-                width,
+            let output = Arc::clone(&worker.output);
+            worker.thread.spawn(move || {
+                let built = request.build(lease, width);
+                *output.lock().unwrap() = built;
             });
             self.pending = Some(Pending {
                 request,
@@ -245,10 +201,15 @@ impl Prewarm {
 
     pub(super) fn ready(&mut self, dirty: &mut Damage) {
         if let Some(worker) = &self.worker {
-            worker.finished(&mut self.results);
+            let mut finished = Vec::new();
+            worker.thread.finished(&mut finished);
+
+            if !finished.is_empty() {
+                self.result = Some(worker.output.lock().unwrap().take());
+            }
         }
 
-        if !self.results.is_empty()
+        if self.result.is_some()
             && let Some(pending) = &self.pending
         {
             dirty.add(pending.damage);
@@ -256,11 +217,9 @@ impl Prewarm {
     }
 
     pub(super) fn discard(&mut self) {
-        if !self.results.is_empty() {
+        if self.result.take().is_some() {
             self.pending = None;
         }
-
-        self.results.clear();
     }
 }
 
@@ -272,6 +231,10 @@ impl Cache {
         area: Rect,
         invalidated: usize,
     ) -> bool {
+        if self.prewarm.worker.is_none() {
+            return false;
+        }
+
         let cold_float = surface.stack_root.is_some()
             && !self
                 .warmed
@@ -291,18 +254,18 @@ impl Cache {
 
     pub(super) fn publish_prewarm(&mut self, scene: Scene, trace: &mut Trace) {
         self.prewarm.changed_source = None;
-        let Some(result) = self.prewarm.results.pop() else {
+        let Some(result) = self.prewarm.result.take() else {
             return;
         };
 
         if let Some(pending) = self.prewarm.pending.take()
             && scene.surfaces.iter().any(|source| {
-                source.id == pending.request.source
-                    && source.commit_generation != pending.request.generation
+                source.id == pending.request.batch.source
+                    && source.commit_generation != pending.request.batch.generation
             })
         {
             // Let the damage-driven cache handle a backdrop that changed mid-build.
-            self.prewarm.changed_source = Some(pending.request.source);
+            self.prewarm.changed_source = Some(pending.request.batch.source);
         }
 
         let Some(built) = result else { return };
@@ -329,8 +292,8 @@ impl Cache {
 
         self.warmed.insert((
             surface.id,
-            built.request.key.radius,
-            built.request.key.frost,
+            built.request.batch.key.radius,
+            built.request.batch.key.frost,
         ));
         trace.push(Event::Number("blur-prewarm-ns", built.elapsed));
         trace.push(Event::Number("blur-tiles", count));

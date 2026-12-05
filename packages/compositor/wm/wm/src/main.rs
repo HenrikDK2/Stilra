@@ -133,6 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
+    s.backdrop.set_prewarm(s.gpu_recovery.is_none());
     s.pixel_pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
     s.fake_kms_clock = fake_clock.is_some();
