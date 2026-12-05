@@ -1,11 +1,16 @@
-use std::{ffi::OsString, io, path::PathBuf, sync::Arc};
+use std::{
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use files_core::Entries;
 use files_core::bookmarks::Bookmark;
 use stilra_os::mountinfo::Mount;
 use stilra_sys::{
     fs::Space,
-    inotify::{DirectoryWatch, WatchId},
+    inotify::{DirectoryEvent, DirectoryWatch, WatchId},
 };
 
 use stilra_time::TimeZone;
@@ -19,6 +24,37 @@ use crate::{
 };
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
+
+pub struct PlaceWatch {
+    pub id: WatchId,
+    name: Option<OsString>,
+}
+
+impl PlaceWatch {
+    pub fn sees(&self, event: &DirectoryEvent<'_>) -> bool {
+        event.watch == Some(self.id)
+            && (event.directory_changed()
+                || self.name.is_none()
+                || self.name.as_deref() == event.name)
+    }
+
+    fn bookmark(watch: &DirectoryWatch, file: &Path) -> Option<Self> {
+        let mut child = file;
+
+        for parent in file.ancestors().skip(1) {
+            if let Ok(id) = watch.add(parent) {
+                return Some(Self {
+                    id,
+                    name: child.file_name().map(OsString::from),
+                });
+            }
+
+            child = parent;
+        }
+
+        None
+    }
+}
 
 pub enum Task {
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
@@ -41,7 +77,7 @@ pub enum Loaded {
     Completed(io::Result<Option<PathBuf>>),
     LinkTarget(PathBuf, bool),
     Metadata(Vec<(OsString, Option<Metadata>)>),
-    Places(Vec<Place>, Vec<Place>, Vec<WatchId>),
+    Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
     Devices(Vec<Drive>),
     Space(PathBuf, Option<Space>),
 }
@@ -65,10 +101,14 @@ impl Task {
             Self::Places(bookmark_file) => {
                 let watched = bookmark_file
                     .as_deref()
-                    .and_then(std::path::Path::parent)
-                    .and_then(|parent| parent.ancestors().find_map(|path| watch.add(path).ok()))
+                    .and_then(|file| PlaceWatch::bookmark(watch, file))
                     .into_iter()
-                    .chain(places::trash_files().and_then(|trash| watch.add(&trash).ok()))
+                    .chain(places::trash_files().and_then(|trash| {
+                        watch
+                            .add(&trash)
+                            .ok()
+                            .map(|id| PlaceWatch { id, name: None })
+                    }))
                     .collect();
                 let (places, bookmarks) = places::places(bookmark_file);
                 Loaded::Places(places, bookmarks, watched)

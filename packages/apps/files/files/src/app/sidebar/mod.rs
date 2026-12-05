@@ -9,9 +9,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use files_ops::{devices::Drive, places::Place};
+use files_ops::{devices::Drive, loader::PlaceWatch, places::Place};
 use stilra_app::ui::{Brush, Rect, text::Style};
-use stilra_sys::{fs::Space, inotify::WatchId};
+use stilra_sys::fs::Space;
 
 pub(super) struct Sidebar {
     pub edits: bookmarks::Editor,
@@ -19,7 +19,7 @@ pub(super) struct Sidebar {
     pub places: Vec<Place>,
     pub bookmarks: Vec<Place>,
     pub drives: Vec<Drive>,
-    pub watched: Vec<WatchId>,
+    pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
     collapsed: [bool; 3],
 }

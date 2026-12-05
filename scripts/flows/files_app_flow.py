@@ -122,15 +122,15 @@ def files_bookmark_drag():
     def prepare(home):
         (home / "added").mkdir()
         (home / "saved").mkdir()
-        bookmarks = home.parent / "app-config/gtk-3.0/bookmarks"
-        bookmarks.parent.mkdir(parents=True)
-        bookmarks.write_text(f"{remote}\n{(home / 'saved').as_uri()} Saved\n")
 
     with files_session(prepare=prepare) as (display, app, home, _):
         line(app.stderr, b"files-ready")
         bookmarks = home.parent / "app-config/gtk-3.0/bookmarks"
         added = (home / "added").as_uri()
         saved = f"{(home / 'saved').as_uri()} Saved"
+        bookmarks.parent.mkdir(parents=True)
+        bookmarks.write_text(f"{remote}\n{saved}\n")
+        line(app.stderr, rb"files-bookmarks n=1\b")
         pointer = Pointer(display)
 
         def verify(*rows):

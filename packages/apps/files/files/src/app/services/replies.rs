@@ -47,9 +47,11 @@ impl App {
             Loaded::Places(places, bookmarks, watched) => {
                 self.services.places_pending = false;
 
-                for &watch in &self.sidebar.watched {
-                    if Some(watch) != self.navigation.watch && !watched.contains(&watch) {
-                        let _ = self.watch.remove(watch);
+                for watch in &self.sidebar.watched {
+                    if Some(watch.id) != self.navigation.watch
+                        && !watched.iter().any(|entry| entry.id == watch.id)
+                    {
+                        let _ = self.watch.remove(watch.id);
                     }
                 }
 
