@@ -2,6 +2,7 @@
 //! keeps serving the bus, wm and PipeWire meanwhile.
 use super::save;
 use stilra_image::Image;
+use stilra_wlclient::clipboard;
 
 use std::{
     io,
@@ -43,18 +44,36 @@ impl Saver {
         self.wake.as_fd()
     }
 
-    /// Starts encoding `image` into the screenshots folder.
-    pub(super) fn start(&self, key: u64, image: Image) -> io::Result<()> {
+    /// Starts encoding `image` into the screenshots folder; with `copy`, the PNG then also
+    /// becomes the clipboard selection until another client replaces it.
+    pub(super) fn start(&self, key: u64, image: Image, copy: bool) -> io::Result<()> {
         let sender = self.sender.clone();
         let wake = self.wake.try_clone()?;
 
         thread::Builder::new()
             .name("screenshot".into())
             .spawn(move || {
-                let result = save::folder().and_then(|folder| save::write(&image, &folder));
+                let (result, png) = match save::encode(&image) {
+                    Ok(bytes) => {
+                        let written =
+                            save::folder().and_then(|folder| save::write(&bytes, &folder));
+
+                        (written, Some(bytes))
+                    }
+                    Err(error) => (Err(error), None),
+                };
+
+                drop(image);
 
                 if sender.send(Finished { key, result }).is_ok() {
                     let _ = wake.signal(1);
+                }
+
+                // Blocks serving pastes until another client takes the clipboard.
+                if let (true, Some(bytes)) = (copy, png)
+                    && let Err(error) = clipboard::copy("image/png", &bytes)
+                {
+                    eprintln!("wm-portal: screenshot not copied: {error}");
                 }
             })
             .map(drop)

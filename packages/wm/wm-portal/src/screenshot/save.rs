@@ -19,12 +19,16 @@ pub(super) fn folder() -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("no home directory"))
 }
 
-/// Encodes `image` and writes it as a new file in `folder`.
-pub(super) fn write(image: &Image, folder: &Path) -> io::Result<PathBuf> {
-    let bytes = Png::encode(image).map_err(io::Error::other)?;
+/// The PNG file content of `image`.
+pub(super) fn encode(image: &Image) -> io::Result<Vec<u8>> {
+    Png::encode(image).map_err(io::Error::other)
+}
+
+/// Writes the PNG `bytes` as a new file in `folder`.
+pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
     let path = free_name(folder, &LocalTime::now());
 
-    AtomicWrite::new(&path).without_sync().write(&bytes)?;
+    AtomicWrite::new(&path).without_sync().write(bytes)?;
 
     Ok(path)
 }

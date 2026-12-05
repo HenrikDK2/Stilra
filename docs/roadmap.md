@@ -21,7 +21,7 @@ Spec `phase1.md#panel`, design `design/panel/`. Done incl. optimization phase; s
 
 Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`.
 
-- Missing: S12 panel sharing indicator, S13 DmaBuf, clipboard for screenshots, PickColor, optimization phase.
+- Missing: S12 panel sharing indicator, PickColor, optimization phase.
 - Optimization rule (owner): a few ms extra share latency is fine. Use every technique that cuts wm main-thread time, CPU or memory: async capture off the main thread (pool job + eventfd completion), GPU/dmabuf copies, frame coalescing, pacing to consumer demand, damage-only copies, deferred low-priority work. The display path never pays for sharing.
 
 ### Zero-copy and GPU renderer (decision 0003)

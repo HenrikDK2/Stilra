@@ -4,6 +4,7 @@ Print opens the picker in screenshot mode; keys drive it; pixel probes and
 the overlay's own wl_buffer release events are the only synchronization.
 """
 
+import fcntl
 import os
 import re
 import subprocess as sp
@@ -14,8 +15,10 @@ from contextlib import contextmanager
 from pathlib import Path
 import struct
 
+F_SETPIPE_SZ = 1031  # Linux: grow a pipe buffer
+
 from frame_pixels import Frame
-from flow_session import BIN, line, session
+from flow_session import BIN, HELPER, line, session
 from policy_flow import ASK, Client
 from session_io import dump_frame
 
@@ -74,6 +77,10 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE):
 
         with session("--size", f"{size[0]}x{size[1]}", env=environment, config=config) as s:
             s.portal_log = log
+
+            # wm's protocol debug on stderr is read late, if at all: a full 64 KiB pipe blocks
+            # wm. Every advertised global lengthens each client's registry dump.
+            fcntl.fcntl(s.wm.stderr.fileno(), F_SETPIPE_SZ, 1 << 20)
 
             # Print and consent requests need a portal that owns its bus name.
             line(log, rb"-> wm_share_v1@\d+\.ready")
@@ -328,8 +335,10 @@ PANEL_STRIP = 100
 def picker_screenshot():
     """Print, pick the first screen: the saved PNG is the desktop without the picker."""
     with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
-        with picker_session(env={"XDG_PICTURES_DIR": pictures}) as s:
+        with picker_session(env={"XDG_PICTURES_DIR": pictures, "WAYLAND_DEBUG": None}) as s:
             before = frame(s)
+            listener = s.process([HELPER, "control-ext", "listen"], stderr=sp.PIPE)
+            line(listener.stderr, b"control ready")
             open_picker(s)
             s.send("ctrl+1")
             released(s)
@@ -340,6 +349,9 @@ def picker_screenshot():
             # The still session of the choice ends once the file is written.
             line(s.portal_log, rb"-> wm_share_v1@\d+\.still_source")
             line(s.portal_log, rb"-> wm_share_session_v1@\d+\.stop")
+
+            # Print also puts the PNG on the clipboard.
+            line(listener.stderr, b"control selection image/png png")
             saved = list((Path(pictures) / "Screenshots").glob("Screenshot from *.png"))
             assert len(saved) == 1, saved
             stamp = r"Screenshot from \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.png"

@@ -67,6 +67,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod clipboard;
 mod deadline;
 mod delegate;
 mod error;

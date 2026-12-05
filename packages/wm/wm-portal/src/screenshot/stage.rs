@@ -37,6 +37,7 @@ impl Screenshots {
             return Ok(());
         };
 
+        let copy = job.origin.copies();
         let step = step(job, event, env.requests);
 
         match step {
@@ -45,7 +46,7 @@ impl Screenshots {
             Step::Frame(image) => {
                 job.stage = Stage::Saving;
 
-                match self.saver.start(key, image) {
+                match self.saver.start(key, image, copy) {
                     Ok(()) => Ok(()),
                     Err(_) => self.finish(key, Outcome::Failed, env),
                 }
