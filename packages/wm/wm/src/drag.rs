@@ -111,7 +111,7 @@ impl State {
                 let d = self.drag.take().unwrap();
 
                 if d.consumed {
-                    self.motion(0, self.host.position.0, self.host.position.1);
+                    self.repoint(0, self.host.position.0, self.host.position.1);
                 }
 
                 return d.consumed;
@@ -139,7 +139,8 @@ impl State {
             return true;
         }
 
-        if self.model.floating(id) {
+        // A click focuses any window; a floating one also rises on every click.
+        if self.model.floating(id) || self.model.current() != Some(id) {
             if let Some(r) = s.rect {
                 self.dirty.add(r);
             }

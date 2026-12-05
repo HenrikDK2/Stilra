@@ -267,6 +267,10 @@ impl<'a> Parser<'a> {
                 Ok(allowed) => self.config.disable_tearing = !allowed,
                 Err(problem) => self.errors.push(problem),
             },
+            "focus-follows-mouse" => match value.flag("a focus policy", "yes", "no") {
+                Ok(follows) => self.config.click_to_focus = !follows,
+                Err(problem) => self.errors.push(problem),
+            },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             _ => self.errors.push(key.unknown(SETTING, TOP)),

@@ -277,7 +277,7 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
             surface_x,
             surface_y,
             ..
-        } => s.motion(0, surface_x, surface_y),
+        } => s.repoint(0, surface_x, surface_y),
         Motion {
             time,
             surface_x,

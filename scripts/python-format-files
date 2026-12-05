@@ -37,6 +37,7 @@ scripts/gaps_flow.py
 scripts/kms_hdr_flow.py
 scripts/layout_flow.py
 scripts/output_color_flow.py
+scripts/focus_flows.py
 scripts/pointer_flows.py
 scripts/policy_flow.py
 scripts/protocol_flow.py

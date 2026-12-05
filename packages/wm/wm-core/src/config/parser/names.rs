@@ -2,6 +2,7 @@
 
 pub(super) const TOP: &[&str] = &[
     "allow-tearing",
+    "focus-follows-mouse",
     "terminal",
     "launcher",
     "layout",
