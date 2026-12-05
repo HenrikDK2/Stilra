@@ -1,6 +1,9 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::{handlers::Buffer, trace::Event};
+use crate::{
+    handlers::{Buffer, content_type::Kind},
+    trace::Event,
+};
 use std::sync::atomic::Ordering;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
@@ -264,7 +267,11 @@ impl State {
         let async_flip = self.allow_tearing
             && direct_index.is_some_and(|index| {
                 let surface = &self.surfaces[index];
-                surface.tearing.current && self.model.fullscreen(surface.id)
+                let wants_async = surface.tearing.current
+                    || (!surface.tearing.requested()
+                        && surface.content_type.current() == Kind::Game);
+
+                wants_async && self.model.fullscreen(surface.id)
             });
 
         if self.present_path.is_none() || self.async_flip != async_flip {

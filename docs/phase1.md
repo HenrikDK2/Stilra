@@ -552,6 +552,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 - `zxdg_decoration_manager_v1`: wm draws every border, so each toplevel gets `server_side`, again after every `set_mode` and `unset_mode`. A second decoration object for one toplevel is `already_constructed`; destroying it allows a new one.
 - `wp_single_pixel_buffer_manager_v1`: `create_u32_rgba_buffer` makes a 1x1 premultiplied Argb8888 `wl_buffer` (high byte of each channel). It is a shm buffer over one memfd page, so it commits, releases and survives `wl_buffer.destroy` like any shm buffer; with a `wp_viewport` destination the viewport resample fills the surface with the color (rows of one color are expanded before resampling).
 - `wp_alpha_modifier_v1`: `set_multiplier` (32-bit, applied on commit like the buffer; subsurfaces cache it) multiplies the surface's window opacity (rules and animation included) in every compose path; the factor is rounded to whole percent. Destroying the object restores full opacity on the next commit. Second object for a surface: `already_constructed`. Applies to its own surface only, not subsurfaces.
+- `wp_content_type_manager_v1`: `set_content_type` (`none`, `photo`, `video`, `game`; applied on commit, destroying the object resets to `none`; second object `already_constructed`). A fullscreen `game` surface without a `wp_tearing_control_v1` object may present with async flips (`allow-tearing = on`); a tearing-control object always decides alone. KMS VRR under `--vrr fullscreen` skips fullscreen `photo` and `video` surfaces; `always` and `off` ignore the hint. Trace: `content-type surface=<id> <kind>` per change.
 
 ## Trace contract
 
@@ -566,6 +567,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
 | `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
 | `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `kms` | `primary=client\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |

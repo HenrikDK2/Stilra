@@ -56,7 +56,21 @@ impl State {
             .take()
             .is_some_and(|factor| s.alpha_modifier.apply(factor));
 
-        let lease = self.surfaces[index]
+        if let Some(kind) = s
+            .content_type
+            .commit_slot(s.sub.is_some())
+            .take()
+            .filter(|kind| s.content_type.apply(*kind))
+        {
+            let surface = s.id;
+            self.trace
+                .push(Event::Protocol(
+                crate::handlers::protocol_trace::ProtocolEvent::ContentType { surface, kind },
+            ));
+        }
+
+        let s = &self.surfaces[index];
+        let lease = s
             .pending
             .as_ref()
             .and_then(Option::as_ref)

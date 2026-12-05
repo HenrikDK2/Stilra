@@ -4,54 +4,20 @@
 //! surface's effective window opacity (`State::resolve_effects`), so every
 //! compose path (software, effects, Vulkan, capture) already honors it and
 //! no frame allocates for it.
+use super::staged::Staged;
 use super::*;
 use wayland_protocols::wp::alpha_modifier::v1::server::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as manager,
 };
 
 /// Multiplier meaning "no change": the full 32-bit range.
-const OPAQUE: u32 = u32::MAX;
+pub const OPAQUE: u32 = u32::MAX;
 
-/// Surface-owned multiplier state.
-pub struct AlphaModifier {
-    active: bool,
-    pub pending: Option<u32>,
-    pub cached: Option<u32>,
-    current: u32,
-}
+/// The surface's factor as a percentage of full opacity, rounded.
+pub fn percent(factor: &Staged<u32>) -> u8 {
+    let scaled = u64::from(factor.current()) * 100 + u64::from(OPAQUE) / 2;
 
-impl Default for AlphaModifier {
-    fn default() -> Self {
-        Self {
-            active: false,
-            pending: None,
-            cached: None,
-            current: OPAQUE,
-        }
-    }
-}
-
-impl AlphaModifier {
-    /// Same commit boundaries as the buffer: subsurfaces wait in the cache slot.
-    pub fn commit_slot(&mut self, subsurface: bool) -> &mut Option<u32> {
-        if subsurface {
-            &mut self.cached
-        } else {
-            &mut self.pending
-        }
-    }
-
-    /// Makes a taken slot the current factor; true when it changed.
-    pub fn apply(&mut self, factor: u32) -> bool {
-        std::mem::replace(&mut self.current, factor) != factor
-    }
-
-    /// The factor as a percentage of full opacity, rounded.
-    pub fn percent(&self) -> u8 {
-        let scaled = u64::from(self.current) * 100 + u64::from(OPAQUE) / 2;
-
-        (scaled / u64::from(OPAQUE)) as u8
-    }
+    (scaled / u64::from(OPAQUE)) as u8
 }
 
 pub fn register(display: &DisplayHandle) {
@@ -67,15 +33,13 @@ requests!(
         if let manager::Request::GetSurface { id, surface } = req {
             init.init(id, surface.clone());
 
-            if let Some(surface) = state.surface_mut(&surface) {
-                if surface.alpha_modifier.active {
-                    object.post_error(
-                        manager::Error::AlreadyConstructed,
-                        "surface already has an alpha modifier",
-                    );
-                } else {
-                    surface.alpha_modifier.active = true;
-                }
+            if let Some(surface) = state.surface_mut(&surface)
+                && !surface.alpha_modifier.claim()
+            {
+                object.post_error(
+                    manager::Error::AlreadyConstructed,
+                    "surface already has an alpha modifier",
+                );
             }
         }
     }
@@ -100,10 +64,7 @@ requests!(
             modifier::Request::SetMultiplier { factor } => {
                 surface.alpha_modifier.pending = Some(factor);
             }
-            modifier::Request::Destroy => {
-                surface.alpha_modifier.active = false;
-                surface.alpha_modifier.pending = Some(OPAQUE);
-            }
+            modifier::Request::Destroy => surface.alpha_modifier.release(OPAQUE),
             _ => {}
         }
     }

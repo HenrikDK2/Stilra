@@ -39,6 +39,7 @@ macro_rules! requests {
 pub(crate) mod activation;
 pub mod alpha_modifier;
 pub mod background_effect;
+pub mod content_type;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
@@ -68,6 +69,7 @@ mod share_launcher;
 mod shell;
 mod shm;
 mod single_pixel_buffer;
+pub mod staged;
 mod subcompositor;
 pub mod tearing_control;
 mod toplevel;
@@ -83,6 +85,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     activation::register(d);
     alpha_modifier::register(d);
     background_effect::register(d);
+    content_type::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;
     color_representation::register(d);

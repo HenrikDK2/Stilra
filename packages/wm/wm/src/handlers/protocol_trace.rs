@@ -21,6 +21,11 @@ pub enum ProtocolEvent {
     PointerCursor(&'static str),
     /// An activation request for toplevel `surface`: focused, or marked urgent.
     Activation { surface: u32, focus: bool },
+    /// A commit changed the content type of `surface`.
+    ContentType {
+        surface: u32,
+        kind: super::content_type::Kind,
+    },
     /// Toplevel `surface` set an icon (`None` name and no sizes: icon removed).
     ToplevelIcon {
         surface: u32,
@@ -60,6 +65,9 @@ impl fmt::Display for ProtocolEvent {
                 "activation surface={surface} {}",
                 if *focus { "focus" } else { "urgent" }
             ),
+            Self::ContentType { surface, kind } => {
+                write!(formatter, "content-type surface={surface} {}", kind.name())
+            }
             Self::ToplevelIcon {
                 surface,
                 name,

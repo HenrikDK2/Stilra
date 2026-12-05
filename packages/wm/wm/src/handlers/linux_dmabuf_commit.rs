@@ -19,6 +19,7 @@ pub(super) struct Commit {
     pub(super) hint: Option<bool>,
     pub(super) blur: Option<Region>,
     pub(super) alpha: Option<u32>,
+    pub(super) content: Option<crate::handlers::content_type::Kind>,
     pub(super) color: Color,
     pub(super) fence: Option<OwnedFd>,
     pub(super) needs_copy: bool,
@@ -52,6 +53,10 @@ impl Commit {
         std::mem::swap(
             surface.alpha_modifier.commit_slot(surface.sub.is_some()),
             &mut self.alpha,
+        );
+        std::mem::swap(
+            surface.content_type.commit_slot(surface.sub.is_some()),
+            &mut self.content,
         );
 
         if surface.color.is_some() || self.color.description.is_some() {

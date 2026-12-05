@@ -95,10 +95,32 @@ def alpha_modifier():
         s.finish()
 
 
+def content_type():
+    for kind, config, expected in (
+        ("game", None, ["vsync", "async", "vsync"]),
+        ("game", "allow-tearing = off\n", ["vsync"]),
+        ("video", None, ["vsync"]),
+        ("photo", None, ["vsync"]),
+    ):
+        with session(config=config) as s:
+            client = s.process([HELPER, "95", "fullscreen-initial", kind], stderr=sp.PIPE)
+            line(client.stderr, b"entered")
+            assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+            s.send("2")
+            line(client.stderr, rb"fullscreen=false")
+            s.pixels()
+            events = s.finish()
+
+            # The hint is stored per surface; only `game` may flip async without tearing control.
+            assert [row[2] for row in events if row[0] == "content-type"] == [kind], events
+            assert [row[1] for row in events if row[0] == "flip"] == expected, events
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
         "decoration": decoration,
         "single-pixel": single_pixel,
         "alpha-modifier": alpha_modifier,
+        "content-type": content_type,
     }

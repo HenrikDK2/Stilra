@@ -183,6 +183,10 @@ impl State {
                 s.alpha_modifier.cached = Some(factor);
             }
 
+            if let Some(kind) = s.content_type.pending.take() {
+                s.content_type.cached = Some(kind);
+            }
+
             sub.cached = true;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
             s.cache_feedback(&mut self.trace);

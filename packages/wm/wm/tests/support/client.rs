@@ -62,6 +62,7 @@ mod capture_window;
 mod client_clipboard;
 mod client_events;
 mod color_client;
+mod content_type_client;
 mod control_client;
 mod cursor_surface_client;
 mod decoration_client;
@@ -132,6 +133,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|arg| matches!(arg.as_str(), "async" | "vsync"))
     {
         presentation_client::set_hint(&g, &surface, q, &hint)?;
+    }
+
+    if let Some(kind) = std::env::args()
+        .nth(3)
+        .filter(|arg| content_type_client::is_kind(arg))
+    {
+        content_type_client::set_kind(&g, &surface, q, &kind)?;
     }
 
     effect_client::region(&comp, &surface, q);

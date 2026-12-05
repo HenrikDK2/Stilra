@@ -13,6 +13,11 @@ pub struct Hints {
 }
 
 impl Hints {
+    /// The client has a tearing-control object and so decides by itself.
+    pub fn requested(&self) -> bool {
+        self.active
+    }
+
     pub fn commit_slot(&mut self, subsurface: bool) -> &mut Option<bool> {
         if subsurface {
             &mut self.cached

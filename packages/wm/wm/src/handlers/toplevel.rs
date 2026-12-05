@@ -17,13 +17,6 @@ pub(super) struct Toplevel {
 }
 
 impl Toplevel {
-    /// The surface a toplevel object belongs to.
-    pub(super) fn surface_of(object: &xdg_toplevel::XdgToplevel) -> Option<wl_surface::WlSurface> {
-        object.data::<Toplevel>().map(|role| role.surface.clone())
-    }
-}
-
-impl Toplevel {
     pub(super) fn new(surface: wl_surface::WlSurface) -> Self {
         Self {
             surface,
