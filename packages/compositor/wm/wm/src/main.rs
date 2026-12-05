@@ -114,6 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(xwayland::Server::reserve(
             std::path::Path::new("/tmp"),
             std::path::Path::new(&runtime),
+            backend == "headless",
         )?)
     };
     let programs = spawn::Programs::new(
