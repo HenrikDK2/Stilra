@@ -22,7 +22,7 @@ import bench_session as bench
 from desktop import keys, resize
 from desktop_commit import client_frames, client_frames_scaled
 from desktop_core import EFFECTS, OUTPUT_SIZES
-from desktop_zero_copy import game_latency
+from desktop_zero_copy import game_latency, gpu_steps
 
 SAMPLES = 1000
 REPEATS = 3
@@ -124,6 +124,37 @@ def workloads(renderer):
         yield game_loaded, "off"
 
 
+def measure_gpu(config, count, repeats):
+    config.write_text("")
+    os.environ.update(WM_BENCH_RENDERER="vulkan", WM_VK_RENDER_NODE="/dev/dri/renderD128")
+    os.environ.pop("WM_COPY_FLOW_NODE", None)
+    operations = (
+        ("DMA-BUF fresh texture step->callback", dict(damage="full", reimport=True)),
+        ("DMA-BUF cached texture 25% update step->callback", dict(damage="25%")),
+        ("DMA-BUF primary plane planner", dict(damage="full", plane="primary")),
+        ("DMA-BUF overlay plane planner", dict(damage="full", plane="overlay")),
+    )
+
+    for run in range(1, repeats + 1):
+        for size in OUTPUT_SIZES:
+            bench.SIZE = size
+
+            for operation, options in operations:
+                print(f"{run}/{repeats} {size} {operation}", file=sys.stderr, flush=True)
+                window = ResourceWindow()
+                samples, fences = window.workload(lambda n: gpu_steps(n, **options), count)
+                yield dict(
+                    operation=operation,
+                    size=size,
+                    renderer="vulkan",
+                    effects="off",
+                    run=run,
+                    latency_ns=stats(samples),
+                    gpu_record_to_fence_ns=stats(fences) if fences else None,
+                    **window.metrics,
+                )
+
+
 def measure(config, renderers, count, repeats, only):
     for run in range(1, repeats + 1):
         for size in OUTPUT_SIZES:
@@ -159,7 +190,7 @@ def measure(config, renderers, count, repeats, only):
                         )
 
 
-def collect(out, snapshot, renderers, count, repeats, only):
+def collect(out, snapshot, renderers, count, repeats, only, gpu_dmabuf):
     environment = {
         key: value for key, value in os.environ.items() if not key.startswith("WM_BENCH_")
     }
@@ -172,7 +203,10 @@ def collect(out, snapshot, renderers, count, repeats, only):
     )
 
     with patch.dict(os.environ, environment, clear=True):
-        rows = list(measure(config, renderers, count, repeats, only))
+        if gpu_dmabuf:
+            rows = list(measure_gpu(config, count, repeats))
+        else:
+            rows = list(measure(config, renderers, count, repeats, only))
 
     return dict(
         schema=1,
@@ -191,7 +225,9 @@ def collect(out, snapshot, renderers, count, repeats, only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--software-only", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--software-only", action="store_true")
+    group.add_argument("--gpu-dmabuf", action="store_true", help="render-node DMA-BUF supplement")
     parser.add_argument("--smoke", action="store_true")
     scenarios = sorted({scenario.__name__ for scenario, _ in workloads("software")})
     parser.add_argument("--only", action="append", choices=scenarios, help="scenario, repeatable")
@@ -199,6 +235,13 @@ def main():
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     count, repeats = (8, 1) if args.smoke else (SAMPLES, REPEATS)
     suffix = "-software" if args.software_only else ""
+
+    if args.gpu_dmabuf:
+        if args.only:
+            parser.error("--only cannot be used with --gpu-dmabuf")
+
+        renderers = ["vulkan"]
+        suffix = "-gpu-dmabuf"
 
     if args.smoke:
         suffix += "-smoke"
@@ -210,14 +253,14 @@ def main():
 
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
-        snapshot = build_snapshot(out)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
+        snapshot = build_snapshot(out)
         claim()
 
         if os.environ.get(ACTIVE) in (None, "none"):
             sys.exit("Stage 2 benchmarks require a pinned CPU slot")
 
-        result = collect(out, snapshot, renderers, count, repeats, args.only)
+        result = collect(out, snapshot, renderers, count, repeats, args.only, args.gpu_dmabuf)
 
     with tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as report:
         json.dump(result, report, indent=2, allow_nan=False)

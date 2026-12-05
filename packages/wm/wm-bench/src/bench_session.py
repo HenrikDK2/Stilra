@@ -215,6 +215,8 @@ class Session:
         # KMS plane scanout against the fake device: the game path of the KMS backend.
         if self.env.get("WM_BENCH_KMS_FAKE"):
             args += ["--planes", "default", "--kms-fake", "default"]
+        elif planes := self.env.get("WM_BENCH_PLANES"):
+            args += ["--planes", planes]
 
         if config := self.env.get("WM_BENCH_CONFIG"):
             args += ["--config", config]

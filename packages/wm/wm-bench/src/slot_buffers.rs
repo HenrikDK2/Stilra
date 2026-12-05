@@ -66,13 +66,20 @@ impl<'a> SlotBuffers<'a> {
 
     /// The buffer of slot `index`, whose pixels `file` holds; GPU images copy
     /// `initial`, the slot's first frame in `file` layout.
-    pub(crate) fn buffer(&self, index: i32, initial: &[u8]) -> Result<wl_buffer::WlBuffer> {
+    pub(crate) fn buffer(&self, index: i32, initial: &[u8]) -> Result<Slot> {
         let layout = self.layout;
         let offset = index * layout.stride * layout.height;
 
         let buffer = match &self.exporter {
             Exporter::Gpu(manager, exporter) => {
-                exporter.buffer(manager, &packed(initial, layout), layout, self.queue_handle)?
+                let image = exporter.image(&packed(initial, layout), layout)?;
+                let buffer = image.buffer(manager, self.queue_handle)?;
+                let reimport = std::env::var("WM_BENCH_GPU_REIMPORT").as_deref() == Ok("1");
+                return Ok(Slot {
+                    buffer,
+                    busy: false,
+                    reimport: reimport.then(|| (image, (*manager).clone())),
+                });
             }
             Exporter::Udmabuf(manager, exporter) if udmabuf::yuv_requested() => {
                 exporter.nv12_buffer(manager, self.file, offset, layout, self.queue_handle)?
@@ -91,7 +98,28 @@ impl<'a> SlotBuffers<'a> {
             ),
         };
 
-        Ok(buffer)
+        Ok(Slot {
+            buffer,
+            busy: false,
+            reimport: None,
+        })
+    }
+}
+
+/// One buffer slot, reusable only after the compositor releases it.
+pub(crate) struct Slot {
+    pub(crate) buffer: wl_buffer::WlBuffer,
+    pub(crate) busy: bool,
+    reimport: Option<(gpu::Image, ZwpLinuxDmabufV1)>,
+}
+
+impl Slot {
+    /// Exercise a new compositor import over the slot's existing device storage.
+    pub(crate) fn refresh(&mut self, queue: &QueueHandle<Surface>) {
+        if let Some((image, manager)) = &self.reimport {
+            self.buffer.destroy();
+            self.buffer = image.buffer(manager, queue).expect("recreate GPU buffer");
+        }
     }
 }
 

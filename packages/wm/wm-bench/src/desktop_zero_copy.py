@@ -6,9 +6,10 @@ Each workload runs on one renderer (`WM_BENCH_RENDERER`) and one client buffer k
 
 import os
 import subprocess as sp
+import time
 from unittest.mock import patch
 
-from bench_session import WARMUP, receive, session
+from bench_session import WARMUP, receive, resource_observer, session
 from desktop_core import events, frames
 
 # A translucent shadow makes the fullscreen frame non-opaque, which forces composition.
@@ -94,3 +95,80 @@ def output_write(count, buffer="shm"):
         rows["Output write (to fence)"] = result["gpu_compose_ns"]
 
     return rows
+
+
+def gpu_steps(count, damage, reimport=False, plane=None):
+    """Step device buffers through a private headless compositor."""
+    environment = dict(
+        GPU_ENV,
+        WM_BENCH_BUFFER="gpu",
+        WM_BENCH_CONTENT="video",
+        WM_BENCH_DAMAGE=damage,
+    )
+
+    if reimport:
+        environment["WM_BENCH_GPU_REIMPORT"] = "1"
+
+    if plane:
+        environment["WM_BENCH_PLANES"] = "default,tiled"
+
+    with patch.dict(os.environ, environment), session(trace=count + WARMUP, wallpaper=False) as s:
+        if plane == "overlay":
+            for _ in range(2):
+                neighbour = s.process(
+                    [s.bench, "surface", "ready-keys"],
+                    env=dict(s.env, WM_BENCH_BUFFER="shm"),
+                    stdout=sp.PIPE,
+                )
+                receive(neighbour, "shown")
+
+        args = [s.bench, "surface", "step"]
+
+        if plane == "primary":
+            args.append("tearing")
+
+        client = s.process(args, stdin=sp.PIPE, stdout=sp.PIPE)
+        receive(client, "shown")
+        samples = []
+        starts = []
+
+        for step in range(count + WARMUP):
+            if step == WARMUP and (observer := resource_observer.get()):
+                observer(s.wm.pid, "start")
+
+            starts.append(time.monotonic_ns())
+            client.stdin.write(b"next\n")
+            receive(client, "shown")
+            samples.append(time.monotonic_ns() - starts[-1])
+
+        trace = list(events(s))
+
+    imports = [(stamp, arg) for stamp, name, arg in trace if name == "dmabuf-gpu-texture"]
+    measured = [(name, arg) for stamp, name, arg in trace if stamp >= starts[WARMUP]]
+    failed = {"dmabuf-gpu-texture-failed", "dmabuf-import", "dmabuf-copy-failed"}
+
+    if any(name in failed for _, name, _ in trace) or not imports:
+        raise ValueError(f"GPU sampling path missing or fell back; imports={len(imports)}")
+
+    if not plane:
+        if sum(stamp >= starts[WARMUP] for stamp, _ in imports) != (count if reimport else 0):
+            raise ValueError("unexpected number of new GPU textures in measured steps")
+
+        fences = [int(arg) for name, arg in measured if name == "gpu-compose-ns"]
+
+        if len(fences) != count:
+            raise ValueError(f"expected {count} GPU fences, saw {len(fences)}")
+
+        return samples[WARMUP:], fences
+
+    plans = [arg for _, name, arg in trace if name == "planes"]
+    planner = [int(arg) for name, arg in measured if name == "planes-ns"]
+    prefix = "primary=scanout:" if plane == "primary" else "overlays=0:"
+    expected = prefix + imports[-1][1]
+
+    if not plans or expected not in plans[-1].split() or len(planner) != count:
+        raise ValueError(
+            f"expected {count} planner samples and {expected}, saw {len(planner)} and {plans}"
+        )
+
+    return planner, []
