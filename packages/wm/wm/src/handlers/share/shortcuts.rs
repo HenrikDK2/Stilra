@@ -13,7 +13,12 @@ struct Shortcut {
     session: String,
     id: String,
     combo: Combo,
+    /// The trigger has the `NUM` modifier: it fires only while Num Lock is on.
+    num: bool,
 }
+
+/// Evdev `KEY_NUMLOCK`.
+const KEY_NUM_LOCK: u32 = 69;
 
 /// A shortcut whose key is down; its release is sent to the same portal even
 /// after the shortcut was unbound or the modifiers changed.
@@ -29,14 +34,41 @@ struct Held {
 pub(crate) struct Shortcuts {
     entries: Vec<Shortcut>,
     held: Vec<Held>,
+    /// Num Lock as the wm saw its key presses; clients keep their own state.
+    num_lock: bool,
 }
 
 impl Shortcuts {
+    /// A Num Lock press toggles the state `NUM` triggers test.
+    pub(crate) fn track_num_lock(&mut self, key: u32, down: bool) {
+        if key == KEY_NUM_LOCK && down {
+            self.num_lock = !self.num_lock;
+        }
+    }
+
     /// A portal connection ended: its shortcuts and held keys go with it.
     pub(crate) fn drop_bind(&mut self, bind: &WmShareV1) {
         self.entries.retain(|entry| &entry.bind != bind);
         self.held.retain(|held| &held.bind != bind);
     }
+}
+
+/// The trigger without its `num` modifier, and whether it had one.
+fn split_num(trigger: &str) -> (String, bool) {
+    let mut num = false;
+    let mut parts: Vec<&str> = trigger.split('+').collect();
+    let key = parts.pop().unwrap_or("");
+
+    parts.retain(|part| {
+        let is_num = part.eq_ignore_ascii_case("num");
+
+        num |= is_num;
+
+        !is_num
+    });
+    parts.push(key);
+
+    (parts.join("+"), num)
 }
 
 impl State {
@@ -55,8 +87,13 @@ impl State {
             .entries
             .retain(|entry| !(&entry.bind == bind && entry.session == session && entry.id == id));
 
-        let combo = Combo::parse(trigger, self.binding_mod).filter(|combo| {
-            let taken = shortcuts.entries.iter().any(|entry| entry.combo == *combo);
+        let (trigger, num) = split_num(trigger);
+
+        let combo = Combo::parse(&trigger, self.binding_mod).filter(|combo| {
+            let taken = shortcuts
+                .entries
+                .iter()
+                .any(|entry| entry.combo == *combo && entry.num == num);
 
             !taken && self.keys.action(self.binding_mod, *combo).is_none()
         });
@@ -67,6 +104,7 @@ impl State {
                 session: session.clone(),
                 id: id.clone(),
                 combo,
+                num,
             });
         }
 
@@ -85,7 +123,13 @@ impl State {
     pub(crate) fn portal_shortcut_press(&mut self, time: u32, key: u32, combo: Combo) -> bool {
         let shortcuts = &mut self.share.shortcuts;
 
-        let Some(entry) = shortcuts.entries.iter().find(|entry| entry.combo == combo) else {
+        let num_lock = shortcuts.num_lock;
+
+        let Some(entry) = shortcuts
+            .entries
+            .iter()
+            .find(|entry| entry.combo == combo && (!entry.num || num_lock))
+        else {
             return false;
         };
 

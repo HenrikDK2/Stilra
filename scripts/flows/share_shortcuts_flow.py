@@ -26,6 +26,15 @@ def share_shortcuts():
             "shortcut:sess:a:0",
         ], events
 
+        # NUM: the combo fires only while Num Lock is on.
+        portal.ok("shortcut sess num num+ctrl+n")
+        assert "shortcut-status:sess:num:1" in portal.poll()
+        s.send("Ctrl+n")
+        assert not [token for token in portal.poll() if token.startswith("shortcut:")]
+        s.send("NumLock", "Ctrl+n")
+        events = portal.poll()
+        assert "shortcut:sess:num:1" in events, events
+
         # The wm key bind of Print still wins: it opens the picker.
         s.send("Print")
         events = portal.poll()

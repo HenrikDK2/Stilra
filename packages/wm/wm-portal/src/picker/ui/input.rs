@@ -5,8 +5,7 @@
 pub struct Key {
     pub sym: u32,
     pub text: Option<char>,
-    pub ctrl: bool,
-    pub shift: bool,
+    pub mods: stilra_wlclient::KeyMods,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

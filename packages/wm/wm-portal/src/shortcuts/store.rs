@@ -3,9 +3,9 @@
 //! First line `wm-share-shortcuts 1`; any other header ignores the whole file
 //! and it is never overwritten. Then one entry per line:
 //! `<app id>\t<shortcut id>\t<trigger>`, fields escaped like the grants file.
-//! A bound shortcut is remembered; the next BindShortcuts of the same app and
-//! id restores that trigger instead of the app's preference. Writes replace
-//! the file atomically.
+//! A bound shortcut is remembered when the user keeps Remember on; the next
+//! BindShortcuts of the same app and id restores that trigger instead of the
+//! app's preference. Writes replace the file atomically.
 use crate::grants::{escape, state_file, unescape, write_atomic};
 
 use std::{fs, io, path::PathBuf};
@@ -98,6 +98,18 @@ impl Store {
         });
 
         self.save();
+    }
+
+    /// Forgets the trigger of this app's shortcut; writes only when it existed.
+    pub fn forget(&mut self, app_id: &str, shortcut_id: &str) {
+        let before = self.entries.len();
+
+        self.entries
+            .retain(|entry| !(entry.app_id == app_id && entry.shortcut_id == shortcut_id));
+
+        if self.entries.len() != before {
+            self.save();
+        }
     }
 
     fn save(&self) {

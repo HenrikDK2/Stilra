@@ -17,12 +17,16 @@ use std::os::fd::BorrowedFd;
 use stilra_color::Rgba;
 use stilra_image::Image;
 
+mod bind;
+mod bind_keys;
+mod bind_ui;
 mod color_ui;
 mod consent;
 mod data;
 mod feed;
 mod hit;
 mod host;
+mod host_bind;
 mod host_color;
 mod host_events;
 mod host_outcome;
@@ -45,6 +49,7 @@ mod surface;
 mod thumbs;
 mod ui;
 
+pub use bind::{BindItem, BindOutcome, BindRequest};
 pub use host::DIRECT_TICKET;
 
 /// Why a pick opens.
@@ -130,6 +135,16 @@ pub trait Picker {
 
     /// wm withdrew the consent request behind `object`.
     fn consent_cancelled(&mut self, _object: &WmShareConsentV1) {}
+
+    /// Shows the GlobalShortcuts approval dialog; the answer comes through
+    /// [`take_binds`](Self::take_binds).
+    fn bind(&mut self, request: BindRequest);
+
+    /// Abandons an open approval dialog; no answer follows.
+    fn close_bind(&mut self, ticket: u64);
+
+    /// Moves answered approval dialogs into `answers`.
+    fn take_binds(&mut self, answers: &mut Vec<(u64, BindOutcome)>);
 }
 
 pub fn from_environment() -> Box<dyn Picker> {
@@ -139,6 +154,7 @@ pub fn from_environment() -> Box<dyn Picker> {
             finished: Vec::new(),
             views: Vec::new(),
             picked: Vec::new(),
+            bind: bind::BindScript::new(std::env::var("WM_TEST_PORTAL_BIND").ok()),
         }),
         Err(_) => Box::new(host_wm::Real(host::Host::new())),
     }
@@ -153,6 +169,7 @@ struct Scripted {
     views: Vec<u64>,
     /// Color picks clicked after their frame arrived.
     picked: Vec<(u64, PickOutcome)>,
+    bind: bind::BindScript,
 }
 
 /// Output the scripted color overlay covers.
@@ -236,6 +253,18 @@ impl Picker for Scripted {
     fn close(&mut self, ticket: u64) {
         self.finished.retain(|&(open, _)| open != ticket);
         self.views.retain(|&open| open != ticket);
+    }
+
+    fn bind(&mut self, request: BindRequest) {
+        self.bind.open(&request);
+    }
+
+    fn close_bind(&mut self, ticket: u64) {
+        self.bind.close(ticket);
+    }
+
+    fn take_binds(&mut self, answers: &mut Vec<(u64, BindOutcome)>) {
+        self.bind.take(answers);
     }
 
     fn take_outcomes(&mut self, outcomes: &mut Vec<(u64, PickOutcome)>) {

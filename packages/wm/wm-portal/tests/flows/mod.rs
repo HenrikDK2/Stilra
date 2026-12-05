@@ -6,6 +6,7 @@ mod pick_color;
 mod restore;
 mod screencast;
 mod screenshot;
+mod shortcut_dialog;
 mod shortcuts;
 mod stream_bench;
 mod stream_pacing;

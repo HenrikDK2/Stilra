@@ -25,8 +25,8 @@ Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel
 
 Design `design/screenshare/`, decision 0004, contract `research/2026-12-04-xdp-portal-contract.md`. Real-consumer check: `just share-real`. Done incl. optimization phase, LIVE chip, data-control, primary selection.
 
-- Done: Screenshot PickColor (loupe over frozen wm capture), GlobalShortcuts (portal over `wm_share_v1` v2, remembered binds, wm binds win).
-- Missing: GlobalShortcuts `ShortcutsChanged` + approval UI; flow for the real PickColor overlay.
+- Done: Screenshot PickColor (loupe over frozen wm capture), GlobalShortcuts (portal over `wm_share_v1` v2, approval dialog with editable triggers and conflicts, remembered binds, NUM modifier, manage entry + `ShortcutsChanged`); flows drive the real PickColor overlay and the dialog (`portal-*` in session-smoke, helper `examples/portal-frontend`).
+- Missing: manage UI in panel or settings (only the D-Bus entry exists); Num Lock state is wm-tracked, not read from the keyboard LED; dialog has no search or scroll beyond six rows.
 - Optimization rule (owner): a few ms extra share latency is fine. Use every technique that cuts wm main-thread time, CPU or memory: async capture off the main thread (pool job + eventfd completion), GPU/dmabuf copies, frame coalescing, pacing to consumer demand, damage-only copies, deferred low-priority work. The display path never pays for sharing.
 
 ### Zero-copy and GPU renderer (decision 0003)

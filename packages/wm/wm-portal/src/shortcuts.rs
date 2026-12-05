@@ -1,24 +1,30 @@
 //! `org.freedesktop.impl.portal.GlobalShortcuts` v1.
 //!
 //! An app creates a session and binds shortcuts with an optional preferred
-//! trigger. There is no prompt in this version: the preferred trigger (or the
-//! one remembered for the app and shortcut, see `store`) is bound when wm
-//! accepts it. wm owns the keys (`wm_share_v1` v2): it rejects triggers that
-//! do not parse, that a wm key bind owns, or that another shortcut holds, and
-//! rejected shortcuts are left out of the answer. wm reports presses and
-//! releases, which leave as `Activated` and `Deactivated` signals.
+//! trigger. The user approves them in a dialog (`bind`); an app whose
+//! shortcuts are all remembered (`store`) skips it. wm owns the keys
+//! (`wm_share_v1` v2): it rejects triggers that do not parse, that a wm key
+//! bind owns, or that another shortcut holds, and rejected shortcuts are left
+//! out of the answer. wm reports presses and releases, which leave as
+//! `Activated` and `Deactivated` signals. `manage` edits or revokes triggers
+//! later and sends `ShortcutsChanged`.
 //! Without wm, or with a wm older than v2, nothing with a trigger binds.
 mod bind;
+mod manage;
+mod request;
 mod store;
-mod trigger;
+pub(crate) mod trigger;
 
 use crate::{
     bus::Bus,
+    picker::Picker,
     screencast::{RESPONSE_OTHER, RESPONSE_SUCCESS, SESSION, response},
     wm::WmLink,
 };
 
 use bind::Pending;
+use manage::Edit;
+pub use manage::MANAGE;
 use std::{collections::BTreeMap, io};
 use stilra_dbus::{Interface, Message, Type, Value};
 use store::Store;
@@ -39,12 +45,16 @@ pub fn interface() -> Interface {
 pub struct Env<'a> {
     pub bus: &'a mut Bus,
     pub wm: Option<&'a mut WmLink>,
+    pub picker: &'a mut dyn Picker,
 }
 
 /// A shortcut wm holds a trigger for (or one without any trigger).
+#[derive(Clone)]
 struct Bound {
     id: String,
     description: String,
+    /// The trigger in the XDG spelling; empty when none.
+    trigger: String,
     /// Empty when the app asked for no trigger.
     trigger_description: String,
 }
@@ -58,6 +68,10 @@ struct Session {
 pub struct GlobalShortcuts {
     sessions: BTreeMap<String, Session>,
     pending: Vec<Pending>,
+    /// Manage edits waiting for wm's verdict.
+    edits: Vec<Edit>,
+    /// Last approval dialog ticket handed out.
+    next_ticket: u64,
     store: Store,
 }
 
@@ -66,6 +80,8 @@ impl GlobalShortcuts {
         Self {
             sessions: BTreeMap::new(),
             pending: Vec::new(),
+            edits: Vec::new(),
+            next_ticket: 0,
             store: Store::load(),
         }
     }
@@ -73,7 +89,7 @@ impl GlobalShortcuts {
     /// The call is a GlobalShortcuts method or a Session method of ours.
     pub fn handles(&self, call: &Message) -> bool {
         match call.interface.as_deref() {
-            Some(INTERFACE) => true,
+            Some(INTERFACE | MANAGE) => true,
             Some(SESSION) => call
                 .path
                 .as_deref()
@@ -86,6 +102,10 @@ impl GlobalShortcuts {
         let interface = call.interface.as_deref().unwrap_or("");
         let member = call.member.as_deref().unwrap_or("");
         let path = call.path.as_deref().unwrap_or("");
+
+        if interface == MANAGE {
+            return self.manage(call, env);
+        }
 
         match (interface, member, call.body.as_slice()) {
             (
@@ -162,7 +182,13 @@ impl GlobalShortcuts {
             wm.unbind_shortcuts(path);
         }
 
+        self.edits.retain(|edit| edit.session != path);
+
         for pending in self.take_pending(path) {
+            if pending.asking {
+                env.picker.close_bind(pending.ticket);
+            }
+
             env.bus
                 .send(response(&pending.call, RESPONSE_OTHER, vec![]))?;
         }
@@ -190,7 +216,13 @@ impl GlobalShortcuts {
         pressed: bool,
         env: &mut Env,
     ) -> io::Result<()> {
-        if !self.sessions.contains_key(session) {
+        // Shortcuts still waiting for approval stay silent.
+        let approved = self
+            .sessions
+            .get(session)
+            .is_some_and(|session| session.bound.iter().any(|bound| bound.id == id));
+
+        if !approved {
             return Ok(());
         }
 
@@ -214,7 +246,18 @@ impl GlobalShortcuts {
 
 /// `(0, {shortcuts: a(sa{sv})})` for every shortcut of the session.
 fn bound_response(call: &Message, session: &Session) -> Message {
-    let entries = session.bound.iter().map(|bound| {
+    let all: Vec<&Bound> = session.bound.iter().collect();
+
+    response(
+        call,
+        RESPONSE_SUCCESS,
+        vec![("shortcuts".into(), shortcut_array(&all))],
+    )
+}
+
+/// `a(sa{sv})` of id, description and trigger description.
+fn shortcut_array(shortcuts: &[&Bound]) -> Value {
+    let entries = shortcuts.iter().map(|bound| {
         let properties = Value::dict_sv([
             (
                 "description".into(),
@@ -235,11 +278,6 @@ fn bound_response(call: &Message, session: &Session) -> Message {
     )));
 
     let entry_type = Type::Struct(vec![Type::Basic('s'), dictionary]);
-    let shortcuts = Value::Array(entry_type, entries.collect());
 
-    response(
-        call,
-        RESPONSE_SUCCESS,
-        vec![("shortcuts".into(), shortcuts)],
-    )
+    Value::Array(entry_type, entries.collect())
 }

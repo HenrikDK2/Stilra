@@ -1,6 +1,7 @@
 //! Event processing of the host: input to model, feed changes, outcomes.
 use super::{
     PickOutcome,
+    bind::BindOutcome,
     color_ui::ColorUi,
     consent::Decision,
     data::Catalog,
@@ -69,6 +70,10 @@ impl Host {
                 self.answer(Answer::Deny);
                 false
             }
+            Event::Closed(Kind::Bind) => {
+                self.bind_decide(Some(BindOutcome::Deny));
+                false
+            }
             Event::Closed(_) => {
                 self.finish(PickOutcome::Cancelled);
                 false
@@ -92,6 +97,27 @@ impl Host {
                     .map(|color| color.pointer(input));
 
                 self.color_reply(reply)
+            }
+            Event::Key(Kind::Bind, key) => {
+                let Some(bind) = &mut self.bind else {
+                    return false;
+                };
+
+                let (reply, outcome) = bind.ui.key(&key);
+
+                self.bind_decide(outcome);
+                reply == Reply::Redraw
+            }
+            Event::Pointer(Kind::Bind, pointer) => {
+                let Some(bind) = &mut self.bind else {
+                    return false;
+                };
+
+                let (width, height) = bind.surface.size;
+                let (reply, outcome) = bind.ui.pointer(width, height, pointer);
+
+                self.bind_decide(outcome);
+                reply == Reply::Redraw
             }
             Event::Key(Kind::Consent, key) => {
                 let Some(consent) = &mut self.consent else {
@@ -164,6 +190,7 @@ impl Host {
                 .as_mut()
                 .and_then(|active| active.color_surface.as_mut()),
             Kind::Consent => self.consent.as_mut().map(|consent| &mut consent.surface),
+            Kind::Bind => self.bind.as_mut().map(|bind| &mut bind.surface),
         };
 
         surface.is_some_and(Surface::released)
@@ -193,6 +220,11 @@ impl Host {
             Kind::Consent => {
                 if let Some(consent) = &mut self.consent {
                     consent.surface.configure(width, height, serial);
+                }
+            }
+            Kind::Bind => {
+                if let Some(bind) = &mut self.bind {
+                    bind.surface.configure(width, height, serial);
                 }
             }
             Kind::Color => {

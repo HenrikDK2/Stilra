@@ -11,6 +11,7 @@ impl Portal {
         let mut env = Env {
             bus: &mut self.bus,
             wm: self.wm.as_mut(),
+            picker: self.picker.as_mut(),
         };
 
         step(&mut self.shortcuts, &mut env)
@@ -31,6 +32,19 @@ impl Portal {
         bound: bool,
     ) -> io::Result<()> {
         self.with_shortcuts(|shortcuts, env| shortcuts.status(session, id, bound, env))
+    }
+
+    /// Delivers the answers of finished approval dialogs.
+    pub(super) fn shortcut_dialogs(&mut self) -> io::Result<()> {
+        let mut answers = Vec::new();
+
+        self.picker.take_binds(&mut answers);
+
+        for (ticket, outcome) in answers {
+            self.with_shortcuts(|shortcuts, env| shortcuts.bind_answer(ticket, outcome, env))?;
+        }
+
+        Ok(())
     }
 
     pub(super) fn shortcut_activated(

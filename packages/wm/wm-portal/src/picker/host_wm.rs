@@ -1,6 +1,6 @@
 //! `Picker` implementation over `Host`, and wm-initiated entry points.
 use super::{
-    ConsentRequest, PickKind, PickOutcome, PickRequest, Picker,
+    BindOutcome, BindRequest, ConsentRequest, PickKind, PickOutcome, PickRequest, Picker,
     consent::Consent,
     host::{DIRECT_TICKET, Host},
     surface::{Kind, Surface},
@@ -63,6 +63,18 @@ impl Picker for Real {
 
     fn consent_cancelled(&mut self, object: &WmShareConsentV1) {
         self.0.consent_cancelled(object);
+    }
+
+    fn bind(&mut self, request: BindRequest) {
+        self.0.bind(request);
+    }
+
+    fn close_bind(&mut self, ticket: u64) {
+        self.0.close_bind(ticket);
+    }
+
+    fn take_binds(&mut self, answers: &mut Vec<(u64, BindOutcome)>) {
+        answers.append(&mut self.0.bind_answers);
     }
 }
 

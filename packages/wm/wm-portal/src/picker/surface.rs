@@ -27,6 +27,7 @@ pub enum Kind {
     Region,
     Color,
     Consent,
+    Bind,
 }
 
 struct Slot {
