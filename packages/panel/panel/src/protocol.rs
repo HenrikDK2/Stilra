@@ -193,15 +193,22 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, PopupFrame> for
     }
 }
 
-impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()> for State {
+/// A measured commit and the drawer edge it painted, if any.
+pub struct MeasuredFrame(pub Option<i32>);
+
+impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, MeasuredFrame> for State {
     fn event(
         _: &mut Self,
         _: &wayland_client::protocol::wl_callback::WlCallback,
         _: wayland_client::protocol::wl_callback::Event,
-        _: &(),
+        frame: &MeasuredFrame,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         eprintln!("panel-frame-ready");
+
+        if let Some(y) = frame.0 {
+            eprintln!("drawer-glass {y}");
+        }
     }
 }

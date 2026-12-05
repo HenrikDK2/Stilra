@@ -13,6 +13,7 @@ use std::{
 
 use stilra_input::{
     Raw,
+    codes::EV_SYN,
     tablet::{PadAxes, TabletAxes},
     touchscreen::Range,
 };
@@ -28,6 +29,8 @@ const RECORD_BYTES: usize = 24;
 const BATCH: usize = 32;
 /// `O_NONBLOCK` on Linux.
 const O_NONBLOCK: i32 = 0o4000;
+/// Fake-device fence, carried as the otherwise unused Linux SYN_CONFIG event.
+const SYN_CONFIG: u16 = 1;
 
 /// Touchpad of fake devices: 100 mm by 60 mm at 10 units per millimetre.
 const FAKE_PAD: PadGeometry = PadGeometry {
@@ -158,6 +161,12 @@ impl FakeDevices {
             }
 
             state.device_records(*id, &records[..count]);
+
+            for record in &records[..count] {
+                if record.kind == EV_SYN && record.code == SYN_CONFIG {
+                    eprintln!("fake input applied");
+                }
+            }
         }
     }
 }
