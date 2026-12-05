@@ -1,4 +1,5 @@
 use std::{
+    io,
     path::PathBuf,
     sync::{
         Mutex,
@@ -23,6 +24,14 @@ pub struct Progress {
 }
 
 impl Progress {
+    pub(crate) fn checkpoint(&self) -> io::Result<()> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Err(io::Error::new(io::ErrorKind::Interrupted, "Cancelled"))
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
         self.child.cancel();

@@ -163,6 +163,10 @@ fn choice_rect(footer: Rect, count: usize, index: usize) -> Rect {
 
 impl App {
     pub(in super::super) fn operation_key(&mut self, event: KeyEvent) -> bool {
+        if self.compress_key(event) {
+            return true;
+        }
+
         if self.extract_key(event) {
             return true;
         }
@@ -218,6 +222,10 @@ impl App {
     }
 
     pub(in super::super) fn operation_click(&mut self, x: i32, y: i32) -> bool {
+        if self.compress_click(x, y) {
+            return true;
+        }
+
         if self.extract_click(x, y) {
             return true;
         }

@@ -41,6 +41,7 @@ pub(super) enum Command {
     Operation(Action),
     PasteInto(PathBuf),
     Extract(PathBuf, bool),
+    Compress(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
 }
 
@@ -50,6 +51,7 @@ pub(super) struct PopupMenu {
     model: Menu,
     target: Option<PathBuf>,
     paste: bool,
+    compress: Option<MenuItem<'static>>,
     archiver_hint: bool,
     pub role: Popup,
     buffer: DamageSurface,
@@ -60,25 +62,20 @@ pub(super) struct PopupMenu {
 
 impl PopupMenu {
     pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
-        let height = match kind {
-            MenuKind::More => 108,
-            MenuKind::GridMore | MenuKind::Sort => 136,
-            MenuKind::Context if target.is_some() => 166,
-            MenuKind::Context => 136,
-            MenuKind::Archive(true, _) => 204,
-            MenuKind::Archive(false, _) => 236,
-            MenuKind::Folder => 256,
-            MenuKind::Place => 76,
-            MenuKind::Bookmark(available, _) => {
-                if available {
-                    136
-                } else {
-                    76
-                }
+        let compress = (target.is_some()
+            && matches!(
+                kind,
+                MenuKind::Context | MenuKind::Folder | MenuKind::Archive(..)
+            ))
+        .then(|| {
+            if app.archiver_available() {
+                MenuItem::Row("Compress…")
+            } else {
+                MenuItem::Disabled("Compress…")
             }
-            MenuKind::Shortcuts => 204,
-        };
+        });
 
+        let height = paint::height(kind, target.is_some(), compress);
         let size = Size::new(272, height);
         let window = &app.window;
         let mut builder = Popup::builder(window.role.xdg_surface(), size)
@@ -115,6 +112,7 @@ impl PopupMenu {
             model: Menu::default(),
             target,
             paste: app.can_paste(),
+            compress,
             archiver_hint: false,
             role,
             damage,
@@ -124,29 +122,26 @@ impl PopupMenu {
         }
     }
 
-    fn items(&self, hidden: bool) -> ([MenuItem<'static>; 8], usize) {
+    fn items(&self, hidden: bool) -> ([MenuItem<'static>; 9], usize) {
         let blank = MenuItem::Row("");
-        let mut items = [blank; 8];
+        let mut items = [blank; 9];
         let paste = MenuItem::Row;
 
-        let values: &[MenuItem<'static>] = match self.kind {
-            MenuKind::Archive(enabled, _) => {
-                let extract = if enabled {
-                    MenuItem::Row
-                } else {
-                    MenuItem::Disabled
-                };
-                items[..6].copy_from_slice(&[
-                    extract("Extract here"),
-                    extract("Extract to folder…"),
-                    MenuItem::Row("Cut"),
-                    MenuItem::Row("Copy"),
-                    MenuItem::Row("Rename"),
-                    MenuItem::Row("Move to Trash"),
-                ]);
+        let extract = if matches!(self.kind, MenuKind::Archive(true, _)) {
+            MenuItem::Row
+        } else {
+            MenuItem::Disabled
+        };
 
-                return (items, 6);
-            }
+        let values: &[MenuItem<'static>] = match self.kind {
+            MenuKind::Archive(..) => &[
+                extract("Extract here"),
+                extract("Extract to folder…"),
+                MenuItem::Row("Cut"),
+                MenuItem::Row("Copy"),
+                MenuItem::Row("Rename"),
+                MenuItem::Row("Move to Trash"),
+            ],
             MenuKind::GridMore => &[
                 MenuItem::Row("New window"),
                 MenuItem::Toggle("Show hidden files", hidden),
@@ -200,8 +195,14 @@ impl PopupMenu {
         };
 
         items[..values.len()].copy_from_slice(values);
+        let count = values.len();
 
-        (items, values.len())
+        if let Some(item) = self.compress {
+            items[count] = item;
+            return (items, count + 1);
+        }
+
+        (items, count)
     }
 
     pub fn key(&mut self, key: u32, hidden: bool) -> MenuAction {
@@ -218,6 +219,14 @@ impl PopupMenu {
         use super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
 
         match (self.kind, action) {
+            (MenuKind::Context, MenuAction::Activate(5))
+            | (MenuKind::Folder, MenuAction::Activate(8))
+            | (MenuKind::Archive(..), MenuAction::Activate(6))
+                if matches!(self.compress, Some(MenuItem::Row(_))) =>
+            {
+                self.target.clone().map(Command::Compress)
+            }
+
             (MenuKind::Archive(true, _), MenuAction::Activate(index @ (0 | 1))) => self
                 .target
                 .clone()

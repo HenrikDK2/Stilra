@@ -64,9 +64,9 @@ impl Operations {
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect) {
         if let Some(active) = &self.active {
-            let extracting = active.label == "extract";
+            let archiving = matches!(active.label, "extract" | "compress");
 
-            let (completed, total) = if extracting {
+            let (completed, total) = if archiving {
                 (
                     active.progress.archive_done.load(Ordering::Relaxed),
                     active.progress.archive_files.load(Ordering::Relaxed),
@@ -79,8 +79,8 @@ impl Operations {
             };
             let bytes = active.progress.bytes.load(Ordering::Relaxed);
 
-            let label = if extracting {
-                super::super::extract::progress_text(&active.progress)
+            let label = if archiving {
+                super::super::extract::progress_text(&active.progress, active.label == "compress")
             } else {
                 format!(
                     "{} · {completed} of {total} items · {} MiB copied · {} queued",
@@ -100,7 +100,7 @@ impl Operations {
 
             let archive_bytes = active.progress.archive_total.load(Ordering::Relaxed);
 
-            let filled = if extracting && archive_bytes != 0 {
+            let filled = if archiving && archive_bytes != 0 {
                 (bar.width as u64)
                     .saturating_mul(bytes.min(archive_bytes))
                     .checked_div(archive_bytes)

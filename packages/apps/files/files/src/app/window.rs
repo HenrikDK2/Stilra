@@ -111,6 +111,7 @@ impl XdgHandler for App {
         if role == Role::Menu {
             if let Some(menu) = self.menu.as_mut() {
                 menu.configured = true;
+                self.trace.emit(format_args!("files-menu-ready"));
             }
 
             return;
