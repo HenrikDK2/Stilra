@@ -57,6 +57,7 @@ use wm_core::{
     reason = "quality backlog: surface state"
 )]
 pub struct State {
+    pub(crate) shm_retirement: crate::handlers::ShmRetirement,
     pub(crate) capture: crate::capture::Capture,
     pub(crate) share: crate::handlers::share::Share,
     pub(crate) policy: crate::capture::policy::Policy,
@@ -186,6 +187,7 @@ impl State {
     ) -> io::Result<Self> {
         let (keymap, keymap_size) = sealed_us_keymap()?;
         Ok(Self {
+            shm_retirement: Default::default(),
             capture: Default::default(),
             share: Default::default(),
             policy: crate::capture::policy::Policy::load(),
