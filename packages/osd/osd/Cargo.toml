@@ -1,0 +1,15 @@
+[package]
+name = "osd"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true }
+stilra-os = { workspace = true }
+stilra-pulse = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-ui = { workspace = true }
+stilra-wlclient = { workspace = true }

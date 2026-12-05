@@ -29,6 +29,16 @@ const MODIFIER_KEYS: [(&str, u32); 11] = [
     ("pause", 119),
 ];
 
+/// Hardware media keys: short name, XF86 keysym name (both lowercase), evdev code.
+const MEDIA_KEYS: [(&str, &str, u32); 6] = [
+    ("volume-up", "xf86audioraisevolume", 115),
+    ("volume-down", "xf86audiolowervolume", 114),
+    ("mute", "xf86audiomute", 113),
+    ("mic-mute", "xf86audiomicmute", 248),
+    ("brightness-up", "xf86monbrightnessup", 225),
+    ("brightness-down", "xf86monbrightnessdown", 224),
+];
+
 /// Evdev `KEY_RIGHTCTRL`: the default host key, as in VirtualBox.
 const KEY_RIGHT_CTRL: u32 = 97;
 
@@ -120,12 +130,21 @@ fn key_code(name: &str) -> Option<u32> {
         _ if name.len() == 1 => return printable_key_code(name),
         _ => {
             return low_function_key_code(name)
+                .or_else(|| media_key_code(name))
                 .or_else(|| modifier_key_code(name))
                 .or_else(|| raw_key_code(name));
         }
     };
 
     Some(code)
+}
+
+/// Maps `volume-up`, `xf86audioraisevolume` and the other `MEDIA_KEYS` names.
+fn media_key_code(name: &str) -> Option<u32> {
+    MEDIA_KEYS
+        .iter()
+        .find(|(short, xf86, _)| *short == name || *xf86 == name)
+        .map(|&(_, _, code)| code)
 }
 
 /// Maps `right-ctrl`, `menu` and the other `MODIFIER_KEYS` names.

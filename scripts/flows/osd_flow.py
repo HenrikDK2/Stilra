@@ -1,0 +1,239 @@
+"""osd flows: indicator popup, hardware key bindings and the power menu against a headless wm.
+
+A fake Pulse server, a fake brightness directory and a fake logind on a private bus stand in
+for the system. Synchronization: protocol trace lines, bus lines and process exit.
+"""
+
+import os
+import stat
+
+from flow_session import BIN, line, scratch, session
+from osd_fixture import (
+    FONT_CONFIG,
+    LOGIND,
+    SET_SINK_MUTE,
+    SET_SOURCE_MUTE,
+    endpoint,
+    logind,
+    maybe_dump,
+    osd,
+    pulse,
+)
+from panel_drawer_flow import click
+
+# Colors painted by osd (stilra-ui dark theme).
+ACCENT = (245, 165, 36)
+
+# Indicator popup: 300x64 at the bottom center of a 320x240 output, 64 px above the edge.
+POPUP_DRAWN = rb"damage_buffer\(0, 0, 300, 64\)"
+FILL_PROBE = (100, 144)
+
+# Power menu on a 640x480 output: the 320 px card is centered; rows are 52 px apart.
+SIZE = ("--size", "640x480")
+MENU_DRAWN = rb"damage_buffer\(0, 0, 640, 480\)"
+KEYBOARD_ENTERED = rb"wl_keyboard.*enter"
+ROW_CENTER_X = 320
+FIRST_ROW_CENTER_Y = 140
+ROW_STEP = 52
+
+# evdev codes of the hardware keys wm binds by default.
+VOLUME_UP, MUTE = "code115", "code113"
+BRIGHTNESS_UP = "code225"
+
+LOGIND_ENV = LOGIND.encode()
+
+
+def with_path(extra=None):
+    """Session environment that finds `osd` the way a `spawn osd` binding does."""
+    return {"PATH": f"{BIN}:{os.environ['PATH']}", **(extra or {})}
+
+
+def osd_volume():
+    """Volume keys change the sink volume; the popup shows the level and takes later commands."""
+    with session(config=FONT_CONFIG) as s, endpoint(s) as listener:
+        before = s.pixels()
+        popup = osd(s, "volume-up", debug=True)
+
+        with pulse(listener) as peer:
+            # 50% + 5%.
+            assert peer.volume_request() == 55 * 65536 // 100
+            line(popup.stderr, POPUP_DRAWN)
+            frame = s.frame()
+            assert frame.pixel(*FILL_PROBE) == ACCENT
+            assert bytes(frame.data) != before
+            maybe_dump(s, "osd-volume")
+
+            # A second command reaches the running popup: same Pulse connection.
+            assert osd(s, "volume-down").wait() == 0
+            assert peer.volume_request() == 45 * 65536 // 100
+
+            assert osd(s, "mute").wait() == 0
+            assert peer.mute_request(SET_SINK_MUTE) is True
+
+            assert osd(s, "mic-mute").wait() == 0
+            assert peer.mute_request(SET_SOURCE_MUTE) is True
+            maybe_dump(s, "osd-mic")
+
+
+def osd_hide():
+    """The popup hides itself: the process exits, the screen returns to the background."""
+    env = {"WM_TEST_TIME_SCALE": "1000"}
+
+    with session(config=FONT_CONFIG, env=env) as s, endpoint(s) as listener:
+        before = s.pixels()
+        popup = osd(s, "volume-up")
+
+        with pulse(listener) as peer:
+            peer.volume_request()
+            assert popup.wait() == 0
+
+        assert not (s.path / "osd.sock").exists()
+        assert s.pixels() == before
+
+
+def osd_keys():
+    """The default wm key bindings start osd: volume up, then mute through the same popup."""
+    with session(config=FONT_CONFIG, env=with_path()) as s, endpoint(s) as listener:
+        s.send(VOLUME_UP)
+
+        with pulse(listener) as peer:
+            assert peer.volume_request() == 55 * 65536 // 100
+            s.send(MUTE)
+            assert peer.mute_request(SET_SINK_MUTE) is True
+
+
+def osd_brightness():
+    """Brightness goes through logind SetBrightness on the session; the popup shows the level."""
+    with scratch("osd-backlight-") as root, logind() as (bus_env, call):
+        device = root / "fake"
+        device.mkdir()
+        (device / "max_brightness").write_text("100\n")
+        (device / "brightness").write_text("40\n")
+        env = {**bus_env, "OSD_BACKLIGHT_ROOT": str(root)}
+
+        with session(config=FONT_CONFIG, env=env) as s:
+            popup = osd(s, "brightness-up", debug=True)
+            call("SetBrightness", ['string "backlight"', 'string "fake"', "uint32 45"])
+            line(popup.stderr, POPUP_DRAWN)
+            assert s.frame().pixel(*FILL_PROBE) != (0, 0, 0)
+            maybe_dump(s, "osd-brightness")
+
+
+def osd_caps_layout():
+    """Caps Lock and layout name popups draw without a device."""
+    with session(config=FONT_CONFIG) as s:
+        popup = osd(s, "caps", "on", debug=True)
+        line(popup.stderr, POPUP_DRAWN)
+        caps = s.frame()
+        maybe_dump(s, "osd-caps")
+
+        assert osd(s, "layout", "English (US)").wait() == 0
+        # The second frame is drawn into the other buffer of the ring.
+        line(popup.stderr, POPUP_DRAWN)
+        assert s.frame() != caps
+        maybe_dump(s, "osd-layout")
+
+
+def power_menu(s, env=None):
+    """Start `osd power`, wait until it is drawn and holds keyboard focus."""
+    menu = osd(s, "power", debug=True, env=env)
+    line(menu.stderr, MENU_DRAWN)
+    line(menu.stderr, KEYBOARD_ENTERED)
+
+    return menu
+
+
+def row_y(index):
+    return FIRST_ROW_CENTER_Y + index * ROW_STEP
+
+
+def osd_power_confirm():
+    """Power off asks first; confirming calls logind PowerOff."""
+    with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env=bus_env) as s:
+        menu = power_menu(s)
+        maybe_dump(s, "power-list")
+
+        for key in ["Down"] * 4 + ["Return"]:
+            s.send(key)
+
+        line(menu.stderr, MENU_DRAWN)
+        maybe_dump(s, "power-confirm")
+        s.send("Right")
+        s.send("Return")
+        call("PowerOff", ["boolean true"])
+        assert menu.wait() == 0
+
+
+def osd_power_click():
+    """A click on Suspend runs it without asking."""
+    with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env=bus_env) as s:
+        menu = power_menu(s)
+        click(s, ROW_CENTER_X, row_y(2))
+        call("Suspend", ["boolean true"])
+        assert menu.wait() == 0
+
+
+def osd_power_close():
+    """Escape and a click outside the card each close the menu."""
+    with session(*SIZE, config=FONT_CONFIG) as s:
+        before = bytes(s.frame().data)
+        menu = power_menu(s)
+        s.send("Escape")
+        assert menu.wait() == 0
+        assert bytes(s.frame().data) == before
+
+        menu = power_menu(s)
+        click(s, 10, 10)
+        assert menu.wait() == 0
+
+
+def osd_power_lock():
+    """Lock starts the lock program."""
+    with scratch("osd-lock-") as root:
+        fifo = root / "locked"
+        os.mkfifo(fifo)
+        program = root / "lock"
+        program.write_text(f"#!/bin/sh\necho locked > {fifo}\n")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR)
+
+        with session(*SIZE, config=FONT_CONFIG) as s:
+            menu = power_menu(s, {"OSD_LOCK": str(program)})
+            s.send("Return")
+
+            with open(fifo) as locked:
+                assert locked.readline() == "locked\n"
+
+            assert menu.wait() == 0
+
+
+def osd_power_logout():
+    """Log out asks first, then ends the compositor."""
+    with session(*SIZE, config=FONT_CONFIG) as s:
+        menu = power_menu(s)
+
+        for key in ["Down", "Return"]:
+            s.send(key)
+
+        line(menu.stderr, MENU_DRAWN)
+        s.send("Right")
+        s.send("Return")
+        assert menu.wait() == 0
+        assert s.wm.wait() == 0
+
+
+def named_flows():
+    """Flow name -> flow, for `session-smoke`."""
+    flows = (
+        osd_volume,
+        osd_hide,
+        osd_keys,
+        osd_brightness,
+        osd_caps_layout,
+        osd_power_confirm,
+        osd_power_click,
+        osd_power_close,
+        osd_power_lock,
+        osd_power_logout,
+    )
+
+    return {flow.__name__.replace("_", "-"): flow for flow in flows}
