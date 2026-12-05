@@ -9,7 +9,10 @@ use std::{
     fs::File,
     io,
     os::fd::{AsFd, OwnedFd},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use stilra_sys::{
@@ -26,9 +29,20 @@ const PAGE_SIZE: usize = 4096;
 /// Slots per pool the protocol allows.
 pub(crate) const SLOT_RANGE: std::ops::RangeInclusive<u32> = 2..=8;
 
+/// Set once `/dev/udmabuf` opened; a failed probe is retried on the next call.
+static UDMABUF_OPENED: AtomicBool = AtomicBool::new(false);
+
 /// Whether `/dev/udmabuf` opens, so pools can add dma-bufs.
 pub(crate) fn udmabuf_usable() -> bool {
-    Udmabuf::open().is_ok()
+    if UDMABUF_OPENED.load(Ordering::Relaxed) {
+        return true;
+    }
+
+    let usable = Udmabuf::open().is_ok();
+
+    UDMABUF_OPENED.store(usable, Ordering::Relaxed);
+
+    usable
 }
 
 /// One ring slot: its memfd, the copy target over it, and damage since its last write.

@@ -238,6 +238,11 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
 
     if damage.is_empty() {
         trace_idle(session, delivery.trace);
+
+        if let Some(lender) = delivery.lender {
+            handoff::release_idle_pages(session, lender, delivery.poll);
+        }
+
         return Ok(());
     }
 

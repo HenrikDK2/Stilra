@@ -242,6 +242,14 @@ impl Target {
         self.write(self.offset + row + column, pixels)
     }
 
+    /// Drop wm's resident pages of a client shm pool once the stream idles;
+    /// the next copy faults in only the pages it writes. Dma-bufs keep theirs.
+    pub(crate) fn discard_pages(&self) {
+        if let Destination::PeerShm(map) | Destination::SealedShm(map) = &self.destination {
+            map.discard_resident_pages();
+        }
+    }
+
     fn write(&self, offset: usize, source: &[u8]) -> io::Result<()> {
         match &self.destination {
             Destination::PeerShm(map)

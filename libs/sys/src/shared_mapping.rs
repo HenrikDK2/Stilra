@@ -13,6 +13,9 @@ const PROT_READ: i32 = 1;
 const PROT_WRITE: i32 = 2;
 const MAP_SHARED: i32 = 1;
 
+/// `MADV_DONTNEED` from `<asm-generic/mman-common.h>`.
+const MADV_DONTNEED: i32 = 4;
+
 unsafe extern "C" {
     fn mmap(
         address: *mut c_void,
@@ -24,6 +27,7 @@ unsafe extern "C" {
     ) -> *mut c_void;
     fn munmap(address: *mut c_void, length: usize) -> i32;
     fn fstat(fd: i32, status: *mut FileStatus) -> i32;
+    fn madvise(address: *mut c_void, length: usize, advice: i32) -> i32;
 }
 
 /// Linux x86_64 `struct stat`; only `size` is read.
@@ -112,6 +116,17 @@ impl SharedMapping {
 
     pub fn is_empty(&self) -> bool {
         false
+    }
+
+    /// Drop this process's page-table entries for the whole mapping.
+    ///
+    /// The file keeps its bytes for the peer and for later reads and writes
+    /// here, which fault the pages in again; only this process's resident
+    /// share (its PSS) shrinks.
+    pub fn discard_resident_pages(&self) {
+        // SAFETY: this live mapping owns the page-aligned base and the length;
+        // DONTNEED on a shared file mapping only unmaps pages from this process.
+        unsafe { madvise(self.base, self.len, MADV_DONTNEED) };
     }
 
     /// Make writes survive a peer shrinking the file until the guard ends.

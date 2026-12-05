@@ -14,7 +14,7 @@ use crate::{
 };
 
 use std::{io, os::fd::OwnedFd, path::PathBuf};
-use stilra_pipewire::node::Event;
+use stilra_pipewire::node::{Event, VideoFormat};
 use stilra_sys::event::Poll;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +100,8 @@ pub(super) struct Stream {
     pub phase: Phase,
     pub resolved: Option<Resolved>,
     pub offer: Offer,
+    /// Formats and modifiers last announced to the consumer.
+    pub advertised: (Vec<VideoFormat>, Vec<u64>),
     pub pool: Pool,
     pub node: Option<NodeLink>,
     pub socket_path: Option<PathBuf>,
@@ -181,6 +183,7 @@ impl Stream {
             phase: Phase::Locating,
             resolved: None,
             offer: Offer::default(),
+            advertised: Default::default(),
             pool: Pool::default(),
             node: None,
             socket_path,

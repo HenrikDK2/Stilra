@@ -56,6 +56,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Prepare large data just in time; no preloading (a5e8134 57 -> 1 MiB).
 - Retain only regions output doesn't already preserve; drop cold source pages after import (3d25804 114.9 -> 58.7 MiB).
 - Reclaim only storage the next update will not write again (f201ce90 2463 -> 713 µs).
+- Peer pools a side consumer wrote stay resident: when the stream idles, the worker `madvise(DONTNEED)`s them once; no per-frame cost (static 5120x1440 share wm PSS 87.5 -> 59.4 MiB).
 - Store uniform data compactly (a662585 73 -> 47 MiB).
 - Size tables by measured bytes and cache fit (3cb3c97 172 -> 30 KB).
 
@@ -94,6 +95,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Subscriptions: controlled peer, then idle sample with it connected.
 - No benchmark-only tricks (b33492c revert); quote the general case.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10).
+- Never build or lint during a bench: 1-2 ms p99 spikes on a 5 µs row were preemption, gone on a quiet rerun (5120x1440 sealed copy p99 1657 -> 14 µs).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 - "Display path flat" rows time every place the side consumer's waits land; compose-ns misses lease reclaims in commit import (output share 0.2 -> 0.5 µs p50).
 

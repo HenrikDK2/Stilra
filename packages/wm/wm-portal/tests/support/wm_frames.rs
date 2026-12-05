@@ -126,6 +126,16 @@ impl FakeWm {
         negotiate(&mut capture.links[index], &capture.config);
         self.flush();
     }
+
+    /// Sends a new negotiation sequence offering `extra` formats after
+    /// XRGB8888 (later sessions too).
+    pub fn renegotiate_formats(&mut self, index: usize, extra: Vec<u32>) {
+        let capture = &mut self.state.capture;
+
+        capture.config.extra_formats = extra;
+        negotiate(&mut capture.links[index], &capture.config);
+        self.flush();
+    }
 }
 
 /// Writes `fill` over the crop rows of `slot`.
