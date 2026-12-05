@@ -29,7 +29,7 @@ impl SeatHandler for State {
     }
 
     fn focus_key(&self, surface: &WlSurface) -> Option<SurfaceKey> {
-        self.screens.iter().find_map(|(&output, screen)| {
+        self.screens.iter().find_map(|(output, screen)| {
             let popup = screen
                 .popup
                 .as_ref()
@@ -53,7 +53,7 @@ impl SeatHandler for State {
                 pressed,
                 ..
             } => {
-                let Some(screen) = self.screens.get_mut(&key.output) else {
+                let Some(screen) = self.screens.get_mut(key.output) else {
                     return;
                 };
 
@@ -109,13 +109,13 @@ impl SeatHandler for State {
     }
 
     fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
-        if let Some(screen) = self.screens.get_mut(&key.output) {
+        if let Some(screen) = self.screens.get_mut(key.output) {
             keyboard::press(screen, event, self.seat.serial());
         }
     }
 
     fn keyboard_leave(&mut self, key: SurfaceKey) {
-        if let Some(screen) = self.screens.get_mut(&key.output) {
+        if let Some(screen) = self.screens.get_mut(key.output) {
             screen.lose_keyboard();
         }
     }
@@ -135,7 +135,7 @@ impl State {
 
         if let Some(screen) = self
             .pointer_output()
-            .and_then(|id| self.screens.get_mut(&id))
+            .and_then(|id| self.screens.get_mut(id))
         {
             if popup
                 && let Some(popup) = screen

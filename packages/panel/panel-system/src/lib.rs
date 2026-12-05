@@ -39,6 +39,8 @@ const SERVICES: [Change; SERVICE_COUNT] = [
 /// Register the requested interests and pass the ready raw fd to dispatch.
 pub struct Interest<'a> {
     pub fd: BorrowedFd<'a>,
+    /// Identity of the open file description, even after descriptor reuse.
+    pub key: u32,
     pub readable: bool,
     pub writable: bool,
     pub priority: bool,
@@ -50,6 +52,7 @@ pub struct System {
     bus: Option<Connection>,
     session: Option<SessionControl>,
     backlight: Option<Backlight>,
+    backlight_key: u32,
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
     network: Option<stilra_network::Network>,
@@ -76,6 +79,7 @@ impl System {
         let mut system = Self {
             bus,
             backlight: brightness::discover(backlights),
+            backlight_key: 1,
             backlights: backlights.into(),
             session: None,
             network: None,
@@ -107,6 +111,7 @@ impl System {
     pub fn fds(&self) -> impl Iterator<Item = Interest<'_>> {
         let bus = self.bus.iter().map(|bus| Interest {
             fd: bus.as_fd(),
+            key: 0,
             readable: true,
             writable: bus.wants_write(),
             priority: false,
@@ -117,6 +122,7 @@ impl System {
             .filter_map(Backlight::notification_fd)
             .map(|fd| Interest {
                 fd,
+                key: self.backlight_key,
                 readable: false,
                 writable: false,
                 priority: true,

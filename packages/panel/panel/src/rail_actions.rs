@@ -55,7 +55,7 @@ impl State {
         let queued: Vec<(u32, RailAction)> = self
             .screens
             .iter_mut()
-            .flat_map(|(&output, screen)| {
+            .flat_map(|(output, screen)| {
                 screen
                     .rail_actions
                     .drain(..)

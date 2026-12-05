@@ -11,7 +11,7 @@ impl State {
         let loaded = finished.as_ref().and_then(Option::as_ref);
 
         if let Some(app_id) = loaded {
-            for screen in self.screens.values_mut() {
+            for (_, screen) in self.screens.iter_mut() {
                 screen.invalidate_app_icon(app_id);
             }
         }
@@ -19,6 +19,7 @@ impl State {
         // Entries, retained bytes, whether a repaint follows, and the step time in ns;
         // printed when an icon finishes. Every step prints its own time.
         if content.measure {
+            content.report_icons_idle = true;
             eprintln!("icon-step {}", elapsed.as_nanos());
 
             if finished.is_some() {
@@ -34,16 +35,16 @@ impl State {
     }
 
     /// Signals the benchmark once the icon queue drains and all its repaints are committed.
-    pub(super) fn report_icons_idle(&self, content: &Content, pending: &mut bool) {
-        if *pending
+    pub(super) fn report_icons_idle(&self, content: &mut Content) {
+        if content.report_icons_idle
             && !content.icons.has_pending()
             && self
                 .screens
-                .values()
-                .all(|screen| !screen.dirty.iter().any(|dirty| *dirty))
+                .iter()
+                .all(|(_, screen)| !screen.dirty.iter().any(|dirty| *dirty))
         {
             eprintln!("panel-icons-idle");
-            *pending = false;
+            content.report_icons_idle = false;
         }
     }
 }

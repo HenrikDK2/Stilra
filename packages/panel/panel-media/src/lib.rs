@@ -33,6 +33,8 @@ pub enum Change {
 /// Reconcile interests after dispatch and commands.
 pub struct Interest<'a> {
     pub fd: BorrowedFd<'a>,
+    /// Identity of the open file description, even after descriptor reuse.
+    pub key: u32,
     pub writable_interest: bool,
 }
 
@@ -90,13 +92,26 @@ impl Media {
             .iter()
             .map(|bus| Interest {
                 fd: bus.as_fd(),
+                key: 0,
                 writable_interest: bus.wants_write(),
             })
             .chain(self.pulse.iter().flat_map(|pulse| {
-                pulse.fds().map(|(fd, writable_interest)| Interest {
-                    fd,
-                    writable_interest,
-                })
+                pulse
+                    .fds()
+                    .enumerate()
+                    .map(|(index, (fd, writable_interest))| {
+                        let client = index == 0 && pulse.client.is_some();
+
+                        Interest {
+                            fd,
+                            key: if client {
+                                pulse.generation().max(1)
+                            } else {
+                                u32::MAX
+                            },
+                            writable_interest,
+                        }
+                    })
             }))
     }
 

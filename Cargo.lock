@@ -91,6 +91,7 @@ version = "0.1.0"
 dependencies = [
  "panel-media",
  "panel-system",
+ "stilra-app",
  "stilra-color",
  "stilra-config",
  "stilra-dbus",
