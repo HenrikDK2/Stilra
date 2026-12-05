@@ -203,6 +203,11 @@ impl<D, V> LockViews<D, V> {
         self.screens.get(&id).map(|screen| screen.size)
     }
 
+    /// Retained view state for hit testing the last committed output frame.
+    pub fn view(&self, id: OutputId) -> Option<&V> {
+        self.screens.get(&id).map(|screen| &screen.model)
+    }
+
     /// Paint configured dirty outputs with available slots. Return the number committed.
     pub fn paint(
         &mut self,
@@ -220,6 +225,21 @@ impl<D, V> LockViews<D, V> {
     /// Like `paint`, with the buffer's scale supplied to the painter.
     pub fn paint_scaled(
         &mut self,
+        draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory),
+    ) -> Result<usize, Error>
+    where
+        D: Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlShmPool, ()>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
+        self.paint_scaled_paced(false, draw)
+    }
+
+    /// While paced, wait for the output's frame callback before painting again.
+    pub fn paint_scaled_paced(
+        &mut self,
+        paced: bool,
         mut draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory),
     ) -> Result<usize, Error>
     where
@@ -231,7 +251,7 @@ impl<D, V> LockViews<D, V> {
         let mut count = 0;
 
         for (&id, screen) in &mut self.screens {
-            if !screen.dirty || screen.size.is_empty() {
+            if !screen.dirty || screen.size.is_empty() || (paced && !screen.target.ready()) {
                 continue;
             }
 
@@ -243,7 +263,7 @@ impl<D, V> LockViews<D, V> {
                     .acquire(screen.role.surface(), screen.size, &self.shm, &self.queue)?
             {
                 draw(id, &mut screen.model, screen.size, scale, slot.pixels().0);
-                slot.present(SurfaceDamage::Full);
+                slot.present_with(SurfaceDamage::Full, paced, |_| {});
                 screen.dirty = false;
                 count += 1;
             }

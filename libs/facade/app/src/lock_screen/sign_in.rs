@@ -5,9 +5,11 @@ use crate::{Size, wl::Scale};
 use stilra_time::LocalTime;
 use stilra_ui::{Brush, IconKind, Painter, Rect, text::Style, widgets::PasswordField};
 
+mod account_row;
 mod accounts;
 mod layout;
 mod screen;
+pub use account_row::{Account, AccountRow};
 pub use accounts::{AccountAction, AccountsMenu};
 pub use layout::{Answer, Control, Layout};
 pub use screen::{Screen, Surface};
@@ -27,7 +29,8 @@ pub struct View<'a> {
     pub sessions: &'a [String],
     pub menu: Option<usize>,
     pub accounts: Option<AccountsMenu<'a>>,
-    pub switch_user: bool,
+    pub row: Option<AccountRow<'a>>,
+    pub account_control: Option<&'a str>,
     pub sleep: bool,
     pub failed: bool,
     pub shake: i32,
@@ -60,7 +63,12 @@ impl Painting {
         if let Some(accounts) = &view.accounts {
             accounts.paint(&mut brush, &layout);
         } else {
-            paint_identity(&mut brush, &layout, view);
+            if let Some(row) = &view.row {
+                row.paint(&mut brush, &layout);
+            } else {
+                paint_identity(&mut brush, &layout, view);
+            }
+
             paint_answer(&mut brush, &layout, view);
         }
 
@@ -69,16 +77,18 @@ impl Painting {
             paint_power(&mut brush, &layout, view);
         }
 
-        if let Some(picture) = view.picture
-            && view.accounts.is_none()
-        {
-            blend_avatar(
-                pixels,
-                scale.physical(size.width as i32) as usize,
-                layout.avatar.scaled(scale),
-                scale.physical(layout.avatar.width / 2),
-                picture,
-            );
+        if view.accounts.is_none() {
+            if let Some(row) = &view.row {
+                row.blend(pixels, size, scale, &layout);
+            } else if let Some(picture) = view.picture {
+                blend_avatar(
+                    pixels,
+                    scale.physical(size.width as i32) as usize,
+                    layout.avatar.scaled(scale),
+                    picture,
+                    1.0,
+                );
+            }
         }
     }
 }
@@ -104,16 +114,7 @@ fn paint_identity(brush: &mut Brush, layout: &Layout, view: &View) {
     let theme = brush.theme;
 
     if view.picture.is_none() {
-        let tile = layout.avatar;
-        let radius = tile.width / 2;
-        brush.painter.fill(tile, radius, theme.highlight);
-        brush.painter.ring(tile, radius, 1, theme.border);
-        let head = tile.place(layout.px(22), layout.px(22), 0.5, 0.33);
-        let shoulders = tile.place(layout.px(40), layout.px(22), 0.5, 0.69);
-        brush.painter.fill(head, head.width / 2, theme.text2);
-        brush
-            .painter
-            .fill(shoulders, shoulders.height / 2, theme.text2);
+        account_row::paint_placeholder(brush, layout.avatar, 1.0);
     }
 
     brush.painter.label_ellipsized(
@@ -220,12 +221,9 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
     let label = Style::new(layout.px(15).max(11), 500);
     let radius = layout.px(11);
 
-    if view.switch_user && view.accounts.is_none() {
-        let text = if view.enabled.contains(&Control::Answer) {
-            "Switch user"
-        } else {
-            "Other user…"
-        };
+    if let Some(text) = view.account_control
+        && view.accounts.is_none()
+    {
         tile(brush, layout.user, radius, theme.glass);
         brush.caption(text, label, layout.user, theme.text1);
 

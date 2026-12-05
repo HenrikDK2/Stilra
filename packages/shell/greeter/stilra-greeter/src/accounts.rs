@@ -6,7 +6,11 @@ use super::{
     input::{BACKSPACE, DOWN, ENTER, ESCAPE, KEYPAD_ENTER, TAB, UP, cycle},
 };
 
-use stilra_app::lock_screen::sign_in::{AccountAction, AccountsMenu, Control};
+use stilra_app::{
+    lock_screen::sign_in::{AccountAction, AccountRow, AccountsMenu, Control},
+    wl::monotonic_ns,
+};
+
 use stilra_wlclient::KeyEvent;
 
 pub(super) enum Picker {
@@ -42,7 +46,7 @@ impl App {
     }
 
     pub(super) fn open_accounts(&mut self) {
-        self.picker = Some(if self.users.is_empty() {
+        self.picker = Some(if self.users.len() <= AccountRow::CAPACITY {
             Picker::Manual(String::new())
         } else {
             Picker::List {
@@ -60,14 +64,14 @@ impl App {
     pub(super) fn account_action(&mut self, action: AccountAction) {
         match action {
             AccountAction::Back => self.picker = None,
-            AccountAction::Select(index) => self.select_account(index, None),
+            AccountAction::Select(index) => self.select_account(index, None, false),
             AccountAction::Other => self.picker = Some(Picker::Manual(String::new())),
             AccountAction::Continue => {
                 if let Some(Picker::Manual(name)) = &self.picker
                     && !name.is_empty()
                 {
                     if let Some(index) = self.users.iter().position(|user| user.name == *name) {
-                        self.select_account(index, None);
+                        self.select_account(index, None, false);
                     } else {
                         let user = User {
                             name: name.clone(),
@@ -75,7 +79,7 @@ impl App {
                             home: None,
                         };
 
-                        self.select_account(self.user, Some(user));
+                        self.select_account(self.user, Some(user), false);
                     }
                 }
             }
@@ -84,7 +88,23 @@ impl App {
         self.screens.invalidate();
     }
 
-    fn select_account(&mut self, index: usize, other: Option<User>) {
+    pub(super) fn move_account(&mut self, offset: isize) {
+        if self.other.is_some() && self.users.get(self.user).is_some() {
+            self.select_account(self.user, None, false);
+        } else if let Some(index) = self.user.checked_add_signed(offset)
+            && index < self.users.len()
+        {
+            self.switch_account(index);
+        }
+    }
+
+    pub(super) fn switch_account(&mut self, index: usize) {
+        if index != self.user {
+            self.select_account(index, None, true);
+        }
+    }
+
+    fn select_account(&mut self, index: usize, other: Option<User>, animate: bool) {
         let name = other
             .as_ref()
             .unwrap_or_else(|| &self.users[index])
@@ -95,6 +115,7 @@ impl App {
             .session(name)
             .and_then(|id| self.sessions.iter().position(|session| session.id == id))
             .unwrap_or(0);
+        self.motion.select(index, monotonic_ns(), animate);
         self.user = index;
         self.other = other;
         self.choose();

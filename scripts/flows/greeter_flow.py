@@ -13,7 +13,17 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from flow_session import BIN, line, scratch, session
-from frame_pixels import Frame
+from greeter_frames import (
+    blurred,
+    caps_hint,
+    danger,
+    focused,
+    frame_matching,
+    metrics,
+    reference,
+    submit_arrow,
+    text_area,
+)
 from input_devices import EV_KEY, Fake
 from picker_flow import bus
 from session_io import recorded_frames
@@ -24,16 +34,10 @@ SUCCESS = {"type": "success"}
 PROMPT = {"type": "auth_message", "auth_message_type": "secret", "auth_message": "Password:"}
 
 
-def metrics(frame):
-    unit = min(frame.height, 1800)
-    top = (frame.height - unit * 338 // 1000) // 2
-    field = top + sum(unit * part // 1000 for part in (24, 100, 12, 36, 19))
-
-    return frame.width // 2, field
-
-
 @contextmanager
-def greeter(*, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False):
+def greeter(
+    *, system_bus=None, wallpaper=False, users="alice bob", state=None, pointer=False, motion=None
+):
     with scratch() as directory, socket.socket(socket.AF_UNIX) as server:
         server.settimeout(2)
         address = directory / "greetd"
@@ -69,12 +73,21 @@ def greeter(*, system_bus=None, wallpaper=False, users="alice bob", state=None, 
         if state is not None:
             env["XDG_STATE_HOME"] = str(state)
 
+        settings = ""
+
+        if motion is not None:
+            env["WM_TEST_ANIMATIONS"] = None
+            settings += f"animations {{\n enabled = {motion}\n speed = 3\n}}\n"
+
         if wallpaper:
             picture = directory / "wallpaper.ppm"
             pixels = bytes((40, 100, 220)) * 128 + bytes((90, 35, 155)) * 128
             picture.write_bytes(b"P6\n16 16\n255\n" + pixels)
+            settings += f"wallpaper {{\n path = {picture}\n}}\n"
+
+        if settings:
             default = directory / "default.conf"
-            default.write_text(f"wallpaper {{\n path = {picture}\n}}\n")
+            default.write_text(settings)
             env["STILRA_DEFAULT_CONFIG"] = str(default)
 
         stream = recorded_frames(frames)
@@ -132,85 +145,6 @@ def request(stream, kind, **fields):
     assert message == {"type": kind, **fields}
 
     return message
-
-
-def frame_matching(frames, predicate):
-    for raw in frames:
-        frame = Frame.parse(raw)
-
-        if predicate(frame):
-            return frame
-
-
-def text_area(frame):
-    center, field = metrics(frame)
-
-    unit = min(frame.height, 1800)
-
-    return frame.crop(
-        center - unit // 5, field + unit * 55 // 1000 - 1, unit * 2 // 5, unit // 20
-    ).data
-
-
-def danger(frame):
-    pixels = text_area(frame)
-
-    return any(red > 145 and red > green + 35 for red, green in zip(pixels[::3], pixels[1::3]))
-
-
-def blurred(frame):
-    top = frame.pixel(0, 0)
-    middle = frame.pixel(0, frame.height // 2)
-    bottom = frame.pixel(0, frame.height - 1)
-
-    return top[2] > middle[2] > bottom[2] > 45 and top[2] < 155
-
-
-def focused(frame, *, answer):
-    center, field = metrics(frame)
-    unit = min(frame.height, 1800)
-    field_width = unit * 408 // 1000 - unit * 52 // 1000
-    submit_height = unit * 49 // 1000 - 2 * (unit * 5 // 1000)
-    submit_x = (frame.width - field_width) // 2 + field_width - unit * 5 // 1000
-    point = (
-        (center, field - 3)
-        if answer
-        else (submit_x - (submit_height + 1) // 2, field + unit * 5 // 1000)
-    )
-    red, green, blue = frame.pixel(*point)
-
-    return red > 180 and green > 100 and green > blue + 25
-
-
-def caps_hint(frame):
-    center, field = metrics(frame)
-    unit = min(frame.height, 1800)
-    pixels = frame.crop(center - 30, field + unit * 55 // 1000 - 1, 60, unit * 19 // 1000).data
-
-    return max(pixels) > 160
-
-
-def submit_arrow(frame):
-    _, field = metrics(frame)
-    unit = min(frame.height, 1800)
-    width = unit * 408 // 1000 - unit * 52 // 1000
-    inset = unit * 5 // 1000
-    side = unit * 49 // 1000 - 2 * inset
-    right = (frame.width - width) // 2 + width - inset
-    margin = side // 4
-    glyph = frame.crop(
-        right - side + margin,
-        field + inset + margin,
-        side - 2 * margin,
-        side - 2 * margin,
-    )
-
-    return max(glyph.data) > 170
-
-
-def reference(name, frame):
-    if path := os.getenv(name):
-        Path(path).write_bytes(f"P6\n{frame.width} {frame.height}\n255\n".encode() + frame.data)
 
 
 def prompt(peer, frames, message=PROMPT, previous=None):
@@ -293,7 +227,7 @@ def wrong():
 
 def conversation():
     with greeter() as (s, fake, server, frames, _):
-        keys(fake, TAB, TAB, RIGHT, DOWN, ENTER, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
+        keys(fake, RIGHT, TAB, TAB, TAB, ENTER, DOWN, ENTER, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
             request(stream, "create_session", username="bob")

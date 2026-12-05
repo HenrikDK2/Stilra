@@ -26,9 +26,15 @@ pub struct Screen {
     key: (Size, u64),
     background: Vec<u32>,
     pixels: Vec<u32>,
+    account_position: Option<f32>,
 }
 
 impl Screen {
+    /// Account row position in the last frame sent to this output.
+    pub fn account_position(&self) -> Option<f32> {
+        self.account_position
+    }
+
     pub fn draw(
         &mut self,
         surface: Surface,
@@ -37,6 +43,7 @@ impl Screen {
         view: &View,
         backdrop: (u64, Option<&Wallpaper>),
     ) {
+        self.account_position = view.row.as_ref().map(|row| row.position);
         let Surface { size, scale } = surface;
         let physical = Size::new(
             scale.physical(size.width as i32) as u32,
