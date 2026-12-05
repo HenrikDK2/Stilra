@@ -70,12 +70,29 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             + Dispatch<WpFractionalScaleV1, scale::ScaleData<K>>
             + Dispatch<WpViewport, ()>,
     {
+        Self::with_slots(key, role, scaling, queue, 2)
+    }
+
+    /// Limit live buffers, for example to one per full-output picker overlay.
+    pub fn with_slots<D>(
+        key: K,
+        role: impl Into<ViewRole>,
+        scaling: &Scaling,
+        queue: &QueueHandle<D>,
+        slots: usize,
+    ) -> Self
+    where
+        D: ScaleHandler<Key = K>
+            + Dispatch<WpFractionalScaleV1, scale::ScaleData<K>>
+            + Dispatch<WpViewport, ()>,
+    {
         let role = role.into();
         let scale = SurfaceScale::new(scaling, role.surface(), queue, key);
         Self {
             key,
             target: BufferedSurface::builder()
                 .format(Format::Argb8888)
+                .slots(slots)
                 .scale(scale)
                 .build(),
             role,
@@ -86,6 +103,19 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
 
     pub fn hit(&self, surface: &WlSurface) -> Option<K> {
         (self.role.surface() == surface).then_some(self.key)
+    }
+
+    pub fn surface(&self) -> &WlSurface {
+        self.role.surface()
+    }
+
+    /// Content needs painting and has received a nonempty configure.
+    pub fn pending(&self) -> bool {
+        self.dirty && !self.logical.is_empty()
+    }
+
+    pub fn available(&self) -> bool {
+        self.target.available()
     }
 
     pub fn configure(&mut self, size: Size) {
@@ -116,7 +146,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         self.dirty = true;
     }
 
-    /// Retry after release if both slots are busy. The closure receives physical pixels.
+    /// Retry after release if all slots are busy. The closure receives physical pixels.
     pub fn paint<D>(
         &mut self,
         shm: &WlShm,
@@ -129,7 +159,7 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
-        if !self.dirty || self.logical.is_empty() {
+        if !self.pending() {
             return Ok(false);
         }
 

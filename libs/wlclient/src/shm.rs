@@ -234,6 +234,10 @@ impl<T> SlotRing<T> {
         &self.slots
     }
 
+    pub(crate) fn available(&self) -> bool {
+        self.slots.len() < self.capacity || self.slots.iter().any(|slot| !slot.busy())
+    }
+
     pub(crate) fn update_history(&mut self, mut update: impl FnMut(&mut T)) {
         for slot in &mut self.slots {
             update(&mut slot.data);
