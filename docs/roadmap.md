@@ -15,11 +15,9 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | OSD + power menu | shell |
 | Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
-| Shortcut manage UI + dialog search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay buffer-scale fallback | screen sharing |
 | GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 | Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
-| Fingerprint auth, `Inhibit` fd, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil, logind suspend | session, idle |
 | ext-workspace group per output, per-output damage and frame callbacks, KMS multi-connector planning (dry run), nested host window per output, per-output `hdr` | outputs |
 
 ## Next (unblocked, not started)
@@ -46,7 +44,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
 - **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text, Bluetooth pairing and device controls, microphone controls, slider keyboard focus.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
-- **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
+- **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection, shortcut management with search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay integer-scale fallback.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
 - **Scale:** nested window at host scale (no host resample), output scale, fractional scale in wm and `stilra-wlclient`, viewporter, XWayland native scaling, window geometry, client cursors, KMS cursor plane, XSETTINGS and X cursor size, frame-aware X resize, `wm-calibrate` at scale.
 - **Nested:** host-scale buffers and sharp text, live scale and resize, inner scale override, scaled input. Bench row `client_frames_nested_scaled`.
@@ -56,7 +54,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts, logical relative pointer, finger-follow swipe, tap-drag/thumb/click areas, tablet pads and tools, `gestures` config.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
 - **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
-- **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)).
+- **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)); fingerprint unlock, logind `Inhibit` fd and suspend, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil excluded from captures.
 - **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons.
 
 ## Stage 2: bug fixing and performance
