@@ -47,6 +47,8 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Other missing features
 
+In flight: PickColor + GlobalShortcuts; `set_window_geometry` + scaled borders + cursor surfaces; color (vividness, brightness, night light, ICC, HDR->SDR captures). Queued after GPU optimization: YCbCr, S12-S14. Queued after panel: `stilra-wlclient` fractional scale. Later: XWayland native scaling, multi-output scales.
+
 - `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.
 - Per-output "SDR vividness" 0-100 % (default 0).
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
