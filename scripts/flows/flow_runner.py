@@ -1,15 +1,22 @@
 """Run independent Linux interaction flows in parallel and enforce wall budgets.
 
 Set WM_FLOW_TIMINGS=1 to print passing flow timings.
+Set WM_FLOW_PHASES=1 to log per-flow phase durations in milliseconds.
 """
 
 from fnmatch import fnmatchcase
 import math
 import multiprocessing
 import os
+from pathlib import Path
 import signal
+import subprocess
+from tempfile import TemporaryDirectory
 import time
 import traceback
+
+from flow_session import BIN
+import session_io
 
 BUDGETS = {
     "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
@@ -21,15 +28,19 @@ def timeout(*_):
     raise TimeoutError("interaction flow stalled")
 
 
-def init_worker(flows):
+def init_worker(flows, render_threads, assets):
     global registry
     registry = flows
+    # Software Vulkan renders alongside wm and its clients in the same CPU mask.
+    os.environ.setdefault("LP_NUM_THREADS", str(render_threads))
+    os.environ.update(assets)
     signal.signal(signal.SIGALRM, timeout)
 
 
 def timed_flow(name):
     start = time.monotonic()
     passed = False
+    session_io.timings = {} if os.getenv("WM_FLOW_PHASES") == "1" else None
 
     try:
         signal.alarm(12)
@@ -40,7 +51,13 @@ def timed_flow(name):
     finally:
         signal.alarm(0)
 
-    return name, time.monotonic() - start, passed
+    return name, time.monotonic() - start, passed, session_io.timings
+
+
+def report_phases(name, elapsed, phases):
+    durations = [phases.get(phase, 0) for phase in ("wm_startup", "client_startup", "first_frame")]
+    durations += [elapsed - sum(phases.values()), phases.get("teardown", 0), elapsed]
+    print(f"PHASE {name} " + " ".join(f"{value * 1000:.1f}" for value in durations))
 
 
 def run(flows, names):
@@ -56,26 +73,56 @@ def run(flows, names):
         raise SystemExit("WM_FLOW_BUDGET_SCALE must be positive and finite")
 
     ctx = multiprocessing.get_context("fork")
-    # Each worker inherits the registry, including local flow callables.
-    # The pacing flow measures wall-clock deadlines under full-output damage.
-    # Run it apart from flows that saturate the pixel workers.
+    # Keep software Vulkan and deadline measurements clear of competing flows.
+    solo, parallel = [], []
+    gpu_suite = os.getenv("WM_FLOW_GPU_SUITE") == "1"
+
+    for name in names:
+        gpu = name.startswith(("animation-open-gpu", "kms-gpu-"))
+        group = solo if gpu_suite or gpu or name == "pace" else parallel
+        group.append(name)
+
+    # Share the inherited mask with other checks. Each flow can run a
+    # compositor with render threads, multiple clients and service fixtures.
+    workers = max(1, len(os.sched_getaffinity(0)) // 6)
     timings = []
 
-    for group in ([n for n in names if n != "pace"], [n for n in names if n == "pace"]):
-        if group:
-            # Each flow runs a compositor, clients and render threads, so one
-            # flow already uses several cores. A worker per core slowed every
-            # flow 2-3x (measured, 16 cores, slowest flow: 190 workers 1.4 s,
-            # 16 workers 0.75 s, 4 workers 0.5 s; whole run 4.9 s).
-            workers = min(len(group), max(2, len(os.sched_getaffinity(0)) // 4))
+    with TemporaryDirectory(prefix="wm-flow-assets-") as directory:
+        # Keep font search roots stable so independent sessions can share the index.
+        # Flows that exercise installed desktop entries or cold caches supply their own.
+        shared = Path(directory)
+        assets = {
+            "XDG_CACHE_HOME": str(shared / "cache"),
+            "XDG_DATA_HOME": str(shared / "data"),
+            "XDG_DATA_DIRS": str(shared / "share"),
+            # Keep Mesa's compiled shader cache across the separate flow suites.
+            "MESA_SHADER_CACHE_DIR": os.getenv("MESA_SHADER_CACHE_DIR")
+            or os.getenv("XDG_CACHE_HOME")
+            or str(Path.home() / ".cache"),
+        }
+        font_scan = BIN / "examples" / "font_scan"
 
-            with ctx.Pool(workers, initializer=init_worker, initargs=(flows,)) as pool:
-                timings.extend(pool.map(timed_flow, group, chunksize=1))
+        if font_scan.is_file():
+            subprocess.run(
+                [font_scan], env=os.environ | assets, stdout=subprocess.DEVNULL, check=True
+            )
+
+        for group, limit, render_threads in ((parallel, workers, 2), (solo, 1, 4)):
+            if group:
+                with ctx.Pool(
+                    min(len(group), limit),
+                    initializer=init_worker,
+                    initargs=(flows, render_threads, assets),
+                ) as pool:
+                    timings.extend(pool.map(timed_flow, group, chunksize=1))
 
     verbose = os.environ.get("WM_FLOW_TIMINGS") == "1"
     failures = 0
 
-    for name, elapsed, passed in timings:
+    if os.environ.get("WM_FLOW_PHASES") == "1":
+        print("Phases (ms): wm startup, client startup, first frame, wait/work, teardown, total")
+
+    for name, elapsed, passed, phases in timings:
         budget = (
             next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5)
             * scale
@@ -93,9 +140,12 @@ def run(flows, names):
         elif verbose:
             print(f"{name}: {elapsed:.2f} s")
 
+        if phases is not None:
+            report_phases(name, elapsed, phases)
+
     if verbose and not failures:
         slowest = sorted(timings, key=lambda row: row[1], reverse=True)[:3]
-        print("Slowest: " + ", ".join(f"{n} {t:.2f} s" for n, t, _ in slowest))
+        print("Slowest: " + ", ".join(f"{n} {t:.2f} s" for n, t, _, _ in slowest))
 
     print(f"Flows: {len(timings) - failures} passed, {failures} failed")
 

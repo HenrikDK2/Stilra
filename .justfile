@@ -6,13 +6,12 @@ build:
 build-dev:
     @cargo rustc --quiet --locked -p wm -- -C link-arg=-fuse-ld=mold
 
-# Run workspace tests.
-[parallel]
-test: smoke workspace-tests gpu-flow
+# Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
+test: smoke gpu-flow workspace-tests
 
 [private]
 workspace-tests: flow-tools
-    @cargo test --quiet --locked --workspace
+    @RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo test --quiet --locked --profile flow --workspace
 
 # Check formatting, the dependency policy and lint all targets.
 [parallel]
@@ -63,20 +62,20 @@ session *args:
 
 [private]
 flow-tools:
-    @cargo build --quiet --locked -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend
+    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/debug"
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow"
 
 # Run selected interaction flows.
 [positional-arguments]
 flow +names: flow-tools
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/debug" "$@"
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
 dmabuf-gpu mode="": flow-tools
-    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
+    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
@@ -95,9 +94,9 @@ dmabuf-gpu-profile:
 
 # Compare complete headless Vulkan frames to software on lavapipe.
 gpu-flow: flow-tools
-    python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
-    python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
-    python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/debug"
+    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
+    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
+    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
 
 # Measure compositor latency and resource usage.
 bench mode="":

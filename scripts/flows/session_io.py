@@ -4,9 +4,33 @@ import ctypes
 import os
 import signal
 import struct
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 
+timings = None
+
+
+@contextmanager
+def phase(name):
+    """Track exclusive wall time for a shared operation when phases are enabled."""
+    if timings is None or name is None or (name == "first_frame" and name in timings):
+        yield
+
+        return
+
+    start = time.monotonic()
+    before = sum(timings.values())
+
+    try:
+        yield
+    finally:
+        exclusive = time.monotonic() - start - (sum(timings.values()) - before)
+        timings[name] = timings.get(name, 0) + exclusive
+
+
+@phase("first_frame")
 def dump_frame(pidfd, path):
     path = Path(path)
     libc = ctypes.CDLL(None, use_errno=True)
@@ -61,7 +85,9 @@ def recorded_frames(directory):
 def _renamed_frames(fd, directory):
     try:
         while True:
-            batch = os.read(fd, 4096)
+            with phase("first_frame"):
+                batch = os.read(fd, 4096)
+
             offset = 0
 
             while offset < len(batch):
