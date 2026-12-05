@@ -157,3 +157,46 @@ def screenshare_settings():
         assert offer["stream"] == "320x240", offer
         assert offer["policy"] == "0,0", offer
         s.finish()
+
+
+DMABUF_APPS = """app org.example.* {
+    share-dmabuf = yes
+}
+app org.example.Off {
+    share-dmabuf = no
+}
+"""
+
+
+def screenshare_dmabuf():
+    """share-dmabuf apps get a LINEAR modifier offer and udmabuf slots over the same pages."""
+    # Machines without an accessible /dev/udmabuf stay MemFd-only.
+    usable = os.access("/dev/udmabuf", os.R_OK | os.W_OK)
+
+    with portal_session(config=DMABUF_APPS) as (s, portal):
+        bound = fields(portal.bound.split())
+        assert bound["memory"] == ("3" if usable else "1"), bound
+        portal.ok("source out output WM-1")
+
+        off = portal.negotiate("session off out 1 0 0 0 org.example.Off")
+        assert off["policy"] == "0,0" and off["modifiers"] == "", off
+
+        offer = portal.negotiate("session cam out 1 0 0 0 org.example.Cam")
+        assert offer["policy"] == "1,0", offer
+        assert offer["modifiers"] == ("XR24:0x0" if usable else ""), offer
+
+        if not usable:
+            s.finish()
+            return
+
+        width, height = offer["max"].split("x")
+        pool = portal.cmd(f"pool cam 2 {offer['serial']} {width} {height} 3").split()
+        assert pool[:3] == ["pool", "cam", "320x240"], pool
+        assert fields(pool)["fds"] == "2" and fields(pool)["dmabufs"] == "2", pool
+        assert fields(pool)["exporter"] == "udmabuf", pool
+
+        portal.ok("arm cam 0")
+        frame, pixels = portal.frame("cam")
+        assert frame["crop"] == "0,0,320,240", frame
+        assert pixels == s.pixels()
+        s.finish()

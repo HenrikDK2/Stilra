@@ -83,6 +83,8 @@ struct Offer {
     stream: Size,
     max: Size,
     formats: Vec<u32>,
+    /// `modifier` events: fourcc and modifier.
+    modifiers: Vec<(u32, u64)>,
     share_dmabuf: u32,
     keepalive_ms: u32,
 }
@@ -114,6 +116,8 @@ struct Pool {
     object: WmSharePoolV1,
     generation: u32,
     slots: BTreeMap<u32, Slot>,
+    /// Plane 0 dma-buf of each slot, for dmabuf memory.
+    dmabufs: BTreeMap<u32, OwnedFd>,
     allocation: Allocation,
 }
 

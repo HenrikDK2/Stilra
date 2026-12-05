@@ -143,6 +143,14 @@ impl Dispatch<WmShareSessionV1, String> for Portal {
                 };
             }
             session::Event::Format { fourcc } => stream.offer.formats.push(fourcc),
+            session::Event::Modifier {
+                fourcc,
+                modifier_hi,
+                modifier_lo,
+            } => {
+                let modifier = u64::from(modifier_hi) << 32 | u64::from(modifier_lo);
+                stream.offer.modifiers.push((fourcc, modifier));
+            }
             session::Event::Policy {
                 share_dmabuf,
                 keepalive_ms,
@@ -222,6 +230,13 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                             mapping: None,
                         },
                     );
+                }
+            }
+            pool::Event::SlotDmabuf {
+                slot, plane, fd, ..
+            } => {
+                if let Some(pool) = current.filter(|_| plane == 0) {
+                    pool.dmabufs.insert(slot, fd);
                 }
             }
             pool::Event::Done { width, height, .. } => {

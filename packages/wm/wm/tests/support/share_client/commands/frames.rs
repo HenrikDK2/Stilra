@@ -12,6 +12,12 @@ const XR24: u32 = u32::from_le_bytes(*b"XR24");
 /// `wm_share_v1.memory.memfd`.
 const MEMORY_MEMFD: u32 = 1;
 
+/// `wm_share_v1.memory.dmabuf`.
+const MEMORY_DMABUF: u32 = 2;
+
+/// DRM_FORMAT_MOD_LINEAR, the modifier asked for with dmabuf memory.
+const LINEAR: u64 = 0;
+
 /// Bytes per XRGB8888 pixel.
 const PIXEL_BYTES: usize = 4;
 
@@ -46,6 +52,12 @@ impl Driver {
             None => MEMORY_MEMFD,
         };
 
+        let modifiers = if memory & MEMORY_DMABUF != 0 {
+            LINEAR.to_ne_bytes().to_vec()
+        } else {
+            Vec::new()
+        };
+
         stream.pools_made += 1;
         let generation = stream.pools_made;
 
@@ -55,21 +67,14 @@ impl Driver {
         };
 
         let object = stream.session.buffer_pool(
-            serial,
-            slots,
-            XR24,
-            Vec::new(),
-            memory,
-            max_width,
-            max_height,
-            &handle,
-            tag,
+            serial, slots, XR24, modifiers, memory, max_width, max_height, &handle, tag,
         );
 
         let pool = Pool {
             object,
             generation,
             slots: BTreeMap::new(),
+            dmabufs: BTreeMap::new(),
             allocation: Allocation::Pending,
         };
 
@@ -97,9 +102,21 @@ impl Driver {
             .next()
             .map_or((0, 0), |slot| (slot.stride, slot.size));
 
+        // Every dma-buf must be a udmabuf over the slot memfd.
+        let mut exporters: Vec<String> = pool
+            .dmabufs
+            .values()
+            .map(|fd| stilra_sys::dmabuf::exporter_name(fd.as_fd()).unwrap_or_default())
+            .collect();
+        exporters.dedup();
+
+        let fds = pool.slots.len();
+        let dmabufs = pool.dmabufs.len();
+        let exporter = exporters.join(",");
+
         Ok(format!(
-            "pool {name} {size} stride={stride} size={bytes} slots={slots} fds={}",
-            pool.slots.len()
+            "pool {name} {size} stride={stride} size={bytes} slots={slots} fds={fds} \
+             dmabufs={dmabufs} exporter={exporter}"
         ))
     }
 

@@ -41,6 +41,7 @@ pub(super) const APP: &[&str] = &[
     "workspace",
     "silent",
     "share-direct",
+    "share-dmabuf",
     "floating",
     "opacity",
     "blur",

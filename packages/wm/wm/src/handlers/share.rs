@@ -43,8 +43,16 @@ use protocol::{
 /// Cursor modes wm produces: hidden only until the embedded cursor lands (capture/cursor.rs, S3).
 const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32;
 
-/// Buffer memory wm allocates: memfd only until udmabuf pools land (S13).
-pub(crate) const MEMORY: u32 = manager::Memory::Memfd as u32;
+/// Buffer memory wm allocates: memfd always, udmabuf dma-bufs over it while `/dev/udmabuf` opens.
+pub(crate) fn memory() -> u32 {
+    let memfd = manager::Memory::Memfd as u32;
+
+    if crate::capture::ring::udmabuf_usable() {
+        memfd | manager::Memory::Dmabuf as u32
+    } else {
+        memfd
+    }
+}
 
 /// Portal-facing share state.
 #[derive(Default)]
@@ -79,7 +87,7 @@ impl GlobalDispatch<WmShareV1, ()> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let bind = init.init(new, Bind::default());
-        bind.capabilities(CURSOR_MODES, MEMORY);
+        bind.capabilities(CURSOR_MODES, memory());
         send_config(&bind, &state.share.settings);
         bind.private(state.capture.private.into());
         state.share.binds.push(bind);
@@ -151,7 +159,7 @@ impl Dispatch<WmShareV1, Bind> for State {
                 size_mode,
                 stream_width,
                 stream_height,
-                app_id: _,
+                app_id,
                 label: _,
             } => {
                 let request = session::Create {
@@ -159,6 +167,7 @@ impl Dispatch<WmShareV1, Bind> for State {
                     cursor_mode,
                     size_mode,
                     requested: (stream_width, stream_height),
+                    app_id: &app_id,
                 };
 
                 state.create_stream(client, bind, id, &request, init);

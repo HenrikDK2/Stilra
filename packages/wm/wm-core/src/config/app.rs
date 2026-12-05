@@ -61,6 +61,8 @@ pub struct App {
     pub floating: bool,
     /// `share-direct`: the mode for direct capture clients whose executable basename is `pattern`.
     pub share_direct: Option<super::Direct>,
+    /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.
+    pub share_dmabuf: Option<bool>,
 }
 
 impl App {
@@ -73,6 +75,15 @@ impl App {
         apps.iter()
             .rev()
             .find(|app| (app.workspace.is_some() || app.silent) && matches(&app.pattern, id))
+    }
+
+    /// `share-dmabuf` of the last block matching frontend app id `id` that sets it; default no.
+    pub fn share_dmabuf(apps: &[Self], id: &str) -> bool {
+        apps.iter()
+            .rev()
+            .filter(|app| matches(&app.pattern, id))
+            .find_map(|app| app.share_dmabuf)
+            .unwrap_or(false)
     }
 }
 
