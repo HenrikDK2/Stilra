@@ -19,11 +19,12 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 | Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
 | Stage 2 #9: losing rows vs sway (callback CPU, PSS, key latency), with overfit re-measure | wm |
+| Stage 2 #10: XWayland first start and key delivery | wm XWayland, wm-x11 |
 
 ## Next (unblocked, not started)
 
 - Software ICC full-damage frame still over 8.33 ms at 1080p (10.2 ms, 2 threads).
-- Stage 2 #10: XWayland first start and key delivery.
+
 
 ## Blocked
 
