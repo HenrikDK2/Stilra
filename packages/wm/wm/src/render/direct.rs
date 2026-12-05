@@ -240,7 +240,12 @@ impl State {
     pub(crate) fn prepare_present(&mut self) {
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
-        if self.planes.is_some() && !self.dirty.is_empty() {
+        let cursor_changed = self
+            .planes
+            .as_ref()
+            .is_some_and(|planner| planner.cursor_changed(self.cursor.generation()));
+
+        if self.planes.is_some() && (!self.dirty.is_empty() || cursor_changed) {
             self.plan_planes();
         }
 

@@ -181,9 +181,16 @@ impl State {
             return;
         };
 
+        // The plane buffer has the device's cursor size, whatever the image size.
+        let side = self
+            .planes
+            .as_ref()
+            .and_then(|planner| planner.cursor_buffer_size())
+            .unwrap_or((64, 64));
+
         let cursor = CursorImage {
             fb: 1000,
-            rect: Rect::new(0, 0, 64, 64),
+            rect: Rect::new(0, 0, side.0, side.1),
         };
 
         self.scan_out(&mut device, Some(cursor));

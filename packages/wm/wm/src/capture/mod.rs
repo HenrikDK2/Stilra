@@ -69,6 +69,11 @@ pub(crate) struct Capture {
     composed_ns: u64,
     /// The embedded sprite's last position, timing cursor-only frames.
     pointer: cursor::Pointer,
+    /// `Cursor::generation` the cursor image bytes below were made from.
+    sprite_generation: Option<u64>,
+    /// The pointer image as ARGB8888 bytes and its size, the source of cursor sessions.
+    sprite: Vec<u8>,
+    pub(crate) sprite_size: (i32, i32),
     /// Content no capture shows, and the pixels saved under the hidden part.
     pub(crate) exclude: exclude::Exclusions,
     underlay: underlay::Underlay,

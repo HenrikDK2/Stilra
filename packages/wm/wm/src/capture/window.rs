@@ -291,7 +291,7 @@ impl State {
         // The sprite only while the pointer is over the window on screen.
         let shows_cursor = session.content == Content::Output { cursor: true };
         let cursor = shows_cursor
-            .then(|| cursor::window_sprite(self.host.position, toplevel))
+            .then(|| cursor::window_sprite(self.host.position, toplevel, &self.cursor))
             .flatten();
 
         let seq = session.seq;

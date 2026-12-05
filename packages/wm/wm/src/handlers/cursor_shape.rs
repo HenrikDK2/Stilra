@@ -4,7 +4,7 @@ use super::*;
 use crate::cursor_theme::{Image, Theme};
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::trace::Event;
-use std::rc::Rc;
+use std::sync::Arc;
 use wayland_protocols::wp::cursor_shape::v1::server::{
     wp_cursor_shape_device_v1 as device, wp_cursor_shape_manager_v1 as manager,
 };
@@ -65,10 +65,10 @@ pub fn shape_name(shape: u32) -> &'static str {
 pub struct Cursor {
     shape: u32,
     generation: u64,
-    image: Rc<Image>,
-    arrow: Rc<Image>,
+    image: Arc<Image>,
+    arrow: Arc<Image>,
     theme: Option<Theme>,
-    cache: [Option<Option<Rc<Image>>>; NAMES.len()],
+    cache: [Option<Option<Arc<Image>>>; NAMES.len()],
     /// Output scale; theme images load at the nominal size times this.
     scale: crate::scale::Scale,
     /// `image` comes from a client cursor surface, not from `shape`.
@@ -79,7 +79,7 @@ pub struct Cursor {
 
 impl Default for Cursor {
     fn default() -> Self {
-        let arrow = Rc::new(Image::arrow());
+        let arrow = Arc::new(Image::arrow());
 
         Self {
             shape: DEFAULT,
@@ -99,6 +99,11 @@ impl Cursor {
     /// The image to draw, hotspot included.
     pub fn image(&self) -> &Image {
         &self.image
+    }
+
+    /// The image to draw, shareable with worker threads (capture copies).
+    pub(crate) fn shared(&self) -> Arc<Image> {
+        self.image.clone()
     }
 
     /// Changes whenever `image` does.
@@ -127,7 +132,7 @@ impl Cursor {
             self.themed(shape).unwrap_or_else(|| self.arrow.clone())
         };
 
-        if !Rc::ptr_eq(&image, &self.image) {
+        if !Arc::ptr_eq(&image, &self.image) {
             self.image = image;
             self.generation += 1;
         }
@@ -143,7 +148,7 @@ impl Cursor {
         }
 
         self.client = true;
-        self.image = Rc::new(image);
+        self.image = Arc::new(image);
         self.generation += 1;
 
         true
@@ -161,7 +166,7 @@ impl Cursor {
         }
 
         self.scale = scale;
-        self.arrow = Rc::new(Image::arrow().scaled(scale.units_120()));
+        self.arrow = Arc::new(Image::arrow().scaled(scale.units_120()));
         self.theme = None;
         self.cache = std::array::from_fn(|_| None);
 
@@ -171,7 +176,7 @@ impl Cursor {
         self.set(shape);
     }
 
-    fn themed(&mut self, shape: u32) -> Option<Rc<Image>> {
+    fn themed(&mut self, shape: u32) -> Option<Arc<Image>> {
         let slot = shape as usize - 1;
 
         if let Some(cached) = &self.cache[slot] {
@@ -182,7 +187,7 @@ impl Cursor {
         let theme = self
             .theme
             .get_or_insert_with(|| Theme::from_env().scaled(units));
-        let loaded = theme.load(NAMES[slot]).map(Rc::new);
+        let loaded = theme.load(NAMES[slot]).map(Arc::new);
         self.cache[slot] = Some(loaded.clone());
 
         loaded
@@ -196,6 +201,7 @@ impl State {
             return;
         }
 
+        self.cursor_image_changed();
         let image = self.cursor.image();
 
         let event = ProtocolEvent::CursorShape {

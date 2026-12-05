@@ -22,9 +22,6 @@ pub(in crate::backend::kms) fn apply(
     Ok(())
 }
 
-/// The compositor cursor sprite is 64x64 (`buffer::cursor_image`).
-const CURSOR_SIZE: i32 = 64;
-
 impl Session<'_> {
     /// Plans this frame's planes. While a client buffer is on the primary plane nothing
     /// is composed; the first composed frame after it repaints the whole output.
@@ -45,8 +42,8 @@ impl Session<'_> {
             rect: Rect::new(
                 self.cursor.x - hotspot.0 as i32,
                 self.cursor.y - hotspot.1 as i32,
-                CURSOR_SIZE,
-                CURSOR_SIZE,
+                plane.images.size().0 as i32,
+                plane.images.size().1 as i32,
             ),
         });
 

@@ -33,9 +33,10 @@ impl State {
         }
 
         let bounds = Rect::new(0, 0, self.w, self.h);
-        let pointer = cursor::sprite_rect(self.host.position, bounds);
-        let moved_ns = self.capture.pointer.update(pointer);
-        self.report_cursors(pointer);
+        self.refresh_cursor_sprite();
+        let pointer = cursor::sprite_rect(self.host.position, bounds, &self.cursor);
+        let moved_ns = self.capture.pointer.update(pointer.as_ref());
+        self.report_cursors(pointer.as_ref());
         self.flush_window_capture();
 
         // A direct-scanned frame is not in `State.frame`. Pending damage means the
@@ -53,9 +54,11 @@ impl State {
             lease: None,
         };
 
+        let sprite_size = self.capture.sprite_size;
+
         let sprite = Source {
-            frame: &cursor::SPRITE,
-            stride: cursor::STRIDE,
+            frame: &self.capture.sprite,
+            stride: self.capture.sprite_size.0 as usize * 4,
             pool: None,
             lease: None,
         };
@@ -84,10 +87,15 @@ impl State {
             };
 
             let (source, bounds, cursor, overlay) = match session.content {
-                Content::Cursor => (&sprite, session.content.area(bounds), None, None),
+                Content::Cursor => (
+                    &sprite,
+                    session.content.area(bounds, sprite_size),
+                    None,
+                    None,
+                ),
                 Content::Output { .. } if !composed => continue,
                 Content::Output { cursor } => {
-                    let cursor = pointer.filter(|_| cursor);
+                    let cursor = pointer.clone().filter(|_| cursor);
                     (&output, bounds, cursor, overlay.as_ref())
                 }
             };
@@ -162,7 +170,7 @@ pub(super) struct Delivery<'a> {
     pub(super) bounds: Rect,
     /// Where the embedded cursor sprite goes, in source coordinates, unclipped;
     /// `None` without it.
-    pub(super) cursor: Option<Rect>,
+    pub(super) cursor: Option<cursor::Placed>,
     /// Excluded content drawn over the copy; `None` without exclusions.
     pub(super) overlay: Option<&'a Overlay<'a>>,
     pub(super) composed_ns: u64,
@@ -196,6 +204,13 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     let crop = frame.crop;
     let wait_for_damage = frame.wait_for_damage;
 
+    // The pointer image changed size after the frame was created: the client
+    // reallocates from the new constraints.
+    if session.content == Content::Cursor && crop != delivery.bounds {
+        fail(session, FailureReason::BufferConstraints);
+        return Ok(());
+    }
+
     let index = match session.slot(&buffer, crop) {
         Ok(index) => index,
         Err(Refused::Constraints) => {
@@ -211,10 +226,12 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     trace_format(session, index, delivery.bounds, delivery.trace);
 
     // The sprite as this buffer shows it: clipped to the crop, hotspot at its origin.
-    let cursor = delivery.cursor.map(|sprite| (sprite, sprite.clip(crop)));
-    let wanted = cursor
-        .map(|(_, clipped)| clipped)
-        .filter(|clipped| !clipped.is_empty());
+    let cursor = delivery.cursor.clone().map(|placed| {
+        let clipped = placed.sprite.clip(crop);
+        cursor::Draw { placed, clipped }
+    });
+    let draw = cursor.filter(|draw| !draw.clipped.is_empty());
+    let wanted = draw.as_ref().map(cursor::Draw::drawn);
 
     let mut damage = if wait_for_damage {
         let mut damage = session.slots[index].damage;
@@ -265,11 +282,6 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         }
     }
 
-    let draw = match (cursor, wanted) {
-        (Some((sprite, _)), Some(clipped)) => Some((sprite, clipped)),
-        _ => None,
-    };
-
     let job = handoff::Job {
         index,
         damage,
@@ -299,8 +311,8 @@ fn copy_here(session: &mut Session, job: &handoff::Job, delivery: Delivery<'_>) 
             overlay.apply(target, damage.rects())?;
         }
 
-        match job.draw {
-            Some((sprite, clipped)) => cursor::draw(target, sprite, clipped),
+        match &job.draw {
+            Some(draw) => cursor::draw(delivery.source, target, draw),
             None => Ok(()),
         }
     });
@@ -312,7 +324,7 @@ fn copy_here(session: &mut Session, job: &handoff::Job, delivery: Delivery<'_>) 
 
     let copy_ns = stilra_sys::time::monotonic_ns() - start + delivery.prepare_ns;
     let crop = session.slots[index].crop;
-    session.slots[index].cursor = job.draw.map(|(_, clipped)| clipped);
+    session.slots[index].cursor = job.draw.as_ref().map(cursor::Draw::drawn);
     session.seq += 1;
     session.mark_used(index);
 

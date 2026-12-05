@@ -26,6 +26,8 @@ struct CursorPlane<'a> {
     x: drm::ScalarProperty<'a>,
     y: drm::ScalarProperty<'a>,
     images: cursor::CursorImages,
+    /// The plane shows the cursor; false while the software cursor draws an image too large for it.
+    visible: bool,
 }
 
 struct KeyboardPointer {

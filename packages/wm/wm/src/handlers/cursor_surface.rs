@@ -1,22 +1,25 @@
 //! Client cursor surfaces: `wl_pointer.set_cursor` with a surface shows that
-//! surface's shm pixels as the pointer, hotspot and buffer scale included.
+//! surface's pixels (shm, or a CPU-mappable linear dma-buf) as the pointer, hotspot and
+//! buffer scale included.
 //!
-//! A surface without a role keeps the pixels of its last shm buffer (cursor
+//! A surface without a role keeps the pixels of its last buffer (cursor
 //! candidates are small and rare), so `set_cursor` may come before or after the
 //! surface commits. A commit of the shown cursor surface updates the pointer.
 
-use super::Buffer;
 use super::protocol_trace::ProtocolEvent;
+use super::{Buffer, linux_dmabuf as dmabuf};
 use crate::cursor_theme::Image;
 use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;
+use std::os::fd::AsFd;
 use std::rc::Rc;
+use stilra_sys::dmabuf::{Access, sync_end, sync_start};
 use wayland_server::Resource;
-use wayland_server::protocol::{wl_pointer, wl_surface::WlSurface};
+use wayland_server::protocol::{wl_buffer::WlBuffer, wl_pointer, wl_surface::WlSurface};
 
 /// Largest cursor buffer side kept; bigger buffers are not cursors.
-const MAX_SIDE: i32 = 256;
+const MAX_SIDE: i32 = 512;
 
 /// What the focused client asked the pointer to show.
 #[derive(Clone)]
@@ -59,30 +62,71 @@ fn transparent() -> Image {
     }
 }
 
-/// Copies an shm buffer into a cursor image; premultiplied ARGB, opaque when the
-/// format has no alpha. `None` for unreadable or oversized buffers.
-fn read(buffer: &Buffer) -> Option<Rc<Image>> {
-    let side = 0..=MAX_SIDE;
+/// Copies an shm buffer or a CPU-mappable linear dma-buf into a cursor image;
+/// premultiplied ARGB, opaque when the format has no alpha. `None` for
+/// unreadable, oversized or unsupported buffers (GPU-only dma-bufs, 10-bit).
+fn read(buffer: &WlBuffer) -> Option<Rc<Image>> {
+    if let Some(shm) = buffer.data::<Buffer>() {
+        return read_shm(shm);
+    }
 
-    if !side.contains(&buffer.w) || !side.contains(&buffer.h) || buffer.ten_bit {
+    read_dmabuf(buffer.data::<dmabuf::Image>()?)
+}
+
+fn read_shm(buffer: &Buffer) -> Option<Rc<Image>> {
+    if !fits(buffer.w, buffer.h) || buffer.ten_bit {
         return None;
     }
 
     let (width, height) = (buffer.w as usize, buffer.h as usize);
     let mut bytes = vec![0; width * height * 4];
 
-    if !buffer.map.copy_rows(
+    let copied = buffer.map.copy_rows(
         buffer.offset,
         buffer.stride,
         &mut bytes,
         width * 4,
         width * 4,
         height,
-    ) {
+    );
+
+    copied.then(|| image_from(&bytes, width, height, buffer.alpha))
+}
+
+/// ARGB8888 or XRGB8888 dma-buf with a CPU mapping, read under dma-buf read sync.
+fn read_dmabuf(image: &dmabuf::Image) -> Option<Rc<Image>> {
+    let supported = matches!(&image.format, b"AR24" | b"XR24");
+
+    if !supported || image.inverted || !fits(image.width, image.height) {
         return None;
     }
 
-    let opaque = if buffer.alpha { 0 } else { 0xff00_0000 };
+    let map = image.map.as_ref()?;
+    let (width, height) = (image.width as usize, image.height as usize);
+    let mut bytes = vec![0; width * height * 4];
+
+    sync_start(image.fd.as_fd(), Access::Read).ok()?;
+    let copied = map.copy_rows(
+        image.offset,
+        image.stride,
+        &mut bytes,
+        width * 4,
+        width * 4,
+        height,
+    );
+    let synced = sync_end(image.fd.as_fd(), Access::Read);
+
+    (copied && synced.is_ok()).then(|| image_from(&bytes, width, height, image.format[0] == b'A'))
+}
+
+fn fits(width: i32, height: i32) -> bool {
+    let side = 1..=MAX_SIDE;
+
+    side.contains(&width) && side.contains(&height)
+}
+
+fn image_from(bytes: &[u8], width: usize, height: usize, alpha: bool) -> Rc<Image> {
+    let opaque = if alpha { 0 } else { 0xff00_0000 };
     let pixels = bytes
         .as_chunks::<4>()
         .0
@@ -90,12 +134,12 @@ fn read(buffer: &Buffer) -> Option<Rc<Image>> {
         .map(|pixel| u32::from_le_bytes(*pixel) | opaque)
         .collect();
 
-    Some(Rc::new(Image {
+    Rc::new(Image {
         width: width as u32,
         height: height as u32,
         hotspot: (0, 0),
         pixels,
-    }))
+    })
 }
 
 impl State {
@@ -156,6 +200,7 @@ impl State {
         };
 
         if self.cursor.show_client(image) {
+            self.cursor_image_changed();
             self.trace.push(Event::Protocol(event));
         }
     }
@@ -173,14 +218,10 @@ impl State {
 
         match &surface.pending {
             Some(Some(buffer)) => {
-                surface.cursor_pixels =
-                    buffer
-                        .data::<Buffer>()
-                        .and_then(read)
-                        .map(|image| CursorPixels {
-                            image,
-                            buffer_scale,
-                        });
+                surface.cursor_pixels = read(buffer).map(|image| CursorPixels {
+                    image,
+                    buffer_scale,
+                });
             }
             Some(None) => surface.cursor_pixels = None,
             None => {
