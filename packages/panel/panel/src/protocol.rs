@@ -177,6 +177,22 @@ impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, CardFrame> for 
     }
 }
 
+/// Frame callback of a popup commit, requested in measure mode only.
+pub struct PopupFrame;
+
+impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, PopupFrame> for State {
+    fn event(
+        _: &mut Self,
+        _: &wayland_client::protocol::wl_callback::WlCallback,
+        _: wayland_client::protocol::wl_callback::Event,
+        _: &PopupFrame,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        eprintln!("popup-frame-ready");
+    }
+}
+
 impl Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()> for State {
     fn event(
         _: &mut Self,

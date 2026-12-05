@@ -206,6 +206,9 @@ impl State {
 
         if shown != self.night.kelvin {
             self.set_night_kelvin(shown);
+        } else if done {
+            // The last 25 K step already showed the target: the fade still ends here.
+            self.trace.push(Event::Number("night-kelvin", shown as u64));
         }
     }
 

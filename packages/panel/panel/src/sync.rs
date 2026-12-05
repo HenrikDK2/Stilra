@@ -16,6 +16,11 @@ impl State {
             return;
         }
 
+        if content.measure {
+            // Flows wait for this line: the rail now reflects the window count.
+            eprintln!("desktop windows {}", self.desktop.window_count());
+        }
+
         let plan = content.plan(&self.desktop);
 
         for screen in self.screens.values_mut() {

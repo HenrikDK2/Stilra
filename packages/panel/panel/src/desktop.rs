@@ -66,6 +66,13 @@ pub struct Desktop {
     pub changed: bool,
 }
 
+impl Desktop {
+    /// Windows the compositor has announced and not closed.
+    pub fn window_count(&self) -> usize {
+        self.windows.len()
+    }
+}
+
 impl Workspaces for Desktop {
     fn workspace(&self, index: usize) -> Workspace {
         match self.committed[index].unwrap_or(Workspace::Empty) {

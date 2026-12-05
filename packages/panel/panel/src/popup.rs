@@ -274,6 +274,12 @@ impl Popup {
             .place(&self.surface, Size::new(width as u32, height as u32));
         self.surface.damage(0, 0, width, height);
         self.surface.attach(Some(&slot.buffer), 0, 0);
+
+        if start.is_some() {
+            // The reply tells flows the compositor presented this commit.
+            self.surface.frame(queue, crate::protocol::PopupFrame);
+        }
+
         self.surface.commit();
         self.dirty = false;
 

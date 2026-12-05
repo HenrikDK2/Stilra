@@ -105,6 +105,11 @@ def wallpaper_at(name, hundredths):
             destination,
         )
 
+        # The wallpaper has committed its buffer; a key the compositor answers after
+        # that commit proves it has read the commit before the frame is dumped.
+        line(process.stderr, rb"wl_surface@\d+\.commit\(\)")
+        current.send("Escape")
+
         # The two-pixel image lands 1:1 in physical pixels: a hard edge, no blur.
         current.pixels(
             (158, 119, background),
