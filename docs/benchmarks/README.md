@@ -1,17 +1,6 @@
 # Benchmarks
 
-Record size and before/after numbers with units in the commit message. Keep detailed evidence here or in the roadmap. Merge generic lessons into [performance rules](../performance.md) as one-line bullets.
-
-## Measurement practice
-
-- On a loaded machine, alternate old/new at least eight times and compare minima. Finish builds and lint before measuring.
-- Separate cold first use from steady work. Keep build artifacts for warm verification. Attribute launch costs with traces and time untraced runs.
-- Sample idle after the compositor parks and keep a peer connected for subscription tests.
-- Separate key receipt, client drawing and flip. Use the same fake KMS clock across renderers, schedule composed Vulkan flips after the fence and exclude physical scanout and panel response.
-- Split refresh at client commit and end at flip completion. Time commit through callback with pacing and callback transport split out. Match new layers' first buffered commit to their requested callback.
-- Separate slot copies from paint before changing buffer history, and producer buffer creation from import. Time cold blur and warm cache hits.
-- Measure GPU recording through fence and bulk staging through frame completion. Check software neighbours and benchmark display overlays with readback active.
-- Measure fresh overlay opens, underlay commits and bounded dialog redraws separately. For baseline x86-64 blends, account for SSE2's lack of packed 32-bit multiplication and compare runtime AVX2 dispatch or target flags.
+Record size and before/after numbers with units in the commit message. Keep detailed evidence here or in the roadmap. Merge generic lessons into [performance rules](../performance.md) as one-line bullets. Measurement practice and limits live there.
 
 ## Run
 
@@ -75,16 +64,9 @@ Static clients default to a terminal or browser. Animated load and commit client
 - Join: half-open send-to-cutoff intervals; setup, warm-up, cleanup excluded.
 - Incomplete or nonmonotonic sequences and timeouts are counted separately; any lost sample fails the run. A focus timeout stops injection.
 - JSON records requested and attempted counts.
-- Percentiles: nearest rank, sample `ceil(n * p / 100)` of the sorted set.
-- Startup: process creation to readiness notification plus a successful socket connect; filesystem caches kept.
+- Percentiles: sample `ceil(n * p / 100)` of the sorted set.
 - Active resources: sampled until the load client's 512th frame callback.
-
-## Limits
-
-- Software timing proxies: exclude keyboard hardware, kernel input, scanout, panel response.
-- A frame is a compositor submission; headless has no refresh rate.
-- CPU resolves to kernel ticks; context switches approximate wakeups.
-- Storage bytes can be zero on cache hits; PSS depends on other users of shared pages.
+- A frame is a compositor submission; headless has no refresh rate; storage bytes can be zero on cache hits.
 
 ## Desktop ranking
 
