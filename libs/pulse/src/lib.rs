@@ -53,9 +53,9 @@ const INIT_INPUTS: u8 = 8;
 const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS | INIT_INPUTS;
 
 /// Pulse property key holding a client application name.
-pub(super) const APPLICATION_NAME_KEY: &str = "application.name";
-pub(super) const APPLICATION_ICON_KEY: &str = "application.icon_name";
-pub(super) const APPLICATION_BINARY_KEY: &str = "application.process.binary";
+const APPLICATION_NAME_KEY: &str = "application.name";
+const APPLICATION_ICON_KEY: &str = "application.icon_name";
+const APPLICATION_BINARY_KEY: &str = "application.process.binary";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {

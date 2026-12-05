@@ -96,7 +96,10 @@ impl Audio {
             Command::MicMute => {
                 let source = snapshot.default_source().ok_or(io::ErrorKind::NotFound)?;
                 let muted = !source.muted;
-                self.client.command(AudioCommand::SourceMute { index: source.index, mute: muted })?;
+                self.client.command(AudioCommand::SourceMute {
+                    index: source.index,
+                    mute: muted,
+                })?;
 
                 Ok(Reading::Microphone { muted })
             }

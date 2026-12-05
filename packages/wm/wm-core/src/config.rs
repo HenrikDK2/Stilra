@@ -43,7 +43,6 @@ pub const DEFAULT_CONFIG: &str = concat!(
     include_str!("config/default.conf")
 );
 
-
 /// A shortcut passed to apps matching `pattern`.
 /// `exclusive` marks entries from `exclusive-keys`; `global-keys` entries are shared.
 #[derive(PartialEq, Eq)]

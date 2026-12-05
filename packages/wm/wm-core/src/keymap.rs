@@ -20,7 +20,7 @@ pub const DEFAULT_COMMANDS: [&str; 11] = [
     "osd brightness-down",
     "osd caps on",
     "osd caps off",
-    "lock"
+    "lock",
 ];
 
 /// Index of the built-in `files` command in `Keys::commands`.
