@@ -18,6 +18,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
 | Stage 2 #9: callback CPU vs sway (guarded SHM import; paused, owner decision) | wm |
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
+| Stage 2: new layer surface composition (17-18 ms at 5120x1440) | wm compose |
 
 ## Next (unblocked, not started)
 
