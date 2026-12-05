@@ -45,7 +45,7 @@ impl Change {
     /// Well-known bus name of the service.
     fn name(self) -> &'static str {
         match self {
-            Self::Network => network::NM,
+            Self::Network => unreachable!("Network owns its mirror"),
             Self::Bluetooth => "org.bluez",
             Self::Battery => "org.freedesktop.UPower",
             Self::Brightness => "org.freedesktop.login1",
@@ -57,8 +57,6 @@ impl Change {
 enum Pending {
     /// `GetAll` for `(object path, interface)`.
     Properties(String, String),
-    /// `GetSettings` for a network profile path.
-    Profile(String),
     /// `GetSessionByPID`.
     Session,
     /// `SetBrightness`.
@@ -91,8 +89,7 @@ pub struct System {
     backlight: Option<Backlight>,
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
-    /// Saved network profile settings, by profile path.
-    profiles: Objects,
+    network: Option<stilra_network::Network>,
     bluetooth_agent: bluetooth::Agent,
     pub clock: TimeZone,
     last_error: Option<String>,
@@ -122,7 +119,7 @@ impl System {
             backlight: Backlight::read(backlights),
             backlights: backlights.into(),
             session_path: None,
-            profiles: Objects::default(),
+            network: None,
             bluetooth_agent: Default::default(),
             clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
             last_error: None,
@@ -133,12 +130,16 @@ impl System {
                 break;
             };
 
+            if service == Change::Network {
+                system.network = Some(stilra_network::Network::attach(bus)?);
+                continue;
+            }
+
             let builder = MirrorBuilder::new(service.name());
 
             let builder = match service {
-                Change::Network => builder.root("/org/freedesktop"),
                 Change::Bluetooth => builder,
-                Change::Battery | Change::Brightness => builder.properties_only(),
+                _ => builder.properties_only(),
             };
 
             system.services[service as usize] = Some(builder.start(bus)?);
@@ -234,7 +235,7 @@ impl System {
         self.bus = None;
         self.services = Default::default();
         self.pending.clear();
-        self.profiles = Objects::default();
+        self.network = None;
         self.bluetooth_agent = Default::default();
         self.session_path = None;
 

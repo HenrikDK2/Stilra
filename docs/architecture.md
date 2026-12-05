@@ -70,6 +70,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/object_manager.rs feature `object-manager`: ObjectMirror follows owner generations and applies snapshots and signals
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
+    network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures)
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
     ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `ConfirmDialog`, `IconButton` with availability layout, `Indicator` card, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`

@@ -124,6 +124,7 @@ name = "panel-system"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-network",
  "stilra-sys",
  "stilra-time",
 ]
@@ -263,6 +264,13 @@ version = "0.1.0"
 
 [[package]]
 name = "stilra-mpris"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+]
+
+[[package]]
+name = "stilra-network"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
