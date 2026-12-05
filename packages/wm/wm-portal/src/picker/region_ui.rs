@@ -9,7 +9,7 @@ use super::{
     },
 };
 
-use stilra_ui::{Rect, Rgba, text::Style};
+use stilra_ui::{Rect, Rgba, Scale, text::Style};
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
@@ -134,8 +134,10 @@ impl RegionUi {
     }
 
     /// Writes the scrim into a cleared buffer.
-    pub fn paint_scrim(&self, pixels: &mut [u32], scrim: Rgba) {
-        scrim_outside(pixels, self.width, self.tool.rect(), scrim);
+    pub fn paint_scrim(&self, pixels: &mut [u32], scale: Scale, scrim: Rgba) {
+        let hole = self.tool.rect().map(|rect| rect.scaled(scale));
+
+        scrim_outside(pixels, scale.physical(self.width), hole, scrim);
     }
 
     /// Draws the tool and toolbar over the scrim.

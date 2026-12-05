@@ -2,10 +2,12 @@ use crate::{
     Content, Result, Screen, State,
     buffer::Slot,
     paint::{Painter, Shapes},
+    scale::ScaleTarget,
 };
 
 use crate::app_menu::AppMenu;
 use stilra_ui::Rect;
+use stilra_wlclient::{Size, SurfaceScale};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -29,6 +31,7 @@ pub enum Detail {
 }
 
 mod control;
+mod state;
 pub use control::Control;
 
 /// One child role and its independently released pixel buffer.
@@ -38,6 +41,7 @@ pub struct Popup {
     id: u32,
     pub detail: Detail,
     pub surface: WlSurface,
+    scale: SurfaceScale,
     xdg: xdg_surface::XdgSurface,
     role: xdg_popup::XdgPopup,
     size: (i32, i32),
@@ -162,6 +166,13 @@ impl Screen {
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
         let surface = compositor.create_surface(queue, ());
+        let scale = SurfaceScale::new(
+            &self.tracking.scaling,
+            &surface,
+            queue,
+            ScaleTarget::Popup(id),
+        );
+        scale.set_fallback(self.tracking.output);
         let xdg = shell.get_xdg_surface(&surface, queue, id);
         let role = xdg.get_popup(None, &position, queue, id);
         layer.get_popup(&role);
@@ -179,6 +190,7 @@ impl Screen {
             notch_y: height / 2,
             id,
             surface,
+            scale,
             xdg,
             role,
             detail,
@@ -221,13 +233,7 @@ impl Screen {
             live,
         };
 
-        popup.paint(
-            shm,
-            queue,
-            content,
-            data,
-            (self.scale, &mut self.popup_shapes),
-        )
+        popup.paint(shm, queue, content, data, &mut self.popup_shapes)
     }
 }
 
@@ -237,51 +243,23 @@ impl Popup {
         Rect::new(notch, 0, self.size.0 - notch, self.size.1)
     }
 
-    pub fn page(&mut self, forward: bool) {
-        if self.detail != Detail::Status(Control::Media) {
-            return;
-        }
-
-        if forward && let Some(offset) = self.next_page.take() {
-            self.pages.push(offset);
-            self.dirty = true;
-        } else if !forward && self.pages.len() > 1 {
-            self.pages.pop();
-            self.dirty = true;
-        }
-    }
-
-    pub fn update_status(&mut self, services: &crate::services::Services) {
-        if let Detail::Status(control) = self.detail {
-            let (_, description) = control.description(services);
-
-            if self.description != description {
-                self.description.clear();
-                self.description.push_str(description);
-                self.pages.truncate(1);
-                self.dirty = true;
-            }
-        }
-    }
-
     pub fn paint(
         &mut self,
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
         data: crate::details::DetailData<'_>,
-        target: (i32, &mut Shapes),
+        shapes: &mut Shapes,
     ) -> Result<()> {
-        let (scale, shapes) = target;
-
         if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
             return Ok(());
         }
 
         let start = content.measure.then(std::time::Instant::now);
         let (width, height) = self.size;
-        let buffer_width = (width * scale) as usize;
-        let buffer_height = (height * scale) as usize;
+        let scale = self.scale.scale();
+        let buffer_width = scale.physical(width) as usize;
+        let buffer_height = scale.physical(height) as usize;
         let len = buffer_width
             .checked_mul(buffer_height)
             .ok_or("popup too large")?;
@@ -320,7 +298,8 @@ impl Popup {
         let slot = self.slot.as_mut().unwrap();
         slot.memory.copy_pixels(0, &self.pixels);
         slot.busy = true;
-        self.surface.set_buffer_scale(scale);
+        self.scale
+            .place(&self.surface, Size::new(width as u32, height as u32));
         self.surface.damage(0, 0, width, height);
         self.surface.attach(Some(&slot.buffer), 0, 0);
         self.surface.commit();

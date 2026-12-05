@@ -29,6 +29,7 @@ impl Host {
             compositor,
             shell,
             proxy.as_ref(),
+            &globals.scaling,
             &queue,
         ));
         active.region_output = name;
@@ -60,7 +61,14 @@ impl Host {
         if let (Some(compositor), Some(shell)) = (&globals.compositor, &globals.shell) {
             let queue = link.queue.handle();
 
-            active.surface = Some(Surface::new(Kind::Picker, compositor, shell, None, &queue));
+            active.surface = Some(Surface::new(
+                Kind::Picker,
+                compositor,
+                shell,
+                None,
+                &globals.scaling,
+                &queue,
+            ));
             let _ = link.connection.flush();
         }
     }

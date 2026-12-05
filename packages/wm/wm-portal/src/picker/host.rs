@@ -213,6 +213,7 @@ impl Host {
             compositor,
             shell,
             None,
+            &globals.scaling,
             &queue,
         );
 

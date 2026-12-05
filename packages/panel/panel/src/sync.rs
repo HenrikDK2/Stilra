@@ -47,7 +47,7 @@ impl State {
             screen.check_app_menu();
 
             if screen.surface.is_none() {
-                screen.create(id, compositor, shell, handle)
+                screen.create(id, compositor, shell, &self.scaling, handle)
             }
 
             screen.sync_live(&self.live);

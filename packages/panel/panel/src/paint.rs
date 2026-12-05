@@ -41,7 +41,7 @@ pub struct Painter<'a> {
     notch: &'a mut Option<Mask>,
     shadow: &'a mut BoxShadow,
     clip: Rect,
-    scale: i32,
+    scale: stilra_ui::Scale,
     height: i32,
 }
 
@@ -50,7 +50,7 @@ impl<'a> Painter<'a> {
         pixels: &'a mut [u32],
         width: i32,
         height: i32,
-        scale: i32,
+        scale: stilra_ui::Scale,
         clip: Rect,
         shapes: &'a mut Shapes,
     ) -> Self {

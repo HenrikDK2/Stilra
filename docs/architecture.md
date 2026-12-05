@@ -58,6 +58,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), the one logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`)
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
@@ -67,7 +68,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     ui/              lib `stilra-ui`: GUI toolkit, pure layer: `Rect`, `Damage` (rect list), `Theme` tokens and `Look` (config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (`Brush`, `Button`, `Toggle`, `Slider`, `Row`, `Tab`, `Segmented`), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `icons`: theme app icons via `stilra-icons`
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`)
+    wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`); `scale.rs` fractional scale + viewport per surface (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles to primaries (`icc.rs`: matrix and LUT, v2/v4); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
@@ -122,7 +123,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
-- `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
+- `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`, `stilra-scale`; `stilra-ui` -> also `stilra-scale`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 

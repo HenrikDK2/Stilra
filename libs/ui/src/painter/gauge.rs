@@ -27,7 +27,7 @@ impl Painter<'_> {
         let rect = rect.scaled(self.scale);
         let mask = self
             .shapes
-            .arc(rect.width, width * self.scale, percent.min(100));
+            .arc(rect.width, self.scale.physical(width), percent.min(100));
 
         self.canvas
             .composite(mask, rect.x, rect.y, Color::from(fill));

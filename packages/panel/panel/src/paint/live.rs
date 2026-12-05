@@ -92,7 +92,7 @@ impl Painter<'_> {
             return;
         };
 
-        let width = (label.width() + self.scale - 1) / self.scale;
+        let width = self.scale.logical_ceil(label.width());
         let shown = Rect::new(rect.x, rect.y, width, rect.height);
 
         label.draw(&mut self.ui.canvas, shown, color, self.scale);

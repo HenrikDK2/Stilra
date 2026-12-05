@@ -2,6 +2,7 @@
 
 use crate::Rect;
 use std::ops::Range;
+use stilra_scale::Scale;
 
 /// Rectangles kept apart before the list collapses into its bounding box.
 const CAPACITY: usize = 8;
@@ -111,7 +112,7 @@ fn area(rect: Rect) -> i64 {
 }
 
 /// Index ranges of `rect`'s pixel rows in a buffer of `stride` pixels per row,
-/// for a surface drawn at integer `scale`. `rect` must lie inside the surface.
+/// for a surface drawn at `scale`. `rect` must lie inside the surface.
 ///
 /// ```
 /// use stilra_ui::{Rect, damage::pixel_rows};
@@ -119,11 +120,16 @@ fn area(rect: Rect) -> i64 {
 /// let rows: Vec<_> = pixel_rows(Rect::new(1, 1, 2, 1), 2, 8).collect();
 /// assert_eq!(rows, [18..22, 26..30]);
 /// ```
-pub fn pixel_rows(rect: Rect, scale: usize, stride: usize) -> impl Iterator<Item = Range<usize>> {
-    let top = rect.y.max(0) as usize * scale;
-    let bottom = rect.bottom().max(0) as usize * scale;
-    let left = rect.x.max(0) as usize * scale;
-    let width = rect.width.max(0) as usize * scale;
+pub fn pixel_rows(
+    rect: Rect,
+    scale: impl Into<Scale>,
+    stride: usize,
+) -> impl Iterator<Item = Range<usize>> {
+    let physical = rect.scaled(scale);
+    let top = physical.y.max(0) as usize;
+    let bottom = physical.bottom().max(0) as usize;
+    let left = physical.x.max(0) as usize;
+    let width = physical.width.max(0) as usize;
 
     (top..bottom).map(move |row| {
         let start = row * stride + left;

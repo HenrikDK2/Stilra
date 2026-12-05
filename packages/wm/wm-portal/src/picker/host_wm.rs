@@ -144,7 +144,14 @@ impl Host {
             "Screen"
         };
         let queue = link.queue.handle();
-        let surface = Surface::new(Kind::Consent, compositor, shell, None, &queue);
+        let surface = Surface::new(
+            Kind::Consent,
+            compositor,
+            shell,
+            None,
+            &link.state.globals.scaling,
+            &queue,
+        );
 
         self.consent = Some(super::host::ActiveConsent {
             consent: Consent::new(request.exe, request.app_id, kind, request.label),

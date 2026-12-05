@@ -19,6 +19,7 @@ mod popup;
 mod protocol;
 mod providers;
 mod rail_actions;
+mod scale;
 mod screen;
 mod services;
 mod sync;
@@ -52,6 +53,7 @@ struct State {
     shell: Option<ZwlrLayerShellV1>,
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,
     shm: Option<WlShm>,
+    scaling: stilra_wlclient::Scaling,
     screens: BTreeMap<u32, Screen>,
     seat: stilra_wlclient::Seat<input::SurfaceKey>,
     seat_name: Option<u32>,

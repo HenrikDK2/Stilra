@@ -1,6 +1,7 @@
 //! Integer rectangles for layout, hit testing, clipping and damage.
 
 use stilra_raster::Rect as RasterRect;
+use stilra_scale::Scale;
 
 /// Axis-aligned rectangle in logical pixels. Width and height may be zero
 /// (empty); operations that shrink a rectangle saturate at zero instead of
@@ -130,14 +131,14 @@ impl Rect {
         Self::new(x, y, width, height)
     }
 
-    /// Multiplies position and size by an output scale (logical to buffer pixels).
-    pub fn scaled(self, scale: i32) -> Self {
-        Self::new(
-            self.x.saturating_mul(scale),
-            self.y.saturating_mul(scale),
-            self.width.saturating_mul(scale),
-            self.height.saturating_mul(scale),
-        )
+    /// Logical to buffer pixels at an output scale; edges round, so rectangles
+    /// that touch in logical space still touch.
+    pub fn scaled(self, scale: impl Into<Scale>) -> Self {
+        let scale = scale.into();
+        let (x, width) = scale.physical_span(self.x, self.width);
+        let (y, height) = scale.physical_span(self.y, self.height);
+
+        Self::new(x, y, width, height)
     }
 
     /// The `stilra-raster` rectangle with the same pixels; empty sizes become zero.

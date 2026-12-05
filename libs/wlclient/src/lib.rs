@@ -78,6 +78,7 @@ mod globals;
 pub mod layer;
 pub mod lock;
 mod output;
+pub mod scale;
 pub mod seat;
 mod shm;
 mod size;
@@ -96,6 +97,7 @@ pub use seat::{
     SeatHandler,
 };
 
+pub use scale::{Scale, ScaleHandler, Scaling, SurfaceScale};
 pub use shm::{BufferData, Slot, SlotRing};
 pub use size::Size;
 pub use source::Source;

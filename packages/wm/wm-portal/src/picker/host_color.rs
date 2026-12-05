@@ -75,11 +75,11 @@ impl Host {
 
         // Transparent: the frame wm captured must not contain the overlay.
         self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
+        self.pixels.resize(surface.pixel_count(), 0);
 
         let mut painter = Painter::new(
             &mut self.pixels,
-            (width, height),
+            ((width, height), surface.scale()),
             &mut self.shapes,
             text,
             &look.theme,

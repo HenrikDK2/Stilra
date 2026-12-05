@@ -1,4 +1,6 @@
 mod paint;
+mod rail;
+mod scale;
 use crate::{
     Content, Result, State,
     buffer::Slot,
@@ -8,7 +10,14 @@ use crate::{
     widgets::Rail,
 };
 
-use stilra_ui::interact::{Change, Focus, Interact};
+pub(crate) use scale::ScaleTracking;
+
+use stilra_ui::{
+    Scale,
+    interact::{Change, Focus, Interact},
+};
+
+use stilra_wlclient::{Scaling, SurfaceScale};
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -60,7 +69,10 @@ pub struct Screen {
     pub surface: Option<WlSurface>,
     pub(crate) role: Option<ZwlrLayerSurfaceV1>,
     pub logical: (u32, u32),
-    pub scale: i32,
+    /// Scale the surface is drawn at: the compositor's preferred one, else the output's.
+    pub scale: Scale,
+    /// Output scale, the surface's scale tracker and the protocols it was made from.
+    pub(crate) tracking: ScaleTracking,
     pub rail: Option<Rail>,
     slots: Vec<Slot>,
     pixels: Vec<u32>,
@@ -105,7 +117,8 @@ impl Screen {
             surface: None,
             role: None,
             logical: (0, 0),
-            scale: 1,
+            scale: Scale::ONE,
+            tracking: ScaleTracking::default(),
             rail: None,
             slots: vec![],
             pixels: vec![],
@@ -120,9 +133,11 @@ impl Screen {
         id: u32,
         compositor: &WlCompositor,
         shell: &ZwlrLayerShellV1,
+        scaling: &Scaling,
         queue: &QueueHandle<State>,
     ) {
         let surface = compositor.create_surface(queue, ());
+        self.track_scale(scaling, &surface, queue, id);
         let role = shell.get_layer_surface(
             &surface,
             Some(&self.output),
@@ -284,62 +299,6 @@ impl Screen {
 
         if let Some(slot) = self.slots.iter_mut().find(|slot| slot.buffer == *buffer) {
             slot.busy = false
-        }
-    }
-
-    /// Repaints the dock widgets that show `app_id`.
-    pub fn invalidate_dock(&mut self, app_id: &str) {
-        let Some(rail) = &self.rail else { return };
-
-        for (position, app) in rail.plan.apps.iter().enumerate() {
-            if app.key == app_id
-                && let Some(dirty) = self.dirty.get_mut(rail.dock_start() + position + 1)
-            {
-                *dirty = true;
-            }
-        }
-    }
-
-    /// Repaints the rail clock, and the calendar popup that shows the time too.
-    pub fn invalidate_clock(&mut self) {
-        if let Some(rail) = &self.rail {
-            self.dirty[rail.widgets.len()] = true;
-        }
-
-        if self.detail == Some(crate::popup::Detail::Calendar)
-            && let Some(popup) = &mut self.popup
-        {
-            popup.dirty = true;
-        }
-    }
-
-    /// Pointer moved over rail widget `index`.
-    pub fn hover_rail(&mut self, index: Option<usize>) {
-        let Some(rail) = &mut self.rail else { return };
-        let change = rail.pointer.hover(index);
-
-        self.mark_rail(change);
-    }
-
-    /// Keyboard focus moved to rail widget `index`.
-    pub fn focus_rail(&mut self, index: Option<usize>) {
-        let Some(rail) = &mut self.rail else { return };
-        let change = rail.focus.set(index);
-
-        self.mark_rail(change);
-    }
-
-    /// Keyboard focus left the surface: no rail focus ring.
-    pub fn lose_keyboard(&mut self) {
-        let Some(rail) = &mut self.rail else { return };
-        let change = rail.focus.sync(false);
-
-        self.mark_rail(change);
-    }
-
-    fn mark_rail(&mut self, change: Option<Change>) {
-        for index in change.into_iter().flat_map(Change::ids) {
-            self.dirty[index + 1] = true;
         }
     }
 }

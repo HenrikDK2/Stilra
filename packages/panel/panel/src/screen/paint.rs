@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::Size;
 
 impl Screen {
     fn available_slot(
@@ -99,9 +100,7 @@ impl Screen {
             return Ok(());
         }
 
-        let scale = self.scale as usize;
-        let width = (w as usize).checked_mul(scale).ok_or("panel too wide")?;
-        let height = (h as usize).checked_mul(scale).ok_or("panel too tall")?;
+        let (width, height) = self.buffer_dimensions()?;
         let len = width
             .checked_mul(height)
             .filter(|n| *n <= i32::MAX as usize / 4)
@@ -124,7 +123,7 @@ impl Screen {
         let drawer = self.drawer.map(|_| self.drawer_layout());
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
-        let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);
+        let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
 
         let surface = self.surface.as_ref().unwrap();
 
@@ -180,6 +179,7 @@ impl Screen {
         }
 
         let backing_bytes = (self.pixels.capacity() + len * self.slots.len()) * size_of::<u32>();
+        self.place_buffer(surface, Size::new(w, h));
         let slot = &mut self.slots[i];
 
         for (j, stale) in slot.stale.iter().enumerate() {
@@ -204,10 +204,6 @@ impl Screen {
 
         self.dirty.fill(false);
         slot.busy = true;
-
-        if surface.version() >= 3 {
-            surface.set_buffer_scale(self.scale)
-        }
 
         surface.attach(Some(&slot.buffer), 0, 0);
         surface.commit();

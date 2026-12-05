@@ -6,7 +6,7 @@ use crate::paint::{self, Frame, Progress};
 use crate::{Result, State, playlist::Playlist};
 
 use stilra_wlclient::{
-    FrameClock, LayerSurface, OutputId, Size, SlotRing,
+    FrameClock, LayerSurface, OutputId, Scale, Scaling, Size, SlotRing, SurfaceScale,
     layer::{Anchor, Layer, ZwlrLayerShellV1},
     wayland_client::{
         Proxy, QueueHandle,
@@ -35,7 +35,10 @@ const SURFACE_VERSION_DAMAGE_BUFFER: u32 = 4;
 pub struct Screen {
     pub layer: Option<LayerSurface>,
     /// Output scale the buffers are drawn for; set on reset.
-    pub scale: i32,
+    pub scale: Scale,
+    /// Integer scale of the output: the scale until the compositor prefers a fractional one.
+    pub output_scale: Scale,
+    surface_scale: Option<SurfaceScale>,
     /// Size in logical pixels from the last configure; zero until configured.
     pub logical: Size,
     /// Bumped on reset so stale worker results and frame callbacks are ignored.
@@ -66,10 +69,12 @@ pub struct Screen {
 }
 
 impl Screen {
-    pub fn new(scale: i32) -> Self {
+    pub fn new(output_scale: Scale) -> Self {
         Self {
             layer: None,
-            scale,
+            scale: output_scale,
+            output_scale,
+            surface_scale: None,
             logical: Size::default(),
             generation: 0,
             settings: None,
@@ -93,8 +98,7 @@ impl Screen {
         &mut self,
         id: OutputId,
         output: &WlOutput,
-        compositor: &WlCompositor,
-        shell: &ZwlrLayerShellV1,
+        (compositor, shell, scaling): (&WlCompositor, &ZwlrLayerShellV1, &Scaling),
         queue: &QueueHandle<State>,
     ) {
         let layer = LayerSurface::builder(Layer::Background)
@@ -104,8 +108,44 @@ impl Screen {
             .exclusive_zone(-1)
             .input_passthrough()
             .build(compositor, shell, queue, id);
+        let surface_scale = SurfaceScale::new(scaling, layer.surface(), queue, id);
+        surface_scale.set_fallback(self.output_scale);
 
+        self.scale = surface_scale.scale();
+        self.surface_scale = Some(surface_scale);
         self.layer = Some(layer);
+    }
+
+    /// The output's integer scale: used until the compositor prefers a fractional one.
+    pub fn set_output_scale(&mut self, scale: Scale) {
+        self.output_scale = scale;
+
+        if let Some(surface_scale) = &self.surface_scale {
+            surface_scale.set_fallback(scale);
+        }
+
+        self.sync_scale();
+    }
+
+    /// Adopts the surface's current scale; a change starts over at the new size.
+    pub fn sync_scale(&mut self) {
+        let scale = self
+            .surface_scale
+            .as_ref()
+            .map_or(self.output_scale, SurfaceScale::scale);
+
+        if scale != self.scale {
+            self.scale = scale;
+            self.reset();
+        }
+    }
+
+    /// Buffer size of the surface at the current scale.
+    fn physical(&self) -> Size {
+        match &self.surface_scale {
+            Some(scale) => scale.physical(self.logical),
+            None => self.logical.scaled(self.scale.ceil() as u32),
+        }
     }
 
     /// Forget everything derived from the old output state.
@@ -127,7 +167,7 @@ impl Screen {
             return None;
         }
 
-        let size = self.logical.scaled(self.scale as u32);
+        let size = self.physical();
 
         Some((size.width as usize, size.height as usize))
     }
@@ -175,8 +215,12 @@ impl Screen {
 
         let damage = paint::draw(slot, &frame);
 
-        if surface.version() >= SURFACE_VERSION_BUFFER_SCALE {
-            surface.set_buffer_scale(self.scale);
+        match &self.surface_scale {
+            Some(scale) => scale.place(&surface, self.logical),
+            None if surface.version() >= SURFACE_VERSION_BUFFER_SCALE => {
+                surface.set_buffer_scale(self.scale.ceil());
+            }
+            None => (),
         }
 
         slot.attach(&surface);
@@ -208,9 +252,8 @@ impl Screen {
             return;
         }
 
-        let scale = self.scale as usize;
-        let logical_left = left / scale;
-        let logical_right = right.div_ceil(scale);
+        let logical_left = (self.scale.logical_ceil(left as i32) - 1).max(0) as usize;
+        let logical_right = self.scale.logical_ceil(right as i32) as usize;
         surface.damage(
             logical_left as i32,
             0,

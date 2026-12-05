@@ -8,6 +8,7 @@ use crate::{Look, Rect, Rgba};
 use cache::Lru;
 use shaper::Shaper;
 use stilra_raster::{Canvas, Color, Mask};
+use stilra_scale::Scale;
 
 /// Shaped labels kept; the least recently drawn goes first.
 const LABEL_CACHE: usize = 512;
@@ -61,15 +62,24 @@ impl Style {
         Self { weight, ..self }
     }
 
+    /// The style with its size in buffer pixels at `scale`: for the `Text::draw*`
+    /// methods, which work in buffer pixels.
+    pub fn scaled(self, scale: Scale) -> Self {
+        Self {
+            px: scale.physical(self.px),
+            ..self
+        }
+    }
+
     /// Height of a line box.
     pub const fn line(self) -> i32 {
         self.px * 14 / 10
     }
 
     /// Size in buffer pixels at `scale`, shrunk to fit `height` logical pixels.
-    fn at(self, height: i32, scale: i32) -> Self {
+    fn at(self, height: i32, scale: Scale) -> Self {
         Self {
-            px: self.px.min(height).saturating_mul(scale),
+            px: scale.physical(self.px.min(height)),
             ..self
         }
     }
@@ -95,9 +105,12 @@ impl Label {
     }
 
     /// Draws centered in the logical `rect`, baseline at its optical middle.
-    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, rgba: Rgba, scale: i32) {
-        let left = rect.x * scale + (rect.width * scale - self.width()) / 2;
-        let baseline = rect.y * scale + (rect.height * scale + self.px * 3 / 4) / 2;
+    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, rgba: Rgba, scale: impl Into<Scale>) {
+        let scale = scale.into();
+        let (x, width) = scale.physical_span(rect.x, rect.width);
+        let (y, height) = scale.physical_span(rect.y, rect.height);
+        let left = x + (width - self.width()) / 2;
+        let baseline = y + (height + self.px * 3 / 4) / 2;
 
         canvas.composite(&self.mask, left, baseline - self.px, Color::from(rgba));
     }
@@ -176,8 +189,9 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         height: i32,
-        scale: i32,
+        scale: impl Into<Scale>,
     ) -> Option<&Label> {
+        let scale = scale.into();
         let style = style.into().at(height, scale);
         let shaper = &mut self.shaper;
 
@@ -192,10 +206,11 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         rect: Rect,
-        scale: i32,
+        scale: impl Into<Scale>,
     ) -> Option<&Label> {
+        let scale = scale.into();
         let style = style.into().at(rect.height, scale);
-        let limit = rect.width.saturating_mul(scale);
+        let limit = scale.physical(rect.width);
         let Self {
             shaper,
             fitted,
@@ -217,8 +232,9 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         rect: Rect,
-        scale: i32,
+        scale: impl Into<Scale>,
     ) -> usize {
+        let scale = scale.into();
         let style = style.into().at(rect.height, scale);
 
         line_end(
@@ -226,13 +242,13 @@ impl Text {
             &mut self.ends,
             text,
             style,
-            rect.width.saturating_mul(scale),
+            scale.physical(rect.width),
         )
     }
 
     /// Advance width of one line in buffer pixels.
     pub fn measure(&mut self, text: &str, style: Style) -> i32 {
-        self.label(text, style, style.px, 1)
+        self.label(text, style, style.px, Scale::ONE)
             .map_or(0, Label::advance)
     }
 
@@ -268,7 +284,7 @@ impl Text {
         at: (i32, i32),
         rgba: Rgba,
     ) {
-        if let Some(label) = self.label(text, style, style.px, 1) {
+        if let Some(label) = self.label(text, style, style.px, Scale::ONE) {
             label.draw_at(canvas, at, rgba);
         }
     }
@@ -282,7 +298,7 @@ impl Text {
         (center_x, y): (i32, i32),
         rgba: Rgba,
     ) {
-        if let Some(label) = self.label(text, style, style.px, 1) {
+        if let Some(label) = self.label(text, style, style.px, Scale::ONE) {
             label.draw_at(canvas, (center_x - label.advance() / 2, y), rgba);
         }
     }
@@ -298,7 +314,7 @@ impl Text {
     ) {
         let line = Rect::new(0, 0, width, style.px);
 
-        if let Some(label) = self.ellipsized(text, style, line, 1) {
+        if let Some(label) = self.ellipsized(text, style, line, Scale::ONE) {
             label.draw_at(canvas, at, rgba);
         }
     }
@@ -371,7 +387,7 @@ fn fit_label(
     ends: &mut Lru<(Style, i32), usize>,
     text: &str,
     style: Style,
-    (limit, scale): (i32, i32),
+    (limit, scale): (i32, Scale),
 ) -> Option<Label> {
     let end = line_end(shaper, ends, text, style, limit);
 
@@ -380,7 +396,7 @@ fn fit_label(
     }
 
     let ellipsis = shaper.shape(ELLIPSIS, style)?.width();
-    let ellipsis = (ellipsis + scale - 1) / scale * scale;
+    let ellipsis = scale.physical(scale.logical_ceil(ellipsis));
     let end = line_end(shaper, ends, &text[..end], style, limit - ellipsis);
     let cut = format!("{}{ELLIPSIS}", &text[..end]);
 

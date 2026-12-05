@@ -84,12 +84,12 @@ impl BoxShadow {
 
         let scale = painter.scale();
         let geometry = Geometry {
-            width: rect.width * scale,
-            height: rect.height * scale,
-            radius: self.radius * scale,
-            blur: self.blur * scale,
-            margin: self.margin * scale,
-            offset: (self.offset.0 * scale, self.offset.1 * scale),
+            width: scale.physical(rect.width),
+            height: scale.physical(rect.height),
+            radius: scale.physical(self.radius),
+            blur: scale.physical(self.blur),
+            margin: scale.physical(self.margin),
+            offset: (scale.physical(self.offset.0), scale.physical(self.offset.1)),
         };
 
         if self.built != Some(geometry) {

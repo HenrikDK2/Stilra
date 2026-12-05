@@ -187,7 +187,7 @@ impl crate::Screen {
 
     /// True on outputs too narrow for detail popups: details expand inside the dashboard.
     fn narrow(&self) -> bool {
-        self.output_width / self.scale < 734
+        self.scale.logical_ceil(self.output_width) < 734
     }
 
     pub fn inline_detail(&self) -> bool {

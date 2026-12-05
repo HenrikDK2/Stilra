@@ -80,6 +80,7 @@ impl Host {
             }
             Event::Entered(kind) => kind == Kind::Color,
             Event::Released(kind) => self.released(kind),
+            Event::Scale => true,
             Event::Key(Kind::Color, key) => {
                 let reply = self
                     .active
