@@ -115,7 +115,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
   flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_tools.py maps named flows to build targets; policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; flow_tools.py maps named flows to the binaries they build; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
   bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
-  checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
+  checks/            lint.py runs preflight in one process, lint_cache.py caches content checks, lint_rust.py scopes Rust checks against main; check-*.py holds policy rules
   hooks/             Claude and Codex shell guards and git hooks (commit-msg, strip-attribution)
   dev/               check-gate.py schedules gate stages; check_gate_cache.py records passing suite input hashes on clean main; lead-merge merges and checks batches; mold-linker selects mold for local Cargo aliases; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
 ```
@@ -168,6 +168,8 @@ and completion live in `capture/pace_copy.rs`.
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 
 `just lint` checks links and doc reachability from here and `AGENTS.md`.
+
+`just lint` formats changed Rust files and runs Clippy for changed crates and their reverse dependencies. Cargo or toolchain configuration changes use the whole workspace. The merge gate always formats and lints the whole workspace.
 
 ## Dependencies
 

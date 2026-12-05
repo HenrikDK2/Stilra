@@ -38,20 +38,6 @@ INCLUDE = re.compile(
 SCANNER = re.compile(r'generate_(?:interfaces|client_code|server_code)!\(\s*"([^"]+)"')
 
 root = Path(__file__).resolve().parents[2]
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--metadata-stdin", action="store_true", help=argparse.SUPPRESS)
-args = parser.parse_args()
-
-if args.metadata_stdin:
-    meta = json.load(sys.stdin)
-else:
-    meta = json.loads(
-        subprocess.check_output(
-            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=root
-        )
-    )
-
-packages = {p["name"]: p for p in meta["packages"]}
 
 
 def group_of(path):
@@ -68,42 +54,42 @@ def group_of(path):
             sys.exit(f"invalid package path: {relative}")
 
 
-groups = {name: group_of(p["manifest_path"]) for name, p in packages.items()}
-
-
-def allowed(owner, dependency):
+def allowed(groups, owner, dependency):
     if groups[dependency] == LIBS:
         return True
 
     return groups[owner] != LIBS and groups[owner] == groups[dependency]
 
 
-problems = []
-used_exceptions = set()
+def dependency_problems(packages, groups):
+    problems = []
+    used_exceptions = set()
 
-for name, package in packages.items():
-    for dep in package["dependencies"]:
-        target = dep["name"]
+    for name, package in packages.items():
+        for dep in package["dependencies"]:
+            target = dep["name"]
 
-        if target not in packages or allowed(name, target):
-            continue
+            if target not in packages or allowed(groups, name, target):
+                continue
 
-        edge = (name, target)
-        kind = dep["kind"] or "normal"
+            edge = (name, target)
+            kind = dep["kind"] or "normal"
 
-        if kind == "dev" and edge in TEST_ONLY:
-            used_exceptions.add(edge)
-            print(f"test-only exception: {name} -> {target}: {TEST_ONLY[edge]}")
-            continue
+            if kind == "dev" and edge in TEST_ONLY:
+                used_exceptions.add(edge)
+                print(f"test-only exception: {name} -> {target}: {TEST_ONLY[edge]}")
+                continue
 
-        owner_kind = "libs crate" if groups[name] == LIBS else f"package {groups[name]}"
-        problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
+            owner_kind = "libs crate" if groups[name] == LIBS else f"package {groups[name]}"
+            problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
 
-for edge in sorted(set(TEST_ONLY) - used_exceptions):
-    problems.append(f"stale TEST_ONLY entry: {edge[0]} -> {edge[1]}")
+    for edge in sorted(set(TEST_ONLY) - used_exceptions):
+        problems.append(f"stale TEST_ONLY entry: {edge[0]} -> {edge[1]}")
+
+    return problems
 
 
-def reaches_other_package(owner, target):
+def reaches_other_package(groups, owner, target):
     """True when `owner` reads a file that lives outside its package and libs/."""
     try:
         other = group_of(target)
@@ -113,23 +99,66 @@ def reaches_other_package(owner, target):
     return other != groups[owner] and other != LIBS
 
 
-for name, package in packages.items():
-    crate_dir = Path(package["manifest_path"]).parent
+def scan(packages, groups, sources, probes):
+    problems = dependency_problems(packages, groups)
+    references = {}
 
-    for source in crate_dir.rglob("*.rs"):
-        text = source.read_text()
+    for name, crate_dir, source in sources:
+        text = probes.read(source)
         # Includes resolve against the file, scanner macros against the crate.
-        references = [
+        includes = [
             (source.parent, match.group(1) or match.group(2)) for match in INCLUDE.finditer(text)
         ] + [(crate_dir, match.group(1)) for match in SCANNER.finditer(text)]
 
-        for base, reference in references:
-            target = (base / reference).resolve()
+        for base, reference in includes:
+            target = Path(probes.record("resolve", base / reference))
 
-            if reaches_other_package(name, target):
+            if reaches_other_package(groups, name, target):
                 problems.append(f"{source.relative_to(root)} reads {target.relative_to(root)}")
 
-if problems:
-    sys.exit("crate graph violations:\n  " + "\n  ".join(problems))
+            if target.is_relative_to(root):
+                references.setdefault(str(target.relative_to(root)), []).append(name)
 
-print(f"crate graph ok ({len(packages)} workspace crates)")
+    return problems, references
+
+
+def check(cache, metadata):
+    packages = {package["name"]: package for package in metadata["packages"]}
+    groups = {name: group_of(package["manifest_path"]) for name, package in packages.items()}
+    sources = []
+
+    for name, package in packages.items():
+        crate_dir = Path(package["manifest_path"]).parent
+        sources.extend((name, crate_dir, source) for source in sorted(crate_dir.rglob("*.rs")))
+
+    key = [cache.version("check-crates.py"), metadata, [str(source) for _, _, source in sources]]
+    problems, references = cache.graph(
+        "crate-graph", key, lambda probes: scan(packages, groups, sources, probes)
+    )
+
+    if problems:
+        sys.exit("crate graph violations:\n  " + "\n  ".join(problems))
+
+    print(f"crate graph ok ({len(packages)} workspace crates)")
+
+    return references
+
+
+if __name__ == "__main__":
+    from lint_cache import LintCache
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--metadata-stdin", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    metadata = (
+        json.load(sys.stdin)
+        if args.metadata_stdin
+        else json.loads(
+            subprocess.check_output(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=root
+            )
+        )
+    )
+    cache = LintCache()
+    check(cache, metadata)
+    cache.flush()

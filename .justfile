@@ -19,39 +19,17 @@ workspace-tests: flow-tools
 workspace-test-artifacts:
     @{{workspace_test}} --no-run --message-format=json
 
-# Check formatting, the dependency policy and lint all targets.
-[parallel]
-lint: lint-preflight lint-rust
+# Check repository policy and lint Rust changes against main.
+lint:
+    python3 scripts/checks/lint.py lint
 
 [private]
-[parallel]
-lint-preflight: lint-shaders lint-quality lint-docs lint-policy
+lint-preflight:
+    python3 scripts/checks/lint.py preflight
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
-check-docs: lint-docs lint-policy
-
-[private]
-lint-shaders:
-    ./scripts/checks/shaders
-
-[private]
-lint-quality:
-    python3 scripts/checks/check-quality.py
-
-[private]
-lint-docs:
-    python3 scripts/checks/check-docs.py
-
-[private]
-lint-policy:
-    ./scripts/checks/check-deps.py --crate-graph
-    ./scripts/checks/check-lines.py
-    python3 scripts/checks/check-perf-doc.py
-    python3 scripts/checks/check-attribution.py
-    python3 scripts/checks/check-python.py
-
-[private]
-lint-rust: lint-format lint-clippy
+check-docs:
+    python3 scripts/checks/lint.py docs
 
 [private]
 lint-format:
