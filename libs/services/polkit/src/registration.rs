@@ -1,17 +1,30 @@
+use crate::{SERVICE, authority::registration};
 use std::{collections::VecDeque, env, io, os::fd::AsFd};
 use stilra_dbus::{Connection, Kind, Message, Value, owner_changed_rule};
-use stilra_polkit_agent::{SERVICE, authority::registration};
 use stilra_sys::event::{Poll, Timer};
 
-pub const BUS_NAME: &str = "org.freedesktop.DBus";
-pub const LOGIN: &str = "org.freedesktop.login1";
+const BUS_NAME: &str = "org.freedesktop.DBus";
+const LOGIN: &str = "org.freedesktop.login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 
 /// Keeps messages received beside a synchronous setup reply for later dispatch.
+///
+/// ```no_run
+/// # fn example() -> std::io::Result<()> {
+/// use stilra_dbus::Connection;
+/// use stilra_polkit_agent::registration::Registration;
+/// let mut bus = Connection::system()?;
+/// if let Some(mut agent) = Registration::open(&mut bus)? {
+///     // Run the agent on this connection, starting with queued messages.
+///     agent.close(&mut bus)?;
+/// }
+/// # Ok(())
+/// # }
+/// ```
 pub struct Registration {
     pub owner: String,
-    pub login: String,
-    pub session: String,
+    login: String,
+    session: String,
     pub pending: VecDeque<Message>,
 }
 

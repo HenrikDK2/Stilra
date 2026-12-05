@@ -1,5 +1,5 @@
 use super::Result;
-use std::{env, path::PathBuf};
+use std::{ffi::OsString, path::PathBuf};
 use stilra_config::{default_path, edit_file, set_block_settings};
 
 pub struct Options {
@@ -8,8 +8,7 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn parse() -> Result<Self> {
-        let mut args = env::args_os().skip(1);
+    pub fn parse(mut args: impl Iterator<Item = OsString>) -> Result<Self> {
         let mut path = None;
         let mut dry = false;
 

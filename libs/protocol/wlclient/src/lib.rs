@@ -69,6 +69,9 @@
 
 #![forbid(unsafe_code)]
 
+mod private_display;
+pub use private_display::connect_private_display;
+
 mod buffered_surface;
 mod client_wait;
 pub mod clipboard;

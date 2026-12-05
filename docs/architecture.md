@@ -45,7 +45,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
       src/config/    panel config and embedded defaults
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
-  shell/polkit/stilra-polkit/  session authority registration, dialog policy and layer UI
+  shell/polkit/stilra-polkit/  challenge dispatch, dialog policy and layer UI
   shell/osd/               the osd package
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   shell/lock/              the lock screen package
@@ -91,7 +91,7 @@ libs/                shared libraries
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer, FixtureObjects
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
-    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
+    wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); private display socket guard for benchmark clients; seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control), data_transfer.rs (readiness-driven selection descriptors)
   toolkit/
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM/GIF/BMP/ICO/WebP/baseline TIFF decoding, static SVG thumbnails via feature `svg` (-> `stilra-svg`), PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
@@ -115,7 +115,7 @@ libs/                shared libraries
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands; flash sessions guard whole-drive identity and request exclusive descriptors
     login/           lib `stilra-login`: local accounts, session lookup, seat control and device leases, sleep inhibitors and logind action requests
-    polkit/          lib `stilra-polkit-agent`: authority messages, local identity expansion and helper conversation
+    polkit/          lib `stilra-polkit-agent`: authority messages, session registration, local identity expansion and helper conversation
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload

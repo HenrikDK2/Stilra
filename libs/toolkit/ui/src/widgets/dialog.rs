@@ -15,6 +15,30 @@ pub struct DialogCard {
 }
 
 impl DialogCard {
+    /// Center within an already width-constrained area.
+    pub fn within(area: Rect, height: i32) -> Self {
+        let card = Rect::new(
+            area.x,
+            area.y + (area.height - height) / 2,
+            area.width,
+            height,
+        );
+        Self {
+            backdrop: area,
+            card,
+        }
+    }
+
+    pub fn bounds(self) -> Rect {
+        self.card
+    }
+
+    /// Paint only the card and its border. The caller owns the surrounding scrim.
+    pub fn paint_bordered(self, brush: &mut Brush) {
+        brush.painter.fill(self.card, 14, brush.theme.popover);
+        brush.painter.ring(self.card, 14, 1, brush.theme.border);
+    }
+
     pub fn centered(backdrop: Rect, width: i32, height: i32) -> Self {
         let width = width.min(backdrop.width.saturating_sub(24)).max(1);
         let card = Rect::new(

@@ -1,6 +1,10 @@
 use super::dialog::{Dialog, NoticeKind};
 use stilra_app::Size;
-use stilra_ui::{Brush, Rect, interact::State, text::Style, widgets::PasswordField};
+use stilra_ui::{
+    Brush, Rect,
+    text::Style,
+    widgets::{DialogCard, PasswordField},
+};
 
 const WIDTH: i32 = 384;
 const UNIT: i32 = 4;
@@ -77,10 +81,10 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     let buttons_y =
         field_y + CONTROL_HEIGHT + PAD + i32::from(!notice.is_empty()) * (GAP + CAPTION_HEIGHT);
     let height = buttons_y + CONTROL_HEIGHT + PAD;
-    let card = Rect::new(area.x, (area.height - height) / 2, area.width, height);
+    let panel = DialogCard::within(area, height);
+    let card = panel.bounds();
     let row = |y, h| Rect::new(card.x + PAD, card.y + y, width, h);
-    brush.painter.fill(card, 14, theme.popover);
-    brush.painter.ring(card, 14, 1, theme.border);
+    panel.paint_bordered(brush);
 
     let info = paint_title(brush, card, &lines);
 
@@ -178,38 +182,15 @@ fn paint_buttons(dialog: &Dialog, brush: &mut Brush, row: Rect) -> [Rect; 2] {
 }
 
 fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
-    let theme = brush.theme;
-
     if let Some((_, visible)) = &dialog.prompt {
-        if *visible {
-            brush.painter.fill(answer, 10, theme.card);
-            let scale = brush.painter.scale();
-            let text = dialog.answer.text();
-            // The field's tail fits even for wide glyphs. Never cache a visible PAM reply.
-            let count = (answer.width.saturating_sub(12) / 20).max(0) as usize;
-            let start = text
-                .char_indices()
-                .rev()
-                .take(count)
-                .last()
-                .map_or(text.len(), |(i, _)| i);
-            if let Some(label) = brush.text.transient_label(
-                &text[start..],
-                Style::new(16, 500),
-                answer.height,
-                scale,
-            ) {
-                label.draw(&mut brush.painter.canvas, answer, theme.text1, scale);
-            }
-        } else {
-            PasswordField::new(answer, dialog.answer.text().chars().count())
-                .error(dialog.retry)
-                .paint(brush, State::default());
-        }
-
-        if dialog.focus == 2 {
-            brush.painter.ring(answer, 10, 2, theme.focus);
-        }
+        PasswordField::paint_reply(
+            brush,
+            answer,
+            dialog.answer.text(),
+            *visible,
+            dialog.retry,
+            dialog.focus == 2,
+        );
     }
 }
 

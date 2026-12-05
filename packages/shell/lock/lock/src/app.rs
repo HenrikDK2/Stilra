@@ -13,9 +13,7 @@ use stilra_app::lock_screen::{Identity, Painting, Screen, View, shake};
 use stilra_app::{LockViews, Runtime, lock_views};
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
-use stilra_wlclient::{
-    KeyEvent, OutputId, Seat, Source, monotonic_ns, wayland_client::protocol::wl_seat::WlSeat,
-};
+use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -183,13 +181,12 @@ impl App {
 
 /// Locks the session and runs until the user unlocks it or the lock is refused.
 pub fn run() -> Result<i32> {
-    let (source, globals) = Source::<App>::connect()?;
-    let queue = source.handle();
+    let (mut runtime, globals) = Runtime::<App>::connect()?;
+    let queue = runtime.queue();
     let auth = Auth::from_env();
-    let mut runtime = Runtime::new(source)?;
-    let mut seat = Seat::<OutputId>::builder().keyboard().build();
-
-    seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
+    let seat = Seat::<OutputId>::builder()
+        .keyboard()
+        .bind(&globals, &queue)?;
 
     let identity = Identity::load(auth.user());
     let mut app = App {
@@ -198,10 +195,7 @@ pub fn run() -> Result<i32> {
         screens: LockViews::request(&globals, &queue)?,
         secret: Secret::default(),
         auth,
-        verdicts: runtime.mailbox(|app: &mut App, verdict| {
-            app.verdict(verdict);
-            Ok(())
-        })?,
+        verdicts: runtime.model_mailbox(App::verdict)?,
         identity,
         painting: Painting::new(),
         caps: false,

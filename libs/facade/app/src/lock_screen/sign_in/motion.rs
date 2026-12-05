@@ -2,7 +2,31 @@
 
 use std::{fs, time::Duration};
 
-pub(super) struct Motion {
+/// Account row position and frame scheduling for one paint.
+///
+/// ```
+/// use stilra_app::lock_screen::sign_in::AccountMotion;
+/// let mut motion = AccountMotion::new(0);
+/// let frame = motion.frame(0);
+/// assert_eq!(frame.position, 0.0);
+/// assert!(!frame.moving);
+/// ```
+pub struct AccountFrame {
+    pub position: f32,
+    /// Request another compositor frame.
+    pub moving: bool,
+    /// Repaint this frame, including the final frame of a transition.
+    pub changed: bool,
+}
+
+/// Tracks an account row selection using the shell animation preference.
+/// ```no_run
+/// use stilra_app::lock_screen::sign_in::AccountMotion;
+/// let mut motion = AccountMotion::new(0);
+/// motion.select(2, 0, true);
+/// let frame = motion.frame(16_000_000);
+/// ```
+pub struct AccountMotion {
     duration: u64,
     origin: f32,
     target: usize,
@@ -10,7 +34,7 @@ pub(super) struct Motion {
     moving: bool,
 }
 
-impl Motion {
+impl AccountMotion {
     pub fn new(target: usize) -> Self {
         Self {
             duration: duration(),
@@ -29,12 +53,16 @@ impl Motion {
         self.moving = animate && self.duration > 0 && distance > 0.0;
     }
 
-    pub fn frame(&mut self, now: u64) -> (f32, bool, bool) {
+    pub fn frame(&mut self, now: u64) -> AccountFrame {
         let (position, active) = self.position(now);
         let changed = self.moving;
         self.moving = active;
 
-        (position, active, changed)
+        AccountFrame {
+            position,
+            moving: active,
+            changed,
+        }
     }
 
     fn position(&self, now: u64) -> (f32, bool) {

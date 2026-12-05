@@ -102,6 +102,18 @@ With the ui feature, `ui::widgets::Menu` lays out borrowed row, toggle and slide
 
 `cli` passes OS arguments to a fallible entry point. `log` writes named diagnostics. `CommandSocket::claim(path, command)?` forwards to an existing owner or returns the new listener adapter. In Python flows, `with app_session(program, ready=pattern) as (display, client):` starts the compositor and client, waits for stderr readiness and owns teardown.
 
+Shell apps use `Runtime::connect` for the registry and poll, `runtime.queue()` for protocol setup, and `Seat::builder().keyboard().bind(&globals, &queue)?` for input. `Runtime::model_mailbox` takes infallible model updates directly. `command_status` preserves model exit codes and `usage_or_exit` reports usage errors with status 2. `TimedOverlay::standard` supplies the shell indicator timeout.
+
+Lock and greeter share sign-in painting and password dots. `AccountMotion` follows shell animation preferences and runs on the caller's frame clock. Polkit keeps its prompt, account picker and retry policy and uses `DialogCard` and `PasswordField::paint_reply` for card and reply paint. `stilra_polkit_agent::registration::Registration` handles authority and session lifecycle and keeps messages that arrive during registration for dispatch.
+
+The shell survey ranked extraction candidates by app lines saved and likely callers:
+
+1. Runtime, seat, CLI and mailbox setup. These save lines across three Wayland runtimes and also fit panel or portal clients with their own model.
+2. Authority registration. This removes the largest app module and gives another PolicyKit frontend the same sender validation and orderly shutdown.
+3. Account motion. Greeter owns the selection while the facade owns timing, interpolation and the system animation preference.
+4. Prompt paint and card geometry. Polkit shares password-dot paint with sign-in and supplies its own card dimensions. Its text account selector and the sign-in portrait row serve different controls.
+5. Config and command transport. Calibrate saves on demand, wallpaper reads settings at startup and OSD already uses the shared command socket. Long-running clients with editable settings can use the existing typed config watcher.
+
 ## Migration slices
 
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.

@@ -72,6 +72,23 @@ impl<M> AsFd for Runtime<'_, M> {
 }
 
 impl<'a, M: 'static> Runtime<'a, M> {
+    /// Connect to Wayland and prepare one poll loop for the model.
+    pub fn connect() -> Result<(Self, crate::wl::Globals)>
+    where
+        M: wayland_client::Dispatch<
+                wayland_client::protocol::wl_registry::WlRegistry,
+                wayland_client::globals::GlobalListContents,
+            >,
+    {
+        let (source, globals) = Source::connect()?;
+        Ok((Self::new(source)?, globals))
+    }
+
+    /// Create model-specific protocol objects on this runtime's queue.
+    pub fn queue(&self) -> wayland_client::QueueHandle<M> {
+        self.wait.queue()
+    }
+
     pub fn new(source: Source<M>) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
         Ok(Self {
