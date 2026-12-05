@@ -204,7 +204,7 @@ class Session:
         terminal = write_terminal_launcher(path, self.env)
         self.log = stack.enter_context((path / "log").open("w+"))
         args = self.compositor_arguments(terminal, trace, hdr)
-        start = CLOCK()
+        self.started_ns = CLOCK()
         stderr = sp.STDOUT if messages else self.log
         self.wm = self.process(args, stdout=sp.PIPE, stderr=stderr)
         receive(self.wm, WM_SOCKET_NAME)
@@ -213,7 +213,7 @@ class Session:
             probe.settimeout(TIMEOUT)
             probe.connect(str(path / WM_SOCKET_NAME))
 
-        self.startup_ns = CLOCK() - start
+        self.startup_ns = CLOCK() - self.started_ns
         self.mark("client-start")
 
         if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":

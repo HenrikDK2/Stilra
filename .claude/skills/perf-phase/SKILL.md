@@ -39,7 +39,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > - Count idle only after the session settles.
 > - State the CPU and thread setup next to every number, so baselines stay comparable.
 > - Rerun any flagged row in isolation before accepting or rejecting it.
-> - `just bench-stage2`, `just bench-gate`, `just bench-round`. Binary size is reported but never counted. Growth up to +16 KB is pre-approved when the gate is clean; ask above that.
+> - Pass `--area <name>` to `just bench-stage2`, `just bench-gate`, `just bench-round` and `scripts/bench/bench-ab`. Use `--list-areas` for names and `--full` for expanded capture. Binary size is reported but never counted. Growth up to +16 KB is pre-approved when the gate is clean; ask above that.
 > Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.

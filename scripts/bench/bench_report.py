@@ -80,7 +80,7 @@ def destination(quick, size, workload):
     return BENCHMARK_DIRECTORY / f"{name}.md"
 
 
-def write_cost_ranking(machine, ranking):
+def write_cost_ranking(machine, ranking, competitors):
     label = os.environ.get("WM_BENCH_LABEL", "Desktop benchmark")
     sp.run(
         [
@@ -91,12 +91,13 @@ def write_cost_ranking(machine, ranking):
             ranking,
             "--label",
             label,
+            *(["--competitors"] if competitors else []),
         ],
         check=True,
     )
 
 
-def publish(quick, size, snapshot, runs, resources, desktop, sections):
+def publish(quick, size, snapshot, runs, resources, desktop, sections, competitors):
     """Write the machine-readable JSON, cost ranking and Markdown atomically."""
     workload = resources["content_overrides"]
     dest = destination(quick, size, workload)
@@ -113,6 +114,7 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
         latency={run.name: run.result for run in runs},
         desktop=desktop,
         desktop_hdr=True,
+        desktop_scaled=True,
         content=workload,
     )
     scratch.write_text(json.dumps(machine_data, indent=2) + "\n")
@@ -123,7 +125,7 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
     else:
         ranking = dest.with_name("cost-ranking.md")
 
-    write_cost_ranking(machine, ranking)
+    write_cost_ranking(machine, ranking, competitors)
     sections.append(
         f"[Desktop operation percentiles, weighted costs and p99 spread]({ranking.name})"
     )
@@ -133,7 +135,7 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
     print(dest)
 
 
-def report(quick, out, snapshot):
+def report(quick, out, snapshot, *, competitors=False):
     """Run every benchmark and publish the report."""
     size = os.environ.get("WM_BENCH_SIZE", DEFAULT_SIZE)
     revision = snapshot.revision()
@@ -155,4 +157,4 @@ def report(quick, out, snapshot):
     desktop = run_desktop_report(snapshot.wm_bench, out, quick) + stock_drag_rows
     desktop.extend(run_effects_report(snapshot))
     sections = collect_sections(quick, size, revision, runs, resources, desktop)
-    publish(quick, size, snapshot, runs, resources, desktop, sections)
+    publish(quick, size, snapshot, runs, resources, desktop, sections, competitors)

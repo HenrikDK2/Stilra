@@ -322,7 +322,7 @@ config/              embedded screenshare defaults
 | GUI widget, popup, menu, dialog | `libs/<layer>/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
 | Idle stage or protocol | `wm` `session/idle/` and `handlers/session/`; settings in `wm-core` `config/idle.rs` |
-| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer; `scripts/bench/bench-layer-callback` for first buffered layer commit through callback |
+| Measurement | `wm-bench`, via `just bench`; `scripts/bench/bench_suite.py` selects Stage 2 workloads and areas, `bench_area_apps.py` adapts standalone swipe and app workloads, and `bench_resources.py` samples compositor counters; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer; `scripts/bench/bench-layer-callback` for first buffered layer commit through callback |
 | Scrim measurement | `scripts/bench/bench-underlay BASE TRIAL` compares OSD opens, commits below an open scrim and bounded dialog redraws against tiled and fullscreen clients |
 | Swipe preview measurement | `scripts/bench/bench_swipe.py` drives the fake touchpad with a committing `wm-bench` client |
 | Architectural change | record in `docs/decisions/`, with measurements |

@@ -53,7 +53,7 @@ def pointer(display, size, *args):
     )
 
 
-def measure(size, floating, mode, check_pixels):
+def measure(size, floating, mode, check_pixels, suite_samples=None):
     config = "app files {\n    floating = yes\n}\n" if floating else ""
 
     with files_session(
@@ -77,7 +77,7 @@ def measure(size, floating, mode, check_pixels):
         checksum = None
         offset = 0
 
-        for index in range(24):
+        for index in range(24 if suite_samples is None else suite_samples):
             previous = cpu_time(display.wm.pid)
             app_previous = cpu_time(app.pid)
             pointer(display, size, "scroll", "down")
@@ -111,6 +111,24 @@ def measure(size, floating, mode, check_pixels):
             name: round((end - before.get(tid, (name, 0))[1]) / 1e6, 3)
             for tid, (name, end) in after.items()
         }
+
+        if suite_samples is not None:
+            print(
+                json.dumps(
+                    dict(
+                        size=size,
+                        mode=mode,
+                        scroll=scroll,
+                        cpu=client,
+                        pss=listing["pss_kib"],
+                        rss=listing["rss_kib"],
+                        wakeups=final["voluntary"] - idle["voluntary"],
+                    )
+                ),
+                flush=True,
+            )
+            return checksum
+
         print(
             json.dumps(
                 dict(
@@ -196,6 +214,13 @@ def measure_copy(size, floating, payload):
 if __name__ == "__main__":
     signal.signal(signal.SIGALRM, lambda *args: sys.exit("files benchmark stalled"))
     os.environ.setdefault("WM_TEST_ANIMATIONS", "off")
+    if "--suite" in sys.argv:
+        size, mode, count = sys.argv[3:]
+        signal.alarm(40)
+        measure(size, size == "1920x1080", mode, False, suite_samples=int(count))
+        signal.alarm(0)
+        sys.exit(0)
+
     if "--during-copy" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="files-copy-bench-") as directory:
             payload = Path(directory) / "payload"

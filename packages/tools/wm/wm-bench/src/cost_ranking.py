@@ -32,7 +32,9 @@ FRAME_ROWS = {
     "Wallpaper transition frame",
 }
 HDR_ROWS = {"Client commit/frame", "Client commit/frame (PQ)", "CPU under 120 Hz client"}
+SCALED_ROWS = {"Client commit/frame (scale 1.5)", "Client commit/host frame (nested scale 1.5)"}
 USAGE_ALIASES = {
+    **dict.fromkeys(SCALED_ROWS, "Client commit/frame"),
     "Layout change (new content)": "Layout change",
     "Client commit/frame (PQ)": "Client commit/frame",
 }
@@ -184,6 +186,14 @@ def expected_matrix(data, usage, groups):
     if "content" in data:
         expected.update(
             RunKey(LAYOUT_NEW_CONTENT, size, mode, "off")
+            for size in SIZES
+            for mode in ("on", "off")
+        )
+
+    if data.get("desktop_scaled") or any(key.operation in SCALED_ROWS for key in groups):
+        expected.update(
+            RunKey(operation, size, mode, "off")
+            for operation in SCALED_ROWS
             for size in SIZES
             for mode in ("on", "off")
         )
@@ -356,10 +366,15 @@ def main():
     parser.add_argument("--profile", type=Path, default=Path("docs/benchmarks/usage-profile.md"))
     parser.add_argument("--label", default="Desktop benchmark")
     parser.add_argument("--output", type=Path, default=Path("docs/benchmarks/cost-ranking.md"))
+    parser.add_argument("--competitors", action="store_true", help="include saved peer comparisons")
     args = parser.parse_args()
     usage = profile(args.profile)
     directory = Path(__file__).resolve().parents[5] / "docs/benchmarks"
-    latest = max(directory.glob("????-??-??-competitors.json"), default=None)
+    latest = (
+        max(directory.glob("????-??-??-competitors.json"), default=None)
+        if args.competitors
+        else None
+    )
     result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name, latest)
     staged = args.output.with_suffix(".tmp")
     staged.write_text(result)

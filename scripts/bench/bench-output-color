@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 import bench_paths
 from bench_deadline import scenario_deadline
 from bench_slot import claim
-from color_icc_flow import P3, lut_profile
+from icc_fixture import P3, lut_profile
 from flow_session import BIN, line, session
 
 OUTPUT_SIZE = "1920x1080" if "--smoke" in sys.argv else "5120x1440"

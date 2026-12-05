@@ -126,7 +126,7 @@ def record_trace_samples(run, times, sends, cold_connect_ns, maps, windows):
         run.samples["mixed_focus_frame"].append(frame - sent)
 
 
-def xwayland(n, maps, repeats, properties, windows, size):
+def xwayland(n, maps, repeats, properties, windows, size, *, raw=False):
     """Client receipt timestamps, compositor trace spans, private wm scheduler CPU."""
     samples = {name: [] for name in SAMPLE_NAMES}
 
@@ -151,6 +151,9 @@ def xwayland(n, maps, repeats, properties, windows, size):
             s.finish()
             times = run.trace_times()
             record_trace_samples(run, times, sends, cold_connect_ns, maps, windows)
+
+    if raw:
+        return samples
 
     return dict(
         iterations=n,

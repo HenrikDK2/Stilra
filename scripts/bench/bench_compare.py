@@ -10,6 +10,10 @@ from statistics import median
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+from bench_suite import STARTUP_SAMPLES, area_arguments, row_area
+
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")
 # Units are ns per workload, KiB at its end, switches per workload and bytes.
@@ -21,12 +25,15 @@ FLOORS = {
     "wakeups": 1,
     "gpu_ns": 100_000,
     "binary_bytes": 0,
+    "missed": 1,
+    "cpu_ns_per_frame": 1_000,
 }
 # Metrics summed by the round stop rule. Binary size is reported but never
 # counted (owner decision): disk size does not decide whether an area is done.
 PRIMARY = {
     "p99": "latency",
     "cpu_ns": "CPU",
+    "cpu_ns_per_frame": "CPU",
     "pss_kib": "RAM",
     "gpu_ns": "GPU",
     "wakeups": "wakeups",
@@ -37,11 +44,14 @@ RESOURCE_METRICS = ("cpu_ns", "rss_kib", "pss_kib", "wakeups", "gpu_ns")
 def load(path):
     report = json.loads(path.read_text())
 
-    if report["schema"] != 1 or report["repeats"] < 3 or report["samples"] < 1000:
+    minimum = {1: 1000, 2: 8}.get(report["schema"])
+
+    if minimum is None or report["repeats"] < 3 or report["samples"] < minimum:
         raise ValueError(f"{path}: need a full Stage 2 run")
 
     expected = set(range(1, report["repeats"] + 1))
     rows = defaultdict(dict)
+    areas = {}
 
     for row in report["rows"]:
         key = tuple(row[name] for name in ROW_FIELDS)
@@ -51,11 +61,38 @@ def load(path):
         if run in rows[key] or (latency is None) != (key[0] == "Idle"):
             raise ValueError(f"{path}: invalid repeat {run} for {key}")
 
-        if latency and latency["n"] != report["samples"]:
+        operation, _, _, effects = key
+        areas[key] = row.get("area", row_area(operation, effects))
+        count = report["samples"]
+
+        if operation == "Cold first frame":
+            count = STARTUP_SAMPLES
+        elif operation.endswith("CPU/frame"):
+            count = 1
+
+        if latency and latency["n"] != count:
             raise ValueError(f"{path}: wrong sample count for {key}")
 
         metrics = {name: row[name] for name in RESOURCE_METRICS}
         metrics.update({name: latency[name] for name in LATENCY} if latency else {})
+
+        if operation.endswith("CPU/frame"):
+            metrics = {"cpu_ns_per_frame": latency["p50"]}
+        elif (
+            report["schema"] == 2
+            and not report.get("expanded")
+            and areas[key] not in ("idle", "files", "panel", "swipe")
+        ):
+            for metric in ("cpu_ns", "rss_kib", "pss_kib", "wakeups"):
+                metrics.pop(metric)
+
+        if "cpu_ns_per_frame" in row:
+            metrics["cpu_ns_per_frame"] = row["cpu_ns_per_frame"]
+            metrics.pop("cpu_ns")
+
+        if "missed" in row:
+            metrics["missed"] = row["missed"]
+
         rows[key][run] = metrics
 
     if not rows or any(runs.keys() != expected for runs in rows.values()):
@@ -63,15 +100,22 @@ def load(path):
 
     rows[("wm executable",)] = {1: {"binary_bytes": report["binary_bytes"]}}
 
-    return report, rows
+    return report, rows, areas
 
 
-def comparison(before, after, selectors):
-    old, old_rows = load(before)
-    new, new_rows = load(after)
+def comparison(before, after, selectors, area=None):
+    old, old_rows, old_areas = load(before)
+    new, new_rows, new_areas = load(after)
 
-    for field in ("machine", "samples", "renderers"):
-        if old[field] != new[field]:
+    if area:
+        old_rows = {key: runs for key, runs in old_rows.items() if old_areas.get(key) == area}
+        new_rows = {key: runs for key, runs in new_rows.items() if new_areas.get(key) == area}
+
+        if not old_rows or not new_rows:
+            raise ValueError(f"no rows for area {area}")
+
+    for field in ("schema", "machine", "samples", "repeats", "expanded"):
+        if old.get(field) != new.get(field):
             raise ValueError(f"runs differ in {field}")
 
     if not selectors and old_rows.keys() != new_rows.keys():
@@ -155,12 +199,11 @@ def round_report(metrics):
     return 0
 
 
-def measure_pair(before, after, out, software_only):
-    sys.dont_write_bytecode = True
+def measure_pair(before, after, out, software_only, *, full=False, area=None, **options):
     from bench_stage2 import paired_reports
 
     renderers = ["software"] if software_only else ["software", "vulkan"]
-    reports = paired_reports(out, (before, after), renderers)
+    reports = paired_reports(out, (before, after), renderers, full=full, area=area, **options)
     paths = (out / "before.json", out / "after.json")
 
     for path, report in zip(paths, reports):
@@ -180,6 +223,7 @@ def main():
             formatter_class=argparse.RawDescriptionHelpFormatter,
             epilog=f'Examples: just bench-{mode} before.json after.json --row "exact row label"',
         )
+        area_arguments(command)
         command.add_argument("before", type=Path)
         command.add_argument("after", type=Path)
         command.add_argument(
@@ -194,17 +238,19 @@ def main():
 
     args = parser.parse_args()
 
-    if args.software_only and not args.release_dirs:
-        parser.error("--software-only requires --release-dirs")
+    if (args.software_only or args.full) and not args.release_dirs:
+        parser.error("--software-only and --full require --release-dirs")
 
     try:
         with tempfile.TemporaryDirectory() if args.release_dirs else nullcontext() as directory:
             paths = (args.before, args.after)
 
             if directory is not None:
-                paths = measure_pair(*paths, Path(directory), args.software_only)
+                paths = measure_pair(
+                    *paths, Path(directory), args.software_only, full=args.full, area=args.area
+                )
 
-            metrics = list(comparison(*paths, args.row))
+            metrics = list(comparison(*paths, args.row, args.area))
 
         return (gate if args.mode == "gate" else round_report)(metrics)
     except (OSError, ValueError, KeyError, TypeError) as error:

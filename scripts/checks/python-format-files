@@ -188,3 +188,7 @@ scripts/checks/lint_cache.py
 scripts/checks/lint_rust.py
 scripts/flows/flow_tools.py
 scripts/dev/seed-target.py
+scripts/bench/bench_area_apps.py
+scripts/bench/bench_resources.py
+scripts/bench/bench_suite.py
+scripts/flows/icc_fixture.py
