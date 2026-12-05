@@ -212,7 +212,7 @@ protocol.rs    client bindings for the share protocols
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
-| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU |
+| Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench-zero-copy` for udmabuf client (`WM_BENCH_BUFFER=udmabuf`), output-write and fullscreen game rows per renderer |
 | Architectural change | record in `docs/decisions/`, with measurements |
 
 No empty placeholder directories.

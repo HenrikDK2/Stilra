@@ -6,6 +6,7 @@ mod keyboard;
 mod pointer;
 mod surface;
 mod surface_mode;
+mod udmabuf;
 mod xsurface;
 use std::{
     env, fs,
