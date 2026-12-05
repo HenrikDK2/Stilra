@@ -21,7 +21,7 @@ Goal: find distinct, actionable changes that cut token usage without hurting ans
 4. When the report arrives:
    - Save it as `token-audits/<yyyy-mm-dd-hhmm>.md` in the memory project directory, not in the repo.
    - Give the owner the summary, the shortlist and the estimate. Keep the full list in the file.
-   - Review the audit branch and its check-ok SHA before merging. Route owner-level settings to the owner.
+   - Review the audit branch and its SHA before batch-merging. Route owner-level settings to the owner.
 
 ## Agent brief (fill in the paths and the window)
 
@@ -59,4 +59,4 @@ Return:
 
 Describe patterns abstractly. Never quote emails, names or other personal data.
 
-The audit agent implements every safe recommendation in its own worktree branch from main. Follow AGENTS.md and commit each change. Skip and report changes that could lower code-output quality, including correctness, required reading or review depth. Ask the owner only when genuinely uncertain. Run `just check` on the final SHA and hand it to the lead with the applied and skipped recommendations.
+The audit agent implements every safe recommendation in its own worktree branch from main. Follow AGENTS.md and commit each change. Skip and report changes that could lower code-output quality, including correctness, required reading or review depth. Ask the owner only when genuinely uncertain. Verify per AGENTS.md Work loop (no own full `just check`) and hand the final SHA to the lead with the applied and skipped recommendations.

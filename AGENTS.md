@@ -20,11 +20,11 @@ Prefix `nix develop -c`.
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Outcome first. Final max 15 lines plus required handoff. Tables only for 3+ measured rows. "check ok" for passes. Skip file/line-count lists; lead reads diff stat. Keep exact numbers, paths, symbols, commands and errors. Report failures, skips, tradeoffs and measurements.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Message lead only for a decision, blocker or one final handoff with check-ok SHA.
+- Message lead only for a decision, blocker or one final handoff with SHA.
 
 ## Rules
 
-- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Branch must pass `just check` alone (Markdown-only: `just check-docs`).
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Lead's batch merge runs the full gate; fix failures it routes back.
 - One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
@@ -57,7 +57,7 @@ Prefix `nix develop -c`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
-- Verify per Work loop. Full `just check` never twice unchanged or right after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
+- Verify per Work loop. Agents skip full `just check` unless brief asks. Markdown-only change: `just check-docs` only, no tests or builds.
 - Benchmarks: batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. One handoff per slice, no partial handoffs.
 
 ## Work loop
@@ -67,7 +67,7 @@ Tools run only to verify finished code; reading and reasoning replace trial runs
 2. Write: whole slice in one pass, flows and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
 4. Verify, max 3 rounds: `cargo clippy -p <touched crates>`, then touched/new flows once (bug fix: new flow fails on base first). Failure: read log once, fix every failure, rerun only failed items. Round 3 still failing: report blocker.
-5. Commit, rebase, full `just check` once.
+5. Commit, rebase, hand off with SHA (lead batch-merges under one full gate).
 Track runs; handoff lists builds/test runs used.
 
 ## Tokens

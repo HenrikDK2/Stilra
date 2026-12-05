@@ -41,8 +41,9 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
-> Include `serverId: "<lead server ID>"` if the lead is on another host; include the check-ok SHA in the final handoff.
-> Handoff: check-ok SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules. Headless only: never the live session, no KMS.
+> Include `serverId: "<lead server ID>"` if the lead is on another host; include the SHA in the final handoff.
+> Batch tweaks per AGENTS.md Work loop; no own full `just check` (lead batch-merges under one gate).
+> Handoff: SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules. Headless only: never the live session, no KMS.
 
 ## Stop rule (owner)
 
