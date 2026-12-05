@@ -21,6 +21,14 @@ impl Card {
     /// Read pending events into `buf`; the DRM fd is nonblocking.
     pub fn read_events<'a>(&self, buf: &'a mut [u8]) -> io::Result<Events<'a>> {
         let n = self.file.as_ref().read(buf)?;
+
+        if n == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "DRM device disconnected",
+            ));
+        }
+
         Ok(Events {
             remaining: &buf[..n],
         })

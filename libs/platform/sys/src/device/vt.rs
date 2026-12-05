@@ -163,7 +163,12 @@ static SAVED: OnceLock<Saved> = OnceLock::new();
 /// Set once the console has been modified and must be restored.
 static ARMED: AtomicBool = AtomicBool::new(false);
 
+mod managed;
+pub use managed::ManagedConsole;
+
 pub(crate) fn emergency_restore() {
+    managed::restore();
+
     if ARMED.load(Ordering::Acquire)
         && let Some(saved) = SAVED.get()
     {

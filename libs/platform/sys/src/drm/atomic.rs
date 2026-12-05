@@ -34,14 +34,14 @@ pub const NONBLOCK: u32 = 0x200;
 pub const ALLOW_MODESET: u32 = 0x400;
 
 /// A scalar property validated once during setup, scoped to its DRM file.
-pub struct ScalarProperty<'a> {
-    card: &'a Card,
+pub struct ScalarProperty {
+    card: Card,
     id: u32,
 }
 
 impl Card {
     /// Validate that property `id` is one the compositor sets as a plain scalar value.
-    pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty<'_>> {
+    pub fn scalar_property(&self, id: u32) -> io::Result<ScalarProperty> {
         let (key, _) = self.property(id, 0)?;
 
         if !matches!(
@@ -77,7 +77,10 @@ impl Card {
         ) {
             return Err(io::Error::other("unsupported atomic scalar property"));
         }
-        Ok(ScalarProperty { card: self, id })
+        Ok(ScalarProperty {
+            card: self.clone(),
+            id,
+        })
     }
 
     pub fn atomic_request(&self) -> AtomicRequest {
@@ -107,12 +110,7 @@ pub struct AtomicRequest {
 
 impl AtomicRequest {
     /// Replacing a value in an existing request and submitting it are allocation-free.
-    pub fn set(
-        &mut self,
-        object: u32,
-        property: &ScalarProperty<'_>,
-        value: u64,
-    ) -> io::Result<()> {
+    pub fn set(&mut self, object: u32, property: &ScalarProperty, value: u64) -> io::Result<()> {
         if !std::sync::Arc::ptr_eq(&self.card.file, &property.card.file) {
             return Err(io::Error::other("property belongs to a different DRM file"));
         }
@@ -145,6 +143,7 @@ impl AtomicRequest {
         self.counts.push(1);
         self.properties.push(property.id);
         self.values.push(value);
+
         Ok(())
     }
 
