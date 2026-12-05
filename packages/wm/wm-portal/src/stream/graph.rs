@@ -55,6 +55,7 @@ impl Stream {
                 self.slots = self.slots.reoffered(n_buffers as usize);
                 self.buffers = Buffers::Ready;
                 self.last_pts = None;
+                self.pointer.resend_sprite();
                 self.arm(now_ns, requests);
             }
             Event::BuffersCleared | Event::FormatCleared => {

@@ -47,7 +47,7 @@ impl Stream {
             },
             max_framerate: resolved.refresh_hz,
             dmabuf_modifiers: &modifiers,
-            cursor_meta: false,
+            cursor_meta: self.pointer.enabled,
         };
 
         match pipewire::connect(path, &config) {

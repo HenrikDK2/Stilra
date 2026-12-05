@@ -20,6 +20,7 @@ use std::{
 use stilra_sys::shared_mapping::SharedMapping;
 
 mod commands;
+mod cursor_events;
 mod events;
 mod notifications;
 mod picker;

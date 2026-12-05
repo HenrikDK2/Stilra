@@ -173,7 +173,7 @@ handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
-capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
+capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), stream_cursor.rs stream pointer (embedded blend in slots, metadata events), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording
 ```
 
@@ -223,7 +223,7 @@ environment.rs session environment push and frontend restart
 scope.rs       app scope unit names and StartTransientUnit
 wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/shortcuts.rs shortcut requests; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
 capture.rs     messages between the stream producer and wm (WmRequest, CaptureEvent)
-stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs)
+stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs), metadata cursor and cursor-only buffers (pointer.rs; pipewire/cursor_meta.rs writes SPA_META_Cursor)
 pipewire/      PipeWire socket I/O for one client node: framing, fd passing, mapped blocks over SharedMapping atomics, eventfds, metas
 ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
 picker.rs      seam to the picker UI; streams.rs seam to the stream producer (and the flow fake)

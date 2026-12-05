@@ -9,6 +9,7 @@
 //! wakes the process, and the per-frame path neither allocates nor makes
 //! syscalls beyond one eventfd write per signalled node.
 
+mod cursor_meta;
 mod cycle;
 mod frame_meta;
 mod incoming;
@@ -22,6 +23,7 @@ use std::io;
 use std::os::fd::BorrowedFd;
 use std::path::PathBuf;
 
+pub(crate) use cursor_meta::CursorFrame;
 pub(crate) use link::{NodeLink, connect};
 use stilra_pipewire::meta::Region;
 

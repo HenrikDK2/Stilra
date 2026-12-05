@@ -242,6 +242,18 @@ impl Target {
         self.write(self.offset + row + column, pixels)
     }
 
+    /// Read one row of pixels starting at output pixel (`x`, `y`) into `pixels`.
+    pub(crate) fn read_span(&self, x: i32, y: i32, pixels: &mut [u8]) -> io::Result<()> {
+        let row = (y - self.origin.1) as usize * self.stride;
+        let column = (x - self.origin.0) as usize * BYTES_PER_PIXEL;
+
+        match &self.destination {
+            Destination::PeerShm(map)
+            | Destination::SealedShm(map)
+            | Destination::Dmabuf { map, .. } => map.read(self.offset + row + column, pixels),
+        }
+    }
+
     /// Drop wm's resident pages of a client shm pool once the stream idles;
     /// the next copy faults in only the pages it writes. Dma-bufs keep theirs.
     pub(crate) fn discard_pages(&self) {

@@ -80,6 +80,22 @@ impl Slots {
         Some(slot)
     }
 
+    /// Marks a free slot queued, for a buffer the portal fills itself.
+    pub fn queue_free(&mut self) -> Option<u32> {
+        let slot = self.find(SlotState::Free)?;
+
+        self.states[slot as usize] = SlotState::Queued;
+
+        Some(slot)
+    }
+
+    /// Gives back a queued `slot` that never held a frame.
+    pub fn release_queued(&mut self, slot: u32) {
+        if self.state(slot) == Some(SlotState::Queued) {
+            self.states[slot as usize] = SlotState::Free;
+        }
+    }
+
     /// wm filled `slot`. Returns false when it was not armed (a stale
     /// event). An older queued frame goes back to free.
     pub fn filled(&mut self, slot: u32) -> bool {

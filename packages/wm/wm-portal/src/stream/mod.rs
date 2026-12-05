@@ -13,6 +13,7 @@ mod damage;
 mod frames;
 mod graph;
 mod negotiate;
+mod pointer;
 pub mod resolve;
 mod session;
 pub mod slots;

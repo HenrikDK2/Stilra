@@ -201,6 +201,21 @@ pub enum CaptureEvent {
     StopViewer {
         viewer_id: u32,
     },
+    /// Pointer position in the stream's crop; `serial` 0: hidden.
+    Cursor {
+        x: i32,
+        y: i32,
+        serial: u32,
+    },
+    /// Cursor sprite: sealed memfd of ARGB8888 premultiplied pixels.
+    CursorImage {
+        fd: OwnedFd,
+        width: u32,
+        height: u32,
+        hotspot_x: i32,
+        hotspot_y: i32,
+        serial: u32,
+    },
     SlotMemfd {
         slot: u32,
         fd: OwnedFd,

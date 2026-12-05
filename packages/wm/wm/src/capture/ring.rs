@@ -53,6 +53,8 @@ pub(crate) struct Slot {
     pub(crate) dmabuf: Option<Arc<OwnedFd>>,
     pub(crate) target: Arc<Target>,
     pub(crate) damage: FrameDamage,
+    /// Where the pointer sprite was last drawn into this slot (embedded cursor streams).
+    pub(crate) cursor: Option<super::cursor::Drawn>,
     /// Arm order while a `capture` is pending; the oldest armed slot fills first.
     armed: Option<u64>,
 }
@@ -121,6 +123,7 @@ impl Ring {
                 dmabuf,
                 target: Arc::new(Target::mapped(map, stride)),
                 damage: full,
+                cursor: None,
                 armed: None,
             });
         }
@@ -174,6 +177,11 @@ impl Ring {
     /// Whether damage arrived since the last write: only then does an armed slot fill.
     pub(crate) fn has_fresh_damage(&self) -> bool {
         self.fresh
+    }
+
+    /// The embedded pointer changed: an armed slot fills even without composed damage.
+    pub(crate) fn cursor_changed(&mut self) {
+        self.fresh = true;
     }
 
     /// The slot armed longest ago, if any capture is pending.

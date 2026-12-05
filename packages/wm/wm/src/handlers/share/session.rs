@@ -15,6 +15,7 @@ use crate::capture::{
     CaptureEvent, StopReason, Stream,
     source::{Desktop, Resolved, ShareSource},
     stream::stream_size,
+    stream_cursor::{Mode, StreamCursor},
 };
 
 use crate::trace::Event;
@@ -108,6 +109,11 @@ impl State {
         let label = source.label(&self.desktop());
         let mut stream = Stream::new(stream_id, object, client.id(), source, area, fit, size, max);
         stream.dmabuf = wm_core::config::App::share_dmabuf(&self.apps, request.app_id);
+
+        if let WEnum::Value(mode) = request.cursor_mode {
+            stream.cursor = StreamCursor::new(Mode::from_protocol(mode));
+        }
+
         negotiate(&mut stream, self.share.settings.keepalive_ms);
 
         if stream.traced() {

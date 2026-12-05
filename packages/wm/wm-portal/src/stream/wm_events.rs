@@ -2,6 +2,7 @@
 //! offer, pool slots, damage and filled frames.
 use super::{
     frames::ReadyFrame,
+    resolve::CURSOR_METADATA,
     session::{Phase, SlotFd, Stream},
 };
 
@@ -118,6 +119,9 @@ impl Stream {
                 self.slots.capture_failed(slot);
                 self.arm(now_ns, requests);
             }
+            event @ (CaptureEvent::Cursor { .. } | CaptureEvent::CursorImage { .. }) => {
+                self.cursor_event(event, now_ns);
+            }
             // udmabuf slots have one plane.
             CaptureEvent::SlotDmabuf {
                 slot, plane: 0, fd, ..
@@ -155,6 +159,7 @@ impl Stream {
             label: self.request.app_id.clone(),
         });
 
+        self.pointer.enabled = resolved.cursor_mode == CURSOR_METADATA;
         self.resolved = Some(resolved);
         self.phase = Phase::Offering;
         self.reset_pacer();

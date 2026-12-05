@@ -90,6 +90,8 @@ pub(crate) struct Stream {
     pub(crate) fence: Option<OwnedFd>,
     /// The last worker copy stopped early: the next runs to the end.
     pub(crate) protect: bool,
+    /// Pointer mode and what the stream last showed of it.
+    pub(crate) cursor: super::stream_cursor::StreamCursor,
 }
 
 /// Size a new stream requests: the portal's choice, or `setting` applied to the source.
@@ -195,6 +197,7 @@ impl Stream {
             copying: None,
             fence: None,
             protect: false,
+            cursor: super::stream_cursor::StreamCursor::default(),
             dmabuf: false,
         };
 

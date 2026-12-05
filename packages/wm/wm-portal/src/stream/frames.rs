@@ -66,6 +66,14 @@ impl Stream {
             }
         }
 
+        if filled {
+            self.pointer.video_frame(crop, seq);
+
+            if self.pointer.enabled {
+                self.write_pointer(slot);
+            }
+        }
+
         self.damage.clear();
         self.pacer.frame(now_ns);
         self.publish(now_ns);
@@ -117,6 +125,7 @@ impl Stream {
         .unwrap_or(resolved.refresh_hz);
 
         self.pacer = Pacer::new(cap, resolved.refresh_hz);
+        self.set_pointer_cap(cap);
     }
 }
 
