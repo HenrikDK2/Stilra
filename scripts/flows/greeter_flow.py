@@ -45,7 +45,7 @@ def greeter(*, system_bus=None):
         )
         (entries / "!greeter-test.desktop").write_text(
             '[Desktop Entry]\nName=! Test session\nExec=/other "two words" "\'quoted"\n'
-            'DesktopNames=Other;Test;\n'
+            "DesktopNames=Other;Test;\n"
         )
         env = {
             "GREETD_SOCK": str(address),
@@ -144,7 +144,9 @@ def success():
             request(stream, "post_auth_message_response", response="secret")
             reply(peer, SUCCESS)
             start = request(
-                stream, "start_session", cmd=["'sh'", "'-c'", "'printf signed-in'"],
+                stream,
+                "start_session",
+                cmd=["'sh'", "'-c'", "'printf signed-in'"],
                 env=["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=wm"],
             )
             reply(peer, SUCCESS)
@@ -162,9 +164,14 @@ def wrong():
             prompt(peer, frames)
             keys(fake, 30, ENTER)
             request(stream, "post_auth_message_response", response="a")
-            reply(peer, {
-                "type": "error", "error_type": "auth_error", "description": "Wrong password",
-            })
+            reply(
+                peer,
+                {
+                    "type": "error",
+                    "error_type": "auth_error",
+                    "description": "Wrong password",
+                },
+            )
             request(stream, "cancel_session")
             reply(peer, SUCCESS)
             error = frame_matching(frames, danger)
@@ -178,8 +185,15 @@ def wrong():
 
 def conversation():
     with greeter() as (s, fake, server, frames):
-        fake.send(1000, (EV_KEY, LEFT_SHIFT, 1), (EV_KEY, TAB, 1), (EV_KEY, TAB, 0),
-                  (EV_KEY, TAB, 1), (EV_KEY, TAB, 0), (EV_KEY, LEFT_SHIFT, 0))
+        fake.send(
+            1000,
+            (EV_KEY, LEFT_SHIFT, 1),
+            (EV_KEY, TAB, 1),
+            (EV_KEY, TAB, 0),
+            (EV_KEY, TAB, 1),
+            (EV_KEY, TAB, 0),
+            (EV_KEY, LEFT_SHIFT, 0),
+        )
         keys(fake, RIGHT, TAB, RIGHT, TAB, ENTER)
 
         with server.accept()[0] as peer, peer.makefile("rb") as stream:
@@ -192,15 +206,21 @@ def conversation():
                 ("visible", "Recovery code:", "1", (2,)),
                 ("secret", "New password:", "secret", SECRET),
             ):
-                current = prompt(peer, frames, {"type": "auth_message", "auth_message_type": kind,
-                                               "auth_message": text}, previous)
+                current = prompt(
+                    peer,
+                    frames,
+                    {"type": "auth_message", "auth_message_type": kind, "auth_message": text},
+                    previous,
+                )
                 previous = text_area(current)
                 keys(fake, *codes, ENTER)
                 request(stream, "post_auth_message_response", response=answer)
 
             reply(peer, SUCCESS)
             request(
-                stream, "start_session", cmd=["'/other'", "'two words'", "''\\''quoted'"],
+                stream,
+                "start_session",
+                cmd=["'/other'", "'two words'", "''\\''quoted'"],
                 env=["XDG_SESSION_TYPE=wayland", "XDG_CURRENT_DESKTOP=Other:Test"],
             )
             reply(peer, SUCCESS)
@@ -227,12 +247,12 @@ def power_idle():
 
         with greeter(system_bus=address) as (s, fake, _, frames):
             children = Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children")
-            child, = map(int, children.read_text().split())
+            (child,) = map(int, children.read_text().split())
 
             # No periodic timer on either process. Only the clock's next-minute
             # one-shot is armed in the client.
             assert all(value == "(0, 0)" for value, _ in timers(s.wm.pid))
-            clock, = [(value, interval) for value, interval in timers(child) if value != "(0, 0)"]
+            (clock,) = [(value, interval) for value, interval in timers(child) if value != "(0, 0)"]
             assert clock[1] == "(0, 0)"
 
             keys(fake, TAB, ENTER)
