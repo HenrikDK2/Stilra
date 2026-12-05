@@ -169,6 +169,41 @@ macro_rules! delegate_layer {
     };
 }
 
+/// Session lock and its surfaces; requires [`LockHandler`](crate::LockHandler).
+///
+/// ```no_run
+/// use stilra_wlclient::{LockHandler, Size};
+///
+/// struct App;
+///
+/// impl LockHandler for App {
+///     type Key = ();
+///
+///     fn lock_locked(&mut self) {}
+///
+///     fn lock_finished(&mut self) {}
+///
+///     fn lock_configure(&mut self, _: (), _: Size) {}
+/// }
+///
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_session_lock!(App);
+/// ```
+#[macro_export]
+macro_rules! delegate_session_lock {
+    ($app:ty) => {
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::lock::ExtSessionLockManagerV1: ()] => $crate::SessionLock);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::lock::ExtSessionLockV1: ()] => $crate::SessionLock);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::lock::ExtSessionLockSurfaceV1:
+                $crate::lock::LockSurfaceData<<$app as $crate::LockHandler>::Key>]
+                => $crate::SessionLock);
+    };
+}
+
 /// xdg-shell windows and popups; requires [`XdgHandler`](crate::XdgHandler).
 ///
 /// ```no_run

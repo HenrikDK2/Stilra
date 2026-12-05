@@ -58,16 +58,14 @@ impl Keys {
             .or_else(|| Keymap::parse(stilra_keymap::US_XKB).ok());
     }
 
-    fn event(&self, key: u32, repeated: bool) -> KeyEvent {
-        let lookup = self
-            .keymap
-            .as_ref()
-            .and_then(|keymap| keymap.lookup(key, &self.modifiers));
-        let mods = [
+    /// Modifiers in effect (depressed, latched or locked) as app-facing flags.
+    fn mods(&self) -> KeyMods {
+        [
             (Modifier::Shift, KeyMods::SHIFT),
             (Modifier::Control, KeyMods::CTRL),
             (Modifier::Alt, KeyMods::ALT),
             (Modifier::Logo, KeyMods::LOGO),
+            (Modifier::CapsLock, KeyMods::CAPS),
         ]
         .into_iter()
         .filter(|&(modifier, _)| {
@@ -75,13 +73,20 @@ impl Keys {
                 .as_ref()
                 .is_some_and(|keymap| keymap.is_active(modifier, &self.modifiers))
         })
-        .fold(KeyMods::NONE, |all, (_, flag)| all.with(flag));
+        .fold(KeyMods::NONE, |all, (_, flag)| all.with(flag))
+    }
+
+    fn event(&self, key: u32, repeated: bool) -> KeyEvent {
+        let lookup = self
+            .keymap
+            .as_ref()
+            .and_then(|keymap| keymap.lookup(key, &self.modifiers));
 
         KeyEvent {
             key,
             sym: lookup.map_or(0, |lookup| lookup.keysym),
             text: lookup.and_then(|lookup| lookup.text),
-            mods,
+            mods: self.mods(),
             repeated,
         }
     }
@@ -150,6 +155,11 @@ where
                     locked: mods_locked,
                     group,
                 };
+
+                if let Some(key) = app.seat().keyboard_focus {
+                    let mods = app.seat().keys.mods();
+                    app.modifiers_changed(key, mods);
+                }
             }
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
                 app.seat().keys.repeat_info = RepeatInfo { rate, delay };
