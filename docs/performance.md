@@ -149,7 +149,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
 - Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.
 - Loaded machine: alternate old/new ≥ 8 times, compare minimums (8d6cf10); never build or lint during a bench (p99 1657 -> 14 µs).
-- Separate cold first use from steady work. Keep build artifacts for warm verification (7b10dd9a, 54.778 s cold and 0.045 s warm). Split lazy launch at process readiness. Query pipelining and direct reads yielded no repeatable latency win from b19eb13b, where X11 connect-to-frame took 68–84 ms p50 and focused key receipt took 40 µs.
+- Separate cold first use from steady work. Keep build artifacts for warm verification (7b10dd9a, 54.778 s cold and 0.045 s warm). Attribute launch costs with traces and time them untraced (d7011445, warm compiled keymap cache prototype: X11 connect-to-map 57.60/58.49 -> 46.41/46.80 ms at 1080p/5120x1440). Stock Xwayland 24.1.15 uses a build-time compiler path and exposes no compiled keymap input. Query pipelining and direct reads yielded no repeatable win (7b8d6d7f).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 
 ## Bench and optimization workflow
