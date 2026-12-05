@@ -14,16 +14,17 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | OSD + power menu | shell |
-| Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
+| Flow budgets at default scale, `bench-panel` icon stall | tests |
+| `session-lock-outputs` intermittent broken pipe | tests |
+| KMS fake/dry-run: VRR, timing, input hotplug, device-lost | KMS |
 | GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
-| Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
 | ext-workspace group per output, per-output damage and frame callbacks, KMS multi-connector planning (dry run), nested host window per output, per-output `hdr` | outputs |
 
 ## Next (unblocked, not started)
 
 - **Outputs:** per-output capture source and picker (after screen sharing and GPU slices).
-- **Tests:** `bench-panel` stalls in `settle_icons` (dock readiness).
+- **Panel:** incremental repaint when workspace switch changes rail geometry.
 
 ## Blocked
 
@@ -42,7 +43,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
-- **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text, Bluetooth pairing and device controls, microphone controls, slider keyboard focus.
+- **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text, Bluetooth pairing and device controls, microphone controls, slider keyboard focus, flows for calendar scroll/cards/icons/glyphs/wheel cycling/X11 urgency, incremental repaint on stable-geometry workspace switch.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection, shortcut management with search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay integer-scale fallback.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
@@ -55,7 +56,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
 - **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
 - **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)); fingerprint unlock, logind `Inhibit` fd and suspend, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil excluded from captures.
-- **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons.
+- **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons, drag icons, keyboard/touch grabs, synced subsurface trees, bell flash, sub-1 % alpha, inline single-pixel buffers.
 
 ## Stage 2: bug fixing and performance
 
