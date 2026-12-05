@@ -15,16 +15,21 @@ from desktop_core import events, frames
 COMPOSE_ENV = {"WM_BENCH_SHADOW": "1"}
 FULLSCREEN_ENV = {"WM_BENCH_CONTENT": "video", "WM_BENCH_DAMAGE": "full"}
 KMS_ENV = {"WM_BENCH_KMS_FAKE": "1"}
+# GPU clients open Vulkan, which requires implicit layers off (stilra-sys loader).
+GPU_ENV = {"VK_LOADER_LAYERS_DISABLE": "*"}
 
 
 def fullscreen_frames(count, compose, buffer, kms=False):
     """Commit-to-frame latency, compose time and present path of a fullscreen video client.
 
     `compose` forces the composition path; otherwise the opaque output-sized buffer is
-    eligible for direct present. `buffer` is `shm` or `udmabuf`. `kms` adds plane
-    scanout against the fake KMS device.
+    eligible for direct present. `buffer` is `shm`, `udmabuf` or `gpu` (tiled device
+    images, the game path). `kms` adds plane scanout against the fake KMS device.
     """
     environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer)
+
+    if buffer == "gpu":
+        environment.update(GPU_ENV)
 
     if compose:
         environment.update(COMPOSE_ENV)
@@ -46,10 +51,12 @@ def fullscreen_frames(count, compose, buffer, kms=False):
 
     paths = [arg for _, name, arg in trace if name == "present"]
     compose_ns = [int(arg) for _, name, arg in trace if name == "compose-ns"]
+    gpu_compose_ns = [int(arg) for _, name, arg in trace if name == "gpu-compose-ns"]
 
     return {
         "latency": frames(trace, starts[:-1], end=starts[-1]),
         "compose_ns": compose_ns[-count:],
+        "gpu_compose_ns": gpu_compose_ns[-count:],
         "paths": paths,
     }
 
@@ -69,5 +76,10 @@ def game_latency(count, direct, buffer="shm", kms=False):
 def output_write(count, buffer="shm"):
     """Output-write row: full-output composition, which writes every pixel of the output."""
     result = fullscreen_frames(count, compose=True, buffer=buffer)
+    rows = {"Output write (compose)": result["compose_ns"]}
 
-    return {"Output write (compose)": result["compose_ns"]}
+    # Vulkan frames also count GPU execution until the fence wakes the loop.
+    if result["gpu_compose_ns"]:
+        rows["Output write (to fence)"] = result["gpu_compose_ns"]
+
+    return rows
