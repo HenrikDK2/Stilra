@@ -369,6 +369,7 @@ if __name__ == "__main__":
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
+            "bench-resize-frames": client_protocol_flows.bench_resize_frames,
             "tile-drag": lambda: pointer_flows.tile_drag(session, line, BIN, BG, FOCUS),
             "tile-drag-output": lambda: pointer_flows.tile_drag_output(
                 session, line, BIN, BG, FOCUS

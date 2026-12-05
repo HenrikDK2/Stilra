@@ -47,12 +47,10 @@ def pointer(n, button=None, grab_scenario=None):
         if button:
             client.command(f"drag {button} {x} {y}")
 
-        # Bring the stock resize edge (including borders) inside the output.
-        offset = -8 if button == "right" and grab_scenario is None else 1
         spans = []
         width = int(bench.SIZE.split("x")[0])
 
-        for position in sweep(x + offset, width, n + WARMUP):
+        for position in sweep(x + 1, width, n + WARMUP):
             # One motion per frame period, like a mouse.
             time.sleep(MOTION_PERIOD_SECONDS)
             start = client.command(f"move {position} {y}")
@@ -92,7 +90,26 @@ def drag_over_tile(n):
 
 @scenario
 def resize(n):
-    return {"Float resize": pointer(n, "right")}
+    with session(trace=True) as s:
+        width, height = map(int, bench.SIZE.split("x"))
+        x, y = width // 2, height // 2
+        env = dict(s.env)
+        env.setdefault("WM_BENCH_CONTENT", "browser")
+        surface = s.process([s.bench, "surface", "resize-frames"], env=env, stdout=sp.PIPE)
+        receive(surface, "shown")
+        pointer_client = PointerClient(s)
+        pointer_client.command(f"drag right {x} {y}")
+        starts = []
+
+        # Wait for the resized buffer before sending the next motion or quitting.
+        for position in sweep(x - 8, width, n + WARMUP):
+            starts.append(pointer_client.command(f"move {position} {y}"))
+            receive(surface, "shown")
+
+        end = pointer_client.command("button right up")
+        trace = list(events(s))
+
+    return {"Float resize": frames(trace, starts, end)}
 
 
 @scenario

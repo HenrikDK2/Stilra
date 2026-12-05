@@ -53,8 +53,9 @@ impl Surface {
             return;
         }
 
-        let wants_callback =
-            self.mode.animates() || self.first_callback == FirstCallback::ReportShown;
+        let wants_callback = self.mode.animates()
+            || self.mode == Mode::ResizeFrames
+            || self.first_callback == FirstCallback::ReportShown;
         if wants_callback {
             self.surface.frame(queue_handle, ());
         }
@@ -155,6 +156,11 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
+        if state.mode == Mode::ResizeFrames {
+            println!("shown");
+            return;
+        }
+
         let first_callback = std::mem::replace(&mut state.first_callback, FirstCallback::Commit);
 
         match first_callback {
