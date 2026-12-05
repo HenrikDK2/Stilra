@@ -20,6 +20,7 @@ pub struct Output {
     pub configured_position: Option<(i32, i32)>,
     pub scale: Scale,
     pub refresh_mhz: i32,
+    pub hdr: bool,
     /// The `wl_output` global, once registered.
     pub global: Option<GlobalId>,
 }
@@ -35,6 +36,7 @@ impl Output {
             configured_position: None,
             scale: Scale::ONE,
             refresh_mhz: 60_000,
+            hdr: false,
             global: None,
         }
     }

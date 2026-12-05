@@ -27,6 +27,12 @@ impl State {
         self.follow_cursor_scale();
     }
 
+    pub(crate) fn nested_outputs_resized(&mut self) {
+        self.repack_outputs();
+        self.trace_outputs();
+        self.outputs_changed();
+    }
+
     fn resize_canvas(&mut self, w: i32, h: i32) {
         // Both read the old frame, so they run before it is replaced.
         self.import_first_buffer(false);

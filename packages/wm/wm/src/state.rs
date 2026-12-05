@@ -147,6 +147,7 @@ pub struct State {
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
     configured_scale: Option<u32>,
+    pub(crate) per_output_hdr: Option<bool>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
@@ -265,6 +266,7 @@ impl State {
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
             configured_scale: None,
+            per_output_hdr: None,
             demand_focus: None,
             focused: None,
             keymap,

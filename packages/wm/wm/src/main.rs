@@ -153,7 +153,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some();
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
-    kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
+    kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
     let config::startup::Companions {
         wallpaper,
         wallpaper_off,
@@ -198,13 +198,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|((p, t), w)| backend::kms::Session::new(p, t, &poll, w))
         .transpose()?;
     let mut nested = if backend == "nested" {
-        let mut n = backend::nested::Nested::connect(&mut s)?;
-        poll.watch(n.conn.as_fd(), 4)?;
-        n.draw(&mut s)?;
-        Some(n)
+        use backend::nested::Host;
+
+        Some(Host::start(&mut s, outputs, &kms_options, &poll)?)
     } else {
         if let Some(k) = &mut kms {
-            k.draw(&mut s)?
+            k.draw(&mut s)?;
         } else {
             gpu::initial_frame(&mut s, &poll)?;
         }
@@ -308,7 +307,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 k.draw(&mut s)?
             } else if let Some(n) = &mut nested {
                 n.draw(&mut s)?;
-                n.conn.flush()?;
             } else {
                 s.headless_compose(&poll, measure_compose)?;
                 headless.arm(&s)?;

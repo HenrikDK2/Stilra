@@ -149,6 +149,7 @@ impl super::State {
         let changed = !self.dirty.is_empty();
         super::output_color::convert(self);
         self.capture.record(&self.dirty);
+        self.host.record_damage(&self.dirty);
         self.dirty.clear();
 
         changed

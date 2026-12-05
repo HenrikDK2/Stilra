@@ -63,6 +63,11 @@ impl Surface {
         std::mem::swap(&mut f.ready, source);
     }
 
+    pub(crate) fn cancel_feedback(&mut self, trace: &mut Trace) {
+        self.timing.submitted = false;
+        discard(&mut self.presentation.submitted, self.id, trace);
+    }
+
     pub fn ready_feedback(&self) -> bool {
         !self.presentation.ready.is_empty()
     }
@@ -190,6 +195,31 @@ impl Frame {
         outputs: &[wl_output::WlOutput],
         trace: &mut Trace,
     ) {
+        self.complete_iter(surface, outputs.iter(), trace);
+    }
+
+    pub(crate) fn complete_on(
+        &self,
+        surface: &mut Surface,
+        outputs: &[wl_output::WlOutput],
+        id: Option<u32>,
+        trace: &mut Trace,
+    ) {
+        self.complete_iter(
+            surface,
+            outputs
+                .iter()
+                .filter(|output| Some(super::output::output_id(output)) == id),
+            trace,
+        );
+    }
+
+    fn complete_iter<'a>(
+        &self,
+        surface: &mut Surface,
+        outputs: impl Iterator<Item = &'a wl_output::WlOutput> + Clone,
+        trace: &mut Trace,
+    ) {
         surface.timing.submitted = false;
         let sec = self.ns / SECOND;
         let mut flags = self.flags;
@@ -203,7 +233,7 @@ impl Frame {
                 continue;
             }
 
-            for output in outputs {
+            for output in outputs.clone() {
                 if output.is_alive() && output.id().same_client_as(&f.id()) {
                     f.sync_output(output);
                 }

@@ -18,8 +18,13 @@ use wayland_server::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+mod host;
+pub use host::Host;
+
 #[derive(Default)]
 pub struct HostEvents {
+    multi: Vec<multi::HeadEvents>,
+    pointer_head: Option<u64>,
     imports: scanout::Imports,
     color: color::Capabilities,
     pub position: (f64, f64),
@@ -268,11 +273,19 @@ fn damage_host_buffer(surface: &wl_surface::WlSurface, rect: wm_core::layout::Re
 }
 
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
-delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
 macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:ident,$q:ident|$body:block)=>{impl Dispatch<$m::$t,$data> for State{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,$d:&$data,_:&Connection,$q:&QueueHandle<Self>)$body}};}
+events!(wl_shm::WlShm, (), |state, _object, event, _data, _queue| {
+    if let wl_shm::Event::Format {
+        format: WEnum::Value(format @ wl_shm::Format::Xrgb2101010),
+    } = event
+    {
+        state.host.color.pq_shm = Some(format);
+    }
+});
 mod color;
 mod input;
+mod multi;
 mod scanout;
 events!(xdg_wm_base::XdgWmBase, (), |_s, o, e, _d, _q| {
     if let xdg_wm_base::Event::Ping { serial } = e {

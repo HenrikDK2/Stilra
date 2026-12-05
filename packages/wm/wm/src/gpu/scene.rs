@@ -27,10 +27,11 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// Capture readers need the unveiled scene and any restored hidden underlays.
+/// Mixed HDR needs per-output conversion; capture may need the unveiled scene and underlays.
 pub(super) fn software(state: &State) -> bool {
-    (state.capture.reads_frame()
-        && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
+    state.mixed_hdr()
+        || (state.capture.reads_frame()
+            && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
         || state.banner.is_some()
 }
 

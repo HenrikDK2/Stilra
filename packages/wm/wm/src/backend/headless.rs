@@ -57,6 +57,8 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         if let Some(bytes) = s.dump_gpu()? {
             let words = bytes.as_chunks::<4>().0.iter();
             write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
+        } else if s.mixed_hdr() {
+            write_mixed(&mut out, s)?;
         } else if let Some(color) = &s.output_color {
             if s.veil_active() {
                 let mut pixels: Vec<_> = (&color.pixels).into_iter().copied().collect();
@@ -106,6 +108,54 @@ fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
     }
 
     Some(pixels)
+}
+
+/// A mixed dump uses ten bits per channel. SDR codes keep their transfer
+/// function and are scaled to the PPM range.
+fn write_mixed(out: &mut impl Write, state: &crate::state::State) -> io::Result<()> {
+    let pq = state.output_color.as_ref().unwrap();
+    let mut outputs: Vec<_> = state.outputs.iter().collect();
+    outputs.sort_by_key(|output| output.canvas.x);
+    let shaded_sdr = shaded_dump(state);
+    let sdr = shaded_sdr.as_deref().unwrap_or_else(|| state.shown_frame());
+    let veils: Vec<_> = outputs
+        .iter()
+        .map(|output| {
+            state
+                .veil_areas(output.canvas)
+                .next()
+                .map_or(0, |(_, alpha)| alpha)
+        })
+        .collect();
+    let mut pq_row = Vec::new();
+
+    for y in 0..state.h {
+        for (output, alpha) in outputs.iter().zip(veils.iter().copied()) {
+            let area = output.canvas;
+            let start = (y * state.w + area.x) as usize;
+            let end = start + area.w as usize;
+
+            if y >= area.h {
+                write_codes(out, std::iter::repeat_n(0, area.w as usize))?;
+            } else if output.hdr && alpha == 0 {
+                write_codes(out, pq.pixels[start..end].iter().copied())?;
+            } else if output.hdr {
+                pq_row.clear();
+                pq_row.extend_from_slice(&pq.pixels[start..end]);
+                crate::state::idle::shade_xr30(&mut pq_row, alpha);
+                write_codes(out, pq_row.iter().copied())?;
+            } else {
+                for pixel in sdr[start * 4..end * 4].as_chunks::<4>().0 {
+                    for code in [pixel[2], pixel[1], pixel[0]] {
+                        let sample = (u16::from(code) * 4) + (u16::from(code) >> 6);
+                        out.write_all(&sample.to_be_bytes())?;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Writes XRGB2101010 words as big-endian 16-bit PPM samples.

@@ -1,40 +1,68 @@
 //! `wl_surface.enter` and `leave`: each mapped surface is on every output
 //! its rectangle overlaps. Hidden and unmapped surfaces are on none.
 
-use super::State;
+use super::{Output, State};
 use crate::handlers::output::output_id;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_output;
+use wm_core::layout::Rect;
 
 /// Bit of output `id` in `Surface::entered`.
 pub(crate) fn output_bit(id: u32) -> u32 {
     1 << (id % 32)
 }
 
-impl State {
-    /// Outputs surface `index` is shown on, as a mask of `output_bit`s.
-    fn output_mask(&self, index: usize) -> u32 {
-        let surface = &self.surfaces[index];
+fn overlaps(outputs: &[Output], rect: Rect) -> (u32, Option<u32>) {
+    let mut mask = 0;
+    let mut primary = None;
+    let mut largest = 0;
 
-        let Some(rect) = surface.rect.filter(|_| surface.mapped) else {
-            return 0;
-        };
+    for output in outputs {
+        let overlap = output.canvas.clip(rect);
 
-        self.outputs
-            .iter()
-            .filter(|output| {
-                let overlap = output.canvas.clip(rect);
-                overlap.w > 0 && overlap.h > 0
-            })
-            .fold(0, |mask, output| mask | output_bit(output.id))
+        if overlap.w <= 0 || overlap.h <= 0 {
+            continue;
+        }
+
+        mask |= output_bit(output.id);
+        let area = i64::from(overlap.w) * i64::from(overlap.h);
+
+        if area > largest {
+            largest = area;
+            primary = Some(output.id);
+        }
     }
 
+    (mask, primary)
+}
+
+impl State {
     /// Sends `enter` and `leave` for every surface whose outputs changed.
     /// Runs after each arrange; unchanged surfaces cost one compare.
     pub(crate) fn sync_surface_outputs(&mut self) {
-        for index in 0..self.surfaces.len() {
-            let mask = self.output_mask(index);
-            let surface = &self.surfaces[index];
+        for surface in &mut self.surfaces {
+            let (mask, primary) = surface
+                .rect
+                .filter(|_| surface.mapped)
+                .map_or((0, None), |rect| overlaps(&self.outputs, rect));
+
+            if surface.output != primary
+                && self.per_output_hdr.is_some()
+                && self.output_color.is_some()
+            {
+                let sdr = |id| {
+                    self.outputs
+                        .iter()
+                        .any(|output| Some(output.id) == id && !output.hdr)
+                };
+
+                if sdr(surface.output) != sdr(primary) {
+                    self.color_protocol
+                        .surface_preferred(&surface.obj, sdr(primary));
+                }
+            }
+
+            surface.output = primary;
             let old = surface.entered;
 
             if mask == old {
@@ -55,7 +83,7 @@ impl State {
                 }
             }
 
-            self.surfaces[index].entered = mask;
+            surface.entered = mask;
 
             // Foreign toplevel handles report the same outputs.
             self.foreign.changed();

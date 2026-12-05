@@ -104,6 +104,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     let night = settings.tuning.night.clone();
     let display = load_profile(&settings.tuning);
     let white = description.luminance.reference_white as u16;
+    let tuning = settings.tuning.clone();
     s.output_color = Some(Box::new(OutputColor {
         description,
         rows: kernel(white, options(&settings.tuning, None, display)),
@@ -113,6 +114,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         scratch: vec![0; s.w as usize],
         pixels,
     }));
+    super::sdr_output::configure(s, &tuning);
     s.set_output_color(description);
     s.trace.push(Event::OutputColor(white));
     s.dirty.add(s.bounds());
@@ -176,9 +178,11 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    let Some(output) = &mut state.output_color else {
+    if state.output_color.is_none() || state.mixed_hdr() {
         super::sdr_output::set_temperature(state, kelvin);
+    }
 
+    let Some(output) = &mut state.output_color else {
         return;
     };
 
@@ -265,6 +269,12 @@ pub(crate) fn convert(s: &mut State) {
         }
     }
 
+    let mixed = s.mixed_hdr();
+
+    if mixed {
+        super::sdr_output::convert(s);
+    }
+
     if s.hdr_active && super::hdr_surface::covers_output(s) {
         super::hdr_surface::paint(s);
         return;
@@ -278,7 +288,22 @@ pub(crate) fn convert(s: &mut State) {
 
     let mut pixels = 0;
 
-    for r in s.dirty.iter() {
+    let bounds = wm_core::layout::Rect::new(0, 0, s.w, s.h);
+    let clips = s
+        .outputs
+        .iter()
+        .filter(|output| output.hdr)
+        .map(|output| output.canvas);
+    let areas = mixed
+        .then_some(clips)
+        .into_iter()
+        .flatten()
+        .chain((!mixed).then_some(bounds));
+
+    for r in areas
+        .flat_map(|area| s.dirty.iter().map(move |rect| rect.clip(area)))
+        .filter(|rect| rect.w > 0 && rect.h > 0)
+    {
         if let Some(words) = output.pixels.packed_mut()
             && super::parallel::convert(
                 s.pixel_pool.as_ref(),

@@ -73,26 +73,36 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
 events!(wl_pointer::WlPointer, (), |s, o, e, _d, q| {
     use wl_pointer::Event::*;
     s.serial = s.serial.wrapping_add(1);
-    let scale = s.host.output_scale().factor();
 
     match e {
         Enter {
             serial,
             surface_x,
             surface_y,
-            ..
+            surface,
         } => {
             s.host.cursor.entered(serial);
             s.host.pointer_inside = true;
-            s.repoint(0, surface_x * scale, surface_y * scale);
+            s.host.pointer_head = surface.data::<u64>().copied();
+            let (x, y) = s.host_point(surface_x, surface_y);
+
+            if s.host.pointer_head.is_some() {
+                s.motion(0, x, y);
+            } else {
+                s.repoint(0, x, y);
+            }
         }
         Motion {
             time,
             surface_x,
             surface_y,
-        } => s.motion(time, surface_x * scale, surface_y * scale),
+        } => {
+            let (x, y) = s.host_point(surface_x, surface_y);
+            s.motion(time, x, y);
+        }
         Leave { .. } => {
             s.host.pointer_inside = false;
+            s.host.pointer_head = None;
             s.pointer_leave();
         }
         Button {

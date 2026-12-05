@@ -63,8 +63,8 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn output_enter(&self, out: &wl_output::WlOutput) {
-        for sub in &self.groups {
+    pub fn output_enter(&mut self, out: &wl_output::WlOutput) {
+        for sub in &mut self.groups {
             sub.output_enter(out);
         }
     }
@@ -188,7 +188,6 @@ impl State {
             return;
         }
 
-        workspace::update(self);
         self.flush_panel_capture();
 
         if self.panel.clients.is_empty() {

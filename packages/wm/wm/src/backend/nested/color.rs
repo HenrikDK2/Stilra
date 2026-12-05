@@ -8,6 +8,7 @@ use wayland_protocols::wp::color_management::v1::client::{
 
 #[derive(Default)]
 pub(super) struct Capabilities {
+    pub(super) pq_shm: Option<wl_shm::Format>,
     parametric: bool,
     pq: bool,
     bt2020: bool,
@@ -15,14 +16,20 @@ pub(super) struct Capabilities {
 }
 
 pub(super) struct Description {
-    surface: surface::WpColorManagementSurfaceV1,
+    surface: Surface,
+    pq: Pq,
+}
+
+pub(super) type Surface = surface::WpColorManagementSurfaceV1;
+
+pub(super) struct Pq {
+    manager: manager::WpColorManagerV1,
     image: image::WpImageDescriptionV1,
 }
 
-impl Description {
-    pub(super) fn create(
+impl Pq {
+    pub(super) fn probe(
         globals: &GlobalList,
-        wl: &wl_surface::WlSurface,
         queue: &mut EventQueue<State>,
         state: &mut State,
     ) -> Result<Option<Self>> {
@@ -43,30 +50,70 @@ impl Description {
         params.set_tf_named(manager::TransferFunction::St2084Pq);
         params.set_primaries_named(manager::Primaries::Bt2020);
         let image = params.create(&q, ());
-        let surface = manager.get_surface(wl, &q, ());
-        manager.destroy();
 
         while state.host.color.ready.is_none() {
             queue.blocking_dispatch(state)?;
         }
 
-        Ok((state.host.color.ready == Some(true)).then_some(Self { surface, image }))
+        let pq = Self { manager, image };
+        Ok((state.host.color.ready == Some(true)).then_some(pq))
+    }
+
+    pub(super) fn surface(
+        &self,
+        wl: &wl_surface::WlSurface,
+        queue: &QueueHandle<State>,
+    ) -> surface::WpColorManagementSurfaceV1 {
+        self.manager.get_surface(wl, queue, ())
+    }
+
+    pub(super) fn apply(&self, surface: &surface::WpColorManagementSurfaceV1, pq: bool) {
+        apply(surface, &self.image, pq);
+    }
+}
+
+impl Drop for Pq {
+    fn drop(&mut self) {
+        self.image.destroy();
+        self.manager.destroy();
+    }
+}
+
+fn apply(
+    surface: &surface::WpColorManagementSurfaceV1,
+    image: &image::WpImageDescriptionV1,
+    pq: bool,
+) {
+    if pq {
+        surface.set_image_description(image, manager::RenderIntent::Perceptual);
+    } else {
+        surface.unset_image_description();
+    }
+}
+
+impl Description {
+    pub(super) fn create(
+        globals: &GlobalList,
+        wl: &wl_surface::WlSurface,
+        queue: &mut EventQueue<State>,
+        state: &mut State,
+    ) -> Result<Option<Self>> {
+        let Some(pq) = Pq::probe(globals, queue, state)? else {
+            return Ok(None);
+        };
+
+        let surface = pq.surface(wl, &queue.handle());
+        Ok(Some(Self { surface, pq }))
     }
 
     pub(super) fn apply(&self, pq: bool) {
-        if pq {
-            self.surface
-                .set_image_description(&self.image, manager::RenderIntent::Perceptual);
-        } else {
-            self.surface.unset_image_description();
-        }
+        self.pq.apply(&self.surface, pq);
     }
 }
 
 impl Drop for Description {
     fn drop(&mut self) {
         self.surface.destroy();
-        self.image.destroy();
     }
 }
 

@@ -94,6 +94,8 @@ impl State {
             presentation: Default::default(),
             timing: Default::default(),
             callbacks: Vec::with_capacity(4),
+            output: None,
+            callback_head: 0,
             submitted_callbacks: 0,
             completed_callbacks: 0,
             committed_callbacks: 0,
@@ -323,7 +325,7 @@ impl State {
         }
 
         for s in &mut self.surfaces {
-            frame.complete(s, &self.wl_outputs, &mut self.trace);
+            frame.complete_on(s, &self.wl_outputs, s.output, &mut self.trace);
 
             if s.rect.is_some() {
                 for cb in s

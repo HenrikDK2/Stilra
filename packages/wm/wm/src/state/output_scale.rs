@@ -66,6 +66,66 @@ impl State {
         self.outputs_changed();
     }
 
+    /// Applies named HDR switches on the headless backend. The backend default
+    /// fills unset switches, including for outputs that are currently unplugged.
+    pub(crate) fn set_named_hdr(
+        &mut self,
+        named: &[NamedOutput],
+        settings: &crate::render::output_color::Settings,
+    ) {
+        let Some(default) = self.per_output_hdr else {
+            return;
+        };
+
+        let mut changed = false;
+
+        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
+            let hdr = named
+                .iter()
+                .find(|setting| setting.name == output.name)
+                .and_then(|output| output.hdr)
+                .unwrap_or(default);
+
+            if output.hdr != hdr {
+                output.hdr = hdr;
+                changed = true;
+                self.dirty.add(output.canvas);
+            }
+        }
+
+        let has_stage = self.output_color.is_some();
+        self.sync_per_output_hdr(settings);
+
+        if changed && has_stage && self.output_color.is_some() {
+            self.announce_output_color();
+        }
+    }
+
+    pub(crate) fn sync_per_output_hdr(&mut self, settings: &crate::render::output_color::Settings) {
+        use crate::render::output_color::{self, start_with_target};
+
+        if self.per_output_hdr.is_none() {
+            return;
+        }
+
+        if self.outputs.iter().any(|output| output.hdr) {
+            if self.output_color.is_none() {
+                let pixels = crate::backend::kms::Pixels::Memory(vec![0; self.frame.len() / 4]);
+                start_with_target(self, settings.clone(), pixels);
+            }
+        } else if self.output_color.take().is_some() {
+            self.set_output_color(Default::default());
+            output_color::start_sdr(self, settings.clone());
+            self.dirty.add(self.bounds());
+        }
+    }
+
+    pub(crate) fn mixed_hdr(&self) -> bool {
+        self.per_output_hdr.is_some()
+            && self.output_color.is_some()
+            && self.outputs.iter().any(|output| !output.hdr)
+    }
+
     /// Apply host size and scale together before announcing the output geometry.
     pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
         let scale = self
