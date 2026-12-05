@@ -134,10 +134,10 @@ impl<'a> Fields<'a> {
         }
     }
 
-    /// Reads a property list and returns its `application.name`, if any.
-    pub fn app_name(&mut self) -> io::Result<Option<String>> {
+    /// Reads a property list and returns the application properties the panel shows.
+    pub fn app_properties(&mut self) -> io::Result<AppProperties> {
         self.tag(TAG_PROPLIST)?;
-        let mut app = None;
+        let mut properties = AppProperties::default();
 
         while let Some(key) = self.text()? {
             let size = self.num()?;
@@ -149,17 +149,29 @@ impl<'a> Fields<'a> {
 
             let data = self.take(size as usize)?;
 
-            if key == super::APPLICATION_NAME_KEY
-                && let Some(text) = data
-                    .strip_suffix(&[0])
-                    .and_then(|v| std::str::from_utf8(v).ok())
-            {
-                app = Some(text.into())
+            let value = data
+                .strip_suffix(&[0])
+                .and_then(|v| std::str::from_utf8(v).ok())
+                .map(String::from);
+
+            match key {
+                super::APPLICATION_NAME_KEY => properties.name = value,
+                super::APPLICATION_ICON_KEY => properties.icon = value,
+                super::APPLICATION_BINARY_KEY => properties.binary = value,
+                _ => {}
             }
         }
 
-        Ok(app)
+        Ok(properties)
     }
+}
+
+/// Stream property list entries that identify the playing application.
+#[derive(Default)]
+pub(super) struct AppProperties {
+    pub name: Option<String>,
+    pub icon: Option<String>,
+    pub binary: Option<String>,
 }
 
 /// Non-blocking Pulse socket with buffered output and partial-frame input.

@@ -29,6 +29,7 @@ const SET_CLIENT_NAME: u32 = 9;
 const SET_SINK_VOLUME: u32 = 36;
 const SET_STREAM_VOLUME: u32 = 37;
 const SET_SINK_MUTE: u32 = 39;
+const SET_STREAM_MUTE: u32 = 40;
 const SET_DEFAULT_SINK: u32 = 44;
 const SUBSCRIBE_EVENT: u32 = 66;
 const SERVER: u32 = 20;
@@ -53,6 +54,8 @@ const INIT_ALL: u8 = INIT_SERVER | INIT_OUTPUTS | INIT_STREAMS;
 
 /// Pulse property key holding a client application name.
 pub(super) const APPLICATION_NAME_KEY: &str = "application.name";
+pub(super) const APPLICATION_ICON_KEY: &str = "application.icon_name";
+pub(super) const APPLICATION_BINARY_KEY: &str = "application.process.binary";
 const CLIENT_NAME: &[u8] = b"panel\0";
 
 pub enum AudioCommand<'a> {
@@ -63,6 +66,10 @@ pub enum AudioCommand<'a> {
     StreamVolume {
         index: u32,
         volume: u32,
+    },
+    StreamMute {
+        index: u32,
+        mute: bool,
     },
 }
 
@@ -249,6 +256,7 @@ impl Client {
             AudioCommand::StreamVolume { index, volume } => {
                 self.stream_volume_request(index, volume)?
             }
+            AudioCommand::StreamMute { index, mute } => self.stream_mute_request(index, mute)?,
         };
 
         self.wire.send(command, &args)?;
@@ -303,18 +311,31 @@ impl Client {
     }
 
     fn stream_volume_request(&self, index: u32, volume: u32) -> io::Result<(u32, Vec<u8>)> {
-        let stream = self
-            .snapshot
-            .streams
-            .iter()
-            .find(|stream| stream.index == index)
-            .ok_or(io::ErrorKind::NotFound)?;
+        let stream = self.stream(index)?;
 
         let mut args = vec![];
         number(&mut args, stream.index);
         push_volume(&mut args, stream, volume);
 
         Ok((SET_STREAM_VOLUME, args))
+    }
+
+    fn stream_mute_request(&self, index: u32, mute: bool) -> io::Result<(u32, Vec<u8>)> {
+        self.stream(index)?;
+
+        let mut args = vec![];
+        number(&mut args, index);
+        args.push(if mute { TAG_TRUE } else { TAG_FALSE });
+
+        Ok((SET_STREAM_MUTE, args))
+    }
+
+    fn stream(&self, index: u32) -> io::Result<&Endpoint> {
+        self.snapshot
+            .streams
+            .iter()
+            .find(|stream| stream.index == index)
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 }
 
