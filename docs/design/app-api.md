@@ -85,6 +85,8 @@ Cold first paint used client protocol timestamps from xdg configure acknowledgem
 
 These intervals include first allocation and pattern generation. The 5120×1440 path exceeds one 8.33 ms frame in both versions. Measure `Calibration::paint` and the scratch-to-shm copy before changing the driver.
 
+With the audio feature, pass `pulse::Link::new(&path)` to `Runtime::attach` for Pulse changes and commands. Pass `CommandSocket::new(listener)?` to receive ordered UTF-8 messages on EOF. Each sender has 200 ms to finish and may send up to 64 KiB.
+
 ## Migration slices
 
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.
