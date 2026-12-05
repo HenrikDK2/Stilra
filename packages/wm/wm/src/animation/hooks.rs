@@ -148,7 +148,7 @@ impl State {
 
         for surface in &mut self.surfaces {
             surface.visual = None;
-            surface.border_color = surface.outline_color(surface.active);
+            surface.border_color = surface.outline_color(false);
         }
     }
 
