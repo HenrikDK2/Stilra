@@ -30,7 +30,8 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: he
 
 - S7 plane planner done: `render/planes.rs`, headless `--planes`, `just bench-planes`. S4 bench rows done: `scripts/bench-zero-copy`.
 - S8 KMS scanout done, hardware unverified: `backend/kms/scanout.rs`, `--scanout auto`, headless `--kms-fake`.
-- Missing, in order: S11 GPU effects, S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, udmabuf direct present (3.6 ms at 1080p vs 23 µs shm), `--renderer auto` as default only after it wins every row.
+- S11 GPU effects done: blur, frost and blur regions on Vulkan with per-surface GPU blur caches, numbers in `benchmarks/2026-12-05-s11-gpu-effects.md`.
+- Missing, in order: S11 optimization phase (blur pass cost), S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, udmabuf direct present (3.6 ms at 1080p vs 23 µs shm), `--renderer auto` as default only after it wins every row.
 
 ### Other missing features
 
