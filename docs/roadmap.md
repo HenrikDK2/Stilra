@@ -18,11 +18,13 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #5: GPU resample (scaled commits) | wm render |
 | Stage 2 #4 round 2: swipe damage union | wm |
 | Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
+| Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
+| Stage 2 #9: losing rows vs sway (callback CPU, PSS, key latency), with overfit re-measure | wm |
 
 ## Next (unblocked, not started)
 
 - Software ICC full-damage frame still over 8.33 ms at 1080p (10.2 ms, 2 threads).
-- Stage 2 ranking rows 8-10 (rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
+- Stage 2 #10: XWayland first start and key delivery.
 
 ## Blocked
 
