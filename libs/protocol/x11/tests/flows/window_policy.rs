@@ -4,8 +4,8 @@ use crate::support::{
 };
 
 use std::io;
-use wm_x11::wm::{Atoms, Metadata};
-use wm_x11::{Event, ROOT_EVENTS};
+use stilra_x11::wm::{Atoms, Metadata};
+use stilra_x11::{Event, ROOT_EVENTS};
 
 /// `_NET_WM_STATE` client message action Add.
 const STATE_ACTION_ADD: u32 = 1;

@@ -1,0 +1,10 @@
+[package]
+name = "stilra-wlserver"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+wayland-server = "0.31"

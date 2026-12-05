@@ -3,6 +3,19 @@
 //! [`parse`] decodes an EDID 1.4 base block (VESA E-EDID Release A, Revision 2)
 //! and its CTA-861 and DisplayID extension blocks into [`Capabilities`]. Every
 //! decoded value records the block that reported it.
+//!
+//! ```
+//! use stilra_display::{Capabilities, Overrides};
+//!
+//! fn configure(edid: &[u8]) -> Result<Capabilities, stilra_display::Error> {
+//!     let mut display = stilra_display::parse(edid)?;
+//!     display.apply(&Overrides {
+//!         reference_white_nits: Some(203.0),
+//!         ..Overrides::default()
+//!     })?;
+//!     Ok(display)
+//! }
+//! ```
 #![forbid(unsafe_code)]
 
 mod cta;

@@ -1,5 +1,5 @@
 use super::*;
-use wm_x11::wm::Atoms;
+use stilra_x11::wm::Atoms;
 
 #[test]
 fn title_drag() -> io::Result<()> {
@@ -39,7 +39,7 @@ pub(super) fn pixel(frame: &[u8], x: usize, y: usize) -> &[u8] {
 
 pub(super) fn message(d: &mut Driver, w: u32, kind: u32, data: [u32; 5]) -> io::Result<()> {
     let root = d.c.setup().unwrap().screens[0].root;
-    d.c.client_message(root, wm_x11::ROOT_EVENTS, w, kind, data)?;
+    d.c.client_message(root, stilra_x11::ROOT_EVENTS, w, kind, data)?;
 
     d.c.flush()
 }

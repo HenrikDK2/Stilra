@@ -1,6 +1,6 @@
 //! Prints every capability decoded from an EDID file, e.g. `/sys/class/drm/*/edid`.
 use std::{env, fmt::Debug, fs, process::ExitCode};
-use wm_display::{Capabilities, Eotf, Field, Mastering, hdr_output_metadata, parse};
+use stilra_display::{Capabilities, Eotf, Field, Mastering, hdr_output_metadata, parse};
 
 /// EOTF names by CTA-861.3 EOTF code.
 const EOTF_NAMES: [&str; 4] = ["SDR gamma", "HDR gamma", "PQ", "HLG"];

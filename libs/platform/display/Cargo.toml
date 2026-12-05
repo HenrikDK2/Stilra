@@ -1,5 +1,5 @@
 [package]
-name = "wm-display"
+name = "stilra-display"
 version.workspace = true
 edition.workspace = true
 

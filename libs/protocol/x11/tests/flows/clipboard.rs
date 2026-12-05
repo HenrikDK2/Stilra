@@ -1,6 +1,6 @@
 use crate::support::{ATOM_STRING, Driver, Server, root_window, sync, wait_for, window};
 use std::io;
-use wm_x11::{Event, PropertyRange};
+use stilra_x11::{Event, PropertyRange};
 
 /// Extensions the flow needs, with the (major, minor) version it requests.
 const COMPOSITE_VERSION: (u32, u32) = (0, 4);

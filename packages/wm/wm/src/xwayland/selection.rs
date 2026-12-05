@@ -8,7 +8,7 @@ use std::{
 };
 
 use stilra_sys::event::Poll;
-use wm_x11::{Connection, Event, wm::Atoms};
+use stilra_x11::{Connection, Event, wm::Atoms};
 
 pub const FIRST: u64 = 1 << 63;
 pub const LIMIT: usize = 240 * 1024;
