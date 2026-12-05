@@ -20,7 +20,7 @@ pub(crate) struct Pending {
     pub(super) queue: VecDeque<Commit>,
     pub(super) placeholder: bool,
     pub(super) retain_pixels: bool,
-    pub(super) active_copy: Option<Copy>,
+    pub(crate) active_copy: Option<Copy>,
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
     pub(super) restoring: bool,

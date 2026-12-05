@@ -159,6 +159,11 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
         return false;
     };
 
+    // Role-less cursor candidates keep a sprite after the client buffer releases.
+    if crate::handlers::cursor_surface::candidate(surface, image) {
+        return true;
+    }
+
     // Color-managed images convert from their pixels (render/hdr_surface).
     let Some(gpu) = gpu
         .as_mut()

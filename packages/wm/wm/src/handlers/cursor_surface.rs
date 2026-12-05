@@ -1,5 +1,5 @@
 //! Client cursor surfaces: `wl_pointer.set_cursor` with a surface shows that
-//! surface's pixels (shm, or a CPU-mappable linear dma-buf) as the pointer, hotspot and
+//! surface's pixels (shm or dma-buf) as the pointer, hotspot and
 //! buffer scale included.
 //!
 //! A surface without a role keeps the pixels of its last buffer (cursor
@@ -10,7 +10,7 @@ use super::protocol_trace::ProtocolEvent;
 use super::{Buffer, linux_dmabuf as dmabuf};
 use crate::cursor_theme::Image;
 use crate::scale::Scale;
-use crate::state::State;
+use crate::state::{State, Surface};
 use crate::trace::Event;
 use std::os::fd::AsFd;
 use std::rc::Rc;
@@ -62,15 +62,35 @@ fn transparent() -> Image {
     }
 }
 
-/// Copies an shm buffer or a CPU-mappable linear dma-buf into a cursor image;
-/// premultiplied ARGB, opaque when the format has no alpha. `None` for
-/// unreadable, oversized or unsupported buffers (GPU-only dma-bufs, 10-bit).
-fn read(buffer: &WlBuffer) -> Option<Rc<Image>> {
+/// Builds the sprite from shm, mapped dma-buf or a completed GPU copy.
+fn read(surface: &Surface, buffer: &WlBuffer) -> Option<Rc<Image>> {
     if let Some(shm) = buffer.data::<Buffer>() {
         return read_shm(shm);
     }
 
-    read_dmabuf(buffer.data::<dmabuf::Image>()?)
+    let dma = buffer.data::<dmabuf::Image>()?;
+
+    if dma.map.is_some() {
+        return read_dmabuf(dma);
+    }
+
+    if !candidate(surface, dma) {
+        return None;
+    }
+
+    let copy = surface.dma.active_copy.as_ref()?;
+    let width = dma.width as usize;
+    let height = dma.height as usize;
+    let bytes = copy.pixels().ok()??.get(..width * height * 4)?;
+
+    Some(image_from(bytes, width, height, dma.alpha()))
+}
+
+pub(crate) fn candidate(surface: &Surface, image: &dmabuf::Image) -> bool {
+    !surface.has_role()
+        && fits(image.width, image.height)
+        && !image.inverted
+        && matches!(&image.format, b"AR24" | b"XR24")
 }
 
 fn read_shm(buffer: &Buffer) -> Option<Rc<Image>> {
@@ -229,7 +249,7 @@ impl State {
 
         match &surface.pending {
             Some(Some(buffer)) => {
-                surface.cursor_pixels = read(buffer).map(|image| CursorPixels {
+                surface.cursor_pixels = read(surface, buffer).map(|image| CursorPixels {
                     image,
                     buffer_scale,
                 });
