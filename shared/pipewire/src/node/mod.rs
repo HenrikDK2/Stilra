@@ -123,6 +123,8 @@ pub struct ClientNode {
     buffers: Option<BufferSet>,
     /// Caller buffer slots, kept across buffer clears.
     slots: Option<SlotTable>,
+    /// Pongs (id, seq) held while PortBuffers is outstanding.
+    held_pongs: Vec<(u32, i32)>,
     stream: StreamState,
     driver: Driver,
     /// The caller wants the node scheduled (SetActive value).
@@ -145,6 +147,7 @@ impl ClientNode {
             param_serials: ParamSerials::default(),
             buffers: None,
             slots: None,
+            held_pongs: Vec::new(),
             stream: StreamState::Idle,
             driver: Driver::new(),
             want_active: true,

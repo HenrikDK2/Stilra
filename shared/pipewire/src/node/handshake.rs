@@ -48,7 +48,7 @@ impl ClientNode {
         match event {
             CoreEvent::Info(info) => self.on_core_info(&info),
             CoreEvent::Done { .. } => Ok(()),
-            CoreEvent::Ping { id, seq } => self.send(outbox, &ClientMessage::Pong { id, seq }),
+            CoreEvent::Ping { id, seq } => self.pong(id, seq, outbox),
             CoreEvent::Error {
                 id, res, message, ..
             } => Err(Error::Remote {

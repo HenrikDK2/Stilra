@@ -215,6 +215,31 @@ impl ClientNode {
             .is_some_and(|set| set.layouts.iter().any(|layout| layout.mem_id == mem_id))
     }
 
+    /// Answers a daemon Ping. After PortUseBuffers the daemon pings the
+    /// node and hands the buffers to the consumer as soon as the Pong
+    /// arrives (`do_allocation` in `src/pipewire/impl-link.c`), so the
+    /// Pong must follow PortBuffers; it waits while the caller allocates.
+    pub(super) fn pong(&mut self, id: u32, seq: i32, outbox: &mut Outbox) -> Result<()> {
+        self.held_pongs.push((id, seq));
+
+        self.release_pongs(outbox)
+    }
+
+    /// Sends the held Pongs, oldest first, unless PortBuffers is pending.
+    pub(super) fn release_pongs(&mut self, outbox: &mut Outbox) -> Result<()> {
+        let pending = self.buffers.as_ref().is_some_and(|set| !set.sent);
+
+        if pending {
+            return Ok(());
+        }
+
+        for (id, seq) in std::mem::take(&mut self.held_pongs) {
+            self.send(outbox, &ClientMessage::Pong { id, seq })?;
+        }
+
+        Ok(())
+    }
+
     /// Drops the graph buffers; the caller's slots stay.
     pub(super) fn clear_buffers(&mut self) {
         if self.buffers.take().is_some() {
@@ -335,7 +360,7 @@ impl ClientNode {
             n_buffers: count as u32,
         });
 
-        Ok(())
+        self.release_pongs(outbox)
     }
 }
 
