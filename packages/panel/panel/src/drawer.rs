@@ -189,6 +189,12 @@ impl crate::Screen {
         services: &crate::services::Services,
         indicators: &[Option<crate::providers::Indicator>; 10],
     ) {
+        if self.rail.is_none() {
+            return;
+        }
+
+        self.set_tiles(Tiles::from_indicators(indicators));
+
         let Some(rail) = &self.rail else { return };
 
         if self.drawer.is_none() {
