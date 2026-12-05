@@ -7,6 +7,7 @@ import subprocess as sp
 from pathlib import Path
 
 from flow_session import HELPER, line, session
+from layout_flow import FOCUS
 
 
 def available():
@@ -102,6 +103,44 @@ def dmabuf_pixels():
     if available():
         with session() as s:
             pixels(s)
+
+
+def dmabuf_direct():
+    """A fullscreen output-sized udmabuf presents directly; leaving fullscreen composes it."""
+    if not available():
+        return
+
+    with session() as s:
+        p = s.process([HELPER, "95", "dma-fullscreen"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(p.stderr, b"dma frame")
+        frame = s.frame()
+
+        for y in range(240):
+            expected = b"".join(bytes((95, y, (320 * y + x) % 256)) for x in range(320))
+            assert frame.crop(0, y, 320, 1).data == expected, y
+
+        # The replacement is black except one pixel; direct present shows all of it.
+        p.stdin.write(b"r")
+        p.stdin.flush()
+        line(p.stderr, b"dma replaced")
+        s.pixels((10, 10, bytes((23, 22, 21))), (11, 10, 0))
+
+        # The tiled window is composed from the held buffer, which wm copies only now.
+        s.send("Super+f")
+        s.pixels((12, 12, bytes((23, 22, 21))), (13, 12, 0), (0, 0, FOCUS))
+        p.stdin.write(b"x")
+        p.stdin.flush()
+        assert p.wait() == 0
+
+        trace = s.finish()
+        # Both dma-buf commits land while the fullscreen window presents directly.
+        fullscreen = next(i for i, row in enumerate(trace) if row[0] == "fullscreen")
+        events = [
+            row[1] if row[0] == "present" else row[0]
+            for row in trace[fullscreen:]
+            if row[0] in ("present", "dmabuf")
+        ]
+        assert events[:4] == ["path=direct", "dmabuf", "dmabuf", "path=compose"], events
 
 
 def dmabuf_disconnect():

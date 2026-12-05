@@ -204,6 +204,13 @@ pub(super) fn exercise(
         import_sync_file(fd.as_fd(), Access::Write, std::io::stdout().as_fd())?;
     }
 
+    if mode == "dma-fullscreen" {
+        // An output-sized opaque dma-buf on a fullscreen window can be presented directly.
+        role.ok_or("dma-fullscreen needs a toplevel")?
+            .set_fullscreen(None);
+        queue.roundtrip(s)?;
+    }
+
     add(0, 0, stride, 0);
     p.create(320, 240, XR24, flags);
     queue.roundtrip(s)?;

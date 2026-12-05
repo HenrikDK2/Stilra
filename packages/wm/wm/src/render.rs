@@ -5,6 +5,7 @@ use wm_core::layout::Rect;
 pub(crate) mod animated;
 mod damage;
 pub(crate) mod direct;
+pub(crate) mod direct_source;
 pub(crate) mod output_color;
 mod parallel;
 pub(crate) mod planes;

@@ -1,5 +1,5 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
-use super::{State, Surface, image_rect, visibility};
+use super::{State, Surface, direct_source::Source, image_rect, visibility};
 use crate::{handlers::Buffer, trace::Event};
 use std::sync::atomic::Ordering;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
@@ -21,12 +21,12 @@ impl DirectPresent {
         buffer.data::<Buffer>().map(|_| Self::hold(buffer))
     }
 
-    fn hold(buffer: &WlBuffer) -> Self {
-        buffer
-            .data::<Buffer>()
-            .unwrap()
-            .uses
-            .fetch_add(1, Ordering::Relaxed);
+    pub(super) fn hold(buffer: &WlBuffer) -> Self {
+        // Dma-buf releases follow `Surface::dma`, which keeps the leased buffer current.
+        if let Some(shm) = buffer.data::<Buffer>() {
+            shm.uses.fetch_add(1, Ordering::Relaxed);
+        }
+
         Self {
             resource: buffer.clone(),
         }
@@ -42,7 +42,13 @@ impl DirectPresent {
     }
 
     pub(crate) fn fault(&self) {
-        self.resource.post_error(0u32, "unreadable shm buffer");
+        let message = if self.is_shm() {
+            "unreadable shm buffer"
+        } else {
+            "unreadable dma-buffer"
+        };
+
+        self.resource.post_error(0u32, message);
     }
 }
 
@@ -54,7 +60,11 @@ impl Clone for DirectPresent {
 
 impl Drop for DirectPresent {
     fn drop(&mut self) {
-        if self.shm().uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
+        let Some(shm) = self.resource.data::<Buffer>() else {
+            return;
+        };
+
+        if shm.uses.fetch_sub(1, Ordering::AcqRel) == 1 && self.resource.is_alive() {
             self.resource.release();
         }
     }
@@ -66,28 +76,26 @@ impl Surface {
             return;
         };
 
-        let buffer = frame.shm();
-        let stride = buffer.w as usize * 4;
+        let source = frame.source();
+        let stride = source.width as usize * 4;
+        let rows = source.height as usize;
 
-        let bytes = stride * buffer.h as usize;
+        let bytes = stride * rows;
 
         if self.pixels.len() != bytes {
             self.pixels = crate::state::PixelStorage::new(bytes);
         }
 
         self.solid_rows
-            .resize(if buffer.alpha { buffer.h as usize } else { 0 }, None);
-        if !buffer.map.copy_rows(
-            buffer.offset,
-            buffer.stride,
-            &mut self.pixels,
-            stride,
-            stride,
-            buffer.h as usize,
-        ) {
+            .resize(if source.alpha { rows } else { 0 }, None);
+        if !source.copy_rows((0, 0), &mut self.pixels, stride, stride, rows) {
             frame.fault();
         }
-        buffer.map.discard_resident_pages();
+
+        if frame.is_shm() {
+            frame.shm().map.discard_resident_pages();
+        }
+
         self.solid_rows.fill(None);
     }
 }
@@ -124,8 +132,8 @@ impl State {
             .then_some(surface)
     }
 
-    fn matches_output(&self, surface: &Surface, buffer: &Buffer) -> bool {
-        buffer.ten_bit == self.output_color.is_some()
+    fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
+        ten_bit == self.output_color.is_some()
             && *self.surface_color(surface)
                 == self
                     .output_color
@@ -136,23 +144,22 @@ impl State {
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let Some(buffer) = surface
-            .pending
-            .as_ref()
-            .and_then(Option::as_ref)
-            .and_then(|buffer| buffer.data::<Buffer>())
-        else {
+        let Some(buffer) = surface.pending.as_ref().and_then(Option::as_ref) else {
             return false;
         };
 
-        buffer.w == self.w
-            && buffer.h == self.h
-            && (!buffer.alpha || surface.opaque.covers(self.bounds()))
-            && self.matches_output(surface, buffer)
+        let Some(source) = Source::of(buffer) else {
+            return false;
+        };
+
+        source.width == self.w
+            && source.height == self.h
+            && (!source.alpha || surface.opaque.covers(self.bounds()))
+            && self.matches_output(surface, source.ten_bit)
             && (!surface.mapped
                 || (self.top_candidate().is_some_and(|top| top.id == surface.id)
                     && self.primary_allows(surface.id)))
-            && (self.direct_target)(buffer) != PresentPath::Compose
+            && self.lease_path(buffer) != PresentPath::Compose
     }
 
     pub(crate) fn prepare_import(
@@ -183,9 +190,9 @@ impl State {
             .top_candidate()
             .filter(|_| !self.capture.blocks_direct())
             .filter(|surface| self.primary_allows(surface.id))?;
-        let buffer = surface.held.as_ref()?.shm();
+        let ten_bit = surface.held.as_ref()?.source().ten_bit;
 
-        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, buffer))
+        (visibility::opaque_image(surface, self.bounds()) && self.matches_output(surface, ten_bit))
             .then(|| {
                 self.surfaces
                     .iter()
@@ -209,7 +216,7 @@ impl State {
 
         let candidate = self.direct_surface();
         let path = candidate
-            .map(|index| (self.direct_target)(self.surfaces[index].held.as_ref().unwrap().shm()))
+            .map(|index| self.lease_path(self.surfaces[index].held.as_ref().unwrap().buffer()))
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
 
@@ -241,7 +248,10 @@ impl State {
             if Some(index) != direct_index && self.surfaces[index].held.is_some() {
                 let surface = &mut self.surfaces[index];
 
-                if composed_top.is_some_and(|image| image.id == surface.id) {
+                // The first-buffer import reads shm pools only.
+                if composed_top.is_some_and(|image| image.id == surface.id)
+                    && surface.held.as_ref().is_some_and(DirectPresent::is_shm)
+                {
                     self.first_buffer = surface.held.take().map(|lease| (surface.id, lease));
                     continue;
                 }

@@ -10,7 +10,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let (w, h) = (s.w, s.h);
 
     if let Some(frame) = &s.presented {
-        let b = frame.shm();
+        let b = frame.source();
         let mut row = vec![0; w as usize * 4];
         writeln!(out, "P6\n{w} {h}\n{}", if b.ten_bit { 1023 } else { 255 })?;
         let mut readable = true;
@@ -18,11 +18,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         for y in 0..h as usize {
             let width = row.len();
 
-            if readable
-                && !b
-                    .map
-                    .copy_rows(b.offset + y * b.stride, width, &mut row, width, width, 1)
-            {
+            if readable && !b.copy_rows((0, y), &mut row, width, width, 1) {
                 frame.fault();
                 readable = false;
                 row.fill(0);

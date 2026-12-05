@@ -100,6 +100,7 @@ from dmabuf_flow import (
     dmabuf_feedback,
     dmabuf_errors,
     dmabuf_pixels,
+    dmabuf_direct,
     dmabuf_disconnect,
     dmabuf_fence,
 )
@@ -194,6 +195,7 @@ if __name__ == "__main__":
             dmabuf_feedback,
             dmabuf_errors,
             dmabuf_pixels,
+            dmabuf_direct,
             dmabuf_disconnect,
             dmabuf_fence,
             planes_compose,
