@@ -35,20 +35,27 @@ def toggle(fixture, cell, event, active):
     fixture.until(painted)
 
 
-TOGGLE_HEIGHT = 360
-TOGGLE_SIZE = f"320x{TOGGLE_HEIGHT}"
+TOGGLE_HEIGHT = 300
+TOGGLE_SIZE = f"240x{TOGGLE_HEIGHT}"
 
 
 def panel_right_click_network():
-    """Right click toggles Wi-Fi and the first VPN profile."""
+    """Right click toggles Wi-Fi."""
     with started("nm", size=TOGGLE_SIZE, debug=False) as fixture:
         # Network group: VPN, Ethernet, Wi-Fi from the bottom; one level cell (notifications).
-        vpn = network_center(TOGGLE_HEIGHT, 1, 0)
         wifi = network_center(TOGGLE_HEIGHT, 1, 2)
-        fixture.rail_ready(vpn, wifi)
+        fixture.rail_ready(wifi)
 
         toggle(fixture, wifi, rb"^nm wifi off", active=False)
         toggle(fixture, wifi, rb"^nm wifi on", active=True)
+
+
+def panel_right_click_vpn():
+    """Right click toggles the first VPN profile."""
+    with started("nm", size=TOGGLE_SIZE, debug=False) as fixture:
+        vpn = network_center(TOGGLE_HEIGHT, 1, 0)
+        fixture.rail_ready(vpn)
+
         toggle(fixture, vpn, rb"^nm vpn up", active=True)
         toggle(fixture, vpn, rb"^nm vpn down", active=False)
 

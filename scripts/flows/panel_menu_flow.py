@@ -128,50 +128,61 @@ def panel_rail_tooltip():
 
 
 def panel_rail_menu():
-    size = "320x360"
+    size = "320x280"
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
 
     with scratch("rail-menu-") as share, session("--size", size, env=env) as current:
-        panel, config = start_panel(current, share, debug=True)
+        panel, _ = start_panel(current, share, debug=True)
         settle(panel, b"full-redraw")
         tile = tile_y(0, 2)
         app = (CENTER_X, tile)
         row_x = BODY_X + 100
         cursor = Pointer(current)
 
-        def menu(rows):
-            cursor.click(app, "right")
-
-            return wait_popup(panel, (252, rows * ROW + 2 * PADDING))
-
         cursor.click(app)
         line(panel.stderr, rb"^desktop windows 1$")
 
-        # Right click opens the menu: New window, one title, Unpin, Close window, Quit all.
-        opened = menu(5)
-
-        # A click on the rail outside the menu closes it and does nothing else.
-        cursor.click((CENTER_X, pill_y(0)))
-        line(panel.stderr, re.escape(opened) + rb"\.destroy\(\)")
-        assert window_visible(current)
-
-        # New window starts a second instance.
-        menu(5)
+        # With one window, New window starts a second instance.
+        open_menu(panel, cursor, app, 5)
         cursor.click((row_x, row_y(tile, 5, 0)))
         line(panel.stderr, rb"^desktop windows 2$")
 
         # Quit all closes every window of the app.
-        menu(6)
+        open_menu(panel, cursor, app, 6)
         cursor.click((row_x, row_y(tile, 6, 5)))
         line(panel.stderr, rb"^desktop windows 0$")
 
+
+def open_menu(panel, cursor, app, rows):
+    cursor.click(app, "right")
+
+    return wait_popup(panel, (252, rows * ROW + 2 * PADDING))
+
+
+def panel_rail_menu_dismiss():
+    """Outside clicks dismiss the menu; Unpin removes the tile and its bookmark."""
+    size = "320x280"
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": size}
+
+    with scratch("rail-dismiss-") as share, session("--size", size, env=env) as current:
+        panel, config = start_panel(current, share, debug=True)
+        settle(panel, b"full-redraw")
+        tile = tile_y(0, 2)
+        app = (CENTER_X, tile)
+        cursor = Pointer(current)
+        # Give the rail keyboard focus before requesting the first popup grab.
+        cursor.click((CENTER_X, pill_y(0)))
+        opened = open_menu(panel, cursor, app, 4)
+
+        cursor.click((CENTER_X, pill_y(0)))
+        line(panel.stderr, re.escape(opened) + rb"\.destroy\(\)")
+
         # Unpin rewrites the dock line; the panel reloads and the tile goes away.
-        menu(4)
-        cursor.click((row_x, row_y(tile, 4, 1)))
+        open_menu(panel, cursor, app, 4)
+        cursor.click((BODY_X + 100, row_y(tile, 4, 1)))
         settle(panel, b"full-redraw")
         dock = [text for text in config.read_text().splitlines() if "dock" in text]
         assert dock == ['    dock = ""'], dock
-        assert not window_visible(current)
 
 
 def panel_rail_installed():

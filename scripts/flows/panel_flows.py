@@ -45,6 +45,7 @@ def named_flows():
 
     for flow in (
         panel_toggle_flow.panel_right_click_network,
+        panel_toggle_flow.panel_right_click_vpn,
         panel_toggle_flow.panel_right_click_bluetooth,
         panel_toggle_flow.panel_right_click_dnd,
         panel_toggle_flow.panel_scroll_brightness,
@@ -73,6 +74,7 @@ def named_flows():
     flows["panel-rail-clicks"] = panel_rail_flow.panel_rail_clicks
     flows["panel-rail-layout"] = panel_rail_flow.panel_rail_layout
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
+    flows["panel-rail-menu-dismiss"] = panel_menu_flow.panel_rail_menu_dismiss
     flows["panel-rail-tooltip"] = panel_menu_flow.panel_rail_tooltip
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel
     flows["panel-rail-installed"] = panel_menu_flow.panel_rail_installed
