@@ -45,6 +45,7 @@ scripts/flows/files_flow.py
 scripts/flows/files_activation_flow.py
 scripts/flows/files_app_flow.py
 scripts/flows/files_devices_flow.py
+scripts/flows/files_flash_flow.py
 scripts/flows/files_thumbnail_flow.py
 scripts/bench/bench_files_thumbnails.py
 scripts/flows/files_ops_flow.py

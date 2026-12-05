@@ -49,6 +49,7 @@ pub(super) enum Command {
     PasteInto(PathBuf),
     Extract(PathBuf, bool),
     Compress(PathBuf),
+    Flash(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
     OpenWith(PathBuf),
     Properties(PathBuf),
@@ -66,6 +67,7 @@ pub(super) struct PopupMenu {
     pub property_lease: Option<files_ops::properties::PropertyLease>,
     paste: bool,
     compress: Option<MenuItem<'static>>,
+    flash_row: Option<usize>,
     archiver_hint: bool,
     pub role: Popup,
     buffer: DamageSurface,
@@ -94,7 +96,12 @@ impl PopupMenu {
             }
         });
 
-        let height = paint::height(kind, target.is_some(), compress);
+        let flash_row = (matches!(kind, MenuKind::Context | MenuKind::Archive(..))
+            && target
+                .as_deref()
+                .is_some_and(stilra_udisks::flash::supported))
+        .then_some(7 + usize::from(compress.is_some()));
+        let height = paint::height(kind, target.is_some(), compress, flash_row.is_some());
 
         let width = if matches!(kind, MenuKind::Properties) {
             440
@@ -144,6 +151,7 @@ impl PopupMenu {
             property_lease: None,
             paste: app.can_paste(),
             compress,
+            flash_row,
             archiver_hint: false,
             role,
             damage,

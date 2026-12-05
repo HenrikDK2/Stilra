@@ -62,6 +62,7 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
       src/archiver*.rs, src/extract*.rs, src/compress.rs  external archive listing and progress, extraction guards, archive staging and publication through fileops
 libs/                shared libraries
   platform/
+    disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes and byte-for-byte verification on open descriptors
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       src/fs.rs             filesystem capacity, regular file opening and directory-relative creation
       src/process_output.rs  cancellable process group and streamed line output
@@ -112,7 +113,7 @@ libs/                shared libraries
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
-    udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands
+    udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands; flash sessions guard whole-drive identity and request exclusive descriptors
     login/           lib `stilra-login`: local accounts, session lookup, seat control and device leases, sleep inhibitors and logind action requests
     polkit/          lib `stilra-polkit-agent`: authority messages, local identity expansion and helper conversation
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies

@@ -1,5 +1,6 @@
 mod bindings;
 mod filter;
+mod flash;
 mod grid;
 mod input;
 mod instance;
@@ -55,6 +56,7 @@ struct App {
     input: Input,
     filter: Filter,
     menu: Option<PopupMenu>,
+    flash: flash::Flash,
     property_watch: Option<Arc<files_ops::properties::PropertyWatch>>,
     ops: ops_ui::Operations,
     clipboard: files_ops::fileops::clipboard::Clipboard,

@@ -152,6 +152,7 @@ impl App {
             Some(Command::PasteInto(path)) => self.paste_into(path),
             Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
             Some(Command::Compress(path)) => self.begin_compress(path),
+            Some(Command::Flash(path)) => self.start_flash(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
             Some(Command::OpenWith(path)) => self.show_open_with(path),
             Some(Command::Properties(path)) => self.show_properties(path),

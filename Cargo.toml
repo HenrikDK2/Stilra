@@ -27,6 +27,7 @@ stilra-network = { path = "libs/services/network" }
 stilra-bluetooth = { path = "libs/services/bluetooth" }
 stilra-upower = { path = "libs/services/upower" }
 stilra-udisks = { path = "libs/services/udisks" }
+stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-greetd = { path = "libs/services/greetd" }

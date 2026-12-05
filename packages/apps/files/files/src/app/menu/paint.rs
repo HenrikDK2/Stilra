@@ -9,7 +9,12 @@ use super::{
     MenuKind, PopupMenu,
 };
 
-pub(super) fn height(kind: MenuKind, target: bool, compress: Option<MenuItem<'_>>) -> u32 {
+pub(super) fn height(
+    kind: MenuKind,
+    target: bool,
+    compress: Option<MenuItem<'_>>,
+    flash: bool,
+) -> u32 {
     let rows = match kind {
         MenuKind::More => 108,
         MenuKind::GridMore | MenuKind::Sort => 136,
@@ -31,7 +36,7 @@ pub(super) fn height(kind: MenuKind, target: bool, compress: Option<MenuItem<'_>
         Some(_) => 32,
     };
 
-    rows + compression
+    rows + compression + 32 * u32::from(flash)
 }
 
 impl PopupMenu {
@@ -47,7 +52,9 @@ impl PopupMenu {
             .and_then(|(x, y)| self.model.item_at(self.area, x, y))
             .is_some_and(|index| {
                 let (_, count) = self.items(false);
-                (missing_extract && index < 2) || (missing_compress && index + 1 == count)
+                (missing_extract && index < 2)
+                    || (missing_compress
+                        && index + 1 + usize::from(self.flash_row.is_some()) == count)
             });
 
         if hint != self.archiver_hint {

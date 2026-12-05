@@ -15,6 +15,31 @@ use std::{
 use crate::syscall::{O_NONBLOCK, check};
 
 const O_NOFOLLOW: i32 = 0o400000;
+pub const OPEN_EXCLUSIVE: i32 = 0o200;
+const O_TMPFILE: i32 = 0o20200000;
+const POSIX_FADV_DONTNEED: i32 = 4;
+
+/// Open an unnamed scratch file on the given filesystem.
+pub fn scratch_file(directory: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(O_TMPFILE)
+        .open(directory)
+}
+
+/// Ask Linux to discard clean cached pages before reading back a write.
+pub fn discard_file_cache(file: &File) -> io::Result<()> {
+    // SAFETY: the live descriptor is borrowed for this call and no pointers are passed.
+    let result = unsafe { posix_fadvise(file.as_raw_fd(), 0, 0, POSIX_FADV_DONTNEED) };
+
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(result))
+    }
+}
 
 /// Open a regular file for reading. A final symlink or special file is rejected.
 pub fn open_regular(path: &Path) -> io::Result<File> {
@@ -50,6 +75,7 @@ struct RawSpace {
 }
 
 unsafe extern "C" {
+    fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
     #[link_name = "statvfs"]
     fn raw_statvfs(path: *const c_char, result: *mut RawSpace) -> i32;
     fn mkdirat(directory: i32, name: *const c_char, mode: u32) -> i32;
