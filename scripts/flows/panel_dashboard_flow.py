@@ -344,21 +344,14 @@ def panel_dashboard_slider():
         assert 40 <= pressed <= 50, pressed
         assert 70 <= dragged <= 85, dragged
 
-        def knob_x(frame):
-            """Mean x of the dark knob pixels on the track row, or 0 without a knob."""
-            left, y = layout.track(fraction=0)
-            right, _ = layout.track(fraction=1)
-            dark = [x for x in range(left - 10, right + 10) if max(fixture.pixel(frame, x, y)) < 80]
-
-            return sum(dark) / len(dark) if dark else 0
-
         # The wheel steps from the level the row shows, so wait for the knob to arrive.
-        resting = fixture.until(lambda frame: knob_x(frame) > layout.track(fraction=0.7)[0])
-        before = knob_x(resting)
+        minimum_x, _ = layout.track(fraction=0.7)
+        resting = fixture.until(lambda frame: layout.knob_x(fixture, frame) > minimum_x)
+        before = layout.knob_x(fixture, resting)
         fixture.pointer.scroll(layout.track(fraction=0.8), "up")
         up = level()
         assert up == dragged + 5, (dragged, up)
-        fixture.until(lambda frame: knob_x(frame) > before + 4)
+        fixture.until(lambda frame: layout.knob_x(fixture, frame) > before + 4)
 
 
 def panel_dashboard_color():
