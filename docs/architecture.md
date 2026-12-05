@@ -49,6 +49,8 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
+  apps/files/
+    files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
@@ -59,6 +61,9 @@ libs/                shared libraries
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+      src/filename.rs  native natural ordering and Unicode filename search
+      src/file_uri.rs  local file URI and percent-encoded path bytes
+      src/mountinfo.rs  Linux mount table parser
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`

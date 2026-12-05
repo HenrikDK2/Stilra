@@ -12,6 +12,9 @@
 //! ```
 
 mod atomic;
+pub mod file_uri;
+pub mod filename;
+pub mod mountinfo;
 pub mod random;
 pub mod time;
 pub mod xdg;

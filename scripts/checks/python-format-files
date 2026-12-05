@@ -1,3 +1,4 @@
+libs/platform/os/generate-filename-fold.py
 packages/tools/wm/wm-bench/src/bench_drag.py
 packages/tools/wm/wm-bench/src/bench_proc.py
 packages/tools/wm/wm-bench/src/bench_session.py
