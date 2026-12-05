@@ -11,17 +11,15 @@ mod screen;
 
 use options::{Options, Settings};
 use screen::Screen;
-use std::{collections::BTreeMap, error::Error, path::PathBuf, sync::mpsc::Sender};
+use std::{error::Error, path::PathBuf, sync::mpsc::Sender};
 use stilra_image::Playlist;
 
+use stilra_app::LayerViews;
 use stilra_wlclient::{
-    OutputId, Outputs, Scaling, Source,
-    layer::ZwlrLayerShellV1,
+    LayerSurface, Source,
+    layer::{Anchor, Layer},
     monotonic_ns,
-    wayland_client::{
-        QueueHandle,
-        protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
-    },
+    wayland_client::QueueHandle,
 };
 
 use stilra_sys::event::Signals;
@@ -33,15 +31,6 @@ const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
 
 /// Prefetch lead as a multiple of the last preparation time.
 const PREFETCH_LEAD_FACTOR: u64 = 2;
-
-/// Highest wl_compositor version used.
-const MAX_COMPOSITOR_VERSION: u32 = 4;
-
-/// wl_shm version used; later versions add nothing needed here.
-const SHM_VERSION: u32 = 1;
-
-/// Highest layer shell version used.
-const MAX_LAYER_SHELL_VERSION: u32 = 4;
 
 /// Request for the image worker to prepare one screen's next image.
 struct Job {
@@ -66,12 +55,7 @@ struct State {
     options: Options,
     /// Request frame callbacks for flow measurements.
     measure: bool,
-    compositor: WlCompositor,
-    shell: ZwlrLayerShellV1,
-    shm: WlShm,
-    outputs: Outputs,
-    scaling: Scaling,
-    screens: BTreeMap<OutputId, Screen>,
+    screens: LayerViews<Screen>,
     jobs: Sender<Job>,
 }
 
@@ -107,67 +91,66 @@ impl State {
     fn update(&mut self, queue: &QueueHandle<Self>, now: u64) -> Result<Option<u64>> {
         let mut earliest: Option<u64> = None;
 
-        for (&id, screen) in &mut self.screens {
-            let Some(output) = self.outputs.get(id) else {
-                continue;
-            };
+        self.screens.update(
+            queue,
+            |_| {
+                LayerSurface::builder(Layer::Background)
+                    .namespace("wallpaper")
+                    .anchor(Anchor::all())
+                    .exclusive_zone(-1)
+                    .input_passthrough()
+            },
+            |output, screen, mut view| -> Result<()> {
+                let id = output.id();
+                let physical = view.size();
+                let size = (physical.width as usize, physical.height as usize);
 
-            if screen.layer.is_none() {
-                screen.create(
-                    id,
-                    output.wl_output(),
-                    (&self.compositor, &self.shell, &self.scaling),
-                    queue,
-                );
-            }
+                if screen.settings.is_none() {
+                    screen.settings = Some(self.options.settings(output.name()));
+                }
 
-            let Some(size) = screen.size() else {
-                continue;
-            };
+                let paint_due = screen.current.is_none() || now >= screen.deadline;
 
-            if screen.settings.is_none() {
-                screen.settings = Some(self.options.settings(output.name()));
-            }
+                if screen.next.is_some() && paint_due {
+                    screen.paint(&mut view, queue, now, self.measure)?;
+                }
 
-            let paint_due = screen.current.is_none() || now >= screen.deadline;
+                let settings = screen.settings.as_ref().unwrap();
+                let interval = settings.interval;
+                let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
 
-            if screen.next.is_some() && paint_due && screen.ready() {
-                screen.paint(&self.shm, queue, now, self.measure)?;
-            }
+                if needs_job(screen, now, prefetch_at, interval) {
+                    let resume = screen
+                        .current
+                        .is_none()
+                        .then(|| screen.shown.clone())
+                        .flatten();
 
-            let settings = screen.settings.as_ref().unwrap();
-            let interval = settings.interval;
-            let prefetch_at = screen.deadline.saturating_sub(screen.prefetch_lead);
+                    self.jobs.send(Job {
+                        id,
+                        generation: screen.generation,
+                        size,
+                        settings: settings.clone(),
+                        resume,
+                        playlist: screen.playlist.take(),
+                    })?;
+                    screen.working = true;
+                }
 
-            if needs_job(screen, now, prefetch_at, interval) {
-                let resume = screen
-                    .current
-                    .is_none()
-                    .then(|| screen.shown.clone())
-                    .flatten();
+                if let Some(wake) = wake_time(screen, now, prefetch_at, interval) {
+                    earliest = Some(earliest.map_or(wake, |current| current.min(wake)));
+                }
 
-                self.jobs.send(Job {
-                    id,
-                    generation: screen.generation,
-                    size,
-                    settings: settings.clone(),
-                    resume,
-                    playlist: screen.playlist.take(),
-                })?;
-                screen.working = true;
-            }
-
-            if let Some(wake) = wake_time(screen, now, prefetch_at, interval) {
-                earliest = Some(earliest.map_or(wake, |current| current.min(wake)));
-            }
-        }
+                Ok(())
+            },
+        )?;
 
         Ok(earliest)
     }
 
     /// Store a finished job's pixels unless the screen was reset meanwhile.
     fn accept_ready(&mut self, ready: Ready) -> Result<()> {
-        let Some(screen) = self.screens.get_mut(&ready.id) else {
+        let Some(screen) = self.screens.get_mut(ready.id) else {
             return Ok(());
         };
 
@@ -227,12 +210,7 @@ fn run(options: Options) -> Result<()> {
     let mut state = State {
         options,
         measure: std::env::var_os("WM_WALLPAPER_MEASURE").is_some(),
-        compositor: globals.bind(&queue, MAX_COMPOSITOR_VERSION)?,
-        shell: globals.bind(&queue, MAX_LAYER_SHELL_VERSION)?,
-        shm: globals.bind(&queue, SHM_VERSION)?,
-        outputs: Outputs::new(&globals, &queue),
-        scaling: Scaling::bind(&globals, &queue),
-        screens: BTreeMap::new(),
+        screens: LayerViews::bind(&globals, &queue)?,
         jobs,
     };
 

@@ -4,8 +4,10 @@
 #[cfg(feature = "config")]
 mod config;
 mod driver;
+mod layers;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
+pub use layers::{LayerViews, OutputModel, ViewFrame};
 mod runtime;
 mod services;
 
