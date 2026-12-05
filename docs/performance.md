@@ -7,11 +7,11 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Data flow: source -> each copy/convert -> destination. Target one copy of large data.
 - One owner, one source of truth per datum (ed5d6b6).
 - Change rate: unchanged input costs a lookup, not a rebuild.
-- Budget: cost target in µs at 1080p and 5120x1440, share of an 8.33 ms frame.
-- Skipping: how work is skipped when hidden, unchanged or out of view.
-- Memory: peak and retained bytes; who frees each buffer, when.
-- Wakeups: idle 0; name the fd or deadline behind every wake.
-- Interfaces independent of where data lives (CPU, shm, dmabuf, GPU).
+- Budget: µs at 1080p and 5120x1440, share of 8.33 ms.
+- Skip hidden, unchanged and off-view work.
+- Memory: peak, retained bytes, owner and release point.
+- Wakeups: idle 0, with an fd or deadline per wake.
+- Interfaces independent of CPU, shm, dmabuf or GPU storage.
 
 ## Latency thread
 
@@ -39,10 +39,10 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 | Key → modeled flip, full damage | 8.261/8.266 | 8.269/16.603 |
 | Key → modeled flip, 8×16 damage | 8.263/8.267 | 8.271/8.277 |
 
-- Move blocking, size-scaled or rewritable-source work (copies, pinning, unmaps, encode, scans) to a worker over a revocable lease; the latency thread validates, then announces on completion via a readiness fd (main thread 1769 -> 5 µs/frame).
-- Never wait on the latency thread: watch completion fds in the existing loop, never retry on the next unrelated event (DmaBuf share p99 17068 -> 3586 µs).
+- Move blocking work to a worker over a revocable lease. Validate results on readiness without waiting or retrying on unrelated events (main thread 1769 -> 5 µs/frame, DmaBuf share p99 17068 -> 3586 µs).
 - Split idle-turn jobs into bounded steps with a resumable cursor (stall 8.67 -> 0.26 ms).
-- One-shot heavy work in an event-loop process: worker thread + eventfd; band data for parallel work (screenshot 51 ms at 5120x1440).
+- Queue heavy jobs on a worker with eventfd readiness. Band parallel work (screenshot 51 ms at 5120x1440).
+- Retire final mappings on a bounded worker after client flush. Drain result-free completions on the next release (5120x1440 commit delivery 12.76 -> 0.51 ms, reclaim 12.11 -> 0 ms on dispatch, +7024 B on bf795b3a, +7840 B after c1d54a5d, lead-approved).
 - Threads only via the shared pool, only when single-thread SIMD misses budget, min 16384 px per job (f15899e).
 
 ## Damage and redraw
@@ -132,7 +132,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
-- Test traversal changes with warm cache entries (2ffd9788, cached blur compose 4.84 -> 4.85 ms with scanline order).
+- Accumulate separable taps across contiguous rows in tap order (5120x1440 cold blur 237.95 -> 147.87 ms, +840 B lead-approved). Time warm hits too (2ffd9788, cached blur compose 4.84 -> 4.85 ms).
 
 ## Measure honestly
 
@@ -140,8 +140,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Assert the measured path and time deferred work separately from dispatch (rotated 5120x1440 SHM p99: 13 µs dispatch/completion, 5.87 ms worker).
 - Measure slot copies apart from paint before changing buffer history (panel volume smoke 0.84–1.14 µs copy vs 41–49 µs rail paint).
 - Realistic content and a neighbour scenario; synthetic only as labelled extras; no benchmark-only tricks (b33492c revert).
-- Time end to end: GPU from recording to fence (0.94 vs 1.90 ms), commit to frame callback (frame 308 -> 67 ms); compose time alone misses import, conversion, reclaims.
-- Time producer buffer creation separately from consumer import (2ffd9788, resize client ack to commit 36.5–40.9 ms, SHM import copy 4.3–4.6 ms).
+- Time GPU recording through fence (0.94 vs 1.90 ms) and commit through callback (308 -> 67 ms). Split out refresh pacing (120 Hz resize grid 4.28 ms, callback transport 0.12 ms).
+- Time producer buffer creation separately from import (2ffd9788, resize ack to commit 36.5–40.9 ms, SHM copy 4.3–4.6 ms). Reuse pools and copy damage for unchanged layouts. Rounding capacity up did not reduce copy time.
 - Split each refresh interval at client commit and end it at flip completion. At 5120x1440 under CPU load, 1327 of 1524 missed first vblanks preceded the client commit. Only five had a repaint timer armed for that vblank.
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
 - Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.

@@ -133,12 +133,18 @@ impl Grid {
             grid.extend_from_slice(&horizontal);
             grid.extend_from_slice(&horizontal);
         } else {
-            for j in 0..height as usize {
-                for i in 0..cols {
-                    grid.push(convolve(
-                        horizontal[j * cols + i..].iter().step_by(cols),
-                        &kernel,
-                    ));
+            grid.resize(cols * height as usize, [0.0; 3]);
+
+            for (row_index, row) in grid.chunks_exact_mut(cols).enumerate() {
+                for (offset, weight) in kernel.iter().enumerate() {
+                    let start = (row_index + offset) * cols;
+                    let source = &horizontal[start..start + cols];
+
+                    for (result, sample) in
+                        row.as_flattened_mut().iter_mut().zip(source.as_flattened())
+                    {
+                        *result += sample * weight;
+                    }
                 }
             }
         }
