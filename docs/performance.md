@@ -35,11 +35,11 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Move less data
 
 - Cache pixels pre-scaled and premultiplied; draw 1:1 (64 px icon 131 -> 4.4 µs).
-- Reuse matching input storage as output, for every client buffer type (d707a86 482 -> 26 µs; udmabuf 5b6ba36a 713 -> 28 µs).
+- Reuse matching input storage as output, for every client buffer type (d707a86 482 -> 26 µs; udmabuf 4f3bd98f 713 -> 28 µs).
 - Write into the final destination; no staging copy (5396d0d 19.8 -> 5.7 ms).
 - Stream large inputs in rows or chunks (f523004).
 - Align bulk-copy destinations like the source (4d0bdd4 10.11 -> 1.70 ms).
-- Batch syscalls, but never by widening data: whole-row damage lost (9cb8e8e p99 3210 -> 20 µs after revert). No copy helper call per row (ed46235b 3497 -> 2463 µs).
+- Batch syscalls, but never by widening data: whole-row damage lost (9cb8e8e p99 3210 -> 20 µs after revert). No copy helper call per row (5bcb169d 3497 -> 2463 µs).
 - Write bulk pixels to shared memory through a mapping, not pwrite; pools that may shrink use a SIGBUS guard (13.0 -> 1.0 ms).
 - Check paced tail latency, not only transfer time (a1e3204).
 - Bench rows assert the path their name claims; a stale earlier path hid a 3.6 ms copy (desktop_zero_copy.py).
@@ -54,7 +54,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Free large data after its last consumer; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB).
 - Prepare large data just in time; no preloading (a5e8134 57 -> 1 MiB).
 - Retain only regions output doesn't already preserve; drop cold source pages after import (3d25804 114.9 -> 58.7 MiB).
-- Reclaim only storage the next update will not write again (af216a57 2463 -> 713 µs).
+- Reclaim only storage the next update will not write again (f201ce90 2463 -> 713 µs).
 - Store uniform data compactly (a662585 73 -> 47 MiB).
 - Size tables by measured bytes and cache fit (3cb3c97 172 -> 30 KB).
 
