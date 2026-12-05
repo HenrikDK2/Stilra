@@ -22,10 +22,11 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
 | Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
 | Fingerprint auth, `Inhibit` fd, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil, logind suspend | session, idle |
+| ext-workspace group per output, per-output damage and frame callbacks, KMS multi-connector planning (dry run), nested host window per output, per-output `hdr` | outputs |
 
 ## Next (unblocked, not started)
 
-- **Outputs:** ext-workspace group per output; per-output capture source, picker, damage and frame callbacks; KMS multi-connector planning (`mode`); nested host window per output; per-output HDR/color (`hdr`); panel-per-output flow.
+- **Outputs:** per-output capture source and picker (after screen sharing and GPU slices).
 
 ## Blocked
 
