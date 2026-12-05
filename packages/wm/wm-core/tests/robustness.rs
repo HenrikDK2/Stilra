@@ -1,6 +1,9 @@
 //! Damaged configuration text yields diagnostics or a config, never a panic.
 
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 use wm_core::config::{Config, DEFAULT_CONFIG};
 
 const MODIFIER: u32 = 1 << 6;

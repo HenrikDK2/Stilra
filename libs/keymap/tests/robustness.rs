@@ -1,7 +1,10 @@
 //! Damaged keymap text fails cleanly: no panic, hang or huge allocation.
 
 use stilra_keymap::{Keymap, US_DE_XKB, US_XKB};
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 const DE_FIXTURE: &str = include_str!("fixtures/de.xkb");
 

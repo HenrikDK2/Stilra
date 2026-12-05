@@ -1,7 +1,10 @@
 //! Damaged SVG text fails cleanly or renders something: no panic, hang or huge allocation.
 
 use stilra_svg::render;
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 const DOCUMENT: &str = r##"<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 32 32">

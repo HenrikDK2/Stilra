@@ -1,7 +1,10 @@
 //! Damaged D-Bus messages fail cleanly: no panic, hang or huge allocation.
 
 use stilra_dbus::{Message, Type, Value};
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 fn sample() -> Message {
     let dictionary = Value::Array(

@@ -1,7 +1,10 @@
 //! Damaged PNG, JPEG and PNM files fail cleanly: no panic, hang or huge allocation.
 
 use stilra_image::{Image, Png, decode};
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 const BASELINE_JPEG: &[u8] = include_bytes!("images/2x2-baseline.jpg");
 const PROGRESSIVE_JPEG: &[u8] = include_bytes!("images/2x2-progressive.jpg");

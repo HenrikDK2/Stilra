@@ -5,7 +5,10 @@ use stilra_config::{
     uncomment, uncomment_color_value,
 };
 
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 const SAMPLE: &str = r##"# comment
 output "DP-1" {

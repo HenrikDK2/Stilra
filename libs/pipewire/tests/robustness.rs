@@ -6,7 +6,10 @@ use protocol_support::every_event;
 use stilra_pipewire::frame;
 use stilra_pipewire::pod::Pod;
 use stilra_pipewire::protocol::{Interface, decode};
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 const INTERFACES: [Interface; 4] = [
     Interface::Core,
