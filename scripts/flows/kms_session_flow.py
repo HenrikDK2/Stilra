@@ -73,9 +73,12 @@ def kms_vblank():
 
         if refresh:
             assert deadlines, trace
-            assert all(
-                any(999_000 <= stamp - due < 2 * refresh for stamp in stamps) for due in deadlines
-            ), (deadlines, stamps)
+            for due in deadlines:
+                stamp = next((stamp for stamp in stamps if stamp > due), None)
+                assert stamp is not None, (due, stamps)
+                offset = stamp - due - 1_000_000
+                missed = (offset + refresh // 2) // refresh
+                assert missed >= 0 and abs(offset - missed * refresh) <= 1000, (due, stamp)
         else:
             assert not deadlines, trace
 
