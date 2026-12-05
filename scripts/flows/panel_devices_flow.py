@@ -116,5 +116,5 @@ def panel_slider_keys():
         for key, percent in [("Right", 55), ("Page-Up", 65), ("End", 100), ("Home", 0)]:
             fixture.key(key)
             assert fixture.event(rb"^brightness ") == f"brightness {percent}\n".encode()
-            knob = closed.track(1, percent / 100)
-            fixture.until(lambda frame: max(fixture.pixel(frame, *knob)) < 80)
+            expected_x, _ = closed.track(1, percent / 100)
+            fixture.until(lambda frame: abs(closed.knob_x(fixture, frame, 1) - expected_x) <= 2)

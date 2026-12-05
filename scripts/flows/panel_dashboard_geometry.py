@@ -8,6 +8,8 @@ PAD = 14
 GAP = 8
 HEADER_HEIGHT = 32
 SLIDER_HEIGHT = 40
+# Slider painting uses the stock theme's opaque text-1 color for the knob.
+SLIDER_KNOB = bytes.fromhex("eceef2")
 TILE_HEIGHT = 52
 TILE_WIDTH = 148
 MEDIA_HEIGHT = 60
@@ -17,6 +19,8 @@ CONTENT_WIDTH = 304
 TRANSPORT_WIDTH = 30
 TRACK_LEFT = 44
 CHEVRON_ZONE = 36
+# The layer surface starts 8 px from the left output edge.
+LAYER_MARGIN = 8
 # Gap between the glass bottom and the output edge.
 BOTTOM_MARGIN = 8
 # Detail card: header, row heights, password entry and bottom padding.
@@ -134,6 +138,18 @@ class Dashboard:
         length = width - TRACK_LEFT - right
 
         return x + TRACK_LEFT + round(length * fraction), y + height // 2
+
+    def knob_x(self, fixture, frame, index=0):
+        """Center of the painted knob in track coordinates, or 0 without a knob."""
+        left, y = self.track(index, 0)
+        right, _ = self.track(index, 1)
+        pixels = [
+            x
+            for x in range(left + LAYER_MARGIN - 8, right + LAYER_MARGIN + 8)
+            if fixture.pixel(frame, x, y) == SLIDER_KNOB
+        ]
+
+        return sum(pixels) / len(pixels) - LAYER_MARGIN if pixels else 0
 
     def slider_icon(self, index=0):
         x, y, _, height = self.row("slider", index)
