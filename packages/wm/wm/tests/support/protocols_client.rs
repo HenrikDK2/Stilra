@@ -4,19 +4,22 @@
 //! `proto-cursor`: asks for `text` before pointer focus (ignored), prints
 //! `cursor ready`, then on pointer enter sets `text` and `wait`, prints
 //! `cursor shaped` and exits after an invalid shape is rejected.
+//! `proto-geometry`: `geometry_client.rs`; `proto-cursor-surface`: `cursor_surface_client.rs`.
 use super::*;
 use wayland_client::WEnum;
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
 };
 
-use super::{activation_client, icon_client, ime_client};
+use super::{activation_client, cursor_surface_client, geometry_client, icon_client, ime_client};
 
 #[derive(Default)]
 pub(super) struct Probe {
     pub(super) configured: bool,
     /// Serial of the latest pointer enter.
     pub(super) entered: Option<u32>,
+    /// Print pointer enter, motion and leave on stderr.
+    pub(super) pointer_trace: bool,
     /// Surface with keyboard focus.
     pub(super) keyboard: Option<wl_surface::WlSurface>,
     /// Name from the latest activation token `done`.
@@ -68,6 +71,8 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     match mode {
         "proto-cursor" => cursor(&conn, &globals, &mut queue, &mut probe),
+        "proto-geometry" => geometry_client::run(&globals, &mut queue, &mut probe),
+        "proto-cursor-surface" => cursor_surface_client::run(&globals, &mut queue, &mut probe),
         "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
@@ -133,8 +138,26 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let wl_pointer::Event::Enter { serial, .. } = event {
-            probe.entered = Some(serial);
+        match event {
+            wl_pointer::Event::Enter {
+                serial,
+                surface_x,
+                surface_y,
+                ..
+            } => {
+                probe.entered = Some(serial);
+
+                if probe.pointer_trace {
+                    eprintln!("pointer enter {surface_x:.2} {surface_y:.2}");
+                }
+            }
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } if probe.pointer_trace => eprintln!("pointer motion {surface_x:.2} {surface_y:.2}"),
+            wl_pointer::Event::Leave { .. } if probe.pointer_trace => eprintln!("pointer leave"),
+            _ => {}
         }
     }
 }

@@ -42,6 +42,7 @@ pub mod color_management;
 pub mod color_representation;
 mod compositor;
 pub(crate) mod cursor_shape;
+pub(crate) mod cursor_surface;
 mod data_control;
 mod data_device;
 mod decoration;

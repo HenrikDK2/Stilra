@@ -2,11 +2,13 @@
 use wm_core::layout::Rect;
 
 pub(crate) fn edges(r: Rect) -> [Rect; 4] {
+    let b = crate::scale::border::width();
+
     [
-        Rect::new(r.x, r.y, r.w, 2),
-        Rect::new(r.x, r.y + r.h - 2, r.w, 2),
-        Rect::new(r.x, r.y, 2, r.h),
-        Rect::new(r.x + r.w - 2, r.y, 2, r.h),
+        Rect::new(r.x, r.y, r.w, b),
+        Rect::new(r.x, r.y + r.h - b, r.w, b),
+        Rect::new(r.x, r.y, b, r.h),
+        Rect::new(r.x + r.w - b, r.y, b, r.h),
     ]
 }
 
@@ -39,11 +41,13 @@ pub(crate) fn premultiplied(rgba: [u8; 4]) -> [u8; 4] {
 
 /// Border strips of `r` that do not overlap, so blending touches each pixel once.
 pub(crate) fn strips(tile: Rect) -> [Rect; 4] {
+    let b = crate::scale::border::width();
+
     [
-        Rect::new(tile.x, tile.y, tile.w, 2),
-        Rect::new(tile.x, tile.y + tile.h - 2, tile.w, 2),
-        Rect::new(tile.x, tile.y + 2, 2, tile.h - 4),
-        Rect::new(tile.x + tile.w - 2, tile.y + 2, 2, tile.h - 4),
+        Rect::new(tile.x, tile.y, tile.w, b),
+        Rect::new(tile.x, tile.y + tile.h - b, tile.w, b),
+        Rect::new(tile.x, tile.y + b, b, tile.h - 2 * b),
+        Rect::new(tile.x + tile.w - b, tile.y + b, b, tile.h - 2 * b),
     ]
 }
 

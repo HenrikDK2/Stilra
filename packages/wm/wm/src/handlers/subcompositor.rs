@@ -297,7 +297,7 @@ impl State {
                     .surfaces
                     .iter()
                     .find(|w| w.obj == sub.parent)
-                    .and_then(|p| p.rect.map(|_| p.content()))
+                    .and_then(|p| p.rect.map(|_| p.buffer_rect()))
                     .filter(|_| s.mapped)
                     .map(|p| {
                         Rect::new(

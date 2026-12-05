@@ -79,7 +79,11 @@ impl State {
             if let Some(wanted) = wanted
                 && s.top.is_some()
             {
-                let r = if border { wanted.inset() } else { wanted };
+                let r = if border {
+                    wanted.inset_by(crate::scale::border::width())
+                } else {
+                    wanted
+                };
                 s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
             }
         }

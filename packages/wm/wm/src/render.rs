@@ -157,7 +157,7 @@ impl State {
                                 || s.border
                                     && opaque_border
                                     && tile.clip(r) == r
-                                    && image == tile.inset()
+                                    && image == tile.inset_by(crate::scale::border::width())
                         })
                 })
                 .last()
@@ -213,7 +213,7 @@ impl State {
                     } else {
                         let content = s.content();
 
-                        let cover = if content.w <= s.image_w && content.h <= s.image_h {
+                        let cover = if s.buffer_rect().clip(content) == content {
                             area
                         } else {
                             s.buffer_rect().clip(content).clip(area)

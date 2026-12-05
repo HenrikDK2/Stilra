@@ -83,6 +83,14 @@ pub struct Surface {
     pub solid_rows: Vec<Option<[u8; 4]>>,
     pub image_w: i32,
     pub image_h: i32,
+    /// Pixels of a role-less surface, for `wl_pointer.set_cursor`.
+    pub(crate) cursor_pixels: Option<crate::handlers::cursor_surface::CursorPixels>,
+    /// `xdg_surface.set_window_geometry` as sent, logical `(x, y, w, h)`; applied on commit.
+    pub pending_geometry: Option<(i32, i32, i32, i32)>,
+    /// Committed window geometry, logical.
+    pub window_geometry: Option<(i32, i32, i32, i32)>,
+    /// Window geometry in image pixels, clamped to the image; `None` is the whole image.
+    pub geometry: Option<Rect>,
     pub alpha: bool,
     /// In a captured toplevel's tree: while hidden, its frame callbacks and presentation
     /// feedback follow the capture stream (`capture/window_hidden.rs`).

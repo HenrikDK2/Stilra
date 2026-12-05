@@ -83,6 +83,10 @@ impl State {
             solid_rows: vec![],
             image_w: 0,
             image_h: 0,
+            cursor_pixels: None,
+            pending_geometry: None,
+            window_geometry: None,
+            geometry: None,
             alpha: false,
             configured: None,
             next_configure: None,
@@ -205,6 +209,9 @@ impl State {
                 s.has_committed_buffer = false;
                 s.image_w = 0;
                 s.image_h = 0;
+                s.pending_geometry = None;
+                s.window_geometry = None;
+                s.geometry = None;
                 s.hdr = None;
                 s.held = None;
                 s.pixels = PixelStorage::default();

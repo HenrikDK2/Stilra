@@ -55,6 +55,17 @@ impl Surface {
         )
     }
 
+    /// Whether the surface plays a role: toplevel, popup, layer, subsurface,
+    /// X11 window or input method popup.
+    pub(crate) fn has_role(&self) -> bool {
+        self.top.is_some()
+            || self.xclient.is_some()
+            || self.layer.is_some()
+            || self.sub.is_some()
+            || self.popup.is_some()
+            || self.ime_popup.is_some()
+    }
+
     /// The tile drawn for this window when wm wants it at `rect`. A bordered
     /// floating toplevel hugs its committed buffer, since the client picks its
     /// final size (size increments, min and max); the edges a resize drag holds
@@ -71,8 +82,10 @@ impl Surface {
             return rect;
         }
 
-        let width = self.image_w + 2 * wm_core::layout::BORDER;
-        let height = self.image_h + 2 * wm_core::layout::BORDER;
+        let border = crate::scale::border::width();
+        let geometry = self.geometry_rect();
+        let width = geometry.w + 2 * border;
+        let height = geometry.h + 2 * border;
 
         let x = if self.anchor_buffer.0 {
             rect.x + rect.w - width
@@ -104,7 +117,8 @@ impl Surface {
         let geometry = self.starts_floating(apps, model).then(|| {
             self.limits.centered(
                 (center.x + center.w / 2, center.y + center.h / 2),
-                (self.image_w, self.image_h),
+                (self.geometry_rect().w, self.geometry_rect().h),
+                crate::scale::border::width(),
             )
         });
         model.insert_with_geometry(self.id, rule, geometry);

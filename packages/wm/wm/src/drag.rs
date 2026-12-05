@@ -47,7 +47,11 @@ impl State {
                     .map(|r| (r.x + r.w / 2, r.y + r.h / 2))
             })
             .unwrap_or((area.x + area.w / 2, area.y + area.h / 2));
-        let r = s.limits.centered((cx, cy), (s.image_w, s.image_h));
+        let r = s.limits.centered(
+            (cx, cy),
+            (s.geometry_rect().w, s.geometry_rect().h),
+            crate::scale::border::width(),
+        );
         let first = on && !s.ever_floated && s.top.is_some();
 
         if self.model.set_float(id, on, r) {
@@ -167,7 +171,12 @@ impl State {
         else {
             return true;
         };
-        let r = d.geometry.motion(d.edge.point(x, y), d.resize, s.limits);
+        let r = d.geometry.motion(
+            d.edge.point(x, y),
+            d.resize,
+            s.limits,
+            crate::scale::border::width(),
+        );
         let old_buffer = s.buffer_rect();
         let old_content = s.content();
 

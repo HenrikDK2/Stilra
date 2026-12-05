@@ -9,6 +9,13 @@ pub enum ProtocolEvent {
         size: (u32, u32),
         hotspot: (u32, u32),
     },
+    /// The pointer shows a client cursor surface: sprite `size` and `hotspot` in output pixels,
+    /// and the premultiplied ARGB `pixel` under the hotspot.
+    CursorSurface {
+        pixel: u32,
+        size: (u32, u32),
+        hotspot: (u32, u32),
+    },
     /// The focused client asked for a pointer cursor: `shape` (cursor-shape),
     /// `surface` or `hidden` (`wl_pointer.set_cursor` with or without a surface).
     PointerCursor(&'static str),
@@ -37,6 +44,15 @@ impl fmt::Display for ProtocolEvent {
                 size.1,
                 hotspot.0,
                 hotspot.1
+            ),
+            Self::CursorSurface {
+                pixel,
+                size,
+                hotspot,
+            } => write!(
+                formatter,
+                "cursor-surface size={}x{} hotspot={},{} pixel={pixel:08x}",
+                size.0, size.1, hotspot.0, hotspot.1
             ),
             Self::PointerCursor(kind) => write!(formatter, "pointer-cursor {kind}"),
             Self::Activation { surface, focus } => write!(

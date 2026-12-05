@@ -61,7 +61,7 @@ impl Surface {
         let rect = if full {
             bounds
         } else {
-            model.next_window().inset()
+            model.next_window().inset_by(crate::scale::border::width())
         };
         self.next_configure = Some((rect.w.max(1), rect.h.max(1), true, full));
     }
