@@ -1,11 +1,11 @@
 //! Portal capture sources (`wm_share_source_v1`): what a stream shows and where it lands.
 //!
 //! Behavior: `docs/phase1.md` `## Screen sharing`. Coordinates from the portal are
-//! logical pixels local to the named output; the single output has scale 1, so
-//! they equal buffer pixels of `State.frame`.
+//! logical pixels local to the named output. Resolved areas use canvas pixels.
 
-use super::trace::OUTPUT_NAME;
+use crate::state::Output;
 use std::fmt;
+use stilra_scale::Scale;
 use wm_core::layout::Rect;
 
 /// Part of a wide output an ultrawide source shows.
@@ -64,12 +64,15 @@ pub(crate) enum Resolved {
 
 /// Facts about the desktop a source resolves against.
 pub(crate) struct Desktop<'a> {
-    pub(crate) width: i32,
-    pub(crate) height: i32,
+    pub(crate) outputs: &'a [Output],
     pub(crate) surfaces: &'a [crate::state::Surface],
 }
 
 impl Desktop<'_> {
+    pub(crate) fn output(&self, name: &str) -> Option<&Output> {
+        self.outputs.iter().find(|output| output.name == name)
+    }
+
     /// Rectangle of a mapped toplevel by picker handle (wm window id).
     pub(crate) fn toplevel(&self, handle: u32) -> Option<Rect> {
         self.surfaces
@@ -103,32 +106,35 @@ impl ShareSource {
     }
 
     pub(crate) fn resolve(&self, desktop: &Desktop<'_>) -> Resolved {
-        let output = Rect::new(0, 0, desktop.width, desktop.height);
-
         let area = match self.content() {
-            Self::Output { output: name } => named(name, output),
+            Self::Output { output: name } => desktop.output(name).map(|output| output.canvas),
             Self::Region {
                 output: name,
                 rect,
                 pin,
             } => {
-                let Some(output) = named(name, output) else {
+                let Some(output) = desktop.output(name) else {
                     return Resolved::Gone;
                 };
 
-                let origin = match pin {
-                    None => (rect.x, rect.y),
+                let area = match pin {
+                    None => output_crop(output, *rect),
                     Some(pin) => match desktop.toplevel(pin.handle) {
-                        Some(top) => (top.x.saturating_add(pin.dx), top.y.saturating_add(pin.dy)),
+                        Some(top) => Rect::new(
+                            top.x.saturating_add(pin.dx),
+                            top.y.saturating_add(pin.dy),
+                            output.scale.to_physical(rect.w),
+                            output.scale.to_physical(rect.h),
+                        ),
                         None => return Resolved::Gone,
                     },
                 };
 
-                Some(Rect::new(origin.0, origin.1, rect.w, rect.h).clip(output))
+                Some(area.clip(output.canvas))
             }
-            Self::Ultrawide { output: name, part } => {
-                named(name, output).map(|output| ultrawide(output, *part))
-            }
+            Self::Ultrawide { output: name, part } => desktop
+                .output(name)
+                .map(|output| ultrawide(output.canvas, *part)),
             Self::Toplevel { handle } => {
                 return match desktop.toplevel(*handle) {
                     Some(_) => Resolved::Unsupported,
@@ -156,8 +162,18 @@ impl ShareSource {
     }
 }
 
-fn named(name: &str, output: Rect) -> Option<Rect> {
-    (name == OUTPUT_NAME).then_some(output)
+/// Clip an output-local logical region and convert its edges to canvas pixels.
+pub(crate) fn output_crop(output: &Output, rect: Rect) -> Rect {
+    let (width, height) = output.logical_size();
+    let scale = Scale::from_units(output.scale.units_120());
+    let horizontal = scale.crop_span(rect.x, rect.w, (width, output.canvas.w));
+    let vertical = scale.crop_span(rect.y, rect.h, (height, output.canvas.h));
+
+    let (Some((x, w)), Some((y, h))) = (horizontal, vertical) else {
+        return Rect::default();
+    };
+
+    Rect::new(output.canvas.x + x, output.canvas.y + y, w, h)
 }
 
 /// The 16:9 middle at full height, or one half, of `output`.

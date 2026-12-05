@@ -16,6 +16,8 @@ stilra-time = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-os = { workspace = true }
 stilra-config = { workspace = true }
+stilra-scale.workspace = true
+stilra-share-protocol.workspace = true
 wm-x11 = { workspace = true }
 wm-core = { workspace = true }
 wm-display = { workspace = true }

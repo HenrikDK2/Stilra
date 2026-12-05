@@ -53,7 +53,7 @@ impl State {
                     width.min(REGION_LIMIT as u32) as i32,
                     height.min(REGION_LIMIT as u32) as i32,
                 );
-                let pin = (pin_toplevel != 0).then(|| state.pin(pin_toplevel, rect));
+                let pin = (pin_toplevel != 0).then(|| state.pin(pin_toplevel, &output, rect));
                 init.init(id, ShareSource::Region { output, rect, pin });
             }
             manager::Request::UltrawideSource { id, output, part } => {
@@ -112,13 +112,20 @@ impl State {
     }
 
     /// Pin `rect` to toplevel `handle` at its current offset; an unknown handle resolves as gone.
-    fn pin(&self, handle: u32, rect: Rect) -> Pin {
-        let top = self.desktop().toplevel(handle).unwrap_or_default();
+    fn pin(&self, handle: u32, name: &str, rect: Rect) -> Pin {
+        let desktop = self.desktop();
+        let top = desktop.toplevel(handle).unwrap_or_default();
+        let (x, y) = desktop.output(name).map_or((rect.x, rect.y), |output| {
+            (
+                output.canvas.x + output.scale.to_physical(rect.x),
+                output.canvas.y + output.scale.to_physical(rect.y),
+            )
+        });
 
         Pin {
             handle,
-            dx: rect.x.saturating_sub(top.x),
-            dy: rect.y.saturating_sub(top.y),
+            dx: x.saturating_sub(top.x),
+            dy: y.saturating_sub(top.y),
         }
     }
 }

@@ -346,8 +346,7 @@ impl State {
     /// What sources resolve against: the output and mapped toplevel rectangles.
     pub(crate) fn desktop(&self) -> Desktop<'_> {
         Desktop {
-            width: self.w,
-            height: self.h,
+            outputs: &self.outputs,
             surfaces: &self.surfaces,
         }
     }

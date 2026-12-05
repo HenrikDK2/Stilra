@@ -23,16 +23,23 @@ impl State {
         id: u32,
         object: Option<ExtImageCopyCaptureSessionV1>,
         content: Content,
+        output: Option<(u32, wm_core::layout::Rect)>,
     ) {
-        let hdr = content != Content::Cursor && self.hdr_capture_available();
+        let hdr = output.is_some_and(|(id, _)| {
+            self.outputs
+                .iter()
+                .any(|output| output.id == id && output.hdr)
+        }) && self.hdr_capture_available();
 
         if let Some(object) = &object {
             self.refresh_cursor_sprite();
-            let area = content.area(self.bounds(), self.capture.sprite_size);
+            let bounds = output.map_or_else(|| self.bounds(), |(_, bounds)| bounds);
+            let area = content.area(bounds, self.capture.sprite_size);
             send_constraints(object, (area.w, area.h), content, hdr);
         }
 
         let mut session = Session::new(id, object, content);
+        session.output = output;
 
         if hdr {
             session.formats = Formats::SdrAndHdr;
@@ -45,7 +52,8 @@ impl State {
 
         // Recompose once: direct scanout and HDR surface paths switch to `State.frame`.
         if content != Content::Cursor {
-            self.dirty.add(self.bounds());
+            self.dirty
+                .add(output.map_or_else(|| self.bounds(), |(_, bounds)| bounds));
         }
     }
 
@@ -75,8 +83,11 @@ impl State {
 
         // Direct scanout and HDR output paths may resume; window and cursor
         // sessions never changed them.
-        if reads_frame {
-            self.dirty.add(self.bounds());
+        if reads_frame
+            && let Some((id, _)) = session.output
+            && let Some(output) = self.outputs.iter().find(|output| output.id == id)
+        {
+            self.dirty.add(output.canvas);
         }
     }
 }

@@ -98,6 +98,39 @@ impl Scale {
         (near, far.saturating_sub(near))
     }
 
+    /// Clip a logical span to an output and map it to physical pixels.
+    /// The logical far edge always maps to the actual physical far edge.
+    ///
+    /// ```
+    /// use stilra_scale::Scale;
+    ///
+    /// let scale = Scale::from_units(180);
+    /// assert_eq!(scale.crop_span(99, 5, (101, 151)), Some((149, 2)));
+    /// ```
+    pub fn crop_span(
+        self,
+        start: i32,
+        length: i32,
+        (logical, physical): (i32, i32),
+    ) -> Option<(i32, i32)> {
+        let near = start.clamp(0, logical.max(0));
+        let far = start.saturating_add(length).min(logical);
+
+        if far <= near {
+            return None;
+        }
+
+        let near = self.physical(near);
+
+        let far = if far == logical {
+            physical
+        } else {
+            self.physical(far).min(physical)
+        };
+
+        (near < far).then_some((near, far.saturating_sub(near)))
+    }
+
     /// Physical pixels back to logical, rounded up: the smallest logical length covering them.
     pub const fn logical_ceil(self, physical: i32) -> i32 {
         let units = self.0 as i64;

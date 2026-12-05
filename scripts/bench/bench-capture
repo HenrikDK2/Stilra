@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked] [KIND ...]
+Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked|--per-output] [KIND ...]
 KIND is shm, sealed or dmabuf for ext-image-copy-capture, or wlr-shm, wlr-sealed or wlr-dmabuf for
 wlr-screencopy copy_with_damage. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -50,7 +50,7 @@ def buffers():
     return kinds
 
 
-def capture_client(s, kind, source="output"):
+def capture_client(s, kind, source="output", output=0):
     """A capture client; window sources pick the only toplevel (no app id)."""
     if source != "output":
         mode = "capture-window" if kind == "shm" else f"capture-window-{kind}"
@@ -60,7 +60,9 @@ def capture_client(s, kind, source="output"):
     else:
         args = [HELPER, "capture-" + kind, "-"]
 
-    client = s.process(args, stdin=sp.PIPE, stderr=sp.PIPE)
+    client = s.process(
+        args, stdin=sp.PIPE, stderr=sp.PIPE, env={"WM_TEST_CAPTURE_OUTPUT": str(output)}
+    )
     line(client.stderr, b"capture ready")
 
     # A hidden window streams from another workspace.
@@ -76,7 +78,7 @@ def request(client):
     line(client.stderr, b"capture requested")
 
 
-def copies(size, content, kind, frames, source="output", vulkan=False):
+def copies(size, content, kind, frames, source="output", vulkan=False, per_output=False):
     """Main-thread copy (and window composite) microseconds of each delivered frame."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
 
@@ -85,12 +87,24 @@ def copies(size, content, kind, frames, source="output", vulkan=False):
     if vulkan:
         environment.update(WM_VK_RENDER_NODE="0", VK_LOADER_LAYERS_DISABLE="*")
 
-    with session("--size", size, *renderer, env=environment, config="") as s:
+    outputs = ("--outputs", "2") if per_output else ()
+    config = "output WM-2 {\n scale = 2\n}\n" if per_output else ""
+
+    with session("--size", size, *outputs, *renderer, env=environment, config=config) as s:
+        if per_output:
+            width, height = map(int, size.split("x"))
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", str(width + width // 4), str(height // 4)],
+                env=dict(s.env, WM_BENCH_SIZE=f"{width + width // 2}x{height}"),
+                stdout=sp.DEVNULL,
+                check=True,
+            )
+
         surface = s.process(
             [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
         )
         line(surface.stdout, b"enter")
-        client = capture_client(s, kind, source)
+        client = capture_client(s, kind, source, output=int(per_output))
 
         for _ in range(frames + WARMUP):
             request(client)
@@ -100,6 +114,11 @@ def copies(size, content, kind, frames, source="output", vulkan=False):
 
     delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
     assert len(delivered) == frames, len(delivered)
+
+    if per_output:
+        assert ["output-focus", "WM-2"] in events
+        assert all(row[4] == f"crop={size}" for row in delivered), delivered
+
     nanos = [int(row[5].removeprefix("copy-ns=")) for row in delivered]
 
     return [n / 1000 for n in nanos]
@@ -309,6 +328,19 @@ def main():
 
     if "--locked" in sys.argv:
         locked_table(frames)
+        return
+
+    if "--per-output" in sys.argv:
+        for size in SIZES:
+            for kind in ("shm", "wlr-shm"):
+                signal.alarm(120)
+                row = stats(copies(size, "window", kind, frames, per_output=True))
+                signal.alarm(0)
+                print(
+                    f"WM-2 {size} {kind} copy p50 {row['p50']:.0f} µs p99 {row['p99']:.0f} µs",
+                    flush=True,
+                )
+
         return
 
     # --hdr runs only the HDR surface table.

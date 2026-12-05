@@ -11,7 +11,7 @@ use super::{
 };
 
 use crate::{
-    state::State,
+    state::{Output, State},
     trace::{Event, Trace},
 };
 
@@ -100,13 +100,9 @@ impl State {
                 continue;
             }
 
-            // Frames showing the cursor are at least as new as its last move.
-            let shows_cursor = matches!(session.content, Content::Output { cursor: true });
-
-            let composed_ns = if shows_cursor {
-                self.capture.composed_ns.max(moved_ns)
-            } else {
-                self.capture.composed_ns
+            let Some((bounds, output_hdr)) = capture_bounds(session, &self.outputs, bounds) else {
+                failed.push(session.id);
+                continue;
             };
 
             let (source, bounds, cursor, overlay) = match session.content {
@@ -118,7 +114,10 @@ impl State {
                 ),
                 Content::Output { .. } if !composed => continue,
                 Content::Output { cursor } => {
-                    let cursor = pointer.clone().filter(|_| cursor);
+                    let cursor = cursor.then_some(pointer.as_ref()).flatten();
+                    let cursor = cursor
+                        .filter(|placed| cursor::on_output(placed, bounds))
+                        .cloned();
                     (&output, bounds, cursor, overlay.as_ref())
                 }
             };
@@ -129,7 +128,7 @@ impl State {
                 cursor,
                 overlay,
                 masked: false,
-                composed_ns,
+                composed_ns: capture_time(session.content, self.capture.composed_ns, moved_ns),
                 prepare_ns: 0,
                 trace: &mut self.trace,
                 poll: &self.dma_poll,
@@ -138,7 +137,7 @@ impl State {
                     frame: &self.frame,
                     offset: 0,
                 }),
-                hdr: hdr_ready.then_some(&hdr),
+                hdr: (hdr_ready && output_hdr).then_some(&hdr),
             };
 
             if deliver(session, delivery).is_err() {
@@ -186,6 +185,26 @@ impl State {
                 let _ = self.dma_poll.unwatch(fence.as_fd());
             }
         }
+    }
+}
+
+fn capture_bounds(session: &Session, outputs: &[Output], bounds: Rect) -> Option<(Rect, bool)> {
+    let Some((id, canvas)) = session.output else {
+        return Some((bounds, false));
+    };
+
+    outputs
+        .iter()
+        .find(|output| output.id == id && output.canvas == canvas)
+        .map(|output| (canvas, output.hdr))
+}
+
+fn capture_time(content: Content, composed_ns: u64, moved_ns: u64) -> u64 {
+    // Frames showing the cursor are at least as new as its last move.
+    if matches!(content, Content::Output { cursor: true }) {
+        composed_ns.max(moved_ns)
+    } else {
+        composed_ns
     }
 }
 

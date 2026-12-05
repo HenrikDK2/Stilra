@@ -170,8 +170,8 @@ fn facts(view: &View<'_>) -> (String, String, String) {
         Some(Choice::Output(name)) => match catalog.output(name) {
             Some(output) => (
                 format!("Screen {name}"),
-                format!("{} × {}", output.width, output.height),
-                if output.hdr { "HDR" } else { "SDR" }.into(),
+                format!("{} × {}", output.mode.width, output.mode.height),
+                if output.mode.hdr { "HDR" } else { "SDR" }.into(),
             ),
             None => ("—".into(), "—".into(), "—".into()),
         },

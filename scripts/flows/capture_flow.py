@@ -15,10 +15,14 @@ FULL = "0,0,320,240"
 class Capture:
     """A capture client stepped one frame at a time."""
 
-    def __init__(self, s, mode="capture-shm", stdout=None, size="320 240"):
+    def __init__(self, s, mode="capture-shm", stdout=None, size="320 240", output=0):
         self.out = s.path / "captured"
         self.process = s.process(
-            [HELPER, mode, str(self.out)], stdin=sp.PIPE, stdout=stdout, stderr=sp.PIPE
+            [HELPER, mode, str(self.out)],
+            stdin=sp.PIPE,
+            stdout=stdout,
+            stderr=sp.PIPE,
+            env={"WM_TEST_CAPTURE_OUTPUT": str(output)},
         )
         line(self.process.stderr, f"capture ready {size}".encode())
 

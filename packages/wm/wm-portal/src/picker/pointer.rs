@@ -88,7 +88,11 @@ fn click(model: &mut Model, catalog: &Catalog, hit: Hit) -> Reply {
 fn ultrawide_choices(catalog: &Catalog) -> Vec<Choice> {
     use crate::grants::source::UltrawidePart::{Center, Left, Right};
 
-    let Some(output) = catalog.outputs.iter().find(|output| output.ultrawide()) else {
+    let Some(output) = catalog
+        .outputs
+        .iter()
+        .find(|output| output.mode.ultrawide())
+    else {
         return Vec::new();
     };
 

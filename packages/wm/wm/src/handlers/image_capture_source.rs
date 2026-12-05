@@ -13,6 +13,18 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, ExtOutputImageCaptureSourceManagerV1, _>(1, ());
 }
 
+pub(super) fn output_name(state: &State, source: Option<&Source>) -> Option<String> {
+    let Some(Source::Output(id)) = source else {
+        return None;
+    };
+
+    state
+        .outputs
+        .iter()
+        .find(|output| output.id == *id)
+        .map(|output| output.name.clone())
+}
+
 restricted!(ExtOutputImageCaptureSourceManagerV1);
 
 impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for State {
@@ -25,9 +37,8 @@ impl Dispatch<ExtOutputImageCaptureSourceManagerV1, ()> for State {
         _: &DisplayHandle,
         init: &mut DataInit<'_, Self>,
     ) {
-        // Every wl_output names the single output.
-        if let output_manager::Request::CreateSource { source, output: _ } = request {
-            init.init(source, Source::Output);
+        if let output_manager::Request::CreateSource { source, output } = request {
+            init.init(source, Source::Output(super::output::output_id(&output)));
         }
     }
 }

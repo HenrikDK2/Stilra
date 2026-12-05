@@ -74,21 +74,18 @@ impl State {
         }
     }
 
-    /// Re-resolve pinned regions, which move with their toplevel.
+    /// Track changes to named outputs and the positions of pinned regions.
     fn follow_sources(&mut self) {
         let desktop = Desktop {
-            width: self.w,
-            height: self.h,
+            outputs: &self.outputs,
             surfaces: &self.surfaces,
         };
 
         let keepalive_ms = self.share.settings.keepalive_ms;
 
         for stream in &mut self.capture.streams {
-            if stream.source.content().pinned() {
-                let resolved = stream.source.resolve(&desktop);
-                stream.update(resolved);
-            }
+            let resolved = stream.source.resolve(&desktop);
+            stream.update(resolved);
 
             // The old pool keeps working, cropped, until the portal replaces it.
             if stream.outgrown() && !stream.renegotiated {

@@ -184,7 +184,7 @@ impl Model {
                 .toplevel(*handle)
                 .is_some_and(|toplevel| !toplevel.excluded()),
             Choice::Output(name) => catalog.output(name).is_some(),
-            Choice::Ultrawide(name, _) => catalog.output(name).is_some_and(|o| o.ultrawide()),
+            Choice::Ultrawide(name, _) => catalog.output(name).is_some_and(|o| o.mode.ultrawide()),
         }
     }
 

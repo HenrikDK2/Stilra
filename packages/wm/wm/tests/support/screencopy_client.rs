@@ -56,7 +56,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let out = std::env::args().nth(2).ok_or("missing output path")?;
     let (_, globals, mut queue) = harness::connect::<Screencopy>()?;
     let handle = &queue.handle();
-    let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
+    let output = harness::capture_output(&globals, handle)?;
     let manager: manager::ZwlrScreencopyManagerV1 = globals.bind(handle, 3..=3, ())?;
     let mut state = Screencopy::default();
 

@@ -94,12 +94,25 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                         surface,
                         generation,
                     }) => state.start_window_capture(id, object, (*surface, *generation), content),
-                    _ => state.start_capture(id, Some(object), content),
+                    Some(Source::Output(output_id)) => {
+                        if let Some(output) =
+                            state.outputs.iter().find(|output| output.id == *output_id)
+                        {
+                            let selected = Some((output.id, output.canvas));
+                            state.start_capture(id, Some(object), content, selected);
+                        } else {
+                            object.stopped();
+                        }
+                    }
+                    None => object.stopped(),
                 }
 
                 // A toplevel gone already stopped the session: nothing to ask about.
                 if verdict == Verdict::Ask && state.capture.session_mut(id).is_some() {
                     let title = state.source_title(source.data::<Source>());
+
+                    let output_name =
+                        super::image_capture_source::output_name(state, source.data());
 
                     let subject = match &title {
                         Some(title) => Subject {
@@ -108,7 +121,7 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                         },
                         None => Subject {
                             kind: SourceKind::Output,
-                            label: OUTPUT_NAME,
+                            label: output_name.as_deref().unwrap_or(OUTPUT_NAME),
                         },
                     };
 
@@ -121,8 +134,10 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
                 // A denied client gets a cursor session without events; its
                 // capture session stops. `ask` clients get events only while
                 // allowed (`State::report_cursors`).
-                let admitted =
-                    state.capture.live() < MAX_SESSIONS && state.admit(client) != Verdict::Deny;
+                let source = source.data::<Source>().copied();
+                let admitted = source.is_some()
+                    && state.capture.live() < MAX_SESSIONS
+                    && state.admit(client) != Verdict::Deny;
                 let id = admitted.then(|| state.capture.allocate_id());
 
                 let data = CursorData {
@@ -132,17 +147,8 @@ impl Dispatch<ExtImageCopyCaptureManagerV1, ()> for State {
 
                 let object = init.init(session, data);
 
-                if let Some(id) = id {
-                    // A toplevel source reports the pointer relative to the window.
-                    let window = match source.data::<Source>() {
-                        Some(Source::Toplevel {
-                            surface,
-                            generation,
-                        }) => Some((*surface, *generation)),
-                        _ => None,
-                    };
-
-                    let cursor = CursorSession::new(id, object, window);
+                if let (Some(id), Some(source)) = (id, source) {
+                    let cursor = CursorSession::new(id, object, source);
                     state.capture.cursors.push(cursor);
                 }
             }
@@ -183,7 +189,7 @@ impl Dispatch<ExtImageCopyCaptureCursorSessionV1, CursorData> for State {
 
         let id = state.capture.allocate_id();
         let object = init.init(session, SessionData::Capture(id));
-        state.start_capture(id, Some(object), Content::Cursor);
+        state.start_capture(id, Some(object), Content::Cursor, None);
 
         // The sprite waits on the client's consent dialog like any other session.
         if verdict == Verdict::Ask {
@@ -245,12 +251,12 @@ impl Dispatch<ExtImageCopyCaptureSessionV1, SessionData> for State {
         }
 
         // A window session shows its toplevel at the origin, not the output.
-        let crop = session
-            .window
-            .as_deref()
-            .map_or(session.content.area(bounds, sprite), |window| {
-                window.bounds()
-            });
+        let crop = session.window.as_deref().map_or(
+            session
+                .content
+                .area(session.output.map_or(bounds, |(_, canvas)| canvas), sprite),
+            |window| window.bounds(),
+        );
         let object = init.init(frame, FrameData::new(session.id));
         session.frame = Some(Frame::new(FrameObject::Ext(object), crop));
     }

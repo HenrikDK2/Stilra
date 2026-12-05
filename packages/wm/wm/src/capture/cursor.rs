@@ -245,18 +245,17 @@ struct Sent {
 pub(crate) struct CursorSession {
     pub(crate) id: u32,
     pub(crate) object: CursorObject,
-    /// Toplevel source (surface id, map generation); `None` for the output.
-    window: Option<(u32, u64)>,
+    source: super::Source,
     /// Last report; `None` until `enter`.
     sent: Option<Sent>,
 }
 
 impl CursorSession {
-    pub(crate) fn new(id: u32, object: CursorObject, window: Option<(u32, u64)>) -> Self {
+    pub(crate) fn new(id: u32, object: CursorObject, source: super::Source) -> Self {
         Self {
             id,
             object,
-            window,
+            source,
             sent: None,
         }
     }
@@ -313,10 +312,17 @@ impl State {
             let cursor = &self.capture.cursors[index];
             let allowed = self.cursor_allowed(&cursor.object);
 
-            let placed = match cursor.window {
-                _ if !allowed => None,
-                None => pointer.cloned(),
-                Some(window) => find_toplevel(&self.surfaces, window)
+            let placed = match cursor.source {
+                _ if !allowed || self.session_lock.locked() => None,
+                super::Source::Output(id) => self
+                    .outputs
+                    .iter()
+                    .find(|output| output.id == id)
+                    .and_then(|output| local_pointer(pointer?, output.canvas)),
+                super::Source::Toplevel {
+                    surface,
+                    generation,
+                } => find_toplevel(&self.surfaces, (surface, generation))
                     .and_then(|toplevel| window_sprite(self.host.position, toplevel, &self.cursor)),
             };
 
@@ -379,4 +385,21 @@ impl State {
             }
         }
     }
+}
+
+pub(super) fn on_output(pointer: &Placed, bounds: Rect) -> bool {
+    let (x, y) = pointer.hotspot_position();
+    (bounds.x..bounds.x + bounds.w).contains(&x) && (bounds.y..bounds.y + bounds.h).contains(&y)
+}
+
+fn local_pointer(pointer: &Placed, bounds: Rect) -> Option<Placed> {
+    if !on_output(pointer, bounds) {
+        return None;
+    }
+
+    let mut placed = pointer.clone();
+    placed.sprite.x -= bounds.x;
+    placed.sprite.y -= bounds.y;
+
+    Some(placed)
 }

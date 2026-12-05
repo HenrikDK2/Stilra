@@ -88,6 +88,8 @@ pub(crate) struct Session {
     pub(crate) detached: bool,
     /// Toplevel source state; `None` for output sessions.
     pub(crate) window: Option<Box<super::window::Window>>,
+    /// Selected output and its pixel rectangle when the session was created.
+    pub(crate) output: Option<(u32, Rect)>,
     /// Waiting for the portal to answer a consent dialog: no frames until released.
     pub(crate) held: bool,
     /// Copy running on the capture worker; frames wait until it finishes.
@@ -115,6 +117,7 @@ impl Session {
             format: None,
             detached: false,
             window: None,
+            output: None,
             held: false,
             copying: None,
             protect: false,
@@ -137,7 +140,7 @@ impl Session {
     /// Add composed damage to every tracked buffer.
     pub(crate) fn damage(&mut self, rect: Rect) {
         for slot in &mut self.slots {
-            slot.damage.add(rect);
+            slot.damage.add(rect.clip(slot.crop));
         }
     }
 

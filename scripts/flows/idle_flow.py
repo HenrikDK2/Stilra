@@ -137,7 +137,7 @@ def output_power(start_session=session):
         line(first.stderr, b"power off")
         s.frame((10, 10, BLACK), (160, 120, BLACK), (330, 10, BACKGROUND))
 
-        capture = Screencopy(s, "screencopy-shm", size="640 240")
+        capture = Screencopy(s, "screencopy-shm", size="320 240")
         capture.request()
         _, pixels = capture.frame()
         assert pixels[:3] == BACKGROUND, pixels[:3]

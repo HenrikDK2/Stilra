@@ -241,11 +241,14 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
             selected,
         );
 
+        let mode = output.mode;
+        let hertz = (mode.refresh_mhz + 500) / 1000;
         let caption = format!(
-            "{} · {}{}",
+            "{} · {} × {} · {hertz} Hz{}",
             output.name,
-            output.mode(),
-            if output.hdr { " · HDR" } else { "" }
+            mode.width,
+            mode.height,
+            if mode.hdr { " · HDR" } else { "" }
         );
         let caption = painter.text.ellipsize(&caption, SMALL, rect.width);
 

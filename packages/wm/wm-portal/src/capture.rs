@@ -6,6 +6,7 @@
 //! session ticket. wm allocates every slot; fds arrive here and go to
 //! PipeWire unchanged.
 use std::os::fd::OwnedFd;
+use stilra_share_protocol::picker::Outputs;
 
 /// Session ticket of the ScreenCast session a capture belongs to.
 pub type Key = u64;
@@ -56,21 +57,8 @@ pub mod memory {
 /// refresh rate (maxFramerate) and toplevel handles for restores.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Topology {
-    pub outputs: Vec<OutputInfo>,
+    pub outputs: Outputs,
     pub toplevels: Vec<ToplevelInfo>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OutputInfo {
-    pub name: String,
-    /// Logical rectangle in the global layout.
-    pub x: i32,
-    pub y: i32,
-    pub width: u32,
-    pub height: u32,
-    /// Output scale in 1/120 units.
-    pub scale: u32,
-    pub refresh_mhz: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
