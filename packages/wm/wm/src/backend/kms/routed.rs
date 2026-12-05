@@ -75,6 +75,17 @@ impl Routed {
     pub fn register(&mut self, state: &mut State) {
         self.id = Some(state.add_input_device(&self.name, self.spec));
     }
+
+    pub fn pointer(&self) -> bool {
+        matches!(
+            self.spec,
+            Spec::Mouse | Spec::AbsoluteMouse(_) | Spec::Touchpad(_)
+        )
+    }
+
+    pub fn touch(&self) -> bool {
+        matches!(self.spec, Spec::Touchscreen { .. } | Spec::Touchpad(_))
+    }
 }
 
 fn axis_range(device: &evdev::Device, axis: u16) -> Option<Range> {
