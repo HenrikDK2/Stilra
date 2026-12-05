@@ -70,6 +70,7 @@ pub fn config() -> Config<'static> {
         node_name: "wm-share-7",
         node_description: "wm: DP-1",
         formats: &FORMATS,
+        stream_size: MAX_SIZE,
         max_size: MAX_SIZE,
         max_framerate: 60,
         dmabuf_modifiers: &MODIFIERS,

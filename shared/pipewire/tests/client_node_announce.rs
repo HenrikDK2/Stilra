@@ -50,18 +50,11 @@ fn creation_announces_dmabuf_then_memfd_enum_formats() {
         [DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_MOD_LINEAR, OTHER_MODIFIER]
     );
 
-    let size = value(dmabuf, format::VIDEO_SIZE).as_choice().unwrap();
-    let sizes: Vec<Rectangle> = size
-        .values()
-        .map(|pod| pod.as_rectangle().unwrap())
-        .collect();
-    let one = Rectangle {
-        width: 1,
-        height: 1,
-    };
-
-    assert_eq!(size.kind(), ChoiceKind::Range);
-    assert_eq!(sizes, [MAX_SIZE, one, MAX_SIZE]);
+    // A fixed size: consumers with a size range fixate the stream size.
+    assert_eq!(
+        value(dmabuf, format::VIDEO_SIZE).as_rectangle(),
+        Ok(MAX_SIZE)
+    );
     assert_eq!(
         value(dmabuf, format::VIDEO_FRAMERATE).as_fraction(),
         Ok(Fraction { num: 0, denom: 1 })

@@ -88,7 +88,7 @@ impl ClientNode {
             .collect();
 
         let port_info = PortInfo {
-            change_mask: port_change::FLAGS | port_change::PROPS | port_change::PARAMS,
+            change_mask: port_change::FLAGS | port_change::PARAMS,
             flags: port_flag::CAN_ALLOC_BUFFERS | port_flag::LIVE,
             rate: Fraction { num: 0, denom: 1 },
             props: &[],

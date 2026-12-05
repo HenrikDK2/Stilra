@@ -76,6 +76,10 @@ pub struct Config<'a> {
     pub node_description: &'a str,
     /// Formats in order of preference; at least one, no duplicates.
     pub formats: &'a [VideoFormat],
+    /// Stream size, announced as the one fixed EnumFormat size: consumers
+    /// with a size range (OBS asks 320x240 by default) would otherwise
+    /// fixate their own default. At most `max_size`.
+    pub stream_size: Rectangle,
     /// Largest stream size; buffers are sized for it.
     pub max_size: Rectangle,
     /// Output refresh rate in Hz: announced `maxFramerate` and driver
@@ -95,6 +99,7 @@ pub(super) struct Settings {
     pub node_name: String,
     pub node_description: String,
     pub formats: Vec<VideoFormat>,
+    pub stream_size: Rectangle,
     pub max_size: Rectangle,
     pub max_framerate: u32,
     pub modifiers: Vec<u64>,
@@ -112,6 +117,14 @@ impl Settings {
             return Err(Error::Malformed("max_size out of range"));
         }
 
+        let stream = config.stream_size;
+        let stream_valid =
+            (1..=size.width).contains(&stream.width) && (1..=size.height).contains(&stream.height);
+
+        if !stream_valid {
+            return Err(Error::Malformed("stream_size out of range"));
+        }
+
         if config.max_framerate == 0 {
             return Err(Error::Malformed("max_framerate is zero"));
         }
@@ -127,6 +140,7 @@ impl Settings {
             node_name: config.node_name.to_string(),
             node_description: config.node_description.to_string(),
             formats: Vec::new(),
+            stream_size: stream,
             max_size: size,
             max_framerate: config.max_framerate,
             modifiers: Vec::new(),
