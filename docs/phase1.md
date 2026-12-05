@@ -148,6 +148,7 @@ Tooling:
 | Mod+Return | terminal (`foot`; `--terminal`, `WM_TERMINAL`) |
 | Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
 | Mod+E | spawn files (see Files) |
+| Mod+L | spawn lock (see Session lock) |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |
@@ -534,6 +535,17 @@ Design: [multi-output](design/multi-output.md).
 
 For games and VMs. `zwp_keyboard_shortcuts_inhibit_manager_v1` v1: while the inhibiting surface has keyboard focus (`active` sent; `inactive` on focus loss), every key goes to it: no bindings, no `global-keys`/`exclusive-keys` routing. Second inhibitor on a surface: `already_inhibited`. `WM_TEST_NO_SHORTCUTS_INHIBIT` hides the global (tests). `zwp_pointer_constraints_v1` v1: a lock or confinement is active while the pointer is over its surface (`locked`/`confined`, `unlocked`/`unconfined`); oneshot ones end for good on deactivation. Locked: real motion leaves the pointer in place. Confined: clamped to the surface content. Regions and cursor hints are ignored. Second live constraint on a surface: `already_constrained`. `zwp_relative_pointer_manager_v1` v1: each real motion sends its delta (accelerated = unaccelerated) to the relative pointers of the client under the pointer, locked or not.
 
+## Session lock
+
+wm: `ext_session_lock_manager_v1` v1 (`handlers/session_lock.rs`). `lock` while no live lock client exists: the session is locked at once (`locked` sent), a second live client gets `finished`. While locked: every non-lock surface has no rectangle (not drawn, no hit test, no focus), keyboard focus is the lock surface (none without one), no binding, `global-keys`, portal shortcut, panel or portal action runs, keys are not forwarded to Xwayland, window captures (`ext-image-copy-capture` toplevel sources, share) are masked, output captures read the frame (lock surface only). Without a mapped lock surface the output shows the background color. One lock surface per output; second: `duplicate_output`; role-bearing surface: `role`. A lock client that crashes or breaks the protocol leaves the session locked; a new lock client takes over (relaunch). Only `unlock_and_destroy` from the owner unlocks; `destroy` while locked is `invalid_destroy`. Caps Lock toggles the locked Lock modifier for every client. Trace: `session-lock 1|0`, `lock-client 1|0` (live owner), `action`s are absent while locked.
+
+Component `lock` (package `lock`, optional; absent binary: `Mod+L` shows the program-not-found notice):
+
+- `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), password field (`stilra_ui::widgets::PasswordField`): one dot per character, Caps Lock hint, red ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
+- Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
+- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm does not start it yet: run it from autostart or a systemd user unit.
+- Idle: `--idle <seconds>` is accepted as the hook point; no idle source exists yet (needs `ext-idle-notify-v1` in wm).
+
 ## Input methods
 
 `zwp_text_input_manager_v3` v1 (text fields, e.g. foot, GTK, Qt), `zwp_input_method_manager_v2` v1 (fcitx5, ibus-wayland) with `zwp_input_popup_surface_v2` and `zwp_input_method_keyboard_grab_v2`; `zwp_virtual_keyboard_manager_v1` carries the input method's own keys back.
@@ -597,6 +609,8 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `action` | action name | dispatch finished (spawn: `exec` requested); also a workspace activate committed over `ext_workspace_manager_v1` (`workspace`) |
 | `spawn` | child pid | child created |
 | `autostart` | child pid | configured start command spawned |
+| `session-lock` | `1\|0` | session locked, unlocked by the owner |
+| `lock-client` | `1\|0` | a lock client took the lock, its connection ended |
 | `x_map_request` | XID | WM received X11 MapRequest |
 | `map` | window id | first buffer commit of a new toplevel |
 | `animation` | `<kind>:<window id>:start\|end` | animation started or finished; kinds `open`, `close`, `retile`, `workspace`, `focus` |

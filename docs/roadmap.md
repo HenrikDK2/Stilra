@@ -53,6 +53,11 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 - Done: animations (open, close, retile, workspace slide, outline focus fade), focus follows mouse, cursor-shape, xdg-activation, toplevel icons, text-input-v3 + input-method-v2 (IME), nested desktop (`just desktop`: input capture, software cursor, live resize).
 - Optimization phases paused until stage 2 (owner); first wins merged (animated paint, shared libs).
 
+### Session
+
+Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content incl. captures, input only to the lock client, crash stays locked, relaunch), component `lock` (UI, `unix_chkpwd` auth, logind `Lock` and suspend watcher `lock --watch`), `Mod+L`, `PasswordField` in `stilra-ui`, Caps Lock modifier. Flows `session-lock*`.
+- Missing: idle locking (`ext-idle-notify-v1` in wm, then `lock --idle`), `lock { }` config block and wm-supervised `lock --watch`, multi-output lock surfaces beyond one, lock surface capture flow (output and window), fingerprint/other auth, lock client keyboard layout, delay inhibitor via a real `Inhibit` fd (needs `SCM_RIGHTS` in `stilra-dbus`).
+
 ### Other missing features
 
 In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
