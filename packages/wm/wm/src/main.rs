@@ -146,6 +146,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
+    let fake_clock = kms_options.fake_clock(refresh, &s)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
     s.idle.suspend_enabled = backend != "headless"
@@ -185,7 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let mut headless = backend::headless::Events::new(&poll, refresh, dump)?;
+    let mut headless = backend::headless::Events::new(&poll, refresh, dump, fake_clock)?;
     let watchdog = args::stall_watchdog(&backend, scale);
     let tty = plan
         .as_ref()
@@ -293,7 +294,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 },
                 token if input_devices::source::owns(token) => s.read_fake_input(token)?,
                 token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
-                _ => unreachable!(),
+                token => headless.fake_event(token, &poll, &mut s)?,
             }
 
             if let Some(x) = &mut xserver {
@@ -308,8 +309,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else if let Some(n) = &mut nested {
                 n.draw(&mut s)?;
             } else {
-                s.headless_compose(&poll, measure_compose)?;
-                headless.arm(&s)?;
+                headless.draw(&mut s, &poll, measure_compose)?;
             }
 
             s.flush_capture();

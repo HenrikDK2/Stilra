@@ -4,7 +4,8 @@ mod hdr;
 mod inputs;
 mod layout;
 mod snapshot;
-pub(super) use inputs::{ReadableInput, readable_inputs};
+pub(super) mod vrr;
+pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};
 use std::path::PathBuf;
 use stilra_sys::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -15,6 +16,9 @@ pub struct Options {
     pub output: Option<String>,
     pub mode: Option<String>,
     pub vrr: Option<String>,
+    vrr_policy: Option<vrr::Policy>,
+    vrr_default: wm_core::config::Vrr,
+    vrr_outputs: Vec<(String, wm_core::config::Vrr)>,
     pub hdr: bool,
     pub dry: bool,
     pub snapshot: Option<PathBuf>,
@@ -111,6 +115,13 @@ impl Options {
         self.named.clone_from(&config.named_outputs);
         self.scale_120 = config.scale_120.unwrap_or(120);
         self.tuning = config.color.clone();
+        self.vrr_policy = self.vrr.as_deref().map(vrr::Policy::cli).transpose()?;
+        self.vrr_default = config.vrr;
+        self.vrr_outputs = config
+            .named_outputs
+            .iter()
+            .filter_map(|output| Some((output.name.clone(), output.vrr?)))
+            .collect();
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
 
@@ -136,8 +147,7 @@ pub struct Plan {
     pub plane: u32,
     pub cursor: Option<u32>,
     pub mode: Mode,
-    pub floor: u16,
-    pub policy: String,
+    pub(super) vrr: vrr::Plan,
     pub props: Vec<(u32, String, u32, u64)>,
 }
 

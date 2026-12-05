@@ -1,0 +1,268 @@
+//! Device-free repaint and flip events on an absolute monotonic clock.
+
+mod controls;
+
+use super::{
+    Options, Phase,
+    plan::{Result, vrr},
+    timing,
+};
+
+use crate::{state::State, trace::Event};
+use std::io;
+use stilra_sys::{
+    drm::FlipEvent,
+    event::{Poll, Timer},
+    time::monotonic_ns,
+};
+
+pub(crate) use controls::{NODES, POINTER};
+
+enum Wake {
+    Repaint(u64),
+    Complete { at: u64, flip: bool, held: bool },
+}
+
+pub(crate) struct Clock {
+    timing: timing::Timing,
+    phase: Phase,
+    controls: Option<controls::Controls>,
+    vrr: vrr::Plan,
+    enabled: bool,
+    refresh_mhz: i32,
+    wake: Option<Wake>,
+    sequence: u32,
+}
+
+impl Options {
+    pub(crate) fn fake_clock(&self, refresh: u32, state: &State) -> Result<Option<Clock>> {
+        if !self.fake.as_ref().is_some_and(|device| device.clock) {
+            return Ok(None);
+        }
+
+        if state.gpu.is_some() {
+            return Err("--kms-fake clock requires the software renderer".into());
+        }
+
+        let refresh_mhz = refresh as i32 * 1000;
+
+        Ok(Some(Clock {
+            timing: timing::Timing::new(refresh_mhz),
+            phase: Phase::Active,
+            controls: None,
+            vrr: vrr::Plan::fake(self),
+            enabled: false,
+            refresh_mhz,
+            wake: None,
+            sequence: 0,
+        }))
+    }
+}
+
+impl Clock {
+    pub(in crate::backend) fn frame_pending(&self) -> bool {
+        matches!(
+            self.wake,
+            Some(Wake::Repaint(_) | Wake::Complete { flip: true, .. })
+        )
+    }
+
+    pub(in crate::backend) fn watch(&mut self, poll: &Poll) -> io::Result<()> {
+        if let Some(directory) = std::env::var_os("WM_TEST_KMS_NODES") {
+            self.controls = Some(controls::Controls::new(directory.into(), poll)?);
+        }
+
+        Ok(())
+    }
+
+    pub(in crate::backend) fn nodes(
+        &mut self,
+        poll: &Poll,
+        state: &mut State,
+        timer: &Timer,
+    ) -> io::Result<()> {
+        let Some(controls) = &mut self.controls else {
+            return Ok(());
+        };
+
+        if !controls.watch.changed()? {
+            return Ok(());
+        }
+
+        let pause = controls.directory.join("paused").exists();
+
+        if pause && self.phase == Phase::Active {
+            controls.remove(state);
+            state.reset_input();
+            self.phase
+                .pause(matches!(self.wake, Some(Wake::Complete { .. })));
+
+            if self.phase == Phase::Paused {
+                self.wake = None;
+                timer.set_at(0)?;
+                note_pause(state);
+            } else {
+                eprintln!("fake KMS draining");
+            }
+        }
+
+        if let Some(Wake::Complete { at, held, .. }) = &mut self.wake
+            && *held
+            && !controls.hold_flip()
+        {
+            timer.set_at(*at)?;
+            *held = false;
+        }
+
+        if !pause && self.phase == Phase::Paused {
+            self.resume(state);
+        }
+
+        if self.phase == Phase::Active
+            && let Some(controls) = &mut self.controls
+        {
+            controls.reconcile(poll, state)?;
+        }
+
+        Ok(())
+    }
+
+    pub(in crate::backend) fn pointer(&mut self, state: &mut State) -> io::Result<()> {
+        if let Some(controls) = &mut self.controls {
+            controls.ready(state)?;
+        }
+
+        Ok(())
+    }
+
+    pub(in crate::backend) fn draw(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+        if self.phase != Phase::Active || self.wake.is_some() {
+            return Ok(());
+        }
+
+        let enabled = self.vrr.enabled(state);
+        let flip = enabled != self.enabled || !state.dirty.is_empty();
+
+        if !flip && !state.pending_callbacks() {
+            return Ok(());
+        }
+
+        let now = monotonic_ns();
+
+        if flip
+            && !enabled
+            && enabled == self.enabled
+            && let Some(at) = self.timing.deadline(now)
+        {
+            timer.set_at(at)?;
+            self.wake = Some(Wake::Repaint(at));
+            return Ok(());
+        }
+
+        self.submit(state, timer, now, flip, enabled)
+    }
+
+    fn submit(
+        &mut self,
+        state: &mut State,
+        timer: &Timer,
+        now: u64,
+        flip: bool,
+        enabled: bool,
+    ) -> io::Result<()> {
+        if flip {
+            if enabled != self.enabled || self.sequence == 0 {
+                state
+                    .trace
+                    .push(Event::Number("kms-vrr", u64::from(enabled)));
+            }
+
+            state.prepare_present();
+            state.scan_out_fake();
+            state.compose();
+            state.seq += 1;
+            state.trace.push(Event::Number("frame", state.seq));
+        }
+
+        self.enabled = enabled;
+        timing::submit(state);
+
+        let at = if enabled {
+            // A variable-refresh fake accepts the next frame as soon as it is submitted.
+            monotonic_ns()
+        } else {
+            self.timing.next_vblank(now)
+        };
+        let held = flip
+            && self
+                .controls
+                .as_ref()
+                .is_some_and(controls::Controls::hold_flip);
+        if held {
+            eprintln!("fake KMS flip held");
+        } else {
+            timer.set_at(at)?;
+        }
+
+        self.wake = Some(Wake::Complete { at, flip, held });
+
+        Ok(())
+    }
+
+    pub(in crate::backend) fn tick(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
+        match self.wake.take() {
+            Some(Wake::Repaint(at)) => {
+                state.trace.push(Event::Number("kms-repaint-deadline", at));
+                self.submit(state, timer, monotonic_ns(), true, self.vrr.enabled(state))?;
+            }
+            Some(Wake::Complete { at, flip, .. }) => {
+                self.sequence = self.sequence.wrapping_add(1);
+                let event = FlipEvent {
+                    page_flip: flip,
+                    user_data: state.seq,
+                    seconds: (at / 1_000_000_000) as u32,
+                    microseconds: ((at / 1000) % 1_000_000) as u32,
+                    sequence: self.sequence,
+                    crtc: 1,
+                };
+
+                self.timing.observe(timing::timestamp(&event), self.enabled);
+                let refresh = if self.enabled { 0 } else { self.refresh_mhz };
+                state.finish_dma_release();
+                timing::complete(state, &event, refresh, false);
+
+                if self.phase.drained() {
+                    note_pause(state);
+
+                    if self
+                        .controls
+                        .as_ref()
+                        .is_some_and(|controls| !controls.directory.join("paused").exists())
+                    {
+                        self.resume(state);
+
+                        if let Some(controls) = &mut self.controls {
+                            controls.reconcile(&state.dma_poll.clone(), state)?;
+                        }
+                    }
+                }
+            }
+            None => {}
+        }
+
+        Ok(())
+    }
+
+    fn resume(&mut self, state: &mut State) {
+        self.phase = Phase::Active;
+        self.timing = timing::Timing::new(self.refresh_mhz);
+        state.dirty.add(state.bounds());
+        state.trace.push(Event::Number("kms-resume", state.seq));
+        eprintln!("fake KMS resumed");
+    }
+}
+
+fn note_pause(state: &mut State) {
+    state.trace.push(Event::Number("kms-pause", state.seq));
+    eprintln!("fake KMS paused");
+}

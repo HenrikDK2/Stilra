@@ -18,6 +18,7 @@ use super::{
 
 // linux/inotify.h event masks for entries leaving a directory.
 const IN_MOVED_FROM: u32 = 0x0000_0040;
+const IN_ATTRIB: u32 = 0x0000_0004;
 const IN_DELETE: u32 = 0x0000_0200;
 
 /// Every way an entry can appear, change or go away.
@@ -45,6 +46,15 @@ pub struct DirectoryWatch {
 
 impl DirectoryWatch {
     pub fn new(directories: &[PathBuf]) -> io::Result<Self> {
+        Self::with_events(directories, ENTRY_EVENTS)
+    }
+
+    /// Also watch metadata changes, such as udev granting access to a device node.
+    pub fn with_attributes(directories: &[PathBuf]) -> io::Result<Self> {
+        Self::with_events(directories, ENTRY_EVENTS | IN_ATTRIB)
+    }
+
+    fn with_events(directories: &[PathBuf], events: u32) -> io::Result<Self> {
         // SAFETY: inotify_init1 takes only flags.
         let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
 
@@ -60,7 +70,7 @@ impl DirectoryWatch {
 
             // SAFETY: file is live and `path` is NUL terminated for the duration of
             // the call. A failure (missing directory) leaves it unwatched.
-            unsafe { inotify_add_watch(file.as_raw_fd(), path.as_ptr(), ENTRY_EVENTS) };
+            unsafe { inotify_add_watch(file.as_raw_fd(), path.as_ptr(), events) };
         }
 
         Ok(Self { file })

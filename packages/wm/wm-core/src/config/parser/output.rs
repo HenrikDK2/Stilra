@@ -11,6 +11,7 @@ const BRIGHTNESS_PERCENT: std::ops::RangeInclusive<u8> = 10..=100;
 const OUTPUT_SETTINGS: &[&str] = &[
     "reference-white",
     "peak",
+    "vrr",
     "min",
     "scale",
     "xwayland-scale",
@@ -59,6 +60,15 @@ pub(super) fn scale_120(text: &str) -> Option<u32> {
 /// Validates an `output` block setting and stores its luminance in `config`.
 pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
     if is_unset(key.text, value.text) {
+        return;
+    }
+
+    if key.text == "vrr" {
+        match vrr(value) {
+            Ok(policy) => config.vrr = policy,
+            Err(problem) => errors.push(problem),
+        }
+
         return;
     }
 
@@ -144,4 +154,9 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         }
         _ => errors.push(value.error("Invalid luminance.", "nits")),
     }
+}
+
+pub(super) fn vrr(value: Word) -> Result<crate::config::Vrr, Diagnostic> {
+    crate::config::Vrr::parse(value.text)
+        .ok_or_else(|| value.error("Invalid VRR policy.", "off, on or auto"))
 }

@@ -230,6 +230,7 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
 }
 
 pub struct Events {
+    clock: Option<super::kms::fake_clock::Clock>,
     timer: stilra_sys::event::Timer,
     tick: u64,
     period: u64,
@@ -245,11 +246,18 @@ impl Events {
         poll: &stilra_sys::event::Poll,
         refresh: u32,
         dump: Option<std::path::PathBuf>,
+        mut clock: Option<super::kms::fake_clock::Clock>,
     ) -> io::Result<Self> {
         use std::os::fd::AsFd;
         let timer = stilra_sys::event::Timer::new()?;
         poll.watch(timer.as_fd(), 5)?;
+
+        if let Some(clock) = &mut clock {
+            clock.watch(poll)?;
+        }
+
         Ok(Self {
+            clock,
             timer,
             tick: 0,
             period: 1_000_000_000 / u64::from(refresh),
@@ -262,11 +270,49 @@ impl Events {
 
     pub fn tick(&mut self, state: &mut crate::State, refresh: u32) -> io::Result<()> {
         self.timer.consume()?;
+
+        if let Some(clock) = &mut self.clock {
+            return clock.tick(state, &self.timer);
+        }
+
         state
             .trace
             .push(crate::trace::Event::Number("callback-tick", self.tick));
         self.tick = 0;
         state.headless_tick(refresh);
+
+        Ok(())
+    }
+
+    pub(crate) fn fake_event(
+        &mut self,
+        token: u64,
+        poll: &stilra_sys::event::Poll,
+        state: &mut crate::State,
+    ) -> io::Result<()> {
+        let clock = self
+            .clock
+            .as_mut()
+            .expect("poll token requires fake KMS clock");
+        match token {
+            super::kms::fake_clock::NODES => clock.nodes(poll, state, &self.timer),
+            super::kms::fake_clock::POINTER => clock.pointer(state),
+            _ => unreachable!(),
+        }
+    }
+
+    pub(crate) fn draw(
+        &mut self,
+        state: &mut crate::State,
+        poll: &stilra_sys::event::Poll,
+        measure: bool,
+    ) -> io::Result<()> {
+        if let Some(clock) = &mut self.clock {
+            clock.draw(state, &self.timer)?;
+        } else {
+            state.headless_compose(poll, measure)?;
+            self.arm(state)?;
+        }
 
         Ok(())
     }
@@ -299,6 +345,10 @@ impl Events {
             && !state.idle.veil.fading()
             && !state.gpu_busy()
             && !state.lease_import_pending()
+            && !self
+                .clock
+                .as_ref()
+                .is_some_and(super::kms::fake_clock::Clock::frame_pending)
             && (state.gpu.is_none() || state.dirty.is_empty())
         {
             if let Some(path) = &self.dump {

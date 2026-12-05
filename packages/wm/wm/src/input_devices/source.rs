@@ -163,7 +163,7 @@ impl FakeDevices {
 }
 
 /// Reads a `struct input_event`: seconds, microseconds, type, code, value.
-fn decode(chunk: &[u8; RECORD_BYTES]) -> Raw {
+pub(crate) fn decode(chunk: &[u8; RECORD_BYTES]) -> Raw {
     let word = |at: usize| i64::from_ne_bytes(chunk[at..at + 8].try_into().unwrap_or_default());
     let half = |at: usize| u16::from_ne_bytes(chunk[at..at + 2].try_into().unwrap_or_default());
 

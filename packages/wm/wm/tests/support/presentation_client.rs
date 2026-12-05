@@ -13,7 +13,7 @@ use wayland_protocols::wp::{
     fifo::v1::client::{wp_fifo_manager_v1::WpFifoManagerV1, wp_fifo_v1::WpFifoV1},
 };
 
-use wp_presentation_feedback::Event;
+use wp_presentation_feedback::{Event, Kind};
 
 delegate_noop!(Client: ignore WpTearingControlManagerV1);
 delegate_noop!(Client: ignore WpTearingControlV1);
@@ -81,11 +81,25 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, u8> for Client {
                 assert!(tv_nsec < 1_000_000_000);
 
                 let expected_flags = if *tag == 3 {
-                    wp_presentation_feedback::Kind::ZeroCopy
+                    Kind::ZeroCopy
                 } else {
-                    wp_presentation_feedback::Kind::empty()
+                    Kind::empty()
                 };
-                assert_eq!(flags, wayland_client::WEnum::Value(expected_flags));
+
+                if std::env::args().nth(3).as_deref() == Some("kms") {
+                    let wayland_client::WEnum::Value(flags) = flags else {
+                        panic!("unknown presentation flags");
+                    };
+
+                    assert!(flags.contains(Kind::Vsync));
+                    assert_eq!(
+                        flags.contains(Kind::HwClock),
+                        flags.contains(Kind::HwCompletion)
+                    );
+                } else {
+                    assert_eq!(flags, wayland_client::WEnum::Value(expected_flags));
+                }
+
                 client.presentation_tag = *tag;
                 eprintln!(
                     "presented {tag} {} {refresh} {seq}",

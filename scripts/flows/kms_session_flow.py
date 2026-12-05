@@ -1,0 +1,124 @@
+"""KMS VRR planning, monotonic clock and session controls without a DRM card."""
+
+import os
+import subprocess as sp
+import time
+
+from flow_session import BIN, HELPER, line, scratch, session
+from input_devices import BTN_LEFT, EV_KEY, EV_REL, Fake, REL_X, pointer_to_window
+from kms_hdr_flow import edid
+
+ARGS = ("--planes", "default", "--kms-fake", "clock", "--renderer", "software")
+
+
+def kms_vrr_plan():
+    with scratch() as root:
+        config = root / "config"
+        config.write_text("output {\n vrr = off\n}\noutput DP-1 {\n vrr = on\n}\n")
+        (root / "edid").write_bytes(edid(False))
+        properties = root / "properties"
+        properties.write_text("formats XR24\nvrr_capable 50 1\nVRR_ENABLED 51 0\n")
+        args = [
+            BIN / "wm",
+            "--backend",
+            "kms",
+            "--dry-run",
+            "--kms-snapshot",
+            root,
+            "--config",
+            config,
+            "--output",
+            "DP-1",
+        ]
+        assert "VRR on: VRR_ENABLED id=51 value=1 capable=1" in sp.check_output(args, text=True)
+        default = sp.check_output([*args[:-1], "DP-2"], text=True)
+        assert "VRR off: VRR_ENABLED id=51 value=0 capable=1" in default
+        override = sp.check_output([*args, "--vrr", "auto"], text=True)
+        assert "VRR auto: VRR_ENABLED id=51 value=0 capable=1" in override
+        properties.write_text("formats XR24\nvrr_capable 50 0\nVRR_ENABLED 51 0\n")
+        assert "VRR on: VRR_ENABLED id=51 value=0 capable=0" in sp.check_output(args, text=True)
+
+
+def kms_vrr_auto():
+    with session(*ARGS, config="output {\n vrr = auto\n}\n") as s:
+        photo = s.client(95, "fullscreen-initial", "photo")
+        s.frame((20, 20, 95))
+        photo.terminate()
+        photo.wait()
+        game = s.client(95, "fullscreen-initial", "game")
+        s.frame((20, 20, 95))
+        s.send("2")
+        line(game.stderr, rb"fullscreen=false")
+        s.pixels()
+        trace = s.finish()
+
+    assert [row[1] for row in trace if row[0] == "kms-vrr"] == ["0", "1", "0"], trace
+
+
+def kms_vblank():
+    for policy, refresh in (("off", 1_000_000_000 // 60), ("on", 0)):
+        with session(*ARGS, "--refresh", "60", "--vrr", policy) as s:
+            client = s.process([HELPER, "75", "presentation", "kms"], stderr=sp.PIPE)
+            _, output = client.communicate()
+            assert client.returncode == 0, output
+            trace = s.finish()
+
+        rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
+        assert [int(row[1]) for row in rows] == [1, 2, 3, 5], output
+        assert all(int(row[3]) == refresh for row in rows), rows
+        stamps = [int(row[1]) for row in trace if row[0] == "present_kernel_ns"]
+        vblanks = {int(row[1]) for row in trace if row[0] == "kms-vblank-ns"}
+        assert {int(row[2]) for row in rows} <= vblanks.union(stamps), (rows, trace)
+        deadlines = [int(row[1]) for row in trace if row[0] == "kms-repaint-deadline"]
+
+        if refresh:
+            assert deadlines, trace
+            assert all(
+                any(999_000 <= stamp - due < 2 * refresh for stamp in stamps) for due in deadlines
+            ), (deadlines, stamps)
+        else:
+            assert not deadlines, trace
+
+
+def kms_session_hotplug():
+    with scratch() as nodes, session(*ARGS, env={"WM_TEST_KMS_NODES": str(nodes)}) as s:
+        client = s.process([HELPER, "input"], stderr=sp.PIPE)
+        line(client.stderr, rb"^input ready$")
+        path = nodes / "event0"
+        os.mkfifo(path)
+        line(s.wm.stderr, rb"fake KMS input added")
+        mouse = Fake(path)
+        s.stack.callback(mouse.close)
+        pointer_to_window(client, mouse)
+        mouse.send(time.monotonic_ns() // 1000, (EV_KEY, BTN_LEFT, 1))
+        line(client.stderr, rb"^button 272 down$")
+        path.unlink()
+        line(s.wm.stderr, rb"fake KMS input removed")
+        line(client.stderr, rb"^button 272 up$")
+        hold = nodes / "hold-flip"
+        hold.touch()
+        redraw = s.client(95)
+        line(s.wm.stderr, rb"fake KMS flip held")
+        paused = nodes / "paused"
+        paused.touch()
+        line(s.wm.stderr, rb"fake KMS draining")
+        hold.unlink()
+        line(s.wm.stderr, rb"fake KMS paused")
+        redraw.terminate()
+        redraw.wait()
+        os.mkfifo(path)
+        paused.unlink()
+        line(s.wm.stderr, rb"fake KMS resumed")
+        line(s.wm.stderr, rb"fake KMS input added")
+        restored = Fake(path)
+        s.stack.callback(restored.close)
+        restored.send(time.monotonic_ns() // 1000, (EV_REL, REL_X, 4))
+        line(client.stderr, rb"^motion ")
+        s.pixels()
+        trace = s.finish()
+
+    pause = next(i for i, row in enumerate(trace) if row[0] == "kms-pause")
+    resume = next(i for i, row in enumerate(trace) if row[0] == "kms-resume")
+    assert trace[pause - 1][0] == "present_kernel_ns", trace
+    assert all(row[0] != "frame" for row in trace[pause:resume]), trace
+    assert any(row[0] == "frame" for row in trace[resume:]), trace

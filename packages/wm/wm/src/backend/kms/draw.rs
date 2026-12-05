@@ -32,17 +32,31 @@ impl super::FlipMode {
 }
 
 impl Session<'_> {
-    fn submit_callbacks(s: &mut State) {
-        s.dma_release.submit();
-        s.submit_feedback();
+    pub(super) fn cancel_repaint(&mut self) -> std::io::Result<()> {
+        self.due = false;
 
-        for f in &mut s.surfaces {
-            f.submitted_callbacks = if f.rect.is_some() {
-                f.committed_callbacks
-            } else {
-                0
-            };
+        if self.deadline.take().is_some() {
+            self.timer.set_at(0)?;
         }
+
+        Ok(())
+    }
+
+    fn wait_for_repaint(&mut self) -> std::io::Result<bool> {
+        if self.due {
+            return Ok(false);
+        }
+
+        let Some(deadline) = self.timing.deadline(stilra_sys::time::monotonic_ns()) else {
+            return Ok(false);
+        };
+
+        if self.deadline.is_none() {
+            self.timer.set_at(deadline)?;
+            self.deadline = Some(deadline);
+        }
+
+        Ok(true)
     }
 
     fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
@@ -78,44 +92,36 @@ impl Session<'_> {
         reason = "quality backlog: extract named steps"
     )]
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
-        if !self.active || self.pending.is_some() || s.exit {
+        if self.phase != super::Phase::Active || self.pending.is_some() || s.exit {
             return Ok(());
         }
 
-        let id = s.model.current();
-        let driver = id.and_then(|id| {
-            s.surfaces
-                .iter()
-                .find(|f| f.id == id && f.rect.is_some())
-                .map(|f| (id, f.commit_generation))
-        });
-        let enabled = self.plan.floor > 0
-            && driver.is_some()
-            && (self.plan.policy == "always"
-                || (self.plan.policy == "fullscreen"
-                    && id.is_some_and(|id| s.model.fullscreen(id) && s.allows_adaptive_sync(id))));
+        let enabled = self.plan.vrr.enabled(s);
         let changed = enabled != self.enabled;
         self.note_cursor_image(&s.cursor);
 
-        if !self.modeset && !changed && !self.due {
-            if enabled && driver == self.driver {
-                return Ok(());
-            }
-
+        if !self.modeset && !changed {
             if s.dirty.iter().next().is_none() && !self.cursor_moved {
-                if !enabled && s.pending_callbacks() {
+                self.cancel_repaint()?;
+
+                if s.pending_callbacks() {
                     self.plan
                         .card
                         .next_vblank(self.plan.pipe, self.vblank_cookie)?;
                     self.pending = Some(self.vblank_cookie);
                     self.vblank_cookie = self.vblank_cookie.wrapping_sub(1);
-                    Self::submit_callbacks(s);
+                    super::timing::submit(s);
                 }
 
                 return Ok(());
             }
+
+            if !enabled && self.wait_for_repaint()? {
+                return Ok(());
+            }
         }
 
+        self.cancel_repaint()?;
         let software = self.cursor_in_software(s);
         let allow =
             self.cursor_plane.is_some() && !software && self.buffers[self.next].matches_output(s);
@@ -198,7 +204,8 @@ impl Session<'_> {
 
             commit(req)
         } else {
-            self.flip_mode.submit(req, flags, seq, s.async_flip)
+            self.flip_mode
+                .submit(req, flags, seq, s.async_flip && !enabled)
         };
 
         if let Err(e) = result {
@@ -255,7 +262,11 @@ impl Session<'_> {
             self.buffers[self.next ^ 1].damage.add(s.bounds());
         }
 
-        let previously_enabled = std::mem::replace(&mut self.enabled, enabled);
+        if changed || self.modeset {
+            s.trace.push(Event::Number("kms-vrr", u64::from(enabled)));
+        }
+
+        self.enabled = enabled;
 
         if self.modeset {
             self.modeset = false;
@@ -264,7 +275,7 @@ impl Session<'_> {
 
         self.cursor_moved = false;
         s.trace.push(Event::Number("frame", s.seq));
-        Self::submit_callbacks(s);
+        super::timing::submit(s);
         self.pending = Some(s.seq);
 
         if let Some(scanout) = &mut s.scanout {
@@ -272,12 +283,6 @@ impl Session<'_> {
         }
 
         self.next ^= 1;
-        self.driver = driver;
-        self.due = false;
-
-        if previously_enabled {
-            self.timer.set(0)?
-        }
 
         Ok(())
     }
