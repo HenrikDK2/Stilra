@@ -113,7 +113,8 @@ impl Dialog {
 
                     #[cfg(debug_assertions)]
                     if std::env::var_os("STILRA_TEST_POLKIT_EVENTS").is_some() {
-                        println!("prompt");
+                        let mode = if visible { "echo-on" } else { "echo-off" };
+                        println!("prompt {mode}");
                     }
                 }
                 Event::Error(text) => {
