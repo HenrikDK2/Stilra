@@ -96,7 +96,7 @@ pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<
 
         if uploads.texture(id, width, height, picture.alpha)? {
             let bounds = Rect::new(0, 0, picture.width, picture.height);
-            uploads.write(id, area(bounds), picture.pixels, &[])?;
+            uploads.write(id, area(bounds), picture.pixels, picture.solid_rows)?;
         }
     }
 
