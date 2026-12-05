@@ -1,10 +1,6 @@
-use super::{DEFAULT_SIZE, MAX_DIMENSION, Result};
-use crate::surface_mode::{FirstCallback, Mode};
-use std::{
-    env,
-    io::{self, Write},
-    num::NonZeroU32,
-};
+use super::{MAX_DIMENSION, Result};
+use crate::surface_mode::{FirstCallback, Mode, requested_progress_frames, requested_size};
+use std::io::{self, Write};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -25,9 +21,6 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 
 delegate_noop!(Surface: ignore WpTearingControlManagerV1);
 delegate_noop!(Surface: ignore WpTearingControlV1);
-
-/// Frame count reported by `progress` and `gated` modes when none is given.
-const DEFAULT_PROGRESS_FRAMES: u32 = 512;
 
 /// Benchmark client state: one surface, its buffers and the mode driving commits.
 pub(crate) struct Surface {
@@ -264,30 +257,6 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
             _ => {}
         }
     }
-}
-
-/// Parse `WIDTHxHEIGHT` from `WM_BENCH_SIZE` (default `DEFAULT_SIZE`).
-fn requested_size() -> Result<(i32, i32)> {
-    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
-    let (width, height) = size.split_once('x').ok_or("invalid size")?;
-    let (width, height) = (width.parse::<i32>()?, height.parse::<i32>()?);
-
-    if !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
-        return Err("invalid size".into());
-    }
-
-    Ok((width, height))
-}
-
-/// Frame count after which `progress` and `gated` modes print their report.
-fn requested_progress_frames(mode: Mode, argument: Option<&String>) -> Result<u32> {
-    if !mode.counts_progress() {
-        return Ok(DEFAULT_PROGRESS_FRAMES);
-    }
-
-    let text = argument.map_or("512", String::as_str);
-
-    Ok(text.parse::<NonZeroU32>()?.get())
 }
 
 /// Run the surface client. `args` are the arguments after `surface`: mode, then

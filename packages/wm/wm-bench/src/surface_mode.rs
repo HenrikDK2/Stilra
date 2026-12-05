@@ -1,4 +1,10 @@
-//! Surface modes selected by the first argument after `surface`.
+//! Surface modes selected by the first argument after `surface`, and the requested
+//! size and progress frame count.
+use super::{DEFAULT_SIZE, MAX_DIMENSION, Result};
+use std::{env, num::NonZeroU32};
+
+/// Frame count reported by `progress` and `gated` modes when none is given.
+const DEFAULT_PROGRESS_FRAMES: u32 = 512;
 
 /// Behavior of the benchmark surface, chosen by the first argument after `surface`.
 ///
@@ -71,4 +77,28 @@ pub(crate) enum FirstCallback {
     WaitForStart,
     /// Behave like every later callback.
     Commit,
+}
+
+/// Parse `WIDTHxHEIGHT` from `WM_BENCH_SIZE` (default `DEFAULT_SIZE`).
+pub(crate) fn requested_size() -> Result<(i32, i32)> {
+    let size = env::var("WM_BENCH_SIZE").unwrap_or_else(|_| DEFAULT_SIZE.into());
+    let (width, height) = size.split_once('x').ok_or("invalid size")?;
+    let (width, height) = (width.parse::<i32>()?, height.parse::<i32>()?);
+
+    if !(1..=MAX_DIMENSION).contains(&width) || !(1..=MAX_DIMENSION).contains(&height) {
+        return Err("invalid size".into());
+    }
+
+    Ok((width, height))
+}
+
+/// Frame count after which `progress` and `gated` modes print their report.
+pub(crate) fn requested_progress_frames(mode: Mode, argument: Option<&String>) -> Result<u32> {
+    if !mode.counts_progress() {
+        return Ok(DEFAULT_PROGRESS_FRAMES);
+    }
+
+    let text = argument.map_or("512", String::as_str);
+
+    Ok(text.parse::<NonZeroU32>()?.get())
 }
