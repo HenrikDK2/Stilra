@@ -1,32 +1,34 @@
-use crate::calendar::{Date, date};
+use crate::local::LocalTime;
+use crate::tz_rule::Rule;
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
 };
 
 /// A parsed time zone: UTC offset history plus a rule for later years.
+///
+/// ```
+/// use stilra_time::TimeZone;
+///
+/// let utc = TimeZone::utc();
+/// assert_eq!(utc.local_time(86_400 + 3_661).to_string(), "1970-01-02 01:01:01");
+/// assert_eq!(utc.next_minute(59), 60);
+///
+/// // The system zone: `TimeZone::load()` reads `TZ` or `/etc/localtime`.
+/// let system = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
+/// let _ = system.local_time(0);
+/// ```
 #[derive(Debug)]
-pub struct Clock {
+pub struct TimeZone {
     /// Sorted `(unix_seconds, utc_offset_seconds)` pairs.
     transitions: Vec<(i64, i32)>,
     /// Offset in effect before the first transition.
     initial: i32,
     /// POSIX rule used after the last transition.
-    future: Option<crate::tz_rule::Rule>,
-}
-
-/// Wall-clock date and time in the configured zone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LocalTime {
-    pub date: Date,
-    pub hour: u8,
-    pub minute: u8,
-    pub second: u8,
+    future: Option<Rule>,
 }
 
 const SECONDS_PER_MINUTE: i64 = 60;
-const SECONDS_PER_HOUR: i64 = 3600;
-const SECONDS_PER_DAY: i64 = 86400;
 
 /// Size of the fixed TZif header: magic, version, reserved bytes, six counts.
 const TZIF_HEADER_LEN: usize = 44;
@@ -107,7 +109,7 @@ fn block_size(counts: &TzifCounts, time_width: usize) -> io::Result<usize> {
         .ok_or_else(invalid)
 }
 
-impl Clock {
+impl TimeZone {
     pub fn utc() -> Self {
         Self {
             transitions: Vec::new(),
@@ -180,11 +182,11 @@ impl Clock {
         Ok(Self {
             transitions,
             initial: offset_of_type(0),
-            future: crate::tz_rule::Rule::parse(footer),
+            future: Rule::parse(footer),
         })
     }
 
-    pub fn local(&self, unix_seconds: i64) -> LocalTime {
+    pub fn local_time(&self, unix_seconds: i64) -> LocalTime {
         let index = self
             .transitions
             .partition_point(|&(time, _)| time <= unix_seconds);
@@ -197,19 +199,12 @@ impl Clock {
             offset = rule.offset(unix_seconds);
         }
 
-        let seconds = unix_seconds.saturating_add(i64::from(offset));
-
-        LocalTime {
-            date: date(seconds.div_euclid(SECONDS_PER_DAY)),
-            hour: (seconds.rem_euclid(SECONDS_PER_DAY) / SECONDS_PER_HOUR) as u8,
-            minute: (seconds.rem_euclid(SECONDS_PER_HOUR) / SECONDS_PER_MINUTE) as u8,
-            second: seconds.rem_euclid(SECONDS_PER_MINUTE) as u8,
-        }
+        LocalTime::from_local_seconds(unix_seconds.saturating_add(i64::from(offset)))
     }
 
     /// Absolute Unix timestamp for the panel's realtime timerfd.
     pub fn next_minute(&self, unix_seconds: i64) -> i64 {
-        let second = i64::from(self.local(unix_seconds).second);
+        let second = i64::from(self.local_time(unix_seconds).second);
 
         unix_seconds.saturating_add(SECONDS_PER_MINUTE - second)
     }

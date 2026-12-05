@@ -6,6 +6,15 @@ const EPOCH_OFFSET_DAYS: i64 = 719468;
 const DAYS_PER_WEEK: i64 = 7;
 
 /// Proleptic Gregorian calendar date.
+///
+/// ```
+/// use stilra_time::TimeZone;
+///
+/// let date = TimeZone::utc().local_time(1_609_459_200).date;
+/// assert_eq!((date.year, date.month, date.day), (2021, 1, 1));
+/// assert_eq!(date.iso_week(), (2020, 53));
+/// assert_eq!(date.month_grid()[0][4], date);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Date {
     pub year: i32,
@@ -48,7 +57,90 @@ pub(crate) fn date(days: i64) -> Date {
     }
 }
 
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const WEEKDAY_NAMES: [&str; 7] = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
 impl Date {
+    /// Position in a Monday-first week, 0 for Monday to 6 for Sunday.
+    pub fn weekday(self) -> usize {
+        // Day 0, 1970-01-01, was a Thursday.
+        (days(self.year, self.month, self.day) + 3).rem_euclid(DAYS_PER_WEEK) as usize
+    }
+
+    /// English month name, such as `December`.
+    pub fn month_name(self) -> &'static str {
+        MONTH_NAMES[usize::from(self.month - 1)]
+    }
+
+    /// English weekday name, such as `Saturday`.
+    pub fn weekday_name(self) -> &'static str {
+        WEEKDAY_NAMES[self.weekday()]
+    }
+
+    /// `December 2026`.
+    ///
+    /// ```
+    /// use stilra_time::TimeZone;
+    ///
+    /// let date = TimeZone::utc().local_time(1_609_459_200).date;
+    /// assert_eq!(date.month_year(), "January 2021");
+    /// ```
+    pub fn month_year(self) -> String {
+        format!("{} {}", self.month_name(), self.year)
+    }
+
+    /// `Friday, 1 January`.
+    ///
+    /// ```
+    /// use stilra_time::TimeZone;
+    ///
+    /// let date = TimeZone::utc().local_time(1_609_459_200).date;
+    /// assert_eq!(date.long_date(), "Friday, 1 January");
+    /// ```
+    pub fn long_date(self) -> String {
+        format!(
+            "{}, {} {}",
+            self.weekday_name(),
+            self.day,
+            self.month_name()
+        )
+    }
+
+    /// `FRI 01`: upper-case weekday abbreviation and zero-padded day.
+    ///
+    /// ```
+    /// use stilra_time::TimeZone;
+    ///
+    /// let date = TimeZone::utc().local_time(1_609_459_200).date;
+    /// assert_eq!(date.short_date(), "FRI 01");
+    /// ```
+    pub fn short_date(self) -> String {
+        let name = self.weekday_name()[..3].to_uppercase();
+
+        format!("{name} {:02}", self.day)
+    }
+
     /// ISO 8601 `(week_year, week_number)`.
     pub fn iso_week(self) -> (i32, u8) {
         let day = days(self.year, self.month, self.day);

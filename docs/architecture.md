@@ -35,7 +35,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       details.rs selects service actions; input/keyboard.rs handles focus and replies
                       screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
     panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
-    panel-system/    lib `panel-system`: local clock, service state and controls
+    panel-system/    lib `panel-system`: service state and controls; re-exports `stilra-time`
   files/             the file manager package (planned, design/files/README.md)
     files/           bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
     files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
@@ -55,7 +55,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
-    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex; std only
+    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+    time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
@@ -108,7 +109,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `wm-portal` -> `stilra-sys`, `stilra-dbus`, `stilra-image`, `stilra-os`, `stilra-raster`, `stilra-font`, `stilra-keymap`, `stilra-pipewire`. `stilra-pipewire` depends on nothing and forbids unsafe.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
-- `stilra-os` depends on nothing. Users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev).
+- `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there); `wm-wallpaper`, `wm-calibrate` -> `stilra-wlclient`.
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.

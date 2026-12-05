@@ -45,20 +45,13 @@ pub fn stall_watchdog(backend: &str, scale: u32) -> Option<stilra_sys::event::St
     Some(watchdog)
 }
 
-pub fn time_scale(backend: &str) -> Result<u32, Box<dyn std::error::Error>> {
-    if backend != "headless" {
-        return Ok(1);
+/// Test time scale; only the headless backend honors it.
+pub fn time_scale(backend: &str) -> u32 {
+    if backend == "headless" {
+        stilra_os::time::scale()
+    } else {
+        1
     }
-
-    let Some(value) = std::env::var_os("WM_TEST_TIME_SCALE") else {
-        return Ok(1);
-    };
-
-    Ok(value
-        .to_str()
-        .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
-        .ok_or("WM_TEST_TIME_SCALE must be a positive integer")?
-        .get())
 }
 
 #[expect(

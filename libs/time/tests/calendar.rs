@@ -1,4 +1,4 @@
-use panel_system::clock::Clock;
+use stilra_time::TimeZone;
 
 #[test]
 fn calendar_crosses_dst_and_week_year() {
@@ -36,15 +36,15 @@ fn calendar_crosses_dst_and_week_year() {
             1,
         ),
     ] {
-        let clock = Clock::parse(bytes).unwrap();
-        assert_eq!(clock.local(spring - 1).hour, before);
-        assert_eq!(clock.next_minute(spring - 1), spring);
-        assert_eq!(clock.local(spring).hour, after);
-        assert_eq!(clock.local(autumn - 1).hour, repeated);
-        assert_eq!(clock.local(autumn).hour, repeated);
+        let zone = TimeZone::parse(bytes).unwrap();
+        assert_eq!(zone.local_time(spring - 1).hour, before);
+        assert_eq!(zone.next_minute(spring - 1), spring);
+        assert_eq!(zone.local_time(spring).hour, after);
+        assert_eq!(zone.local_time(autumn - 1).hour, repeated);
+        assert_eq!(zone.local_time(autumn).hour, repeated);
     }
-    let utc = Clock::parse(include_bytes!("zones/UTC")).unwrap();
-    let date = utc.local(1609459200).date;
+    let utc = TimeZone::parse(include_bytes!("zones/UTC")).unwrap();
+    let date = utc.local_time(1609459200).date;
     assert_eq!(date.iso_week(), (2020, 53));
     assert_eq!(date.month_grid()[0][4], date);
 }

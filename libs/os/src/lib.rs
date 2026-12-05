@@ -1,5 +1,5 @@
 //! Small OS helpers every app needs: XDG base directories, atomic file
-//! writes and random bytes. Standard library only.
+//! writes, random bytes and the test time scale. Standard library only.
 //!
 //! ```no_run
 //! use stilra_os::{random, xdg, AtomicWrite};
@@ -13,6 +13,7 @@
 
 mod atomic;
 pub mod random;
+pub mod time;
 pub mod xdg;
 
 pub use atomic::AtomicWrite;
