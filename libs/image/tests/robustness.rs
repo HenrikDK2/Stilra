@@ -1,0 +1,35 @@
+//! Damaged PNG, JPEG and PNM files fail cleanly: no panic, hang or huge allocation.
+
+use stilra_image::{Image, Png, decode};
+use stilra_test::robustness;
+
+const BASELINE_JPEG: &[u8] = include_bytes!("images/2x2-baseline.jpg");
+const PROGRESSIVE_JPEG: &[u8] = include_bytes!("images/2x2-progressive.jpg");
+
+fn png_sample() -> Vec<u8> {
+    let image = Image {
+        width: 5,
+        height: 3,
+        pixels: (0..15)
+            .map(|index| 0xff00_0000 | (index * 0x0001_0203))
+            .collect(),
+    };
+
+    Png::encode(&image).unwrap()
+}
+
+#[test]
+fn decoders_survive_damaged_files() {
+    let png = png_sample();
+    let samples: [&[u8]; 5] = [
+        &png,
+        BASELINE_JPEG,
+        PROGRESSIVE_JPEG,
+        b"P6\n2 2\n255\n\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c",
+        b"P3\n2 1\n255\n1 2 3 4 5 6\n",
+    ];
+
+    robustness("image", &samples, |bytes| {
+        let _ = decode(bytes);
+    });
+}

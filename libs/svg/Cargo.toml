@@ -9,3 +9,6 @@ workspace = true
 [dependencies]
 stilra-color = { workspace = true }
 stilra-raster = { workspace = true }
+
+[dev-dependencies]
+stilra-test = { workspace = true }

@@ -8,6 +8,7 @@ Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
 - `just flow <name>...`: build once, run named flows.
 - `just bench [quick]`: headless latency/resource report.
+- `just robustness [target] [iterations]`: long parser mutation run.
 - `just session [start|launch|dump|stop]`: private headless wm.
 - `just desktop [--size WxH] [--config F] [--private-bus]` (alias `run`, flake app `nix run .#nested`): whole desktop nested on live session. Humans only.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.

@@ -71,6 +71,25 @@ session *args:
     @cargo build --quiet --locked --release -p wm
     ./scripts/dev/session "$@"
 
+# Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image or svg; empty runs all.
+robustness target="" iterations="20000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{target}}" in
+        "") packages="--workspace" ;;
+        config) packages="-p stilra-config" ;;
+        wm-config) packages="-p wm-core" ;;
+        dbus) packages="-p stilra-dbus" ;;
+        pipewire) packages="-p stilra-pipewire" ;;
+        keymap) packages="-p stilra-keymap" ;;
+        icc) packages="-p stilra-color" ;;
+        image) packages="-p stilra-image" ;;
+        svg) packages="-p stilra-svg" ;;
+        *) echo "unknown target {{target}}" >&2; exit 2 ;;
+    esac
+    STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
+        cargo test --quiet --profile flow $packages --test robustness
+
 [private]
 flow-tools:
     @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
