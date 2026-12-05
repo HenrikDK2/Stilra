@@ -30,6 +30,13 @@ fn kernel(white: u16, options: Options) -> SdrPqRows {
 
 /// `None` when the options leave the fast SDR path, e.g. a display gamut narrower than sRGB.
 pub(super) fn try_kernel(white: u16, options: Options) -> Option<SdrPqRows> {
+    sdr_transform(white, options)
+        .sdr_pq_rows()
+        .map(|rows| rows.with_kernel(stilra_sys::color::sdr))
+}
+
+/// SDR frame at reference white `white` to the BT.2020 PQ output signal.
+fn sdr_transform(white: u16, options: Options) -> Transform {
     let mut src = ColorDescription::default();
     src.luminance.reference_white = f32::from(white);
     src.luminance.max = f32::from(white);
@@ -42,8 +49,6 @@ pub(super) fn try_kernel(white: u16, options: Options) -> Option<SdrPqRows> {
     dst.luminance.max = 10000.;
 
     Transform::new(&src, &dst, options)
-        .sdr_pq_rows()
-        .map(|rows| rows.with_kernel(stilra_sys::color::sdr))
 }
 
 /// Conversion preferences from the tuning and the night light temperature.
@@ -169,6 +174,23 @@ impl OutputColor {
     /// Conversion preferences of the running output, for HDR surface rows.
     pub(crate) fn options(&self) -> Options {
         options(&self.tuning, self.temperature, self.display)
+    }
+
+    /// Conversion of the composed SDR frame, as the output rows apply it.
+    pub(crate) fn frame_transform(&self) -> Transform {
+        let white = self.description.luminance.reference_white as u16;
+
+        sdr_transform(white, self.options())
+    }
+
+    /// Conversion of an HDR surface image drawn in output space. `copy` images
+    /// already hold output signals and take no tuning.
+    pub(crate) fn surface_transform(&self, source: &ColorDescription, copy: bool) -> Transform {
+        if copy {
+            Transform::new(&self.description, &self.description, Options::default())
+        } else {
+            Transform::new(source, &self.description, self.options())
+        }
     }
 
     pub(crate) fn cursor_white(&self) -> u32 {

@@ -264,6 +264,11 @@ impl State {
     }
 
     /// Headless `--kms-fake` Vulkan frame, before recording.
+    /// Whether Vulkan frames scan out on the `--kms-fake` device.
+    pub(crate) fn gpu_scans_out_fake(&self) -> bool {
+        self.scanout.as_ref().is_some_and(|s| s.fake.is_some())
+    }
+
     pub(crate) fn gpu_scan_out_fake(&mut self, canvas: &mut Canvas) -> bool {
         let Some(mut device) = self.scanout.as_mut().and_then(|s| s.fake.take()) else {
             return false;

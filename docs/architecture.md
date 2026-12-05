@@ -158,7 +158,7 @@ input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` fr
 handlers/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
-gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads; lost.rs owns the device-lost fallback to software, the retry timer and the `WM_TEST_DEVICE_LOST` test hook
+gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads; lost.rs owns the device-lost fallback to software, the retry timer and the `WM_TEST_DEVICE_LOST` test hook; hdr.rs uploads native HDR surface images and records the HDR output stage
 render.rs      composition, damage (latency-critical)
 render/        night light schedule, fade and temperature (night_light.rs), ICC file loading with fast-path check (output_icc.rs), output tuning rebuild (output_color.rs), animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), plane leases and what composition skips under KMS planes (plane_lease.rs), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
 effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
@@ -177,7 +177,7 @@ capture/       capture sessions (lifecycle.rs start/stop, constraints), copy, da
 trace.rs       preallocated event recording
 ```
 
-`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.
+`libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.; output_stage.rs (pipelines in hdr_pipelines.rs) converts the frame to output light and PQ codes.
 
 `libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame).
 

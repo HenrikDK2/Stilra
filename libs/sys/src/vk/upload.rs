@@ -1,4 +1,3 @@
-use super::QuadPipelines;
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
 use super::staging::Staging;
@@ -6,6 +5,8 @@ use super::texture::{
     Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 };
+
+use super::{Format, QuadPipelines};
 
 use std::cell::Cell;
 use std::io::{Error, Result};
@@ -198,13 +199,24 @@ impl Uploads<'_> {
 
     /// Returns true if the caller must upload the entire surface.
     pub fn texture(&mut self, id: u32, width: u32, height: u32, alpha: bool) -> Result<bool> {
-        let canvas = &mut self.canvas;
+        self.texture_as(id, width, height, alpha, Format::AR24)
+    }
 
-        if canvas
-            .textures
-            .get(&id)
-            .is_some_and(|texture| texture.dimensions == (width, height, alpha))
-        {
+    /// Like `texture`, with texels of `format` (AR24 or AR30 word layout).
+    pub fn texture_as(
+        &mut self,
+        id: u32,
+        width: u32,
+        height: u32,
+        alpha: bool,
+        format: Format,
+    ) -> Result<bool> {
+        let canvas = &mut self.canvas;
+        let same = |texture: &Texture| {
+            texture.dimensions == (width, height, alpha) && texture.format == format.raw()
+        };
+
+        if canvas.textures.get(&id).is_some_and(same) {
             return Ok(false);
         }
 
@@ -213,7 +225,8 @@ impl Uploads<'_> {
             canvas.retired.push(canvas.textures.remove(&id).unwrap());
         }
 
-        let texture = Texture::new(canvas.target.graphics.clone(), width, height, alpha)?;
+        let graphics = canvas.target.graphics.clone();
+        let texture = Texture::new(graphics, width, height, alpha, format)?;
         texture.initialize(canvas.slot.command);
         canvas.created.push(id);
         canvas.textures.insert(id, texture);

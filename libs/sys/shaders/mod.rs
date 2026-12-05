@@ -2,10 +2,10 @@
 //! buffers, positive-height destination viewport. Scissor clips without
 //! changing UVs. Fragment shaders read a combined image sampler at set 0,
 //! binding 0 (except FILL). Use non-sRGB image views for electrical RGB.
-//! BLIT, FILL and ROUNDED emit premultiplied RGBA: blend ONE,
-//! ONE_MINUS_SRC_ALPHA. For opaque output COLOR can write directly to
-//! A2R10G10B10_UNORM_PACK32 (XR30); the attachment quantizes all ten bits.
-//! Use BLIT for identity color transforms.
+//! BLIT, FILL, ROUNDED and COLOR emit premultiplied RGBA: blend ONE,
+//! ONE_MINUS_SRC_ALPHA. COLOR writes destination-linear light in cd/m² into
+//! an RGBA16F target; ENCODE reads that target texel for texel and writes
+//! rounded PQ codes into A2R10G10B10_UNORM_PACK32 (XR30).
 
 /// First word of every SPIR-V module (SPIR-V specification, section 2.3).
 const SPIRV_MAGIC: u32 = 0x0723_0203;
@@ -61,6 +61,7 @@ shader!(FILL, "fill.frag.spv");
 shader!(ROUNDED, "rounded.frag.spv");
 shader!(BLUR, "blur.frag.spv");
 shader!(COLOR, "color.frag.spv");
+shader!(ENCODE, "encode.frag.spv");
 
 /// Premultiplied source, opacity in [0, 1]. All pushes are fragment stage, offset zero.
 #[repr(C)]
@@ -113,9 +114,10 @@ pub struct Blur {
 }
 
 /// Parameters from stilra-color Transform::new. Transfer codes: 0 sRGB, 1 PQ, 2 HLG,
-/// 3 gamma 2.2, 4 linear.
+/// 3 gamma 2.2, 4 linear; `src_tf` bit 8 (`OPAQUE`) treats source alpha as one.
 /// Curves contain reference white and peak (nits), HLG system gamma and beta.
-/// Input and output use full-range premultiplied electrical RGB.
+/// Input is full-range premultiplied electrical RGB; output premultiplied light.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Color {
     /// Source-to-destination primaries matrix including vividness. Fourth lane unused.

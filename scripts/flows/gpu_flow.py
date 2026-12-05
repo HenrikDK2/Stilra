@@ -2,6 +2,7 @@
 
 import animation_flow
 import yuv_flow
+import gpu_hdr_flow
 from contextlib import contextmanager
 import subprocess as sp
 from pathlib import Path
@@ -327,4 +328,8 @@ if __name__ == "__main__":
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled
+
+    for name in gpu_hdr_flow.SCENARIOS:
+        flows[name] = lambda name=name: gpu_hdr_flow.compare(name, vulkan_only)
+
     sys.exit(run(flows, sys.argv[2:]))

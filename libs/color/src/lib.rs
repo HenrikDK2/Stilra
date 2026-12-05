@@ -9,6 +9,7 @@ mod icc;
 mod matrix;
 mod rgba;
 mod rows;
+mod shader;
 mod spans;
 mod temperature;
 mod tone;
@@ -21,6 +22,7 @@ pub use description::{
 
 pub use icc::IccProfile;
 pub use rgba::Rgba;
+pub use shader::ShaderTransform;
 
 pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 

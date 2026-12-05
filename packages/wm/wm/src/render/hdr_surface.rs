@@ -38,6 +38,19 @@ impl Image {
         }
     }
 
+    /// Path that paints the native image in output space ("direct", "over" or
+    /// "copy"); `None` while the SDR shadow shows it.
+    pub(crate) fn output_path(&self) -> Option<&'static str> {
+        self.path
+            .get()
+            .filter(|path| matches!(*path, "direct" | "over" | "copy"))
+    }
+
+    /// Native image words, solid rows and source color description.
+    pub(crate) fn native(&self) -> (&[u8], &[Option<[u8; 4]>], &ColorDescription) {
+        (&self.raw, &self.raw_rows, &self.source)
+    }
+
     fn swap(&mut self, pixels: &mut PixelStorage, rows: &mut Vec<Option<[u8; 4]>>) {
         std::mem::swap(&mut self.raw, pixels);
         std::mem::swap(&mut self.raw_rows, rows);

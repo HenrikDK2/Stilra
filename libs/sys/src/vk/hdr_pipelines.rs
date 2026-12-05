@@ -1,0 +1,71 @@
+//! Render pass and pipelines of the HDR output stage (output_stage.rs).
+use super::QuadPipelines;
+use super::ffi::*;
+use super::texture::VK_IMAGE_LAYOUT_GENERAL;
+use crate::shaders;
+use std::io::Result;
+use std::ptr::{null, null_mut};
+
+/// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`: DRM `XRGB2101010` word layout; mandatory
+/// for color attachments.
+pub(super) const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
+
+/// Handles start null, so a partially built set destroys cleanly.
+pub(in crate::vk) struct HdrPipelines {
+    /// Single-subpass `GENERAL` render pass for the ten-bit PQ image.
+    pub(super) pass: Handle,
+    /// COLOR on the RGBA16F light image (`float_pass`), blending premultiplied light.
+    pub(super) color: Handle,
+    /// ENCODE on `pass`.
+    pub(super) encode: Handle,
+}
+
+impl Default for HdrPipelines {
+    fn default() -> Self {
+        Self {
+            pass: null_mut(),
+            color: null_mut(),
+            encode: null_mut(),
+        }
+    }
+}
+
+impl HdrPipelines {
+    /// Destroys every handle; null handles are ignored.
+    ///
+    /// # Safety
+    ///
+    /// No pending command may use the handles, and `device` created them.
+    pub(super) unsafe fn destroy(&self, device: Handle, functions: &GraphicsFns) {
+        // SAFETY: upheld by the caller; destroy functions accept null handles.
+        unsafe {
+            (functions.destroy_pipeline)(device, self.color, null());
+            (functions.destroy_pipeline)(device, self.encode, null());
+            (functions.destroy_pass)(device, self.pass, null());
+        }
+    }
+}
+
+impl QuadPipelines {
+    /// Creates the PQ render pass and the COLOR and ENCODE pipelines.
+    pub(super) fn create_hdr_pipelines(&mut self, vertex: Handle) -> Result<()> {
+        self.hdr.pass =
+            self.render_pass(VK_FORMAT_A2R10G10B10_UNORM_PACK32, VK_IMAGE_LAYOUT_GENERAL)?;
+
+        let color = self.module(shaders::COLOR)?;
+        let result = self.pipeline(vertex, color, self.float_pass);
+
+        // SAFETY: module creation succeeded; pipeline creation has returned.
+        unsafe { (self.functions.destroy_shader)(self.device.device, color, null()) };
+        self.hdr.color = result?;
+
+        let encode = self.module(shaders::ENCODE)?;
+        let result = self.pipeline(vertex, encode, self.hdr.pass);
+
+        // SAFETY: as above.
+        unsafe { (self.functions.destroy_shader)(self.device.device, encode, null()) };
+        self.hdr.encode = result?;
+
+        Ok(())
+    }
+}

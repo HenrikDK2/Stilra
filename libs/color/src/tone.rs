@@ -36,6 +36,11 @@ impl Eetf {
         }
     }
 
+    /// Black, span, maximum and lift, as the COLOR shader reads them.
+    pub(crate) fn params(&self) -> [f32; 4] {
+        [self.black, self.span, self.maximum, self.lift]
+    }
+
     pub(crate) fn map(&self, nits: f32) -> f32 {
         let x = ((pq_encode(nits) - self.black) / self.span).clamp(0., 1.);
         let knee = self.knee;
