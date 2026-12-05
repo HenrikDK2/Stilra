@@ -3,17 +3,20 @@
 
 import argparse
 import ast
+import hashlib
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 from quality_sources import source_files
 from quality_spacing import python_spacing, rust_spacing
 
 BASELINE = Path("scripts/checks/quality-baseline")
+CACHE = Path(".target/lint/quality.json")
 BLANK_LINE_RULES = {"packed-items", "body-spacing"}
 ITEM = re.compile(
     r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+|unsafe\s+|const\s+|extern\s+)*"
@@ -153,10 +156,7 @@ def python_statements(paths):
     return found
 
 
-def inspect(path, fix):
-    with path.open(newline="") as stream:
-        source = stream.read()
-
+def inspect_source(path, source):
     scan = rust_issues if path.suffix == ".rs" else python_issues
     issues = list(scan(source))
     lines = source.splitlines(keepends=True)
@@ -165,6 +165,15 @@ def inspect(path, fix):
         if len(line.rstrip("\r\n")) > 100:
             issues.append(("long-line", number))
 
+    return issues
+
+
+def inspect(path, fix):
+    with path.open(newline="") as stream:
+        source = stream.read()
+
+    issues = inspect_source(path, source)
+    lines = source.splitlines(keepends=True)
     gaps = {number for rule, number in issues if rule in BLANK_LINE_RULES}
 
     if fix and gaps:
@@ -176,6 +185,63 @@ def inspect(path, fix):
         return inspect(path, False)
 
     return issues
+
+
+def checker_version():
+    version = hashlib.sha256(sys.version.encode())
+    version.update(Path(__file__).read_bytes())
+    version.update(Path(__file__).with_name("quality_spacing.py").read_bytes())
+
+    return version.hexdigest()
+
+
+def read_cache(version):
+    try:
+        cached_version, entries = json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+    return entries if cached_version == version and isinstance(entries, dict) else {}
+
+
+def write_cache(version, entries):
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.NamedTemporaryFile(dir=CACHE.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+
+        try:
+            stream.write(json.dumps([version, entries]).encode())
+            stream.close()
+            temporary.replace(CACHE)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def cached_issues(paths):
+    version = checker_version()
+    previous = read_cache(version)
+    entries = {}
+
+    for path in paths:
+        with path.open(newline="") as stream:
+            source = stream.read()
+
+        digest = hashlib.sha256(source.encode()).hexdigest()
+        name = str(path)
+        cached_digest, issues = previous.get(name, (None, None))
+
+        if digest != cached_digest:
+            issues = inspect_source(path, source)
+
+        entries[name] = [digest, issues]
+        yield path, issues
+
+    if entries != previous:
+        try:
+            write_cache(version, entries)
+        except OSError:
+            pass
 
 
 def read_baseline():
@@ -214,8 +280,10 @@ def main():
     locations = defaultdict(list)
     paths = list(source_files())
 
-    for path in paths:
-        for rule, number in sorted(inspect(path, args.fix)):
+    findings = ((path, inspect(path, True)) for path in paths) if args.fix else cached_issues(paths)
+
+    for path, issues in findings:
+        for rule, number in sorted(issues):
             key = str(path), rule
             counts[key] += 1
             locations[key].append(str(number))
