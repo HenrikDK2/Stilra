@@ -106,9 +106,35 @@ impl<'a> Painter<'a> {
             radius * self.scale,
             width * self.scale,
         );
+        let color = Color::from(rgba);
 
-        self.canvas
-            .composite(mask, rect.x, rect.y, Color::from(rgba));
+        // Coverage exists only in the four corner squares and along the edges
+        // between them; blend those disjoint parts so the empty interior is
+        // never scanned. Rects too small for that are blended whole.
+        let corner = radius.max(width) * self.scale + 1;
+        let edge = width * self.scale + 1;
+        let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
+        let clip = self.clip.scaled(self.scale);
+        let whole = [rect];
+        let split = [
+            Rect::new(x + corner, y, w - 2 * corner, edge),
+            Rect::new(x + corner, y + h - edge, w - 2 * corner, edge),
+            Rect::new(x, y + corner, edge, h - 2 * corner),
+            Rect::new(x + w - edge, y + corner, edge, h - 2 * corner),
+            Rect::new(x, y, corner, corner),
+            Rect::new(x + w - corner, y, corner, corner),
+            Rect::new(x, y + h - corner, corner, corner),
+            Rect::new(x + w - corner, y + h - corner, corner, corner),
+        ];
+        let small = w <= 2 * corner || h <= 2 * corner;
+        let parts: &[Rect] = if small { &whole } else { &split };
+
+        for &part in parts {
+            self.canvas.set_clip(part.intersection(clip).raster());
+            self.canvas.composite(mask, x, y, color);
+        }
+
+        self.canvas.set_clip(clip.raster());
     }
 
     /// Focus indicator: a 2 px `focus` ring 2 px outside `rect`.

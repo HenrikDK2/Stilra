@@ -65,6 +65,44 @@ pub fn parse(text: &str) -> Vec<Section> {
     sections
 }
 
+/// Parses only `group`, keeping the keys `keep` accepts; everything else is
+/// skipped without allocating. Stops at the first group after `group`.
+pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) -> Option<Section> {
+    let mut found: Option<Section> = None;
+
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            if found.is_some() {
+                break;
+            }
+
+            if name == group {
+                found = Some(Section {
+                    name: name.to_owned(),
+                    entries: Vec::new(),
+                });
+            }
+        } else if let (Some(section), Some((key, value))) = (found.as_mut(), line.split_once('=')) {
+            let key = key.trim();
+
+            if keep(key) {
+                section
+                    .entries
+                    .push((key.to_owned(), value.trim().to_owned()));
+            }
+        }
+    }
+
+    found
+}
+
 pub fn section<'a>(sections: &'a [Section], name: &str) -> Option<&'a Section> {
     sections.iter().find(|section| section.name == name)
 }
