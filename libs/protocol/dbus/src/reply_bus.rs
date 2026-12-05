@@ -6,6 +6,77 @@ use std::{
 
 use crate::{Connection, Kind, Message};
 
+/// Tracks one service's call context on a shared D-Bus connection.
+///
+/// Use the same connection for the tracker's lifetime. Check the reply sender
+/// before taking its context when the service restricts who may reply.
+///
+/// ```no_run
+/// use stilra_dbus::{Connection, Message, ReplyTracker};
+/// # fn example(bus: &mut Connection, request: Message, reply: &Message) -> std::io::Result<()> {
+/// let mut refresh = ReplyTracker::default();
+/// refresh.call(bus, request, "refresh")?;
+/// if let Some(context) = refresh.take_awaiting(reply) {
+///     println!("{context}: {:?}", reply.kind);
+/// }
+/// # Ok(())
+/// # }
+/// ```
+pub struct ReplyTracker<T> {
+    awaiting: HashMap<u32, T>,
+}
+
+impl<T> Default for ReplyTracker<T> {
+    fn default() -> Self {
+        Self {
+            awaiting: HashMap::new(),
+        }
+    }
+}
+
+impl<T> ReplyTracker<T> {
+    /// Send a call and save its reply context.
+    pub fn call(&mut self, bus: &mut Connection, message: Message, context: T) -> io::Result<()> {
+        self.call_with(bus, message, || context)
+    }
+
+    /// Build reply context only after the send succeeds.
+    pub fn call_with(
+        &mut self,
+        bus: &mut Connection,
+        message: Message,
+        context: impl FnOnce() -> T,
+    ) -> io::Result<()> {
+        self.awaiting.insert(bus.send(message)?, context());
+
+        Ok(())
+    }
+
+    /// Take the context for a return or error, if it is ours.
+    pub fn take_awaiting(&mut self, message: &Message) -> Option<T> {
+        if !matches!(message.kind, Kind::Return | Kind::Error) {
+            return None;
+        }
+
+        self.awaiting.remove(&message.reply_serial?)
+    }
+
+    /// Discard every pending context, for example when a service owner changes.
+    pub fn clear(&mut self) {
+        self.awaiting.clear();
+    }
+
+    /// Keep the pending contexts that match a predicate.
+    pub fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
+        self.awaiting.retain(|_, context| keep(context));
+    }
+
+    /// Visit the pending contexts, for example to avoid issuing duplicate requests.
+    pub fn values(&self) -> impl Iterator<Item = &T> {
+        self.awaiting.values()
+    }
+}
+
 /// Tracks typed context for outgoing D-Bus calls on one connection.
 ///
 /// ```no_run
@@ -25,7 +96,7 @@ use crate::{Connection, Kind, Message};
 /// ```
 pub struct ReplyBus<T> {
     connection: Connection,
-    awaiting: HashMap<u32, T>,
+    replies: ReplyTracker<T>,
 }
 
 impl<T> ReplyBus<T> {
@@ -36,7 +107,7 @@ impl<T> ReplyBus<T> {
     pub fn new(connection: Connection) -> Self {
         Self {
             connection,
-            awaiting: HashMap::new(),
+            replies: ReplyTracker::default(),
         }
     }
 
@@ -47,11 +118,7 @@ impl<T> ReplyBus<T> {
 
     /// Sends a call and remembers what its reply means.
     pub fn call(&mut self, message: Message, awaiting: T) -> io::Result<()> {
-        let serial = self.connection.send(message)?;
-
-        self.awaiting.insert(serial, awaiting);
-
-        Ok(())
+        self.replies.call(&mut self.connection, message, awaiting)
     }
 
     /// Sends a reply, error or signal.
@@ -71,11 +138,7 @@ impl<T> ReplyBus<T> {
 
     /// Takes the bookkeeping entry for a return or error, if it is ours.
     pub fn take_awaiting(&mut self, message: &Message) -> Option<T> {
-        if !matches!(message.kind, Kind::Return | Kind::Error) {
-            return None;
-        }
-
-        self.awaiting.remove(&message.reply_serial?)
+        self.replies.take_awaiting(message)
     }
 }
 

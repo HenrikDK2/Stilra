@@ -50,7 +50,7 @@ impl State {
             if screen.detail == Some(Detail::Calendar)
                 && let Some(popup) = &mut screen.popup
             {
-                screen.calendar.step(-i32::from(direction));
+                screen.calendar.month.step(-i32::from(direction));
                 popup.dirty = true;
             }
 

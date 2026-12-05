@@ -65,13 +65,13 @@ impl Painter<'_> {
         let hovered = |target| calendar.hover == Some(target);
 
         self.brush(&mut content.text, theme).label_left(
-            &calendar.shown().month_year(),
+            &calendar.month.shown().month_year(),
             Style::Workspace,
             geometry.title(),
             theme.text1,
         );
 
-        if calendar.away() {
+        if calendar.month.away() {
             let pill = geometry.today();
 
             let fill = if hovered(Target::Today) {
@@ -109,7 +109,7 @@ impl Painter<'_> {
 
     fn calendar_grid(&mut self, content: &mut Content, calendar: &Calendar, geometry: &Geometry) {
         let theme = &content.config.theme;
-        let shown = calendar.shown();
+        let shown = calendar.month.shown();
 
         for (column, name) in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
             .into_iter()
@@ -140,7 +140,7 @@ impl Painter<'_> {
 
             for (column, day) in week.iter().enumerate() {
                 let cell = geometry.cell(row, column).inset(2);
-                let today = *day == calendar.today;
+                let today = *day == calendar.month.today;
 
                 let color = if today {
                     theme.ink
@@ -156,7 +156,7 @@ impl Painter<'_> {
                     self.round(cell, 8, theme.hover, 0);
                 }
 
-                if calendar.selected == Some(*day) {
+                if calendar.month.selected == Some(*day) {
                     self.round(cell, 8, theme.accent_text, 1);
                 }
 

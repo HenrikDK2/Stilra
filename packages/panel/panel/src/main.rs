@@ -17,8 +17,6 @@ mod damage;
 mod desktop;
 #[path = "dashboard/details.rs"]
 mod details;
-#[path = "rail/dock.rs"]
-mod dock;
 #[path = "dashboard/drawer.rs"]
 mod drawer;
 #[path = "rail/icon_idle.rs"]
@@ -53,31 +51,26 @@ mod toast;
 #[path = "rail/widgets.rs"]
 mod widgets;
 
-use clock::ClockSource;
 use content::Content;
 use protocol::State;
 use screen::Screen;
 use std::{cell::RefCell, error::Error, time::Duration};
-use stilra_app::{Runtime, wl::Source};
-use stilra_sys::{
-    event::{Signals, Timer},
-    inotify::Watch,
-};
+use stilra_app::{MinuteClock, Runtime};
+use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn run() -> Result<()> {
     let explicit = config::explicit_path()?;
     let (path, config) = config::startup(explicit.as_deref());
-    let timer = Timer::new()?;
+    let timer = MinuteClock::new()?;
     let content = RefCell::new(Content::new(config, &timer)?);
 
     let signals = Signals::new()?;
-    let (mut source, globals) = Source::connect()?;
-    let handle = source.handle();
+    let (mut runtime, globals) = Runtime::connect()?;
+    let handle = runtime.queue();
     let mut state = State::new(&globals, &handle)?;
-    source.roundtrip(&mut state)?;
-    let mut runtime = Runtime::new(source)?;
+    runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         services::ServiceEvents(&content),
         |state: &mut State, ()| {
@@ -87,9 +80,8 @@ fn run() -> Result<()> {
     )?;
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
     runtime.on_readable(timer, |state, timer| {
-        timer.consume()?;
         let mut content = content.borrow_mut();
-        content.clock = content.services.system.clock.arm_minute(timer)?;
+        content.clock = timer.tick(&content.services.system.clock)?;
         state.minute_tick(&mut content);
         Ok(true)
     })?;
@@ -99,15 +91,10 @@ fn run() -> Result<()> {
     })?;
     tooltip.cancel()?;
 
-    if let Some(path) = path.as_deref() {
-        runtime.on_readable(Watch::new(path)?, |state, watch| {
-            if watch.changed()? {
-                state.apply_config(&mut content.borrow_mut(), config::load(Some(path)));
-            }
-
-            Ok(true)
-        })?;
-    }
+    runtime.watch_file(path.as_deref(), |state, path| {
+        state.apply_config(&mut content.borrow_mut(), config::load(Some(path)));
+        Ok(())
+    })?;
 
     runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
         let mut content = content.borrow_mut();
@@ -158,8 +145,5 @@ fn run() -> Result<()> {
 }
 
 fn main() {
-    if let Err(error) = run() {
-        eprintln!("panel: {error}");
-        std::process::exit(1)
-    }
+    stilra_app::command("panel", run);
 }

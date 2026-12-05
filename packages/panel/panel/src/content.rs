@@ -1,11 +1,37 @@
-use crate::{
-    Result,
-    clock::{ClockReading, ClockSource},
-    config, desktop, dock, services, widgets,
-};
+use crate::{Result, config, desktop, services, widgets};
 
-use stilra_sys::event::Timer;
+use stilra_app::{ClockReading, MinuteClock};
+use stilra_desktop::AppGroups;
 use stilra_ui::Text;
+
+/// Default bookmarks: the first installed entry of each group.
+const DEFAULT_GROUPS: [&[&str]; 3] = [
+    // Terminal.
+    &[
+        "foot",
+        "kitty",
+        "alacritty",
+        "org.wezfurlong.wezterm",
+        "wezterm",
+    ],
+    // Browser.
+    &[
+        "firefox",
+        "chromium",
+        "google-chrome",
+        "brave-browser",
+        "org.mozilla.firefox",
+    ],
+    // File manager.
+    &[
+        "files",
+        "org.gnome.Nautilus",
+        "thunar",
+        "org.kde.dolphin",
+        "pcmanfm",
+        "nemo",
+    ],
+];
 
 pub(crate) struct Content {
     pub(crate) services: services::Services,
@@ -13,22 +39,26 @@ pub(crate) struct Content {
     pub(crate) clock: ClockReading,
     pub(crate) text: Text,
     pub(crate) icons: stilra_icons::Icons,
-    pub(crate) dock: dock::Dock,
+    pub(crate) dock: AppGroups,
     pub(crate) measure: bool,
     profile: bool,
     pub(crate) report_icons_idle: bool,
 }
 
 impl Content {
-    pub(crate) fn new(config: config::Config, timer: &Timer) -> Result<Self> {
+    pub(crate) fn new(config: config::Config, timer: &MinuteClock) -> Result<Self> {
         let services = services::Services::new()?;
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),
             icons: stilra_icons::Icons::new(&config.icon_theme),
-            dock: dock::Dock::new(),
+            dock: AppGroups::default(),
             config,
-            clock: services.system.clock.start(timer)?,
+            clock: if std::env::var_os("WM_TEST_FREEZE_PANEL_CLOCK").is_some() {
+                ClockReading::at(&services.system.clock, std::time::UNIX_EPOCH)
+            } else {
+                timer.start(&services.system.clock)?
+            },
             services,
             measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
             profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
@@ -49,12 +79,15 @@ impl Content {
 
     /// What the switcher and the app section show for the current desktop.
     pub(crate) fn plan(&mut self, desktop: &desktop::Desktop) -> widgets::Plan {
-        widgets::Plan {
-            numbers: desktop.visible_workspaces(),
-            apps: self
-                .dock
-                .plan(self.config.dock.as_deref(), &desktop.app_ids()),
-        }
+        let numbers = desktop.visible_workspaces();
+        let running = desktop.app_ids();
+
+        let apps = match self.config.dock.as_deref() {
+            Some(bookmarks) => self.dock.plan(bookmarks, &running),
+            None => self.dock.plan_defaults(&DEFAULT_GROUPS, &running),
+        };
+
+        widgets::Plan { numbers, apps }
     }
 
     pub(crate) fn rail(&mut self, height: i32, desktop: &desktop::Desktop) -> widgets::Rail {

@@ -92,7 +92,7 @@ impl Network {
         };
         let message = Message::call(self.owner()?, ROOT, NM, member, body);
 
-        self.send(bus, message, Pending::Command)
+        self.pending.call(bus, message, Pending::Command)
     }
 }
 

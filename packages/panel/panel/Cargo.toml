@@ -20,7 +20,7 @@ stilra-icons = { workspace = true }
 stilra-desktop = { workspace = true }
 stilra-font = { workspace = true }
 stilra-wlclient = { workspace = true }
-stilra-app = { workspace = true }
+stilra-app = { workspace = true, features = ["clock"] }
 panel-system = { workspace = true }
 panel-media = { workspace = true }
 stilra-panel-protocol = { workspace = true }

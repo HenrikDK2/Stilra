@@ -1,0 +1,97 @@
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use stilra_sys::event::Timer;
+use stilra_time::{Date, TimeZone};
+
+/// Text and date for a view that repaints once a minute.
+///
+/// ```
+/// use std::time::UNIX_EPOCH;
+/// use stilra_app::ClockReading;
+/// use stilra_time::TimeZone;
+/// let reading = ClockReading::at(&TimeZone::utc(), UNIX_EPOCH);
+/// assert_eq!(reading.hour24, "00");
+/// ```
+pub struct ClockReading {
+    pub full_date: String,
+    pub local_date: Date,
+    pub hour24: String,
+    pub hour12: String,
+    pub minute: String,
+}
+
+impl ClockReading {
+    pub fn at(zone: &TimeZone, now: SystemTime) -> Self {
+        let seconds = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+
+        Self::from_seconds(zone, seconds)
+    }
+
+    fn from_seconds(zone: &TimeZone, seconds: i64) -> Self {
+        let local = zone.local_time(seconds);
+
+        Self {
+            full_date: local.date.long_date(),
+            local_date: local.date,
+            hour24: local.hour24(),
+            hour12: local.hour12(),
+            minute: local.minute_text(),
+        }
+    }
+}
+
+/// One timer paced to local minute boundaries. Register it with Runtime::on_readable.
+///
+/// ```no_run
+/// use stilra_app::{ClockReading, MinuteClock, Runtime};
+/// use stilra_time::TimeZone;
+/// # fn example(
+/// #     runtime: &mut Runtime<'_, ClockReading>,
+/// # ) -> Result<(), Box<dyn std::error::Error>> {
+/// let zone = TimeZone::load()?;
+/// let clock = MinuteClock::new()?;
+/// let initial = clock.start(&zone)?;
+/// runtime.on_readable(clock, move |reading, clock| {
+///     *reading = clock.tick(&zone)?;
+///     Ok(true)
+/// })?;
+/// # Ok(()) }
+/// ```
+pub struct MinuteClock(Timer);
+
+impl MinuteClock {
+    pub fn new() -> io::Result<Self> {
+        Ok(Self(Timer::new()?))
+    }
+
+    /// Read the current display text and arm the next local minute boundary.
+    pub fn start(&self, zone: &TimeZone) -> io::Result<ClockReading> {
+        let now = SystemTime::now();
+        let start = stilra_sys::time::monotonic_ns();
+        let elapsed = now.duration_since(UNIX_EPOCH).unwrap_or_default();
+        let seconds = elapsed.as_secs() as i64;
+        let reading = ClockReading::from_seconds(zone, seconds);
+        let until_minute = zone.next_minute(seconds) - seconds;
+        let delay = Duration::from_secs(until_minute as u64)
+            - Duration::from_nanos(u64::from(elapsed.subsec_nanos()));
+        self.0.set_at(start + delay.as_nanos() as u64)?;
+
+        Ok(reading)
+    }
+
+    /// Consume the readiness event, update the reading and arm the next tick.
+    pub fn tick(&mut self, zone: &TimeZone) -> io::Result<ClockReading> {
+        self.0.consume()?;
+        self.start(zone)
+    }
+}
+
+impl AsFd for MinuteClock {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}

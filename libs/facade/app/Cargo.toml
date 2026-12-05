@@ -23,6 +23,7 @@ stilra-sys.workspace = true
 wayland-client = "0.31"
 
 [features]
+clock = ["dep:stilra-time"]
 lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
 lock-screen = ["ui", "dep:stilra-config", "dep:stilra-image", "dep:stilra-login", "dep:stilra-time"]
 ui = ["dep:stilra-ui"]

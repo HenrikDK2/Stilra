@@ -1,43 +1,15 @@
-//! The app section's model: bookmarked apps that are installed, then running apps.
-//!
-//! Apps resolve through installed `.desktop` files (`stilra-desktop`); nothing here is
-//! hard-coded except the default bookmark candidates.
+use crate::{Applications, Children, Launch};
+use std::{collections::HashMap, io};
 
-use std::collections::HashMap;
-use stilra_desktop::{Applications, Children};
-
-/// Default bookmarks: the first installed entry of each group.
-const DEFAULT_GROUPS: [&[&str]; 3] = [
-    // Terminal.
-    &[
-        "foot",
-        "kitty",
-        "alacritty",
-        "org.wezfurlong.wezterm",
-        "wezterm",
-    ],
-    // Browser.
-    &[
-        "firefox",
-        "chromium",
-        "google-chrome",
-        "brave-browser",
-        "org.mozilla.firefox",
-    ],
-    // File manager.
-    &[
-        "files",
-        "org.gnome.Nautilus",
-        "thunar",
-        "org.kde.dolphin",
-        "pcmanfm",
-        "nemo",
-    ],
-];
-
-/// One tile of the app section.
+/// One application and the window app IDs that resolve to it.
+///
+/// ```
+/// use stilra_desktop::AppGroups;
+/// let groups = AppGroups::default().plan(&["foot"], &["example-editor"]);
+/// assert_eq!(groups.last().unwrap().ids, ["example-editor"]);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct AppSlot {
+pub struct AppGroup {
     /// Desktop file ID when the app is installed, else the window app ID.
     pub key: String,
     /// Display name from the desktop entry, else the key.
@@ -49,7 +21,15 @@ pub struct AppSlot {
     pub installed: bool,
 }
 
-pub struct Dock {
+/// Resolves installed entries, groups running apps and owns detached launches.
+///
+/// ```
+/// use stilra_desktop::AppGroups;
+/// let mut apps = AppGroups::default();
+/// let groups = apps.plan(&["foot"], &["foot", "firefox"]);
+/// assert!(groups.iter().any(|group| group.ids.iter().any(|id| id == "foot")));
+/// ```
+pub struct AppGroups {
     applications: Applications,
     /// Window app ID to the desktop file ID it resolves to.
     resolved: HashMap<String, Option<String>>,
@@ -58,11 +38,13 @@ pub struct Dock {
     children: Children,
 }
 
-impl Dock {
-    pub fn new() -> Self {
+impl Default for AppGroups {
+    fn default() -> Self {
         Self::with_applications(Applications::installed())
     }
+}
 
+impl AppGroups {
     pub fn with_applications(applications: Applications) -> Self {
         Self {
             applications,
@@ -72,14 +54,32 @@ impl Dock {
         }
     }
 
-    /// Bookmarks first, then running apps no bookmark covers, in window order.
-    /// `bookmarks` is the configured list; `None` picks the defaults.
-    pub fn plan(&mut self, bookmarks: Option<&[String]>, running: &[&str]) -> Vec<AppSlot> {
-        let mut slots: Vec<AppSlot> = Vec::new();
+    /// Installed bookmarks first, followed by remaining apps in window order.
+    pub fn plan(&mut self, bookmarks: &[impl AsRef<str>], running: &[&str]) -> Vec<AppGroup> {
+        let keys = bookmarks
+            .iter()
+            .filter_map(|id| self.resolve(id.as_ref()))
+            .collect();
 
-        for key in self.bookmark_keys(bookmarks) {
+        self.group(keys, running)
+    }
+
+    /// Use the first installed entry from each group as a bookmark.
+    pub fn plan_defaults(&mut self, defaults: &[&[&str]], running: &[&str]) -> Vec<AppGroup> {
+        let keys = defaults
+            .iter()
+            .filter_map(|group| group.iter().find_map(|id| self.resolve(id)))
+            .collect();
+
+        self.group(keys, running)
+    }
+
+    fn group(&mut self, keys: Vec<String>, running: &[&str]) -> Vec<AppGroup> {
+        let mut slots: Vec<AppGroup> = Vec::new();
+
+        for key in keys {
             if !slots.iter().any(|slot| slot.key == key) {
-                slots.push(AppSlot {
+                slots.push(AppGroup {
                     name: self.name_of(&key),
                     key,
                     ids: Vec::new(),
@@ -94,7 +94,7 @@ impl Dock {
 
             match slots.iter_mut().find(|slot| slot.key == key) {
                 Some(slot) => slot.ids.push(app_id.to_string()),
-                None => slots.push(AppSlot {
+                None => slots.push(AppGroup {
                     installed: self.resolve(app_id).is_some(),
                     name: self.name_of(&key),
                     key,
@@ -107,25 +107,20 @@ impl Dock {
         slots
     }
 
-    /// Starts the installed app `key` detached. `false` when it has no entry or `Exec`, or
-    /// the program does not start.
-    pub fn launch(&mut self, key: &str) -> bool {
+    /// Starts the app detached. Returns false if the desktop entry or command is absent.
+    pub fn launch(&mut self, key: &str) -> io::Result<bool> {
         let Some(mut launch) = self
             .applications
             .find(key)
             .and_then(|entry| entry.launch(&[]))
-            .map(stilra_desktop::Launch::detached)
+            .map(Launch::detached)
         else {
-            return false;
+            return Ok(false);
         };
 
-        match self.children.spawn(&mut launch) {
-            Ok(_) => true,
-            Err(error) => {
-                eprintln!("panel: launch {key}: {error}");
-                false
-            }
-        }
+        self.children.spawn(&mut launch)?;
+
+        Ok(true)
     }
 
     /// Rescans the installed applications after one was added, changed or removed.
@@ -135,19 +130,9 @@ impl Dock {
         self.names.clear();
     }
 
-    /// Collects exited launches; called on the minute tick.
+    /// Collects exited launches.
     pub fn reap(&mut self) {
         self.children.reap();
-    }
-
-    fn bookmark_keys(&mut self, bookmarks: Option<&[String]>) -> Vec<String> {
-        match bookmarks {
-            Some(list) => list.iter().filter_map(|id| self.resolve(id)).collect(),
-            None => DEFAULT_GROUPS
-                .iter()
-                .filter_map(|group| group.iter().find_map(|id| self.resolve(id)))
-                .collect(),
-        }
     }
 
     fn resolve(&mut self, app_id: &str) -> Option<String> {

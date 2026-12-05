@@ -7,7 +7,8 @@ pub mod status;
 pub use colors::Colors;
 use overflow::TILE_PITCH;
 
-use crate::{dock::AppSlot, providers::*};
+use crate::providers::*;
+use stilra_desktop::AppGroup;
 use stilra_ui::{
     Rect,
     interact::{Focus, Interact},
@@ -23,7 +24,7 @@ const CELL_SIZE: (i32, i32) = (40, 24);
 pub struct Plan {
     /// Workspace numbers (1..=10) of the switcher pills.
     pub numbers: Vec<usize>,
-    pub apps: Vec<AppSlot>,
+    pub apps: Vec<AppGroup>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -209,7 +210,7 @@ impl Rail {
     }
 
     /// App of widget `index` when it is an app tile.
-    pub fn app_at(&self, index: usize) -> Option<&AppSlot> {
+    pub fn app_at(&self, index: usize) -> Option<&AppGroup> {
         self.plan.apps.get(index.checked_sub(self.dock_start())?)
     }
 

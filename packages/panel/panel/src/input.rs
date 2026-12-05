@@ -149,7 +149,7 @@ impl State {
                 };
 
                 let target = position.and_then(|(x, y)| {
-                    geometry.target_at(x as i32, y as i32, screen.calendar.away())
+                    geometry.target_at(x as i32, y as i32, screen.calendar.month.away())
                 });
 
                 if screen.calendar.hover != target {

@@ -4,6 +4,10 @@
 mod command_socket;
 mod desktop_shell;
 pub use desktop_shell::DesktopShell;
+#[cfg(feature = "clock")]
+mod minute_clock;
+#[cfg(feature = "clock")]
+pub use minute_clock::{ClockReading, MinuteClock};
 #[cfg(feature = "ui")]
 mod cropped_surface;
 #[cfg(feature = "ui")]
@@ -13,6 +17,7 @@ mod lane;
 pub mod priority_lanes;
 #[cfg(feature = "ui")]
 mod scroll_viewport;
+mod watch_file;
 #[cfg(feature = "ui")]
 mod widget_surface;
 #[cfg(feature = "ui")]

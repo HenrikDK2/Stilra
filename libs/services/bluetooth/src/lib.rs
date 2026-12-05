@@ -9,9 +9,9 @@ pub use agent::PairingPrompt;
 pub use model::{Device, DeviceAction, Snapshot};
 
 use agent::Agent;
-use std::{collections::HashMap, io};
+use std::io;
 use stilra_dbus::{
-    Connection, Message, Value,
+    Connection, Message, ReplyTracker, Value,
     object_manager::{ObjectMirror, PROPS},
 };
 
@@ -40,7 +40,7 @@ pub struct Bluetooth {
     mirror: ObjectMirror,
     bluetooth_agent: Agent,
     agent_path: String,
-    pending: HashMap<u32, Pending>,
+    pending: ReplyTracker<Pending>,
     last_error: Option<String>,
 }
 
@@ -61,12 +61,6 @@ impl Bluetooth {
 
     fn owner(&self) -> io::Result<&str> {
         self.mirror.owner().ok_or_else(unavailable)
-    }
-
-    fn send(&mut self, bus: &mut Connection, msg: Message, pending: Pending) -> io::Result<()> {
-        self.pending.insert(bus.send(msg)?, pending);
-
-        Ok(())
     }
 }
 
@@ -95,7 +89,7 @@ impl BluetoothBuilder<'_> {
             mirror: ObjectMirror::watch(bus, "org.bluez", "/")?,
             bluetooth_agent: Agent::default(),
             agent_path: self.agent_path.into(),
-            pending: HashMap::new(),
+            pending: ReplyTracker::default(),
             last_error: None,
         })
     }
@@ -165,7 +159,8 @@ impl Bluetooth {
         };
         let call = self.bluez_call(&adapter, ADAPTER, member, vec![])?;
 
-        self.send(bus, call, Pending::Discovery(start, adapter))
+        self.pending
+            .call(bus, call, Pending::Discovery(start, adapter))
     }
 
     pub fn device_action(
@@ -195,7 +190,7 @@ impl Bluetooth {
 
         let call = self.bluez_call(path, DEVICE, member, vec![])?;
 
-        self.send(bus, call, Pending::Command)
+        self.pending.call(bus, call, Pending::Command)
     }
 
     fn set_bool(
@@ -216,7 +211,7 @@ impl Bluetooth {
                 Value::Variant(Box::new(Value::Bool(value))),
             ],
         )?;
-        self.send(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, Pending::Command)
     }
 
     fn bluez_call(

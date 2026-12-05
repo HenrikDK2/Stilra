@@ -116,9 +116,9 @@ fn is_menu_key(event: &KeyEvent) -> bool {
 /// Month navigation of the calendar popup; false when `key` is not one of its keys.
 fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
     match key {
-        KEY_LEFT | KEY_PAGE_UP => screen.calendar.step(-1),
-        KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.step(1),
-        KEY_HOME | KEY_T => screen.calendar.show_today(),
+        KEY_LEFT | KEY_PAGE_UP => screen.calendar.month.step(-1),
+        KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.month.step(1),
+        KEY_HOME | KEY_T => screen.calendar.month.show_today(),
         _ => return false,
     }
 

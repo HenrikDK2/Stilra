@@ -1,11 +1,11 @@
 //! The context menu of an app tile: rows, their actions and the keyboard handling.
 
 use crate::{
-    Screen, State, desktop::WindowHandle, dock::AppSlot, popup::Detail, rail_actions::RailAction,
-    widgets::Kind,
+    Screen, State, desktop::WindowHandle, popup::Detail, rail_actions::RailAction, widgets::Kind,
 };
 
-use stilra_ui::Rect;
+use stilra_desktop::AppGroup;
+use stilra_ui::widgets::{Menu, MenuAction as MenuInput};
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// Window titles listed at most.
@@ -15,13 +15,6 @@ const PADDING: i32 = 6;
 const WIDTH: i32 = 240;
 /// Space the notch takes left of the body.
 const NOTCH: i32 = 12;
-
-const KEY_ESCAPE: u32 = 1;
-const KEY_TAB: u32 = 15;
-const KEY_ENTER: u32 = 28;
-const KEY_SPACE: u32 = 57;
-const KEY_UP: u32 = 103;
-const KEY_DOWN: u32 = 108;
 
 #[derive(Clone)]
 pub enum MenuAction {
@@ -48,8 +41,7 @@ pub struct AppMenu {
     /// App key of that tile; a different key at the index closes the menu.
     pub key: String,
     pub rows: Vec<MenuRow>,
-    pub selected: usize,
-    pub hover: Option<usize>,
+    pub view: Menu,
     /// Seat and serial of the click that opened the menu; the popup grabs with them.
     pub grab: Option<(WlSeat, u32)>,
 }
@@ -58,7 +50,7 @@ impl AppMenu {
     /// Rows for `app`: `bookmarks` is the current bookmark list, `windows` the app's windows.
     pub fn new(
         widget: usize,
-        app: &AppSlot,
+        app: &AppGroup,
         bookmarks: &[String],
         windows: &[crate::desktop::WindowInfo],
     ) -> Self {
@@ -114,52 +106,22 @@ impl AppMenu {
             enabled: running,
         });
 
-        let selected = rows.iter().position(|row| row.enabled).unwrap_or(0);
+        let view = Menu::actions(rows.len(), |index| rows[index].enabled)
+            .row_height(ROW_HEIGHT)
+            .padding(PADDING);
 
         Self {
             widget,
             key: app.key.clone(),
             rows,
-            selected,
-            hover: None,
+            view,
             grab: None,
         }
     }
 
     /// Popup size including the notch.
     pub fn size(&self) -> (i32, i32) {
-        (
-            WIDTH + NOTCH,
-            self.rows.len() as i32 * ROW_HEIGHT + 2 * PADDING,
-        )
-    }
-
-    pub fn row_rect(body: Rect, row: usize) -> Rect {
-        Rect::new(
-            body.x + PADDING,
-            body.y + PADDING + row as i32 * ROW_HEIGHT,
-            body.width - 2 * PADDING,
-            ROW_HEIGHT,
-        )
-    }
-
-    /// The row under (`x`, `y`) in popup coordinates.
-    pub fn row_at(&self, body: Rect, x: i32, y: i32) -> Option<usize> {
-        (0..self.rows.len()).find(|&row| Self::row_rect(body, row).contains(x, y))
-    }
-
-    /// Moves the selection by `step` rows, skipping disabled ones; stays at the ends.
-    fn step(&mut self, step: i32) {
-        let mut row = self.selected as i32 + step;
-
-        while (0..self.rows.len() as i32).contains(&row) {
-            if self.rows[row as usize].enabled {
-                self.selected = row as usize;
-                return;
-            }
-
-            row += step;
-        }
+        (WIDTH + NOTCH, self.view.actions_height(self.rows.len()))
     }
 }
 
@@ -234,13 +196,14 @@ impl Screen {
             return;
         };
 
-        let body = popup.bounds();
-        let row = position
-            .and_then(|(x, y)| menu.row_at(body, x as i32, y as i32))
-            .filter(|&row| menu.rows[row].enabled);
+        let position = position.map(|(x, y)| (x as i32, y as i32));
 
-        if menu.hover != row {
-            menu.hover = row;
+        if menu
+            .view
+            .hover_action(popup.bounds(), menu.rows.len(), position, |index| {
+                menu.rows[index].enabled
+            })
+        {
             popup.dirty = true;
         }
     }
@@ -251,25 +214,18 @@ impl Screen {
             return;
         };
 
-        match key {
-            KEY_UP => menu.step(-1),
-            KEY_DOWN => menu.step(1),
-            KEY_ENTER | KEY_SPACE => {
-                let row = menu.selected;
-                self.run_menu_row(row);
-                return;
+        match menu
+            .view
+            .key_action(key, menu.rows.len(), |index| menu.rows[index].enabled)
+        {
+            MenuInput::Activate(row) => self.run_menu_row(row),
+            MenuInput::Close => self.close_app_menu(),
+            MenuInput::Redraw => {
+                if let Some(popup) = &mut self.popup {
+                    popup.dirty = true;
+                }
             }
-            KEY_ESCAPE | KEY_TAB => {
-                self.close_app_menu();
-                return;
-            }
-            _ => return,
-        }
-
-        menu.hover = None;
-
-        if let Some(popup) = &mut self.popup {
-            popup.dirty = true;
+            MenuInput::Keep | MenuInput::Toggle(..) | MenuInput::Slide(..) => {}
         }
     }
 

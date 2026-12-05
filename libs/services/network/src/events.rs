@@ -81,7 +81,7 @@ impl Network {
             Pending::Command => unreachable!("command already carries its message"),
         };
 
-        self.send(bus, msg, pending)
+        self.pending.call(bus, msg, pending)
     }
 
     fn is_owner_message(&self, msg: &Message) -> bool {
@@ -91,18 +91,15 @@ impl Network {
     }
 
     fn reply(&mut self, msg: &mut Message) -> bool {
-        let Some(serial) = msg.reply_serial else {
-            return false;
-        };
-
-        if !self.pending.contains_key(&serial)
-            || !(self.is_owner_message(msg)
-                || msg.kind == Kind::Error && msg.sender.as_deref() == Some(BROKER))
-        {
+        let trusted = self.is_owner_message(msg)
+            || msg.kind == Kind::Error && msg.sender.as_deref() == Some(BROKER);
+        if !trusted {
             return false;
         }
 
-        let pending = self.pending.remove(&serial).unwrap();
+        let Some(pending) = self.pending.take_awaiting(msg) else {
+            return false;
+        };
 
         if msg.kind == Kind::Error {
             self.last_error = msg.error_name.take();

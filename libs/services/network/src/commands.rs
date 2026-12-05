@@ -17,7 +17,7 @@ impl Network {
             ],
         );
 
-        self.send(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, Pending::Command)
     }
 
     pub fn request_scan(&mut self, bus: &mut Connection) -> io::Result<()> {
@@ -35,7 +35,7 @@ impl Network {
             vec![Value::dict_sv([])],
         );
 
-        self.send(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, Pending::Command)
     }
 
     /// Connects to `access_point` with its saved profile, or as an open network.
@@ -94,7 +94,7 @@ impl Network {
             ],
         );
 
-        self.send(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, Pending::Command)
     }
 
     pub fn toggle_vpn(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
@@ -117,7 +117,7 @@ impl Network {
         };
         let msg = Message::call(self.owner()?, ROOT, NM, member, body);
 
-        self.send(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, Pending::Command)
     }
 }
 
