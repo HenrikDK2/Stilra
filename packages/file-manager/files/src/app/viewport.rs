@@ -1,6 +1,6 @@
 use stilra_app::{
     ScrollView,
-    ui::{Brush, Damage, Painter, Rgba, Text, Theme},
+    ui::{Damage, Rgba, Text, Theme, Widgets},
     wl::Error,
 };
 
@@ -37,6 +37,7 @@ impl Window {
             settled,
         } = view;
         let scale = self.target.scale();
+        let mut widgets = Widgets::new(text, theme, &mut self.shapes);
         viewport.paint(
             ScrollView {
                 geometry: layout.list,
@@ -50,19 +51,19 @@ impl Window {
             scale,
             |pixels, clip, geometry, position| {
                 pixels.fill(0);
-                let mut painter = Painter::in_region(pixels, clip, scale, &mut self.shapes);
-                painter.fill(clip, 0, background);
-                let mut brush = Brush::new(&mut painter, text, theme);
-                list.paint_at(
-                    &mut brush,
-                    Layout {
-                        list: geometry,
-                        ..layout
-                    },
-                    ("", None),
-                    (zone, None),
-                    position,
-                );
+                widgets.draw(pixels, clip, scale, |brush| {
+                    brush.painter.fill(clip, 0, background);
+                    list.paint_at(
+                        brush,
+                        Layout {
+                            list: geometry,
+                            ..layout
+                        },
+                        ("", None),
+                        (zone, None),
+                        position,
+                    );
+                });
             },
         )
     }

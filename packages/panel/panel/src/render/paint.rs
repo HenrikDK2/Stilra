@@ -80,7 +80,7 @@ impl<'a> Painter<'a> {
 
     /// Paint bundle for toolkit widgets over this surface.
     fn brush<'b>(&'b mut self, text: &'b mut Text, theme: &'b Theme) -> Brush<'b, 'a> {
-        Brush::new(&mut self.ui, text, theme)
+        self.ui.widgets(text, theme)
     }
 
     /// Filled rounded rectangle, or a ring `stroke` pixels wide when positive.
@@ -207,15 +207,13 @@ impl<'a> Painter<'a> {
 
             self.live_chip(&mut content.text, theme, widget, rail.live_open);
 
-            let mut label = |text, style, rect: Rect, color| {
-                self.ui.label(&mut content.text, text, style, rect, color);
-            };
+            let mut brush = self.brush(&mut content.text, theme);
 
             match widget.kind {
                 Kind::Cell(_) => {
                     let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
                     let number = rail.workspace_at(i).unwrap_or(1);
-                    label(numbers[number - 1], Style::Workspace, rect, colors.text);
+                    brush.label(numbers[number - 1], Style::Workspace, rect, colors.text);
                 }
                 Kind::Clock => {
                     let clock = &content.clock;
@@ -231,22 +229,14 @@ impl<'a> Painter<'a> {
                     let hours = Rect::new(rect.x, rect.y, rect.width, half);
                     let minutes = Rect::new(rect.x, rect.y + half, rect.width, half);
 
-                    label(hour, Style::Time, hours, colors.text);
-                    label(&clock.minute, Style::Time, minutes, colors.text);
+                    brush.label(hour, Style::Time, hours, colors.text);
+                    brush.label(&clock.minute, Style::Time, minutes, colors.text);
                 }
                 Kind::Layout(layout) => {
-                    self.ui.label(
-                        &mut content.text,
-                        layout.as_str(),
-                        Style::Caption,
-                        rect,
-                        colors.text,
-                    );
+                    brush.label(layout.as_str(), Style::Caption, rect, colors.text);
                 }
                 _ => {}
             }
-
-            let mut brush = self.brush(&mut content.text, theme);
 
             tile.hover(&mut brush, state);
             tile.focus(&mut brush, state);

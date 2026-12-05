@@ -50,8 +50,7 @@ impl<'a> Indicator<'a> {
     /// Paint using a stable glyph cache slot supplied by the caller.
     pub fn paint(&self, brush: &mut Brush, card: Rect, cache_slot: usize) {
         let theme = brush.theme;
-        brush.painter.fill(card, RADIUS, theme.popover);
-        brush.painter.ring(card, RADIUS, 1, theme.border);
+        brush.popover(card, RADIUS, true);
 
         let icon = Rect::new(
             card.x + PADDING,
@@ -71,17 +70,9 @@ impl<'a> Indicator<'a> {
         if let Some(level) = self.level {
             self.paint_level(brush, line, level);
         } else if self.icon.is_some() {
-            brush
-                .painter
-                .label_left(brush.text, self.caption, TEXT, line, theme.text1);
+            brush.label_left(self.caption, TEXT, line, theme.text1);
         } else {
-            brush.painter.label_ellipsized(
-                brush.text,
-                self.caption,
-                TEXT,
-                card.inset(PADDING),
-                theme.text1,
-            );
+            brush.label_ellipsized(self.caption, TEXT, card.inset(PADDING), theme.text1);
         }
     }
 
@@ -111,8 +102,6 @@ impl<'a> Indicator<'a> {
             brush.painter.fill(filled, BAR_HEIGHT / 2, theme.accent);
         }
 
-        brush
-            .painter
-            .label_ellipsized(brush.text, self.caption, CAPTION, caption, theme.text1);
+        brush.label_ellipsized(self.caption, CAPTION, caption, theme.text1);
     }
 }

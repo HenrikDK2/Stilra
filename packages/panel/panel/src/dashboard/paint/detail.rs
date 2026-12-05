@@ -13,8 +13,7 @@ impl Painter<'_> {
         const LINES_PER_PAGE: usize = 3;
         const LINE_HEIGHT: i32 = 20;
         let theme = &content.config.theme;
-        self.round(rect, 18, theme.popover, 0);
-        self.round(rect, 18, theme.border, 1);
+        self.brush(&mut content.text, theme).popover(rect, 18, true);
         let width = rect.width - 24;
         let style = stilra_ui::text::Style::from(Style::Title).scaled(self.scale);
         let lines = content
@@ -36,15 +35,14 @@ impl Painter<'_> {
                 width,
                 LINE_HEIGHT,
             );
-            self.ui
-                .label_left(&mut content.text, line, Style::Title, area, theme.text1);
+            self.brush(&mut content.text, theme)
+                .label_left(line, Style::Title, area, theme.text1);
         }
 
         if count > 1 {
             let position = format!("{} / {count}", *page + 1);
             let area = Rect::new(rect.x + 12, rect.y + 76, width, LINE_HEIGHT);
-            self.ui.label(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label(
                 &position,
                 Style::Caption,
                 area,
@@ -89,13 +87,12 @@ impl Painter<'_> {
     ) {
         use crate::popup::Detail;
         let theme = &content.config.theme;
-        self.round(rect, 18, theme.popover, 0);
-        self.round(rect, 18, theme.border, 1);
+        self.brush(&mut content.text, theme).popover(rect, 18, true);
         let mut label = |value: &str, y, color| {
             let area = Rect::new(rect.x + 12, y, rect.width - 24, 24);
 
-            self.ui
-                .label(&mut content.text, value, Style::Workspace, area, color);
+            self.brush(&mut content.text, theme)
+                .label(value, Style::Workspace, area, color);
         };
 
         match detail {

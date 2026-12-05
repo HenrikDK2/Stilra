@@ -1,19 +1,61 @@
-use crate::{Painter, Rect, Rgba, Text, Theme, text::Style};
+use crate::{Painter, Rect, Rgba, Scale, Shapes, Text, Theme, text::Style};
 
 const SHADOW_DEPTH: i32 = 14;
+
+/// Borrows the theme and retained caches for painting one or more regions.
+///
+/// ```
+/// use stilra_ui::{Look, Rect, Scale, Shapes, Text, Widgets};
+///
+/// let look = Look::default();
+/// let mut text = Text::from_look(&look);
+/// let mut shapes = Shapes::default();
+/// let mut pixels = [0; 32 * 32];
+/// Widgets::new(&mut text, &look.theme, &mut shapes)
+///     .draw(&mut pixels, Rect::new(0, 0, 32, 32), Scale::default(), |brush| {
+///         brush.popover(Rect::new(0, 0, 32, 32), 8, true);
+///     });
+/// ```
+pub struct Widgets<'a> {
+    text: &'a mut Text,
+    theme: &'a Theme,
+    shapes: &'a mut Shapes,
+}
+
+impl<'a> Widgets<'a> {
+    pub fn new(text: &'a mut Text, theme: &'a Theme, shapes: &'a mut Shapes) -> Self {
+        Self {
+            text,
+            theme,
+            shapes,
+        }
+    }
+
+    /// Draw in surface coordinates into a tightly packed logical region at `scale`.
+    pub fn draw<R>(
+        &mut self,
+        pixels: &mut [u32],
+        region: Rect,
+        scale: impl Into<Scale>,
+        draw: impl FnOnce(&mut Brush) -> R,
+    ) -> R {
+        let mut painter = Painter::in_region(pixels, region, scale, self.shapes);
+        draw(&mut painter.widgets(self.text, self.theme))
+    }
+}
 
 /// What a widget paints with: the surface painter, the shared text cache and
 /// the theme tokens. Borrows only; build one per frame or per widget group.
 ///
 /// ```
-/// use stilra_ui::{Brush, Look, Painter, Shapes, Text};
+/// use stilra_ui::{Look, Painter, Shapes, Text};
 ///
 /// let look = Look::parse("");
 /// let mut text = Text::from_look(&look);
 /// let mut shapes = Shapes::default();
 /// let mut pixels = vec![0; 16 * 16];
 /// let mut painter = Painter::new(&mut pixels, (16, 16), 1, &mut shapes);
-/// let brush = Brush::new(&mut painter, &mut text, &look.theme);
+/// let brush = painter.widgets(&mut text, &look.theme);
 /// assert_eq!(brush.theme.accent, look.theme.accent);
 /// ```
 pub struct Brush<'a, 'p> {
@@ -69,14 +111,6 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.caption(&value[start..], style, second, self.theme.text1);
     }
 
-    pub fn new(painter: &'a mut Painter<'p>, text: &'a mut Text, theme: &'a Theme) -> Self {
-        Self {
-            painter,
-            text,
-            theme,
-        }
-    }
-
     /// Paint a natural-size label at a logical origin.
     pub fn label_at(&mut self, value: &str, style: Style, x: i32, y: i32, color: Rgba) {
         let scale = self.painter.scale();
@@ -111,6 +145,54 @@ impl<'a, 'p> Brush<'a, 'p> {
     pub fn label_left(&mut self, value: &str, style: impl Into<Style>, area: Rect, color: Rgba) {
         self.painter
             .label_left(self.text, value, style, area, color);
+    }
+
+    /// Center a single line and shrink it to fit the height.
+    pub fn label(&mut self, value: &str, style: impl Into<Style>, area: Rect, color: Rgba) {
+        self.painter.label(self.text, value, style, area, color);
+    }
+
+    /// Center a single line and ellipsize it to fit the width.
+    pub fn label_ellipsized(
+        &mut self,
+        value: &str,
+        style: impl Into<Style>,
+        area: Rect,
+        color: Rgba,
+    ) {
+        self.label_padded(value, style, area, 0, color);
+    }
+
+    /// Center a single line and fit it inside the inset area.
+    pub fn label_padded(
+        &mut self,
+        value: &str,
+        style: impl Into<Style>,
+        area: Rect,
+        padding: i32,
+        color: Rgba,
+    ) {
+        self.painter
+            .label_padded(self.text, value, style, (area, padding), color);
+    }
+
+    /// Paint a popover surface, optionally with a one-pixel theme border.
+    pub fn popover(&mut self, area: Rect, radius: i32, border: bool) {
+        self.frame(
+            area,
+            radius,
+            self.theme.popover,
+            border.then_some(self.theme.border),
+        );
+    }
+
+    /// Paint a rounded fill and an optional one-pixel stroke.
+    pub fn frame(&mut self, area: Rect, radius: i32, fill: Rgba, border: Option<Rgba>) {
+        self.painter.fill(area, radius, fill);
+
+        if let Some(border) = border {
+            self.painter.ring(area, radius, 1, border);
+        }
     }
 
     /// Paint wrapped lines and return their height in logical pixels.

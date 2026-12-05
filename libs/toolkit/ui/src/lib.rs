@@ -47,6 +47,6 @@ pub use stilra_config::Theme;
 pub use stilra_raster::IconKind;
 pub use stilra_scale::Scale;
 pub use text::Text;
-pub use widgets::Brush;
+pub use widgets::{Brush, Widgets};
 mod text_edit;
 pub use text_edit::TextEdit;

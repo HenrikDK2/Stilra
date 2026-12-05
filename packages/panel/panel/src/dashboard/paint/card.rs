@@ -73,8 +73,7 @@ impl Painter<'_> {
 
         self.round(icon, icon.width / 2, fill, 0);
         self.icon(190, glyph, icon, 18, ink);
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             title,
             Style::Heading,
             card.title(),
@@ -92,8 +91,7 @@ impl Painter<'_> {
             let note = card.empty();
             let text = Rect::new(note.x + 12, note.y, note.width - 24, note.height);
 
-            self.ui.label_left(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label_left(
                 empty_note(view.control),
                 Style::Row,
                 text,
@@ -158,8 +156,7 @@ impl Painter<'_> {
             theme.text2,
         );
 
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             &row.label,
             Style::Caption,
             label,
@@ -196,8 +193,7 @@ impl Painter<'_> {
             Kind::Section => {
                 let area = Rect::new(rect.x + 12, rect.y + 10, rect.width - 24, 16);
 
-                self.ui.label_left(
-                    &mut content.text,
+                self.brush(&mut content.text, theme).label_left(
                     &row.label,
                     Style::Caption,
                     area,
@@ -206,8 +202,7 @@ impl Painter<'_> {
                 return;
             }
             Kind::Text => {
-                self.ui.label_left(
-                    &mut content.text,
+                self.brush(&mut content.text, theme).label_left(
                     &row.label,
                     Style::Row,
                     text(12, 12),
@@ -260,8 +255,7 @@ impl Painter<'_> {
         if !row.note.is_empty() {
             let note = Rect::new(rect.x + rect.width - right - 70, rect.y, 70, rect.height);
 
-            self.ui.label_left(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label_left(
                 row.note,
                 Style::Caption,
                 note,
@@ -272,8 +266,7 @@ impl Painter<'_> {
 
         let color = if row.active { theme.text1 } else { theme.text2 };
 
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             &row.label,
             Style::Row,
             text(left, right),
@@ -289,8 +282,8 @@ impl Painter<'_> {
 
         let theme = &content.config.theme;
 
-        self.round(rect, 10, theme.popover, 0);
-        self.round(rect, 10, theme.accent, 1);
+        let mut brush = self.brush(&mut content.text, theme);
+        brush.frame(rect, 10, theme.popover, Some(theme.accent));
 
         let masked;
 
@@ -312,8 +305,7 @@ impl Painter<'_> {
 
         let area = Rect::new(rect.x + 12, rect.y, rect.width - 24, rect.height);
 
-        self.ui
-            .label_left(&mut content.text, text, Style::Row, area, color);
+        brush.label_left(text, Style::Row, area, color);
     }
 
     fn pairing_entry(
@@ -336,8 +328,8 @@ impl Painter<'_> {
         };
 
         let label = Rect::new(rect.x + 12, rect.y, rect.width - 108, rect.height);
-        self.ui
-            .label_left(&mut content.text, &text, Style::Caption, label, theme.text1);
+        self.brush(&mut content.text, theme)
+            .label_left(&text, Style::Caption, label, theme.text1);
 
         for (index, text) in ["OK", "Cancel"].into_iter().enumerate() {
             if index == 0 && matches!(kind, PairingPrompt::DisplayPasskey(_)) {
@@ -351,8 +343,12 @@ impl Painter<'_> {
                 rect.height - 6,
             );
             self.round(button, 8, theme.card, 0);
-            self.ui
-                .label_left(&mut content.text, text, Style::Caption, button, theme.text1);
+            self.brush(&mut content.text, theme).label_left(
+                text,
+                Style::Caption,
+                button,
+                theme.text1,
+            );
         }
     }
 }

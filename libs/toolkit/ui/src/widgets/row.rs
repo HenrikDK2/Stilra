@@ -55,12 +55,6 @@ impl<'a> Row<'a> {
             brush.painter.ring(self.rect, 8, 1, theme.focus);
         }
 
-        brush.painter.label_padded(
-            brush.text,
-            self.text,
-            self.style,
-            (self.rect, 2),
-            theme.text1,
-        );
+        brush.label_padded(self.text, self.style, self.rect, 2, theme.text1);
     }
 }

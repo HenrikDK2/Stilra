@@ -185,3 +185,19 @@ Panel's rail menu uses `Menu::actions` for measured rows, hover and keyboard
 navigation. `paint_actions` passes the existing row rectangles and state to
 the rail painter. Panel supplies action labels, commands, styling and the
 Wayland grab.
+
+The toolkit paint survey ranked extractions by caller wiring across clients:
+
+1. Themed labels and frame setup recur in panel, files, polkit, overlays,
+   lock and the picker. Use `Painter::widgets(text, theme)` to draw through
+   an existing clip, or `Widgets::new(text, theme, shapes).draw(...)` to
+   borrow a pixel region. `DamageSurface::paint_widgets` takes the same
+   `Widgets` and still owns band acquisition and presentation.
+2. Menu, dialog and indicator frames use `Brush::popover`. Password,
+   breadcrumb and custom entry fields share `Brush::frame` where they use
+   a rounded fill and stroke. `TextEdit` already shares caret and selection
+   painting with `SuffixField`. Power menu focus wraps, while rail menu
+   focus stops at the ends. Their menu models retain those policies.
+3. App icon lookup, SVG or PNG loading and pixel blending use `Icons::paint`.
+   Logical-size clients call `Painter::app_icon`. The client still drives
+   `Icons::load_next` on idle and supplies its fallback.
