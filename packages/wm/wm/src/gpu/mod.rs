@@ -3,6 +3,7 @@ mod coalesce;
 pub(crate) mod dmabuf;
 mod effects;
 mod hdr;
+mod kms;
 pub mod lost;
 mod options;
 mod propagation;
@@ -116,7 +117,7 @@ impl Renderer {
             // Hidden workspaces defer uploads; windows sliding out of one still draw.
             let shown = surf.rect.is_some() || surf.visual.is_some();
 
-            if !shown || surf.image_w <= 0 || surf.image_h <= 0 {
+            if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
             }
 

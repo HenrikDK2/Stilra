@@ -4,12 +4,14 @@ The fake device imports the exported swapchain images as framebuffers and checks
 requests; frame dumps read the image rendered last, so they show buffer-age damage.
 """
 
+import subprocess as sp
 import sys
 import tempfile
 from pathlib import Path
 
 from flow_runner import run
-from flow_session import line, session
+from dmabuf_flow import available
+from flow_session import HELPER, line, session
 from gpu_flow import patches
 from kms_scanout_flow import requests
 
@@ -96,6 +98,22 @@ def targets():
             last = row[1]
 
 
+def overlay():
+    """The exported primary keeps its background under the client overlay."""
+    if not available():
+        return
+
+    with session("--renderer", "vulkan", *KMS, "default", env=ENV, config="") as s:
+        background = s.frame()
+        client = s.process([HELPER, "95", "dma-pixels"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(client.stderr, b"dma frame")
+        primary = s.frame()
+        rows = s.finish()
+
+    assert primary.max_difference(background) == 0
+    assert any(planes["overlay0"]["FB_ID"] != "0" for planes in gpu_rows(rows)), rows
+
+
 def lost():
     """A lost device drops the targets: composed frames go back to the dumb buffer
     with the same pixels."""
@@ -141,6 +159,7 @@ def refused(spec, reason):
 if __name__ == "__main__":
     flows = {
         "kms-gpu-targets": targets,
+        "kms-gpu-overlay": overlay,
         "kms-gpu-lost": lost,
         "kms-gpu-test-refused": lambda: refused("reject=primary:XR24", "TEST_ONLY"),
         "kms-gpu-import-refused": lambda: refused("noimport=XR24", "AddFB2"),

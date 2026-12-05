@@ -198,6 +198,19 @@ impl Scanout {
 }
 
 impl State {
+    pub(crate) fn has_gpu_target(&self) -> bool {
+        self.scanout.as_ref().is_some_and(|s| s.gpu.frame.is_some())
+    }
+
+    pub(crate) fn cancel_gpu_frame(&mut self) {
+        if let Some(scanout) = &mut self.scanout
+            && let Some(index) = scanout.gpu.frame.take()
+            && let Some(targets) = &mut scanout.gpu.targets
+        {
+            targets.unused(index);
+        }
+    }
+
     /// The renderer is gone (device lost): composed frames use the dumb buffers until
     /// the next renderer makes new targets.
     pub(crate) fn drop_gpu_targets(&mut self) {
@@ -219,7 +232,12 @@ impl State {
             return false;
         };
 
-        scanout.gpu.ensure(device, canvas, &mut self.trace);
+        if scanout
+            .plane(Slot::Primary)
+            .is_some_and(|plane| plane.fence)
+        {
+            scanout.gpu.ensure(device, canvas, &mut self.trace);
+        }
 
         if let Some(targets) = &mut scanout.gpu.targets
             && let Some(index) = targets.acquire()

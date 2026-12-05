@@ -146,13 +146,16 @@ impl Options {
             return Ok(());
         }
 
-        let Some(plan) = plan.filter(|_| self.scanout) else {
+        let Some(plan) = plan.filter(|_| self.scanout || state.gpu.is_some()) else {
             return Ok(());
         };
 
         let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
         state.scanout = Some(Scanout::new(device.planes, plan.crtc, &device.model));
-        state.planes = Some(Planner::new(device.model));
+
+        if self.scanout {
+            state.planes = Some(Planner::new(device.model));
+        }
 
         Ok(())
     }

@@ -1,0 +1,81 @@
+//! KMS owns presentation timing. The render fence travels with the plane request.
+use super::{lost, scene};
+use crate::backend::kms::scanout::{CursorImage, Device};
+use crate::state::State;
+use std::os::fd::AsFd;
+
+impl State {
+    /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
+    pub(crate) fn kms_compose(
+        &mut self,
+        device: &mut dyn Device,
+        cursor: Option<CursorImage>,
+        software_cursor: bool,
+    ) -> (bool, bool) {
+        let Some(mut gpu) = self.gpu.take() else {
+            return (self.scan_out(device, cursor).is_some(), false);
+        };
+
+        gpu.imports.begin_compose(&mut self.trace, self.scale);
+        let eligible = !software_cursor
+            && !scene::software(self)
+            && self.output_color.is_none()
+            && self.presented.is_none()
+            && !gpu.imports.lost;
+        let client = if eligible {
+            self.gpu_scan_out(device, &mut gpu.canvas, cursor)
+        } else {
+            self.scan_out(device, cursor).is_some()
+        };
+
+        if eligible && !client && self.has_gpu_target() {
+            if gpu.software {
+                self.dirty.add(self.bounds());
+            }
+
+            gpu.propagation.apply(self, &mut gpu.caches);
+            gpu.merge_dirty(self);
+
+            match gpu.draw(self) {
+                Ok((fence, _)) => {
+                    self.gpu_scanned_out(fence.as_fd(), false);
+
+                    if self.has_gpu_target() {
+                        gpu.software = false;
+                        self.dirty.clear();
+                        self.gpu = Some(gpu);
+                        return (false, true);
+                    }
+                }
+                Err(error) => {
+                    self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                    return (self.scan_out(device, cursor).is_some(), false);
+                }
+            }
+
+            self.scan_out(device, cursor);
+        }
+
+        self.cancel_gpu_frame();
+
+        if gpu.imports.lost {
+            self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
+        } else {
+            if !gpu.software {
+                self.dirty.add(self.bounds());
+                gpu.caches.clear();
+                gpu.propagation.clear();
+            }
+
+            gpu.software = true;
+
+            if !client {
+                gpu.imports.restore_pixels(self, true);
+            }
+
+            self.gpu = Some(gpu);
+        }
+
+        (client, false)
+    }
+}

@@ -45,6 +45,33 @@ impl Session<'_> {
         }
     }
 
+    fn paint_dumb(&mut self, s: &mut State, software_cursor: bool) -> Result<()> {
+        if s.presented.is_some() || s.output_color.is_none() {
+            for r in s.dirty.iter() {
+                for b in &mut self.buffers {
+                    b.damage.add(r)
+                }
+            }
+        }
+
+        s.compose();
+
+        if let Some(output) = &mut s.output_color
+            && let super::Pixels::Pending(damage) = &mut output.pixels
+        {
+            for r in damage.iter() {
+                for b in &mut self.buffers {
+                    b.damage.add(r);
+                }
+            }
+
+            damage.clear();
+        }
+
+        self.buffers[self.next].paint(s, software_cursor.then_some(self.cursor))?;
+        Ok(())
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
@@ -99,34 +126,16 @@ impl Session<'_> {
 
         // A dma-buf presents directly only on the primary plane; a refused plane falls
         // back to copying it into the scanout buffer, which needs the same target.
-        s.direct_dmabuf = allow && s.scanout.is_some();
+        s.direct_dmabuf = allow && s.planes.is_some();
         s.prepare_present();
-        self.scan_out(s)?;
+        let gpu = self.scan_out(s, software)?;
 
-        if s.presented.is_some() || s.output_color.is_none() {
-            for r in s.dirty.iter() {
-                for b in &mut self.buffers {
-                    b.damage.add(r)
-                }
-            }
-        }
-
-        s.compose();
-
-        if let Some(output) = &mut s.output_color
-            && let super::Pixels::Pending(damage) = &mut output.pixels
-        {
-            for r in damage.iter() {
-                for b in &mut self.buffers {
-                    b.damage.add(r);
-                }
-            }
-
-            damage.clear();
+        if !gpu {
+            self.paint_dumb(s, software)?;
         }
 
         let b = &mut self.buffers[self.next];
-        b.paint(s, software.then_some(self.cursor))?;
+
         let mut initial;
 
         let req = if self.modeset {

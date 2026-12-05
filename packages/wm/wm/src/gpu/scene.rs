@@ -160,6 +160,10 @@ fn draw(
     focus: bool,
 ) -> Result<()> {
     // Animated windows draw at their animated rectangle and opacity.
+    if state.overlay_shows(surface.id) {
+        return Ok(());
+    }
+
     let Some(place) = Placement::of(surface) else {
         return Ok(());
     };
