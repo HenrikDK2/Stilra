@@ -27,6 +27,7 @@ struct Window {
     rect: [u32; 4],
     app_id: String,
     focused: bool,
+    urgent: bool,
 }
 
 impl Sketch {
@@ -43,6 +44,10 @@ impl Sketch {
         for w in &self.windows {
             let [x, y, width, height] = w.rect;
             obj.window(x, y, width, height, w.app_id.clone(), w.focused.into());
+
+            if w.urgent && obj.version() >= 3 {
+                obj.urgent();
+            }
         }
     }
 }
@@ -128,7 +133,10 @@ impl State {
             }
 
             let window = &mut sketch.windows[count];
-            changed |= coordinates != window.rect || focused != window.focused;
+            let urgent = self.activation.is_urgent(id);
+            changed |=
+                coordinates != window.rect || focused != window.focused || urgent != window.urgent;
+            window.urgent = urgent;
             window.rect = coordinates;
             window.focused = focused;
 
@@ -179,7 +187,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(2, ());
+    display.create_global::<State, WmPanelV1, _>(3, ());
 }
 global!(WmPanelV1, |state, obj| {
     state.flush_panel();

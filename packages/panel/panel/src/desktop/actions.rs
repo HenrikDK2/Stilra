@@ -77,6 +77,8 @@ impl Desktop {
             result.count += 1;
         }
 
+        result.urgent = self.urgent.iter().flatten().any(|app| ids.contains(app));
+
         result
     }
 

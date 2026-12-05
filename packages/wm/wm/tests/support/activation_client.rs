@@ -3,6 +3,7 @@
 //! `proto-activate`: maps `first` then `second`; a token from the focused
 //! `second` activates `first` (prints `activated`); a token without serial or
 //! surface, then the used-up valid token, leave focus on `first` (prints `urgent`).
+//! `proto-urgent`: the same, then keeps both windows mapped.
 //! `proto-activate-env`: maps a window and activates it with
 //! `XDG_ACTIVATION_TOKEN` (prints `activation env <token>`, then `activation env done`).
 use super::protocols_client::{Probe, map_window};
@@ -15,7 +16,12 @@ use wayland_protocols::xdg::activation::v1::client::{
 type Queue = wayland_client::EventQueue<Probe>;
 type Error = Box<dyn std::error::Error>;
 
-pub(super) fn run(globals: &GlobalList, queue: &mut Queue, probe: &mut Probe) -> Result<(), Error> {
+pub(super) fn run(
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+    linger: bool,
+) -> Result<(), Error> {
     let q = &queue.handle();
     let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
     seat.get_keyboard(q, ());
@@ -42,6 +48,13 @@ pub(super) fn run(globals: &GlobalList, queue: &mut Queue, probe: &mut Probe) ->
     queue.roundtrip(probe)?;
     assert_eq!(probe.keyboard.as_ref(), Some(&first));
     eprintln!("urgent");
+
+    // Keep both windows mapped for a client that inspects the result.
+    if linger {
+        loop {
+            queue.blocking_dispatch(probe)?;
+        }
+    }
 
     Ok(())
 }

@@ -226,6 +226,13 @@ impl Manager {
                 continue;
             };
 
+            if std::mem::take(&mut w.urgent_changed) {
+                let focused = s.focused.as_ref() == Some(&surf.obj);
+
+                s.activation.set_urgent(surf.id, w.urgent && !focused);
+                s.panel.dirty = true;
+            }
+
             if std::mem::take(&mut w.class_changed) {
                 s.panel.dirty = true;
                 surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);

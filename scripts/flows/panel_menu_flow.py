@@ -164,6 +164,27 @@ def panel_rail_installed():
         current.finish()
 
 
+def panel_rail_urgent():
+    """A window that asked for attention without focus turns its pill's dot red."""
+    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+    danger = bytes.fromhex("ff6b5e")
+    # Center of the 4 px dot inside the first pill.
+    dot = (MARGIN + 16 + 40 - 10 + 2, MARGIN + 12 + 6 + 2)
+
+    with scratch("rail-urgent-") as share, session("--size", SIZE, env=env) as current:
+        panel, _ = start_panel(current, share, installed=False)
+        settle(panel, b"full-redraw")
+
+        client = current.process([HELPER, "proto-urgent"], stderr=sp.PIPE)
+        line(client.stderr, rb"^urgent")
+
+        # Workspace 2 takes focus away from the pill, so its occupied look shows.
+        click(current, CENTER_X, pill_y(1))
+        settle(panel, b"full-redraw")
+        assert pixel(frame(current), *dot, WIDTH) == danger
+        current.finish()
+
+
 def panel_rail_wheel():
     env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
 

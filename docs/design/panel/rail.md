@@ -25,7 +25,7 @@ Single column of 40x24 px pills (x 16, pitch 30), top at y 12. Shown: every occu
 | active | accent fill, ink number | `ext_workspace` active flag |
 | occupied | occupied fill, text-1 number, 4 px dot top-right | not hidden |
 | empty slot | 1 px outline, text-3 number | hidden flag |
-| urgent | not shown (wm exposes no urgency to the panel yet) | `next` |
+| urgent | occupied fill, danger number and dot; `wm_panel_v1` `urgent` event of a window on it that has no focus (xdg-activation without valid token, X11 urgency hint); ends when that window gets focus | now |
 
 | Input | Result | Status |
 |---|---|---|
@@ -51,7 +51,7 @@ Tiles 44x44 px (x 14, pitch 52) below the separator. Content: bookmarks that are
 | running | icon + 6 px bar on the rail edge |
 | focused | soft fill, accent icon, 20 px bar |
 | several windows | extra 4 px mark above the bar |
-| urgent | not shown (see switcher) |
+| urgent | danger icon and mark while any window of the app is urgent (same source as the switcher) |
 
 | Input | Result | Status |
 |---|---|---|

@@ -36,6 +36,7 @@ def named_flows():
     flows["panel-rail-menu"] = panel_menu_flow.panel_rail_menu
     flows["panel-rail-wheel"] = panel_menu_flow.panel_rail_wheel
     flows["panel-rail-installed"] = panel_menu_flow.panel_rail_installed
+    flows["panel-rail-urgent"] = panel_menu_flow.panel_rail_urgent
     flows["nested-in-headless"] = nested_panel_flow.nested_panel
     flows["panel-layout-800x600"] = panel_layout_flow.small
     flows["panel-layout-1920x1080"] = panel_layout_flow.large
