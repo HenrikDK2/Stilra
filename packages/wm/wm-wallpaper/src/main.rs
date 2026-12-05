@@ -26,7 +26,7 @@ use std::{
 };
 
 use stilra_wlclient::{
-    Deadline, OutputId, Outputs, Poll, Scaling, Source,
+    ClientWait, OutputId, Outputs, Poll, Scaling, Source, Wake,
     layer::ZwlrLayerShellV1,
     monotonic_ns,
     wayland_client::{
@@ -39,14 +39,8 @@ use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-/// Poll token: Wayland events are readable.
-const TOKEN_WAYLAND: u64 = 1;
-
 /// Poll token: SIGINT or SIGTERM arrived.
 const TOKEN_TERMINATION: u64 = 2;
-
-/// Poll token: the rotation or prefetch timer fired.
-const TOKEN_TIMER: u64 = 3;
 
 /// Poll token: the image worker finished a job.
 const TOKEN_WORKER: u64 = 4;
@@ -239,7 +233,7 @@ fn spawn_image_worker(
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let (mut source, globals) = Source::<State>::connect()?;
+    let (source, globals) = Source::<State>::connect()?;
     let queue = source.handle();
     let (jobs, job_receiver) = mpsc::channel();
     let (result_sender, ready) = mpsc::channel();
@@ -258,44 +252,23 @@ fn run(options: Options) -> Result<()> {
         jobs,
     };
 
-    let mut deadline = Deadline::new()?;
-    let poll = Poll::new()?;
-    source.watch(&poll, TOKEN_WAYLAND)?;
-    poll.watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    deadline.watch(&poll, TOKEN_TIMER)?;
-    poll.watch(wake_reader.as_fd(), TOKEN_WORKER)?;
+    let mut wait = ClientWait::new(source, Poll::new()?)?;
+    wait.poll()
+        .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
+    wait.poll().watch(wake_reader.as_fd(), TOKEN_WORKER)?;
 
     loop {
-        source.dispatch(&mut state)?;
+        wait.dispatch_pending(&mut state)?;
 
         let wake = state.update(&queue, monotonic_ns())?;
-        deadline.set(wake)?;
 
-        // A failed flush means the compositor is gone: exit quietly.
-        let Ok(armed) = source.prepare(&poll) else {
-            break;
-        };
-
-        if !armed {
-            continue;
-        }
-
-        let token = poll.wait()?;
-
-        match source.ready(token) {
-            Ok(true) => continue,
-            Ok(false) => (),
-            Err(_) => break,
-        }
-
-        match token {
-            TOKEN_TERMINATION => break,
-            TOKEN_TIMER => deadline.fire()?,
-            TOKEN_WORKER => {
+        match wait.next(wake, false)? {
+            Wake::External(TOKEN_TERMINATION) | Wake::Disconnected(_) => break,
+            Wake::External(TOKEN_WORKER) => {
                 wake_reader.read_exact(&mut [0])?;
                 state.accept_ready(ready.recv()?)?;
             }
-            _ => unreachable!(),
+            _ => {}
         }
     }
 

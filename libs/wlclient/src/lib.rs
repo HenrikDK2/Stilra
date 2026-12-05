@@ -69,6 +69,7 @@
 
 #![forbid(unsafe_code)]
 
+mod client_wait;
 pub mod clipboard;
 mod deadline;
 mod delegate;
@@ -85,6 +86,7 @@ mod size;
 mod source;
 pub mod xdg;
 
+pub use client_wait::{ClientWait, Wake};
 pub use deadline::Deadline;
 pub use error::Error;
 pub use frame::{FrameClock, FrameTicket};
