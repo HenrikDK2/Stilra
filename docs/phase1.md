@@ -487,6 +487,10 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 
 `wp_cursor_shape_manager_v1` v2. `set_shape` from the client owning the surface under the pointer changes the cursor; from other clients it is ignored. Unknown shape values: protocol error `invalid_shape`. `default` is the built-in arrow (10x20, hotspot at the tip). Other shapes load from the Xcursor theme on first use: theme `XCURSOR_THEME` (default `default`), size nearest `XCURSOR_SIZE` (default 24), search path `XCURSOR_PATH` or `$XDG_DATA_HOME/icons`, `~/.icons`, `$XDG_DATA_DIRS/icons`, `/usr/share/pixmaps`; `Inherits=` followed up to 8 deep. File name: the CSS name, then legacy X11 names. Missing shape: arrow. Images cached per shape (misses too), no startup IO. Pointer leaving a surface, or its surface dying, resets to `default`. KMS shows the image on the cursor plane (switching buffers on change) or blends it in software; 10-bit outputs keep the arrow. Nested forwards the shape to the host's `wp_cursor_shape_v1`. Capture embeds the arrow. Trace: `cursor-shape <name> size=<w>x<h> hotspot=<x>,<y>` per change.
 
+## Activation
+
+`xdg_activation_v1`. A token is valid when, at `commit`, the client has keyboard focus and set the focused surface, or set a serial among the last 64 input serials while it has keyboard or pointer focus. Every token gets a unique unguessable name; the last 32 are kept. `activate` with a valid token issued at most 10 s earlier (`WM_TEST_TIME_SCALE` divides) focuses the toplevel, switching workspace like a panel activation. Unknown, invalid, used or stale tokens mark the toplevel urgent instead; focus stays. Tokens are single use. Urgency ends when the window gets focus or unmaps; the panel does not show it yet. Processes wm starts (`terminal`, `launcher`, `spawn`, `start`) get a valid token in `XDG_ACTIVATION_TOKEN`; companions and the portal get no new token. Trace: `activation surface=<id> focus|urgent` per `activate` on a toplevel.
+
 ## Presentation feedback
 
 `wp_presentation` reports CLOCK_MONOTONIC time on the same readiness signal as frame callbacks. Headless software uses the frame tick and refresh period. Vulkan reports submitted feedback on render fence completion and paces completed callbacks on the refresh grid. Nested uses host frame completion with unknown refresh. KMS uses the DRM timestamp and vblank sequence, with zero refresh under VRR. Headless and nested set ZERO_COPY on feedback for the surface supplying the direct frame. Synchronized KMS presentation sets VSYNC, and page flips also set HW_CLOCK and HW_COMPLETION. Replaced unsubmitted commits, hidden surfaces, and destroyed surfaces discard outstanding commit feedback. Disconnect drops the surface and its feedback.
@@ -500,6 +504,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | Event | Arg | When |
 | --- | --- | --- |
 | `dmabuf` | `surface=<id> fmt=<fourcc> mod=<hex> exporter=<name> path=cpu\|gpu-needed` | surface imports a DMA-BUF |
+| `activation` | `surface=<id> focus\|urgent` | `xdg_activation_v1.activate` on a toplevel |
 | `cursor-shape` | `<name> size=<w>x<h> hotspot=<x>,<y>` | pointer cursor shape changes |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |

@@ -164,6 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.share.refresh_mhz = refresh_mhz as u32;
     s.notice.duration_ns /= u64::from(scale);
+    s.activation.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
     s.allow_tearing = !config.disable_tearing;
     s.pointer_focus.follows_mouse = !config.click_to_focus;

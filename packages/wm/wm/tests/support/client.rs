@@ -54,6 +54,7 @@ struct Client {
     follow: Option<resize_client::Follow>,
 }
 
+mod activation_client;
 mod blur_client;
 mod capture_client;
 mod capture_cursor_client;

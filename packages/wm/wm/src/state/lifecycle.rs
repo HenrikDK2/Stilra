@@ -156,6 +156,7 @@ impl State {
         self.forget_dead_consents();
         self.clipboard_cleanup();
         self.cursor_cleanup();
+        self.activation_cleanup();
         self.keyboards.retain(|k| k.object.is_alive());
         self.outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);

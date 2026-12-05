@@ -58,3 +58,28 @@ def cursor_shape():
         ["wait", "size=10x20", "hotspot=0,0"],
         ["default", "size=10x20", "hotspot=0,0"],
     ], shapes
+
+
+def activation():
+    with session() as s:
+        client = s.process([HELPER, "proto-activate"], stderr=sp.PIPE)
+        line(client.stderr, b"activated")
+        line(client.stderr, b"urgent")
+        assert client.wait() == 0
+        events = [row[1:] for row in s.finish() if row[0] == "activation"]
+
+    # The valid token focuses `first`; the invalid and the reused token mark `second` urgent.
+    first, second = events[0][0], events[1][0]
+    assert first != second, events
+    assert events == [[first, "focus"], [second, "urgent"], [second, "urgent"]], events
+
+    config = f"keybinds {{\n Super+y = spawn {HELPER} proto-activate-env\n}}\n"
+
+    with session(config=config) as s:
+        s.send("Super+y")
+        line(s.wm.stderr, rb"activation env wm-[0-9a-f]{16}-\d+")
+        line(s.wm.stderr, b"activation env done")
+        events = [row[1:] for row in s.finish() if row[0] == "activation"]
+
+    # A process the wm started may take focus with its inherited token.
+    assert [state for _, state in events] == ["focus"], events

@@ -9,6 +9,8 @@ pub enum ProtocolEvent {
         size: (u32, u32),
         hotspot: (u32, u32),
     },
+    /// An activation request for toplevel `surface`: focused, or marked urgent.
+    Activation { surface: u32, focus: bool },
 }
 
 impl fmt::Display for ProtocolEvent {
@@ -26,6 +28,11 @@ impl fmt::Display for ProtocolEvent {
                 size.1,
                 hotspot.0,
                 hotspot.1
+            ),
+            Self::Activation { surface, focus } => write!(
+                formatter,
+                "activation surface={surface} {}",
+                if *focus { "focus" } else { "urgent" }
             ),
         }
     }

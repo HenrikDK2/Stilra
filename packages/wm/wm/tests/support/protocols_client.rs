@@ -10,15 +10,21 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
 };
 
+use super::activation_client;
+
 #[derive(Default)]
-struct Probe {
-    configured: bool,
+pub(super) struct Probe {
+    pub(super) configured: bool,
     /// Serial of the latest pointer enter.
-    entered: Option<u32>,
+    pub(super) entered: Option<u32>,
+    /// Surface with keyboard focus.
+    pub(super) keyboard: Option<wl_surface::WlSurface>,
+    /// Name from the latest activation token `done`.
+    pub(super) token: Option<String>,
 }
 
 /// A mapped 64x64 toplevel; returns its surface once the first buffer is committed.
-fn map_window(
+pub(super) fn map_window(
     globals: &wayland_client::globals::GlobalList,
     queue: &mut wayland_client::EventQueue<Probe>,
     probe: &mut Probe,
@@ -58,6 +64,8 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     match mode {
         "proto-cursor" => cursor(&conn, &globals, &mut queue, &mut probe),
+        "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe),
+        "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         _ => Err(format!("unknown mode {mode}").into()),
     }
 }
