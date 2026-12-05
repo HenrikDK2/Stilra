@@ -35,6 +35,27 @@ layout! {
 }
 
 layout! {
+    #[s_type(VK_STRUCTURE_TYPE_DIRECT_DRIVER_LOADING_INFO_LUNARG)]
+    struct DirectDriverLoadingInfo(size 32, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        flags: u32 = 16,
+        get_proc: Option<super::GetProc> = 24,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_DIRECT_DRIVER_LOADING_LIST_LUNARG)]
+    struct DirectDriverLoadingList(size 32, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        mode: u32 = 16,
+        driver_count: u32 = 20,
+        p_drivers: *const DirectDriverLoadingInfo = 24,
+    }
+}
+
+layout! {
     struct PhysicalDeviceProperties(size 824, align 8) {
         api_version: u32 = 0,
         driver_version: u32 = 4,

@@ -3,7 +3,7 @@ use super::loader::Library;
 use super::{DevT, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::ffi::CStr;
 use std::io::{Error, Result};
-use std::ptr::{from_mut, null, null_mut};
+use std::ptr::{from_mut, from_ref, null, null_mut};
 
 /// Device extensions every selected device must expose and `Device::open` enables.
 pub(super) const REQUIRED: [&CStr; 4] = [
@@ -43,6 +43,7 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 /// Loaded Vulkan library and instance. Owns the loader until the instance is destroyed.
 pub(super) struct Instance {
     _lib: Library,
+    _driver: Option<Library>,
     handle: Handle,
     /// Instance-level function table, also used by other `vk` modules.
     pub functions: InstanceFns,
@@ -112,14 +113,12 @@ fn string(bytes: &[u8]) -> String {
     String::from_utf8_lossy(until_nul).into_owned()
 }
 
-/// Major number of a Linux `dev_t`, as glibc `gnu_dev_major`.
-fn dev_major(device: DevT) -> u64 {
-    ((device >> 8) & 0xfff) | ((device >> 32) & 0xfffff000)
-}
+/// Major and minor numbers of a Linux `dev_t`, as in glibc `sysmacros.h`.
+pub(super) fn device_numbers(device: DevT) -> (u64, u64) {
+    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xfffff000);
+    let minor = (device & 255) | ((device >> 12) & 0xffffff00);
 
-/// Minor number of a Linux `dev_t`, as glibc `gnu_dev_minor`.
-fn dev_minor(device: DevT) -> u64 {
-    (device & 255) | ((device >> 12) & 0xffffff00)
+    (major, minor)
 }
 
 /// Checks the identity requested by `render_node`: lavapipe for zero, else that render node.
@@ -129,14 +128,13 @@ fn matches_render_node(properties: &CandidateProperties, render_node: DevT) -> b
     }
 
     let drm = &properties.drm;
+    let (major, minor) = device_numbers(render_node);
 
-    drm.has_render != 0
-        && drm.render_major == dev_major(render_node) as i64
-        && drm.render_minor == dev_minor(render_node) as i64
+    drm.has_render != 0 && drm.render_major == major as i64 && drm.render_minor == minor as i64
 }
 
 impl Instance {
-    pub fn open() -> Result<Self> {
+    pub fn open(driver: Option<(Library, GetProc)>) -> Result<Self> {
         let (lib, get) = Library::open()?;
         let global = Global::load(get, null_mut())?;
         let app = ApplicationInfo {
@@ -144,8 +142,25 @@ impl Instance {
             ..Default::default()
         };
 
+        let extensions = [c"VK_LUNARG_direct_driver_loading".as_ptr()];
+        let direct = driver
+            .as_ref()
+            .map(|(_, get_proc)| DirectDriverLoadingInfo {
+                get_proc: Some(*get_proc),
+                ..Default::default()
+            });
+        let list = direct.as_ref().map(|info| DirectDriverLoadingList {
+            // VK_DIRECT_DRIVER_LOADING_MODE_EXCLUSIVE_LUNARG skips discovery.
+            mode: 0,
+            driver_count: 1,
+            p_drivers: from_ref(info),
+            ..Default::default()
+        });
         let info = InstanceCreateInfo {
             p_application_info: &app,
+            p_next: list.as_ref().map_or(null(), |list| from_ref(list).cast()),
+            enabled_extension_count: u32::from(list.is_some()),
+            pp_enabled_extension_names: extensions.as_ptr(),
             ..Default::default()
         };
 
@@ -167,6 +182,7 @@ impl Instance {
 
         Ok(Self {
             _lib: lib,
+            _driver: driver.map(|(library, _)| library),
             handle,
             functions,
         })
