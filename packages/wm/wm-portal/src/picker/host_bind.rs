@@ -58,7 +58,14 @@ impl Host {
         };
 
         let queue = link.queue.handle();
-        let surface = Surface::new(Kind::Bind, compositor, shell, None, &queue);
+        let surface = Surface::new(
+            Kind::Bind,
+            compositor,
+            shell,
+            None,
+            &globals.scaling,
+            &queue,
+        );
 
         self.bind = Some(ActiveBind {
             ticket: request.ticket,
@@ -103,12 +110,12 @@ impl Host {
         let (width, height) = surface.size;
 
         self.pixels.clear();
-        self.pixels.resize(width as usize * height as usize, 0);
+        self.pixels.resize(surface.pixel_count(), 0);
         wash(&mut self.pixels, PICKER_SCRIM);
 
         let mut painter = Painter::new(
             &mut self.pixels,
-            (width, height),
+            ((width, height), surface.scale()),
             &mut self.shapes,
             text,
             &look.theme,
