@@ -30,15 +30,41 @@ const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_T
 pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
-    memory: Handle,
+    pub(super) memory: Handle,
     view: Handle,
     /// Framebuffer of `view` for `graphics.pass`.
     pub(super) framebuffer: Handle,
     pub(super) extent: Extent2D,
+    pub(super) format: Format,
+    /// What the last recorded command left the image in.
+    pub(super) layout: Layout,
+}
+
+/// Image layout and ownership between frames.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Layout {
+    /// Never rendered: contents are undefined.
+    Undefined,
+    /// Color attachment, owned by the graphics queue.
+    Attachment,
+    /// Released to a foreign consumer (KMS) in the general layout.
+    Foreign,
 }
 
 impl OutputTarget {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
+        Self::with_modifiers(graphics, width, height, Format::AR24, None)
+    }
+
+    /// A target of `format` whose modifier the driver picks among `allowed` (every
+    /// exportable one when `None`), for example the modifiers a KMS plane scans out.
+    pub fn with_modifiers(
+        graphics: Rc<QuadPipelines>,
+        width: u32,
+        height: u32,
+        format: Format,
+        allowed: Option<&[u64]>,
+    ) -> Result<Self> {
         if width == 0 || height == 0 {
             return Err(Error::other("empty output target"));
         }
@@ -50,17 +76,19 @@ impl OutputTarget {
             view: null_mut(),
             framebuffer: null_mut(),
             extent: Extent2D { width, height },
+            format,
+            layout: Layout::Undefined,
         };
 
-        target.create_image()?;
+        target.create_image(allowed)?;
         target.attach()?;
 
         Ok(target)
     }
 
-    /// Lists BGRA8 modifiers that are exportable as DMA-BUF and large enough
-    /// for this target.
-    fn exportable_modifiers(&self, format: u32) -> Result<Vec<u64>> {
+    /// Lists modifiers of `format` that are exportable as DMA-BUF, large enough for
+    /// this target and in `allowed`.
+    fn exportable_modifiers(&self, format: u32, allowed: Option<&[u64]>) -> Result<Vec<u64>> {
         let device = &self.graphics.device;
         let mut modifiers = Vec::new();
 
@@ -69,14 +97,15 @@ impl OutputTarget {
             let (features, limit) = device.image_support(format, modifier, OUTPUT_USAGE)?;
             let exportable = features & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT != 0;
             let fits = self.extent.width <= limit.width && self.extent.height <= limit.height;
+            let wanted = allowed.is_none_or(|allowed| allowed.contains(&modifier));
 
-            if exportable && fits {
+            if exportable && fits && wanted {
                 modifiers.push(modifier);
             }
         }
 
         if modifiers.is_empty() {
-            return Err(Error::other("no exportable BGRA8 output modifier"));
+            return Err(Error::other("no exportable output modifier"));
         }
 
         Ok(modifiers)
@@ -84,11 +113,11 @@ impl OutputTarget {
 
     /// Creates the image with a driver-chosen exportable modifier and binds
     /// dedicated DMA-BUF memory to it.
-    fn create_image(&mut self) -> Result<()> {
+    fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
-        let format = Format::AR24.raw();
-        let modifiers = self.exportable_modifiers(format)?;
+        let format = self.format.raw();
+        let modifiers = self.exportable_modifiers(format, allowed)?;
 
         let list = ImageDrmFormatModifierListCreateInfoEXT {
             drm_format_modifier_count: modifiers.len() as u32,
@@ -173,7 +202,7 @@ impl OutputTarget {
         let view = ImageViewCreateInfo {
             image: self.image,
             view_type: VK_IMAGE_VIEW_TYPE_2D,
-            format: Format::AR24.raw(),
+            format: self.format.raw(),
             subresource_range: color_range(),
             ..Default::default()
         };

@@ -15,6 +15,7 @@ use super::texture::{
     VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
 
+use super::target::Layout;
 use super::upload::{UploadRing, Uploads};
 use super::{OutputTarget, QuadPipelines};
 use std::collections::HashMap;
@@ -48,8 +49,10 @@ pub struct Canvas {
     pub(super) slot: Submission,
     pub(super) target: OutputTarget,
     pub(super) effects: EffectImages,
-    /// Whether a frame was submitted, so the attachment holds content to keep.
-    initialized: bool,
+    /// Scanout swapchain: the other targets, by index; `target` is `chain[current]`,
+    /// whose slot is empty. Empty for a single headless target.
+    pub(super) chain: Vec<Option<OutputTarget>>,
+    pub(super) current: usize,
     pub(super) textures: HashMap<u32, Texture>,
     /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Texture>,
@@ -67,7 +70,8 @@ impl Canvas {
             slot: Submission::new(graphics.clone())?,
             target: OutputTarget::new(graphics, width, height)?,
             effects: EffectImages::default(),
-            initialized: false,
+            chain: Vec::new(),
+            current: 0,
             textures: HashMap::new(),
             retired: Vec::new(),
             dmabufs: DmabufFrame::default(),
@@ -106,12 +110,7 @@ impl Canvas {
         self.flush_uploads();
 
         // Serialize preserved attachment data with prior rendering.
-        let old_layout = if self.initialized {
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-        } else {
-            VK_IMAGE_LAYOUT_UNDEFINED
-        };
-        self.transition(old_layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        self.enter_attachment();
 
         let pass = RenderPassBeginInfo {
             render_pass: self.target.graphics.pass,
@@ -142,7 +141,7 @@ impl Canvas {
     }
 
     /// Records a full memory barrier moving the attachment between layouts.
-    fn transition(&self, old_layout: u32, new_layout: u32) {
+    pub(super) fn transition(&self, old_layout: u32, new_layout: u32) {
         let memory_access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
 
         let src_access_mask = if old_layout == VK_IMAGE_LAYOUT_UNDEFINED {
@@ -170,7 +169,7 @@ impl Canvas {
 
     /// Synchronous explicit dump. Normal presentation never maps the attachment.
     pub fn dump(&mut self) -> Result<Vec<u8>> {
-        if !self.initialized {
+        if self.target.layout == Layout::Undefined {
             return Err(Error::other("output has no submitted frame"));
         }
 
@@ -185,6 +184,7 @@ impl Canvas {
         )?;
 
         self.slot.begin()?;
+        self.enter_attachment();
         self.transition(
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -194,6 +194,7 @@ impl Canvas {
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
         );
+        self.leave_attachment();
         self.record_host_read_barrier();
 
         let submission = self.slot.submit();
@@ -362,6 +363,7 @@ impl Paint<'_> {
 
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        canvas.leave_attachment();
         canvas
             .dmabufs
             .release(&canvas.target.graphics, canvas.slot.command);
@@ -370,7 +372,6 @@ impl Paint<'_> {
         let fd = canvas.slot.submit_waiting(waits, stages)?;
         canvas.dmabufs.publish(fd.as_fd());
         canvas.created.clear();
-        canvas.initialized = true;
 
         Ok(fd)
     }

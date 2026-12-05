@@ -249,7 +249,6 @@ layout! {
     }
 }
 
-#[cfg(any(test, feature = "flow-client"))]
 layout! {
     struct ImageSubresource(size 12, align 4) {
         aspect_mask: u32 = 0,

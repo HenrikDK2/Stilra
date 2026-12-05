@@ -11,11 +11,15 @@ use crate::{
 };
 
 use std::io;
-use stilra_sys::drm;
+use std::os::fd::AsFd;
+use stilra_sys::{drm, vk::ScanoutImage};
 
 pub(crate) trait Device {
     /// Imports a client dma-buf as a framebuffer and returns its id.
     fn add_fb(&mut self, image: &Image) -> io::Result<u32>;
+
+    /// Imports a renderer swapchain image as a `fourcc` framebuffer and returns its id.
+    fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32>;
 
     fn remove_fb(&mut self, fb: u32);
 
@@ -86,6 +90,27 @@ impl Device for CardDevice<'_> {
             framebuffer.pitches[index] = stride;
             framebuffer.modifier[index] = image.modifier;
             handles.push(handle);
+        }
+
+        self.card.add_fb2_modifiers(framebuffer)
+    }
+
+    fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32> {
+        let mut framebuffer = drm::Framebuffer {
+            width: image.width,
+            height: image.height,
+            pixel_format: u32::from_le_bytes(fourcc),
+            ..Default::default()
+        };
+
+        // Every memory plane lives in the one exported allocation.
+        let handle = self.card.import_dmabuf(image.fd.as_fd())?;
+
+        for (index, (offset, pitch)) in image.planes.iter().take(4).enumerate() {
+            framebuffer.handles[index] = handle.id();
+            framebuffer.offsets[index] = *offset;
+            framebuffer.pitches[index] = *pitch;
+            framebuffer.modifier[index] = image.modifier;
         }
 
         self.card.add_fb2_modifiers(framebuffer)
@@ -207,6 +232,24 @@ impl Device for FakeDevice {
 
         let format = Format {
             fourcc: image.format,
+            modifier: image.modifier,
+        };
+
+        self.framebuffers.push((fb, format));
+
+        Ok(fb)
+    }
+
+    fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32> {
+        if self.noimport.contains(&fourcc) {
+            return Err(io::Error::other("AddFB2 refused"));
+        }
+
+        let fb = self.next_fb;
+        self.next_fb += 1;
+
+        let format = Format {
+            fourcc,
             modifier: image.modifier,
         };
 

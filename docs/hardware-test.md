@@ -56,3 +56,12 @@ Check XR30 in the dry run and HDR in the panel OSD. Open `wm-calibrate` and chec
 8. GPU (tiled) dma-bufs latch on planes too (`just flow kms-gpu-plane kms-gpu-compose`). Run a Vulkan game fullscreen, then windowed (`Super+f`) so it takes an overlay (`planes ... overlays=<n>:<id>`). On both planes the trace must have one `dmabuf-scanout-latch <id>` per commit and no `dmabuf-import <id>`; the plane's `IN_FENCE_FD` is set while the game's fence is pending; no tearing or half-drawn frames. In `/sys/kernel/debug/dri/1/state` the plane's framebuffer has the game's tiled modifier.
 9. Force composition over the game (open the launcher over it): the trace must show one `dmabuf-lease-import <id>`, `present` events must keep the refresh rate, and the window may show its previous frame for at most one frame. Close the game while it is on a plane: no `dmabuf-import <id>` follows.
 10. Exit and check the KDE session. For a blank screen, follow [Recovery](#recovery).
+
+## GPU scanout targets (unverified on hardware)
+
+Vulkan frames render into exported images shown on the primary plane (`just gpu-flow`, flows `kms-gpu-*` on the fake device). Runs once `--backend kms --renderer vulkan` is wired (roadmap).
+
+1. On the prepared text VT, start with `--renderer vulkan`. The trace must show one `kms-gpu-targets XR24:<MOD> 3` row with a DCC modifier from the primary plane's `--dry-run` list, then `kms primary=gpu` rows whose `FB_ID` cycles through three ids and whose `IN_FENCE_FD=fence`.
+2. In `/sys/kernel/debug/dri/1/state`, the primary plane's framebuffer has that modifier at 5120x1440.
+3. Under GPU load (blur over a video), `present` events keep the refresh rate: flips wait on the render fence, never the CPU. No tearing, black or stale frames; small damage (a blinking cursor in a terminal) shows on every frame.
+4. A `kms-gpu-targets off:` row means the driver refused the targets: frames must keep showing on the dumb buffer.

@@ -185,6 +185,7 @@ impl State {
 
         // Teardown with the device lost: every Vulkan object frees here.
         drop(gpu);
+        self.drop_gpu_targets();
 
         self.dirty.add(self.bounds());
 

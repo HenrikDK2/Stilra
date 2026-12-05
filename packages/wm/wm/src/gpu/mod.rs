@@ -239,6 +239,7 @@ impl State {
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
+                let client = self.gpu_scan_out_fake(&mut gpu.canvas);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
 
@@ -252,6 +253,7 @@ impl State {
                         .push(Event::Number("gpu-blur", refiltered as u64));
                 }
 
+                self.gpu_scanned_out_fake(fd.as_fd(), client);
                 poll.watch(fd.as_fd(), COMPLETE)?;
                 callbacks::submit(self);
                 self.dma_release.submit();
