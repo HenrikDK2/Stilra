@@ -51,7 +51,7 @@ def events(trace, kind):
     return [args[1] for args in trace if args[0] == "animation" and args[1].startswith(kind)]
 
 
-def run(session, bg, focus, dim):
+def run(session, bg, focus, dim, *, check_snapshot_exceptions=False):
     env = {"WM_TEST_ANIMATIONS": None, "WM_TEST_TIME_SCALE": "8"}
 
     with scratch() as directory:
@@ -84,23 +84,26 @@ def run(session, bg, focus, dim):
             s.frame((160, 120, LEFT), (0, 0, focus))
             sane(recorded(directory), bg, (LEFT,))
 
-            pointer = pointer_stream(s, line, BIN)
-            pointer("drag", "left", 160, 120)
-            pointer("move", 180, 130)
-            left.kill()
-            left.wait()
-            s.frame((160, 120, bg))
-            pointer("button", "left", "up")
+            if check_snapshot_exceptions:
+                pointer = pointer_stream(s, line, BIN)
+                pointer("drag", "left", 160, 120)
+                pointer("move", 180, 130)
+                left.kill()
+                left.wait()
+                s.frame((160, 120, bg))
+                pointer("button", "left", "up")
 
-            fullscreen = s.client(95, "fullscreen-initial")
-            s.frame((160, 120, 95))
-            fullscreen.kill()
-            fullscreen.wait()
-            s.frame((160, 120, bg))
+                fullscreen = s.client(95, "fullscreen-initial")
+                s.frame((160, 120, 95))
+                fullscreen.kill()
+                fullscreen.wait()
+                s.frame((160, 120, bg))
+
             trace = s.finish()
 
-    assert ["present", "path=direct"] in trace, trace
-    assert len(events(trace, "close")) == 2, trace
+    if check_snapshot_exceptions:
+        assert ["present", "path=direct"] in trace, trace
+        assert len(events(trace, "close")) == 2, trace
 
     for kind in ("open", "retile", "close", "workspace"):
         started = [e for e in events(trace, kind) if e.endswith(":start")]
@@ -238,7 +241,7 @@ def drawing(session, bg, memory, *args):
 def named_flows(session, bg, focus, dim):
     """Animation flows by name, for the session-smoke runner."""
     return {
-        "animations": lambda: run(session, bg, focus, dim),
+        "animations": lambda: run(session, bg, focus, dim, check_snapshot_exceptions=True),
         "animations-off": lambda: off(session, focus),
         "animation-input": lambda: input_during(session),
         "animation-outline": lambda: outline(session),
