@@ -31,6 +31,8 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reconcile only objects that changed (73074b9).
 - Clamp an effect's input to the area it fills (rail blur 335 -> 4.6 µs/frame).
 - A filter moved to the GPU keeps its cache: retain intermediates (blurred grid cells per surface) on the GPU, refilter only cells under changed input (Vulkan blur redraw 1080p 6.22 -> 1.90 ms to fence).
+- GPU pays per draw, copy and barrier, not per pixel: merge damage into few boxes before recording (2x overdraw allowed), copies only where rects tile (Vulkan effects off 1080p 1.28 -> 1.08 ms).
+- One barrier per frame after all uploads, not one per copy; the previous submission completing orders the first copies (Vulkan effects off 1080p 1.64 -> 1.32 ms).
 - Fast paths for special content need a size threshold and ~0 cost on miss (24d8186).
 - Exact integer resample ratios get their own loop (2093 -> 628 µs).
 
