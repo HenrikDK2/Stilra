@@ -68,6 +68,7 @@ MODULE_EXTRAS = {
     "files_activation_flow": FILES,
     "files_app_flow": FILES,
     "files_compress_flow": FILES,
+    "files_dialog_flow": FILES,
     "files_devices_flow": FILES + FILES_FIXTURES,
     "files_flash_flow": FILES + FLASH_FIXTURE,
     "files_ops_flow": FILES,
