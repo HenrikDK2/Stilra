@@ -20,6 +20,7 @@ scripts/bench/bench-hdr-surfaces
 scripts/bench/bench-input
 scripts/bench/bench-layer-callback
 scripts/bench/bench-output-color
+scripts/bench/bench-underlay
 scripts/flows/bench_flow.py
 scripts/flows/calibrate_flow.py
 scripts/flows/capture_cursor_flow.py
