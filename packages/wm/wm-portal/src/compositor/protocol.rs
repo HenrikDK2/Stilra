@@ -8,7 +8,7 @@ pub mod launcher {
     use wayland_client;
 
     // Rebuild the bindings when the XML changes (the scanner does not track it).
-    const _: &[u8] = include_bytes!("../../wm/protocols/wm-share-launcher-v1.xml");
+    const _: &[u8] = include_bytes!("../../../wm/protocols/wm-share-launcher-v1.xml");
 
     pub mod __interfaces {
         wayland_scanner::generate_interfaces!("../wm/protocols/wm-share-launcher-v1.xml");

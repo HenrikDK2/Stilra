@@ -1,6 +1,7 @@
 //! Capture side of the `wm_share_v1` connection: applies the stream
 //! producer's [`WmRequest`]s to sources, sessions and pools. Session and pool
 //! events become [`CaptureEvent`]s in `dispatch`.
+#[path = "capture/dispatch.rs"]
 mod dispatch;
 
 use super::{State, WmEvent, WmLink, topology};

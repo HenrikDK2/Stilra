@@ -5,8 +5,11 @@
 //! wm hands the portal this connection through `WAYLAND_SOCKET`. Started any
 //! other way (by hand, in flows), the global is absent and the portal runs
 //! without wm: no scope requests, no grant mirror.
+#[path = "wm/capture.rs"]
 mod capture;
+#[path = "wm/shortcuts.rs"]
 mod shortcuts;
+#[path = "wm/topology.rs"]
 mod topology;
 
 use crate::{
