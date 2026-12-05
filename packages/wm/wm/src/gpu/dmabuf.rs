@@ -161,7 +161,11 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
         return false;
     };
 
-    let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.software) else {
+    // Color-managed images convert from their pixels (render/hdr_surface).
+    let Some(gpu) = gpu
+        .as_mut()
+        .filter(|gpu| !gpu.software && surface.color.is_none())
+    else {
         return true;
     };
 

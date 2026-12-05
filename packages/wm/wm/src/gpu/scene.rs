@@ -27,15 +27,9 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
+/// Captures read the CPU frame, and the config banner draws only there.
 pub(super) fn software(state: &State) -> bool {
-    state.hdr_active
-        || state.capture.reads_frame()
-        || state.output_color.is_some()
-        || state.banner.is_some()
-        || state.surfaces.iter().any(|surface| {
-            (surface.rect.is_some() || surface.visual.is_some())
-                && (surface.hdr.is_some() || surface.ten_bit || surface.color.is_some())
-        })
+    state.capture.reads_frame() || state.banner.is_some()
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {

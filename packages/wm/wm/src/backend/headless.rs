@@ -50,13 +50,15 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 }
             }
         }
-    } else if let Some(color) = &s.output_color {
+    } else if s.output_color.is_some() {
         write!(out, "P6\n{w} {h}\n1023\n")?;
 
-        for &pixel in &color.pixels {
-            for shift in [20, 10, 0] {
-                out.write_all(&(((pixel >> shift) & 1023) as u16).to_be_bytes())?;
-            }
+        // The Vulkan renderer keeps its PQ frame on the GPU.
+        if let Some(bytes) = s.dump_gpu()? {
+            let words = bytes.as_chunks::<4>().0.iter();
+            write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
+        } else if let Some(color) = &s.output_color {
+            write_codes(&mut out, (&color.pixels).into_iter().copied())?;
         }
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
@@ -71,6 +73,17 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     out.flush()?;
 
     std::fs::rename(tmp, path)
+}
+
+/// Writes XRGB2101010 words as big-endian 16-bit PPM samples.
+fn write_codes(out: &mut impl Write, words: impl Iterator<Item = u32>) -> io::Result<()> {
+    for pixel in words {
+        for shift in [20, 10, 0] {
+            out.write_all(&(((pixel >> shift) & 1023) as u16).to_be_bytes())?;
+        }
+    }
+
+    Ok(())
 }
 
 pub fn arm_callbacks(

@@ -2,6 +2,7 @@ mod callbacks;
 mod coalesce;
 pub(crate) mod dmabuf;
 mod effects;
+mod hdr;
 pub mod lost;
 mod options;
 mod propagation;
@@ -33,6 +34,7 @@ pub struct Renderer {
     /// Scratch list of merged damage rects, reused across frames.
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
+    native: hdr::NativeImages,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
 }
@@ -49,6 +51,7 @@ impl Renderer {
             caches: effects::BlurCaches::default(),
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
+            native: hdr::NativeImages::default(),
             measured_ns: None,
         }
     }
@@ -101,8 +104,11 @@ impl Renderer {
                 .any(|surf| surf.id == id && surf.mapped)
         };
 
-        uploads.retain(|id| mapped(id) || scene::ghost_shown(state, id));
+        uploads.retain(|id| {
+            mapped(id) || scene::ghost_shown(state, id) || hdr::native_shown(state, id)
+        });
         self.damage.retain(|id, _| mapped(*id));
+        self.native.retain(mapped);
         scene::upload_ghosts(state, &mut uploads)?;
         self.imports.purge(&state.surfaces);
 
@@ -115,6 +121,10 @@ impl Renderer {
             }
 
             let alpha = surf.alpha && !(state.effects_enabled && surf.force_opaque);
+            let damage = self.damage.get(&surf.id).map(|(_, damage)| damage);
+            let repaint = self
+                .native
+                .upload(&mut uploads, surf, damage, &mut self.merged)?;
 
             // Client dma-bufs are sampled in place; nothing to upload.
             if self.imports.bind(&mut uploads, surf, alpha)? {
@@ -126,7 +136,7 @@ impl Renderer {
             let fresh =
                 uploads.texture(surf.id, surf.image_w as u32, surf.image_h as u32, alpha)?;
 
-            if fresh {
+            if fresh || repaint {
                 uploads.write(surf.id, scene::area(bounds), &surf.pixels, &surf.solid_rows)?;
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
                 let clipped = damage.iter().map(|r| r.clip(bounds));
@@ -149,7 +159,7 @@ impl Renderer {
         scene::paint(state, &mut paint, &backdrops)?;
         lost::check(lost::Point::Submit)?;
 
-        Ok((paint.submit()?, refiltered))
+        Ok((hdr::submit(state, paint)?, refiltered))
     }
 }
 
@@ -220,7 +230,9 @@ impl State {
         if compose_now {
             // A direct frame skips composition on the software path; returning
             // to Vulkan repaints the whole target through the mode switch.
-            let software = self.presented.is_some() || scene::software(self);
+            // Scanout targets are BGRA8; an HDR output needs the PQ image scanned out (S13).
+            let hdr_scanout = self.output_color.is_some() && self.gpu_scans_out_fake();
+            let software = self.presented.is_some() || hdr_scanout || scene::software(self);
 
             if gpu.software != software {
                 self.dirty.add(self.bounds());
@@ -239,6 +251,7 @@ impl State {
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
+                crate::render::hdr_surface::plan(self);
                 let client = self.gpu_scan_out_fake(&mut gpu.canvas);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
@@ -281,12 +294,18 @@ impl State {
         Ok(())
     }
 
+    /// The GPU frame: BGRA8 bytes, or XRGB2101010 PQ words on an HDR output.
     pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
-        self.gpu
-            .as_mut()
-            .filter(|gpu| !gpu.software)
-            .map(|gpu| gpu.canvas.dump())
-            .transpose()
+        let hdr = self.output_color.is_some();
+        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.software) else {
+            return Ok(None);
+        };
+
+        if hdr {
+            gpu.canvas.dump_codes()
+        } else {
+            gpu.canvas.dump().map(Some)
+        }
     }
 }
 
