@@ -143,21 +143,29 @@ Accordion: a chevron opens a full-width card (card fill, radius 18) directly und
 | Card | Switch | Rows | Row click | Status |
 |---|---|---|---|---|
 | Wi-Fi | Wi-Fi on/off | Networks strongest first: signal bars, lock on secured, check on the connected one. New networks list in place | Connect (open or saved); secured unsaved: password field inline under the row (Enter connects, Esc cancels) | now |
-| Bluetooth | Adapter power | Connected devices, "Connected" note and check | none | now; pairing and paired devices later |
-| Sound | none | Outputs (check on default), "Applications" section, one row per stream: app icon (stream `application.icon_name`, else binary name, else initial badge), name, volume slider, mute button (speaker icon, slashed when muted) | Output: make default. App track: click sets, wheel ±5 %. Mute button toggles that stream. Rows follow stream add/remove live | now; inputs later (no Pulse sources) |
+| Bluetooth | Adapter power | Start/stop discovery, known devices with pairing and connection state, and a trust control for each paired device | Pair an unpaired device, connect a paired device, or disconnect a connected device. Trust and Remove trust update the device's BlueZ trust flag | now |
+| Sound | none | Outputs and inputs (check on defaults), default input volume and mute, then "Applications" with app icon, name, volume and mute per stream. App icons use `application.icon_name`, binary name or an initial | Make an output or input default. Track click sets volume and wheel steps by 5 percentage points. Rows update from Pulse subscription events | now |
 | VPN | none | Profiles, check on active | Toggle profile | now |
 | Ethernet | none | Interface, State, IPv4, Gateway, DNS, Speed, MAC | none | now |
 | Notifications | Notifications shown (off = Do not disturb) | Per open entry: summary, body, actions, Mark read; Clear all with two or more | Action runs (NotificationClosed reason 2 on Mark read and Clear all); Reply opens an inline field | now |
 
-Empty list: one text3 line ("No networks found", "No connected devices", ...). Rows hover-tint under the pointer; the keyboard selection is tinted only after Up or Down.
+Bluetooth discovery runs until stopped, the adapter powers off, or BlueZ releases the session. Pairing prompts appear under the device. Match the displayed passkey and choose OK or press Enter to confirm. For PIN or passkey entry, type the requested value and submit it the same way. Cancel or Esc rejects the request. When the panel displays a passkey for entry on the device, complete entry there.
+
+Sound lists microphone sources and skips output monitors. Sound remains available with a microphone and no default output.
+
+Empty lists use one muted text line. Rows tint under the pointer or keyboard selection. The slider handle shows a ring in the theme focus color while it has keyboard focus.
 
 ## Keyboard (dashboard)
 
 | Key | Result |
 |---|---|
-| Up / Down / Tab | No card: move focus through rows in visual order. Card open: move the selection over its selectable rows |
-| Right | Open the focused row's card |
-| Enter / Space | Focused row's left part; in a card, the selected row's action |
+| Tab / Shift+Tab | Move focus forward or backward through controls, including sliders. An open card takes focus through its selectable rows |
+| Up / Down | Move selection, or raise/lower a focused slider by 5 percentage points |
+| Left / Right | Lower/raise a focused slider by 5 percentage points. Right opens the card on other controls |
+| Shift+Right | Open Sound when the output slider has focus |
+| PageUp / PageDown | Raise/lower a focused slider by 10 percentage points |
+| Home / End | Set a focused slider to its minimum/maximum |
+| Enter / Space | Focused row's left part; in a card, the selected row's action or its slider's mute button. Enter submits a pairing prompt |
 | Esc | Close the inline field, then the card, then the dashboard |
 
 Super+S dashboard, Super+N calendar.

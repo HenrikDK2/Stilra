@@ -41,6 +41,9 @@ impl Tiles {
                     super::indicator(services, indicators, Control::Brightness).is_some()
                 }
                 Control::Dnd | Control::Notifications => reported(Control::Notifications),
+                Control::Volume => {
+                    reported(Control::Volume) || !services.media.audio().inputs.is_empty()
+                }
                 control => reported(control),
             }),
         }

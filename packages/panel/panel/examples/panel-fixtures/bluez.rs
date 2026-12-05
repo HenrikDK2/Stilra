@@ -18,12 +18,19 @@ enum Pairing {
     Pin,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Link {
+    Unpaired,
+    Paired,
+    Connected,
+}
+
 struct Device {
     path: String,
     alias: &'static str,
     icon: &'static str,
-    paired: bool,
-    connected: bool,
+    link: Link,
+    trusted: bool,
     /// Devices not shown yet appear when discovery starts.
     shown: bool,
     pairing: Pairing,
@@ -43,13 +50,13 @@ pub struct Bluez {
     request: Option<Request>,
 }
 
-fn device(id: &str, alias: &'static str, icon: &'static str, state: (bool, bool)) -> Device {
+fn device(id: &str, alias: &'static str, icon: &'static str, link: Link) -> Device {
     Device {
         path: format!("{ADAPTER_PATH}/dev_{id}"),
         alias,
         icon,
-        paired: state.0,
-        connected: state.1,
+        link,
+        trusted: false,
         shown: true,
         pairing: Pairing::Confirm,
     }
@@ -57,9 +64,9 @@ fn device(id: &str, alias: &'static str, icon: &'static str, state: (bool, bool)
 
 impl Bluez {
     pub fn new() -> Self {
-        let mut speaker = device("speaker", "Speaker", "audio-speakers", (false, false));
+        let mut speaker = device("speaker", "Speaker", "audio-speakers", Link::Unpaired);
         speaker.shown = false;
-        let mut numpad = device("numpad", "Numpad", "input-keyboard", (false, false));
+        let mut numpad = device("numpad", "Numpad", "input-keyboard", Link::Unpaired);
         numpad.shown = false;
         numpad.pairing = Pairing::Pin;
 
@@ -67,8 +74,8 @@ impl Bluez {
             powered: true,
             discovering: false,
             devices: vec![
-                device("headset", "Headset", "audio-headset", (true, true)),
-                device("keyboard", "Keyboard", "input-keyboard", (true, false)),
+                device("headset", "Headset", "audio-headset", Link::Connected),
+                device("keyboard", "Keyboard", "input-keyboard", Link::Paired),
                 speaker,
                 numpad,
             ],
@@ -93,8 +100,9 @@ impl Bluez {
                 ("Name", string(device.alias)),
                 ("Icon", string(device.icon)),
                 ("Adapter", path(ADAPTER_PATH)),
-                ("Paired", Value::Bool(device.paired)),
-                ("Connected", Value::Bool(device.connected)),
+                ("Paired", Value::Bool(device.link != Link::Unpaired)),
+                ("Connected", Value::Bool(device.link == Link::Connected)),
+                ("Trusted", Value::Bool(device.trusted)),
             ],
         )
     }
@@ -129,8 +137,9 @@ impl Bluez {
     fn update(&self, bus: &mut Connection, index: usize) {
         let device = &self.devices[index];
         let properties = vec![
-            ("Paired", Value::Bool(device.paired)),
-            ("Connected", Value::Bool(device.connected)),
+            ("Paired", Value::Bool(device.link != Link::Unpaired)),
+            ("Connected", Value::Bool(device.link == Link::Connected)),
+            ("Trusted", Value::Bool(device.trusted)),
         ];
 
         bus.send(changed(&device.path, DEVICE, properties)).unwrap();
@@ -183,7 +192,7 @@ impl Bluez {
             _ => log("bluez", "confirmed"),
         }
 
-        self.devices[request.device].paired = true;
+        self.devices[request.device].link = Link::Paired;
         self.update(bus, request.device);
         bus.send(request.call.reply(vec![])).unwrap();
     }
@@ -197,7 +206,28 @@ impl Bluez {
 
         match (member, target) {
             ("GetManagedObjects", _) => Ok(vec![self.objects()]),
-            ("Set", _) => {
+            ("Set", Some(index)) => {
+                let [_, Value::String(property), Value::Variant(value)] = msg.body.as_slice()
+                else {
+                    return Err("bad device property".into());
+                };
+
+                let Value::Bool(trusted) = **value else {
+                    return Err("bad Trusted value".into());
+                };
+
+                if property != "Trusted" {
+                    return Err("unexpected device property".into());
+                }
+
+                let device = &mut self.devices[index];
+                device.trusted = trusted;
+                log("bluez", format_args!("trusted {} {trusted}", device.alias));
+                self.update(bus, index);
+
+                Ok(vec![])
+            }
+            ("Set", None) => {
                 let requested = msg.body.get(2);
                 self.powered =
                     matches!(requested, Some(Value::Variant(v)) if **v == Value::Bool(true));
@@ -238,7 +268,11 @@ impl Bluez {
                     "bluez",
                     format_args!("{} {}", member.to_lowercase(), device.alias),
                 );
-                device.connected = connect;
+                device.link = if connect {
+                    Link::Connected
+                } else {
+                    Link::Paired
+                };
                 self.update(bus, index);
                 Ok(vec![])
             }

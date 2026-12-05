@@ -1,0 +1,147 @@
+use super::{
+    AudioCommand, Client, Endpoint,
+    wire::{self, TAG_FALSE, TAG_NULL, TAG_TRUE, number, string},
+};
+
+use std::io;
+
+const SET_SINK_VOLUME: u32 = 36;
+const SET_STREAM_VOLUME: u32 = 37;
+const SET_SOURCE_VOLUME: u32 = 38;
+const SET_SINK_MUTE: u32 = 39;
+const SET_SOURCE_MUTE: u32 = 40;
+const SET_DEFAULT_SINK: u32 = 44;
+const SET_DEFAULT_SOURCE: u32 = 45;
+const SET_STREAM_MUTE: u32 = 69;
+
+impl Client {
+    pub fn command(&mut self, cmd: AudioCommand) -> io::Result<()> {
+        if !self.snapshot.available {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+
+        let (command, args) = match cmd {
+            AudioCommand::Default(name) => {
+                default_request(&self.snapshot.outputs, name, SET_DEFAULT_SINK)?
+            }
+            AudioCommand::DefaultSource(name) => {
+                default_request(&self.snapshot.inputs, name, SET_DEFAULT_SOURCE)?
+            }
+            AudioCommand::Mute(mute) => self.device_request(None, DeviceChange::Mute(mute))?,
+            AudioCommand::Volume(volume) => {
+                self.device_request(None, DeviceChange::Volume(volume))?
+            }
+            AudioCommand::SourceVolume { index, volume } => {
+                self.device_request(Some(index), DeviceChange::Volume(volume))?
+            }
+            AudioCommand::SourceMute { index, mute } => {
+                self.device_request(Some(index), DeviceChange::Mute(mute))?
+            }
+            AudioCommand::StreamVolume { index, volume } => {
+                self.stream_volume_request(index, volume)?
+            }
+            AudioCommand::StreamMute { index, mute } => self.stream_mute_request(index, mute)?,
+        };
+
+        self.wire.send(command, &args)?;
+
+        Ok(())
+    }
+
+    fn device_request(
+        &self,
+        source: Option<u32>,
+        change: DeviceChange,
+    ) -> io::Result<(u32, Vec<u8>)> {
+        let device = match source {
+            Some(index) => self
+                .snapshot
+                .inputs
+                .iter()
+                .find(|input| input.index == index),
+            None => self.snapshot.default_sink(),
+        }
+        .ok_or(io::ErrorKind::NotFound)?;
+
+        let mut args = vec![];
+        number(&mut args, device.index);
+        args.push(TAG_NULL);
+
+        let command = match change {
+            DeviceChange::Volume(volume) => {
+                push_volume(&mut args, device, volume);
+
+                if source.is_some() {
+                    SET_SOURCE_VOLUME
+                } else {
+                    SET_SINK_VOLUME
+                }
+            }
+            DeviceChange::Mute(mute) => {
+                args.push(if mute { TAG_TRUE } else { TAG_FALSE });
+
+                if source.is_some() {
+                    SET_SOURCE_MUTE
+                } else {
+                    SET_SINK_MUTE
+                }
+            }
+        };
+
+        Ok((command, args))
+    }
+
+    fn stream_volume_request(&self, index: u32, volume: u32) -> io::Result<(u32, Vec<u8>)> {
+        let stream = self.stream(index)?;
+
+        let mut args = vec![];
+        number(&mut args, stream.index);
+        push_volume(&mut args, stream, volume);
+
+        Ok((SET_STREAM_VOLUME, args))
+    }
+
+    fn stream_mute_request(&self, index: u32, mute: bool) -> io::Result<(u32, Vec<u8>)> {
+        self.stream(index)?;
+
+        let mut args = vec![];
+        number(&mut args, index);
+        args.push(if mute { TAG_TRUE } else { TAG_FALSE });
+
+        Ok((SET_STREAM_MUTE, args))
+    }
+
+    fn stream(&self, index: u32) -> io::Result<&Endpoint> {
+        self.snapshot
+            .streams
+            .iter()
+            .find(|stream| stream.index == index)
+            .ok_or_else(|| io::ErrorKind::NotFound.into())
+    }
+}
+
+enum DeviceChange {
+    Volume(u32),
+    Mute(bool),
+}
+
+fn default_request(devices: &[Endpoint], name: &str, command: u32) -> io::Result<(u32, Vec<u8>)> {
+    if !devices.iter().any(|device| device.name == name) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+
+    let mut args = vec![];
+    string(&mut args, name);
+
+    Ok((command, args))
+}
+
+/// Appends a volume tag with `volume` for every channel of `endpoint`.
+fn push_volume(args: &mut Vec<u8>, endpoint: &Endpoint, volume: u32) {
+    args.push(wire::TAG_VOLUME);
+    args.push(endpoint.volume.len() as u8);
+
+    for _ in &endpoint.volume {
+        args.extend(volume.to_be_bytes());
+    }
+}

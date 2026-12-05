@@ -23,10 +23,14 @@ const KEY_F12: u32 = 88;
 const KEY_PRINT: u32 = 99;
 const KEY_NUMLOCK: u32 = 69;
 const KEY_RIGHT_CTRL: u32 = 97;
+const KEY_HOME: u32 = 102;
 const KEY_UP: u32 = 103;
+const KEY_PAGE_UP: u32 = 104;
 const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
+const KEY_END: u32 = 107;
 const KEY_DOWN: u32 = 108;
+const KEY_PAGE_DOWN: u32 = 109;
 
 /// US keyboard letter rows with the key code of their first key.
 const CHARACTER_ROWS: [(&str, u32); 4] = [
@@ -85,6 +89,10 @@ fn named_key(key: &str) -> Result<u32> {
         "down" => KEY_DOWN,
         "left" => KEY_LEFT,
         "right" => KEY_RIGHT,
+        "home" => KEY_HOME,
+        "end" => KEY_END,
+        "page-up" => KEY_PAGE_UP,
+        "page-down" => KEY_PAGE_DOWN,
         "f11" => KEY_F11,
         "f12" => KEY_F12,
         "print" => KEY_PRINT,

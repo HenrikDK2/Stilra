@@ -12,6 +12,22 @@ use wayland_client::Proxy;
 const STEP: i32 = 5;
 
 impl Services {
+    pub(super) fn slider_level(&self, control: Control) -> Option<u8> {
+        match control {
+            Control::Volume => {
+                let sink = self.media.audio().default_sink()?;
+                let volume = sink.volume.iter().copied().max()?;
+
+                Some((u64::from(volume) * 100 / 65536).min(100) as u8)
+            }
+            Control::Brightness => match self.system.brightness(false) {
+                Brightness::Percent(level) => Some(level),
+                _ => self.output_brightness(),
+            },
+            _ => None,
+        }
+    }
+
     /// Software brightness is only for outputs without a hardware backlight.
     pub(crate) fn output_brightness(&self) -> Option<u8> {
         self.color

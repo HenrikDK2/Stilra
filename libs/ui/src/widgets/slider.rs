@@ -19,6 +19,7 @@ pub struct Slider {
     track: Rect,
     percent: u16,
     knob: i32,
+    focused: bool,
 }
 
 impl Slider {
@@ -27,6 +28,7 @@ impl Slider {
             track,
             percent: percent.into().min(100),
             knob: 0,
+            focused: false,
         }
     }
 
@@ -50,6 +52,12 @@ impl Slider {
     /// Adds a round handle of `diameter` pixels at the end of the filled part.
     pub fn knob(mut self, diameter: i32) -> Self {
         self.knob = diameter;
+        self
+    }
+
+    /// Shows the theme focus ring around the handle when it has keyboard focus.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
         self
     }
 
@@ -77,6 +85,12 @@ impl Slider {
 
         if let Some(knob) = self.knob_rect() {
             brush.painter.fill(knob, self.knob / 2, brush.theme.text1);
+
+            if self.focused {
+                brush
+                    .painter
+                    .focus_ring_gap(knob, self.knob / 2, 2, brush.theme);
+            }
         }
     }
 }

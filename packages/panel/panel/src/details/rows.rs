@@ -1,7 +1,8 @@
 //! Detail list rows built from the service snapshots, one function per control.
 
-use super::{Action, Kind, Row};
+use super::{Action, Kind, LevelTarget, Row};
 use crate::{popup::Control, services::Services};
+use panel_system::bluetooth::DeviceAction;
 use stilra_raster::IconKind;
 
 /// Collects rows for one detail list.
@@ -51,7 +52,7 @@ pub(super) fn snapshot(control: Option<Control>, services: &Services) -> Vec<Row
     rows.0
 }
 
-/// Outputs, then one volume slider per playing application.
+/// Outputs, microphones, and volume controls for the default input and playback streams.
 fn volume(rows: &mut Rows, services: &Services) {
     let audio = services.media.audio();
 
@@ -62,6 +63,30 @@ fn volume(rows: &mut Rows, services: &Services) {
         rows.add(sink.label.clone(), action, default).icon = Some(IconKind::Speaker);
     }
 
+    if !audio.inputs.is_empty() {
+        rows.section("Inputs");
+
+        for source in &audio.inputs {
+            let default = audio.default_input_name.as_ref() == Some(&source.name);
+            let action = Some(Action::Input(source.name.clone()));
+            let row = rows.add(source.label.clone(), action, default);
+            row.note = if default {
+                "Default input"
+            } else {
+                "Make default"
+            };
+        }
+
+        if let Some(source) = audio.default_source() {
+            let row = rows.add("Input volume", None, false);
+            row.kind = Kind::Level(
+                LevelTarget::Input(source.index),
+                percent(source),
+                source.muted,
+            );
+        }
+    }
+
     if audio.streams.is_empty() {
         return;
     }
@@ -69,14 +94,21 @@ fn volume(rows: &mut Rows, services: &Services) {
     rows.section("Applications");
 
     for stream in &audio.streams {
-        let level = stream.volume.iter().copied().max().unwrap_or(0);
-        let percent = (u64::from(level) * 100 / 65536).min(100) as u8;
-
         let row = rows.add(stream.label.clone(), None, false);
 
-        row.kind = Kind::Level(stream.index, percent, stream.muted);
+        row.kind = Kind::Level(
+            LevelTarget::Stream(stream.index),
+            percent(stream),
+            stream.muted,
+        );
         row.app_icon = Some(stream.icon.clone().unwrap_or_else(|| stream.label.clone()));
     }
+}
+
+fn percent(endpoint: &panel_media::Endpoint) -> u8 {
+    let level = endpoint.volume.iter().copied().max().unwrap_or(0);
+
+    (u64::from(level) * 100 / 65536).min(100) as u8
 }
 
 /// Networks strongest first, with signal bars, a lock on secured ones and a check on the
@@ -175,11 +207,47 @@ fn bluetooth(rows: &mut Rows, services: &Services) {
         return;
     }
 
-    for name in adapter.connected_devices() {
-        let row = rows.add(name, None, true);
+    let discovery = if adapter.discovering {
+        "Stop discovery"
+    } else {
+        "Start discovery"
+    };
+    rows.add(
+        discovery,
+        Some(Action::Discovery(!adapter.discovering)),
+        false,
+    );
 
+    for device in adapter.devices() {
+        let (action, note) = match (device.connected, device.paired) {
+            (true, _) => (DeviceAction::Disconnect, "Connected"),
+            (false, true) => (DeviceAction::Connect, "Paired"),
+            (false, false) => (DeviceAction::Pair, "Pair"),
+        };
+
+        let row = rows.add(
+            device.name,
+            Some(Action::Bluetooth(device.path.to_owned(), action)),
+            device.connected,
+        );
         row.icon = Some(IconKind::Bluetooth);
-        row.note = "Connected";
+        row.note = note;
+
+        if device.paired {
+            let trust = if device.trusted {
+                "Remove trust"
+            } else {
+                "Trust"
+            };
+            rows.add(
+                format!("{trust} {}", device.name),
+                Some(Action::Bluetooth(
+                    device.path.to_owned(),
+                    DeviceAction::Trust(!device.trusted),
+                )),
+                device.trusted,
+            );
+        }
     }
 }
 

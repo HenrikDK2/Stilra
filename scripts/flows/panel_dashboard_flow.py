@@ -85,7 +85,7 @@ def panel_detail_shot():
         fixture.shot("wifi-expanded")
 
         changed(fixture, closed.tile(0), lambda: fixture.key("Escape", "Escape"))
-        bluetooth = Dashboard(HEIGHT, card=("tile", 2), card_height=card_height(rows=1), **rows)
+        bluetooth = Dashboard(HEIGHT, card=("tile", 2), card_height=card_height(rows=5), **rows)
         click = closed.tile_chevron(3)
         changed(fixture, row_icon(bluetooth, 0), lambda: fixture.pointer.click(click))
         fixture.shot("bluetooth-expanded")

@@ -1,6 +1,6 @@
 //! Geometry of the detail card that opens under a dashboard row.
 
-use crate::details::{Kind, Options, Row};
+use crate::details::{Kind, LevelTarget, Options, Prompt, Row};
 use crate::popup::Control;
 use stilra_ui::Rect;
 
@@ -41,16 +41,17 @@ pub enum CardHit {
     Switch,
     /// A list row by index.
     Row(usize),
+    PairingAnswer(bool),
     /// The track of an application volume row, with the level under the pointer.
     Level {
         row: usize,
-        stream: u32,
+        target: LevelTarget,
         percent: u8,
     },
     /// The mute button of an application volume row, with the state it is in now.
     Mute {
         row: usize,
-        stream: u32,
+        target: LevelTarget,
         muted: bool,
     },
 }
@@ -59,7 +60,7 @@ impl CardHit {
     /// The list row this part belongs to.
     pub fn row(self) -> Option<usize> {
         match self {
-            Self::Switch => None,
+            Self::Switch | Self::PairingAnswer(_) => None,
             Self::Row(row) | Self::Level { row, .. } | Self::Mute { row, .. } => Some(row),
         }
     }
@@ -170,6 +171,21 @@ impl Card {
 
     /// The part of the card under `(x, y)`.
     pub fn hit(&self, options: &Options, x: i32, y: i32) -> Option<CardHit> {
+        if matches!(options.reply, Some((Prompt::Bluetooth(..), _))) {
+            let entry = self.entry(options).filter(|entry| entry.contains(x, y))?;
+            let button_width = 48;
+
+            if x >= entry.x + entry.width - button_width {
+                return Some(CardHit::PairingAnswer(false));
+            }
+
+            if x >= entry.x + entry.width - 2 * button_width {
+                return Some(CardHit::PairingAnswer(true));
+            }
+
+            return None;
+        }
+
         if self.switch().contains(x, y) {
             return Some(CardHit::Switch);
         }
@@ -178,16 +194,16 @@ impl Card {
         let track = level_track(rect);
 
         match options.rows[index].kind {
-            Kind::Level(stream, _, muted) if level_mute(rect).contains(x, y) => {
+            Kind::Level(target, _, muted) if level_mute(rect).contains(x, y) => {
                 Some(CardHit::Mute {
                     row: index,
-                    stream,
+                    target,
                     muted,
                 })
             }
-            Kind::Level(stream, _, _) if x >= track.x - 8 => Some(CardHit::Level {
+            Kind::Level(target, _, _) if x >= track.x - 8 => Some(CardHit::Level {
                 row: index,
-                stream,
+                target,
                 percent: stilra_ui::widgets::Slider::percent_at(track, x),
             }),
             _ => Some(CardHit::Row(index)),

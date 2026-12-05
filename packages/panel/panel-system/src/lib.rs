@@ -67,6 +67,9 @@ enum Pending {
     SetBrightness,
     /// Fire-and-forget command; the reply carries nothing to store.
     Command,
+    RegisterAgent,
+    Pair,
+    Discovery(bool, String),
 }
 
 #[derive(Default)]
@@ -98,6 +101,7 @@ pub struct System {
     backlights: std::path::PathBuf,
     /// Saved network profile settings, by profile path.
     profiles: Objects,
+    bluetooth_agent: bluetooth::Agent,
     pub clock: TimeZone,
     last_error: Option<String>,
 }
@@ -126,6 +130,7 @@ impl System {
             backlights: backlights.into(),
             session_path: None,
             profiles: Objects::default(),
+            bluetooth_agent: Default::default(),
             clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
             last_error: None,
         };
@@ -239,6 +244,7 @@ impl System {
         self.services = Default::default();
         self.pending.clear();
         self.profiles = Objects::default();
+        self.bluetooth_agent = Default::default();
         self.session_path = None;
 
         for service in SERVICES {

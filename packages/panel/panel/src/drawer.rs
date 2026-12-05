@@ -5,6 +5,7 @@ mod actions;
 mod card;
 mod expand;
 mod layout;
+mod slider_keys;
 mod tiles;
 
 pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
@@ -13,6 +14,8 @@ pub use layout::{
     CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
 };
 
+pub use slider_keys::SliderKey;
+
 pub use tiles::{SLIDERS, Tiles};
 
 pub enum Command {
@@ -20,16 +23,18 @@ pub enum Command {
     Reply(u32, String),
     /// Connect to a secured Wi-Fi access point with this password.
     Connect(String, String),
+    Pairing(u32, Option<String>),
     Activate(Control),
     Level(Control, u8),
+    AdjustSlider(Control, SliderKey),
     /// Right click on a rail icon.
     Secondary(Control),
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
-    /// Volume of one application stream, in percent.
-    StreamLevel(u32, u8),
-    /// Mute or unmute one application stream.
-    StreamMute(u32, bool),
+    /// Volume of a source or playback stream, in percent.
+    CardLevel(crate::details::LevelTarget, u8),
+    /// Mute or unmute a source or playback stream.
+    CardMute(crate::details::LevelTarget, bool),
     /// Media card button.
     Transport(panel_media::Transport),
 }
@@ -220,10 +225,10 @@ impl crate::Screen {
         }
 
         let detail = Detail::Status(control);
+        self.answer_pairing(false);
         self.detail = (self.detail != Some(detail)).then_some(detail);
 
         if self.detail.is_some() {
-            self.options.reply = None;
             self.options.keyboard = false;
         }
 

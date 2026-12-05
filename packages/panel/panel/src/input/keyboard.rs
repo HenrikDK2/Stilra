@@ -1,5 +1,6 @@
 use super::activate_drawer;
 use crate::details::Prompt;
+use crate::drawer::SliderKey;
 use stilra_wlclient::KeyEvent;
 
 // wl_keyboard.key uses Linux evdev keycodes.
@@ -13,6 +14,7 @@ const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
 const KEY_DOWN: u32 = 108;
 const KEY_HOME: u32 = 102;
+const KEY_END: u32 = 107;
 const KEY_PAGE_UP: u32 = 104;
 const KEY_PAGE_DOWN: u32 = 109;
 const KEY_T: u32 = 20;
@@ -42,9 +44,29 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
+    let slider = match key {
+        KEY_LEFT | KEY_DOWN => Some(SliderKey::Step(-5)),
+        KEY_RIGHT | KEY_UP => Some(SliderKey::Step(5)),
+        KEY_PAGE_UP => Some(SliderKey::Step(10)),
+        KEY_PAGE_DOWN => Some(SliderKey::Step(-10)),
+        KEY_HOME => Some(SliderKey::Minimum),
+        KEY_END => Some(SliderKey::Maximum),
+        _ => None,
+    };
+
+    if !event.mods.shift() && slider.is_some_and(|key| screen.adjust_slider(key)) {
+        return;
+    }
+
     if screen.detail.is_some() && !screen.options.rows.is_empty() {
         match key {
             KEY_UP => screen.options.selected = screen.options.step(screen.options.selected, false),
+            KEY_TAB if !screen.options.keyboard => {
+                screen.options.selected = screen.options.first_selectable()
+            }
+            KEY_TAB if event.mods.shift() => {
+                screen.options.selected = screen.options.step(screen.options.selected, false)
+            }
             KEY_DOWN | KEY_TAB => {
                 screen.options.selected = screen.options.step(screen.options.selected, true)
             }
@@ -62,7 +84,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         }
     }
 
-    navigate(screen, key);
+    navigate(screen, key, event.mods.shift());
 }
 
 /// The Menu key, or Shift+F10.
@@ -86,7 +108,7 @@ fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
     true
 }
 
-fn navigate(screen: &mut crate::Screen, key: u32) {
+fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     let Some(rail) = &screen.rail else { return };
 
     if key == KEY_ESCAPE && screen.detail.take().is_some() {
@@ -107,6 +129,7 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
         let index = current.or_else(|| screen.tiles.next(None)).unwrap_or(0);
 
         let change = match key {
+            KEY_TAB if shift => screen.drawer_focus.set(screen.tiles.previous(current)),
             KEY_UP | KEY_LEFT => screen.drawer_focus.set(screen.tiles.previous(current)),
             KEY_RIGHT => {
                 screen.drawer_detail(index);
@@ -164,6 +187,13 @@ fn navigate(screen: &mut crate::Screen, key: u32) {
 
 impl crate::Screen {
     fn reply_key(&mut self, key: u32, text: Option<char>) {
+        if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _)))
+            && matches!(key, KEY_ESCAPE | KEY_ENTER)
+        {
+            self.answer_pairing(key == KEY_ENTER);
+            return;
+        }
+
         let Some((_, entry)) = &mut self.options.reply else {
             return;
         };
@@ -177,6 +207,7 @@ impl crate::Screen {
                     self.commands.push(match prompt {
                         Prompt::Reply(id) => crate::drawer::Command::Reply(id, message),
                         Prompt::Password(path) => crate::drawer::Command::Connect(path, message),
+                        Prompt::Bluetooth(..) => unreachable!(),
                     });
                 }
             }

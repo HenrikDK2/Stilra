@@ -106,7 +106,11 @@ impl Painter<'_> {
             let selected = options.keyboard && index == options.selected;
             let marked = view.hover == Some(index) || selected;
 
-            self.card_row(content, (index, rect), row, marked);
+            if let Kind::Level(_, percent, muted) = row.kind {
+                self.level_row(content, (index, rect), row, (percent, muted), selected);
+            } else {
+                self.card_row(content, (index, rect), row, marked);
+            }
         }
 
         if let Some(entry) = card.entry(options) {
@@ -123,6 +127,7 @@ impl Painter<'_> {
         (index, rect): (usize, Rect),
         row: &Row,
         (percent, muted): (u8, bool),
+        focused: bool,
     ) {
         let theme = &content.config.theme;
         let label = Rect::new(rect.x + 38, rect.y, 84, rect.height);
@@ -165,6 +170,7 @@ impl Painter<'_> {
 
         Slider::new(track, percent)
             .knob(14)
+            .focused(focused)
             .paint(&mut self.brush(&mut content.text, theme));
     }
 
@@ -209,10 +215,7 @@ impl Painter<'_> {
                 );
                 return;
             }
-            Kind::Level(_, percent, muted) => {
-                self.level_row(content, (index, rect), row, (percent, muted));
-                return;
-            }
+            Kind::Level(..) => return,
             Kind::Item => {}
         }
 
@@ -291,6 +294,11 @@ impl Painter<'_> {
 
         let masked;
 
+        if let Prompt::Bluetooth(_, kind) = prompt {
+            self.pairing_entry(content, rect, *kind, typed);
+            return;
+        }
+
         let (text, color) = match (prompt, typed.is_empty()) {
             (Prompt::Reply(_), true) => ("Type a reply…", theme.text3),
             (Prompt::Password(_), true) => ("Password", theme.text3),
@@ -299,11 +307,52 @@ impl Painter<'_> {
                 masked = "•".repeat(typed.chars().count());
                 (masked.as_str(), theme.text1)
             }
+            (Prompt::Bluetooth(..), _) => unreachable!(),
         };
 
         let area = Rect::new(rect.x + 12, rect.y, rect.width - 24, rect.height);
 
         self.ui
             .label_left(&mut content.text, text, Style::Row, area, color);
+    }
+
+    fn pairing_entry(
+        &mut self,
+        content: &mut Content,
+        rect: Rect,
+        kind: panel_system::bluetooth::PairingPrompt,
+        typed: &str,
+    ) {
+        use panel_system::bluetooth::PairingPrompt;
+
+        let theme = &content.config.theme;
+
+        let text = match kind {
+            PairingPrompt::Confirm(key) => format!("Confirm {key:06}"),
+            PairingPrompt::DisplayPasskey(key) => format!("Type {key:06} on device"),
+            PairingPrompt::Pin if typed.is_empty() => "Enter PIN".into(),
+            PairingPrompt::Passkey if typed.is_empty() => "Enter passkey".into(),
+            _ => typed.into(),
+        };
+
+        let label = Rect::new(rect.x + 12, rect.y, rect.width - 108, rect.height);
+        self.ui
+            .label_left(&mut content.text, &text, Style::Caption, label, theme.text1);
+
+        for (index, text) in ["OK", "Cancel"].into_iter().enumerate() {
+            if index == 0 && matches!(kind, PairingPrompt::DisplayPasskey(_)) {
+                continue;
+            }
+
+            let button = Rect::new(
+                rect.x + rect.width - 96 + index as i32 * 48,
+                rect.y + 3,
+                44,
+                rect.height - 6,
+            );
+            self.round(button, 8, theme.card, 0);
+            self.ui
+                .label_left(&mut content.text, text, Style::Caption, button, theme.text1);
+        }
     }
 }

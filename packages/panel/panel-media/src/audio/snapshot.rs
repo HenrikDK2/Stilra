@@ -1,12 +1,14 @@
 use super::wire::{Fields, SAMPLE_SPEC_LEN, TAG_SAMPLE_SPEC, TAG_USEC, USEC_LEN};
 use std::io;
 
-/// Latest Pulse state. Empty and unavailable until all three initial queries answer.
+/// Latest Pulse state. Unavailable until all initial queries answer.
 #[derive(Default, Debug)]
 pub struct Audio {
     pub outputs: Vec<Endpoint>,
+    pub inputs: Vec<Endpoint>,
     pub streams: Vec<Endpoint>,
     pub default_name: Option<String>,
+    pub default_input_name: Option<String>,
     pub available: bool,
 }
 
@@ -17,9 +19,15 @@ impl Audio {
             .iter()
             .find(|e| Some(&e.name) == self.default_name.as_ref())
     }
+
+    pub fn default_source(&self) -> Option<&Endpoint> {
+        self.inputs
+            .iter()
+            .find(|input| Some(&input.name) == self.default_input_name.as_ref())
+    }
 }
 
-/// One sink (output) or sink input (stream).
+/// One sink, source or playback stream.
 #[derive(Debug)]
 pub struct Endpoint {
     pub index: u32,
@@ -32,12 +40,16 @@ pub struct Endpoint {
     pub icon: Option<String>,
 }
 
-/// Decodes a sink list reply into endpoints.
-pub(super) fn sinks(fields: &mut Fields) -> io::Result<Vec<Endpoint>> {
+/// Decodes sink or source list replies. Monitor sources follow their output.
+pub(super) fn devices(fields: &mut Fields, inputs: bool) -> io::Result<Vec<Endpoint>> {
     let mut list = vec![];
 
     while !fields.0.is_empty() {
-        list.push(sink(fields)?);
+        let (endpoint, related) = device(fields)?;
+
+        if !inputs || related == u32::MAX {
+            list.push(endpoint);
+        }
     }
 
     Ok(list)
@@ -54,7 +66,7 @@ pub(super) fn sink_inputs(fields: &mut Fields) -> io::Result<Vec<Endpoint>> {
     Ok(list)
 }
 
-fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
+fn device(fields: &mut Fields) -> io::Result<(Endpoint, u32)> {
     let index = fields.num()?;
     let name = fields.text()?.unwrap_or_default().to_owned();
     let label = fields.text()?.unwrap_or(&name).to_owned();
@@ -66,8 +78,8 @@ fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
     let volume = fields.volume()?;
     let muted = fields.boolean()?;
 
-    // Monitor source index and name.
-    fields.num()?;
+    // Associated monitor source for a sink, or monitored sink for a source.
+    let related = fields.num()?;
     fields.text()?;
     // Latency.
     fields.fixed(TAG_USEC, USEC_LEN)?;
@@ -79,14 +91,17 @@ fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
     // Configured latency.
     fields.fixed(TAG_USEC, USEC_LEN)?;
 
-    Ok(Endpoint {
-        index,
-        name,
-        label,
-        volume,
-        muted,
-        icon: None,
-    })
+    Ok((
+        Endpoint {
+            index,
+            name,
+            label,
+            volume,
+            muted,
+            icon: None,
+        },
+        related,
+    ))
 }
 
 fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
