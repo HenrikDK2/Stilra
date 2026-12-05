@@ -1,7 +1,15 @@
 //! Damaged PNG, JPEG and PNM files fail cleanly: no panic, hang or huge allocation.
 
 use stilra_image::{Image, Png, decode};
-use stilra_test::{AllocationProbe, robustness};
+use stilra_test::{AllocationCap, AllocationProbe, robustness_capped};
+
+/// Header dimensions legitimately size the output: up to 64 Mpixel x 4 bytes
+/// (`MAX_PIXELS`) or 2 Mi JPEG coefficient blocks x 128 bytes, so the cap is the
+/// decoder's documented ceiling rather than a multiple of the file size.
+const IMAGE_CAP: AllocationCap = AllocationCap {
+    per_byte: 0,
+    floor: 320 << 20,
+};
 
 #[global_allocator]
 static ALLOCATOR: AllocationProbe = AllocationProbe;
@@ -32,7 +40,7 @@ fn decoders_survive_damaged_files() {
         b"P3\n2 1\n255\n1 2 3 4 5 6\n",
     ];
 
-    robustness("image", &samples, |bytes| {
+    robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
     });
 }
