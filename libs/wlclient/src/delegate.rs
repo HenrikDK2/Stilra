@@ -97,6 +97,48 @@ macro_rules! delegate_outputs {
     };
 }
 
+/// Seat, pointer and keyboard; requires [`SeatHandler`](crate::SeatHandler).
+///
+/// ```no_run
+/// use stilra_wlclient::wayland_client::protocol::wl_surface::WlSurface;
+/// use stilra_wlclient::{Seat, SeatHandler};
+///
+/// #[derive(Default)]
+/// struct App {
+///     seat: Seat<()>,
+/// }
+///
+/// impl SeatHandler for App {
+///     type Key = ();
+///
+///     fn seat(&mut self) -> &mut Seat<()> {
+///         &mut self.seat
+///     }
+///
+///     fn focus_key(&self, _: &WlSurface) -> Option<()> {
+///         Some(())
+///     }
+/// }
+///
+/// stilra_wlclient::delegate_core!(App);
+/// stilra_wlclient::delegate_registry!(App);
+/// stilra_wlclient::delegate_seat!(App);
+/// ```
+#[macro_export]
+macro_rules! delegate_seat {
+    ($app:ty) => {
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_client::protocol::wl_seat::WlSeat: ()]
+                => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_client::protocol::wl_pointer::WlPointer: ()]
+                => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
+        $crate::wayland_client::delegate_dispatch!($app:
+            [$crate::wayland_client::protocol::wl_keyboard::WlKeyboard: ()]
+                => $crate::Seat<<$app as $crate::SeatHandler>::Key>);
+    };
+}
+
 /// Layer shell and layer surfaces; requires [`LayerHandler`](crate::LayerHandler).
 ///
 /// ```no_run

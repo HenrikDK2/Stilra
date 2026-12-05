@@ -1,0 +1,136 @@
+//! High-level pointer and keyboard events delivered to a [`SeatHandler`](super::SeatHandler).
+
+/// Linux evdev code of the primary mouse button.
+pub const BUTTON_LEFT: u32 = 0x110;
+
+/// Linux evdev code of the secondary mouse button.
+pub const BUTTON_RIGHT: u32 = 0x111;
+
+/// Linux evdev code of the middle mouse button.
+pub const BUTTON_MIDDLE: u32 = 0x112;
+
+/// A pointer event on the surface that holds pointer focus.
+///
+/// Positions are surface-local logical pixels.
+///
+/// ```
+/// use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
+///
+/// fn is_left_click(event: PointerEvent) -> bool {
+///     matches!(event, PointerEvent::Button { button: BUTTON_LEFT, pressed: true, .. })
+/// }
+///
+/// assert!(is_left_click(PointerEvent::Button {
+///     button: BUTTON_LEFT,
+///     pressed: true,
+///     x: 4.0,
+///     y: 8.0,
+/// }));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PointerEvent {
+    /// The pointer entered the surface.
+    Enter { x: f64, y: f64 },
+
+    /// The pointer moved over the surface.
+    Move { x: f64, y: f64 },
+
+    /// The pointer left the surface, or its device went away.
+    /// Delivered while [`Seat::pointer_focus`](super::Seat::pointer_focus) is still set.
+    Leave,
+
+    /// A button changed state at the last known position.
+    Button {
+        button: u32,
+        pressed: bool,
+        x: f64,
+        y: f64,
+    },
+
+    /// Vertical scroll in logical pixels, positive down.
+    Scroll { vertical: f64 },
+}
+
+/// A key press after keymap lookup.
+///
+/// Without a usable keymap `sym` is 0 and `text` is `None`; `key` still
+/// identifies the physical key.
+///
+/// ```
+/// use stilra_wlclient::{KeyEvent, KeyMods};
+///
+/// fn is_ctrl_shortcut(event: &KeyEvent, letter: char) -> bool {
+///     event.mods.ctrl() && event.text.is_some_and(|text| text.eq_ignore_ascii_case(&letter))
+/// }
+///
+/// let event = KeyEvent {
+///     key: 46,
+///     sym: 0x63,
+///     text: Some('c'),
+///     mods: KeyMods::CTRL,
+///     repeated: false,
+/// };
+///
+/// assert!(is_ctrl_shortcut(&event, 'c'));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyEvent {
+    /// Linux evdev keycode, as in `wl_keyboard.key`.
+    pub key: u32,
+
+    /// XKB keysym; compare with `stilra_keymap::keysyms`.
+    pub sym: u32,
+
+    /// Character the key types, if any.
+    pub text: Option<char>,
+
+    /// Modifiers in effect for this press.
+    pub mods: KeyMods,
+
+    /// True for events synthesized by key repeat.
+    pub repeated: bool,
+}
+
+/// The modifiers held during a key press.
+///
+/// ```
+/// use stilra_wlclient::KeyMods;
+///
+/// let mods = KeyMods::CTRL.with(KeyMods::SHIFT);
+///
+/// assert!(mods.ctrl() && mods.shift());
+/// assert!(!mods.alt() && !mods.logo());
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyMods(u8);
+
+impl KeyMods {
+    pub const NONE: Self = Self(0);
+    pub const SHIFT: Self = Self(1);
+    pub const CTRL: Self = Self(2);
+    pub const ALT: Self = Self(4);
+
+    /// Super / Windows key.
+    pub const LOGO: Self = Self(8);
+
+    /// Both sets together.
+    pub const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub const fn shift(self) -> bool {
+        self.0 & Self::SHIFT.0 != 0
+    }
+
+    pub const fn ctrl(self) -> bool {
+        self.0 & Self::CTRL.0 != 0
+    }
+
+    pub const fn alt(self) -> bool {
+        self.0 & Self::ALT.0 != 0
+    }
+
+    pub const fn logo(self) -> bool {
+        self.0 & Self::LOGO.0 != 0
+    }
+}
