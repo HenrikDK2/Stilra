@@ -204,7 +204,7 @@ pub fn paint(
     );
 
     // The paper-white split leaves one pixel uncovered when the width is odd.
-    if pattern_width % 2 != 0 {
+    if !pattern_width.is_multiple_of(2) {
         canvas.rect(
             pattern_x + pattern_width - 1,
             pattern_y,

@@ -333,6 +333,7 @@ impl Overlay {
         let scale = view.scale();
         let size = view.size();
         let logical = (size.width as i32, size.height as i32);
+
         if let Some(bounds) = bounds {
             let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
             let bounds = bounds.intersection(surface);
