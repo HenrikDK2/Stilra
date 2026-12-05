@@ -1,0 +1,68 @@
+//! Flow client modes that run their own protocol client instead of the
+//! default solid-color window.
+use super::*;
+
+/// Runs the self-contained client for `mode`; `None` for the default window modes.
+pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> {
+    if mode.starts_with("capture-") {
+        return Some(capture_client::run(mode));
+    }
+
+    if mode == "cursor-session" {
+        return Some(capture_cursor_client::run());
+    }
+
+    if mode.starts_with("screencopy-") {
+        return Some(screencopy_client::run(mode));
+    }
+
+    if mode.starts_with("share-") {
+        return Some(share_client::run(mode));
+    }
+
+    if mode.starts_with("policy-") {
+        return Some(policy_client::run(mode));
+    }
+
+    if mode.starts_with("control-") {
+        return Some(control_client::run(mode));
+    }
+
+    if mode.starts_with("foreign-") {
+        return Some(foreign_client::run(mode));
+    }
+
+    if mode == "shared-window" {
+        return Some(window_client::run());
+    }
+
+    if mode == "resize" {
+        return Some(resize_client::run());
+    }
+
+    if mode == "open" {
+        return Some(open_client::run());
+    }
+
+    if mode == "blur" {
+        return Some(blur_client::run());
+    }
+
+    if mode == "panel" {
+        return Some(panel_client::run());
+    }
+
+    if mode.starts_with("proto-") {
+        return Some(protocols_client::run(mode));
+    }
+
+    if mode.starts_with("scale-") {
+        return Some(scale_client::run(mode));
+    }
+
+    if mode.starts_with("color-") {
+        return Some(color_client::run(mode));
+    }
+
+    None
+}

@@ -125,10 +125,12 @@ One concern per file, named after what it handles. `handlers/tearing_control.rs`
 args.rs        option parsing
 main.rs        startup and event dispatch; socket.rs binds the listening socket
 config.rs      startup validation and applying saved configuration
-state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes
+state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/surface.rs the Surface struct; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes; state/scaled.rs resamples buffers that are not 1:1 at commit; state/output_scale.rs applies the configured output scale
+scale.rs       output scale: the only logical <-> physical conversion; scale/surface.rs buffer scale, transform and viewport placement; scale/resample.rs bilinear resampling
 backend/       backend entry points; nested/ shares client shm with the host, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture; kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, output planning (including device-free HDR snapshots) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, acquire fences, Vulkan copies and software imports
 handlers/panel.rs, handlers/workspace.rs  workspace previews, controls and notifications; handlers/panel/capture.rs sends capture sessions, viewers and grants to the panel and runs its Stop, Stop viewer and Revoke requests
+handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)

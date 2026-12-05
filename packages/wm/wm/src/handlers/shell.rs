@@ -1,143 +1,7 @@
+use super::positioner::Positioner;
 use super::*;
 use std::sync::Mutex;
 use wm_core::layout::Rect;
-#[derive(Default, Copy, Clone)]
-pub struct Positioner {
-    anchor: Rect,
-    w: i32,
-    h: i32,
-    edge: u32,
-    gravity: u32,
-    dx: i32,
-    dy: i32,
-    adjust: u32,
-}
-
-fn axis(edge: u32, horizontal: bool) -> i64 {
-    if horizontal {
-        match edge {
-            3 | 5 | 6 => -1,
-            4 | 7 | 8 => 1,
-            _ => 0,
-        }
-    } else {
-        match edge {
-            1 | 5 | 7 => -1,
-            2 | 6 | 8 => 1,
-            _ => 0,
-        }
-    }
-}
-
-impl Positioner {
-    fn rect(self, parent: Rect, bounds: Rect) -> Rect {
-        let coordinate = |horizontal: bool| {
-            let (origin, anchor, extent, size, offset, limit) = if horizontal {
-                (
-                    parent.x,
-                    self.anchor.x,
-                    self.anchor.w,
-                    self.w,
-                    self.dx,
-                    bounds.w,
-                )
-            } else {
-                (
-                    parent.y,
-                    self.anchor.y,
-                    self.anchor.h,
-                    self.h,
-                    self.dy,
-                    bounds.h,
-                )
-            };
-            let base = i64::from(origin) + i64::from(anchor) + i64::from(offset);
-            let mut size = i64::from(size);
-            let limit = i64::from(limit);
-            let at = |sign| {
-                base + (1 + sign * axis(self.edge, horizontal)) * i64::from(extent) / 2
-                    - (1 - sign * axis(self.gravity, horizontal)) * size / 2
-            };
-
-            let mut x = at(1);
-            let bit = if horizontal { 1 } else { 2 };
-
-            if x < 0 || x + size > limit {
-                let flipped = at(-1);
-
-                if self.adjust & (bit << 2) != 0 && flipped >= 0 && flipped + size <= limit {
-                    x = flipped
-                }
-
-                if self.adjust & bit != 0 {
-                    x = x.clamp(0, (limit - size).max(0))
-                }
-
-                if self.adjust & (bit << 4) != 0 {
-                    let right = (x + size).min(limit);
-                    x = x.max(0);
-                    size = (right - x).max(1);
-                }
-            }
-
-            (
-                x.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
-                size as i32,
-            )
-        };
-
-        let (x, w) = coordinate(true);
-        let (y, h) = coordinate(false);
-
-        Rect::new(x, y, w, h)
-    }
-}
-requests!(
-    xdg_positioner::XdgPositioner,
-    Mutex<Positioner>,
-    |_s, obj, req, data, _init| {
-        #[expect(
-            clippy::items_after_statements,
-            reason = "quality backlog: move local items"
-        )]
-        {
-            let mut p = data
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            use xdg_positioner::Request::*;
-
-            match req {
-                SetSize { width, height } if width > 0 && height > 0 => {
-                    p.w = width;
-                    p.h = height
-                }
-                SetAnchorRect {
-                    x,
-                    y,
-                    width,
-                    height,
-                } if width >= 0 && height >= 0 => p.anchor = Rect::new(x, y, width, height),
-                SetSize { .. } | SetAnchorRect { .. } => {
-                    obj.post_error(0u32, "invalid positioner dimensions")
-                }
-                SetAnchor {
-                    anchor: WEnum::Value(v),
-                } => p.edge = v as u32,
-                SetGravity {
-                    gravity: WEnum::Value(v),
-                } => p.gravity = v as u32,
-                SetOffset { x, y } => {
-                    p.dx = x;
-                    p.dy = y
-                }
-                SetConstraintAdjustment {
-                    constraint_adjustment: WEnum::Value(v),
-                } => p.adjust = v.bits(),
-                _ => {}
-            }
-        }
-    }
-);
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
     pub parent: wl_surface::WlSurface,
@@ -160,7 +24,9 @@ impl State {
             .find(|s| s.obj == popup.parent && s.rect.is_some())?
             .content();
 
-        Some((parent, popup.placement.rect(parent, self.bounds())))
+        let placement = popup.placement.to_physical(self.scale);
+
+        Some((parent, placement.rect(parent, self.bounds())))
     }
 
     pub fn position_popups(&mut self) {
@@ -303,12 +169,13 @@ requests!(
 
                     if let Some((parent, r)) = s.popup_rect(id) {
                         role.repositioned(token);
-                        role.configure(
+                        let (local_x, local_y, w, h) = s.scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),
                             r.y.saturating_sub(parent.y),
                             r.w,
                             r.h,
-                        );
+                        ));
+                        role.configure(local_x, local_y, w, h);
                         s.serial = s.serial.wrapping_add(1);
                         let serial = s.serial;
 

@@ -136,6 +136,7 @@ impl State {
             && !surface.border
             && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
             && surface.effects == Default::default()
+            && surface.scaling.placement.is_none()
             && image_rect(surface) == bounds
             && surface.buffer_rect() == bounds)
             .then_some(surface)

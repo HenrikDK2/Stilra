@@ -76,6 +76,8 @@ pub struct Desktop {
     layouts: Vec<Layout>,
     /// Usable output area; window rectangles are in output coordinates.
     area: Rect,
+    /// Output scale in 120ths; configured gaps are logical and grow with it.
+    gap_scale: u32,
 }
 
 impl Desktop {
@@ -86,6 +88,21 @@ impl Desktop {
             active: 0,
             layouts,
             area: Rect::new(0, 0, w, h),
+            gap_scale: 120,
+        }
+    }
+
+    /// Sets the output scale (120ths) that multiplies configured gaps, and
+    /// retiles every workspace when it changed.
+    pub fn set_gap_scale(&mut self, units_120: u32) {
+        if units_120 == self.gap_scale {
+            return;
+        }
+
+        self.gap_scale = units_120;
+
+        for i in 0..self.spaces.len() {
+            self.retile(i)
         }
     }
 
@@ -123,11 +140,17 @@ impl Desktop {
     fn retile(&mut self, workspace: usize) {
         let space = &mut self.spaces[workspace];
         let layout = &self.layouts[space.layout];
-        layout.arrange(self.area.w, self.area.h, space.tiled(), |i, mut rect| {
-            rect.x += self.area.x;
-            rect.y += self.area.y;
-            space.windows[i].rect = rect;
-        });
+        layout.arrange(
+            self.area.w,
+            self.area.h,
+            space.tiled(),
+            self.gap_scale,
+            |i, mut rect| {
+                rect.x += self.area.x;
+                rect.y += self.area.y;
+                space.windows[i].rect = rect;
+            },
+        );
     }
 
     /// Rectangle a new tiled window would get on the active workspace.
@@ -135,11 +158,17 @@ impl Desktop {
         let space = &self.spaces[self.active];
         let layout = &self.layouts[space.layout];
         let mut rect = Rect::default();
-        layout.arrange(self.area.w, self.area.h, space.tiled() + 1, |i, tile| {
-            if i == 0 {
-                rect = tile
-            }
-        });
+        layout.arrange(
+            self.area.w,
+            self.area.h,
+            space.tiled() + 1,
+            self.gap_scale,
+            |i, tile| {
+                if i == 0 {
+                    rect = tile
+                }
+            },
+        );
 
         rect.x += self.area.x;
         rect.y += self.area.y;

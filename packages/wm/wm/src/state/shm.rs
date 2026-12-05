@@ -13,9 +13,10 @@ impl State {
     ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
+        let (max_w, max_h) = self.import_limit(index);
         let surface = &mut self.surfaces[index];
-        let width = buffer.w.min(self.w);
-        let height = buffer.h.min(self.h);
+        let width = buffer.w.min(max_w);
+        let height = buffer.h.min(max_h);
         let bounds = Rect::new(0, 0, width, height);
         let new_image = !surface.mapped
             || width != surface.image_w
@@ -61,6 +62,7 @@ impl State {
 
         // Initial layout decides which pixels can go straight into the output frame.
         let defer = new_image
+            && !surface.scaling.resample
             && self.gpu.is_none()
             && !buffer.alpha
             && !buffer.ten_bit

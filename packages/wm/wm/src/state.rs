@@ -6,10 +6,14 @@ mod commit;
 mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
+mod output_scale;
 mod pass;
+mod scaled;
 mod shm;
 mod size_sync;
+mod surface;
 pub use size_sync::SizeSync;
+pub use surface::Surface;
 mod time_scale;
 mod window;
 
@@ -43,93 +47,6 @@ use wm_core::{
     focus::Desktop,
     layout::{Layout, Rect},
 };
-
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "quality backlog: surface state"
-)]
-pub struct Surface {
-    pub(crate) dma: crate::handlers::linux_dmabuf::fence::Pending,
-    pub(crate) held: Option<crate::render::direct::DirectPresent>,
-    pub has_committed_buffer: bool,
-    pub tearing: crate::handlers::tearing_control::Hints,
-    pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
-    pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
-    pub xclient: Option<wayland_server::backend::ClientId>,
-    pub xwindow: Option<u32>,
-    pub xserial: Option<u64>,
-    pub xpending: Option<u64>,
-    pub xrole: bool,
-    pub xfloating: bool,
-    pub xoverride: bool,
-    pub xowner: u32,
-    pub xpressed: [u64; 4],
-    pub blur: crate::effects::BackgroundBlur,
-    pub opaque: crate::effects::Region,
-    pub pending_opaque: Option<crate::effects::Region>,
-    pub settings: wm_core::config::Effects,
-    pub effects: wm_core::config::Effects,
-    pub force_opaque: bool,
-    pub popup: Option<crate::handlers::Popup>,
-    pub sub: Option<Box<crate::handlers::Subsurface>>,
-    pub obj: WlSurface,
-    pub id: u32,
-    pub xdg: Option<XdgSurface>,
-    pub limits: wm_core::floating::Limits,
-    pub pending_limits: wm_core::floating::Limits,
-    pub initial_float: Option<bool>,
-    pub anchor_buffer: (bool, bool),
-    pub stack_root: Option<u32>,
-    pub parent_id: Option<u32>,
-    pub resize_serial: Option<u32>,
-    pub ever_floated: bool,
-    pub prefer_size: bool,
-    pub app_id: Option<String>,
-    pub title: String,
-    pub map_generation: u64,
-    pub pass_combos: Vec<wm_core::config::Combo>,
-    pub top: Option<XdgToplevel>,
-    pub layer: Option<ZwlrLayerSurfaceV1>,
-    /// Layer-shell namespace; empty for other roles.
-    pub layer_namespace: String,
-    pub initial_layer: i8,
-    pub layer_layout: layers::LayerLayout,
-    pub pending_layer: layers::LayerLayout,
-    pub layer_bounds: Rect,
-    pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
-    pub mapped: bool,
-    pub commit_generation: u64,
-    traced_map: bool,
-    pub rect: Option<Rect>,
-    /// Animated geometry and opacity this frame; `None` draws at `rect`.
-    pub visual: Option<crate::animation::Visual>,
-    pub active: bool,
-    pub border: bool,
-    /// Border colors from config and app rules.
-    pub outline: wm_core::config::Outline,
-    /// Border color drawn now (straight RGBA); fades between the outline colors.
-    pub border_color: [u8; 4],
-    pub pending: Option<Option<WlBuffer>>,
-    pub presentation: crate::handlers::presentation::Feedback,
-    pub callbacks: Vec<WlCallback>,
-    pub submitted_callbacks: usize,
-    pub completed_callbacks: usize,
-    pub committed_callbacks: usize,
-    pub damage: Damage,
-    pub pixels: PixelStorage,
-    pub ten_bit: bool,
-    pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
-    pub solid_rows: Vec<Option<[u8; 4]>>,
-    pub image_w: i32,
-    pub image_h: i32,
-    pub alpha: bool,
-    /// In a captured toplevel's tree: while hidden, its frame callbacks and presentation
-    /// feedback follow the capture stream (`capture/window_hidden.rs`).
-    pub(crate) captured: bool,
-    pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
-    pub(crate) configured: Option<(i32, i32, bool, bool)>,
-    pub(crate) size: SizeSync,
-}
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -194,6 +111,9 @@ pub struct State {
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
     pub outputs: Vec<WlOutput>,
+    pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
+    /// Output scale; layout and clients use `w`, `h` divided by it.
+    pub scale: crate::scale::Scale,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
@@ -287,6 +207,8 @@ impl State {
             pointers: vec![],
             foreign: Default::default(),
             outputs: vec![],
+            xdg_outputs: vec![],
+            scale: crate::scale::Scale::ONE,
             demand_focus: None,
             focused: None,
             keymap,
@@ -310,6 +232,11 @@ impl State {
 
     pub fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
+    }
+
+    /// Output size in logical units.
+    pub fn logical_size(&self) -> (i32, i32) {
+        self.scale.size_to_logical((self.w, self.h))
     }
 
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

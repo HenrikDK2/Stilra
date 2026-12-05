@@ -107,6 +107,7 @@ impl State {
             opaque: super::super::visibility::opaque_image(surface, image),
             plain: color_matches
                 && !inverted
+                && surface.scaling.placement.is_none()
                 && surface.effects == Default::default()
                 && surface.representation.is_none(),
             dmabuf,

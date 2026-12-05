@@ -100,7 +100,7 @@ fn adopt_popup(
     };
 
     let (child, placement) = popup
-        .data::<(wl_surface::WlSurface, super::shell::Positioner)>()
+        .data::<(wl_surface::WlSurface, super::positioner::Positioner)>()
         .unwrap();
     if state
         .surface_mut(child)

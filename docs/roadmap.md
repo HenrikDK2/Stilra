@@ -33,6 +33,11 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. GPU renderer S10 in flight: he
 - S11 GPU effects done: blur, frost and blur regions on Vulkan with per-surface GPU blur caches, numbers in `benchmarks/2026-12-05-s11-gpu-effects.md`.
 - Missing, in order: S11 optimization phase (blur pass cost, fixed per-GPU-frame cost), KMS dmabuf path (skip CPU import when scanned out; skip CPU fence wait), S12 GPU HDR, S13 KMS GPU targets, S14 device-lost fallback, `--renderer auto` as default only after it wins every row.
 
+### Output scale
+
+- Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload. Bench row `client_frames_scaled`.
+- Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling, scaled window borders (`BORDER` stays 2 physical px), `xdg_surface.set_window_geometry`, `wl_pointer.set_cursor` surfaces, multi-output scales, fractional scale in `stilra-wlclient` (panel, wallpaper, portal picker are upscaled today).
+
 ### Other missing features
 
 - `xdg-desktop-portal` GlobalShortcuts over in-house D-Bus.

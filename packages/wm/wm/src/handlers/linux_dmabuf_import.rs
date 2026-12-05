@@ -113,9 +113,10 @@ impl State {
             return false;
         };
 
+        let (max_w, max_h) = self.import_limit(index);
         let surface = &mut self.surfaces[index];
-        let w = image.width.min(self.w);
-        let h = image.height.min(self.h);
+        let w = image.width.min(max_w);
+        let h = image.height.min(max_h);
         let alpha = image.format[0] == b'A';
         let ten_bit = image.format[2] == b'3';
         let new_image = !surface.mapped

@@ -26,6 +26,25 @@ impl Default for LayerLayout {
     }
 }
 
+impl LayerLayout {
+    /// Layer shell sizes, margins and exclusive zone are logical; placement
+    /// runs in physical pixels. A size of 0 (stretch) and zone -1 keep meaning.
+    pub fn to_physical(self, scale: crate::scale::Scale) -> Self {
+        let zone = if self.zone > 0 {
+            scale.to_physical(self.zone)
+        } else {
+            self.zone
+        };
+
+        Self {
+            size: scale.size_to_physical(self.size),
+            margin: self.margin.map(|margin| scale.to_physical(margin)),
+            zone,
+            ..self
+        }
+    }
+}
+
 /// One screen axis of the bounds a layer surface is placed in.
 struct Axis {
     origin: i32,
@@ -173,6 +192,7 @@ impl State {
     }
 
     pub(super) fn arrange_layers(&mut self, bounds: Rect) -> Option<u32> {
+        let scale = self.scale;
         let mut area = bounds;
         let mut focus = None;
         let mut priority = None;
@@ -184,7 +204,7 @@ impl State {
                     .iter_mut()
                     .filter(|s| s.mapped && s.layer.is_some() && s.stack == stack)
                 {
-                    let layout = s.layer_layout;
+                    let layout = s.layer_layout.to_physical(scale);
 
                     if let Some(edge) = layout.exclusive_edge() {
                         s.layer_bounds = area;

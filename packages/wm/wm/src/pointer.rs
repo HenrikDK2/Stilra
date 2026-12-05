@@ -123,8 +123,10 @@ impl State {
             if let Some((obj, r, _)) = target {
                 self.host.over = Some(obj.clone());
 
+                let (local_x, local_y) = self.scale.local_point((x, y), (r.x, r.y));
+
                 for p in self.pointer_targets() {
-                    p.enter(self.serial, &obj, x - f64::from(r.x), y - f64::from(r.y));
+                    p.enter(self.serial, &obj, local_x, local_y);
 
                     if p.version() >= 5 {
                         p.frame()
@@ -132,8 +134,10 @@ impl State {
                 }
             }
         } else if send_motion && let Some((_, r, _)) = target {
+            let (local_x, local_y) = self.scale.local_point((x, y), (r.x, r.y));
+
             for p in self.pointer_targets() {
-                p.motion(time, x - f64::from(r.x), y - f64::from(r.y));
+                p.motion(time, local_x, local_y);
 
                 if p.version() >= 5 {
                     p.frame()

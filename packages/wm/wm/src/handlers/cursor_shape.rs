@@ -69,6 +69,8 @@ pub struct Cursor {
     arrow: Rc<Image>,
     theme: Option<Theme>,
     cache: [Option<Option<Rc<Image>>>; NAMES.len()],
+    /// Output scale; theme images load at the nominal size times this.
+    scale: crate::scale::Scale,
 }
 
 impl Default for Cursor {
@@ -82,6 +84,7 @@ impl Default for Cursor {
             arrow,
             theme: None,
             cache: std::array::from_fn(|_| None),
+            scale: crate::scale::Scale::ONE,
         }
     }
 }
@@ -124,6 +127,23 @@ impl Cursor {
         true
     }
 
+    /// Reloads the arrow and theme images for output `scale`.
+    pub fn set_scale(&mut self, scale: crate::scale::Scale) {
+        if scale == self.scale {
+            return;
+        }
+
+        self.scale = scale;
+        self.arrow = Rc::new(Image::arrow().scaled(scale.units_120()));
+        self.theme = None;
+        self.cache = std::array::from_fn(|_| None);
+
+        // Show the current shape again at the new size.
+        let shape = self.shape;
+        self.shape = u32::MAX;
+        self.set(shape);
+    }
+
     fn themed(&mut self, shape: u32) -> Option<Rc<Image>> {
         let slot = shape as usize - 1;
 
@@ -131,7 +151,10 @@ impl Cursor {
             return cached.clone();
         }
 
-        let theme = self.theme.get_or_insert_with(Theme::from_env);
+        let units = self.scale.units_120();
+        let theme = self
+            .theme
+            .get_or_insert_with(|| Theme::from_env().scaled(units));
         let loaded = theme.load(NAMES[slot]).map(Rc::new);
         self.cache[slot] = Some(loaded.clone());
 

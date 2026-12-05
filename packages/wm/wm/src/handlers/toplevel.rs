@@ -1,4 +1,4 @@
-use super::shell::Positioner;
+use super::positioner::Positioner;
 use super::*;
 use crate::{state::Surface, trace::Event};
 use std::sync::{
@@ -143,6 +143,7 @@ requests!(
         else {
             return;
         };
+        let scale = s.scale;
         let top = &mut s.surfaces[index];
 
         match req {
@@ -183,10 +184,10 @@ requests!(
                 }
             }
             xdg_toplevel::Request::SetMinSize { width, height } => {
-                top.pending_limits.min = (width, height)
+                top.pending_limits.min = scale.size_to_physical((width, height))
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
-                top.pending_limits.max = (width, height)
+                top.pending_limits.max = scale.size_to_physical((width, height))
             }
             xdg_toplevel::Request::SetMaximized => {
                 top.initial_float = Some(false);
