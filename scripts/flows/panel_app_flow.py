@@ -6,6 +6,9 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import open_dbus_connection
+
 from flow_session import BIN, line, session
 from layout_flow import FOCUS
 from panel_audio_fixture import connected, endpoint
@@ -223,12 +226,23 @@ def panel_notification_pixels():
             stdout=subprocess.PIPE,
         )
         line(monitor.stdout, b"NameAcquired")
-        path = current.path / "panel-config"
-        path.write_text(config("2367ba"))
-        panel = current.process(
-            ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path],
-            stderr=subprocess.PIPE,
-        )
+
+        with open_dbus_connection(address) as peer:
+            assert peer.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
+            line(monitor.stdout, name.encode())
+            path = current.path / "panel-config"
+            path.write_text(config("2367ba"))
+            panel = current.process(
+                ["env", "WAYLAND_DEBUG=1", BIN / "panel", "--config", path],
+                stderr=subprocess.PIPE,
+            )
+            line(panel.stderr, b"panel-frame-ready")
+            pointer = current.process(
+                [BIN / "wm-bench", "pointer", "move", "30", "32"], stdout=subprocess.DEVNULL
+            )
+            assert pointer.wait() == 0
+            line(panel.stderr, rb"\.damage\(12, 8, 48, 32\)")
+
         line(monitor.stdout, name.encode())
 
         def call(*args):
@@ -250,13 +264,6 @@ def panel_notification_pixels():
             return reply.split()
 
         call("GetServerInformation")
-        line(panel.stderr, b"panel-frame-ready")
-        pointer = current.process(
-            [BIN / "wm-bench", "pointer", "move", "30", "32"], stdout=subprocess.DEVNULL
-        )
-        assert pointer.wait() == 0
-        line(panel.stderr, rb"\.damage\(12, 8, 48, 32\)")
-
         empty = status_frame(current, panel, changed=False)
         _, identifier = call(
             "Notify", "susssasa{sv}i", "test", "0", "", "Subject", "", "0", "0", "0"

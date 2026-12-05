@@ -80,6 +80,13 @@ def cursor_shape():
     ], shapes
 
 
+def pointer_constraint():
+    with session() as s:
+        client = s.process([HELPER, "proto-pointer-constraint"])
+        assert client.wait() == 0
+        s.finish()
+
+
 def activation():
     with session() as s:
         client = s.process([HELPER, "proto-activate"], stderr=sp.PIPE)
@@ -104,19 +111,27 @@ def activation():
     # A process the wm started may take focus with its inherited token.
     assert [state for _, state in events] == ["focus"], events
 
+    with session("--refresh", "60", env={"WM_TEST_TIME_SCALE": "1000"}) as s:
+        client = s.process([HELPER, "proto-activate-expired"])
+        assert client.wait() == 0
+        events = [row[2] for row in s.finish() if row[0] == "activation"]
+        assert events == ["urgent"], events
+
 
 def toplevel_icon():
     with session() as s:
         client = s.process([HELPER, "proto-icon"], stderr=sp.PIPE)
         line(client.stderr, rb"icon sizes \[32, 64\]")
         assert client.wait() == 0
-        events = [row[2:] for row in s.finish() if row[0] == "toplevel-icon"]
+        retired = s.process([HELPER, "proto-icon-retire"], stderr=sp.PIPE)
+        assert retired.wait() == 0, retired.stderr.read()
+        events = [row[1:] for row in s.finish() if row[0] == "toplevel-icon"]
 
-    # Set, then removed; the rejected change after use leaves no record.
-    assert events == [
-        ["name=utilities-terminal", "sizes=32"],
-        ["name=-", "sizes=-"],
-    ], events
+    # Both explicit clearing and the death of a toplevel remove its icon.
+    set_icon = ["name=utilities-terminal", "sizes=32"]
+    cleared = ["name=-", "sizes=-"]
+    assert [row[1:] for row in events] == [set_icon, cleared, set_icon, cleared], events
+    assert events[0][0] == events[1][0] and events[2][0] == events[3][0], events
 
 
 def input_method():
@@ -194,17 +209,26 @@ def toplevel_drag():
 
 def touch_popup():
     with devices("", ("touchscreen", "touchscreen"), window=False) as (s, _, fakes):
+        other = s.client(40)
         client = s.process([HELPER, "95", "touch-popup"], stderr=sp.PIPE)
         line(client.stderr, b"entered")
+        pointer = pointer_stream(s)
+        s.frame((80, 120, 95), (240, 120, 40))
         touch = fakes["touchscreen"]
         touch.down(1000, (0, 125, 167))
         touch.up(2000, 0)
         line(client.stderr, b"menu entered")
         s.frame((14, 14, 200))
+        pointer("move", 240, 120)
+        s.send("z")
+        line(client.stderr, rb"key 44")
         touch.down(3000, (0, 125, 167))
         line(client.stderr, b"dismissed")
         touch.up(4000, 0)
         s.frame((14, 14, 95))
+        pointer("move", 242, 120)
+        s.send("z")
+        line(other.stderr, rb"key 44")
         s.finish()
 
 
@@ -290,6 +314,7 @@ def named_flows():
         "input-method-disconnect": input_method_disconnect,
         "text-input-focus": text_input_focus,
         "cursor-shape": cursor_shape,
+        "pointer-constraint": pointer_constraint,
         "activation": activation,
         "toplevel-icon": toplevel_icon,
     }

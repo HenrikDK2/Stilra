@@ -226,6 +226,7 @@ impl State {
                 }
 
                 s.destroy_feedback(&mut self.trace);
+                self.toplevel_icons.forget(s.id, &mut self.trace);
                 s.dma.retire(&mut self.dma_release, s.id, &mut self.trace);
 
                 if s.mapped {

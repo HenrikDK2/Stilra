@@ -50,6 +50,28 @@ pub struct ToplevelIcons {
     icons: Vec<(u32, Arc<ToplevelIcon>)>,
 }
 
+impl ToplevelIcons {
+    fn remove(&mut self, surface: u32) -> bool {
+        let Some(index) = self.icons.iter().position(|(id, _)| *id == surface) else {
+            return false;
+        };
+
+        self.icons.swap_remove(index);
+
+        true
+    }
+
+    pub(crate) fn forget(&mut self, surface: u32, trace: &mut crate::trace::Trace) {
+        if self.remove(surface) {
+            trace.push(Event::Protocol(ProtocolEvent::ToplevelIcon {
+                surface,
+                name: None,
+                sizes: Vec::new(),
+            }));
+        }
+    }
+}
+
 #[expect(
     dead_code,
     reason = "read by the panel task list hookup, not built yet"
@@ -173,11 +195,6 @@ impl State {
         icon: Option<Arc<ToplevelIcon>>,
     ) {
         let surfaces = &self.surfaces;
-        let icons = &mut self.toplevel_icons.icons;
-
-        // Forget icons of toplevels that are gone.
-        icons.retain(|(id, _)| surfaces.iter().any(|s| s.id == *id && s.obj.is_alive()));
-
         let Some(id) = surfaces
             .iter()
             .find(|s| s.top.as_ref() == Some(toplevel))
@@ -186,7 +203,7 @@ impl State {
             return;
         };
 
-        icons.retain(|(surface, _)| *surface != id);
+        self.toplevel_icons.remove(id);
 
         let event = ProtocolEvent::ToplevelIcon {
             surface: id,
@@ -198,7 +215,7 @@ impl State {
         };
 
         if let Some(icon) = icon {
-            icons.push((id, icon));
+            self.toplevel_icons.icons.push((id, icon));
         }
 
         self.trace.push(Event::Protocol(event));

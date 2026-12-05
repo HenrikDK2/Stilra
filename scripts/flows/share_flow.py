@@ -193,7 +193,9 @@ def share_switch():
 
 def share_sources():
     """Ultrawide halves, stills, refresh, and stale captures of a replaced pool."""
-    with portal_session() as (s, portal):
+    disabled = "output WM-2 {\n enabled = no\n}\n"
+
+    with portal_session("--outputs", "2", config=disabled) as (s, portal):
         patch = background(s, 40)
         patch(200, 40, 32, 32, 180)
         portal.ok("source out output WM-1")
@@ -231,10 +233,35 @@ def share_sources():
         portal.cmd("pool still 2")
         portal.ok("arm still 0")
         assert portal.frame("still")[1] == s.pixels()
+
+        config = s.path / "config/stilra/config"
+        config.write_text("")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("source second output WM-2")
+        portal.negotiate("session second second 1 0 0 0")
+        portal.cmd("pool second 2")
+        portal.ok("arm second 0")
+        _, live = portal.frame("second")
+        portal.poll()
+
+        config.write_text("output WM-2 {\n enabled = no\n}\n")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("arm second 0")
+        _, closed = portal.frame("second")
+        assert closed != live
+        assert "state:second:3" in portal.poll()
+
+        config.write_text("")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("arm second 0")
+        assert portal.frame("second")[1] == live
+        events = portal.poll()
+        assert "state:second:0" in events
+        assert not any(token.startswith(("done:second", "stopped:second")) for token in events)
         trace = s.finish()
 
     sessions = [row for row in captures(trace) if row[0] == "capture-session"]
-    assert len(sessions) == 1 and "src=region:0,0,160,240" in sessions[0], sessions
+    assert len(sessions) == 2 and "src=region:0,0,160,240" in sessions[0], sessions
 
 
 def share_thumbnail():
@@ -314,42 +341,9 @@ def share_pacing():
     assert len(copies) == 6, copies
 
 
-def share_actions():
-    """Share key actions reach the portal: picker requests, private mode, stop."""
-    with portal_session() as (s, portal):
-        background(s, 40)
-        portal.ok("ready")
-        portal.ok("source out output WM-1")
-        portal.negotiate("session plain out 1 0 0 0")
-
-        # No switchable session yet: the switch picker names none.
-        s.send("Super+Shift+s")
-        assert "picker:0:-" in portal.poll()
-
-        portal.ok("source sw switchable out")
-        portal.negotiate("session sw sw 1 0 160 120")
-        s.send("Super+Shift+s")
-        assert "picker:0:sw" in portal.poll()
-        s.send("Print")
-        assert "picker:1:-" in portal.poll()
-
-        s.send("Super+Shift+p")
-        events = portal.poll()
-        assert "private:1" in events, events
-        assert "state:sw:2" in events and "state:plain:2" in events, events
-
-        s.send("Super+Shift+x")
-        events = portal.poll()
-        assert "stopped:sw:1" in events and "stopped:plain:1" in events, events
-        trace = s.finish()
-
-    stops = [row for row in captures(trace) if row[0] == "capture-stop"]
-    assert stops and all("reason=user" in row for row in stops), stops
-
-
 def share_launch():
     """Portal environment, private global, scope requests, respawn after exit."""
-    with portal_session(env={"WM_TEST_TIME_SCALE": "1000"}, config="") as (s, portal):
+    with portal_session(env={"WM_TEST_TIME_SCALE": "5"}, config="") as (s, portal):
         assert portal.env == {
             "XDG_SESSION_TYPE": "wayland",
             "XDG_CURRENT_DESKTOP": "wm",
@@ -368,13 +362,29 @@ def share_launch():
         config = s.path / "config/stilra/config"
         config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
         pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
+        entries = "".join(
+            f'app scope-{index} {{\n start = /bin/sh -c "echo scope-started {index} >&2"\n}}\n'
+            for index in range(64)
+        )
+        config.write_text(config.read_text() + entries)
+
+        for _ in range(64):
+            line(s.wm.stderr, rb"^scope-started \d+$")
+
         assert not [token for token in portal.poll() if token.startswith("scope:")]
         portal.ok("ready")
-        assert f"scope:{pid}:foo\\x2dbar" in portal.poll()
+        scopes = [token for token in portal.poll() if token.startswith("scope:")]
+        assert len(scopes) == 64, scopes
+        assert f"scope:{pid}:foo\\x2dbar" in scopes
 
         # A portal that exits is respawned after the scaled 1 s backoff.
         portal.exit()
+        start = '/bin/sh -c "echo downtime-started >&2"'
+        config.write_text(config.read_text() + f"app downtime {{\n start = {start}\n}}\n")
+        line(s.wm.stderr, rb"^downtime-started$")
         portal.connect()
         assert portal.env["XDG_CURRENT_DESKTOP"] == "wm", portal.env
         assert portal.bound.startswith("portal bound "), portal.bound
+        portal.ok("ready")
+        assert not [token for token in portal.poll() if token.startswith("scope:")]
         s.finish()

@@ -11,6 +11,79 @@ from session_io import recorded_frames
 
 FLOAT = NESTED_FLOAT
 
+
+def nested(session, line, BIN, HELPER, BG):
+    with session(config=NESTED_FLOAT) as host:
+        child = host.process(
+            [
+                BIN / "wm",
+                "--backend",
+                "nested",
+                "--mod",
+                "alt",
+                "--socket",
+                "inner",
+                "--size",
+                "200x120",
+                "--trace",
+                host.path / "nested.trace",
+            ],
+            stdout=sp.PIPE,
+        )
+        assert child.stdout.readline() == b"inner\n"
+        window = host.process(["env", "WAYLAND_DISPLAY=inner", HELPER, "95"], stderr=sp.PIPE)
+        line(window.stderr, b"frame done")
+        host.pixels((16, 16, BG), (76, 76, 95))
+        injector = host.process([HELPER, "0", "pointer"], stderr=sp.PIPE)
+        assert injector.wait() == 0
+        line(window.stderr, b"motion 16 16")
+        line(window.stderr, b"button 272")
+        host.send("a")
+        line(window.stderr, b"key 30")
+        host.send("Alt+Shift+E")
+        assert child.wait() == 0
+        assert " present " in (host.path / "nested.trace").read_text()
+        host.finish()
+
+    for pool in ("sealed-pool", "plain-pool"):
+        with session(config=NESTED_FLOAT) as host:
+            child = host.process(
+                [
+                    BIN / "wm",
+                    "--backend",
+                    "nested",
+                    "--mod",
+                    "alt",
+                    "--socket",
+                    "inner",
+                    "--size",
+                    "320x240",
+                    "--trace",
+                    host.path / "nested.trace",
+                ],
+                stdout=sp.PIPE,
+            )
+            assert child.stdout.readline() == b"inner\n"
+            window = host.process(
+                [
+                    "env",
+                    "WAYLAND_DISPLAY=inner",
+                    HELPER,
+                    "95",
+                    "fullscreen-initial",
+                    pool,
+                ],
+                stderr=sp.PIPE,
+            )
+            line(window.stderr, b"frame done")
+            host.pixels((160, 120, 95))
+            host.send("Alt+Shift+E")
+            assert child.wait() == 0
+            direct = "present path=direct" in (host.path / "nested.trace").read_text()
+            assert direct == (pool == "sealed-pool"), pool
+            host.finish()
+
+
 # The nested window is 200x120, centered on the 320x240 host output at (60, 60).
 WINDOW_POINT = (76, 76)
 

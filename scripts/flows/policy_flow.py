@@ -103,6 +103,16 @@ def policy_rule():
     with session(config=share_direct_config("deny", rule="allow")) as s:
         ext = Client(s, "policy-ext")
         deliver(ext)
+
+        for number in range(1, 16):
+            ext.send("s")
+            ext.expect(f"^session {number} ready$")
+
+        ext.send("s")
+        ext.expect("^session 16 stopped$")
+        ext.send("d 0")
+        ext.expect("^session 0 destroyed$")
+        deliver(ext, number=17)
         ext.exit()
 
         (s.path / "config/stilra/config").write_text(share_direct_config("allow", rule="deny"))
@@ -299,35 +309,6 @@ def policy_list():
         portal.ok("consent deny")
         refused.send("r")
         refused.expect("list 0")
-        s.finish()
-
-
-def policy_portal_lost():
-    """A portal that exits while asking denies the held session."""
-    with portal_session(env=ASK) as (s, portal):
-        portal.ok("ready")
-        client = Client(s, "policy-ext")
-        assert request_frame(client, portal) == [OUTPUT]
-        portal.exit()
-        client.expect("session 0 stopped")
-        client.expect("frame 0 failed")
-        trace = s.finish()
-
-    assert ["capture-stop", "id=1", "reason=denied"] in capture_rows(trace), trace
-
-
-def policy_cancelled():
-    """A client that leaves while asked cancels its dialog."""
-    with portal_session(env=ASK) as (s, portal):
-        portal.ok("ready")
-        s.client(60)
-        listing = Client(s, "policy-list")
-        listing.expect("list bound 0")
-        assert consents(portal) == [TOPLEVELS]
-        listing.exit()
-
-        # The second poll's roundtrip delivers events sent during the first.
-        assert "consent-cancelled" in portal.poll() + portal.poll()
         s.finish()
 
 

@@ -108,10 +108,16 @@ def content_type():
         ("video", None, ["vsync"]),
         ("photo", None, ["vsync"]),
     ):
-        with session(config=config) as s:
+        with session(config=config if config is not None else "allow-tearing = on\n") as s:
             client = s.process([HELPER, "95", "fullscreen-initial", kind], stderr=sp.PIPE)
             line(client.stderr, b"entered")
             assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+
+            if kind == "game" and config is None:
+                (s.path / "config/stilra/config").write_text("allow-tearing = off\n")
+                line(s.wm.stderr, rb"^config ok$")
+                assert s.pixels() == bytes([95]) * (320 * 240 * 3)
+
             s.send("2")
             line(client.stderr, rb"fullscreen=false")
             s.pixels()
@@ -120,6 +126,14 @@ def content_type():
             # The hint is stored per surface; only `game` may flip async without tearing control.
             assert [row[2] for row in events if row[0] == "content-type"] == [kind], events
             assert [row[1] for row in events if row[0] == "flip"] == expected, events
+
+            if kind == "game" and config is None:
+                reload = events.index(["config", "ok"])
+                restored = events.index(["flip", "vsync"], reload)
+                left_fullscreen = next(
+                    i for i, row in enumerate(events) if row[0] == "unfullscreen"
+                )
+                assert restored < left_fullscreen
 
 
 def dialog():
@@ -311,6 +325,14 @@ def drm_lease():
 
     with session("--planes", "default", "--kms-fake", "default") as s:
         assert s.process([HELPER, "drm-lease-fake"]).wait() == 0
+        watcher = s.process([HELPER, "drm-lease-watch"], stderr=sp.PIPE)
+        line(watcher.stderr, b"lease watching")
+        owner = s.process([HELPER, "drm-lease-owner"], stdin=sp.PIPE, stderr=sp.PIPE)
+        line(owner.stderr, b"lease granted")
+        owner.stdin.close()
+        assert owner.wait() == 0
+        _, errors = watcher.communicate()
+        assert watcher.returncode == 0, errors
         s.finish()
 
 
@@ -346,6 +368,8 @@ def timed_tree(size="320x240"):
             next(row.split()[1] for row in output.splitlines() if row.startswith(b"deadline "))
         )
         rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
+        assert b"discarded 4" in output.splitlines(), output
+        assert rows.pop()[1] == b"5", output
         assert sorted(int(row[1]) for row in rows) == [1, 2], output
         assert all(int(row[2]) >= deadline for row in rows), (deadline, rows)
         assert rows[0][4] == rows[1][4], rows

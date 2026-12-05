@@ -13,7 +13,12 @@ const TRACKS: [(&str, &str); 3] = [
          movement played by the full ensemble",
         "Fixture Artist",
     ),
-    ("Second Song", "Another Artist"),
+    (
+        "Second Song: A recording of the orchestra rehearsing in an empty hall at dawn, \
+         followed by a quiet interlude for piano, a bright fanfare for brass, and a final \
+         movement played by the full ensemble",
+        "Another Artist",
+    ),
     ("Third Song", "Third Artist"),
 ];
 const LENGTH_US: i64 = 215_000_000;

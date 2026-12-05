@@ -105,12 +105,12 @@ impl Dispatch<lease::WpDrmLeaseV1, ()> for Probe {
     }
 }
 
-pub(super) fn run(fake: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = super::harness::connect::<Probe>()?;
     let q = queue.handle();
     let binding = globals.bind::<device::WpDrmLeaseDeviceV1, _, _>(&q, 1..=1, ());
 
-    if !fake {
+    if mode == "drm-lease-absent" {
         assert!(binding.is_err());
         return Ok(());
     }
@@ -120,9 +120,32 @@ pub(super) fn run(fake: bool) -> Result<(), Box<dyn std::error::Error>> {
     queue.roundtrip(&mut probe)?;
     assert_eq!(probe.connectors.len(), 1);
     let connector = probe.connectors[0].clone();
+
+    if mode == "drm-lease-watch" {
+        eprintln!("lease watching");
+
+        while probe.connectors.len() < 2 {
+            queue.blocking_dispatch(&mut probe)?;
+        }
+
+        assert_eq!(probe.withdrawn, 1);
+        assert_eq!(probe.ids, [91, 91]);
+        assert_ne!(probe.connectors[0].id(), probe.connectors[1].id());
+        return Ok(());
+    }
+
     let request = device.create_lease_request(&q, ());
     request.request_connector(&connector);
     let active = request.submit(&q, ());
+
+    if mode == "drm-lease-owner" {
+        queue.roundtrip(&mut probe)?;
+        assert_eq!(probe.granted, 1);
+        eprintln!("lease granted");
+        std::io::stdin().read_line(&mut String::new())?;
+        return Ok(());
+    }
+
     let competing = device.create_lease_request(&q, ());
     competing.request_connector(&connector);
     let denied = competing.submit(&q, ());

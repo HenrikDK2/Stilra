@@ -38,7 +38,8 @@ impl State {
         // Both read the old frame, so they run before it is replaced.
         self.import_first_buffer(false);
         self.restore_frame_image();
-        self.stop_all_captures();
+        self.stop_direct_captures();
+        self.capture_canvas_changed();
 
         self.w = w;
         self.h = h;

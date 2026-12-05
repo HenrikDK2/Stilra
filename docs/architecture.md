@@ -8,6 +8,7 @@
 packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `stilra-<part>`, code several packages use
   wm/                the window manager package: compositor and the programs it ships
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
+      tests/support/  flow clients, with invalid session-lock requests in session_lock_client.rs
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
       src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, pointer image, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
       protocols/     share launcher XML
@@ -84,7 +85,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
-  flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
+  flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
   bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
@@ -123,6 +124,7 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 - [Second desktop API reuse audit](research/2026-12-05-reuse-audit-2.md): server handlers, app policies, capture fixtures and benchmark tooling
 - decisions: [0001](decisions/0001-dependency-policy.md), [0002](decisions/0002-pixel-worker-threads.md), [0003](decisions/0003-zero-copy-and-gpu-renderer.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
 - designs and mockups: [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
+- [Phase 1 flow coverage gaps](research/2026-12-05-flow-coverage-gaps.md): audit and closure status
 - research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 

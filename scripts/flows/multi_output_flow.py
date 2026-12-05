@@ -94,6 +94,16 @@ def outputs_hotplug():
         capture = Client(s, "policy-ext", env={"WM_TEST_CAPTURE_OUTPUT": "1"})
         deliver(capture)
 
+        config.write_text("output WM-2 {\n position = -320,0\n}\n")
+        line(s.wm.stderr, b"config ok$")
+        capture.send("p")
+        observed = capture.expect("session 0 stopped|synced")
+        assert observed.strip() == b"session 0 stopped", observed
+        capture.exit()
+        s.frame((*LEFT, 63), (*RIGHT, 31))
+        capture = Client(s, "policy-ext", env={"WM_TEST_CAPTURE_OUTPUT": "1"})
+        deliver(capture)
+
         config.write_text("output WM-2 {\n enabled = no\n}\n")
         line(s.wm.stderr, b"config ok$")
         capture.send("p")

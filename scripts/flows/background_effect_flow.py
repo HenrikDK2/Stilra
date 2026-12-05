@@ -110,6 +110,8 @@ def background_blur():
         line(glass.stderr, b"protocol error")
         assert glass.wait() == 0
         s.pixels((145, 105, 0), (205, 112, 255))
+        patch(0, 0, 8, 8, 75)
+        s.pixels((4, 4, 75))
 
         counts = [int(n) for e, n in s.finish() if e == "blur-tiles"]
         # The region's tiles, new bounds rebuild them, both tiles under the change

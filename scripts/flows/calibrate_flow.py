@@ -50,6 +50,10 @@ def calibrate():
             return p
 
         p = launch()
+        # The preview warning is the only ink between the ramp and the key hint.
+        warning = s.frame().crop(0, 160, 320, 7)
+        ink = bytes([180]) * 3
+        assert any(warning.pixel(x, y) == tuple(ink) for y in range(7) for x in range(320))
 
         def adjust(key):
             s.send(key)

@@ -122,27 +122,25 @@ from kms_gpu_flow import kms_gpu_compose, kms_gpu_compose_vulkan, kms_gpu_plane
 from policy_flow import (
     policy_allow,
     policy_always,
-    policy_cancelled,
     policy_deny,
     policy_list,
     policy_no_portal,
     policy_cursor,
     policy_once,
-    policy_portal_lost,
     policy_rule,
     policy_saved,
     policy_session,
     policy_window,
     policy_wlr,
 )
+from policy_portal_flow import policy_cancelled, policy_portal_lost
 from input_flow import INPUT_FLOWS
 from gesture_flow import GESTURE_FLOWS
 from touchpad_flow import TOUCHPAD_FLOWS
 from share_live_flow import share_live_chip, share_live_saved
-from share_shortcuts_flow import share_shortcuts
+from share_shortcuts_flow import share_actions, share_shortcuts
 from share_cursor_flow import share_cursor_embedded, share_cursor_metadata, share_cursor_scaled
 from share_flow import (
-    share_actions,
     share_hdr,
     share_launch,
     share_pacing,
@@ -379,7 +377,7 @@ if __name__ == "__main__":
             "float-border": lambda: pointer_flows.float_border(
                 session, line, BIN, HELPER, BG, FOCUS
             ),
-            "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
+            "nested": lambda: nested_flows.nested(session, line, BIN, HELPER, BG),
             "nested-capture": lambda: nested_flows.capture(session, line, BIN, HELPER),
             "nested-release": lambda: nested_flows.release(session, line, BIN, HELPER),
             "nested-cursor": lambda: nested_flows.cursor(session, line, BIN, HELPER),

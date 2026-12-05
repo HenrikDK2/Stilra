@@ -1,6 +1,41 @@
-"""Portal GlobalShortcuts over wm_share_v1 v2, with the test portal."""
+"""Portal GlobalShortcuts and compositor screen sharing keybindings."""
 
+from capture_flow import background
+from share_flow import captures
 from share_portal import portal_session
+
+
+def share_actions():
+    """Share key actions reach the portal: picker requests, private mode, stop."""
+    with portal_session() as (s, portal):
+        background(s, 40)
+        portal.ok("ready")
+        portal.ok("source out output WM-1")
+        portal.negotiate("session plain out 1 0 0 0")
+
+        # No switchable session yet: the switch picker names none.
+        s.send("Super+Shift+s")
+        assert "picker:0:-" in portal.poll()
+
+        portal.ok("source sw switchable out")
+        portal.negotiate("session sw sw 1 0 160 120")
+        s.send("Super+Shift+s")
+        assert "picker:0:sw" in portal.poll()
+        s.send("Print")
+        assert "picker:1:-" in portal.poll()
+
+        s.send("Super+Shift+p")
+        events = portal.poll()
+        assert "private:1" in events, events
+        assert "state:sw:2" in events and "state:plain:2" in events, events
+
+        s.send("Super+Shift+x")
+        events = portal.poll()
+        assert "stopped:sw:1" in events and "stopped:plain:1" in events, events
+        trace = s.finish()
+
+    stops = [row for row in captures(trace) if row[0] == "capture-stop"]
+    assert stops and all("reason=user" in row for row in stops), stops
 
 
 def share_shortcuts():

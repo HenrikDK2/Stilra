@@ -162,6 +162,24 @@ fn timed(
         queue.blocking_dispatch(client)?;
     }
 
+    if let Some(child) = child {
+        let fifo = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
+        let fifo = fifo.get_fifo(&child, &q, ());
+        fifo.set_barrier();
+        manager.feedback(&child, &q, 4);
+        child.commit();
+        client.surface.commit();
+
+        fifo.wait_barrier();
+        manager.feedback(&child, &q, 5);
+        child.commit();
+        client.surface.commit();
+
+        while client.presentation_tag != 5 {
+            queue.blocking_dispatch(client)?;
+        }
+    }
+
     Ok(())
 }
 

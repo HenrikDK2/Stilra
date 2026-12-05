@@ -156,6 +156,24 @@ def float_border(session, line, BIN, HELPER, BG, FOCUS):
 
 
 def floating(session, line, BIN, BG, FOCUS):
+    with session(config="app resize-held {\n floating = yes\n}\n") as s:
+        pointer = pointer_stream(s, line, BIN)
+        client = s.process(
+            [BIN / "examples/flow-client", "proto-resize-held"], stdin=sp.PIPE, stderr=sp.PIPE
+        )
+        line(client.stderr, b"resize ready")
+        s.frame((160, 120, 80))
+        pointer("drag", "right", 180, 140)
+        pointer("move", 205, 160)
+        line(client.stderr, b"resize offered")
+        pointer("move", 220, 180)
+        pointer("move", 240, 200)
+        client.stdin.write(b"check\n")
+        client.stdin.flush()
+        assert client.wait() == 0, client.stderr.read()
+        pointer("button", "right", "up")
+        s.finish()
+
     with session(config="app tool* {\n floating = yes\n}") as s:
         pointer = pointer_stream(s, line, BIN)
         s.client(31)
@@ -272,75 +290,3 @@ def floating(session, line, BIN, BG, FOCUS):
 
 # `--size` only sets the initial size: the host floats the nested window so it keeps it.
 NESTED_FLOAT = "app wm {\n floating = yes\n}\n"
-
-
-def nested(session, line, BIN, HELPER, BG):
-    with session(config=NESTED_FLOAT) as host:
-        child = host.process(
-            [
-                BIN / "wm",
-                "--backend",
-                "nested",
-                "--mod",
-                "alt",
-                "--socket",
-                "inner",
-                "--size",
-                "200x120",
-                "--trace",
-                host.path / "nested.trace",
-            ],
-            stdout=sp.PIPE,
-        )
-        assert child.stdout.readline() == b"inner\n"
-        window = host.process(["env", "WAYLAND_DISPLAY=inner", HELPER, "95"], stderr=sp.PIPE)
-        line(window.stderr, b"frame done")
-        host.pixels((16, 16, BG), (76, 76, 95))
-        injector = host.process([HELPER, "0", "pointer"], stderr=sp.PIPE)
-        assert injector.wait() == 0
-        line(window.stderr, b"motion 16 16")
-        line(window.stderr, b"button 272")
-        host.send("a")
-        line(window.stderr, b"key 30")
-        host.send("Alt+Shift+E")
-        assert child.wait() == 0
-        assert " present " in (host.path / "nested.trace").read_text()
-        host.finish()
-
-    for pool in ("sealed-pool", "plain-pool"):
-        with session(config=NESTED_FLOAT) as host:
-            child = host.process(
-                [
-                    BIN / "wm",
-                    "--backend",
-                    "nested",
-                    "--mod",
-                    "alt",
-                    "--socket",
-                    "inner",
-                    "--size",
-                    "320x240",
-                    "--trace",
-                    host.path / "nested.trace",
-                ],
-                stdout=sp.PIPE,
-            )
-            assert child.stdout.readline() == b"inner\n"
-            window = host.process(
-                [
-                    "env",
-                    "WAYLAND_DISPLAY=inner",
-                    HELPER,
-                    "95",
-                    "fullscreen-initial",
-                    pool,
-                ],
-                stderr=sp.PIPE,
-            )
-            line(window.stderr, b"frame done")
-            host.pixels((160, 120, 95))
-            host.send("Alt+Shift+E")
-            assert child.wait() == 0
-            direct = "present path=direct" in (host.path / "nested.trace").read_text()
-            assert direct == (pool == "sealed-pool"), pool
-            host.finish()

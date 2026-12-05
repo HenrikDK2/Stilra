@@ -7,14 +7,21 @@
 //! `proto-geometry`: `geometry_client.rs`; `proto-cursor-surface`: `cursor_surface_client.rs`.
 use super::*;
 use wayland_client::WEnum;
-use wayland_protocols::wp::cursor_shape::v1::client::{
-    wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
-};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1 as shape_device;
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1 as shape_manager;
+use wayland_protocols::wp::pointer_constraints::zv1::client as pointer_constraints;
+
+use pointer_constraints::zwp_confined_pointer_v1 as confined;
+use pointer_constraints::zwp_locked_pointer_v1 as locked;
+use pointer_constraints::zwp_pointer_constraints_v1 as constraints;
 
 use super::{
     activation_client, cursor_surface_client, decoration_client, dialog_client, geometry_client,
     icon_client, idle_client, ime_client,
 };
+
+#[path = "session_lock_client.rs"]
+mod session_lock_client;
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -28,6 +35,10 @@ pub(super) struct Probe {
     pub(super) keyboard: Option<wl_surface::WlSurface>,
     /// Name from the latest activation token `done`.
     pub(super) token: Option<String>,
+    pub(super) activation_frames: usize,
+    /// Begin counting configures without acknowledging them after the window maps.
+    held_configures: Option<usize>,
+    app_id: Option<&'static str>,
     /// Sizes from `xdg_toplevel_icon_manager_v1.icon_size`.
     pub(super) icon_sizes: Vec<i32>,
     /// Input method flow clients: `ime_client.rs`.
@@ -53,6 +64,11 @@ pub(super) fn map_window(
     let surface = compositor.create_surface(q, ());
     let xdg = base.get_xdg_surface(&surface, q, ());
     let toplevel = xdg.get_toplevel(q, ());
+
+    if let Some(app_id) = probe.app_id {
+        toplevel.set_app_id(app_id.into());
+    }
+
     surface.commit();
 
     while !probe.configured {
@@ -75,9 +91,15 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
     match mode {
         "proto-cursor" => cursor(&conn, &globals, &mut queue, &mut probe),
+        "proto-pointer-constraint" => duplicate_constraint(&conn, &globals, &mut queue, &mut probe),
+        "proto-resize-held" => held_resize(&globals, &mut queue, &mut probe),
+        "proto-lock-duplicate" | "proto-lock-role" => {
+            session_lock_client::invalid(&conn, &globals, &mut queue, &mut probe, mode)
+        }
         "proto-geometry" => geometry_client::run(&globals, &mut queue, &mut probe),
         "proto-cursor-surface" => cursor_surface_client::run(&globals, &mut queue, &mut probe),
         "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe, false),
+        "proto-activate-expired" => activation_client::expired(&globals, &mut queue, &mut probe),
         "proto-urgent" => activation_client::run(&globals, &mut queue, &mut probe, true),
         "proto-decoration" => decoration_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-dialog" => dialog_client::run(&conn, &globals, &mut queue, &mut probe),
@@ -87,7 +109,13 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         }
         "proto-export" => foreign_export_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
-        "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-icon" | "proto-icon-retire" => icon_client::run(
+            &conn,
+            &globals,
+            &mut queue,
+            &mut probe,
+            mode == "proto-icon-retire",
+        ),
         "proto-idle-notify" => idle_client::notify(&globals, &mut queue, &mut probe),
         "proto-idle-inhibit" => idle_client::inhibit(&globals, &mut queue, &mut probe),
         "proto-output-power" => idle_client::output_power(&globals, &mut queue, &mut probe),
@@ -97,6 +125,52 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-input-method-second" => ime_client::second_method(&globals, &mut queue, &mut probe),
         _ => Err(format!("unknown mode {mode}").into()),
     }
+}
+
+fn held_resize(
+    globals: &wayland_client::globals::GlobalList,
+    queue: &mut wayland_client::EventQueue<Probe>,
+    probe: &mut Probe,
+) -> Result<(), Box<dyn std::error::Error>> {
+    probe.app_id = Some("resize-held");
+    let (_surface, _role, _file) = map_window(globals, queue, probe)?;
+    probe.held_configures = Some(0);
+    eprintln!("resize ready");
+
+    while probe.held_configures == Some(0) {
+        queue.blocking_dispatch(probe)?;
+    }
+
+    eprintln!("resize offered");
+    let mut command = String::new();
+    assert_ne!(std::io::stdin().read_line(&mut command)?, 0);
+    queue.roundtrip(probe)?;
+    assert_eq!(probe.held_configures, Some(1));
+
+    Ok(())
+}
+
+fn duplicate_constraint(
+    conn: &Connection,
+    globals: &wayland_client::globals::GlobalList,
+    queue: &mut wayland_client::EventQueue<Probe>,
+    probe: &mut Probe,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let q = &queue.handle();
+    let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
+    let pointer = seat.get_pointer(q, ());
+    let manager: constraints::ZwpPointerConstraintsV1 = globals.bind(q, 1..=1, ())?;
+    let (surface, _role, _file) = map_window(globals, queue, probe)?;
+    let lifetime = constraints::Lifetime::Persistent;
+    let _locked = manager.lock_pointer(&surface, &pointer, None, lifetime, q, ());
+    queue.roundtrip(probe)?;
+    let _confined = manager.confine_pointer(&surface, &pointer, None, lifetime, q, ());
+    assert!(queue.roundtrip(probe).is_err());
+    let error = conn.protocol_error().ok_or("no protocol error")?;
+    assert_eq!(error.code, constraints::Error::AlreadyConstrained as u32);
+    assert_eq!(error.object_interface, "zwp_pointer_constraints_v1");
+
+    Ok(())
 }
 
 fn cursor(
@@ -208,7 +282,12 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
         _: &QueueHandle<Self>,
     ) {
         if let xdg_surface::Event::Configure { serial } = event {
-            xdg.ack_configure(serial);
+            if let Some(count) = &mut probe.held_configures {
+                *count += 1;
+            } else {
+                xdg.ack_configure(serial);
+            }
+
             probe.configured = true;
         }
     }
@@ -235,3 +314,6 @@ delegate_noop!(Probe: ignore wl_seat::WlSeat);
 delegate_noop!(Probe: ignore xdg_toplevel::XdgToplevel);
 delegate_noop!(Probe: ignore shape_manager::WpCursorShapeManagerV1);
 delegate_noop!(Probe: ignore shape_device::WpCursorShapeDeviceV1);
+delegate_noop!(Probe: ignore constraints::ZwpPointerConstraintsV1);
+delegate_noop!(Probe: ignore locked::ZwpLockedPointerV1);
+delegate_noop!(Probe: ignore confined::ZwpConfinedPointerV1);

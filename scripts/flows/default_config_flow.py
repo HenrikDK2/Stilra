@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess as sp
 import tempfile
+import time
 
 from flow_session import BIN, line, session
 
@@ -31,10 +32,19 @@ def default_config_file():
         assert not config.parent.exists()
 
         with session(env=env) as current:
+            started = time.monotonic_ns()
             defaults = sp.check_output([BIN / "wm", "--default-config"], env=current.env)
             assert config.read_bytes() == defaults
             sp.run([BIN / "wm", "--check-config", config], env=current.env, check=True)
+            trace = current.path / "trace"
+            assert not trace.exists()
             current.finish()
+            stopped = time.monotonic_ns()
+            rows = [entry.split(maxsplit=2) for entry in trace.read_text().splitlines()]
+            stamps = [int(stamp) for stamp, _, _ in rows]
+            assert stamps == sorted(stamps), rows
+            exits = [int(stamp) for stamp, event, arg in rows if (event, arg) == ("action", "exit")]
+            assert len(exits) == 1 and started <= exits[0] <= stopped, rows
 
         edited = defaults.replace(b"focus-follows-mouse = yes", b"focus-follows-mouse = no")
         assert edited != defaults
