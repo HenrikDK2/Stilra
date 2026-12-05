@@ -77,6 +77,11 @@ impl App {
     pub(in crate::app) fn archiver_reply(&mut self, command: String, found: bool) {
         if self.settings.archiver.first() == Some(&command) {
             self.ops.archive.available = found;
+
+            if found {
+                self.trace.archiver_ready();
+            }
+
             let state = if found { "ok" } else { "missing" };
             self.trace.emit(format_args!("files-archiver {state}"));
         }

@@ -75,6 +75,7 @@ struct App {
 
 struct Trace {
     enabled: bool,
+    archiver_ready: Option<PathBuf>,
     start: u64,
 }
 
@@ -82,7 +83,16 @@ impl Trace {
     fn new() -> Self {
         Self {
             enabled: std::env::var_os("WM_FILES_TRACE").is_some(),
+            archiver_ready: std::env::var_os("WM_FILES_TRACE_ARCHIVER_READY").map(PathBuf::from),
             start: monotonic_ns(),
+        }
+    }
+
+    fn archiver_ready(&self) {
+        if let Some(path) = &self.archiver_ready
+            && let Err(error) = std::fs::File::create(path)
+        {
+            eprintln!("files: could not signal archiver readiness: {error}");
         }
     }
 
