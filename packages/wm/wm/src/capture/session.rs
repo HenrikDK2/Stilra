@@ -28,6 +28,17 @@ pub(crate) struct Slot {
     pub(crate) used: u64,
     /// A worker copy wrote the buffer since its pages were last discarded.
     pub(crate) resident: bool,
+    /// The buffer is XRGB2101010: it receives the output's PQ pixels, not the SDR frame.
+    pub(crate) hdr: bool,
+}
+
+/// Shm formats a session offers for output frames.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Formats {
+    /// XRGB8888 only.
+    Sdr,
+    /// XRGB8888, and XRGB2101010 carrying the output's PQ pixels.
+    SdrAndHdr,
 }
 
 /// What a session's frames show.
@@ -83,6 +94,8 @@ pub(crate) struct Session {
     pub(crate) copying: Option<InFlight>,
     /// The last worker copy stopped early: the next runs to the end.
     pub(crate) protect: bool,
+    /// The session advertises XRGB2101010 beside XRGB8888 (HDR output, readable pixels).
+    pub(crate) formats: Formats,
 }
 
 impl Session {
@@ -105,6 +118,7 @@ impl Session {
             held: false,
             copying: None,
             protect: false,
+            formats: Formats::Sdr,
         }
     }
 
@@ -139,12 +153,20 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Arc::new(Target::new(buffer, crop, self.content.fourcc())?),
+            target: Arc::new(Target::new(
+                buffer,
+                crop,
+                self.content.fourcc(),
+                self.formats == Formats::SdrAndHdr,
+            )?),
             damage: FrameDamage::full(crop),
             crop,
             cursor: None,
             used: self.seq,
             resident: false,
+            hdr: buffer
+                .data::<crate::handlers::Buffer>()
+                .is_some_and(|shm| shm.ten_bit),
         };
 
         if let Some(index) = held {

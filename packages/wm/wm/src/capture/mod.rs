@@ -10,6 +10,7 @@ mod exclude;
 mod flush;
 mod frame;
 mod handoff;
+mod hdr;
 pub(crate) mod jobs;
 mod lifecycle;
 mod overlay;
@@ -30,7 +31,7 @@ mod window;
 pub(crate) use cursor::CursorSession;
 pub(crate) use exclude::BANNER;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
-pub(crate) use session::{Content, Session};
+pub(crate) use session::{Content, Formats, Session};
 pub(crate) use target::{Refused, XRGB8888};
 pub(crate) use trace::{CaptureEvent, StopReason};
 
@@ -82,6 +83,8 @@ pub(crate) struct Capture {
     pub(crate) jobs: jobs::Jobs,
     /// Results the worker returned, kept to reuse the allocation.
     finished: Vec<jobs::Finished>,
+    /// PQ pixels of the output as bytes, refilled each frame an HDR buffer waits for.
+    pub(crate) hdr_bytes: Vec<u8>,
 }
 
 impl Capture {

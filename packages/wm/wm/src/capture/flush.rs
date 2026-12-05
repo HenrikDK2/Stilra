@@ -47,6 +47,17 @@ impl State {
             self.flush_streams(pointer.as_ref());
         }
 
+        let hdr_ready = composed
+            && self.capture.sessions.iter().any(Session::wants_hdr)
+            && self.fill_hdr_bytes();
+
+        let hdr = Source {
+            frame: &self.capture.hdr_bytes,
+            stride: self.w as usize * 4,
+            pool: None,
+            lease: None,
+        };
+
         let output = Source {
             frame: &self.frame,
             stride: self.w as usize * 4,
@@ -114,6 +125,7 @@ impl State {
                     frame: &self.frame,
                     offset: 0,
                 }),
+                hdr: hdr_ready.then_some(&hdr),
             };
 
             if deliver(session, delivery).is_err() {
@@ -180,6 +192,8 @@ pub(super) struct Delivery<'a> {
     pub(super) poll: &'a Poll,
     /// Hands the copy to the capture worker; `None` copies here.
     pub(super) lender: Option<Lender<'a>>,
+    /// The output's PQ pixels for XRGB2101010 buffers; `None` when unavailable.
+    pub(super) hdr: Option<&'a Source<'a>>,
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
@@ -224,6 +238,21 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     };
 
     trace_format(session, index, delivery.bounds, delivery.trace);
+
+    // An XRGB2101010 buffer receives the PQ pixels: no sprite, mask or worker copy.
+    let mut delivery = delivery;
+
+    if session.slots[index].hdr {
+        let Some(source) = delivery.hdr else {
+            fail(session, FailureReason::BufferConstraints);
+            return Ok(());
+        };
+
+        delivery.source = source;
+        delivery.cursor = None;
+        delivery.overlay = None;
+        delivery.lender = None;
+    }
 
     // The sprite as this buffer shows it: clipped to the crop, hotspot at its origin.
     let cursor = delivery.cursor.clone().map(|placed| {

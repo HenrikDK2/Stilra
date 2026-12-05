@@ -7,7 +7,9 @@
 //! damage; each prints `captured <seq> rects=<x,y,w,h;...>` and writes the buffer as raw RGB
 //! to `OUT` (skipped for `-`); `s N` picks buffer number N (default 0) for later copies; `x`
 //! exits. Buffers are reused per size and number, so damage is per buffer. `screencopy-small`
-//! always attaches a 16x16 buffer.
+//! always attaches a 16x16 buffer. `screencopy-hdr` attaches XRGB2101010 buffers, prints
+//! `hdr offered <true|false>` after `capture ready`, and writes each pixel as three
+//! little-endian 16-bit codes (red, green, blue; 10 bits used).
 use super::*;
 use std::{fs::File, io::BufRead, os::unix::fs::FileExt};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
@@ -36,6 +38,8 @@ struct Screencopy {
     shm: Option<(u32, u32, u32)>,
     dmabuf: Option<(u32, u32, u32)>,
     buffer_done: bool,
+    /// The frame announced an XRGB2101010 buffer.
+    hdr: bool,
     damage: Vec<(u32, u32, u32, u32)>,
     outcome: Option<Outcome>,
 }
@@ -66,6 +70,10 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "linux_dmabuf event missing"
     );
     eprintln!("capture ready {width} {height}");
+
+    if mode == "screencopy-hdr" {
+        eprintln!("hdr offered {}", state.hdr);
+    }
 
     let mut held: Vec<Held> = Vec::new();
     let mut seq = 0;
@@ -146,7 +154,7 @@ pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         seq += 1;
 
         if out != "-" {
-            write_rgb(&held[index].file, size, &out)?;
+            write_rgb(&held[index].file, size, &out, mode == "screencopy-hdr")?;
         }
 
         let rects: Vec<String> = state
@@ -170,6 +178,7 @@ fn announce(
 ) -> Result<(), Box<dyn std::error::Error>> {
     state.shm = None;
     state.dmabuf = None;
+    state.hdr = false;
     state.buffer_done = false;
     state.outcome = None;
 
@@ -221,7 +230,11 @@ fn allocate(
         crate::harness::shm_file(len)?
     };
 
-    let format = wl_shm::Format::Xrgb8888;
+    let format = if mode == "screencopy-hdr" {
+        wl_shm::Format::Xrgb2101010
+    } else {
+        wl_shm::Format::Xrgb8888
+    };
     let buffer = crate::harness::file_buffer(globals, handle, &file, width, height, format)?;
 
     Ok(Held {
@@ -233,15 +246,29 @@ fn allocate(
 }
 
 /// Write the captured XRGB8888 buffer as raw RGB, replacing `out` atomically.
-fn write_rgb(file: &File, size: (u32, u32), out: &str) -> std::io::Result<()> {
+fn write_rgb(file: &File, size: (u32, u32), out: &str, hdr: bool) -> std::io::Result<()> {
     let mut pixels = vec![0; size.0 as usize * size.1 as usize * 4];
     file.read_exact_at(&mut pixels, 0)?;
-    let rgb: Vec<u8> = pixels
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
-        .collect();
+    let rgb: Vec<u8> = if hdr {
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|pixel| {
+                let word = u32::from_le_bytes(*pixel);
+
+                [20, 10, 0].map(|shift| ((word >> shift) & 1023) as u16)
+            })
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    } else {
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0]])
+            .collect()
+    };
     let temporary = format!("{out}.tmp");
     std::fs::write(&temporary, rgb)?;
 
@@ -279,11 +306,17 @@ impl Dispatch<frame::ZwlrScreencopyFrameV1, ()> for Screencopy {
     ) {
         match event {
             frame::Event::Buffer {
+                format,
                 width,
                 height,
                 stride,
-                ..
-            } => state.shm = Some((width, height, stride)),
+            } => {
+                if format == wayland_client::WEnum::Value(wl_shm::Format::Xrgb2101010) {
+                    state.hdr = true;
+                } else {
+                    state.shm = Some((width, height, stride));
+                }
+            }
             frame::Event::LinuxDmabuf {
                 format,
                 width,

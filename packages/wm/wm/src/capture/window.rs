@@ -81,7 +81,7 @@ impl State {
 
         let toplevel = &self.surfaces[root];
         let bounds = Rect::new(0, 0, toplevel.image_w.max(1), toplevel.image_h.max(1));
-        send_constraints(&object, (bounds.w, bounds.h), content);
+        send_constraints(&object, (bounds.w, bounds.h), content, false);
 
         let mut session = Session::new(id, Some(object), content);
         session.window = Some(Box::new(Window {
@@ -199,7 +199,7 @@ impl State {
         window.staging = PixelStorage::default();
 
         if let Some(object) = &session.object {
-            send_constraints(object, (bounds.w, bounds.h), session.content);
+            send_constraints(object, (bounds.w, bounds.h), session.content, false);
         }
 
         // Old buffers no longer match; the pending frame fails with buffer_constraints.
@@ -311,6 +311,7 @@ impl State {
             prepare_ns,
             trace: &mut self.trace,
             poll: &self.dma_poll,
+            hdr: None,
             lender: Some(Lender {
                 jobs: &mut self.capture.jobs,
                 frame: pixels,

@@ -1,6 +1,6 @@
 //! Capture session start and stop, and the buffer constraints a session advertises.
 
-use super::{Content, Session, StopReason, trace::CaptureEvent};
+use super::{Content, Formats, Session, StopReason, trace::CaptureEvent};
 
 use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
@@ -24,15 +24,20 @@ impl State {
         object: Option<ExtImageCopyCaptureSessionV1>,
         content: Content,
     ) {
+        let hdr = content != Content::Cursor && self.hdr_capture_available();
+
         if let Some(object) = &object {
             self.refresh_cursor_sprite();
             let area = content.area(self.bounds(), self.capture.sprite_size);
-            send_constraints(object, (area.w, area.h), content);
+            send_constraints(object, (area.w, area.h), content, hdr);
         }
 
-        self.capture
-            .sessions
-            .push(Session::new(id, object, content));
+        let mut session = Session::new(id, object, content);
+        if hdr {
+            session.formats = Formats::SdrAndHdr;
+        }
+
+        self.capture.sessions.push(session);
         self.panel_session_started(id, content);
         self.trace
             .push(Event::Capture(CaptureEvent::Session { id }));
@@ -79,6 +84,7 @@ pub(super) fn send_constraints(
     session: &ExtImageCopyCaptureSessionV1,
     size: (i32, i32),
     content: Content,
+    hdr: bool,
 ) {
     session.buffer_size(size.0 as u32, size.1 as u32);
 
@@ -86,6 +92,10 @@ pub(super) fn send_constraints(
         Content::Output { .. } => wl_shm::Format::Xrgb8888,
         Content::Cursor => wl_shm::Format::Argb8888,
     });
+
+    if hdr {
+        session.shm_format(wl_shm::Format::Xrgb2101010);
+    }
 
     if let Ok(device) = crate::handlers::linux_dmabuf::device_number()
         && device != 0
