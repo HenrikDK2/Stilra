@@ -25,9 +25,6 @@ use stilra_app::PixelCanvas;
 use stilra_sys::event::Timer;
 use stilra_ui::{Look, Shapes, Text};
 
-/// Ticket of pickers wm opened itself (switch, screenshot); no D-Bus session waits.
-pub const DIRECT_TICKET: u64 = u64::MAX;
-
 /// A picker or region overlay on screen.
 pub(super) struct Active {
     pub ticket: u64,
@@ -228,7 +225,6 @@ impl Host {
 
         let purpose = match request.kind {
             PickKind::ScreenCast => Purpose::ScreenCast,
-            PickKind::Switch => Purpose::Switch,
             PickKind::Screenshot | PickKind::Color => Purpose::Screenshot,
         };
 

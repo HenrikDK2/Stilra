@@ -94,13 +94,6 @@ impl FakeWm {
         self.display.flush_clients().unwrap();
     }
 
-    /// The user pressed Print: wm asks the portal for the screenshot picker.
-    pub fn screenshot_request(&mut self) {
-        self.share()
-            .picker_request(wm_share_v1::PickerKind::Screenshot, None);
-        self.display.flush_clients().unwrap();
-    }
-
     /// Asks the portal for consent to share a window with an untrusted exe.
     pub fn consent_request(&mut self, exe: &str, app_id: &str) {
         let handle = self.display.handle();

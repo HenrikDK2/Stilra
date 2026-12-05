@@ -1,6 +1,6 @@
 """Share picker flows: real wm and wm-portal, a private D-Bus bus, frame dumps.
 
-Print opens the picker in screenshot mode; keys drive it; pixel probes and
+Portal requests open the picker; keys drive it; pixel probes and
 the overlay's own wl_buffer release events are the only synchronization.
 """
 
@@ -78,7 +78,7 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
             # wm. Every advertised global lengthens each client's registry dump.
             fcntl.fcntl(s.wm.stderr.fileno(), F_SETPIPE_SZ, 1 << 20)
 
-            # Print and consent requests need a portal that owns its bus name.
+            # Requests need a portal that owns its bus name.
             line(log, rb"-> wm_share_v1@\d+\.ready")
 
             yield s
@@ -136,13 +136,9 @@ def pixel(shown, x, y):
     return tuple(shown.pixel(x, y))
 
 
-def open_picker(s):
-    """Print, then wait for the first painted frame to be consumed."""
-    s.send("Print")
-    released(s)
-
-
 def picker_open_close():
+    from portal_overlay_flow import open_picker
+
     with picker_session() as s:
         before = frame(s)
         open_picker(s)
@@ -160,13 +156,15 @@ def picker_open_close():
 
 
 def picker_buffer_expiry():
+    from portal_overlay_flow import request_picker
+
     with picker_session(size=(1280, 1024), env={"WM_TEST_TIME_SCALE": "200"}) as s:
-        s.send("Print")
+        request_picker(s)
         buffer = first_release_of_new_buffer(s)
         s.send("Escape")
         line(s.portal_log, rb"zwlr_layer_surface_v1@\d+\.destroy")
 
-        s.send("Print")
+        request_picker(s, index=1)
         release_or_expiry = rb"wl_buffer@" + buffer + rb"\.(release|destroy)"
         first = line(s.portal_log, release_or_expiry)
         assert b".release" in first, "quick reopen did not reuse the buffer"
@@ -179,15 +177,17 @@ def picker_buffer_expiry():
 # Accent ring pixel of a selected card, from the default dark theme.
 ACCENT = (0xF5, 0xA5, 0x24)
 
-# Left ring edge of the first Windows card in the 592x432 dialog.
-CARD_RING = (45, 250)
+# Left ring edge of the first Windows card.
+CARD_RING = (24, 175)
 
 
 def picker_windows():
+    from portal_overlay_flow import open_picker
+
     with picker_session() as s:
         s.client(200)
         s.client(90)
-        open_picker(s)
+        open_picker(s, screenshot=True)
         shown = frame(s, "windows-cards")
         assert pixel(shown, *CARD_RING) != ACCENT
 
@@ -222,6 +222,8 @@ def pointer(s, *commands):
 
 def picker_region():
     """Region tab, Enter draws: the overlay scrims outside the dragged rectangle."""
+    from portal_overlay_flow import open_picker
+
     with picker_session() as s:
         before = frame(s)
         open_picker(s)
@@ -348,13 +350,15 @@ PANEL_STRIP = 100
 
 
 def picker_screenshot():
-    """Print, pick the first screen: the saved PNG is the desktop without the picker."""
+    """Request a screenshot of the first screen and verify the saved PNG."""
+    from portal_overlay_flow import open_picker
+
     with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
         with picker_session(env={"XDG_PICTURES_DIR": pictures, "WAYLAND_DEBUG": None}) as s:
             before = frame(s)
             listener = s.process([HELPER, "control-ext", "listen"], stderr=sp.PIPE)
             line(listener.stderr, b"control ready")
-            open_picker(s)
+            open_picker(s, screenshot=True)
             s.send("ctrl+1")
             released(s)
             s.send("1")
@@ -365,7 +369,7 @@ def picker_screenshot():
             line(s.portal_log, rb"-> wm_share_v1@\d+\.still_source")
             line(s.portal_log, rb"-> wm_share_session_v1@\d+\.stop")
 
-            # Print also puts the PNG on the clipboard.
+            # The request also asked for a clipboard copy.
             line(listener.stderr, b"control selection image/png png")
             saved = list((Path(pictures) / "Screenshots").glob("Screenshot from *.png"))
             assert len(saved) == 1, saved

@@ -343,7 +343,7 @@ impl State {
             return;
         };
 
-        // A switchable stream stays switchable, so `share switch` still finds it.
+        // A switchable stream stays switchable after replacing its source.
         let source = match stream.source {
             ShareSource::Switchable(_) => ShareSource::Switchable(Box::new(content)),
             _ => content,

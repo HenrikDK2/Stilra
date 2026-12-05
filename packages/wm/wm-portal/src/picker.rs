@@ -8,7 +8,7 @@
 //! A color pick (PickColor) answers `color <x> <y>` with that frame pixel after
 //! the frame arrives; `cancel` and `hold` act as for sharing.
 use crate::{
-    grants::source::{Options, SOURCE_MONITOR, SOURCE_WINDOW, Selection, Source},
+    grants::source::{Options, Selection, Source},
     protocol::share::wm_share_consent_v1::{self, WmShareConsentV1},
     wm::WmLink,
 };
@@ -51,15 +51,12 @@ mod thumbs;
 mod ui;
 
 pub use bind::{BindItem, BindOutcome, BindRequest};
-pub use host::DIRECT_TICKET;
 
 /// Why a pick opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickKind {
     ScreenCast,
-    /// wm asked: choose a new source for a running session.
-    Switch,
-    /// wm asked: choose a source for one still image.
+    /// Screenshot call: choose a source for one still image.
     Screenshot,
     /// PickColor: a loupe over one output, a click picks a pixel.
     Color,
@@ -131,9 +128,6 @@ pub trait Picker {
     fn consent(&mut self, request: ConsentRequest) {
         request.object.answer(wm_share_consent_v1::Answer::Deny);
     }
-
-    /// wm opened a switch or screenshot picker.
-    fn direct(&mut self, _kind: PickKind) {}
 
     /// wm withdrew the consent request behind `object`.
     fn consent_cancelled(&mut self, _object: &WmShareConsentV1) {}
@@ -245,11 +239,6 @@ impl Picker for Scripted {
         };
 
         self.picked.push((ticket, outcome));
-    }
-
-    fn direct(&mut self, _kind: PickKind) {
-        self.finished
-            .push((DIRECT_TICKET, SOURCE_MONITOR | SOURCE_WINDOW));
     }
 
     fn close(&mut self, ticket: u64) {

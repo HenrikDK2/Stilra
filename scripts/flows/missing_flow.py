@@ -22,8 +22,7 @@ def missing_components():
             for block in ("panel", "wallpaper", "theme", "screenshare"):
                 assert f"\n{block} {{" not in config
 
-            # Print: no portal to ask. Super+E, Super+Return: missing programs show notices.
-            s.send("Print")
+            # Super+E and Super+Return show notices for missing programs.
             output = bytearray()
 
             for key, program in (("Super+E", b"files"), ("Super+Return", b"foot")):

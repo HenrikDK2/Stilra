@@ -1,10 +1,9 @@
-//! `org.freedesktop.impl.portal.Screenshot` v3 and the Print key.
+//! `org.freedesktop.impl.portal.Screenshot` v3.
 //!
-//! An interactive Screenshot call opens the picker in screenshot mode; Print
-//! opens it from wm (`DIRECT_TICKET`). Either way the chosen source is
+//! An interactive Screenshot call opens the picker in screenshot mode. The chosen source is
 //! captured as one still through wm, encoded as PNG on a worker thread and
 //! saved under `<pictures>/Screenshots`. A call answers with the file's
-//! `file://` URI; Print only saves. Non-interactive calls skip the picker and
+//! `file://` URI. Non-interactive calls skip the picker and
 //! capture the first output. PickColor shares the capture path (see `color`).
 mod color;
 mod job;
@@ -17,7 +16,7 @@ use crate::{
     bus::Bus,
     capture::{Key, WmRequest, reason},
     grants::source::Selection,
-    picker::{DIRECT_TICKET, PickOutcome, Picker},
+    picker::{PickOutcome, Picker},
     screencast::{RESPONSE_CANCELLED, RESPONSE_OTHER, RESPONSE_SUCCESS, response},
 };
 
@@ -87,9 +86,9 @@ impl Screenshots {
         self.saver.fd()
     }
 
-    /// The picker ticket belongs to a screenshot (a call or the Print key).
+    /// The picker ticket belongs to a Screenshot call.
     pub fn owns_ticket(&self, ticket: u64) -> bool {
-        ticket == DIRECT_TICKET || self.owns_key(ticket)
+        self.owns_key(ticket)
     }
 
     /// The wm capture key belongs to a screenshot.
@@ -107,22 +106,13 @@ impl Screenshots {
         key
     }
 
-    /// A picker answer for a Screenshot call or the Print key.
+    /// A picker answer for a Screenshot call.
     pub fn pick_outcome(
         &mut self,
-        ticket: u64,
+        key: u64,
         outcome: PickOutcome,
         env: &mut Env,
     ) -> io::Result<()> {
-        let key = match (ticket, &outcome) {
-            // Print only exists once something was chosen.
-            (DIRECT_TICKET, PickOutcome::Chosen { .. }) => {
-                self.new_job(Origin::Print, String::new(), Stage::Picking)
-            }
-            (DIRECT_TICKET, _) => return Ok(()),
-            _ => ticket,
-        };
-
         match outcome {
             PickOutcome::Chosen { selection, .. } => self.locate(key, Some(selection), env),
             PickOutcome::Color(color) => self.finish(key, Outcome::Color(color), env),
@@ -167,10 +157,6 @@ impl Screenshots {
 
                 call
             }
-            Origin::Print => {
-                report_print(&outcome);
-                return Ok(());
-            }
         };
 
         let (code, results) = match outcome {
@@ -184,14 +170,5 @@ impl Screenshots {
         };
 
         env.bus.send(response(&call, code, results))
-    }
-}
-
-/// Print has no caller: the log is its only report.
-fn report_print(outcome: &Outcome) {
-    match outcome {
-        Outcome::Saved(uri) => stilra_log::info!("app", "wm-portal: screenshot saved {uri}"),
-        Outcome::Failed => stilra_log::warn!("app", "wm-portal: screenshot failed"),
-        Outcome::Color(_) | Outcome::Cancelled => {}
     }
 }

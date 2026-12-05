@@ -13,7 +13,7 @@ mod shortcuts;
 mod topology;
 
 use crate::{
-    picker::{ConsentRequest, PickKind},
+    picker::ConsentRequest,
     protocol::share::{
         wm_share_consent_v1::{self, WmShareConsentV1},
         wm_share_v1::{self, WmShareV1},
@@ -41,8 +41,6 @@ pub enum WmEvent {
     Remember(bool),
     Consent(ConsentRequest),
     ConsentCancelled(WmShareConsentV1),
-    /// wm opens the picker itself (switch or screenshot action).
-    Picker(PickKind),
     /// Config `max_fps`; 0: auto.
     MaxFps(u32),
     Capture {
@@ -256,14 +254,6 @@ impl Dispatch<WmShareV1, ()> for State {
                 source_kind: u32::from(source_kind),
                 label: source_label,
             })),
-            wm_share_v1::Event::PickerRequest { kind, .. } => {
-                let kind = match kind {
-                    WEnum::Value(wm_share_v1::PickerKind::Switch) => PickKind::Switch,
-                    _ => PickKind::Screenshot,
-                };
-
-                state.events.push(WmEvent::Picker(kind))
-            }
             wm_share_v1::Event::ShortcutStatus { session, id, bound } => {
                 state.events.push(WmEvent::ShortcutStatus {
                     session,

@@ -1,9 +1,7 @@
 //! `Picker` implementation over `Host`, and wm-initiated entry points.
 use super::{
-    BindOutcome, BindRequest, ConsentRequest, PickKind, PickOutcome, PickRequest, Picker,
-    consent::Consent,
-    host::{DIRECT_TICKET, Host},
-    surface::Kind,
+    BindOutcome, BindRequest, ConsentRequest, PickOutcome, PickRequest, Picker, consent::Consent,
+    host::Host, surface::Kind,
 };
 
 use crate::{
@@ -57,10 +55,6 @@ impl Picker for Real {
         self.0.consent(request);
     }
 
-    fn direct(&mut self, kind: PickKind) {
-        self.0.direct(kind);
-    }
-
     fn consent_cancelled(&mut self, object: &WmShareConsentV1) {
         self.0.consent_cancelled(object);
     }
@@ -84,18 +78,6 @@ pub(super) fn time_scale() -> u32 {
 }
 
 impl Host {
-    /// Picker opened by wm itself: switch or screenshot.
-    pub fn direct(&mut self, kind: PickKind) {
-        self.open(PickRequest {
-            ticket: DIRECT_TICKET,
-            kind,
-            app_id: String::new(),
-            types: crate::grants::source::SOURCE_MONITOR | crate::grants::source::SOURCE_WINDOW,
-            preselect: None,
-            remember: false,
-        });
-    }
-
     /// Shows the dialog once the overlay globals are bound; asks for them first.
     pub fn consent(&mut self, request: ConsentRequest) {
         self.subscribe();

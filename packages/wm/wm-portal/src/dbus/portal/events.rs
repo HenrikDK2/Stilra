@@ -65,7 +65,6 @@ impl Portal {
                 WmEvent::Remember(ask) => self.remember = ask,
                 WmEvent::Consent(request) => self.picker.consent(request),
                 WmEvent::ConsentCancelled(object) => self.picker.consent_cancelled(&object),
-                WmEvent::Picker(kind) => self.picker.direct(kind),
                 WmEvent::MaxFps(max_fps) => self.streams.set_max_fps(max_fps),
                 WmEvent::ShortcutStatus { session, id, bound } => {
                     self.shortcut_status(&session, &id, bound)?

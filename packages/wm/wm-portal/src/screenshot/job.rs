@@ -11,8 +11,6 @@ pub(super) enum Origin {
         handle: String,
         copy: bool,
     },
-    /// The Print key: the file is the only result; the PNG also goes to the clipboard.
-    Print,
     /// A PickColor call; `handle` is its Request object path. The still is
     /// never saved: the picker reads the pixel from it.
     Color { call: Box<Message>, handle: String },
@@ -23,22 +21,20 @@ impl Origin {
     pub(super) fn copies(&self) -> bool {
         match self {
             Self::Request { copy, .. } => *copy,
-            Self::Print => true,
             Self::Color { .. } => false,
         }
     }
 
     /// The Request object path of the call, if a call started the job.
-    pub(super) fn handle(&self) -> Option<&str> {
+    pub(super) fn handle(&self) -> &str {
         match self {
-            Self::Request { handle, .. } | Self::Color { handle, .. } => Some(handle),
-            Self::Print => None,
+            Self::Request { handle, .. } | Self::Color { handle, .. } => handle,
         }
     }
 }
 
 pub(super) enum Stage {
-    /// The picker is open (D-Bus calls only; Print jobs start after the pick).
+    /// The picker is open.
     Picking,
     /// Waiting for wm's topology to resolve the choice; `None`: first output.
     Locating(Option<Selection>),

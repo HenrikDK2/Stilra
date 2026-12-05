@@ -200,10 +200,8 @@ fn action(args: &[&str]) -> Option<Action> {
         ["fullscreen"] => Action::Fullscreen,
         ["exit"] => Action::Exit,
         ["close"] => Action::Close,
-        ["share", "switch"] => Action::ShareSwitch,
         ["share", "private"] => Action::SharePrivate,
         ["share", "stop"] => Action::ShareStop,
-        ["screenshot"] => Action::Screenshot,
         ["layout", dir @ ("next" | "prev")] => Action::CycleLayout {
             forward: *dir == "next",
         },
