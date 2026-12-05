@@ -43,6 +43,11 @@ let
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus ]}
+      install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
+      substituteInPlace "$out/bin/stilra-logs" \
+        --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
+      wrapProgram "$out/bin/stilra-logs" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.gawk pkgs.gnutar pkgs.gzip ]}
     '';
   };
 
