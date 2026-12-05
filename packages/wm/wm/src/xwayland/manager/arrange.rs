@@ -1,6 +1,8 @@
 use super::*;
 impl Manager {
     pub fn sync(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
+        self.publish_dpi(s)?;
+
         let Some(a) = &self.atoms else {
             return self.flush(poll);
         };
@@ -168,19 +170,23 @@ impl Manager {
                 None => Some(s.bounds()),
             };
 
-            // X root coordinates are logical: X clients render at scale 1.
+            // X root units: output pixels at native scale, logical units otherwise.
+            let xscale = s.xscale();
             let requested = w.requested;
             let (left, top, width, height) =
-                s.scale
-                    .rect_to_physical((requested.x, requested.y, requested.w, requested.h));
+                xscale.rect_to_physical((requested.x, requested.y, requested.w, requested.h));
             let requested = Rect::new(left, top, width, height);
 
             let r = base.map(|p| {
                 if w.override_redirect {
                     requested
                 } else {
-                    let width = requested.w.min(p.w).max(1);
-                    let height = requested.h.min(p.h).max(1);
+                    // Client-drawn shadow lies outside the window: the tile hugs the rest.
+                    let [left, right, top, bottom] = w.extents.unwrap_or_default();
+                    let shadow_w = xscale.to_physical(left + right);
+                    let shadow_h = xscale.to_physical(top + bottom);
+                    let width = (requested.w - shadow_w).clamp(1, p.w.max(1));
+                    let height = (requested.h - shadow_h).clamp(1, p.h.max(1));
                     Rect::new(
                         p.x + (p.w - width) / 2,
                         p.y + (p.h - height) / 2,
@@ -219,6 +225,7 @@ impl Manager {
         }
 
         let mut focus = 0;
+        let xscale = s.xscale();
 
         for surf in &mut s.surfaces {
             let Some(id) = surf.xwindow else { continue };
@@ -232,6 +239,8 @@ impl Manager {
                 s.activation.set_urgent(surf.id, w.urgent && !focused);
                 s.panel.dirty = true;
             }
+
+            apply_extents(w, surf, s.scale, &mut s.dirty);
 
             if std::mem::take(&mut w.class_changed) {
                 s.panel.dirty = true;
@@ -259,22 +268,7 @@ impl Manager {
                 focus = id;
             }
 
-            if !w.override_redirect && surf.rect.is_some() && w.rect != Some(surf.content()) {
-                let r = surf.content();
-                w.rect = Some(r);
-                let (left, top, width, height) = s.scale.rect_to_logical((r.x, r.y, r.w, r.h));
-                self.conn.configure_window(
-                    id,
-                    31,
-                    &[
-                        left as u32,
-                        top as u32,
-                        width.max(1) as u32,
-                        height.max(1) as u32,
-                        0,
-                    ],
-                )?;
-            }
+            configure_managed(&mut self.conn, id, w, surf, xscale)?;
 
             let full = s.model.fullscreen(surf.id);
             let maximized = !s.model.floating(surf.id);
@@ -298,5 +292,69 @@ impl Manager {
         s.resolve_effects();
 
         Ok(focus)
+    }
+}
+
+fn configure_managed(
+    conn: &mut Connection,
+    id: u32,
+    window: &mut Window,
+    surface: &crate::state::Surface,
+    scale: crate::scale::Scale,
+) -> io::Result<()> {
+    if window.override_redirect || surface.rect.is_none() {
+        return Ok(());
+    }
+
+    let content = surface.content();
+    let (left, top, width, height) =
+        scale.rect_to_logical((content.x, content.y, content.w, content.h));
+    let [shadow_left, shadow_right, shadow_top, shadow_bottom] = window.extents.unwrap_or_default();
+    let rect = Rect::new(
+        left - shadow_left,
+        top - shadow_top,
+        (width + shadow_left + shadow_right).max(1),
+        (height + shadow_top + shadow_bottom).max(1),
+    );
+
+    // Keep the cache in X units for synthetic ConfigureNotify and scale reloads.
+    if window.rect != Some(rect) {
+        conn.configure_window(
+            id,
+            31,
+            &[
+                rect.x as u32,
+                rect.y as u32,
+                rect.w as u32,
+                rect.h as u32,
+                0,
+            ],
+        )?;
+        window.rect = Some(rect);
+    }
+
+    Ok(())
+}
+
+/// Copies a changed `_GTK_FRAME_EXTENTS` to the surface so its window
+/// geometry (border, hit test, layout) excludes the client-drawn shadow, and
+/// forces the X window to be configured again with the margins added.
+fn apply_extents(
+    window: &mut Window,
+    surface: &mut crate::state::Surface,
+    output: crate::scale::Scale,
+    dirty: &mut crate::render::Damage,
+) {
+    if !std::mem::take(&mut window.extents_changed) {
+        return;
+    }
+
+    surface.xextents = window.extents;
+    window.rect = None;
+
+    if surface.refresh_geometry(output)
+        && let Some(rect) = surface.rect
+    {
+        dirty.add(rect);
     }
 }

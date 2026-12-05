@@ -1,11 +1,15 @@
 #[path = "xwayland/effects.rs"]
 mod effects;
+#[path = "xwayland/events.rs"]
+mod events;
 #[path = "xwayland/mixed.rs"]
 mod mixed;
 #[path = "xwayland/readiness.rs"]
 mod readiness;
 #[path = "xwayland/requests.rs"]
 mod requests;
+#[path = "xwayland/scale.rs"]
+mod scale;
 #[path = "../../wm-x11/examples/support/mod.rs"]
 mod support;
 use std::{
@@ -17,6 +21,7 @@ use std::{
     time::Duration,
 };
 
+use events::*;
 use support::Driver;
 use wm_x11::Event;
 
@@ -114,8 +119,16 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
     };
 
     let dir = Path::new(&dir);
-    fs::write(dir.join("config"), effects::config(name))?;
+    fs::write(
+        dir.join("config"),
+        scale::config(name).unwrap_or_else(|| effects::config(name)),
+    )?;
     let mut command = Command::new(dir.join("bin/wm"));
+
+    if name == "scale::upscale" {
+        command.args(["--outputs", "2"]);
+    }
+
     let barrier = (mode == "all")
         .then(|| readiness::bind(dir, &mut command))
         .transpose()?;
@@ -194,7 +207,8 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
         }
 
         d.c.clear_window(w)?;
-        geometry(&mut d, w, 316, 236)?;
+        let (tile, full) = scale::sizes(name);
+        geometry(&mut d, w, tile.0, tile.1)?;
         let seq = d.c.get_input_focus()?;
         assert_eq!(d.reply(seq, |r| Ok(r.id()))?, w);
 
@@ -217,7 +231,7 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
             atoms.state,
             [1, atoms.fullscreen, 0, 1, 0],
         )?;
-        geometry(&mut d, w, 320, 240)?;
+        geometry(&mut d, w, full.0, full.1)?;
 
         if let Some(fd) = ready.as_mut() {
             use std::io::{Read, Write};
@@ -229,6 +243,10 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
 
         if name == "effects::pixels" {
             return effects::run(dir, pid, &mut d, w, &atoms);
+        }
+
+        if name.starts_with("scale::") {
+            return scale::run(dir, pid, &mut d, w, &atoms, name);
         }
 
         if name == "requests::title_drag" {
@@ -286,49 +304,4 @@ exec /proc/self/fd/7 --exact "$2" --nocapture"#;
     );
 
     Ok(())
-}
-
-fn geometry(d: &mut Driver, w: u32, width: u16, height: u16) -> io::Result<()> {
-    eprintln!("waiting for window {w:#x} geometry {width}x{height}");
-
-    loop {
-        if matches!(d.event()?,Event::Configure{window,geometry,..} if window==w && geometry.width==width && geometry.height==height)
-        {
-            return Ok(());
-        }
-    }
-}
-
-fn key(d: &mut Driver, w: u32, expected: u8, down: bool) -> io::Result<()> {
-    loop {
-        if matches!(d.event()?,Event::Key{window,code,pressed} if window==w && code==expected && pressed==down)
-        {
-            return Ok(());
-        }
-    }
-}
-
-fn wait_line(reader: &mut impl BufRead, expected: &str) -> io::Result<()> {
-    eprintln!("waiting for client event {expected:?}");
-    let mut text = String::new();
-
-    loop {
-        text.clear();
-
-        if reader.read_line(&mut text)? == 0 {
-            return Err(io::Error::other(format!("EOF waiting for {expected}")));
-        }
-
-        if text.trim() == expected {
-            return Ok(());
-        }
-    }
-}
-
-fn focused(d: &mut Driver, w: u32) -> io::Result<()> {
-    loop {
-        if matches!(d.event()?,Event::Focus{window,entered:true} if window==w) {
-            return Ok(());
-        }
-    }
 }

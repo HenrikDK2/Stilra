@@ -65,6 +65,8 @@ fn decode_event(code: u8, bytes: &[u8], fixes_event: Option<u8>) -> Event {
             window: word_at(12),
             button: bytes[1],
             pressed: code == CODE_BUTTON_PRESS,
+            x: short(bytes, 24) as i16,
+            y: short(bytes, 26) as i16,
         },
         CODE_FOCUS_IN | CODE_FOCUS_OUT => Event::Focus {
             window: word_at(OFFSET_FIRST_WINDOW),

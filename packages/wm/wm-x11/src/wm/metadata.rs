@@ -80,6 +80,8 @@ pub enum Metadata<'a> {
         base: Option<(i32, i32)>,
         gravity: Option<u32>,
     },
+    /// `_GTK_FRAME_EXTENTS`: client-drawn shadow width left, right, top, bottom.
+    FrameExtents([i32; 4]),
     MotifHints {
         flags: u32,
         functions: u32,
@@ -118,6 +120,23 @@ impl Atoms {
         self.decode_word_metadata(atom, property)
     }
 
+    /// Window properties `metadata` decodes and a window manager tracks.
+    pub fn window_properties(&self) -> [u32; 11] {
+        [
+            self.class,
+            self.net_name,
+            self.name,
+            self.protocols,
+            self.hints,
+            self.normal_hints,
+            self.transient,
+            self.window_type,
+            self.motif,
+            self.gtk_frame_extents,
+            self.state,
+        ]
+    }
+
     /// Decodes the format-32 properties: atom lists, ids and hint structs.
     fn decode_word_metadata<'a>(&self, atom: u32, property: &Property<'a>) -> Option<Metadata<'a>> {
         let word_count = property.data.len() / 4;
@@ -132,6 +151,9 @@ impl Atoms {
             atom if atom == self.state && kind == ATOM_ATOM => Metadata::States(list),
             atom if atom == self.pid && kind == ATOM_CARDINAL && word_count == 1 => {
                 Metadata::Pid(value_at(0))
+            }
+            atom if atom == self.gtk_frame_extents && kind == ATOM_CARDINAL && word_count == 4 => {
+                Metadata::FrameExtents([0, 1, 2, 3].map(|index| value_at(index) as i32))
             }
             atom if atom == self.transient && kind == ATOM_WINDOW && word_count == 1 => {
                 Metadata::TransientFor(value_at(0))

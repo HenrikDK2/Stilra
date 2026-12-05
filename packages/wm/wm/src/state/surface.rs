@@ -25,6 +25,10 @@ pub struct Surface {
     pub xrole: bool,
     pub xfloating: bool,
     pub xoverride: bool,
+    /// X11 client at native scale: buffer pixels are output pixels.
+    pub xnative: bool,
+    /// `_GTK_FRAME_EXTENTS` of the X11 window (left, right, top, bottom, X units).
+    pub xextents: Option<[i32; 4]>,
     pub xowner: u32,
     pub xpressed: [u64; 4],
     pub blur: crate::effects::BackgroundBlur,

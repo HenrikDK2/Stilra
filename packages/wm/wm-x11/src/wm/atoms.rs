@@ -73,4 +73,5 @@ atoms! {
     fullscreen = "_NET_WM_STATE_FULLSCREEN",
     surface_id = "WL_SURFACE_ID",
     surface_serial = "WL_SURFACE_SERIAL",
+    gtk_frame_extents = "_GTK_FRAME_EXTENTS",
 }

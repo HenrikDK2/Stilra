@@ -14,6 +14,9 @@ pub struct Visual {
 pub struct Screen {
     pub root: u32,
     pub root_visual: u32,
+    /// Root window size in pixels.
+    pub width: u16,
+    pub height: u16,
     pub depth: u8,
     pub visuals: Vec<Visual>,
 }
@@ -89,6 +92,8 @@ impl Setup {
         Ok(Screen {
             root: word(screen, 0),
             root_visual: word(screen, 32),
+            width: u16::from_le_bytes([screen[20], screen[21]]),
+            height: u16::from_le_bytes([screen[22], screen[23]]),
             depth: screen[38],
             visuals,
         })

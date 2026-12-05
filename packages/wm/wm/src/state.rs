@@ -72,6 +72,8 @@ pub struct State {
     pub xfocus: crate::xwayland::FocusDelivery,
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
+    /// X11 clients draw at output pixels (`output { xwayland-scale native }`).
+    pub xnative: bool,
     pub clipboard: crate::handlers::Clipboard,
     pub(crate) cursor: crate::handlers::cursor_shape::Cursor,
     pub(crate) activation: crate::handlers::activation::Activation,
@@ -181,6 +183,7 @@ impl State {
             dma_release: Default::default(),
             panel: Default::default(),
             xkeys: Default::default(),
+            xnative: true,
             xclose: Vec::new(),
             xwindows_changed: false,
             xfocus: Default::default(),

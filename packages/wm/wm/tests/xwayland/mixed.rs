@@ -79,7 +79,7 @@ pub(super) fn interactions(
         );
 
         loop {
-            if matches!(d.event()?,Event::Button{window,button:1,pressed:true} if window==w) {
+            if matches!(d.event()?,Event::Button{window,button:1,pressed:true,..} if window==w) {
                 break;
             }
         }
