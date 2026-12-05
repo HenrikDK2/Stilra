@@ -193,7 +193,7 @@ def share_switch():
 
 def share_sources():
     """Ultrawide halves, stills, refresh, and stale captures of a replaced pool."""
-    with portal_session() as (s, portal):
+    with portal_session("--outputs", "2", config="output WM-2 {\n enabled = no\n}\n") as (s, portal):
         patch = background(s, 40)
         patch(200, 40, 32, 32, 180)
         portal.ok("source out output WM-1")
@@ -231,10 +231,35 @@ def share_sources():
         portal.cmd("pool still 2")
         portal.ok("arm still 0")
         assert portal.frame("still")[1] == s.pixels()
+
+        config = s.path / "config/stilra/config"
+        config.write_text("")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("source second output WM-2")
+        portal.negotiate("session second second 1 0 0 0")
+        portal.cmd("pool second 2")
+        portal.ok("arm second 0")
+        _, live = portal.frame("second")
+        portal.poll()
+
+        config.write_text("output WM-2 {\n enabled = no\n}\n")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("arm second 0")
+        _, closed = portal.frame("second")
+        assert closed != live
+        assert "state:second:3" in portal.poll()
+
+        config.write_text("")
+        line(s.wm.stderr, b"config ok$")
+        portal.ok("arm second 0")
+        assert portal.frame("second")[1] == live
+        events = portal.poll()
+        assert "state:second:0" in events
+        assert not any(token.startswith(("done:second", "stopped:second")) for token in events)
         trace = s.finish()
 
     sessions = [row for row in captures(trace) if row[0] == "capture-session"]
-    assert len(sessions) == 1 and "src=region:0,0,160,240" in sessions[0], sessions
+    assert len(sessions) == 2 and "src=region:0,0,160,240" in sessions[0], sessions
 
 
 def share_thumbnail():

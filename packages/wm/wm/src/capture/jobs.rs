@@ -50,6 +50,17 @@ pub(crate) struct Finished {
 }
 
 impl State {
+    /// Keep portal pools across a canvas resize, discarding copies of the old canvas.
+    pub(crate) fn capture_canvas_changed(&mut self) {
+        for stream in &mut self.capture.streams {
+            if let Some(copy) = &mut stream.copying {
+                copy.masked = true;
+            }
+
+            stream.damage_all();
+        }
+    }
+
     /// Keep a copy that crossed the lock boundary from announcing old pixels.
     pub(crate) fn capture_lock_changed(&mut self) {
         let locked = self.session_lock.locked();

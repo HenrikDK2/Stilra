@@ -71,6 +71,10 @@ impl State {
             self.stop_stream(id, StopReason::User);
         }
 
+        self.stop_direct_captures();
+    }
+
+    pub(crate) fn stop_direct_captures(&mut self) {
         while let Some(session) = self.capture.sessions.first() {
             let id = session.id;
 

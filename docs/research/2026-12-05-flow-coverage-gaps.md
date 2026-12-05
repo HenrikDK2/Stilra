@@ -26,7 +26,7 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Linux DMA-BUF / Explicit sync | 481 → Release point stays unsignaled while a copy still reads a retired buffer. | `syncobj_flow`, `kms_scanout_flow` | Open |
 | Color management | 485 → Unsetting a surface description on commit restores SDR sRGB. | `color_sdr_flow`, `output_color_flow` | Closed by `color-management` |
 | Screen sharing | 499 → Portal crash retries with increasing backoff and resets it after ready. | `policy-portal-lost` verifies pending consent denial | Closed by `policy-portal-lost` |
-| Screen sharing | 513 → Removed output produces closed card and its return resumes the same portal stream. | `share_flow`, `capture-window-gone`, `outputs-hotplug` | Open |
+| Screen sharing | 513 → Removed output produces closed card and its return resumes the same portal stream. | `share-sources` | Closed — fixed canvas resize stopping portal streams |
 | Screen sharing | 519 → Seventeenth direct session gets stopped and a new one works after a slot frees. | `policy_flow` | Closed by `policy-rule` |
 | Screen sharing config | 128, 134 → Notification toasts are held until the last capture ends. The reload bullet explicitly describes the hold as pending. | `screenshare-config` checks the flag in the portal config event | Pending implementation — see screenshare reload spec |
 | Restore data | 537 → An app's prior source is preselected but still requires confirmation. | `wm-portal/tests/flows/restore.rs`, `grants.rs` | Open |
