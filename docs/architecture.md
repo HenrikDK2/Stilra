@@ -117,7 +117,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
   hooks/             Claude and Codex shell guards and git hooks (commit-msg, strip-attribution)
-  dev/               check-gate.py schedules the full gate; lead-merge merges and checks batches; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
+  dev/               check-gate.py schedules gate stages; check_gate_cache.py records passing suite input hashes on clean main; lead-merge merges and checks batches; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
 ```
 
 ## Packages

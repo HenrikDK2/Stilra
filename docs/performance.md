@@ -49,7 +49,8 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Feature slices run hot-path smoke rows only and answer the checklist.
 - Optimization: fresh agent after the feature commit, fixed base SHA, remeasure after rebase only if measured paths changed; commit wins with numbers, report rejected trials.
 - Stop an area when a round's summed gains (latency, CPU, RAM, GPU, wakes) stay under 10%; binary size never counts; growth up to +16 KB per slice is pre-approved when the gate is clean.
-- Tests: use optimized builds with dev assertions; parallelize independent lints and run preflight before reserving shared build artifacts and physical cores for the gate.
+- Tests: use optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, and keep compilation off cores running timed flows.
+- Reuse a passing suite on clean main when repository inputs, compiled artifacts, execution environment and CPU affinity match.
 - Queue flow suites on overlapping physical cores before timing. Overlap protocol waits in independent sessions and keep pacing and dedicated GPU measurements alone.
 
 ## Keeping this file current

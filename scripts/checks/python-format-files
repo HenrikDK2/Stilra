@@ -161,6 +161,7 @@ scripts/flows/portal_overlay_flow.py
 scripts/dev/ppm2png
 scripts/dev/lead-merge
 scripts/dev/check-gate.py
+scripts/dev/check_gate_cache.py
 scripts/flows/panel_dashboard_flow.py
 scripts/flows/panel_dashboard_geometry.py
 scripts/flows/panel_fixture.py
