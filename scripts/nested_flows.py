@@ -1,0 +1,95 @@
+"""Nested input capture: a click captures host input, Right Ctrl releases it."""
+
+import subprocess as sp
+
+from pointer_flows import pointer_stream
+
+# The nested window is 200x120, centered on the 320x240 host output at (60, 60).
+WINDOW_POINT = (76, 76)
+
+
+def start_nested(host, line, BIN, HELPER, *extra):
+    """Start a nested wm inside `host` with one client window; return both processes."""
+    child = host.process(
+        [
+            BIN / "wm",
+            "--backend",
+            "nested",
+            "--socket",
+            "inner",
+            "--trace",
+            host.path / "nested.trace",
+            *extra,
+        ],
+        stdout=sp.PIPE,
+        stderr=sp.PIPE,
+    )
+    assert child.stdout.readline() == b"inner\n"
+    window = host.process(["env", "WAYLAND_DISPLAY=inner", HELPER, "95"], stderr=sp.PIPE)
+    line(window.stderr, b"frame done")
+
+    return child, window
+
+
+def click(pointer, x, y):
+    pointer("move", x, y)
+    pointer("button", "left", "down")
+    pointer("button", "left", "up")
+
+
+def capture(session, line, BIN, HELPER):
+    """A click captures: the host pointer stays locked and Super reaches the nested wm."""
+    with session() as host:
+        child, window = start_nested(host, line, BIN, HELPER, "--size", "200x120")
+        pointer = pointer_stream(host, line, BIN)
+        click(pointer, *WINDOW_POINT)
+        line(child.stderr, b"input captured; Right Ctrl releases")
+        line(window.stderr, b"button 272")
+
+        # Locked: the host pointer stays put, and the motion delta (224, 0) moves only
+        # the nested cursor, clamped to the nested output's right edge at (199, 16).
+        # Unlocked, the host pointer would leave the window. The client sits at (2, 2).
+        pointer("move", 300, WINDOW_POINT[1])
+        line(window.stderr, b"motion 197 14")
+
+        # The host passes its own exit shortcut to the nested wm.
+        host.send("Super+Shift+E")
+        assert child.wait() == 0
+        host.finish()
+
+
+def release(session, line, BIN, HELPER):
+    """Right Ctrl releases the capture; Super then goes to the host until the next click."""
+    with session() as host:
+        child, _ = start_nested(host, line, BIN, HELPER, "--size", "200x120")
+        pointer = pointer_stream(host, line, BIN)
+        click(pointer, *WINDOW_POINT)
+        line(child.stderr, b"input captured")
+        host.send("right-ctrl")
+        line(child.stderr, b"input released")
+        host.send("Super+Tab")
+
+        click(pointer, *WINDOW_POINT)
+        line(child.stderr, b"input captured")
+        host.send("Super+Shift+E")
+        assert child.wait() == 0
+        trace = host.finish()
+
+        assert ["action", "layout_next"] in trace
+        nested = (host.path / "nested.trace").read_text()
+        assert " action layout_next" not in nested
+        # The host key press and release never reach the nested wm.
+        assert " key_in 97:" not in nested
+
+
+def fallback(session, line, BIN, HELPER):
+    """Without shortcut inhibit on the host, Mod is Alt and the window takes 80% of the host."""
+    with session(env={"WM_TEST_NO_SHORTCUTS_INHIBIT": "1"}) as host:
+        child, _ = start_nested(host, line, BIN, HELPER)
+        line(child.stderr, b"host lacks keyboard shortcut inhibit; Mod is Alt")
+        # A 256x192 window centered on the 320x240 host spans (32, 24) to (287, 215);
+        # the default 200x120 would end at (259, 179).
+        host.pixels((40, 32, 95), (276, 204, 95))
+        host.send("Alt+Shift+E")
+        assert child.wait() == 0
+        host.finish()

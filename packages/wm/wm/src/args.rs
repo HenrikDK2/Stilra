@@ -10,6 +10,8 @@ pub struct Options {
     pub name: Option<String>,
     pub config: Option<PathBuf>,
     pub size: (i32, i32),
+    /// `--size` was given; otherwise nested picks a size from the host output.
+    pub size_given: bool,
     pub path: Option<PathBuf>,
     pub dump: Option<PathBuf>,
     pub backend: String,
@@ -72,6 +74,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut name = None;
     let mut config = None;
     let mut size = (1920, 1080);
+    let mut size_given = false;
     let mut path = None;
     let mut dump = None;
     let mut backend = "headless".to_string();
@@ -150,6 +153,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--size" => {
                 let (w, h) = v.split_once('x').ok_or("expected WxH")?;
                 size = (w.parse()?, h.parse()?);
+                size_given = true;
 
                 if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
                     return Err("invalid size".into());
@@ -195,6 +199,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         name,
         config,
         size,
+        size_given,
         path,
         dump,
         backend,

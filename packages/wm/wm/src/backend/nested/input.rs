@@ -51,12 +51,21 @@ events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
             key,
             state: WEnum::Value(state),
             ..
-        } => s.key(time, key, state == wl_keyboard::KeyState::Pressed),
-        Leave { .. } => s.reset_input(),
+        } => {
+            let pressed = state == wl_keyboard::KeyState::Pressed;
+
+            if !s.host.capture.key(key, pressed) {
+                s.key(time, key, pressed);
+            }
+        }
+        Leave { .. } => {
+            s.host.capture.release();
+            s.reset_input();
+        }
         _ => {}
     }
 });
-events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
+events!(wl_pointer::WlPointer, (), |s, o, e, _d, q| {
     use wl_pointer::Event::*;
     s.serial = s.serial.wrapping_add(1);
 
@@ -81,15 +90,24 @@ events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
             button,
             state: WEnum::Value(value),
             ..
-        } => s.pointer_button(
-            time,
-            button,
-            if value == wl_pointer::ButtonState::Pressed {
-                server_pointer::ButtonState::Pressed
-            } else {
-                server_pointer::ButtonState::Released
-            },
-        ),
+        } => {
+            let pressed = value == wl_pointer::ButtonState::Pressed;
+
+            // The click that captures input also reaches the nested wm.
+            if pressed {
+                s.host.capture.click(o, q);
+            }
+
+            s.pointer_button(
+                time,
+                button,
+                if pressed {
+                    server_pointer::ButtonState::Pressed
+                } else {
+                    server_pointer::ButtonState::Released
+                },
+            );
+        }
         Axis {
             time,
             axis: WEnum::Value(axis),

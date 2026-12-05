@@ -44,12 +44,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         name,
         config,
         mut size,
+        size_given,
         path,
         dump,
         backend,
         terminal,
         launcher,
-        modifier,
+        mut modifier,
         mut kms_options,
         render_threads,
         renderer,
@@ -63,6 +64,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let required = check && config.is_some();
     let config_path = config::path(config);
     let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
+
+    // Bindings parse against `Mod`, so the host decides it before the config loads.
+    if backend == "nested" && !check {
+        let host = backend::nested::probe::Host::probe()?;
+        modifier = host.modifier(modifier);
+
+        if !size_given {
+            size = host.window_size();
+        }
+    }
+
     let loaded = read_config(config_path.as_deref(), modifier, required);
 
     if let Err(errors) = &loaded {
@@ -158,6 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.pointer_focus.follows_mouse = !config.click_to_focus;
     s.programs.configure_spawns(&config.keys.commands);
     s.keys = config.keys;
+    s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
     s.show_errors(&errors)?;
