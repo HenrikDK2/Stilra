@@ -134,6 +134,7 @@ from picker_flow import (
     picker_screenshot,
     picker_windows,
 )
+from color_tuning_flow import color_brightness, color_vividness
 from output_color_flow import (
     hdr_blur,
     HDR_SURFACE_CASES,
@@ -207,6 +208,8 @@ if __name__ == "__main__":
             layout,
             layouts,
             overrides,
+            color_brightness,
+            color_vividness,
             hdr_blur,
             output_color,
             picker_consent,

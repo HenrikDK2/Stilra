@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 mod animations;
 mod app;
+mod color;
 mod combo;
 mod outline;
 mod parser;
@@ -16,6 +17,7 @@ mod screenshare;
 
 pub use animations::{Animations, Curve, Motion};
 pub use app::{App, Effects, command_words};
+pub use color::ColorTuning;
 pub use combo::{Combo, HostKey};
 pub use outline::Outline;
 pub use parser::Diagnostic;
@@ -114,7 +116,7 @@ impl Keys {
 pub struct Config {
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
-    pub reference_white: Option<u16>,
+    pub color: ColorTuning,
     /// Output scale in 120ths (`output { scale }`); `None` means 1.
     pub scale_120: Option<u32>,
     /// Top-level gaps; layouts without their own gaps inherit them.

@@ -61,7 +61,7 @@ Top level:
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
-- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), see HDR; `scale`, see Scale.
+- `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, see HDR; `scale`, see Scale.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
@@ -417,6 +417,10 @@ files {
 ## HDR
 
 Headless `--hdr on` advertises BT.2020 PQ with configured peak, minimum and reference white (defaults 1000, 0.005 and 203 nits). It converts damaged SDR spans to 10-bit PQ. Unobscured opaque color-managed surfaces convert directly to output space, with EETF tone mapping for content above output peak. Matching fullscreen 10-bit images copy unchanged. Translucent HDR images blend over the output in linear light. Overlapping higher SDR layers, blur and opacity effects use an 8-bit tone-mapped SDR image in normal stacking order. With `--hdr off`, all HDR surfaces use this SDR path. A reference-white change converts the full frame. Frame dumps use binary PPM with maxval 1023 and two big-endian bytes per RGB sample. Default `--hdr off` dumps 8-bit RGB.
+
+Color tuning (`output` block keys, HDR outputs only; SDR outputs ignore them, no SDR output stage yet; live on reload):
+- `vividness = 0..100` (percent, default 0): stretches SDR sRGB content from the sRGB gamut toward the output gamut; 100 maps sRGB primaries to the output primaries. HDR and wide-gamut content untouched.
+- `brightness = 10..100` (percent, default 100): scales SDR reference white (`reference-white` × percent, advertised to clients too). HDR content keeps its absolute PQ signal. SDR outputs: backlight control in the panel.
 
 ## Calibration
 

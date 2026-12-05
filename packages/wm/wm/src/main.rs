@@ -166,7 +166,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.direct_dmabuf = backend == "headless";
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
-    kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
+    kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
     s.set_output_scale(config.scale_120, true);
     s.apply_policies(config.disable_tearing, config.click_to_focus);
     s.programs.configure_spawns(&config.keys.commands);

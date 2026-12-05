@@ -1,14 +1,25 @@
 use crate::{backend::kms::Pixels, state::State, trace::Event};
-use stilra_color::{ColorDescription, Primaries, SdrPqRows, Transfer, Transform};
+use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
+use wm_core::config::ColorTuning;
 
 pub(crate) struct OutputColor {
     pub(super) description: ColorDescription,
+    pub(super) tuning: ColorTuning,
     pub(super) rows: SdrPqRows,
     pub(super) scratch: Vec<u32>,
     pub(crate) pixels: Pixels,
 }
 
-fn kernel(white: u16) -> SdrPqRows {
+/// Output settings from the config and the display.
+#[derive(Clone)]
+pub(crate) struct Settings {
+    pub white: Option<u16>,
+    pub peak: Option<f64>,
+    pub min: Option<f64>,
+    pub tuning: ColorTuning,
+}
+
+fn kernel(white: u16, tuning: &ColorTuning) -> SdrPqRows {
     let mut src = ColorDescription::default();
     src.luminance.reference_white = f32::from(white);
     src.luminance.max = f32::from(white);
@@ -20,14 +31,30 @@ fn kernel(white: u16) -> SdrPqRows {
 
     dst.luminance.max = 10000.;
 
-    Transform::new(&src, &dst, Default::default())
+    let options = Options {
+        vividness: f32::from(tuning.vividness) / 100.,
+    };
+
+    Transform::new(&src, &dst, options)
         .sdr_pq_rows()
         .expect("SDR fits the BT.2020 PQ output")
         .with_kernel(stilra_sys::color::sdr)
 }
 
-type Settings = (Option<u16>, Option<f64>, Option<f64>);
-fn description((white, peak, min): Settings) -> ColorDescription {
+/// Reference white after the brightness percentage; HDR content ignores it.
+fn effective_white(white: Option<u16>, tuning: &ColorTuning) -> u16 {
+    let nits = u32::from(white.unwrap_or(203)) * u32::from(tuning.brightness);
+
+    (nits / 100).max(1) as u16
+}
+
+fn description(settings: &Settings) -> ColorDescription {
+    let Settings {
+        white,
+        peak,
+        min,
+        tuning,
+    } = settings;
     let peak = peak
         .map(|p| p as f32)
         .filter(|p| p.is_finite() && *p > 0.)
@@ -38,7 +65,7 @@ fn description((white, peak, min): Settings) -> ColorDescription {
         primaries: Primaries::Bt2020,
         transfer: Transfer::Pq,
         luminance: stilra_color::Luminance {
-            reference_white: white.unwrap_or(203).into(),
+            reference_white: effective_white(*white, tuning).into(),
             max: peak,
             min: if min < peak { min } else { 0. },
             ..ColorDescription::default().luminance
@@ -48,11 +75,12 @@ fn description((white, peak, min): Settings) -> ColorDescription {
 }
 
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
-    let description = description(settings);
+    let description = description(&settings);
     let white = description.luminance.reference_white as u16;
     s.output_color = Some(Box::new(OutputColor {
         description,
-        rows: kernel(white),
+        rows: kernel(white, &settings.tuning),
+        tuning: settings.tuning,
         scratch: vec![0; s.w as usize],
         pixels,
     }));
@@ -62,7 +90,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 }
 
 pub(crate) fn reload(s: &mut State, settings: Settings) {
-    let mut description = description(settings);
+    let mut description = description(&settings);
 
     if let Some(output) = &s.output_color
         && matches!(output.pixels, Pixels::Pending(_))
@@ -74,13 +102,19 @@ pub(crate) fn reload(s: &mut State, settings: Settings) {
     let white = description.luminance.reference_white as u16;
 
     if let Some(output) = &mut s.output_color
-        && output.description != description
+        && (output.description != description || output.tuning != settings.tuning)
     {
-        output.rows = kernel(white);
+        let described = output.description != description;
+
+        output.rows = kernel(white, &settings.tuning);
         output.description = description;
+        output.tuning = settings.tuning;
         s.dirty.add(s.bounds());
-        s.set_output_color(description);
-        s.trace.push(Event::OutputColor(white));
+
+        if described {
+            s.set_output_color(description);
+            s.trace.push(Event::OutputColor(white));
+        }
     }
 }
 

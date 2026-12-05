@@ -27,21 +27,34 @@ impl Options {
         s: &mut crate::state::State,
         plan: Option<&Plan>,
         backend: &str,
-        white: Option<u16>,
+        tuning: &wm_core::config::ColorTuning,
     ) {
-        use crate::render::output_color;
+        use crate::render::output_color::{self, Settings};
+
+        let white = tuning.reference_white;
+        let tuning = tuning.clone();
 
         if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
             let damage = Box::new(crate::render::Damage::new(s.w, s.h));
-            output_color::start_with_target(
-                s,
-                (white, h.peak, h.min),
-                super::Pixels::Pending(damage),
-            );
+            let settings = Settings {
+                white,
+                peak: h.peak,
+                min: h.min,
+                tuning,
+            };
+
+            output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
         } else if backend == "headless" && self.hdr {
+            let settings = Settings {
+                white,
+                peak: self.overrides.peak_nits,
+                min: self.overrides.min_nits,
+                tuning,
+            };
+
             output_color::start_with_target(
                 s,
-                (white, self.overrides.peak_nits, self.overrides.min_nits),
+                settings,
                 super::Pixels::Memory(vec![0; s.frame.len() / 4]),
             );
         }

@@ -5,6 +5,18 @@ use super::*;
 /// Reference white accepted by the output color pipeline, in nits.
 const REFERENCE_WHITE_NITS: std::ops::RangeInclusive<u16> = 80..=1000;
 
+/// Brightness percentages accepted: 10 keeps a dimmed screen readable.
+const BRIGHTNESS_PERCENT: std::ops::RangeInclusive<u8> = 10..=100;
+
+const OUTPUT_SETTINGS: &[&str] = &[
+    "reference-white",
+    "peak",
+    "min",
+    "scale",
+    "vividness",
+    "brightness",
+];
+
 /// Output scales accepted, in 120ths (0.5 to 4).
 const SCALE_120: std::ops::RangeInclusive<u32> = 60..=480;
 
@@ -34,8 +46,32 @@ fn scale_120(text: &str) -> Option<u32> {
 pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
     if key.text == "reference-white" {
         match value.int("reference white in nits", REFERENCE_WHITE_NITS) {
-            Ok(nits) => config.reference_white = Some(nits),
+            Ok(nits) => config.color.reference_white = Some(nits),
             Err(problem) => errors.push(problem),
+        }
+
+        return;
+    }
+
+    if matches!(key.text, "vividness" | "brightness") {
+        let range = if key.text == "vividness" {
+            0..=100
+        } else {
+            BRIGHTNESS_PERCENT
+        };
+        let number = value.text.strip_suffix('%').unwrap_or(value.text);
+
+        match number
+            .parse::<u8>()
+            .ok()
+            .filter(|percent| range.contains(percent))
+        {
+            Some(percent) if key.text == "vividness" => config.color.vividness = percent,
+            Some(percent) => config.color.brightness = percent,
+            None => errors.push(value.error(
+                "Invalid percentage.",
+                format!("{}% through {}%", range.start(), range.end()),
+            )),
         }
 
         return;
@@ -57,7 +93,7 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         "peak" => &mut config.peak_nits,
         "min" => &mut config.min_nits,
         _ => {
-            errors.push(key.unknown(SETTING, &["reference-white", "peak", "min", "scale"]));
+            errors.push(key.unknown(SETTING, OUTPUT_SETTINGS));
             return;
         }
     };
