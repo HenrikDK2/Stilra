@@ -58,6 +58,7 @@ mod capture_cursor_client;
 mod capture_window;
 mod client_events;
 mod color_client;
+mod control_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
@@ -95,6 +96,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("policy-") {
         return policy_client::run(&mode);
+    }
+
+    if mode.starts_with("control-") {
+        return control_client::run(&mode);
     }
 
     if mode.starts_with("foreign-") {

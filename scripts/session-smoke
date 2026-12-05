@@ -102,6 +102,7 @@ from dmabuf_flow import (
 )
 from calibrate_flow import calibrate
 from planes_flow import planes_compose, planes_overlay, planes_scanout
+from data_control_flow import data_control_ext, data_control_wlr
 from policy_flow import (
     policy_allow,
     policy_always,
@@ -194,6 +195,8 @@ if __name__ == "__main__":
             planes_overlay,
             planes_scanout,
             clipboard,
+            data_control_ext,
+            data_control_wlr,
             color_management,
             color_representation,
             foreign_toplevel,

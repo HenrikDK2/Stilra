@@ -40,8 +40,10 @@ pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
+mod data_control;
 mod data_device;
 mod decoration;
+mod ext_data_control;
 pub mod foreign_toplevel;
 mod foreign_toplevel_list;
 mod image_capture_source;
@@ -61,6 +63,7 @@ pub mod tearing_control;
 mod toplevel;
 mod virtual_keyboard;
 pub mod virtual_pointer;
+mod wlr_data_control;
 mod wlr_screencopy;
 mod workspace;
 mod xwayland_shell;
@@ -79,6 +82,8 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     foreign_toplevel_list::register(d);
     image_copy_capture::register(d);
     wlr_screencopy::register(d);
+    ext_data_control::register(d);
+    wlr_data_control::register(d);
     share::register(d);
     share_launcher::register(d);
     macro_rules! add{($($t:ty=>$v:expr),*)=>{$(d.create_global::<State,$t,_>($v,());)*}}
