@@ -105,10 +105,22 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Separate cold and warm verification measurements. Keep build artifacts when optimizing repeated verification (7b10dd9a, release build 54.778 s cold, 0.045 s warm).
 - Report cost vs target; a miss becomes a leftover with a profile hint.
 
+## Bench and optimization workflow
+
+See the [bench slot reference](benchmarks/README.md) for the slot allocator.
+
+- `just bench [quick]` uses private headless sessions and pinned CPU slots. Concurrent benches use free slots and queue when full. `WM_BENCH_SLOT=none` reserves the machine.
+- Feature slices skip benchmark runs unless the brief overrides. Hot-path changes add or extend a bench row and run only `--smoke`; collect numbers in optimization. Feature reports answer the design checklist and name bench rows added.
+- Optimization and perf slices measure before and after once on a fixed base; record its SHA. Remeasure after rebase only if main changed measured paths. Smoke-test edited scenarios before full runs. Report known-bug failures without rerunning.
+- Once a feature works and is committed, lead starts a fresh optimization agent. Profile, measure latency, CPU, memory, wakeups and binary size, then cut waste. Commit each kept change separately with before/after numbers. Report the measurement table and rejected tries.
+- Work in rounds of several tweaks. When summed percentage gains from round start across latency, CPU time, RAM, GPU time, wakeups and binary size fall below 10%, report and move to the next area.
+
 ## Keeping this file current
 
 - Cap: ~2000 words. Over cap: merge or delete before adding.
+- Record every generic finding from any slice, including rejected tries, as a rule, evidence or disproof.
 - New finding: first extend an existing rule; replace its evidence only with a stronger one. Add a line only for a new principle.
 - Write each rule as a principle any component can apply (wm, panel, portal, libs, apps); no file or function names. `just lint` flags source paths and scope operators.
 - One line: imperative, then one evidence ref (`SHA before -> after unit`). Details go in commits and `benchmarks/`.
 - Remove or correct disproved rules, citing the commit.
+- Measured commits state before -> after with units. Lint requires a branch commit updating this file or a `Perf-doc: <why not generic>` trailer. Report `perf doc: <SHA | reason>`.
