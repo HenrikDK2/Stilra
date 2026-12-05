@@ -45,6 +45,7 @@ Prefix `nix develop -c`.
 - Feature on input/commit/render/effects/event/decode path: read `docs/performance.md` first; apply it in first version.
 - Feature report: checklist answers; bench rows added.
 - New feature: optimization phase after it works and is committed, by fresh agent lead starts: profile, measure (latency, CPU, memory, wakeups, binary size), cut waste. Each kept change own commit with before/after numbers; report table + rejected tries.
+- Optimization stop rule: work in rounds (several tweaks each). Round gains < 10% on every metric (latency, CPU time, RAM, GPU time, wakeups, binary size) vs round start: area optimized; report, move to next area.
 - Every performance finding that can be made generic goes into `docs/performance.md` (new rule, evidence, or disproved rule), from any slice incl. rejected tries. Write it as a principle any component can apply, no file or function names; extend an existing rule's evidence before adding a line. Commits with a measured change state before -> after with unit (`9.95 -> 1.85 ms`); `just lint` then requires a branch commit touching `docs/performance.md` or trailer `Perf-doc: <why not generic>`. Report line: `perf doc: <SHA | reason>`.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
 - Slice done: update its `docs/roadmap.md` entry (move to Done, list what stays Missing).
