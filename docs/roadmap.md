@@ -19,7 +19,7 @@ Spec `phase1.md#panel`, interaction design `design/panel/rail.md`, `design/panel
 
 - Done: working rail clicks, installed apps only (bookmarks + running), switcher redesign, TILE and app grid removed, app menu, tooltips, wheel, urgency, live app list; dashboard tile grid, status group redesign, Ethernet detail, slider drag/scroll, media skip, Wi-Fi password, Clear all.
 - In flight: dashboard part 3 (service fixtures + flows, Bluetooth pair, per-app volume, Wi-Fi scan, visual polish).
-- Missing: incremental repaint on workspace switch (a plan change resets buffers and shape caches; needs layout-diff damage), flows for window cycling by wheel and X11 urgency, optimization phase after the rework; fractional scale in `stilra-wlclient` (see Output scale).
+- Missing: incremental repaint on workspace switch (a plan change resets buffers and shape caches; needs layout-diff damage), flows for window cycling by wheel and X11 urgency, optimization phase after the rework.
 
 ### Screen sharing
 
@@ -40,8 +40,8 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Output scale
 
-- Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload, scaled window borders (2 logical px), `xdg_surface.set_window_geometry` (border, layout, hit test, animations use the geometry), `wl_pointer.set_cursor` surfaces (software, nested overlay, KMS plane dry-run, shm and linear dma-buf pixels), capture cursor image (direct captures, cursor sessions), KMS cursor plane at device cap size with software fallback for larger images. Bench row `client_frames_scaled`.
-- Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling; portal stream cursor modes (embedded, metadata: wm advertises hidden only), GPU-only dma-buf cursor buffers, X11 floating hug, per-output scales (see Multiple outputs), fractional scale in `stilra-wlclient` (panel, wallpaper, portal picker are upscaled today).
+- Done: per-output `scale`, `wp_fractional_scale_v1`, `wp_viewporter`, buffer scale and transform, xdg-output, commit-time resampling of non-1:1 buffers, reload, scaled window borders (2 logical px), `xdg_surface.set_window_geometry` (border, layout, hit test, animations use the geometry), `wl_pointer.set_cursor` surfaces (software, nested overlay, KMS plane dry-run, shm and linear dma-buf pixels), capture cursor image (direct captures, cursor sessions), KMS cursor plane at device cap size with software fallback for larger images. Bench row `client_frames_scaled`. `stilra-wlclient` fractional scale (`stilra-scale`, `SurfaceScale`): panel (rail, dashboard, popups), wallpaper, portal picker/region/loupe/consent draw at physical size (flows `client-scale-*`).
+- Missing: optimization phase (resample cost per commit; GPU-side bilinear sampling instead of the CPU resample on Vulkan), XWayland native scaling; portal stream cursor modes (embedded, metadata: wm advertises hidden only), GPU-only dma-buf cursor buffers, X11 floating hug, per-output scales (see Multiple outputs); `wl_surface.preferred_buffer_scale` and `wl_output.scale` fallback for portal overlays; `wm-calibrate` and the files app still draw at scale 1.
 
 ### Multiple outputs
 
@@ -55,7 +55,7 @@ Plan `research/2026-12-04-zero-copy-gpu-plan.md`. Vulkan renderer (`--renderer`)
 
 ### Other missing features
 
-In flight: `stilra-wlclient` fractional scale; XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
+In flight: XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
 
 - YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
 

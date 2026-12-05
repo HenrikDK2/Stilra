@@ -105,7 +105,8 @@ impl Label {
     }
 
     /// Draws centered in the logical `rect`, baseline at its optical middle.
-    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, rgba: Rgba, scale: Scale) {
+    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, rgba: Rgba, scale: impl Into<Scale>) {
+        let scale = scale.into();
         let (x, width) = scale.physical_span(rect.x, rect.width);
         let (y, height) = scale.physical_span(rect.y, rect.height);
         let left = x + (width - self.width()) / 2;
@@ -188,8 +189,9 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         height: i32,
-        scale: Scale,
+        scale: impl Into<Scale>,
     ) -> Option<&Label> {
+        let scale = scale.into();
         let style = style.into().at(height, scale);
         let shaper = &mut self.shaper;
 
@@ -204,8 +206,9 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         rect: Rect,
-        scale: Scale,
+        scale: impl Into<Scale>,
     ) -> Option<&Label> {
+        let scale = scale.into();
         let style = style.into().at(rect.height, scale);
         let limit = scale.physical(rect.width);
         let Self {
@@ -229,8 +232,9 @@ impl Text {
         text: &str,
         style: impl Into<Style>,
         rect: Rect,
-        scale: Scale,
+        scale: impl Into<Scale>,
     ) -> usize {
+        let scale = scale.into();
         let style = style.into().at(rect.height, scale);
 
         line_end(

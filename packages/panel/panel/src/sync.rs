@@ -54,13 +54,7 @@ impl State {
 
             screen.sync_blur(&self.blur, compositor, handle);
             screen.paint(id, shm, handle, content, &self.desktop)?;
-            screen.update_popup(
-                id,
-                (&self.xdg, &self.scaling),
-                compositor,
-                handle,
-                &mut self.live,
-            );
+            screen.update_popup(id, &self.xdg, compositor, handle, &mut self.live);
 
             screen.paint_popup(shm, handle, content, &self.desktop, &mut self.live)?;
         }

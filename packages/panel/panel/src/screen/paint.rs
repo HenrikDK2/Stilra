@@ -1,4 +1,5 @@
 use super::*;
+use stilra_wlclient::Size;
 
 impl Screen {
     fn available_slot(
@@ -99,9 +100,7 @@ impl Screen {
             return Ok(());
         }
 
-        let scale = self.scale;
-        let width = usize::try_from(scale.physical(w as i32)).map_err(|_| "panel too wide")?;
-        let height = usize::try_from(scale.physical(h as i32)).map_err(|_| "panel too tall")?;
+        let (width, height) = self.buffer_dimensions()?;
         let len = width
             .checked_mul(height)
             .filter(|n| *n <= i32::MAX as usize / 4)
@@ -124,7 +123,7 @@ impl Screen {
         let drawer = self.drawer.map(|_| self.drawer_layout());
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
-        let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);
+        let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
 
         let surface = self.surface.as_ref().unwrap();
 

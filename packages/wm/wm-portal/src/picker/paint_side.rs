@@ -39,9 +39,12 @@ pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
         let at = layout.preview.place(size.0, size.1, 0.5, 0.5);
         let output_scale = painter.scale();
 
-        painter
-            .canvas
-            .blit(&image.pixels, image.width, image.height, at.scaled(output_scale).raster());
+        painter.canvas.blit(
+            &image.pixels,
+            image.width,
+            image.height,
+            at.scaled(output_scale).raster(),
+        );
     }
 
     let caption = format!("What {} sees", view.model.context.app_label());

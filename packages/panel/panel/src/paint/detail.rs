@@ -23,9 +23,12 @@ impl Painter<'_> {
             mask.fill(&path, FillRule::NonZero);
             mask
         });
-        self.ui
-            .canvas
-            .composite(mask, 0, self.scale.physical(center) - extent / 2, Color::from(rgba));
+        self.ui.canvas.composite(
+            mask,
+            0,
+            self.scale.physical(center) - extent / 2,
+            Color::from(rgba),
+        );
     }
 
     pub fn options(

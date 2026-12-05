@@ -1,7 +1,7 @@
 mod paint;
+mod scale;
 use crate::{
     Content, Result, State,
-    scale::ScaleTarget,
     buffer::Slot,
     config::Config,
     damage,
@@ -9,11 +9,14 @@ use crate::{
     widgets::Rail,
 };
 
+pub(crate) use scale::ScaleTracking;
+
 use stilra_ui::{
     Scale,
     interact::{Change, Focus, Interact},
 };
-use stilra_wlclient::{Scaling, Size, SurfaceScale};
+
+use stilra_wlclient::{Scaling, SurfaceScale};
 use wayland_client::{
     Proxy, QueueHandle,
     protocol::{
@@ -67,9 +70,8 @@ pub struct Screen {
     pub logical: (u32, u32),
     /// Scale the surface is drawn at: the compositor's preferred one, else the output's.
     pub scale: Scale,
-    /// Integer scale of the output, used until the compositor reports a preferred one.
-    pub output_scale: Scale,
-    surface_scale: Option<SurfaceScale>,
+    /// Output scale, the surface's scale tracker and the protocols it was made from.
+    pub(crate) tracking: ScaleTracking,
     pub rail: Option<Rail>,
     slots: Vec<Slot>,
     pixels: Vec<u32>,
@@ -115,8 +117,7 @@ impl Screen {
             role: None,
             logical: (0, 0),
             scale: Scale::ONE,
-            output_scale: Scale::ONE,
-            surface_scale: None,
+            tracking: ScaleTracking::default(),
             rail: None,
             slots: vec![],
             pixels: vec![],
@@ -135,10 +136,7 @@ impl Screen {
         queue: &QueueHandle<State>,
     ) {
         let surface = compositor.create_surface(queue, ());
-        let surface_scale = SurfaceScale::new(scaling, &surface, queue, ScaleTarget::Rail(id));
-        surface_scale.set_fallback(self.output_scale);
-        self.scale = surface_scale.scale();
-        self.surface_scale = Some(surface_scale);
+        self.track_scale(scaling, &surface, queue, id);
         let role = shell.get_layer_surface(
             &surface,
             Some(&self.output),
@@ -217,43 +215,6 @@ impl Screen {
                     self.dirty[i + 1] = true;
                 }
             }
-        }
-    }
-
-    /// The output's integer scale: what the surface uses until the compositor
-    /// prefers a fractional one.
-    pub fn set_output_scale(&mut self, factor: i32) {
-        self.output_scale = Scale::from_integer(factor);
-
-        if let Some(scale) = &self.surface_scale {
-            scale.set_fallback(self.output_scale);
-        }
-
-        self.sync_scale();
-    }
-
-    /// Adopts the surface's current scale; a change drops the popup and every
-    /// buffer, so the next paint redraws at the new size. Returns whether it changed.
-    pub fn sync_scale(&mut self) -> bool {
-        let scale = self.surface_scale.as_ref().map_or(self.output_scale, SurfaceScale::scale);
-
-        if scale == self.scale {
-            return false;
-        }
-
-        self.scale = scale;
-        self.popup.take();
-        self.reset();
-
-        true
-    }
-
-    /// Tells the surface its logical size, before a commit with a buffer at `self.scale`.
-    pub(crate) fn place_buffer(&self, surface: &WlSurface, logical: Size) {
-        match &self.surface_scale {
-            Some(scale) => scale.place(surface, logical),
-            None if surface.version() >= 3 => surface.set_buffer_scale(self.scale.ceil()),
-            None => (),
         }
     }
 

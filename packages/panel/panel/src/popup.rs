@@ -1,13 +1,13 @@
 use crate::{
     Content, Result, Screen, State,
-    scale::ScaleTarget,
     buffer::Slot,
     paint::{Painter, Shapes},
+    scale::ScaleTarget,
 };
 
 use crate::app_menu::AppMenu;
 use stilra_ui::Rect;
-use stilra_wlclient::{Scaling, Size, SurfaceScale};
+use stilra_wlclient::{Size, SurfaceScale};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -96,7 +96,7 @@ impl Screen {
     pub fn update_popup(
         &mut self,
         id: u32,
-        (shell, scaling): (&Option<xdg_wm_base::XdgWmBase>, &Scaling),
+        shell: &Option<xdg_wm_base::XdgWmBase>,
         compositor: &WlCompositor,
         queue: &QueueHandle<State>,
         live: &mut crate::live::Capture,
@@ -165,8 +165,13 @@ impl Screen {
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
         let surface = compositor.create_surface(queue, ());
-        let scale = SurfaceScale::new(scaling, &surface, queue, ScaleTarget::Popup(id));
-        scale.set_fallback(self.output_scale);
+        let scale = SurfaceScale::new(
+            &self.tracking.scaling,
+            &surface,
+            queue,
+            ScaleTarget::Popup(id),
+        );
+        scale.set_fallback(self.tracking.output);
         let xdg = shell.get_xdg_surface(&surface, queue, id);
         let role = xdg.get_popup(None, &position, queue, id);
         layer.get_popup(&role);
@@ -227,13 +232,7 @@ impl Screen {
             live,
         };
 
-        popup.paint(
-            shm,
-            queue,
-            content,
-            data,
-            &mut self.popup_shapes,
-        )
+        popup.paint(shm, queue, content, data, &mut self.popup_shapes)
     }
 }
 
@@ -285,7 +284,6 @@ impl Popup {
         data: crate::details::DetailData<'_>,
         shapes: &mut Shapes,
     ) -> Result<()> {
-
         if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
             return Ok(());
         }
@@ -333,7 +331,8 @@ impl Popup {
         let slot = self.slot.as_mut().unwrap();
         slot.memory.copy_pixels(0, &self.pixels);
         slot.busy = true;
-        self.scale.place(&self.surface, Size::new(width as u32, height as u32));
+        self.scale
+            .place(&self.surface, Size::new(width as u32, height as u32));
         self.surface.damage(0, 0, width, height);
         self.surface.attach(Some(&slot.buffer), 0, 0);
         self.surface.commit();

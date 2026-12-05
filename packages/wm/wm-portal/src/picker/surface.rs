@@ -173,8 +173,10 @@ impl Surface {
         };
 
         slot.memory.copy_pixels(0, pixels);
-        self.scale
-            .place(&self.surface, Size::new(self.size.0 as u32, self.size.1 as u32));
+        self.scale.place(
+            &self.surface,
+            Size::new(self.size.0 as u32, self.size.1 as u32),
+        );
         self.surface.attach(Some(&slot.buffer), 0, 0);
         self.surface.damage_buffer(0, 0, width, height);
         self.surface.commit();

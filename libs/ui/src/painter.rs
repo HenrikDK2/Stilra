@@ -1,8 +1,8 @@
 //! Drawing context for one frame of a surface: canvas, retained shapes, scale.
 
 use crate::{Rect, Rgba, Shapes, Text, Theme, text::Style};
-use stilra_scale::Scale;
 use stilra_raster::{Canvas, Color, IconKind};
+use stilra_scale::Scale;
 
 /// Draws in logical pixels into a premultiplied ARGB buffer of `width * scale`
 /// x `height * scale` pixels. Shapes and glyphs come from the surface's
@@ -288,7 +288,10 @@ impl<'a> Painter<'a> {
         let top = rect.y + (rect.height - style.line()) / 2;
 
         if let Some(label) = text.label(value, style, style.px, scale) {
-            let at = (scale.physical(center_x) - label.advance() / 2, scale.physical(top));
+            let at = (
+                scale.physical(center_x) - label.advance() / 2,
+                scale.physical(top),
+            );
 
             label.draw_at(&mut self.canvas, at, rgba);
         }

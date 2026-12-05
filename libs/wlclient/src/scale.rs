@@ -47,9 +47,8 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
-use wayland_client::{
-    Connection, Dispatch, Proxy, QueueHandle, protocol::wl_surface::WlSurface,
-};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, protocol::wl_surface::WlSurface};
+
 use wayland_protocols::wp::{
     fractional_scale::v1::client::{
         wp_fractional_scale_manager_v1::{self, WpFractionalScaleManagerV1},
@@ -69,7 +68,7 @@ pub use stilra_scale::Scale;
 const SURFACE_VERSION_BUFFER_SCALE: u32 = 3;
 
 /// The scale protocols the compositor offers; either may be absent.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Scaling {
     fractional: Option<WpFractionalScaleManagerV1>,
     viewporter: Option<WpViewporter>,
@@ -153,6 +152,7 @@ impl SurfaceScale {
             + Dispatch<WpViewport, ()>,
     {
         let state = Arc::new(ScaleState::default());
+
         let (fractional, viewport) = match (&scaling.fractional, &scaling.viewporter) {
             (Some(manager), Some(viewporter)) => {
                 let data = ScaleData {

@@ -72,7 +72,9 @@ def panel_at(name, hundredths):
             str(physical(MARGIN + 36, hundredths)),
             str(physical(MARGIN + 12 + 30 + 12, hundredths)),
         )
-        line(panel.stderr, b"redraw")
+        # Hover repaints the pill, then the workspace switch repaints it again.
+        settle(panel, b"widget-redraw")
+        settle(panel, b"widget-redraw")
         trace = current.finish()
 
     assert ["action", "workspace"] in trace, trace

@@ -72,7 +72,7 @@ impl Scale {
 
     /// True for 1.0, 2.0, 3.0 and so on.
     pub const fn is_integer(self) -> bool {
-        self.0 % UNITS_PER_ONE == 0
+        self.0.is_multiple_of(UNITS_PER_ONE)
     }
 
     /// Smallest integer scale not below this one: the buffer scale for a

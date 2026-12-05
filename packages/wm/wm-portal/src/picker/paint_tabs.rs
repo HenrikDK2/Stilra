@@ -172,9 +172,12 @@ fn show_image(painter: &mut Painter<'_>, image: Option<&Image>, area: Rect) {
     let at = area.place(width, height, 0.5, 0.5);
     let output_scale = painter.scale();
 
-    painter
-        .canvas
-        .blit(&image.pixels, image.width, image.height, at.scaled(output_scale).raster());
+    painter.canvas.blit(
+        &image.pixels,
+        image.width,
+        image.height,
+        at.scaled(output_scale).raster(),
+    );
 }
 
 fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
