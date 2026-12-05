@@ -6,12 +6,12 @@ pub mod brightness;
 mod events;
 pub mod network;
 
-use brightness::Backlight;
 use std::{
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::Path,
 };
+use stilra_backlight::{Backlight, SYSFS};
 
 use stilra_dbus::Connection;
 use stilra_login::SessionControl;
@@ -26,7 +26,6 @@ pub enum Change {
 }
 
 const SERVICE_COUNT: usize = 4;
-const DEFAULT_BACKLIGHT_ROOT: &str = "/sys/class/backlight";
 
 /// Every service, in `Change` discriminant order.
 const SERVICES: [Change; SERVICE_COUNT] = [
@@ -67,9 +66,7 @@ impl System {
     pub fn new() -> io::Result<Self> {
         // Flows point the panel at a private backlight directory.
         let root = std::env::var_os("WM_PANEL_BACKLIGHT_ROOT");
-        let root = root
-            .as_deref()
-            .map_or(Path::new(DEFAULT_BACKLIGHT_ROOT), Path::new);
+        let root = root.as_deref().map_or(Path::new(SYSFS), Path::new);
 
         Self::with_bus(Connection::system().ok(), root)
     }
@@ -77,7 +74,7 @@ impl System {
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
         let mut system = Self {
             bus,
-            backlight: Backlight::read(backlights),
+            backlight: brightness::discover(backlights),
             backlights: backlights.into(),
             session: None,
             network: None,

@@ -25,6 +25,7 @@ stilra-network = { path = "libs/network" }
 stilra-bluetooth = { path = "libs/bluetooth" }
 stilra-upower = { path = "libs/upower" }
 stilra-login = { path = "libs/login" }
+stilra-backlight = { path = "libs/backlight" }
 stilra-os = { path = "libs/os" }
 stilra-pulse = { path = "libs/pulse" }
 stilra-panel-protocol = { path = "libs/panel-protocol" }

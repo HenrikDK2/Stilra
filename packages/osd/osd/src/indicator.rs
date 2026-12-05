@@ -6,13 +6,14 @@
 use crate::{
     app::{App, Result, Window},
     audio::Audio,
-    brightness::Backlight,
+    brightness,
     command::Command,
     instance::Server,
     reading::Reading,
 };
 
 use std::{os::fd::AsFd, time::Duration};
+use stilra_backlight::Backlight;
 
 use stilra_sys::event::{Poll, Signals};
 use stilra_ui::{
@@ -101,13 +102,13 @@ impl Indicator {
             }
             Command::BrightnessUp | Command::BrightnessDown => {
                 if self.backlight.is_none() {
-                    self.backlight = Backlight::find();
+                    self.backlight = brightness::find();
                 }
 
                 match self
                     .backlight
                     .as_mut()
-                    .map(|backlight| backlight.apply(&command))
+                    .map(|backlight| brightness::apply(backlight, &command))
                 {
                     Some(reading) => self.show(reading),
                     None => eprintln!("osd: no backlight device"),

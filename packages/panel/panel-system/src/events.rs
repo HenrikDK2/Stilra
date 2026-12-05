@@ -1,4 +1,4 @@
-use crate::{Backlight, Change, System};
+use crate::{Change, System, brightness};
 use std::io;
 use stilra_dbus::{Kind, Message};
 use stilra_login::SessionEvent;
@@ -43,7 +43,9 @@ impl System {
                 self.last_error = session.take_error();
             }
             match event {
-                SessionEvent::SessionChanged => self.backlight = Backlight::read(&self.backlights),
+                SessionEvent::SessionChanged => {
+                    self.backlight = brightness::discover(&self.backlights)
+                }
                 SessionEvent::BrightnessSet => {
                     if let Err(error) = self.refresh_brightness() {
                         self.backlight = None;
