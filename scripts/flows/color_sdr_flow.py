@@ -123,8 +123,17 @@ def color_sdr_icc():
         write_profile(s, "lut.icc", lut_profile(P3, interaction=0.25))
         mixed = s.frame().pixel(*PATCH)
         assert mixed[0] + 8 < additive[0], (mixed, additive)
-        assert_lut_patches(s, [(157, 255, 21), (119, 165, 15), (19, 100, 221),
-                               (42, 2, 43), (0, 0, 0), (245, 243, 244)])
+        assert_lut_patches(
+            s,
+            [
+                (157, 255, 21),
+                (119, 165, 15),
+                (19, 100, 221),
+                (42, 2, 43),
+                (0, 0, 0),
+                (245, 243, 244),
+            ],
+        )
 
         show_patch(s, "255 255 0")
         write_profile(s, "lut.icc", reverse_profile())

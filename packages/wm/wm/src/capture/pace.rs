@@ -30,7 +30,7 @@ use crate::{
 };
 
 use std::{os::fd::AsFd, sync::Arc};
-use stilra_sys::{dmabuf, event::Poll, time::monotonic_ns};
+use stilra_sys::{event::Poll, time::monotonic_ns};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -294,17 +294,7 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
             lease: (!protected).then_some(&lease),
         };
 
-        // CPU access to a dma-buf slot is bracketed so the exporter keeps caches
-        // coherent; the busy check above means the start does not wait.
-        let Some(fd) = &dmabuf else {
-            return slot_write::write(&job_target, &damage, &picture, &source);
-        };
-
-        dmabuf::sync_start(fd.as_fd(), dmabuf::Access::Write)?;
-        let written = slot_write::write(&job_target, &damage, &picture, &source);
-        let ended = dmabuf::sync_end(fd.as_fd(), dmabuf::Access::Write);
-
-        written.and(ended)
+        slot_write::write_sdr(&job_target, &damage, &picture, &source, dmabuf.as_deref())
     };
 
     delivery

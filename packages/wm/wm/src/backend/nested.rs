@@ -27,7 +27,6 @@ pub struct HostEvents {
     pointer_head: Option<u64>,
     imports: scanout::Imports,
     color: color::Capabilities,
-    shm_xr30: Option<wl_shm::Format>,
     pub position: (f64, f64),
     configured: bool,
     pending_size: Option<(i32, i32)>,
@@ -309,14 +308,6 @@ mod color;
 mod input;
 mod multi;
 mod scanout;
-events!(wl_shm::WlShm, (), |s, _o, e, _d, _q| {
-    if let wl_shm::Event::Format {
-        format: WEnum::Value(wl_shm::Format::Xrgb2101010),
-    } = e
-    {
-        s.host.shm_xr30 = Some(wl_shm::Format::Xrgb2101010);
-    }
-});
 events!(xdg_wm_base::XdgWmBase, (), |_s, o, e, _d, _q| {
     if let xdg_wm_base::Event::Ping { serial } = e {
         o.pong(serial)

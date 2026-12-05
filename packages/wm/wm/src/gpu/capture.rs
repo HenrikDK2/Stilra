@@ -110,17 +110,19 @@ impl State {
                 let offset = y as usize * stride + damage.x as usize * 4;
                 self.frame[offset..offset + width].copy_from_slice(&bytes[offset..offset + width]);
 
-                if let Some(codes) = codes {
-                    let row = &codes[offset..offset + width];
-                    self.capture.hdr_bytes[offset..offset + width].copy_from_slice(row);
+                let Some(codes) = codes else {
+                    continue;
+                };
 
-                    if let Some(words) = stream_words.as_deref_mut() {
-                        for (word, code) in words[offset / 4..(offset + width) / 4]
-                            .iter_mut()
-                            .zip(row.as_chunks::<4>().0)
-                        {
-                            *word = u32::from_le_bytes(*code);
-                        }
+                let row = &codes[offset..offset + width];
+                self.capture.hdr_bytes[offset..offset + width].copy_from_slice(row);
+
+                if let Some(words) = stream_words.as_deref_mut() {
+                    for (word, code) in words[offset / 4..(offset + width) / 4]
+                        .iter_mut()
+                        .zip(row.as_chunks::<4>().0)
+                    {
+                        *word = u32::from_le_bytes(*code);
                     }
                 }
             }

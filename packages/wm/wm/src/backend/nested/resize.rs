@@ -33,7 +33,8 @@ impl Slot {
         );
         let pq = state
             .host
-            .shm_xr30
+            .color
+            .pq_shm
             .filter(|_| state.output_color.is_some())
             .map(|format| pool.create_buffer(0, state.w, state.h, state.w * 4, format, queue, tag));
         pool.destroy();

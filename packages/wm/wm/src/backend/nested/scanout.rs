@@ -182,7 +182,7 @@ impl Scanout {
         }
 
         if state.host.imports.failed
-            && state.host.shm_xr30.is_none()
+            && state.host.color.pq_shm.is_none()
             && state.output_color.take().is_some()
         {
             self.tag(false);

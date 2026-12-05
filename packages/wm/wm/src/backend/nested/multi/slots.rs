@@ -95,6 +95,7 @@ fn create_slot(
 
     Ok(Slot {
         buffer,
+        pq: None,
         memory,
         dirty: Damage::full(area.w, area.h),
         shade_row: Vec::new(),

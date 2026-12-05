@@ -152,6 +152,15 @@ def color_icc():
         apply(s, path, reverse_profile())
         red, green, blue = s.frame().pixel(*PATCH)
         assert 0 < red < green == blue, (red, green, blue)
-        assert_lut_patches(s, [(203, 264, 264), (141, 189, 189), (98, 132, 132),
-                               (17, 26, 26), (0, 0, 0), (211, 267, 267)])
+        assert_lut_patches(
+            s,
+            [
+                (203, 264, 264),
+                (141, 189, 189),
+                (98, 132, 132),
+                (17, 26, 26),
+                (0, 0, 0),
+                (211, 267, 267),
+            ],
+        )
         s.finish()

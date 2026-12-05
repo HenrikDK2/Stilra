@@ -12,7 +12,13 @@ use super::{
 
 use crate::handlers::share::protocol::wm_share_session_v1::State as Shown;
 
-use std::{io, sync::Arc};
+use std::{
+    io,
+    os::fd::{AsFd, OwnedFd},
+    sync::Arc,
+};
+
+use stilra_sys::dmabuf;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -47,8 +53,27 @@ pub(super) fn card(shown: Shown) -> Option<[u8; 4]> {
     }
 }
 
+/// Write into a slot after its busy check, bracketing dma-buf access.
+pub(super) fn write_sdr(
+    target: &Target,
+    damage: &FrameDamage,
+    picture: &Picture,
+    source: &Source<'_>,
+    fd: Option<&OwnedFd>,
+) -> io::Result<()> {
+    let Some(fd) = fd else {
+        return write(target, damage, picture, source);
+    };
+
+    dmabuf::sync_start(fd.as_fd(), dmabuf::Access::Write)?;
+    let written = write(target, damage, picture, source);
+    let ended = dmabuf::sync_end(fd.as_fd(), dmabuf::Access::Write);
+
+    written.and(ended)
+}
+
 /// Write every damaged rectangle (slot pixels) of `target` from the frame `source`.
-pub(super) fn write(
+fn write(
     target: &Target,
     damage: &FrameDamage,
     picture: &Picture,

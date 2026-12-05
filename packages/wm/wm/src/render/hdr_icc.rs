@@ -5,6 +5,7 @@ use crate::state::State;
 use std::sync::Arc;
 use stilra_color::{IccProfile, pq_decode, pq_encode};
 use stilra_sys::color_lut::Grid;
+use wm_core::layout::Rect;
 
 const PQ_CODES: usize = 1024;
 const ENCODE_SIZE: usize = 16_384;
@@ -48,6 +49,18 @@ impl HdrIcc {
 
 /// Correct each damaged pixel once, after the last linear-light blend.
 pub(super) fn convert(state: &mut State) {
+    let mixed = state.mixed_hdr();
+    let bounds = Rect::new(0, 0, state.w, state.h);
+    let heads = state
+        .outputs
+        .iter()
+        .filter(|head| head.hdr)
+        .map(|head| head.canvas);
+    let targets = mixed
+        .then_some(heads)
+        .into_iter()
+        .flatten()
+        .chain((!mixed).then_some(bounds));
     let Some(OutputColor {
         pixels,
         icc: Some(icc),
@@ -58,7 +71,11 @@ pub(super) fn convert(state: &mut State) {
     };
 
     for (index, rect) in state.dirty.iter().enumerate() {
-        for area in visibility::pieces(rect, &[], state.dirty.previous(index)) {
+        let pieces = visibility::pieces(rect, &[], state.dirty.previous(index));
+        let clipped =
+            pieces.flat_map(|piece| targets.clone().map(move |target| piece.clip(target)));
+
+        for area in clipped.filter(|area| area.w > 0 && area.h > 0) {
             let stride = state.w as usize;
             let top = area.y as usize;
             let x = area.x as usize;
