@@ -40,6 +40,7 @@ def private_bus(directory, address=None, *, config=None, policy=None, env=None, 
         try:
             with phase("bus_startup"):
                 ready = line(daemon.stdout, b"^unix:")
+
             yield ready.strip().decode()
         finally:
             with phase("teardown"):
