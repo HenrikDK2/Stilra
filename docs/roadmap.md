@@ -16,12 +16,12 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #1: fixed-refresh game path | wm present, KMS, input |
 | Stage 2 #2: float resize at 5120x1440 | wm resize, compose |
 | Stage 2 #3, #6: software ICC LUT, SDR stage, night-shift | color |
-| Stage 2 #7: panel geometry, slider and volume repaint | panel |
+| Stage 2 #4: swipe preview under load | wm |
 | Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 
 ## Next (unblocked, not started)
 
-- Stage 2 ranking rows 4, 5, 8-10 (swipe preview, GPU resample, rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
+- Stage 2 ranking rows 5, 8-10 ( GPU resample, rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
 
 ## Blocked
 
@@ -46,6 +46,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Stage 2 panel (#7, area closed at 4.9% round):** geometry paint p99 113-134 µs (target 250), slider focus p99 ~64 µs (was 2.3 ms), 0 idle wakeups in 10 s; shared `Painter` clipping.
 - **Screen sharing:** `hide-notifications` holds panel toasts until the last share ends (`wm_panel_v1` v7), per-app picker preselect, input regions honored for click-through; capture ring (`border = yes`) on output, crop and direct window shares; portal window (toplevel) source with restore.
 - **Structure:** panel (58 files) and portal (45 files) src grouped by concern; package crates grouped by role with component owner lookup (785 files), shared crates in six library layers (578 files).
 - **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`) including headless GPU DMA-BUF import, update and plane planner rows, cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
@@ -91,6 +92,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), panel volume p99 smoke ~57 µs (`Screen::draw`), capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), OSD power menu first frame p99 14.3 ms (`libs/facade/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
+Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), OSD power menu first frame p99 14.3 ms (`libs/facade/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, swipe preview under load.
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
