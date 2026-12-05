@@ -100,6 +100,8 @@ impl Renderer {
         for &rect in &self.merged {
             state.dirty.add(rect);
         }
+
+        scene::erase_indicator(state);
     }
 
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
@@ -188,6 +190,7 @@ impl Renderer {
                     scene::paint(state, paint, &backdrops)?;
                     lost::check(lost::Point::Submit)
                 },
+                scene::indicator(state, false),
             )?;
             return Ok((fd, refiltered));
         }

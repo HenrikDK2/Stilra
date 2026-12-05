@@ -22,6 +22,7 @@ impl Uploads<'_> {
         transform: &Color,
         damage: impl IntoIterator<Item = Area>,
         draw: impl FnOnce(&mut Paint<'_>) -> Result<()>,
+        overlay: impl Iterator<Item = (Area, [f32; 4])>,
     ) -> Result<OwnedFd> {
         let canvas = self.canvas;
         let graphics = canvas.target.graphics.clone();
@@ -118,6 +119,6 @@ impl Uploads<'_> {
             unsafe { (graphics.functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0) };
         }
 
-        output.submit()
+        output.submit_with_overlay(overlay)
     }
 }

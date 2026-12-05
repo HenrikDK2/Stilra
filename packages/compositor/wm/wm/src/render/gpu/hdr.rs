@@ -134,7 +134,7 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
 /// damaged rect into output light and PQ codes.
 pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     let Some(output) = &state.output_color else {
-        return paint.submit();
+        return paint.submit_with_overlay(super::scene::indicator(state, false));
     };
 
     let mut light = paint.light()?;
@@ -194,5 +194,6 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             .filter(|damage| visible(*damage))
             .map(area),
         icc.as_ref().map(|params| (super::color::LUT, params)),
+        super::scene::indicator(state, true),
     )
 }

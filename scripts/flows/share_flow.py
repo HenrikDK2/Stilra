@@ -8,6 +8,7 @@ from share_portal import fields, portal_session
 
 FULL = "0,0,320,240"
 WIDTH = 320
+NO_BORDER = "screenshare {\n border = no\n}\n"
 
 
 def crop(pixels, x, y, width, height):
@@ -42,7 +43,7 @@ def captures(trace):
 
 def share_pool():
     """Negotiation, pool allocation, full first damage, per-slot damage, idle."""
-    with portal_session() as (s, portal):
+    with portal_session(config=NO_BORDER) as (s, portal):
         patch = background(s, 40)
         bound = portal.bound.split()
         assert bound[:2] == ["portal", "bound"], bound
@@ -51,7 +52,7 @@ def share_pool():
         # Memfd always; dmabuf (2) too where /dev/udmabuf is usable.
         assert int(bound["memory"]) & 1, bound
         assert bound["private"] == "0", bound
-        assert bound["config"] == "0,0,0,0,0,1,1", bound
+        assert bound["config"] == "0,0,0,0,0,1,0", bound
 
         portal.ok("source out output WM-1")
         offer = portal.negotiate("session main out 1 0 0 0")
@@ -97,34 +98,9 @@ def share_pool():
     assert any(row[0] == "capture-idle" for row in events), events
 
 
-def share_hdr(*extra, env=None):
-    """The portal protocol offers packed PQ and delivers the composed HDR frame."""
-    from color_tuning_flow import PATCH, show_patch
-
-    with portal_session("--hdr", "on", *extra, env=env) as (s, portal):
-        show_patch(s, "255 40 170")
-        portal.ok("source output output WM-1")
-        offer = portal.negotiate("session pq output 1 0 0 0")
-        assert offer["formats"] == "XR24,XR30", offer
-
-        assert portal.cmd("pool pq 2 1 320 240 1 XR30").startswith("pool pq 320x240")
-        portal.ok("arm pq 0")
-        frame, pixels = portal.frame("pq")
-        assert frame["crop"] == FULL and frame["rects"] == FULL, frame
-
-        x, y = PATCH
-        start = (y * 320 + x) * 6
-        rgb = tuple(int.from_bytes(pixels[i : i + 2], "big") for i in range(start, start + 6, 2))
-        assert rgb == s.frame().pixel(x, y) and max(rgb) > 255, rgb
-
-        offer = portal.negotiate("session embedded output 2 0 0 0")
-        assert offer["formats"] == "XR24", offer
-        s.finish()
-
-
 def share_region():
     """A region stream is the cut-out of the output; damage is region-local."""
-    with portal_session() as (s, portal):
+    with portal_session(config=NO_BORDER) as (s, portal):
         patch = background(s, 40)
         patch(24, 8, 48, 32, 160)
         portal.ok("source r region WM-1 32 16 128 96 0")
@@ -156,7 +132,7 @@ def share_region():
 
 def share_switch():
     """A switchable session scales into its stream size; retarget keeps size, no renegotiation."""
-    with portal_session() as (s, portal):
+    with portal_session(config=NO_BORDER) as (s, portal):
         patch = background(s, 40)
         patch(32, 16, 64, 48, 200)
         portal.ok("source out output WM-1")
@@ -195,7 +171,7 @@ def share_sources():
     """Ultrawide halves, stills, refresh, and stale captures of a replaced pool."""
     disabled = "output WM-2 {\n enabled = no\n}\n"
 
-    with portal_session("--outputs", "2", config=disabled) as (s, portal):
+    with portal_session("--outputs", "2", config=disabled + NO_BORDER) as (s, portal):
         patch = background(s, 40)
         patch(200, 40, 32, 32, 180)
         portal.ok("source out output WM-1")

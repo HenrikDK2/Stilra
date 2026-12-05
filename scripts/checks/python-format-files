@@ -99,6 +99,7 @@ scripts/checks/check-docs.py
 libs/platform/keymap/generate.py
 scripts/flows/screencopy_flow.py
 scripts/flows/share_flow.py
+scripts/flows/share_border_flow.py
 scripts/flows/share_portal.py
 scripts/flows/share_shortcuts_flow.py
 scripts/bench/share-real

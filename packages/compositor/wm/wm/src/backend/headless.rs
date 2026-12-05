@@ -70,7 +70,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         } else if s.mixed_hdr() {
             write_mixed(&mut out, s)?;
         } else if let Some(color) = &s.output_color {
-            if s.veil_active() {
+            if s.veil_active() || !s.capture.indicator.strips.is_empty() {
                 let mut pixels: Vec<_> = (&color.pixels).into_iter().copied().collect();
 
                 for (area, alpha) in s.veil_areas(s.bounds()) {
@@ -80,6 +80,12 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                             &mut pixels[start..start + area.w as usize],
                             alpha,
                         );
+                    }
+                }
+
+                for &strip in &s.capture.indicator.strips {
+                    for (offset, width) in strip.rows(s.bounds(), w) {
+                        pixels[offset..offset + width].fill(strip.pixel(true, true));
                     }
                 }
 
@@ -104,7 +110,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
 }
 
 fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
-    if !state.veil_active() {
+    if !state.veil_active() && state.capture.indicator.strips.is_empty() {
         return None;
     }
 
@@ -114,6 +120,17 @@ fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
         for y in area.y..area.y + area.h {
             let start = ((y * state.w + area.x) * 4) as usize;
             crate::session::idle::shade_rgb(&mut pixels[start..start + area.w as usize * 4], alpha);
+        }
+    }
+
+    for &strip in &state.capture.indicator.strips {
+        for (offset, width) in strip.rows(state.bounds(), state.w) {
+            for pixel in pixels[offset * 4..(offset + width) * 4]
+                .as_chunks_mut::<4>()
+                .0
+            {
+                *pixel = strip.pixel(false, false).to_le_bytes();
+            }
         }
     }
 
@@ -147,12 +164,21 @@ fn write_mixed(out: &mut impl Write, state: &crate::state::State) -> io::Result<
 
             if y >= area.h {
                 write_codes(out, std::iter::repeat_n(0, area.w as usize))?;
-            } else if output.hdr && alpha == 0 {
+            } else if output.hdr && alpha == 0 && state.capture.indicator.strips.is_empty() {
                 write_codes(out, pq.pixels[start..end].iter().copied())?;
             } else if output.hdr {
                 pq_row.clear();
                 pq_row.extend_from_slice(&pq.pixels[start..end]);
                 crate::session::idle::shade_xr30(&mut pq_row, alpha);
+
+                for &strip in &state.capture.indicator.strips {
+                    let row = wm_core::layout::Rect::new(area.x, y, area.w, 1);
+
+                    for (offset, width) in strip.rows(row, area.w) {
+                        pq_row[offset..offset + width].fill(strip.pixel(true, true));
+                    }
+                }
+
                 write_codes(out, pq_row.iter().copied())?;
             } else {
                 for pixel in sdr[start * 4..end * 4].as_chunks::<4>().0 {

@@ -12,6 +12,7 @@ mod frame;
 mod handoff;
 mod hdr;
 pub(crate) mod hdr_stream;
+pub(crate) mod indicator;
 pub(crate) mod jobs;
 mod lifecycle;
 mod main_copy;
@@ -61,6 +62,7 @@ pub(crate) enum Source {
 /// Every live capture session. Empty means capture costs one length check per frame.
 #[derive(Default)]
 pub(crate) struct Capture {
+    pub(crate) indicator: indicator::Indicator,
     pub(crate) sessions: Vec<Session>,
     /// Cursor sessions; their capture sessions, if any, are in `sessions`.
     pub(crate) cursors: Vec<CursorSession>,
@@ -105,9 +107,9 @@ impl Capture {
         !self.streams.is_empty() || self.sessions.iter().any(Session::reads_frame)
     }
 
-    /// Output capture reads `State.frame`, so direct scanout of a client buffer stays off.
+    /// Output capture needs the scene and a visible indicator needs display composition.
     pub(crate) fn blocks_direct(&self) -> bool {
-        self.reads_frame()
+        self.reads_frame() || !self.indicator.strips.is_empty()
     }
 
     /// Whether a capture shows `area`; HDR surfaces there must render into `State.frame`.

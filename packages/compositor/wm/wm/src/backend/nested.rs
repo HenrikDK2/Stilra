@@ -255,6 +255,10 @@ impl Nested {
                 slot.shade(state)?;
             }
 
+            state
+                .capture
+                .indicator
+                .paint_memory(&mut slot.memory, state.bounds(), pq);
             slot.dirty.clear();
             self.overlay.paint(state, &mut slot.memory, pq);
 

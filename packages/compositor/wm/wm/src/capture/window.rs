@@ -2,7 +2,7 @@
 //!
 //! Damage comes from the tree's commits, not from composed output damage, and the
 //! frame is composited from surface pixels after the display frame was handed to
-//! the backend, so window capture adds nothing to the display path.
+//! the backend. The display indicator is independent of the window copy.
 //! Behavior: `docs/phase1.md` `## Screen sharing` and `## Presentation feedback`.
 
 #[path = "window_composite.rs"]
@@ -40,8 +40,8 @@ const BYTES_PER_PIXEL: usize = 4;
 
 /// Toplevel source state of one capture session.
 pub(crate) struct Window {
-    surface: u32,
-    generation: u64,
+    pub(super) surface: u32,
+    pub(super) generation: u64,
     /// Window size at the origin, as last advertised by `buffer_size`.
     bounds: Rect,
     /// Placement fingerprint of the last composite (`Members::layout`).

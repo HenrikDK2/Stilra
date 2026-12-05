@@ -22,6 +22,7 @@ pub use upload::Uploads;
 mod submission;
 pub use blur::{BlurSpec, Blurred, Layer, LayerImage};
 pub use canvas::{Area, Canvas, Paint};
+mod display_overlay;
 pub mod external;
 mod ffi;
 mod format;
