@@ -9,6 +9,7 @@ workspace = true
 [dependencies]
 stilra-config = { workspace = true }
 stilra-dbus = { workspace = true }
+stilra-login = { workspace = true }
 stilra-image = { workspace = true }
 stilra-os = { workspace = true }
 stilra-time = { workspace = true }

@@ -59,6 +59,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-image",
+ "stilra-login",
  "stilra-os",
  "stilra-time",
  "stilra-ui",
@@ -75,7 +76,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 name = "osd"
 version = "0.1.0"
 dependencies = [
- "stilra-dbus",
+ "stilra-login",
  "stilra-os",
  "stilra-pulse",
  "stilra-sys",
@@ -125,6 +126,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-bluetooth",
  "stilra-dbus",
+ "stilra-login",
  "stilra-network",
  "stilra-sys",
  "stilra-time",
@@ -270,6 +272,15 @@ version = "0.1.0"
 [[package]]
 name = "stilra-keymap"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-login"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-os",
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-mpris"
@@ -518,6 +529,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-input",
  "stilra-keymap",
+ "stilra-login",
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-scale",

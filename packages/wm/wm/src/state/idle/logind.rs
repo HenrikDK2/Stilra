@@ -2,44 +2,35 @@
 
 use crate::State;
 use std::{io, os::fd::AsFd};
-use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_dbus::Connection;
+use stilra_login::{PowerAction, Request, RequestKind};
 use stilra_sys::event::Poll;
 
 pub(crate) const SUSPEND_TOKEN: u64 = 1 << 57;
 
 pub(super) struct Suspend {
     bus: Connection,
-    serial: u32,
+    request: Request,
 }
 
 impl Suspend {
     fn request(poll: &Poll) -> io::Result<Self> {
         let mut bus = Connection::system()?;
-        let serial = bus.send(Message::call(
-            "org.freedesktop.login1",
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-            "Suspend",
-            vec![Value::Bool(false)],
-        ))?;
+        let request = RequestKind::Power {
+            action: PowerAction::Suspend,
+            interactive: false,
+        }
+        .send(&mut bus)?;
 
         poll.watch_service(bus.as_fd(), SUSPEND_TOKEN, true, bus.wants_write(), false)?;
 
-        Ok(Self { bus, serial })
+        Ok(Self { bus, request })
     }
 
     fn ready(&mut self, poll: &Poll) -> io::Result<bool> {
         let writing = self.bus.wants_write();
-        self.bus.flush()?;
-
-        for message in self.bus.poll_read()? {
-            if message.reply_serial == Some(self.serial) {
-                if message.kind == Kind::Error {
-                    return Err(io::Error::other(message.error_name.unwrap_or_default()));
-                }
-
-                return Ok(true);
-            }
+        if self.request.read_ready(&mut self.bus)? {
+            return Ok(true);
         }
 
         if writing != self.bus.wants_write() {

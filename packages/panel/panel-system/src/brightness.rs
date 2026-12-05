@@ -1,7 +1,7 @@
-use crate::{Change, Pending, System, unavailable};
+use crate::{System, unavailable};
 use std::os::unix::fs::FileExt;
 use std::{fs, io, path::Path};
-use stilra_dbus::{Message, Value};
+use stilra_login::SessionControl;
 
 /// Sysfs backlight device, read through one long-lived file handle.
 #[derive(Debug)]
@@ -19,8 +19,6 @@ pub struct Backlight {
 }
 
 const READ_BUFFER_LEN: usize = 32;
-const LOGIND_SESSION: &str = "org.freedesktop.login1.Session";
-const BACKLIGHT_SUBSYSTEM: &str = "backlight";
 
 fn number(path: &Path) -> io::Result<u32> {
     fs::read_to_string(path)?
@@ -105,8 +103,13 @@ impl System {
             return Brightness::Unsupported;
         }
 
-        match (&self.backlight, &self.session_path) {
-            (Some(light), Some(_)) => Brightness::Percent(light.percent),
+        match (
+            &self.backlight,
+            self.session
+                .as_ref()
+                .is_some_and(SessionControl::has_session),
+        ) {
+            (Some(light), true) => Brightness::Percent(light.percent),
             _ => Brightness::Unavailable,
         }
     }
@@ -117,21 +120,13 @@ impl System {
 
     pub fn set_brightness(&mut self, percent: u8) -> io::Result<()> {
         let light = self.backlight.as_ref().ok_or_else(unavailable)?;
-        let path = self.session_path.as_deref().ok_or_else(unavailable)?;
         let percent = u64::from(percent.min(100));
         let raw = ((percent * u64::from(light.maximum) + 50) / 100) as u32;
-        let msg = Message::call(
-            self.owner(Change::Brightness)?,
-            path,
-            LOGIND_SESSION,
-            "SetBrightness",
-            vec![
-                Value::String(BACKLIGHT_SUBSYSTEM.into()),
-                Value::String(light.device.clone()),
-                Value::U32(raw),
-            ],
-        );
-
-        self.send(Change::Brightness, msg, Pending::SetBrightness)
+        let session = self.session.as_mut().ok_or_else(unavailable)?;
+        session.set_brightness(
+            self.bus.as_mut().ok_or_else(unavailable)?,
+            &light.device,
+            raw,
+        )
     }
 }

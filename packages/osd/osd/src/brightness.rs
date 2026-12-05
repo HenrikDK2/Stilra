@@ -1,7 +1,8 @@
 //! Backlight level from sysfs; changes go through logind `SetBrightness`.
 
-use crate::{command::Command, logind, reading::Reading};
+use crate::{command::Command, reading::Reading};
 use std::{fs, path::Path};
+use stilra_login::RequestKind;
 
 /// Directory scanned for backlight devices.
 const DEFAULT_ROOT: &str = "/sys/class/backlight";
@@ -63,7 +64,15 @@ impl Backlight {
             .min(self.maximum);
 
         self.current = raw;
-        logind::set_brightness(&self.device, raw as u32);
+        RequestKind::Brightness {
+            device: &self.device,
+            raw: raw as u32,
+        }
+        .spawn(|result| {
+            if let Err(error) = result {
+                eprintln!("osd: SetBrightness failed: {error}");
+            }
+        });
 
         Reading::Brightness {
             percent: self.percent(raw),

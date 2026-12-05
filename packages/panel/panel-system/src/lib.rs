@@ -5,19 +5,16 @@ pub mod bluetooth;
 pub mod brightness;
 mod events;
 pub mod network;
-mod objects;
 
 use brightness::Backlight;
 use std::{
-    collections::HashMap,
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
     path::Path,
 };
 
-use stilra_dbus::object_manager::{MirrorBuilder, ObjectMirror};
-
-use stilra_dbus::{Connection, Message};
+use stilra_dbus::Connection;
+use stilra_login::SessionControl;
 
 /// Service whose snapshot changed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,7 +26,6 @@ pub enum Change {
 }
 
 const SERVICE_COUNT: usize = 4;
-const BROKER: &str = "org.freedesktop.DBus";
 const DEFAULT_BACKLIGHT_ROOT: &str = "/sys/class/backlight";
 
 /// Every service, in `Change` discriminant order.
@@ -39,28 +35,6 @@ const SERVICES: [Change; SERVICE_COUNT] = [
     Change::Battery,
     Change::Brightness,
 ];
-
-impl Change {
-    /// Well-known bus name of the service.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Network => unreachable!("Network owns its mirror"),
-            Self::Bluetooth => unreachable!("Bluetooth owns its mirror"),
-            Self::Battery => unreachable!("BatteryMonitor owns its mirror"),
-            Self::Brightness => "org.freedesktop.login1",
-        }
-    }
-}
-
-/// What a method call in flight was for, to interpret its reply.
-enum Pending {
-    /// `GetAll` for `(object path, interface)`.
-    Properties(String, String),
-    /// `GetSessionByPID`.
-    Session,
-    /// `SetBrightness`.
-    SetBrightness,
-}
 
 /// Register the requested interests and pass the ready raw fd to dispatch.
 pub struct Interest<'a> {
@@ -74,11 +48,7 @@ pub struct Interest<'a> {
 pub struct System {
     /// None when the system bus is unreachable or after a connection error.
     bus: Option<Connection>,
-    services: [Option<ObjectMirror>; SERVICE_COUNT],
-    /// Calls in flight, keyed by message serial.
-    pending: HashMap<u32, (Change, Pending)>,
-    /// Logind session of this process; brightness needs it.
-    session_path: Option<String>,
+    session: Option<SessionControl>,
     backlight: Option<Backlight>,
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
@@ -107,11 +77,9 @@ impl System {
     pub fn with_bus(bus: Option<Connection>, backlights: &Path) -> io::Result<Self> {
         let mut system = Self {
             bus,
-            services: Default::default(),
-            pending: HashMap::new(),
             backlight: Backlight::read(backlights),
             backlights: backlights.into(),
-            session_path: None,
+            session: None,
             network: None,
             bluetooth: None,
             battery: None,
@@ -119,35 +87,15 @@ impl System {
             last_error: None,
         };
 
-        for service in SERVICES {
-            let Some(bus) = system.bus.as_mut() else {
-                break;
-            };
-
-            if service == Change::Network {
-                system.network = Some(stilra_network::Network::attach(bus)?);
-                continue;
-            }
-
-            if service == Change::Bluetooth {
-                system.bluetooth = Some(
-                    stilra_bluetooth::Bluetooth::builder()
-                        .agent_path("/org/stilra/Panel/Agent")
-                        .attach(bus)?,
-                );
-                continue;
-            }
-
-            if service == Change::Battery {
-                system.battery = Some(stilra_upower::BatteryMonitor::attach(bus)?);
-                continue;
-            }
-
-            system.services[service as usize] = Some(
-                MirrorBuilder::new(service.name())
-                    .properties_only()
-                    .start(bus)?,
+        if let Some(bus) = system.bus.as_mut() {
+            system.network = Some(stilra_network::Network::attach(bus)?);
+            system.bluetooth = Some(
+                stilra_bluetooth::Bluetooth::builder()
+                    .agent_path("/org/stilra/Panel/Agent")
+                    .attach(bus)?,
             );
+            system.battery = Some(stilra_upower::BatteryMonitor::attach(bus)?);
+            system.session = Some(SessionControl::attach(bus)?);
         }
 
         Ok(system)
@@ -238,12 +186,10 @@ impl System {
     fn disconnect(&mut self, error: io::Error, changes: &mut Vec<Change>) {
         self.last_error = Some(error.to_string());
         self.bus = None;
-        self.services = Default::default();
-        self.pending.clear();
         self.network = None;
         self.bluetooth = None;
         self.battery = None;
-        self.session_path = None;
+        self.session = None;
 
         for service in SERVICES {
             if !changes.contains(&service) {
@@ -254,19 +200,5 @@ impl System {
 
     pub fn take_error(&mut self) -> Option<String> {
         self.last_error.take()
-    }
-
-    fn owner(&self, service: Change) -> io::Result<&str> {
-        self.services[service as usize]
-            .as_ref()
-            .and_then(ObjectMirror::owner)
-            .ok_or_else(unavailable)
-    }
-
-    fn send(&mut self, service: Change, msg: Message, pending: Pending) -> io::Result<()> {
-        let serial = self.bus.as_mut().ok_or_else(unavailable)?.send(msg)?;
-        self.pending.insert(serial, (service, pending));
-
-        Ok(())
     }
 }
