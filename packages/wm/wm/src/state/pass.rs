@@ -27,6 +27,7 @@ impl State {
 
         self.flush_configures();
         self.flush_foreign(display);
+        self.start_screenshot(display);
         self.flush_panel();
         self.flush_share();
 

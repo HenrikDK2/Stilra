@@ -13,6 +13,7 @@ stilra-image = { workspace = true, optional = true }
 stilra-os.workspace = true
 stilra-time = { workspace = true, optional = true }
 stilra-ui = { workspace = true, optional = true }
+stilra-raster = { workspace = true, optional = true }
 stilra-pulse = { workspace = true, optional = true }
 stilra-bluetooth = { workspace = true, optional = true }
 stilra-dbus = { workspace = true, optional = true }
@@ -28,6 +29,7 @@ clock = ["dep:stilra-time"]
 lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
 lock-screen = ["ui", "dep:stilra-config", "dep:stilra-image", "dep:stilra-login", "dep:stilra-time"]
 ui = ["dep:stilra-ui"]
+screenshot = ["ui", "dbus", "dep:stilra-image", "dep:stilra-raster", "dep:stilra-time"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]
 dbus = ["dep:stilra-dbus"]

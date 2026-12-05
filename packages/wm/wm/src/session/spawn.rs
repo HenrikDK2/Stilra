@@ -1,6 +1,7 @@
 mod companion;
 mod polkit;
 mod portal;
+mod screenshot;
 use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
@@ -42,6 +43,7 @@ pub struct Programs {
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
     portal: portal::Portal,
+    screenshot: screenshot::Screenshot,
     /// `XDG_ACTIVATION_TOKEN` for the next process started.
     activation_token: Option<String>,
 }
@@ -71,6 +73,7 @@ impl Programs {
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
             portal: portal::Portal::new(scale)?,
+            screenshot: screenshot::Screenshot::new(),
             activation_token: None,
         };
 

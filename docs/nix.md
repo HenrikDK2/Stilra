@@ -12,7 +12,7 @@ packages with a predicate.
 { lib, ... }:
 {
   nixpkgs.config.allowUnfreePredicate = pkg: builtins.elem (lib.getName pkg) [
-    "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "desktop"
+    "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "screenshot" "desktop"
   ];
 }
 ```
@@ -100,7 +100,9 @@ Import `inputs.stilra.nixosModules.stilra` in the NixOS configuration.
 ```
 
 The module installs the Stilra Wayland session and registers the portal when
-`programs.stilra.components.portal` is enabled. Both modules default to
+`programs.stilra.components.portal` is enabled. The desktop includes the
+standalone `screenshot` package. Set `programs.stilra.components.screenshot`
+to `false` to omit it. Both modules default to
 installing all components. When importing both, set component toggles in both
 profiles so the package set matches.
 

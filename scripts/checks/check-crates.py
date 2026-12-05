@@ -26,6 +26,7 @@ COMPONENTS = {
     "on-screen-display",
     "panel",
     "polkit-auth",
+    "screenshot",
     "wm",
 }
 

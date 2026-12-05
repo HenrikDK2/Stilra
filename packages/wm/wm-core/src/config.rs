@@ -194,6 +194,8 @@ fn action(args: &[&str]) -> Option<Action> {
         ["terminal"] => Action::Terminal,
         ["panel", "clock"] => Action::PanelClock,
         ["panel", "status"] => Action::PanelStatus,
+        ["screenshot", "region"] => Action::Screenshot { full: false },
+        ["screenshot", "output"] => Action::Screenshot { full: true },
         ["keyboard-layout", "next"] => Action::NextKeyboardLayout,
         ["launcher"] => Action::Launcher,
         ["float"] => Action::Float,

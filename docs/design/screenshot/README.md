@@ -1,6 +1,6 @@
 # Screenshot tool
 
-Proposed design. Print opens a compositor overlay on a frozen desktop preview. Shift+Print skips the editor and saves the full output under the pointer. The portal Screenshot API keeps its own request and response path.
+Approved design. Print opens a layer-shell editor on a frozen desktop preview. Shift+Print skips the editor and saves the full output under the pointer. The portal Screenshot API keeps its own request and response path.
 
 | State | Mockup |
 | --- | --- |
@@ -32,6 +32,6 @@ Render [mockup.html](mockup.html) at 1000 × 640 with `?state=region`, `window`,
 
 ## Implementation boundary
 
-wm owns the overlay, display selection, input routing and capture timing. Shared libraries own selection geometry, annotation tools and PNG encoding. Reuse the still capture path and shared toolkit widgets. Capture before the overlay appears. Repaint only changed overlay areas and perform export work off the compositor event loop. Keep the frozen pixels until export or cancellation.
+wm launches the optional standalone `screenshot` client with the current output and window targets. Shared libraries own the editor, selection geometry, annotation tools and PNG encoding. The client captures with ext-image-copy-capture before its layer surfaces appear and exports off the compositor event loop. Keep the frozen pixels until export or cancellation.
 
 Headless flows should cover a dragged crop and PNG dimensions, click and Enter target selection, cancellation, full-output capture, output-edge clamping, and matching clipboard and file bytes after annotations.

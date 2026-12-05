@@ -46,9 +46,13 @@ mod driver;
 #[cfg(feature = "ui")]
 pub use stilra_ui as ui;
 mod deadline;
+#[cfg(feature = "ui")]
+pub mod folder_picker;
 mod instance;
 mod layer_dispatch;
 mod layers;
+#[cfg(feature = "screenshot")]
+pub mod screenshot;
 pub use instance::{cli, command_cli};
 mod lock_loop;
 #[cfg(feature = "lock-screen")]

@@ -30,6 +30,8 @@ packages/<component>/<crate>/
     stilra-greeter/  greetd login screen
   lock-screen/
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock
+  screenshot/
+    screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
@@ -74,7 +76,7 @@ libs/                shared libraries
     config/          lib `stilra-config`: lexer, UTF-8 and parser diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
-    app/             lib `stilra-app`: shell views, shared runtime, service subscriptions and worker delivery
+    app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
   support/
     log/             lib `stilra-log`: component diagnostics, buffered sinks, rotation and crash reports
     trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
@@ -95,6 +97,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Packages contain component policy. Build shared code in `libs/<layer>/<part>/`. Package crates use their own component and shared libraries. Components communicate through protocols and D-Bus. See [crate checks](../scripts/checks/check-crates.py).
 - Core layout, focus, config and action definitions live in `wm-core`. Dispatch lives in `wm`.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
+- `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/flows/` with package fixtures.
 

@@ -64,7 +64,7 @@ Top level:
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share private|stop`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share private|stop`, `screenshot region|output`, `none`.
 - `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`, `volume-up`, `volume-down`, `mute`, `mic-mute`, `brightness-up`, `brightness-down` or their XF86 names) or `code<N>` (evdev). `Mod` follows `--mod`.
 
@@ -103,6 +103,7 @@ Tooling:
 | Mod+E | spawn files (see Files) |
 | Mod+L | spawn lock (see Session lock) |
 | Mod+Escape | spawn `osd power` (see OSD) |
+| Print, Shift+Print | open the screenshot editor, save the full output (see Screenshots) |
 | XF86 volume, mute, mic mute, brightness keys | start `osd` to adjust the setting and show its indicator (see OSD) |
 | Caps Lock | toggles the seat's locked modifier and shows the new state (see OSD) |
 | Mod+Arrow | focus in direction |
@@ -141,7 +142,7 @@ Tooling:
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
 - App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<random>.scope` (16 hex digits) with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope; it needs `<desktop_id>.desktop` in its data dirs, no dot required. `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
 - Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
-- Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`; empty or absent binary: sharing and screenshots stay off.
+- Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`; empty or absent binary: portal ScreenCast and Screenshot stay off.
 - `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both read the shared config. `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: feature off.
 - `lock --watch` companion (lock screen service): same rules; started with the panel, off under `WM_TEST_COMPANIONS=off`. The idle `lock` stage runs plain `lock`. `lock --idle` needs no wm support: the stage covers it.
 
@@ -401,7 +402,7 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 
 See [capture behavior](design/screenshare/README.md#capture-behavior), [controls](design/screenshare/README.md#capture-controls), [restore data](design/screenshare/README.md#restore-data) and [decision 0004](decisions/0004-screen-sharing.md).
 
-- The screenshare picker opens on an app's ScreenCast portal request. Print and Shift+Print are unbound by default. The separate Screenshot portal API supports interactive and non-interactive captures.
+- The screenshare picker opens on an app's ScreenCast portal request. The separate Screenshot portal API supports interactive and non-interactive captures.
 
 - Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
 
@@ -420,6 +421,14 @@ See [output setup and lifecycle](design/multi-output.md#outputs).
 ## Tearing control
 
 `wp_tearing_control_v1` defaults to vsync. A hint change or control destruction (reset to vsync) takes effect on surface commit. With `allow-tearing = on`, only the fullscreen surface supplying a direct frame can request an async flip. Headless and nested trace the chosen policy. KMS uses synchronized modesets and retries a rejected async page flip synchronously. A successful retry disables async for that output session.
+
+## Screenshots
+
+- Print opens the optional `screenshot` client with a frozen copy of each output. Drag a region on one display, or choose Window or Output and confirm the highlighted target by click or Enter. Use the handles to resize a crop. The editor shows its pixel dimensions.
+- Arrow keys move the crop by one logical pixel. Shift+Right or Shift+Down grow it from the top left. Shift+Left or Shift+Up shrink it. Start a new drag to select a different output.
+- The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
+- Copy or Ctrl+C offers `image/png` on the clipboard and keeps the editor open. Save, Ctrl+S or Enter saves to `~/Pictures/Screenshots` and closes the editor. The directory uses the XDG Pictures setting. Ctrl+Shift+S chooses a folder. A successful save sends a notification. Escape closes the picker or discards the editing session without saving.
+- Shift+Print saves the output under the pointer without opening the editor. Both bindings do nothing if the `screenshot` binary is absent. They do not invoke the portal.
 
 ## Cursor shape
 

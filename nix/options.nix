@@ -29,7 +29,7 @@ in {
         description = "Nominal cursor size in pixels before output scaling.";
       };
     };
-    components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "polkit" "lock" "portal" ]
+    components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "polkit" "lock" "portal" "screenshot" ]
       (name: mkOption {
         type = types.bool;
         default = true;

@@ -14,6 +14,7 @@ import files_dialog_flow
 import files_devices_flow
 import files_flash_flow
 import missing_flow
+import screenshot_flow
 import files_flow
 import files_ops_flow
 import files_extract_flow
@@ -454,6 +455,14 @@ if __name__ == "__main__":
             "spawn": files_flow.spawn,
             "missing-components": missing_flow.missing_components,
             "default-terminal": missing_flow.default_terminal,
+            "screenshot-save": screenshot_flow.save,
+            "screenshot-save-as": screenshot_flow.save_as,
+            "screenshot-copy": screenshot_flow.copy,
+            "screenshot-cancel": screenshot_flow.cancel,
+            "screenshot-full": screenshot_flow.full,
+            "screenshot-window": screenshot_flow.window,
+            "screenshot-output": screenshot_flow.output,
+            "screenshot-missing": screenshot_flow.missing,
         }
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))
