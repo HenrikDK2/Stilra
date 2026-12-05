@@ -340,18 +340,25 @@ def main():
             state = "on" if shared else "off"
             print(f"| {size} | {state} | {row['p50']:.1f} | {row['p99']:.1f} |", flush=True)
 
-    print("\n| Output | Content | Portal stream | Copy p50 µs | p99 µs | max µs |")
-    print("| --- | --- | --- | ---: | ---: | ---: |")
+    print(
+        "\n| Output | Content | Portal stream | Cursor | Copy p50 µs | p99 µs | "
+        "max µs | Worker p50 µs | p99 µs |"
+    )
+    print("| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |")
 
     for size in SIZES:
         for content in ("full", "typing"):
-            for stream in ("native", "half"):
+            for stream, embedded in (("native", False), ("half", False), ("half", True)):
                 signal.alarm(120)
-                row = stats(portal_copies(size, content, stream, frames))
+                copies_us, worker_us = portal_copies(size, content, stream, frames, embedded)
+                copy = stats(copies_us)
+                worker = stats(worker_us)
                 signal.alarm(0)
+                cursor = "embedded" if embedded else "hidden"
                 print(
-                    f"| {size} | {content} | {stream} | {row['p50']:.0f} | {row['p99']:.0f} "
-                    f"| {row['max']:.0f} |",
+                    f"| {size} | {content} | {stream} | {cursor} | {copy['p50']:.0f} "
+                    f"| {copy['p99']:.0f} | {copy['max']:.0f} | "
+                    f"{worker['p50']:.0f} | {worker['p99']:.0f} |",
                     flush=True,
                 )
 

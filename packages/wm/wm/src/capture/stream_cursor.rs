@@ -13,7 +13,7 @@ use super::{
     target::Target,
 };
 
-use crate::backend::sprite::blend_row;
+use crate::backend::sprite::{blend_pixel, blend_row};
 use crate::handlers::share::protocol::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
@@ -168,7 +168,7 @@ fn write_memfd(bytes: &[u8]) -> io::Result<std::fs::File> {
 
 /// The pointer image placed in slot pixels. `pointer` is the sprite on the output;
 /// the hotspot must be over the source area, else the stream shows no pointer.
-pub(crate) fn in_slot(placement: Placement, pointer: &Placed) -> Option<Placed> {
+pub(crate) fn in_slot(placement: Placement, pointer: &Placed, mode: Mode) -> Option<Placed> {
     let source = placement.source;
     let content = placement.content;
     let (hotspot_x, hotspot_y) = pointer.hotspot_position();
@@ -183,12 +183,22 @@ pub(crate) fn in_slot(placement: Placement, pointer: &Placed) -> Option<Placed> 
     let x = content.x + scaled(hotspot_x - source.x, content.w, source.w);
     let y = content.y + scaled(hotspot_y - source.y, content.h, source.h);
     let image = pointer.image.clone();
-    let sprite = Rect::new(
-        x - image.hotspot.0 as i32,
-        y - image.hotspot.1 as i32,
-        image.width as i32,
-        image.height as i32,
-    );
+
+    let sprite = if mode == Mode::Embedded {
+        Rect::new(
+            x - scaled(image.hotspot.0 as i32, content.w, source.w),
+            y - scaled(image.hotspot.1 as i32, content.h, source.h),
+            scaled(image.width as i32, content.w, source.w).max(1),
+            scaled(image.height as i32, content.h, source.h).max(1),
+        )
+    } else {
+        Rect::new(
+            x - image.hotspot.0 as i32,
+            y - image.hotspot.1 as i32,
+            image.width as i32,
+            image.height as i32,
+        )
+    };
 
     Some(Placed {
         image,
@@ -227,6 +237,7 @@ pub(crate) fn draw_in_slot(target: &Target, damage: &FrameDamage, draw: &Draw) -
 
     let image = &draw.placed.image;
     let sprite = draw.placed.sprite;
+    let native = sprite.w == image.width as i32 && sprite.h == image.height as i32;
 
     for y in clipped.y..clipped.y + clipped.h {
         let row = (y - sprite.y) as usize;
@@ -244,9 +255,22 @@ pub(crate) fn draw_in_slot(target: &Target, damage: &FrameDamage, draw: &Draw) -
                 *pixel = u32::from_le_bytes(*chunk);
             }
 
-            blend_row(image, row, (x - sprite.x) as usize, &mut pixels[..count]);
+            let pixels = &mut pixels[..count];
 
-            for (chunk, pixel) in span.as_chunks_mut::<4>().0.iter_mut().zip(&pixels) {
+            if native {
+                blend_row(image, row, (x - sprite.x) as usize, pixels);
+            } else {
+                let source_row = scaled(row as i32, image.height as i32, sprite.h) as usize;
+                let start = source_row * image.width as usize;
+
+                for (offset, pixel) in pixels.iter_mut().enumerate() {
+                    let column = x - sprite.x + offset as i32;
+                    let source = scaled(column, image.width as i32, sprite.w) as usize;
+                    blend_pixel(pixel, image.pixels[start + source]);
+                }
+            }
+
+            for (chunk, pixel) in span.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
                 *chunk = pixel.to_le_bytes();
             }
 

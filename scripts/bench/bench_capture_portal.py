@@ -20,8 +20,8 @@ CONTENT = {
 WARMUP = 8
 
 
-def portal_copies(size, content, stream, frames):
-    """Main-thread copy microseconds per wm_share_v1 frame at `stream` size (native or half)."""
+def portal_copies(size, content, stream, frames, embedded=False):
+    """Copy microseconds per wm_share_v1 frame at `stream` size (native or half)."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
     width, height = (int(n) for n in size.split("x"))
 
@@ -33,8 +33,18 @@ def portal_copies(size, content, stream, frames):
             [BIN / "wm-bench", "surface", "animate"], stdout=sp.PIPE, stderr=sp.DEVNULL
         )
         line(surface.stdout, b"enter")
+
+        if embedded:
+            sp.run(
+                [BIN / "wm-bench", "pointer", "move", "200", "200"],
+                env=s.env,
+                stdout=sp.DEVNULL,
+                check=True,
+            )
+
         portal.ok("source out output WM-1")
-        offer = portal.negotiate(f"session bench out 1 0 {width} {height}")
+        cursor = 2 if embedded else 1
+        offer = portal.negotiate(f"session bench out {cursor} 0 {width} {height}")
         assert offer["stream"] == f"{width}x{height}", offer
         portal.cmd("pool bench 4")
 
@@ -47,7 +57,10 @@ def portal_copies(size, content, stream, frames):
     delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
     assert len(delivered) == frames, len(delivered)
 
-    return [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered]
+    return (
+        [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered],
+        [int(row[6].removeprefix("worker-ns=")) / 1000 for row in delivered],
+    )
 
 
 def share_compose(size, shared, frames):

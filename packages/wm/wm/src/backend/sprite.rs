@@ -21,27 +21,31 @@ pub(crate) fn blend_row(image: &Image, row: usize, column: usize, pixels: &mut [
     let sprite = &image.pixels[start..start + pixels.len()];
 
     for (pixel, &over) in pixels.iter_mut().zip(sprite) {
-        let alpha = over >> 24;
-
-        if alpha == 0xff {
-            *pixel = over;
-            continue;
-        }
-
-        if alpha == 0 {
-            continue;
-        }
-
-        let keep = 255 - alpha;
-        let mut out = 0;
-
-        for shift in [0, 8, 16] {
-            let under = (*pixel >> shift) & 0xff;
-            let top = (over >> shift) & 0xff;
-            let value = (top + (under * keep + 127) / 255).min(255);
-            out |= value << shift;
-        }
-
-        *pixel = out;
+        blend_pixel(pixel, over);
     }
+}
+
+pub(crate) fn blend_pixel(pixel: &mut u32, over: u32) {
+    let alpha = over >> 24;
+
+    if alpha == 0xff {
+        *pixel = over;
+        return;
+    }
+
+    if alpha == 0 {
+        return;
+    }
+
+    let keep = 255 - alpha;
+    let mut out = 0;
+
+    for shift in [0, 8, 16] {
+        let under = (*pixel >> shift) & 0xff;
+        let top = (over >> shift) & 0xff;
+        let value = (top + (under * keep + 127) / 255).min(255);
+        out |= value << shift;
+    }
+
+    *pixel = out;
 }
