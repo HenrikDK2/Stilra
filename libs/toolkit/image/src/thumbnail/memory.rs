@@ -1,0 +1,96 @@
+use std::{collections::HashMap, hash::Hash};
+
+use super::Tile;
+
+struct Entry {
+    tile: Option<Tile>,
+    used: u64,
+}
+
+/// Byte- and entry-bounded thumbnail LRU. An absent tile records a failed decode.
+///
+/// ```
+/// use stilra_image::thumbnail::TileCache;
+/// let mut cache = TileCache::default();
+/// cache.resize(10, 1024);
+/// cache.insert("unsupported", None);
+/// assert!(cache.touch("unsupported"));
+/// assert!(cache.get("unsupported").is_none());
+/// ```
+pub struct TileCache<K> {
+    entries: HashMap<K, Entry>,
+    tick: u64,
+    bytes: usize,
+    max_entries: usize,
+    max_bytes: usize,
+}
+
+impl<K> Default for TileCache<K> {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            tick: 0,
+            bytes: 0,
+            max_entries: 0,
+            max_bytes: 0,
+        }
+    }
+}
+
+impl<K: Copy + Eq + Hash> TileCache<K> {
+    pub fn resize(&mut self, max_entries: usize, max_bytes: usize) {
+        self.max_entries = max_entries;
+        self.max_bytes = max_bytes;
+        self.evict();
+    }
+
+    pub fn get(&self, key: K) -> Option<&Tile> {
+        self.entries.get(&key)?.tile.as_ref()
+    }
+
+    pub fn has_tiles(&self) -> bool {
+        self.bytes != 0
+    }
+
+    pub fn touch(&mut self, key: K) -> bool {
+        let Some(entry) = self.entries.get_mut(&key) else {
+            return false;
+        };
+
+        self.tick += 1;
+        entry.used = self.tick;
+
+        true
+    }
+
+    pub fn insert(&mut self, key: K, tile: Option<Tile>) {
+        self.remove(key);
+        self.tick += 1;
+        self.bytes += tile.as_ref().map_or(0, Tile::bytes);
+        self.entries.insert(
+            key,
+            Entry {
+                tile,
+                used: self.tick,
+            },
+        );
+        self.evict();
+    }
+
+    pub fn remove(&mut self, key: K) {
+        if let Some(tile) = self.entries.remove(&key).and_then(|entry| entry.tile) {
+            self.bytes -= tile.bytes();
+        }
+    }
+
+    fn evict(&mut self) {
+        while self.entries.len() > self.max_entries || self.bytes > self.max_bytes {
+            let (&key, _) = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.used)
+                .unwrap();
+            self.remove(key);
+        }
+    }
+}

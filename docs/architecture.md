@@ -51,10 +51,10 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
   shell/greeter/           the greetd login screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
   apps/files/
-    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; ops_ui owns the operation queue, dialogs and inline names
+    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar; grid owns tile painting and viewport thumbnail work; ops_ui owns the operation queue, dialogs and inline names
       src/app/sidebar/bookmarks/  bookmark input and GTK file edit transactions on the loader lane
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
-    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; fileops owns filesystem jobs, the internal clipboard and undo execution
+    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices; thumb owns thumbnail eligibility and source reads; fileops owns filesystem jobs, the internal clipboard and undo execution
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
@@ -89,7 +89,8 @@ libs/                shared libraries
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, bounded PNG/JPEG previews, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
       src/jpeg/      baseline and progressive decode with reduced DCT previews and worker cap; borrowed EXIF orientation, camera, date and thumbnail
       src/png/       PNG row filtering and sample conversion
-    raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
+      src/thumbnail/ cover tiles and bounded memory LRU; optional `thumbnail-cache` adds a disk LRU
+    raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits with optional masks
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout

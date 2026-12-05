@@ -143,7 +143,10 @@ impl ScaleHandler for App {
 
     fn scale_changed(&mut self, role: Role, _: Scale) {
         match role {
-            Role::Main => self.invalidate(),
+            Role::Main => {
+                self.reset_thumbnails();
+                self.invalidate();
+            }
             Role::Menu => {
                 if let Some(menu) = self.menu.as_mut() {
                     menu.damage.add(menu.area);

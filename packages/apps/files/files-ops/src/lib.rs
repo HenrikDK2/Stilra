@@ -7,3 +7,4 @@ pub mod listing;
 pub mod loader;
 pub mod places;
 mod statvfs;
+pub mod thumb;

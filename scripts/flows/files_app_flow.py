@@ -16,7 +16,14 @@ SIZE = "1280x800"
 
 @contextmanager
 def files_session(
-    *, size=SIZE, config=CONFIG, prepare=lambda _: None, wm_config="", app_env=None, home=None
+    *,
+    size=SIZE,
+    config=CONFIG,
+    prepare=lambda _: None,
+    wm_config="",
+    app_env=None,
+    home=None,
+    start_path=None,
 ):
     with session("--size", size, config=wm_config, env={"WM_BENCH_SIZE": size}) as display:
         home = home or display.path / "home"
@@ -33,8 +40,13 @@ def files_session(
             "WM_FILES_TRACE": "1",
             **(app_env or {}),
         }
+        command = [BIN / "files", "--config", config_path]
+
+        if start_path is not None:
+            command.append(start_path)
+
         app = display.process(
-            [BIN / "files", "--config", config_path],
+            command,
             env=env,
             stdout=sp.PIPE,
             stderr=sp.PIPE,
@@ -218,6 +230,8 @@ def files_menu():
 
 
 def named_flows():
+    from files_thumbnail_flow import files_thumbnails
+
     return {
         "files-navigate": files_navigate,
         "files-theme-terminal": files_theme_terminal,
@@ -225,4 +239,5 @@ def named_flows():
         "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
+        "files-thumbnails": files_thumbnails,
     }

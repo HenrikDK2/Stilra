@@ -391,7 +391,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-The standalone `files` client implements list browsing, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, mounted devices, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
+The standalone `files` client implements list and grid browsing with thumbnails, navigation, path entry and completion, filtering, theme reload, Places, editable bookmarks with GTK file sync, mounted devices, terminal launch, and background file operations. Later behavior is tracked by slice in `design/files/README.md`. Threads: `decisions/0005-files-worker-lanes.md`.
 
 - Start: `Mod+E` (`spawn files`), panel dock, or `files [--config FILE] [path]`. wm starts it on demand. Each invocation opens a window. S14 adds single-instance routing through `org.freedesktop.FileManager1` (`ShowFolders`, `ShowItems`, `ShowItemProperties`).
 - Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors: `theme` tokens only (design Colors table).
@@ -431,6 +431,8 @@ files {
 ```
 
 - State, not config: `$XDG_STATE_HOME/wm/files` (window size, sidebar width, collapsed sections, per-folder view/sort for 512 folders, LRU).
+- View: use the header switch or Ctrl+1/2 for list/grid. Grid uses two-line filenames and arrow-key movement by tile. Ctrl++/− or Ctrl+wheel changes the grid size. The grid background menu offers sorting.
+- Thumbnails: PNG, JPEG and PPM, with glyphs for excluded, oversized or undecodable images. Local scope skips network and removable mounts. Every scope skips the cache and Trash. The loader serves visible items before prefetching one screen in the travel direction. A change to a source file invalidates its tile.
 - Data sources, all in-house except the archiver (details: design Data sources): `read_dir` + batched `statx` on the loader lane; inotify on the shown folder and Trash; `$XDG_CONFIG_HOME/user-dirs.dirs`; `/proc/self/mountinfo` re-read on `EPOLLPRI`; `/sys/class/block` and `/dev/disk/by-label` for drives; `statvfs` on the loader; UDisks2 on the system bus for unmounted drives, mount, unmount, eject; freedesktop Trash spec; `globs2`, `.desktop` and `mimeapps.list` for Open with; thumbnails via `stilra-image` with a disk cache under `$XDG_CACHE_HOME/wm/files`.
 - Archives: external `bsdtar` (`archiver`); RAR retried with `unrar` from `PATH` when bsdtar fails. Extract lists first (`bsdtar -tvf`), extracts into a fresh temp folder inside the destination (`-x -v -C`, never `-P`), removes escaping symlinks, then renames into place without replacing; progress sums listed sizes of completed entries; cancel sends SIGTERM and removes the temp folder. Compress: `bsdtar -a -c` to a temp name beside the items, renamed when complete. Archiver missing: archive menu items disabled, tooltip "Install libarchive (bsdtar)". Details: design Archive extraction.
 - Idle: zero wakeups. Wake sources: Wayland fd, inotify, mountinfo, D-Bus, completion eventfd, signalfd. Timers armed only while needed (key repeat, drag hover-open, tooltip, free-space coalescing, slow-disk notice, second-buffer release). No polling. Main loop file I/O: config, fonts at start, procfs mountinfo only; the rest runs on worker lanes.
@@ -448,6 +450,9 @@ files {
 | `files-op-done kind=<copy\|move\|trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
 | `files-free mount=<path> free=<bytes>` | statvfs result applied |
+| `files-thumbnail hit=<0\|1> ns=<duration>` | tile result applied, with elapsed loader time |
+| `files-thumbnails-filled ns=<duration>` | visible thumbnail work complete and last damaged frame presented |
+| `files-thumbnails-flushed` | loader finished the cache flush |
 | `files-idle timers=<armed>` | main loop blocks |
 
 ## Backends

@@ -8,6 +8,7 @@ workspace = true
 
 [features]
 slideshow = ["dep:stilra-os", "dep:stilra-sys"]
+thumbnail-cache = ["dep:stilra-os", "dep:stilra-sys"]
 
 [dependencies]
 stilra-os = { workspace = true, optional = true }

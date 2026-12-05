@@ -263,6 +263,48 @@ fn bilinear(colors: &Neighborhood, x_weight: f64, y_weight: f64) -> u32 {
 }
 
 impl Canvas<'_> {
+    /// Blend packed premultiplied ARGB through a destination-sized coverage mask.
+    pub fn blit_masked(
+        &mut self,
+        source: &[u32],
+        (width, height): (usize, usize),
+        destination: Rect,
+        mask: &crate::Mask,
+    ) {
+        let clip = self.clip.intersect(destination);
+
+        if clip.width == 0 || clip.height == 0 || width == 0 || height == 0 {
+            return;
+        }
+
+        assert!(source.len() / width >= height);
+        assert_eq!(
+            (mask.width, mask.height),
+            (destination.width as usize, destination.height as usize)
+        );
+        let left = (clip.x - destination.x) as usize;
+
+        for y in clip.y..clip.y + clip.height as i32 {
+            let row = (y - destination.y) as usize;
+            let source = &source[row * height / mask.height * width..][..width];
+            let coverage = &mask.pixels[row * mask.width + left..][..clip.width as usize];
+            let start = self.pixel_index(clip.x, y);
+            let pixels = &mut self.pixels[start..][..clip.width as usize];
+
+            if mask.width == width {
+                for ((pixel, &alpha), &source) in
+                    pixels.iter_mut().zip(coverage).zip(&source[left..])
+                {
+                    blit_pixel(pixel, source, alpha);
+                }
+            } else {
+                for (column, (pixel, &alpha)) in pixels.iter_mut().zip(coverage).enumerate() {
+                    blit_pixel(pixel, source[(column + left) * width / mask.width], alpha);
+                }
+            }
+        }
+    }
+
     /// Bilinear source-over from tightly packed straight ARGB (stilra-image).
     pub fn blit(
         &mut self,
@@ -299,5 +341,14 @@ impl Canvas<'_> {
                 Color(pixel).over(&mut self.pixels[index], 255);
             }
         }
+    }
+}
+
+#[inline]
+fn blit_pixel(pixel: &mut u32, source: u32, alpha: u8) {
+    if alpha == 255 && source >> 24 == 255 {
+        *pixel = source;
+    } else if alpha != 0 {
+        Color(source).over(pixel, alpha);
     }
 }
