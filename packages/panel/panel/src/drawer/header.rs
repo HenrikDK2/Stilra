@@ -1,6 +1,10 @@
 use stilra_panel_protocol::panel::wm_panel_v1::SessionAction;
 use stilra_raster::IconKind;
-use stilra_ui::{Rect, widgets::IconButton};
+use stilra_ui::{
+    Rect,
+    interact::{Direction, Edge, step_row},
+    widgets::IconButton,
+};
 
 const LOCK: usize = super::CONTROLS.len();
 const POWER: usize = LOCK + 1;
@@ -18,7 +22,7 @@ impl Header {
         self.lock || self.power
     }
 
-    pub fn slots(self) -> impl Iterator<Item = usize> {
+    pub fn slots(self) -> impl DoubleEndedIterator<Item = usize> {
         [self.lock.then_some(LOCK), self.power.then_some(POWER)]
             .into_iter()
             .flatten()
@@ -65,15 +69,8 @@ impl crate::Screen {
 
     /// Keep the default focus on the controls and include the header in keyboard navigation.
     pub fn drawer_step(&self, from: Option<usize>, forward: bool) -> Option<usize> {
-        let slots = || self.tiles.slots().chain(self.session_actions.slots());
+        let slots = self.tiles.slots().chain(self.session_actions.slots());
 
-        match from {
-            Some(at) if forward => slots().find(|&slot| slot > at).or_else(|| slots().next()),
-            Some(at) => slots()
-                .take_while(|&slot| slot < at)
-                .last()
-                .or_else(|| slots().next()),
-            None => slots().next(),
-        }
+        step_row(slots, from, Direction::from_forward(forward), Edge::First)
     }
 }

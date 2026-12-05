@@ -2,7 +2,11 @@
 
 use super::layout::{Layout, Target};
 use crate::app::Input;
-use stilra_ui::widgets::{ConfirmDialog, Decision};
+use stilra_ui::{
+    interact::{Direction, Edge, step_row},
+    widgets::{ConfirmDialog, Decision},
+};
+
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
 
 // Linux evdev key codes.
@@ -121,10 +125,13 @@ impl Menu {
     fn move_focus(&mut self, forward: bool) {
         if matches!(self.view, View::Confirm(_)) {
             self.confirm.move_focus();
-        } else {
-            let count = ITEMS.len();
-            let step = if forward { 1 } else { count - 1 };
-            self.focus = (self.focus + step) % count;
+        } else if let Some(next) = step_row(
+            0..ITEMS.len(),
+            Some(self.focus),
+            Direction::from_forward(forward),
+            Edge::Wrap,
+        ) {
+            self.focus = next;
         }
 
         self.dirty = true;

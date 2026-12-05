@@ -54,7 +54,7 @@ impl Tiles {
     }
 
     /// Visible slots in order.
-    pub fn slots(&self) -> impl Iterator<Item = usize> + '_ {
+    pub fn slots(&self) -> impl DoubleEndedIterator<Item = usize> + '_ {
         (0..CONTROLS.len()).filter(|&slot| self.shown[slot])
     }
 }

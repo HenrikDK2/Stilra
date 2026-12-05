@@ -5,7 +5,11 @@ use crate::{
     widgets::Kind,
 };
 
-use stilra_ui::Rect;
+use stilra_ui::{
+    Rect,
+    interact::{Direction, Edge, step_row},
+};
+
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// Window titles listed at most.
@@ -148,17 +152,12 @@ impl AppMenu {
         (0..self.rows.len()).find(|&row| Self::row_rect(body, row).contains(x, y))
     }
 
-    /// Moves the selection by `step` rows, skipping disabled ones; stays at the ends.
-    fn step(&mut self, step: i32) {
-        let mut row = self.selected as i32 + step;
+    /// Moves focus across enabled rows, stopping at the ends.
+    fn step(&mut self, direction: Direction) {
+        let rows = (0..self.rows.len()).filter(|&index| self.rows[index].enabled);
 
-        while (0..self.rows.len() as i32).contains(&row) {
-            if self.rows[row as usize].enabled {
-                self.selected = row as usize;
-                return;
-            }
-
-            row += step;
+        if let Some(next) = step_row(rows, Some(self.selected), direction, Edge::Stop) {
+            self.selected = next;
         }
     }
 }
@@ -252,8 +251,8 @@ impl Screen {
         };
 
         match key {
-            KEY_UP => menu.step(-1),
-            KEY_DOWN => menu.step(1),
+            KEY_UP => menu.step(Direction::Backward),
+            KEY_DOWN => menu.step(Direction::Forward),
             KEY_ENTER | KEY_SPACE => {
                 let row = menu.selected;
                 self.run_menu_row(row);
