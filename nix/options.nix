@@ -17,6 +17,18 @@ let
 in {
   options.programs.stilra = {
     enable = mkEnableOption "Stilra";
+    cursor = {
+      theme = mkOption {
+        type = types.str;
+        default = "Sunity-cursors";
+        description = "Xcursor theme name for the Stilra session.";
+      };
+      size = mkOption {
+        type = types.ints.between 1 4294967295;
+        default = 24;
+        description = "Nominal cursor size in pixels before output scaling.";
+      };
+    };
     components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "polkit" "lock" "portal" ]
       (name: mkOption {
         type = types.bool;

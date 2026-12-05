@@ -54,13 +54,14 @@ def bench_resize_frames():
 
 def cursor_shape():
     with scratch() as icons:
-        # `test` has no cursors of its own and inherits `text` from `base`.
-        (icons / "test").mkdir()
-        (icons / "test/index.theme").write_text("[Icon Theme]\nInherits=base\n")
+        # The default theme inherits both the pointer and text from `base`.
+        (icons / "Sunity-cursors").mkdir()
+        (icons / "Sunity-cursors/index.theme").write_text("[Icon Theme]\nInherits=base\n")
         (icons / "base/cursors").mkdir(parents=True)
         cursor = xcursor([(16, 16, 16, 1, 1), (32, 32, 32, 3, 5)])
         (icons / "base/cursors/text").write_bytes(cursor)
-        env = {"XCURSOR_PATH": str(icons), "XCURSOR_THEME": "test", "XCURSOR_SIZE": "30"}
+        (icons / "base/cursors/left_ptr").write_bytes(xcursor([(32, 32, 32, 2, 4)]))
+        env = {"XCURSOR_PATH": str(icons), "XCURSOR_THEME": "", "XCURSOR_SIZE": "30"}
 
         with session(env=env) as s:
             pointer = pointer_stream(s)
@@ -76,7 +77,7 @@ def cursor_shape():
     assert shapes == [
         ["text", "size=32x32", "hotspot=3,5"],
         ["wait", "size=10x20", "hotspot=0,0"],
-        ["default", "size=10x20", "hotspot=0,0"],
+        ["default", "size=32x32", "hotspot=2,4"],
     ], shapes
 
 

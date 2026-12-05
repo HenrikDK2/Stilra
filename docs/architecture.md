@@ -2,6 +2,8 @@
 
 ## Layout
 
+`nix/sunity-cursors.nix` packages the upstream cursor theme used by the compositor.
+
 ```
 packages/<component>/<crate>/
   wm/                compositor, session launcher, portal, wallpaper, calibration and bench tools

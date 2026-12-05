@@ -81,7 +81,7 @@ impl Default for Cursor {
     fn default() -> Self {
         let arrow = Arc::new(Image::arrow());
 
-        Self {
+        let mut cursor = Self {
             shape: DEFAULT,
             generation: 0,
             image: arrow.clone(),
@@ -91,7 +91,15 @@ impl Default for Cursor {
             scale: crate::scale::Scale::ONE,
             client: false,
             source: None,
+        };
+
+        if let Some(image) = cursor.themed(DEFAULT) {
+            cursor.image = image;
+            // The KMS plane starts with the built-in arrow at generation zero.
+            cursor.generation = 1;
         }
+
+        cursor
     }
 }
 
@@ -115,8 +123,8 @@ impl Cursor {
         self.shape
     }
 
-    /// Show `shape`; returns whether the shape changed. `default` is the built-in
-    /// arrow, other shapes come from the theme, falling back to the arrow.
+    /// Show `shape` from the theme, falling back to the built-in arrow.
+    /// Returns whether the shape changed.
     pub fn set(&mut self, shape: u32) -> bool {
         if shape == self.shape && !self.client {
             return false;
@@ -126,11 +134,7 @@ impl Cursor {
         self.client = false;
         self.source = None;
 
-        let image = if shape == DEFAULT {
-            self.arrow.clone()
-        } else {
-            self.themed(shape).unwrap_or_else(|| self.arrow.clone())
-        };
+        let image = self.themed(shape).unwrap_or_else(|| self.arrow.clone());
 
         if !Arc::ptr_eq(&image, &self.image) {
             self.image = image;
