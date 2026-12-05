@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus = { workspace = true }
+stilra-time = { workspace = true }
 
 [lints]
 workspace = true

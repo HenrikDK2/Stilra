@@ -1,8 +1,6 @@
 use crate::image::Image;
 use crate::{Change, strings};
 use std::collections::VecDeque;
-use std::num::NonZeroU32;
-use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 use stilra_dbus::{Message, Value};
 
@@ -21,13 +19,6 @@ const URGENCY_CRITICAL: u8 = 2;
 /// Timeout value that asks the server to choose.
 const TIMEOUT_SERVER_DEFAULT: i32 = -1;
 const DEFAULT_TIMEOUT_MS: i32 = 5000;
-
-static TIME_SCALE: LazyLock<NonZeroU32> = LazyLock::new(|| {
-    std::env::var("WM_TEST_TIME_SCALE")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(NonZeroU32::MIN)
-});
 
 const CAPABILITIES: [&str; 4] = ["actions", "body", "inline-reply", "icon-static"];
 const SERVER_NAME: &str = "panel";
@@ -215,8 +206,9 @@ impl Notifications {
             explicit => explicit,
         };
 
-        let deadline = (delay_ms > 0)
-            .then(|| Instant::now() + Duration::from_millis(delay_ms as u64) / TIME_SCALE.get());
+        let scale = stilra_os::time::scale();
+        let deadline =
+            (delay_ms > 0).then(|| Instant::now() + Duration::from_millis(delay_ms as u64) / scale);
 
         self.history.push_front(Notification {
             id,

@@ -129,7 +129,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     handlers::output::register(&handle, refresh_mhz);
-    let scale = args::time_scale(&backend)?;
+    let scale = args::time_scale(&backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
     )?;

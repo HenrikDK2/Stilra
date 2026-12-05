@@ -115,11 +115,7 @@ fn names_owner(message: &Message, owner_serial: u32) -> bool {
 
 /// `WM_TEST_TIME_SCALE`: positive integer divisor of product timeouts.
 pub(crate) fn time_scale() -> u64 {
-    std::env::var("WM_TEST_TIME_SCALE")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|&scale| scale > 0)
-        .unwrap_or(1)
+    u64::from(stilra_os::time::scale())
 }
 
 fn spawn_failed(error: &dyn Error) {

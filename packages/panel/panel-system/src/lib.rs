@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
-mod calendar;
-pub mod clock;
-mod tz_rule;
-pub use calendar::Date;
+pub use stilra_time::{Date, LocalTime, TimeZone};
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
@@ -101,7 +98,7 @@ pub struct System {
     backlights: std::path::PathBuf,
     /// Saved network profile settings, by profile path.
     profiles: Objects,
-    pub clock: clock::Clock,
+    pub clock: TimeZone,
     last_error: Option<String>,
 }
 
@@ -123,7 +120,7 @@ impl System {
             backlights: backlights.into(),
             session_path: None,
             profiles: Objects::default(),
-            clock: clock::Clock::load().unwrap_or_else(|_| clock::Clock::utc()),
+            clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
             last_error: None,
         };
 
@@ -149,7 +146,7 @@ impl System {
     }
 
     pub fn reload_timezone(&mut self) -> io::Result<()> {
-        self.clock = clock::Clock::load()?;
+        self.clock = TimeZone::load()?;
         Ok(())
     }
 

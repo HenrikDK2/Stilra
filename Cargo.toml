@@ -26,6 +26,7 @@ stilra-share-protocol = { path = "libs/share-protocol" }
 stilra-svg = { path = "libs/svg" }
 stilra-sys = { path = "libs/sys" }
 stilra-test = { path = "libs/test" }
+stilra-time = { path = "libs/time" }
 stilra-wlclient = { path = "libs/wlclient" }
 panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }

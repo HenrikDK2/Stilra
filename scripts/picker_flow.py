@@ -320,6 +320,8 @@ def picker_screenshot():
             line(s.portal_log, rb"-> wm_share_session_v1@\d+\.stop")
             saved = list((Path(pictures) / "Screenshots").glob("Screenshot from *.png"))
             assert len(saved) == 1, saved
+            stamp = r"Screenshot from \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.png"
+            assert re.fullmatch(stamp, saved[0].name), saved[0]
             width, height, rgb = read_png(saved[0])
             assert (width, height) == SIZE, (width, height)
 

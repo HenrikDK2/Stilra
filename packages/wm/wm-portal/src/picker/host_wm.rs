@@ -58,11 +58,7 @@ impl Picker for Real {
 
 /// `WM_TEST_TIME_SCALE`: positive integer divisor of product timeouts.
 pub(super) fn time_scale() -> u32 {
-    std::env::var("WM_TEST_TIME_SCALE")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .filter(|&scale| scale > 0)
-        .unwrap_or(1)
+    stilra_os::time::scale()
 }
 
 impl Host {
