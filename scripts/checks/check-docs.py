@@ -11,8 +11,10 @@
 
 from pathlib import Path
 import re
-import subprocess
 import sys
+
+from lint_cache import LintCache
+from quality_sources import working_files
 
 ROOT_DOCS = ["AGENTS.md", "docs/architecture.md"]
 
@@ -30,14 +32,6 @@ REFERENCE_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$", re.M
 FENCED_BLOCK = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 EXTERNAL_TARGET = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*:|#|//)")
-
-
-def tracked_files():
-    output = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        text=True,
-    )
-    return [path for path in output.splitlines() if Path(path).is_file()]
 
 
 def link_targets(markdown):
@@ -64,23 +58,23 @@ def normalized(source, target):
     return "/".join(parts)
 
 
-def broken_links(markdown_files):
+def broken_links(markdown_files, probes):
     broken = []
 
     for source in markdown_files:
-        text = Path(source).read_text(errors="replace")
+        text = probes.read(source, errors="replace")
 
         for target in link_targets(text):
             if not target or target.startswith("/"):
                 continue
 
-            if not Path(normalized(source, target)).exists():
+            if not probes.record("exists", normalized(source, target)):
                 broken.append(f"{source}: {target}")
 
     return broken
 
 
-def referenced_by_code(files, candidates):
+def referenced_by_code(files, candidates, probes):
     """Return the docs paths named by scripts/, the justfile or packages/ and libs/."""
     names = set()
 
@@ -91,7 +85,7 @@ def referenced_by_code(files, candidates):
             continue
 
         try:
-            text = Path(path).read_text()
+            text = probes.read(path)
         except UnicodeDecodeError:
             continue
 
@@ -100,10 +94,10 @@ def referenced_by_code(files, candidates):
     return names
 
 
-def reachable_docs(files):
+def reachable_docs(files, probes):
     """Follow links from the root docs; return every repo path reached."""
     reached = set()
-    queue = [root for root in ROOT_DOCS if Path(root).is_file()]
+    queue = [root for root in ROOT_DOCS if probes.record("is_file", root)]
 
     while queue:
         source = queue.pop()
@@ -116,22 +110,22 @@ def reachable_docs(files):
         if not source.endswith(".md"):
             continue
 
-        for target in link_targets(Path(source).read_text(errors="replace")):
+        for target in link_targets(probes.read(source, errors="replace")):
             if not target or target.startswith("/"):
                 continue
 
             destination = normalized(source, target)
 
-            if Path(destination).is_file():
+            if probes.record("is_file", destination):
                 queue.append(destination)
-            elif Path(destination).is_dir():
+            elif probes.record("is_dir", destination):
                 prefix = destination.rstrip("/") + "/"
                 queue.extend(path for path in files if path.startswith(prefix))
 
     return reached
 
 
-def named_by_reachable_docs(candidates, reached):
+def named_by_reachable_docs(candidates, reached, probes):
     """Return files whose path relative to a reachable doc appears in its text."""
     names = set()
 
@@ -139,7 +133,7 @@ def named_by_reachable_docs(candidates, reached):
         if not source.endswith(".md"):
             continue
 
-        text = Path(source).read_text(errors="replace")
+        text = probes.read(source, errors="replace")
         directory = Path(source).parent
 
         for path in candidates:
@@ -154,8 +148,8 @@ def named_by_reachable_docs(candidates, reached):
     return names
 
 
-def unreachable_docs(files):
-    reached = reachable_docs(files)
+def unreachable_docs(files, probes):
+    reached = reachable_docs(files, probes)
     orphans = [
         path
         for path in files
@@ -168,17 +162,17 @@ def unreachable_docs(files):
     if not candidates:
         return orphans
 
-    named = referenced_by_code(files, candidates) | named_by_reachable_docs(candidates, reached)
+    named = referenced_by_code(files, candidates, probes)
+    named.update(named_by_reachable_docs(candidates, reached, probes))
 
     return [path for path in orphans if path not in named]
 
 
-def main():
-    files = tracked_files()
+def problems_in(files, probes):
     markdown_files = [path for path in files if path.endswith(".md")]
     problems = []
 
-    orphans = unreachable_docs(files)
+    orphans = unreachable_docs(files, probes)
 
     if orphans:
         problems.append(
@@ -186,14 +180,24 @@ def main():
             + "\n  ".join(orphans)
         )
 
-    broken = broken_links(markdown_files)
+    broken = broken_links(markdown_files, probes)
 
     if broken:
         problems.append("broken relative links:\n  " + "\n  ".join(broken))
+
+    return problems
+
+
+def check(cache, names):
+    files = [path for path in names if Path(path).is_file()]
+    key = [cache.version("check-docs.py"), files]
+    problems = cache.graph("docs", key, lambda probes: problems_in(files, probes))
 
     if problems:
         sys.exit("\n".join(problems))
 
 
 if __name__ == "__main__":
-    main()
+    cache = LintCache()
+    check(cache, working_files())
+    cache.flush()

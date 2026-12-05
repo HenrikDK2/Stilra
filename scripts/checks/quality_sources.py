@@ -4,23 +4,12 @@ from pathlib import Path
 import subprocess
 
 
-def source_files():
+def source_files(names=None):
     """Use the same working tree as lint, including new, untracked source."""
-    output = subprocess.check_output(
-        [
-            "git",
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "scripts",
-            "packages",
-            "libs",
-        ]
-    )
+    if names is None:
+        names = working_files()
 
-    for name in sorted(set(output.decode().split("\0")) - {""}):
+    for name in names:
         path = Path(name)
 
         if path.is_file() and path.suffix in {".rs", ".py"}:
@@ -29,3 +18,11 @@ def source_files():
             with path.open("rb") as stream:
                 if stream.readline().startswith(b"#!/usr/bin/env python"):
                     yield path
+
+
+def working_files(*roots):
+    output = subprocess.check_output(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *roots]
+    )
+
+    return sorted(set(output.decode().split("\0")) - {""})

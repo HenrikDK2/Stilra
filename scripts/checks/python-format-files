@@ -183,3 +183,6 @@ scripts/flows/share_cursor_flow.py
 scripts/flows/multi_output_scale_flow.py
 scripts/flows/osd_fixture.py
 scripts/flows/osd_flow.py
+scripts/checks/lint.py
+scripts/checks/lint_cache.py
+scripts/checks/lint_rust.py

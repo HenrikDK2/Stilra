@@ -93,8 +93,17 @@ def doc_errors(doc):
                 yield f"line {number} names files or functions. Use component-neutral rules."
 
 
-def main():
-    errors = list(doc_errors(Path(PERFORMANCE_DOC).read_text(encoding="utf-8")))
+def main(cache=None):
+    path = Path(PERFORMANCE_DOC)
+
+    def inspect(source):
+        return list(doc_errors(source.read_text(encoding="utf-8")))
+
+    errors = (
+        inspect(path)
+        if cache is None
+        else cache.per_file("perf-doc", [path], cache.version("check-perf-doc.py"), inspect)[path]
+    )
 
     if errors:
         for error in errors:

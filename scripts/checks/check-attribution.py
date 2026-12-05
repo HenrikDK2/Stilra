@@ -6,11 +6,14 @@ scripts/hooks/strip-attribution strips these lines automatically; this check cat
 made without the hook.
 """
 
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 
 ATTRIBUTION = re.compile(r"(?im)^\s*co-authored-by:|generated with \[?claude code\]?")
+FILE_PATTERN = r"co-authored-by:|generated with \[?claude code"
 
 # Files that must name the pattern in order to enforce it.
 ALLOWED_FILES = {
@@ -45,14 +48,42 @@ def offending_commits():
     return found
 
 
-def offending_files():
-    matches = git("grep", "-l", "-i", "-E", "co-authored-by:|generated with \\[?claude code")
-    return [path for path in matches.split() if path not in ALLOWED_FILES]
+def file_matches(paths):
+    result = subprocess.run(
+        [
+            "git",
+            "--literal-pathspecs",
+            "grep",
+            "-lz",
+            "-i",
+            "-E",
+            FILE_PATTERN,
+            "--",
+            *map(str, sorted(paths)),
+        ],
+        stdout=subprocess.PIPE,
+    )
+
+    if result.returncode not in (0, 1):
+        result.check_returncode()
+
+    return {Path(os.fsdecode(path)): True for path in result.stdout.split(b"\0") if path}
 
 
-def main():
+def offending_files(cache):
+    output = subprocess.check_output(["git", "ls-files", "-z", "--cached"])
+    names = {os.fsdecode(name) for name in output.split(b"\0") if name} - ALLOWED_FILES
+    files = sorted(
+        Path(name) for name in names if Path(name).is_file() and not Path(name).is_symlink()
+    )
+    matches = cache.batch("attribution", files, cache.version("check-attribution.py"), file_matches)
+
+    return [str(path) for path, match in matches.items() if match]
+
+
+def main(cache):
     commits = offending_commits()
-    files = offending_files()
+    files = offending_files(cache)
 
     if commits:
         print(
@@ -69,4 +100,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    from lint_cache import LintCache
+
+    cache = LintCache()
+    result = main(cache)
+    cache.flush()
+    sys.exit(result)
