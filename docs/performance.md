@@ -117,7 +117,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
 - Full-frame kernels: SIMD with scalar tail and identical output first; keep vector results packed through quantization (PQ ICC p50 83.0 -> 59.6 ms at 5120x1440).
 - Test pixel caches with flat and high-entropy content (1080p ICC p50 8.0 -> 7.0 ms browser, 20.0 -> 21.4 ms video; rejected).
-- Check exact packed output before adopting approximate interpolation (at 1080p, fixed-point was 17.2 -> 18.9 ms and changed 43,458 pixels).
+- Size packed interpolation lanes for exact weighted sums and preserve rounding at each pass (5120x1440 scale-1.5 Vulkan commit p99 50.19 -> 40.47 ms).
 - Measure shader lookups against arithmetic on the target GPU (5120x1440 night shift 3.13–3.39 -> 3.88–3.96 ms; rejected).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
