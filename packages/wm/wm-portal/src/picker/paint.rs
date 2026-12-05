@@ -135,7 +135,7 @@ fn tabs(painter: &mut Painter<'_>, view: &View<'_>) {
             hover: view.hovered(Hit::Tab(index)),
             selected: view.model.tab == tab,
             disabled: !view.model.context.allows(tab),
-            focus: false,
+            ..State::default()
         };
 
         painter.tab(view.layout.tabs[index], tab.title(), state);

@@ -1,6 +1,10 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
 use stilra_panel_protocol::panel::wm_panel_v1::Origin;
+use stilra_ui::{
+    interact::State,
+    widgets::{Button, Slider},
+};
 
 impl Painter<'_> {
     pub fn drawer(
@@ -61,15 +65,18 @@ impl Painter<'_> {
                 let indicator = indicators.iter().flatten().find(|indicator| {
                     crate::popup::Control::from_icon(indicator.icon) == Some(control)
                 });
-                self.round(rect, 10, theme.card, 0);
+                let card = Button::tile(rect, theme.card).focus_gap(2);
+                let state = State {
+                    hover: hover == Some(i),
+                    focus: focus == Some(i),
+                    ..State::default()
+                };
 
-                if hover == Some(i) {
-                    self.round(rect, 10, theme.hover, 0);
-                }
+                let mut brush = self.brush(&mut content.text, theme);
 
-                if focus == Some(i) {
-                    self.round(rect.inset(-2), 12, theme.focus, 2);
-                }
+                card.backdrop(&mut brush, state);
+                card.hover(&mut brush, state);
+                card.focus(&mut brush, state);
 
                 if control == crate::popup::Control::Notifications && origin == Origin::Clock {
                     self.open_notification(content, rect);
@@ -107,39 +114,22 @@ impl Painter<'_> {
                 };
                 let area = Rect::new(rect.x + 30, rect.y, rect.width - 56, rect.height);
 
-                if !compact
-                    && let Some(label) =
-                        content
-                            .text
-                            .ellipsized(title, Style::Workspace, area, self.scale)
-                {
-                    label.draw(
-                        &mut self.ui.canvas,
-                        area,
-                        if indicator.is_some() {
-                            theme.text1
-                        } else {
-                            theme.text3
-                        },
-                        self.scale,
-                    );
+                if !compact {
+                    let ink = if indicator.is_some() {
+                        theme.text1
+                    } else {
+                        theme.text3
+                    };
+
+                    self.ui
+                        .label_ellipsized(&mut content.text, title, Style::Workspace, area, ink);
                 }
 
                 if let Some(level) = indicator.and_then(|indicator| indicator.percent) {
                     let track =
                         Rect::new(rect.x + 36, rect.y + rect.height - 5, rect.width - 48, 3);
-                    self.round(track, 1, theme.track, 0);
-                    self.round(
-                        Rect::new(
-                            track.x,
-                            track.y,
-                            track.width * i32::from(level.min(100)) / 100,
-                            track.height,
-                        ),
-                        1,
-                        theme.accent,
-                        0,
-                    );
+
+                    Slider::new(track, level).paint(&mut self.brush(&mut content.text, theme));
                 }
             }
         }
@@ -161,32 +151,21 @@ impl Painter<'_> {
         ] {
             let height = rect.height * 3 / 4;
 
-            if let Some(label) = content
-                .text
-                .label(text, Style::DrawerTime, height, self.scale)
-            {
-                label.draw(
-                    &mut self.ui.canvas,
-                    Rect::new(rect.x + offset, rect.y, 64, height),
-                    color,
-                    self.scale,
-                );
-            }
+            let digits = Rect::new(rect.x + offset, rect.y, 64, height);
+
+            self.ui
+                .label(&mut content.text, text, Style::DrawerTime, digits, color);
         }
 
-        if let Some(label) = content.text.label(
+        let date = Rect::new(rect.x, rect.y + rect.height * 3 / 4, 150, rect.height / 4);
+
+        self.ui.label(
+            &mut content.text,
             &content.clock.full_date,
             Style::Workspace,
-            rect.height / 4,
-            self.scale,
-        ) {
-            label.draw(
-                &mut self.ui.canvas,
-                Rect::new(rect.x, rect.y + rect.height * 3 / 4, 150, rect.height / 4),
-                theme.text2,
-                self.scale,
-            );
-        }
+            date,
+            theme.text2,
+        );
     }
 
     fn calendar(&mut self, content: &mut Content, origin: Origin, glass: Rect) {
@@ -219,12 +198,8 @@ impl Painter<'_> {
         }
 
         let mut label = |text: &str, rect: Rect, color| {
-            if let Some(label) = content
-                .text
-                .label(text, Style::Workspace, rect.height, self.scale)
-            {
-                label.draw(&mut self.ui.canvas, rect, color, self.scale);
-            }
+            self.ui
+                .label(&mut content.text, text, Style::Workspace, rect, color);
         };
 
         label(

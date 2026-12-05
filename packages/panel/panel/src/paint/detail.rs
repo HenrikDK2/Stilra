@@ -1,6 +1,7 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
 use stilra_color::Rgba;
+use stilra_ui::{interact::State, widgets::Row};
 
 impl Painter<'_> {
     pub fn notch(&mut self, width: i32, center: i32, rgba: Rgba) {
@@ -43,12 +44,13 @@ impl Painter<'_> {
         let (title, _) = control.description(&content.services);
         let heading = Rect::new(area.x + 12, area.y + 2, area.width - 24, 22);
 
-        if let Some(label) = content
-            .text
-            .label(title, Style::Workspace, heading.height, self.scale)
-        {
-            label.draw(&mut self.ui.canvas, heading, theme.text1, self.scale);
-        }
+        self.ui.label(
+            &mut content.text,
+            title,
+            Style::Workspace,
+            heading,
+            theme.text1,
+        );
 
         for (index, row) in options
             .rows
@@ -58,14 +60,6 @@ impl Painter<'_> {
             .take(3)
         {
             let rect = crate::details::Options::row_rect(area, index - options.first());
-
-            if row.active {
-                self.round(rect, 8, theme.soft, 0);
-            }
-
-            if index == options.selected {
-                self.round(rect, 8, theme.focus, 1);
-            }
 
             let text = if index == options.selected
                 && let Some((_, entry)) = &options.reply
@@ -79,13 +73,15 @@ impl Painter<'_> {
                 &row.label
             };
 
-            if let Some(label) =
-                content
-                    .text
-                    .ellipsized(text, Style::Workspace, rect.inset(2), self.scale)
-            {
-                label.draw(&mut self.ui.canvas, rect, theme.text1, self.scale);
-            }
+            let state = State {
+                selected: index == options.selected,
+                ..State::default()
+            };
+
+            Row::new(rect, text)
+                .style(Style::Workspace)
+                .active(row.active)
+                .paint(&mut self.brush(&mut content.text, theme), state);
         }
     }
 
@@ -113,13 +109,13 @@ impl Painter<'_> {
             let end = content
                 .text
                 .line_end(line, Style::Workspace, area, self.scale);
-            if let Some(label) =
-                content
-                    .text
-                    .label(&line[..end], Style::Workspace, area.height, self.scale)
-            {
-                label.draw(&mut self.ui.canvas, area, theme.text1, self.scale);
-            }
+            self.ui.label(
+                &mut content.text,
+                &line[..end],
+                Style::Workspace,
+                area,
+                theme.text1,
+            );
 
             start += end;
         }
@@ -127,12 +123,13 @@ impl Painter<'_> {
         if start < title.len() {
             let area = Rect::new(rect.x + 14, rect.height - 23, rect.width - 28, 18);
 
-            if let Some(label) = content
-                .text
-                .label("↓ More", Style::Date, area.height, self.scale)
-            {
-                label.draw(&mut self.ui.canvas, area, theme.accent_text, self.scale);
-            }
+            self.ui.label(
+                &mut content.text,
+                "↓ More",
+                Style::Date,
+                area,
+                theme.accent_text,
+            );
 
             Some(start)
         } else {
@@ -168,12 +165,8 @@ impl Painter<'_> {
                 24,
             );
 
-            if let Some(label) = content
-                .text
-                .label(text, Style::Workspace, rect.height, self.scale)
-            {
-                label.draw(&mut self.ui.canvas, rect, theme.text1, self.scale);
-            }
+            self.ui
+                .label(&mut content.text, text, Style::Workspace, rect, theme.text1);
         }
     }
 
@@ -191,13 +184,8 @@ impl Painter<'_> {
         let mut label = |value: &str, y, color| {
             let area = Rect::new(rect.x + 12, y, rect.width - 24, 24);
 
-            if let Some(label) =
-                content
-                    .text
-                    .label(value, Style::Workspace, area.height, self.scale)
-            {
-                label.draw(&mut self.ui.canvas, area, color, self.scale);
-            }
+            self.ui
+                .label(&mut content.text, value, Style::Workspace, area, color);
         };
 
         match detail {

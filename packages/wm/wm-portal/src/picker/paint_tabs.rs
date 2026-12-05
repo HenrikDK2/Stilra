@@ -40,6 +40,7 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
             focus: view.model.zone == Zone::Grid && view.model.focus == index,
             selected,
             disabled: card.toplevel.excluded(),
+            ..State::default()
         };
 
         window_card(painter, view, rect, card, index, state);

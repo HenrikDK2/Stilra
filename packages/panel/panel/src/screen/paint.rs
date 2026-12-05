@@ -115,8 +115,8 @@ impl Screen {
                     content,
                     origin,
                     layout,
-                    self.drawer_hover,
-                    self.drawer_focus,
+                    self.drawer_pointer.hovered(),
+                    self.drawer_focus.current(),
                 );
 
                 if inline

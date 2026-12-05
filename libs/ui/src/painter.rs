@@ -111,7 +111,12 @@ impl<'a> Painter<'a> {
 
     /// Focus indicator: a 2 px `focus` ring 2 px outside `rect`.
     pub fn focus_ring(&mut self, rect: Rect, radius: i32, theme: &Theme) {
-        self.ring(rect.inset(-4), radius + 4, 2, theme.focus);
+        self.focus_ring_gap(rect, radius, 4, theme);
+    }
+
+    /// Focus ring whose outer edge is `gap` logical pixels outside `rect`.
+    pub fn focus_ring_gap(&mut self, rect: Rect, radius: i32, gap: i32, theme: &Theme) {
+        self.ring(rect.inset(-gap), radius + gap, 2, theme.focus);
     }
 
     /// Hover tint over `rect`.
@@ -186,7 +191,14 @@ impl<'a> Painter<'a> {
     }
 
     /// One line of `text` centered in `rect`, shrunk to fit its height.
-    pub fn label(&mut self, text: &mut Text, value: &str, style: Style, rect: Rect, rgba: Rgba) {
+    pub fn label(
+        &mut self,
+        text: &mut Text,
+        value: &str,
+        style: impl Into<Style>,
+        rect: Rect,
+        rgba: Rgba,
+    ) {
         if let Some(label) = text.label(value, style, rect.height, self.scale) {
             label.draw(&mut self.canvas, rect, rgba, self.scale);
         }
@@ -197,12 +209,39 @@ impl<'a> Painter<'a> {
         &mut self,
         text: &mut Text,
         value: &str,
-        style: Style,
+        style: impl Into<Style>,
         rect: Rect,
         rgba: Rgba,
     ) {
-        if let Some(label) = text.ellipsized(value, style, rect, self.scale) {
+        self.label_padded(text, value, style, (rect, 0), rgba);
+    }
+
+    /// Like [`Painter::label_ellipsized`], but fitted to `rect` shrunk by
+    /// `padding` on every side while centered in the whole `rect`.
+    pub fn label_padded(
+        &mut self,
+        text: &mut Text,
+        value: &str,
+        style: impl Into<Style>,
+        (rect, padding): (Rect, i32),
+        rgba: Rgba,
+    ) {
+        if let Some(label) = text.ellipsized(value, style, rect.inset(padding), self.scale) {
             label.draw(&mut self.canvas, rect, rgba, self.scale);
+        }
+    }
+
+    /// One line of `text` at its natural size, horizontally centered in
+    /// `rect` and vertically by its line box (button captions).
+    pub fn caption(&mut self, text: &mut Text, value: &str, style: Style, rect: Rect, rgba: Rgba) {
+        let scale = self.scale;
+        let (center_x, _) = rect.center();
+        let top = rect.y + (rect.height - style.line()) / 2;
+
+        if let Some(label) = text.label(value, style, style.px, scale) {
+            let at = (center_x * scale - label.advance() / 2, top * scale);
+
+            label.draw_at(&mut self.canvas, at, rgba);
         }
     }
 }

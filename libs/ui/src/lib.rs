@@ -22,6 +22,7 @@
 pub mod damage;
 #[cfg(feature = "icons")]
 pub mod icon;
+pub mod interact;
 pub mod look;
 mod painter;
 mod rect;
@@ -29,6 +30,7 @@ mod shadow;
 mod shapes;
 pub mod text;
 pub mod theme;
+pub mod widgets;
 
 pub use damage::Damage;
 pub use look::Look;
@@ -40,3 +42,4 @@ pub use stilra_color::Rgba;
 pub use stilra_raster::IconKind;
 pub use text::Text;
 pub use theme::Theme;
+pub use widgets::Brush;
