@@ -8,60 +8,29 @@ use wayland_server::{
 };
 
 macro_rules! global {
-    ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
-        impl GlobalDispatch<$iface, ()> for State {
-            fn bind(
-                $s: &mut Self,
-                _: &DisplayHandle,
-                _: &Client,
-                new: New<$iface>,
-                _: &(),
-                init: &mut DataInit<'_, Self>,
-            ) {
-                let $obj = init.init(new, ());
-                $body
-            }
-        }
-    };
-    ($iface:ty) => {
-        global!($iface, |_s, _obj| {});
+    ($interface:ty $(, |$state:ident, $object:ident| $body:block)?) => {
+        stilra_wlserver::global!(crate::state::State, $interface $(, |$state, $object| $body)?);
     };
 }
 
-/// Like `global!`, for globals that act on the whole session (capture, input
-/// injection, window control, shell roles): hidden from sandboxed clients
-/// that connected through `wp_security_context_v1`.
+/// Hide session-wide globals from sandboxed clients.
 macro_rules! restricted {
-    ($iface:ty,|$s:ident,$obj:ident|$body:block) => {
-        impl GlobalDispatch<$iface, ()> for State {
-            fn bind(
-                $s: &mut Self,
-                _: &DisplayHandle,
-                _: &Client,
-                new: New<$iface>,
-                _: &(),
-                init: &mut DataInit<'_, Self>,
-            ) {
-                let $obj = init.init(new, ());
-                $body
-            }
-
-            fn can_view(client: Client, _: &()) -> bool {
-                security_context::unrestricted(&client)
-            }
-        }
-    };
-    ($iface:ty) => {
-        restricted!($iface, |_s, _obj| {});
+    ($interface:ty $(, |$state:ident, $object:ident| $body:block)?) => {
+        stilra_wlserver::global!(
+            crate::state::State, $interface $(, |$state, $object| $body)?,
+            visible = crate::handlers::security_context::unrestricted,
+        );
     };
 }
 
 macro_rules! requests {
- ($module:ident::$iface:ident,$data:ty,|$s:ident,$obj:ident,$req:ident,$ud:ident,$init:ident|$body:block)=>{
- impl Dispatch<$module::$iface,$data> for State{
- fn request($s:&mut Self,_:&Client,$obj:&$module::$iface,$req:$module::Request,$ud:&$data,_:&DisplayHandle,$init:&mut DataInit<'_,Self>)$body
- }};
- ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
+    ($interface:ty $(, $data:ty,
+        |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block)?
+    ) => {
+        stilra_wlserver::requests!(
+            crate::state::State, $interface $(, $data, |$state, $object, $request, $user_data, $init| $body)?
+        );
+    };
 }
 
 /// Declare a manager request that creates one child per surface.

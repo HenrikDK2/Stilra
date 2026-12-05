@@ -1,0 +1,10 @@
+[package]
+name = "stilra-trace"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys.workspace = true

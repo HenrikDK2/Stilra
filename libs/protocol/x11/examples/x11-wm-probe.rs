@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 mod support;
 use std::{env, io, os::unix::net::UnixStream, process::Command};
+use stilra_x11::wm::Atoms;
+use stilra_x11::{Event, Geometry, ROOT_EVENTS};
 use support::Driver;
-use wm_x11::wm::Atoms;
-use wm_x11::{Event, Geometry, ROOT_EVENTS};
 
 /// Length of a hex-encoded MIT-MAGIC-COOKIE-1 secret in `xauth list` output.
 const COOKIE_HEX_LEN: usize = 32;

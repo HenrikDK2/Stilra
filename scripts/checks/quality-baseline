@@ -65,7 +65,7 @@
 2 single-letter-api packages/wm/wm/tests/xwayland/mixed.rs
 1 long-line packages/wm/wm/tests/xwayland/requests.rs
 4 single-letter-api packages/wm/wm/tests/xwayland/requests.rs
-1 single-letter-api packages/wm/wm-x11/examples/support/mod.rs
+1 single-letter-api libs/protocol/x11/examples/support/mod.rs
 8 long-line scripts/flows/config_flow.py
 1 long-line scripts/flows/effects_flow.py
 1 long-line scripts/flows/effects_reference.py

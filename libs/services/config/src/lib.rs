@@ -27,7 +27,7 @@ mod watch;
 mod word;
 
 pub use color::{Alpha, Color};
-pub use diagnostic::Diagnostic;
+pub use diagnostic::{Diagnostic, parse_utf8};
 pub use duration::{DurationError, DurationRule, Units, parse_nanos};
 pub use edit::{EditError, set_block_settings};
 pub use theme::Theme;

@@ -12,7 +12,7 @@ use std::{
 };
 
 use stilra_test::{KillOnDrop, Sandbox};
-use wm_x11::Event;
+use stilra_x11::Event;
 
 /// A running private X server: its socket and the cookie, if authenticated.
 pub(crate) struct Server {

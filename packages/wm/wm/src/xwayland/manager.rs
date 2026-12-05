@@ -6,12 +6,13 @@ use std::{
 };
 
 use stilra_sys::event::Poll;
-use wayland_server::Resource;
-use wm_core::layout::Rect;
-use wm_x11::{
+use stilra_x11::{
     Connection, Event, Packet,
     wm::{Atoms, Metadata},
 };
+
+use wayland_server::Resource;
+use wm_core::layout::Rect;
 
 pub const WIRE: u64 = super::LISTENER + 2;
 
@@ -145,15 +146,16 @@ impl Manager {
             match packet {
                 Packet::Ready => {
                     self.root = self.conn.setup().unwrap().screens[0].root;
-                    self.conn.select_input(self.root, wm_x11::ROOT_EVENTS)?;
+                    self.conn.select_input(self.root, stilra_x11::ROOT_EVENTS)?;
                     self.owner = self.conn.allocate_id().ok_or(io::ErrorKind::InvalidData)?;
                     self.conn.create_window(self.owner, self.root)?;
                     self.open_settings()?;
                     self.replies
                         .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
-                    for (i, a) in Atoms::NAMES.iter().enumerate() {
-                        self.replies
-                            .insert(self.conn.intern_atom(a.as_bytes(), false)?, Reply::Atom(i));
+
+                    for request in Atoms::intern(&mut self.conn) {
+                        let (sequence, index) = request?;
+                        self.replies.insert(sequence, Reply::Atom(index));
                     }
                 }
                 Packet::Error { sequence, code, .. } => {

@@ -87,7 +87,7 @@ impl Plan {
                     continue;
                 }
 
-                let mut caps = c.edid.as_deref().map(wm_display::parse).transpose()?;
+                let mut caps = c.edid.as_deref().map(stilra_display::parse).transpose()?;
                 let mode = select(&c.modes, caps.as_ref(), opts.mode.as_deref())?;
 
                 if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {

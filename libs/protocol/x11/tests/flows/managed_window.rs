@@ -4,8 +4,8 @@ use crate::support::{
 };
 
 use std::io;
-use wm_x11::wm::Atoms;
-use wm_x11::{Event, Packet, ROOT_EVENTS};
+use stilra_x11::wm::Atoms;
+use stilra_x11::{Event, Packet, ROOT_EVENTS};
 
 /// WM_CLASS value: instance name, NUL, class name, NUL.
 const WM_CLASS_VALUE: &[u8] = b"probe\0Probe\0";

@@ -4,7 +4,7 @@ use std::path::Path;
 use stilra_sys::drm::{self, Property};
 
 pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
-    let mut caps = wm_display::parse(&std::fs::read(dir.join("edid"))?)?;
+    let mut caps = stilra_display::parse(&std::fs::read(dir.join("edid"))?)?;
     let mut formats = Vec::new();
     let mut props = drm::Properties::new();
 
