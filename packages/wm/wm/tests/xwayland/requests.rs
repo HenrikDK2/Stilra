@@ -23,7 +23,7 @@ pub(super) fn frame_at_width(dir: &Path, pid: u32, width: usize) -> io::Result<V
     let dump = Command::new("python3")
         .args(["-B", "-c", "import sys, os\nfrom session_io import dump_frame\nsys.stdout.buffer.write(dump_frame(os.pidfd_open(int(sys.argv[1])), sys.argv[2]))"])
         .arg(pid.to_string()).arg(dir.join("frame"))
-        .env("PYTHONPATH", dir.join("scripts")).output()?;
+        .env("PYTHONPATH", dir.join("scripts/flows")).output()?;
     assert!(dump.status.success());
 
     Ok(dump

@@ -7,17 +7,15 @@ wm-portals.conf. Nothing reads the caller's runtime dir, buses or PipeWire:
 the environment is rebuilt from a whitelist and checked before every spawn.
 """
 
-import ctypes
 import os
-import select
 import shutil
 import signal
-import struct
 import subprocess as sp
 import tempfile
 from contextlib import ExitStack
 from pathlib import Path
 
+from directory_events import CREATE, DirectoryEvents
 from flow_session import line
 from share_real_portal import DESKTOP, Bus
 
@@ -72,45 +70,6 @@ BUS_CONFIG = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Config
   </policy>
 </busconfig>
 """
-
-
-class Created:
-    """Watch `directory` for `name` to appear (IN_CREATE) without polling."""
-
-    def __init__(self, directory, name):
-        self.directory = directory
-        self.name = os.fsencode(name)
-
-    def __enter__(self):
-        self.libc = ctypes.CDLL(None, use_errno=True)
-        self.fd = self.libc.inotify_init1(os.O_CLOEXEC)
-
-        if (
-            self.fd < 0
-            or self.libc.inotify_add_watch(self.fd, os.fsencode(self.directory), 0x100) < 0
-        ):
-            raise OSError(ctypes.get_errno(), "inotify")
-
-        return self
-
-    def __exit__(self, *exc):
-        os.close(self.fd)
-
-    def wait(self, timeout):
-        while True:
-            ready, _, _ = select.select([self.fd], [], [], timeout)
-            assert ready, f"{self.name.decode()} not created in {self.directory}"
-            batch = os.read(self.fd, 4096)
-            offset = 0
-
-            while offset < len(batch):
-                _, _, _, length = struct.unpack_from("iIII", batch, offset)
-                offset += 16
-
-                if batch[offset : offset + length].rstrip(b"\0") == self.name:
-                    return
-
-                offset += length
 
 
 def store_share(program, name):
@@ -279,9 +238,13 @@ class Sandbox:
 
     def start_pipewire(self):
         """Block until pipewire creates its socket (inotify; it has no readiness signal)."""
-        with Created(self.root / "run", "pipewire-0") as created:
+        directory = self.root / "run"
+
+        with DirectoryEvents(directory, CREATE) as events:
             self.spawn("pipewire", ["pipewire"])
-            created.wait(TIMEOUT)
+            assert b"pipewire-0" in events.names(timeout=TIMEOUT), (
+                f"pipewire-0 not created in {directory}"
+            )
 
     def start_wm(self):
         """Headless wm spawns the sibling wm-portal, which claims the backend name."""
