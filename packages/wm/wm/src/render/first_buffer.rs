@@ -32,12 +32,19 @@ impl State {
             return;
         };
 
-        if image.visible == self.bounds() && image.buffer == image.visible {
-            let surface = self
-                .surfaces
-                .iter_mut()
-                .find(|surface| surface.id == image.id)
-                .unwrap();
+        let covers_output = image.visible == self.bounds() && image.buffer == image.visible;
+
+        let surface = self
+            .surfaces
+            .iter_mut()
+            .find(|surface| surface.id == image.id)
+            .unwrap();
+
+        // Dma-buf commits import into the surface pixels, never into the frame, so freeing
+        // them would cost a fresh allocation and a frame copy per commit.
+        let imports_into_frame = surface.dma.current.is_none();
+
+        if imports_into_frame && covers_output {
             surface.pixels = PixelStorage::default();
             self.frame_image = Some(image);
         }
