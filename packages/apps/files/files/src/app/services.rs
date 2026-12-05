@@ -127,7 +127,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
 
     let mut runtime = Runtime::new(source)?;
 
-    watch_transfers(&mut runtime, &app)?;
+    app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
@@ -150,32 +150,24 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
         })?;
     }
 
-    runtime.on_readable(signal_fd, |app, _| {
-        if let Some(signals) = app.services.signals.as_mut() {
-            while let Some(event) = signals.read()? {
-                if event == SignalEvent::Stop {
-                    app.window.closed = true;
-                    break;
-                }
-            }
-        }
-
-        app.services.reap();
-        Ok(true)
-    })?;
+    runtime.on_readable(signal_fd, |app, _| signals_ready(app))?;
 
     runtime.run_until(&mut app, App::update)
 }
 
-fn watch_transfers(runtime: &mut Runtime<'_, App>, app: &App) -> Result<()> {
-    if let Some(clipboard) = &app.wayland_clipboard {
-        runtime.on_readable(clipboard.readiness(), |app, _| {
-            app.clipboard_ready();
-            Ok(true)
-        })?;
+fn signals_ready(app: &mut App) -> Result<bool> {
+    if let Some(signals) = app.services.signals.as_mut() {
+        while let Some(event) = signals.read()? {
+            if event == SignalEvent::Stop {
+                app.window.closed = true;
+                break;
+            }
+        }
     }
 
-    Ok(())
+    app.services.reap();
+
+    Ok(true)
 }
 
 fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {

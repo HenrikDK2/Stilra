@@ -8,6 +8,7 @@ use files_ops::fileops::{
     clipboard::{Request, Selection},
 };
 
+use stilra_app::Runtime;
 use stilra_app::wl::{
     Globals, Seat,
     data_transfer::Transfers,
@@ -23,7 +24,6 @@ use stilra_app::wl::{
 };
 
 use stilra_os::file_uri::{decode_list, encode_list};
-use stilra_sys::event::Poll;
 
 use super::App;
 
@@ -112,10 +112,6 @@ impl WaylandClipboard {
         }))
     }
 
-    pub(in crate::app) fn readiness(&self) -> Arc<Poll> {
-        self.transfers.readiness()
-    }
-
     pub(super) fn can_paste(&self) -> bool {
         self.selection
             .as_ref()
@@ -146,6 +142,20 @@ impl WaylandClipboard {
 }
 
 impl App {
+    pub(in crate::app) fn watch_transfers(
+        &self,
+        runtime: &mut Runtime<'_, App>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if let Some(clipboard) = &self.wayland_clipboard {
+            runtime.on_readable(clipboard.transfers.readiness(), |app, _| {
+                app.clipboard_ready();
+                Ok(true)
+            })?;
+        }
+
+        Ok(())
+    }
+
     pub(in crate::app) fn set_clipboard(&mut self, selection: Selection) {
         let cut = selection.cut;
         let source = self
@@ -214,7 +224,7 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn clipboard_ready(&mut self) {
+    fn clipboard_ready(&mut self) {
         loop {
             let Some(clipboard) = &mut self.wayland_clipboard else {
                 return;
