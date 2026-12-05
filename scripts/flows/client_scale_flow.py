@@ -89,11 +89,10 @@ def wallpaper_at(name, hundredths):
         image.write_bytes(Frame(2, 1, red + blue).ppm())
         process = current.process(
             [
-                "env",
-                "WAYLAND_DEBUG=1",
                 BIN / "wallpaper",
                 *("-i", image, "-m", "center", "-c", "#010203"),
             ],
+            env={"WAYLAND_DEBUG": "1", "WM_WALLPAPER_MEASURE": "1"},
             stderr=sp.PIPE,
         )
 
@@ -105,10 +104,8 @@ def wallpaper_at(name, hundredths):
             destination,
         )
 
-        # The wallpaper has committed its buffer; a key the compositor answers after
-        # that commit proves it has read the commit before the frame is dumped.
-        line(process.stderr, rb"wl_surface@\d+\.commit\(\)")
-        current.send("Escape")
+        # A callback on the buffer commit confirms the compositor processed it.
+        line(process.stderr, rb"^wallpaper-frame-ready$")
 
         # The two-pixel image lands 1:1 in physical pixels: a hard edge, no blur.
         current.pixels(

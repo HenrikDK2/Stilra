@@ -3,12 +3,29 @@
 use crate::{State, screen::Screen};
 use stilra_wlclient::{
     LayerHandler, Output, OutputHandler, OutputId, Outputs, Scale, ScaleHandler, Size,
+    wayland_client::{Connection, Dispatch, QueueHandle, protocol::wl_callback},
 };
 
 stilra_wlclient::delegate_core!(State);
 stilra_wlclient::delegate_outputs!(State);
 stilra_wlclient::delegate_layer!(State);
 stilra_wlclient::delegate_scaling!(State);
+
+/// Frame callback for a painted buffer in measure mode.
+pub struct MeasureFrame;
+
+impl Dispatch<wl_callback::WlCallback, MeasureFrame> for State {
+    fn event(
+        _: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        _: &MeasureFrame,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        eprintln!("wallpaper-frame-ready");
+    }
+}
 
 impl OutputHandler for State {
     fn outputs(&mut self) -> &mut Outputs {
