@@ -7,8 +7,8 @@ use stilra_sys::vk::{Canvas, Device, QuadPipelines};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    #[default]
     Software,
+    #[default]
     Auto,
     Vulkan,
 }
@@ -26,8 +26,12 @@ impl std::str::FromStr for Selection {
 }
 
 impl Selection {
+    fn wants_vulkan(self, backend: &str) -> bool {
+        self == Self::Vulkan || (self == Self::Auto && backend == "kms")
+    }
+
     pub fn prepare() -> Result<()> {
-        // Software composition also opens Vulkan when a client submits a GPU dma-buf.
+        // Software composition can also open Vulkan for a dma-buf client.
         if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
             return Err(Command::new(std::env::current_exe()?)
                 .args(std::env::args_os().skip(1))
@@ -39,13 +43,12 @@ impl Selection {
     }
 
     pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Option<Renderer>> {
-        // ADR 0003 keeps automatic selection on software until every benchmark wins.
-        if *self != Self::Vulkan {
-            let reason = match self {
-                Self::Auto => "auto policy requires Vulkan to win all benchmark rows",
-                _ => "software selected",
+        if !self.wants_vulkan(backend) {
+            let reason = if *self == Self::Auto {
+                "automatic software selection for virtual output"
+            } else {
+                "software selected"
             };
-
             stilra_log::info!(
                 "renderer",
                 renderer = "software",
@@ -59,6 +62,19 @@ impl Selection {
             return Err(Error::other("unknown Vulkan output backend"));
         }
 
+        match Self::open_vulkan(backend, size) {
+            Err(error) if *self == Self::Auto => {
+                stilra_log::warn!(
+                    "renderer",
+                    "Vulkan initialization failed: {error}; using software"
+                );
+                Ok(None)
+            }
+            result => result.map(Some),
+        }
+    }
+
+    pub(super) fn open_vulkan(backend: &str, size: (i32, i32)) -> Result<Renderer> {
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
@@ -77,6 +93,20 @@ impl Selection {
         let graphics = Rc::new(QuadPipelines::new(device)?);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
 
-        Ok(Some(Renderer::new(canvas)))
+        Ok(Renderer::new(canvas))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Selection;
+
+    #[test]
+    fn renderer_policy() {
+        for backend in ["kms", "headless", "nested"] {
+            assert_eq!(Selection::default().wants_vulkan(backend), backend == "kms");
+            assert!(!Selection::Software.wants_vulkan(backend));
+            assert!(Selection::Vulkan.wants_vulkan(backend));
+        }
     }
 }

@@ -135,11 +135,14 @@ requests!(
     |s, _obj, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
+                s.copier.prepare();
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id }
             | manager::Request::GetSurfaceFeedback { id, .. } => {
                 let obj = init.init(id, ());
+                // Mesa allocates its EGL swapchain from the initial feedback.
+                s.copier.prepare();
                 s.copier
                     .available_feedback()
                     .unwrap_or(&data.0)

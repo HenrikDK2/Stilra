@@ -11,7 +11,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).
 - Tracing costs one branch when disabled.
 - Threads only for full-frame pixel kernels that miss budget single-threaded: fixed `stilra-sys` pool, row split, futex idle, `--render-threads 1` disables.
-- Vulkan through in-house FFI in `stilra-sys`; software stays pixel reference, fallback and test default; `--renderer auto` picks Vulkan only when it wins every row.
+- Vulkan through in-house FFI in `stilra-sys`; software stays pixel reference, fallback and test default; KMS auto selects Vulkan when initialization succeeds.
 
 ## Hot-path checklist (answer in report)
 

@@ -88,7 +88,8 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                 slots.planes.iter().flatten().count(),
             )
         });
-        let result = slots.create(width, height, format, flags, formats);
+        let cpu_fallback = state.copier.unavailable();
+        let result = slots.create((width, height), format, flags, cpu_fallback, formats);
 
         if let Some(layout) = log {
             log_import_failure(client, format, layout, &result);

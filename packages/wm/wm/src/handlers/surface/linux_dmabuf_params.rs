@@ -113,10 +113,10 @@ impl Slots {
 
     fn create(
         &mut self,
-        width: i32,
-        height: i32,
+        (width, height): (i32, i32),
         fourcc: u32,
         flags: WEnum<params::Flags>,
+        cpu_fallback: bool,
         formats: &[([u8; 4], u64, u32)],
     ) -> Result<Result<Image, &'static str>, Error> {
         if std::mem::replace(&mut self.used, true) {
@@ -218,6 +218,9 @@ impl Slots {
                 Err(_) if yuv_format.is_some() => None,
                 Err(_) => return Ok(Err("cannot map system-memory dma-buf")),
             }
+        } else if cpu_fallback && plane.modifier == 0 && yuv_format.is_none() {
+            let length = usize::try_from(end).map_err(|_| Error::OutOfBounds)?;
+            Mapping::new(&fd, length).ok()
         } else {
             None
         };

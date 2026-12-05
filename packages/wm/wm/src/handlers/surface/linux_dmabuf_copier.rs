@@ -23,6 +23,10 @@ pub(crate) struct Copier {
 }
 
 impl Copier {
+    pub(super) fn unavailable(&self) -> bool {
+        self.tried && self.device.is_none()
+    }
+
     pub(super) fn available_feedback(&self) -> Option<&Feedback> {
         self.device.as_ref().and(self.feedback.as_ref())
     }

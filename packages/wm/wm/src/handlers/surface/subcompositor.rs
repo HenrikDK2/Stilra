@@ -84,7 +84,11 @@ requests!(
             let role = init.init(id, surface.clone());
             let damage = Damage::new(s.w, s.h);
 
-            if let Some(w) = s.surface_mut(&surface) {
+            if let Some(index) = s.surfaces.iter().position(|w| w.obj == surface) {
+                // New subsurfaces start above their parent and siblings, even
+                // when the client created the child wl_surface first.
+                let mut w = s.surfaces.remove(index);
+                w.inherit_roleless_pixels();
                 w.sub = Some(Box::new(Subsurface {
                     role,
                     parent,
@@ -101,6 +105,7 @@ requests!(
                     damage,
                     callbacks: 0,
                 }));
+                s.surfaces.push(w);
             }
         }
     }

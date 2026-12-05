@@ -1,4 +1,4 @@
-use super::{FORMAT, Options, Plan, Result, connector_name, hz, readable_inputs, select};
+use super::{FORMAT, Options, Plan, Result, connector_name, hz, select};
 use std::io;
 use stilra_sys::{
     device,
@@ -31,12 +31,6 @@ impl Plan {
         {
             return Err("KMS output transforms require --dry-run".into());
         }
-
-        let dry_input_check = if opts.dry {
-            readable_inputs(true)
-        } else {
-            Ok(())
-        };
 
         for node in device::cards()? {
             if opts
@@ -312,7 +306,6 @@ impl Plan {
                     stilra_log::warn!("kms", "SDR fallback: {reason}");
                 }
 
-                dry_input_check?;
                 stilra_log::info!(
                     "kms",
                     device = node.node,

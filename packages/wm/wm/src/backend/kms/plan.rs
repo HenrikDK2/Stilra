@@ -190,9 +190,16 @@ fn select(
 }
 
 impl Plan {
-    pub fn dry_run(opts: &Options) -> Result<()> {
+    pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
         let Some(dir) = &opts.snapshot else {
-            return Self::discover(opts, |path| Card::open(path, false)).map(drop);
+            let plan = Self::discover(opts, |path| Card::open(path, false))?;
+            let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
+            let gpu = renderer.open("kms", size)?;
+            println!(
+                "renderer={}",
+                if gpu.is_some() { "vulkan" } else { "software" }
+            );
+            return readable_inputs(true);
         };
 
         let connectors = dir.join("connectors");
