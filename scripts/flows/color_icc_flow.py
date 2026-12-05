@@ -51,7 +51,7 @@ def matrix_profile(colorants):
     return profile([(name, xyz_tag(xyz)) for name, xyz in zip(names, colorants)])
 
 
-def lut_profile(colorants):
+def lut_profile(colorants, interaction=0):
     """An `A2B0` mft2 table with a 2x2x2 CLUT holding the additive colorant sums."""
     ramp = struct.pack(">HH", 0, 65535) * 3
     nodes = b""
@@ -61,6 +61,10 @@ def lut_profile(colorants):
             for blue in (0, 1):
                 on = (red, green, blue)
                 xyz = [sum(c[i] * flag for c, flag in zip(colorants, on)) for i in range(3)]
+
+                if red and green and not blue:
+                    xyz[0] += interaction
+
                 nodes += b"".join(struct.pack(">H", max(0, round(v * 32768))) for v in xyz)
 
     identity = fixed([1, 0, 0, 0, 1, 0, 0, 0, 1])
@@ -69,13 +73,27 @@ def lut_profile(colorants):
     return profile([(b"A2B0", table + ramp + nodes + ramp)])
 
 
+def reverse_profile():
+    """A B2A0 mBA CLUT whose red output depends on PCS luminance and Z."""
+    header = b"mBA \0\0\0\0" + bytes([3, 3, 0, 0]) + struct.pack(">5I", 0, 0, 0, 32, 0)
+    clut = bytes([2, 2, 2] + [0] * 13 + [2, 0, 0, 0])
+    nodes = b"".join(
+        struct.pack(">3H", 65535 * y * (2 + z) // 3, 65535 * y, 65535 * y)
+        for _x in (0, 1)
+        for y in (0, 1)
+        for z in (0, 1)
+    )
+
+    return profile([(b"B2A0", header + clut + nodes)])
+
+
 def codes(rgb):
     return [pq_code(203 * value) for value in rgb]
 
 
-def apply(s, path, data, log=None):
+def apply(s, path, data, log=None, tuning=""):
     path.write_bytes(data)
-    (s.path / "config/stilra/config").write_text(f"output {{\n icc = {path}\n}}\n")
+    (s.path / "config/stilra/config").write_text(f"output {{\n icc = {path}\n{tuning}}}\n")
 
     # wm logs a rejected profile before it reports the reload.
     if log:
@@ -113,4 +131,16 @@ def color_icc():
         apply(s, s.path / "p3.icc", matrix_profile(P3))
         show_patch(s, "255 255 255")
         assert_codes(s.frame(), [pq_code(203)] * 3, tolerance=2)
+
+        show_patch(s, "210 200 30")
+        path = s.path / "lut.icc"
+        apply(s, path, lut_profile(P3), tuning=" peak = 203\n")
+        additive = s.frame().pixel(*PATCH)
+        apply(s, path, lut_profile(P3, interaction=0.25), tuning=" peak = 203\n")
+        mixed = s.frame().pixel(*PATCH)
+        assert mixed[0] + 8 < additive[0], (mixed, additive)
+
+        apply(s, path, reverse_profile())
+        red, green, blue = s.frame().pixel(*PATCH)
+        assert 0 < red < green == blue, (red, green, blue)
         s.finish()

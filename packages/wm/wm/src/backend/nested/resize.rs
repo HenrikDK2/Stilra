@@ -31,6 +31,11 @@ impl Slot {
             queue,
             tag,
         );
+        let pq = state
+            .host
+            .shm_xr30
+            .filter(|_| state.output_color.is_some())
+            .map(|format| pool.create_buffer(0, state.w, state.h, state.w * 4, format, queue, tag));
         pool.destroy();
 
         let mut dirty = Damage::new(state.w, state.h);
@@ -38,6 +43,7 @@ impl Slot {
 
         Ok(Self {
             buffer,
+            pq,
             memory,
             dirty,
             shade_row: Vec::new(),
@@ -94,6 +100,10 @@ impl Nested {
 
         for old in std::mem::replace(&mut self.slots, slots) {
             old.buffer.destroy();
+
+            if let Some(buffer) = old.pq {
+                buffer.destroy();
+            }
         }
 
         self.overlay.reset();

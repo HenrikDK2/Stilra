@@ -104,6 +104,11 @@ impl Transform {
         self.identity
     }
 
+    /// Linear-light RGB coefficients before tone and gamut mapping.
+    pub fn linear_matrix(&self) -> [[f32; 3]; 3] {
+        self.matrix
+    }
+
     fn map_light(&self, rgb: Rgb) -> Rgb {
         let mapped = self
             .tone

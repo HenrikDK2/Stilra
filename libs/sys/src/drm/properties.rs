@@ -11,7 +11,7 @@ const DRM_IOCTL_MODE_DESTROYPROPBLOB_NR: usize = 0xbe;
 // drm/drm_mode.h property type flags.
 const DRM_MODE_PROP_RANGE: u32 = 1 << 1;
 const DRM_MODE_PROP_ENUM: u32 = 1 << 3;
-const DRM_MODE_PROP_BLOB: u32 = 1 << 4;
+pub const DRM_MODE_PROP_BLOB: u32 = 1 << 4;
 const DRM_MODE_PROP_BITMASK: u32 = 1 << 5;
 const DRM_MODE_PROP_LEGACY_TYPE: u32 =
     DRM_MODE_PROP_RANGE | DRM_MODE_PROP_ENUM | DRM_MODE_PROP_BLOB | DRM_MODE_PROP_BITMASK;

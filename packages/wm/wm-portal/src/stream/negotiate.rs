@@ -291,7 +291,11 @@ impl Stream {
 
 /// PipeWire format of a wm MemFd fourcc.
 fn format_of(fourcc: u32) -> Option<VideoFormat> {
-    [VideoFormat::Bgrx, VideoFormat::Bgra]
-        .into_iter()
-        .find(|format| format.drm_fourcc() == fourcc)
+    [
+        VideoFormat::Bgrx,
+        VideoFormat::Bgra,
+        VideoFormat::Xrgb2101010Pq,
+    ]
+    .into_iter()
+    .find(|format| format.drm_fourcc() == fourcc)
 }

@@ -188,7 +188,7 @@ impl Plan {
                 }
 
                 for key in ["GAMMA_LUT", "DEGAMMA_LUT", "CTM"] {
-                    if cp.contains_key(key) {
+                    if !opts.dry && cp.contains_key(key) {
                         add(crtc, &cp, key, 0)?;
                     }
                 }
@@ -284,6 +284,7 @@ impl Plan {
 
                 if opts.dry {
                     color.print_restore();
+                    super::matrix::print(&cp, opts, color.hdr.is_some());
                 } else if let Some(reason) = color.fallback_reason() {
                     eprintln!("SDR fallback: {reason}");
                 }

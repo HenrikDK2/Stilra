@@ -65,9 +65,13 @@ pub(crate) fn transform(
 }
 
 impl SdrOutput {
+    pub(crate) fn has_cube(&self) -> bool {
+        self.profile.as_ref().is_some_and(IccProfile::has_lut)
+    }
+
     fn new(tuning: ColorTuning, temperature: Option<f32>, profile: Option<IccProfile>) -> Self {
         let transform = transform(&tuning, temperature, &profile);
-        let correction = profile.as_ref().and_then(IccProfile::gamma22_correction);
+        let correction = profile.as_ref().filter(|p| !p.has_lut()).and_then(IccProfile::gamma22_correction);
         let lut = Rc::new(std::array::from_fn(|byte| {
             let code = byte / 4;
 
@@ -118,8 +122,26 @@ impl SdrOutput {
 
         self.rows.argb8888(input, output, false);
 
+        let profile = self.profile.as_ref().filter(|profile| profile.has_lut());
+        let mut previous = None;
+        let mut corrected = [0; 4];
+
         for (word, pixel) in output.iter().zip(self.frame[bytes].as_chunks_mut::<4>().0) {
             let [blue, green, red, alpha] = word.to_le_bytes();
+
+            if let Some(profile) = profile {
+                if previous != Some(*word) {
+                    previous = Some(*word);
+                    let rgb = [red, green, blue].map(|code| f32::from(code) / 255.);
+                    let [red, green, blue] = profile
+                        .correct_rgb(rgb, false)
+                        .map(|value| (value * 255.).round() as u8);
+                    corrected = [blue, green, red, alpha];
+                }
+
+                *pixel = corrected;
+                continue;
+            }
 
             *pixel = match &self.correction {
                 Some(tables) => [

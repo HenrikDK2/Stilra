@@ -77,7 +77,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`); `scale.rs` fractional scale + viewport per surface (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
-    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles to primaries (`icc.rs`: matrix and LUT, v2/v4); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
+    color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
@@ -189,6 +189,9 @@ handlers/xwayland_shell.rs  privileged Xwayland surface role
 handlers/data_device.rs, primary_selection.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  clipboard and primary selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
+backend/kms/plan/matrix.rs  dry-run CRTC CTM and degamma/gamma payloads
+render/hdr_icc.rs  PQ lookup and ICC correction on composed HDR damage
+capture/hdr_stream.rs  packed PQ delivery to portal MemFd rings
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, portal shortcut table (shortcuts.rs), direct-capture consent; share_launcher.rs wm_share_launcher_v1
 capture/       HDR XRGB2101010 offer and PQ copy (hdr.rs), main-thread copy (main_copy.rs); capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording

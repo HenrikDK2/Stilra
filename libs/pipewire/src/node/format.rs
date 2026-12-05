@@ -142,6 +142,20 @@ fn parse_format(
         .filter(|candidate| settings.formats.contains(candidate))
         .ok_or(Error::Malformed("format not offered"))?;
 
+    if video_format == VideoFormat::Xrgb2101010Pq {
+        if object.find(format::VIDEO_MODIFIER).is_some() {
+            return Err(Error::Malformed("PQ requires MemFd"));
+        }
+
+        for (key, value) in crate::pod::ids::PQ_COLORIMETRY {
+            if let Some(prop) = object.find(key)
+                && prop.value.as_id()? != value
+            {
+                return Err(Error::Malformed("unsupported PQ colorimetry"));
+            }
+        }
+    }
+
     let size = fixed_prop(object, format::VIDEO_SIZE)?.as_rectangle()?;
     let max = settings.max_size;
 

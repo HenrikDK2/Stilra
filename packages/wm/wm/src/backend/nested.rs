@@ -27,6 +27,7 @@ pub struct HostEvents {
     pointer_head: Option<u64>,
     imports: scanout::Imports,
     color: color::Capabilities,
+    shm_xr30: Option<wl_shm::Format>,
     pub position: (f64, f64),
     configured: bool,
     pending_size: Option<(i32, i32)>,
@@ -48,6 +49,7 @@ pub struct HostEvents {
 
 struct Slot {
     buffer: wl_buffer::WlBuffer,
+    pq: Option<wl_buffer::WlBuffer>,
     memory: stilra_sys::memory::OutputMemory,
     dirty: Damage,
     shade_row: Vec<u8>,
@@ -209,6 +211,12 @@ impl Nested {
     }
 
     fn attach_software(&mut self, state: &mut State, index: usize) -> Result<()> {
+        let pq = state.output_color.is_some() && self.slots[index].pq.is_some();
+
+        if let Some(scanout) = &mut self.scanout {
+            scanout.tag(pq);
+        }
+
         if let Some(frame) = &state.presented {
             let buffer = shared_buffer(&self.shm, &self.queue.handle(), frame);
             self.surface.attach(Some(&buffer), 0, 0);
@@ -218,7 +226,15 @@ impl Nested {
             for r in slot.dirty.iter() {
                 let r = r.clip(state.bounds());
 
-                if r.w == state.w {
+                if pq {
+                    let output = state.output_color.as_ref().expect("PQ output");
+
+                    for y in r.y..r.y + r.h {
+                        let start = (y * state.w + r.x) as usize;
+                        slot.memory
+                            .copy_pixels(start, &output.pixels[start..start + r.w as usize]);
+                    }
+                } else if r.w == state.w {
                     let a = (r.y * state.w * 4) as usize;
                     let end = a + (r.h * state.w * 4) as usize;
                     slot.memory.copy(a, &state.shown_frame()[a..end])?;
@@ -236,8 +252,14 @@ impl Nested {
             }
 
             slot.dirty.clear();
-            self.overlay.paint(state, &mut slot.memory);
-            self.surface.attach(Some(&slot.buffer), 0, 0);
+            self.overlay.paint(state, &mut slot.memory, pq);
+
+            let buffer = if pq {
+                slot.pq.as_ref()
+            } else {
+                Some(&slot.buffer)
+            };
+            self.surface.attach(buffer, 0, 0);
             state.host.busy[index] = true;
         }
 
@@ -287,6 +309,14 @@ mod color;
 mod input;
 mod multi;
 mod scanout;
+events!(wl_shm::WlShm, (), |s, _o, e, _d, _q| {
+    if let wl_shm::Event::Format {
+        format: WEnum::Value(wl_shm::Format::Xrgb2101010),
+    } = e
+    {
+        s.host.shm_xr30 = Some(wl_shm::Format::Xrgb2101010);
+    }
+});
 events!(xdg_wm_base::XdgWmBase, (), |_s, o, e, _d, _q| {
     if let xdg_wm_base::Event::Ping { serial } = e {
         o.pong(serial)

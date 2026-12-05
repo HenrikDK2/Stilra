@@ -10,7 +10,7 @@ use crate::support::{
 };
 
 use stilra_dbus::{Kind, Message, Value};
-use stilra_pipewire::{meta::Region, node::VideoFormat};
+use stilra_pipewire::{meta::Region, node::VideoFormat, pod::ids};
 
 pub(super) const APP: &str = "com.discordapp.Discord";
 
@@ -287,6 +287,33 @@ fn wm_renegotiation_refreshes_the_announced_formats() {
     flow.wm().renegotiate_formats(0, vec![FORMAT_ARGB8888]);
     flow.wait_stream(stream, |stream| {
         announced(stream) == Some(vec![VideoFormat::Bgrx.spa_id(), VideoFormat::Bgra.spa_id()])
+    });
+
+    // A readable HDR output adds a separate MemFd offer with explicit PQ colorimetry.
+    flow.wm()
+        .renegotiate_formats(0, vec![u32::from_le_bytes(*b"XR30")]);
+    flow.wait_stream(stream, |stream| {
+        stream.announced().is_some_and(|params| {
+            params.objects().into_iter().any(|object| {
+                object.id() == ids::param::ENUM_FORMAT
+                    && object.find(ids::format::VIDEO_FORMAT).is_some_and(|prop| {
+                        prop.value.as_id() == Ok(VideoFormat::Xrgb2101010Pq.spa_id())
+                    })
+                    && object.find(ids::format::VIDEO_MODIFIER).is_none()
+                    && [
+                        (ids::format::VIDEO_COLOR_RANGE, 1),
+                        (ids::format::VIDEO_COLOR_MATRIX, 1),
+                        (ids::format::VIDEO_TRANSFER_FUNCTION, 14),
+                        (ids::format::VIDEO_COLOR_PRIMARIES, 7),
+                    ]
+                    .into_iter()
+                    .all(|(key, value)| {
+                        object
+                            .find(key)
+                            .is_some_and(|prop| prop.value.as_id() == Ok(value))
+                    })
+            })
+        })
     });
 }
 

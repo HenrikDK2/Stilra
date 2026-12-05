@@ -83,6 +83,8 @@ pub(crate) struct Stream {
     pub(crate) idle_traced: bool,
     /// The portal app's `share-dmabuf`: pools may add udmabuf dma-bufs while `/dev/udmabuf` opens.
     pub(crate) dmabuf: bool,
+    /// Whether the last constraints included XRGB2101010.
+    pub(crate) pq_offered: bool,
     /// Copy running on the capture worker; the next slot waits until it finishes.
     pub(crate) copying: Option<StreamCopy>,
     /// Consumers still read the oldest armed dma-buf slot; delivery waits for
@@ -199,6 +201,7 @@ impl Stream {
             protect: false,
             cursor: super::stream_cursor::StreamCursor::default(),
             dmabuf: false,
+            pq_offered: false,
         };
 
         stream.place();

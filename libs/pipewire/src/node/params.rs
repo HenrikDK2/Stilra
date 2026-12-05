@@ -3,7 +3,7 @@
 //! `buffers.h`, `param.h`), laid out like xdg-desktop-portal-wlr and
 //! `pw_stream` producers.
 
-use super::config::Settings;
+use super::config::{Settings, VideoFormat};
 use super::event::{MemoryKind, NegotiatedFormat};
 use crate::Result;
 use crate::abi::{io_buffers, io_type, meta};
@@ -65,6 +65,15 @@ pub(super) fn port_params<'s>(
 
     write_enum_format(&mut builder, settings, MemoryKind::MemFd);
 
+    if settings.formats.contains(&VideoFormat::Xrgb2101010Pq) {
+        let frame = begin_video(&mut builder, param::ENUM_FORMAT);
+        builder.prop(format::VIDEO_FORMAT, 0);
+        builder.id(VideoFormat::Xrgb2101010Pq.spa_id());
+        write_pq_colorimetry(&mut builder);
+        write_ranges(&mut builder, settings);
+        builder.pop(frame);
+    }
+
     if let FormatState::Negotiated(negotiated) = state {
         write_format(&mut builder, negotiated);
         write_buffers(&mut builder, settings, negotiated.memory_kind());
@@ -120,13 +129,18 @@ fn write_ranges(builder: &mut Builder<'_>, settings: &Settings) {
 /// One EnumFormat pod for `kind`: every format, and for DmaBuf every
 /// modifier as a mandatory, not-to-be-fixated choice.
 fn write_enum_format(builder: &mut Builder<'_>, settings: &Settings, kind: MemoryKind) {
-    let frame = begin_video(builder, param::ENUM_FORMAT);
     let formats: Vec<Id> = settings
         .formats
         .iter()
+        .filter(|format| **format != VideoFormat::Xrgb2101010Pq)
         .map(|format| Id(format.spa_id()))
         .collect();
 
+    if formats.is_empty() {
+        return;
+    }
+
+    let frame = begin_video(builder, param::ENUM_FORMAT);
     builder.prop(format::VIDEO_FORMAT, 0);
     write_id_choice(builder, &formats);
 
@@ -191,6 +205,10 @@ fn write_format(builder: &mut Builder<'_>, negotiated: &NegotiatedFormat) {
     let frame = begin_video(builder, param::FORMAT);
     builder.prop(format::VIDEO_FORMAT, 0);
     builder.id(negotiated.format.spa_id());
+
+    if negotiated.format == VideoFormat::Xrgb2101010Pq {
+        write_pq_colorimetry(builder);
+    }
 
     if let Some(modifier) = negotiated.modifier {
         builder.prop(format::VIDEO_MODIFIER, prop_flag::MANDATORY);
@@ -274,4 +292,11 @@ fn write_io(builder: &mut Builder<'_>) {
     builder.prop(io::SIZE, 0);
     builder.int(io_buffers::SIZE as i32);
     builder.pop(frame);
+}
+
+fn write_pq_colorimetry(builder: &mut Builder<'_>) {
+    for (key, value) in crate::pod::ids::PQ_COLORIMETRY {
+        builder.prop(key, 0);
+        builder.id(value);
+    }
 }

@@ -97,6 +97,31 @@ def share_pool():
     assert any(row[0] == "capture-idle" for row in events), events
 
 
+def share_hdr():
+    """The portal protocol offers packed PQ and delivers the composed HDR frame."""
+    from color_tuning_flow import PATCH, show_patch
+
+    with portal_session("--hdr", "on") as (s, portal):
+        show_patch(s, "255 40 170")
+        portal.ok("source output output WM-1")
+        offer = portal.negotiate("session pq output 1 0 0 0")
+        assert offer["formats"] == "XR24,XR30", offer
+
+        assert portal.cmd("pool pq 2 1 320 240 1 XR30").startswith("pool pq 320x240")
+        portal.ok("arm pq 0")
+        frame, pixels = portal.frame("pq")
+        assert frame["crop"] == FULL and frame["rects"] == FULL, frame
+
+        x, y = PATCH
+        start = (y * 320 + x) * 6
+        rgb = tuple(int.from_bytes(pixels[i : i + 2], "big") for i in range(start, start + 6, 2))
+        assert rgb == s.frame().pixel(x, y) and max(rgb) > 255, rgb
+
+        offer = portal.negotiate("session embedded output 2 0 0 0")
+        assert offer["formats"] == "XR24", offer
+        s.finish()
+
+
 def share_region():
     """A region stream is the cut-out of the output; damage is region-local."""
     with portal_session() as (s, portal):

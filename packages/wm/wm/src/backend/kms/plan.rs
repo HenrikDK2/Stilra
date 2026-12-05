@@ -3,6 +3,7 @@ mod gamma;
 mod hdr;
 mod inputs;
 mod layout;
+mod matrix;
 mod snapshot;
 pub(super) mod vrr;
 pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};
@@ -78,7 +79,7 @@ impl Options {
             output_color::start_with_target(
                 s,
                 settings,
-                super::Pixels::Memory(vec![0; s.frame.len() / 4]),
+                super::Pixels::Memory(vec![0; s.frame.len() / 4].into()),
             );
         } else {
             let settings = Settings {

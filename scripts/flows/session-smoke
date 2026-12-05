@@ -143,6 +143,7 @@ from share_shortcuts_flow import share_shortcuts
 from share_cursor_flow import share_cursor_embedded, share_cursor_metadata, share_cursor_scaled
 from share_flow import (
     share_actions,
+    share_hdr,
     share_launch,
     share_pacing,
     share_pool,
@@ -337,6 +338,7 @@ if __name__ == "__main__":
             share_cursor_embedded,
             share_cursor_metadata,
             share_cursor_scaled,
+            share_hdr,
             share_launch,
             share_live_chip,
             share_live_saved,

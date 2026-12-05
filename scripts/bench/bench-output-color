@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Measure full commits and focus-only composition at 5120x1440."""
+"""Measure output color on private headless outputs."""
 
 from pathlib import Path
 import signal
 import statistics
 import subprocess as sp
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True
 import bench_paths
 from bench_slot import claim
+from color_icc_flow import P3, lut_profile
 from flow_session import BIN, line, session
 
 OUTPUT_SIZE = "1920x1080" if "--smoke" in sys.argv else "5120x1440"
@@ -46,22 +48,22 @@ def cpu_ns(pid):
     return sum(int(schedstat.read_text().split()[0]) for schedstat in schedstats)
 
 
-def run_full_damage(current):
+def run_full_damage(current, frames):
     """One gated client commits full frames over the whole output; return CPU at start."""
     client = current.process(
-        [BIN / "wm-bench", "surface", "gated", str(FRAMES)], stdin=sp.PIPE, stdout=sp.PIPE
+        [BIN / "wm-bench", "surface", "gated", str(frames)], stdin=sp.PIPE, stdout=sp.PIPE
     )
     line(client.stdout, b"enter")
     current.send("Super+F")
     start_cpu = cpu_ns(current.wm.pid)
     client.stdin.write(b"start\n")
     client.stdin.flush()
-    line(client.stdout, f"{FRAMES} frames".encode())
+    line(client.stdout, f"{frames} frames".encode())
 
     return start_cpu
 
 
-def run_focus_damage(current):
+def run_focus_damage(current, frames):
     """Alternate focus between two still clients; return CPU at start."""
     clients = []
 
@@ -72,7 +74,7 @@ def run_focus_damage(current):
 
     start_cpu = cpu_ns(current.wm.pid)
 
-    for frame in range(FRAMES):
+    for frame in range(frames):
         focus_key = "Super+Right" if frame % 2 == 0 else "Super+Left"
         current.send(focus_key)
         line(clients[frame % 2].stdout, b"enter")
@@ -80,16 +82,19 @@ def run_focus_damage(current):
     return start_cpu
 
 
-def measure(hdr, workload, threads, config=None, renderer="software"):
+def measure(
+    hdr, workload, threads, config=None, renderer="software", size=OUTPUT_SIZE, smoke=False
+):
     """Print median and p99 compose time and CPU per frame for one configuration.
     Vulkan rows report the GPU-inclusive compose time."""
     label = workload if config is None else f"{workload}+{TUNINGS[config]}"
     label += "@vulkan" if renderer == "vulkan" else ""
-    env = {"WM_BENCH_SIZE": OUTPUT_SIZE, "WM_BENCH_COMPOSE": "1"}
+    env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
+    frames, reported = (6, 2) if smoke else (FRAMES, REPORTED_SAMPLES)
 
     with session(
         "--size",
-        OUTPUT_SIZE,
+        size,
         "--hdr",
         hdr,
         "--render-threads",
@@ -100,17 +105,17 @@ def measure(hdr, workload, threads, config=None, renderer="software"):
         config=config,
     ) as current:
         if workload == WORKLOAD_FULL:
-            start_cpu = run_full_damage(current)
+            start_cpu = run_full_damage(current, frames)
         else:
-            start_cpu = run_focus_damage(current)
+            start_cpu = run_focus_damage(current, frames)
 
-        cpu_ms_per_frame = (cpu_ns(current.wm.pid) - start_cpu) / (FRAMES * 1e6)
+        cpu_ms_per_frame = (cpu_ns(current.wm.pid) - start_cpu) / (frames * 1e6)
         events = current.finish()
 
     key = "gpu-compose-ns" if renderer == "vulkan" else "compose-ns"
     samples = [int(row[1]) / 1e6 for row in events if row[0] == key]
-    samples = samples[-REPORTED_SAMPLES:]
-    assert len(samples) == REPORTED_SAMPLES
+    samples = samples[-reported:]
+    assert len(samples) == reported
     median = statistics.median(samples)
     print(
         f"| {hdr} | {label} | {threads} | {median:.3f} | {max(samples):.3f} "
@@ -153,6 +158,23 @@ def idle():
         current.finish()
 
 
+def measure_icc(smoke):
+    with tempfile.TemporaryDirectory(prefix="wm-bench-icc-") as directory:
+        profile = Path(directory) / "display.icc"
+        profile.write_bytes(lut_profile(P3, interaction=0.15))
+        config = f"output {{\n icc = {profile}\n}}\n"
+        TUNINGS[config] = "icc-lut"
+
+        for size in ("1920x1080", OUTPUT_SIZE):
+            print(f"Output {size}")
+            print(TABLE_HEADER)
+
+            for hdr in HDR_MODES:
+                signal.alarm(SCENARIO_ALARM_SECONDS)
+                measure(hdr, WORKLOAD_FULL, 1, config, size=size, smoke=smoke)
+                signal.alarm(0)
+
+
 def main():
     claim()
     signal.signal(signal.SIGALRM, stalled)
@@ -160,6 +182,10 @@ def main():
     if sys.argv[2:] == ["idle"]:
         signal.alarm(IDLE_ALARM_SECONDS)
         idle()
+        return
+
+    if sys.argv[2:] in (["icc-lut"], ["icc-lut", "--smoke"]):
+        measure_icc("--smoke" in sys.argv[2:])
         return
 
     print(TABLE_HEADER)

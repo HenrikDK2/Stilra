@@ -236,9 +236,14 @@ impl Dispatch<WmSharePoolV1, PoolTag> for Portal {
                     pool.dmabufs.insert(slot, fd);
                 }
             }
-            pool::Event::Done { width, height, .. } => {
+            pool::Event::Done {
+                fourcc,
+                width,
+                height,
+                ..
+            } => {
                 if let Some(pool) = current {
-                    pool.allocation = Allocation::Ready(Size { width, height });
+                    pool.allocation = Allocation::Ready(Size { width, height }, fourcc);
                 }
             }
             pool::Event::AllocFailed => {

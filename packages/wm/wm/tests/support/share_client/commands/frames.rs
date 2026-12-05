@@ -6,8 +6,8 @@ use stilra_sys::shared_mapping::SharedMapping;
 use super::super::{Allocation, Delivery, Frame, Outcome, Pool, PoolTag, Rect, Slot};
 use super::Driver;
 
-/// DRM fourcc of BGRx (XRGB8888 little-endian), the only format the portal asks for.
 const XR24: u32 = u32::from_le_bytes(*b"XR24");
+const XR30: u32 = u32::from_le_bytes(*b"XR30");
 
 /// `wm_share_v1.memory.memfd`.
 const MEMORY_MEMFD: u32 = 1;
@@ -52,6 +52,12 @@ impl Driver {
             None => MEMORY_MEMFD,
         };
 
+        let fourcc = match options.get(4) {
+            Some(&"XR30") => XR30,
+            None => XR24,
+            Some(other) => return Err(format!("unknown format {other}").into()),
+        };
+
         let modifiers = if memory & MEMORY_DMABUF != 0 {
             LINEAR.to_ne_bytes().to_vec()
         } else {
@@ -67,7 +73,7 @@ impl Driver {
         };
 
         let object = stream.session.buffer_pool(
-            serial, slots, XR24, modifiers, memory, max_width, max_height, &handle, tag,
+            serial, slots, fourcc, modifiers, memory, max_width, max_height, &handle, tag,
         );
 
         let pool = Pool {
@@ -92,9 +98,11 @@ impl Driver {
 
         let pool = self.current_pool(name)?;
 
-        let Allocation::Ready(size) = pool.allocation else {
+        let Allocation::Ready(size, selected) = pool.allocation else {
             return Ok(format!("alloc_failed {name}"));
         };
+
+        assert_eq!(fourcc, selected);
 
         let (stride, bytes) = pool
             .slots
@@ -182,12 +190,16 @@ impl Driver {
 
     /// The crop area of a slot as RGB rows, top to bottom.
     fn read_rgb(&mut self, name: &str, slot: u32, crop: Rect) -> Outcome<Vec<u8>> {
-        let slot = self
+        let pool = self
             .state
             .streams
             .get_mut(name)
             .and_then(|stream| stream.pool.as_mut())
-            .and_then(|pool| pool.slots.get_mut(&slot))
+            .ok_or_else(|| format!("session {name} has no pool"))?;
+        let pq = matches!(pool.allocation, Allocation::Ready(_, XR30));
+        let slot = pool
+            .slots
+            .get_mut(&slot)
             .ok_or_else(|| format!("session {name} has no slot {slot}"))?;
 
         let offset = slot.offset as usize;
@@ -195,16 +207,24 @@ impl Driver {
         let mapping = mapping(slot)?;
         let row_bytes = crop.width as usize * PIXEL_BYTES;
         let mut row = vec![0; row_bytes];
-        let mut rgb = Vec::with_capacity(crop.width as usize * crop.height as usize * 3);
+        let sample_bytes = if pq { 6 } else { 3 };
+        let mut rgb = Vec::with_capacity(crop.width as usize * crop.height as usize * sample_bytes);
 
         for y in crop.y..crop.y + crop.height {
             let start = offset + y as usize * stride + crop.x as usize * PIXEL_BYTES;
 
             mapping.read(start, &mut row)?;
 
-            // Little-endian XRGB8888 stores each pixel as B, G, R, X.
-            for pixel in row.as_chunks::<PIXEL_BYTES>().0 {
-                rgb.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
+            for &pixel in row.as_chunks::<PIXEL_BYTES>().0 {
+                if pq {
+                    let word = u32::from_le_bytes(pixel);
+
+                    for shift in [20, 10, 0] {
+                        rgb.extend_from_slice(&(((word >> shift) & 1023) as u16).to_be_bytes());
+                    }
+                } else {
+                    rgb.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
+                }
             }
         }
 

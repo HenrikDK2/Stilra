@@ -1,8 +1,6 @@
 //! ICC display profiles (v2 and v4): the colorimetry of an RGB display.
 //!
-//! Matrix/TRC profiles give their colorants directly; LUT profiles (`A2B0`:
-//! `mft1`, `mft2`, `mAB `) are sampled at the device primaries. The result is
-//! the display's primaries, which `Options::display` uses to correct output.
+//! Matrix/TRC or multidimensional device/PCS tables for relative display correction.
 //!
 //! ```
 //! use stilra_color::IccProfile;
@@ -13,12 +11,14 @@
 mod bytes;
 mod curve;
 mod lut;
+mod pipeline;
 
 use crate::Primaries;
-use crate::matrix::{D65, adaptation, apply, xyz};
+use crate::matrix::{D65, adaptation, apply, basis, mul, try_inverse, xyz};
 use bytes::{Bytes, IccError};
 use curve::Trc;
 use lut::Lut;
+use pipeline::Pipeline;
 
 const HEADER_SIZE: usize = 128;
 const TAG_ENTRY_SIZE: usize = 12;
@@ -30,12 +30,13 @@ pub(crate) const PCS_WHITE: [f32; 3] = [0.9642, 1., 0.8249];
 /// Samples of each channel's tone response curve.
 const RESPONSE_SAMPLES: usize = 256;
 
-/// Parsed display profile reduced to its primaries and per-channel tone response.
+/// Parsed display colorimetry and optional three-channel correction grids.
 #[derive(Clone, Debug, PartialEq)]
 pub struct IccProfile {
     primaries: Primaries,
     /// Per channel: device signal (sample index over 0..=1) to relative light.
     response: [Vec<f32>; 3],
+    pipeline: Option<Pipeline>,
 }
 
 impl IccProfile {
@@ -58,21 +59,51 @@ impl IccProfile {
             _ => return Err(IccError("unknown profile connection space")),
         };
 
-        let (colorants, response) = match tag_colorants(&bytes) {
-            Some(colorants) => (colorants, matrix_response(&bytes)),
-            None => {
-                let tag = find_tag(&bytes, *b"A2B0")?;
-                let lut = Lut::parse(tag, lab)?;
-                let colorants =
-                    [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|device| lut.to_xyz(device));
+        let forward = lut_tag(&bytes, *b"A2B0", lab, false)?;
+        let reverse = lut_tag(&bytes, *b"B2A0", lab, true)?;
 
-                (colorants, Some(lut_response(&lut, colorants)))
-            }
+        let colorants = if let Some(colorants) = tag_colorants(&bytes) {
+            colorants
+        } else if let Some(forward) = &forward {
+            crate::matrix::ID.map(|device| forward.to_xyz(device))
+        } else if reverse.is_some() {
+            let (rgb_to_xyz, white) = basis(Primaries::Srgb);
+            let d50 = mul(adaptation(white, PCS_WHITE), rgb_to_xyz);
+            std::array::from_fn(|column| d50.map(|row| row[column]))
+        } else {
+            return Err(IccError("missing colorants and LUT"));
         };
 
+        let primaries = primaries_of(colorants)?;
+        let response = forward
+            .as_ref()
+            .map(|lut| lut_response(lut, colorants))
+            .or_else(|| matrix_response(&bytes))
+            .unwrap_or_else(gamma22_response);
+        let pipeline = (forward.is_some() || reverse.is_some())
+            .then(|| Pipeline::new(forward.as_ref(), reverse.as_ref(), colorants, &response));
+
         Ok(Self {
-            primaries: primaries_of(colorants)?,
-            response: response.unwrap_or_else(gamma22_response),
+            primaries,
+            response,
+            pipeline,
+        })
+    }
+
+    /// Whether device conversion needs a three-channel table.
+    pub fn has_lut(&self) -> bool {
+        self.pipeline.is_some()
+    }
+
+    /// Corrects display RGB in gamma 2.2 signal space. HDR retains its PQ
+    /// transfer by applying only the multidimensional residual of the ICC LUT.
+    pub fn correct_rgb(&self, rgb: [f32; 3], hdr: bool) -> [f32; 3] {
+        self.pipeline.as_ref().map_or(rgb, |pipeline| {
+            if hdr {
+                pipeline.hdr.sample(rgb)
+            } else {
+                pipeline.sdr.sample(rgb)
+            }
         })
     }
 
@@ -106,6 +137,19 @@ impl IccProfile {
     /// Display primaries with the D65 white point.
     pub fn primaries(&self) -> Primaries {
         self.primaries
+    }
+}
+
+fn lut_tag(
+    bytes: &Bytes<'_>,
+    signature: [u8; 4],
+    lab: bool,
+    reverse: bool,
+) -> Result<Option<Lut>, IccError> {
+    match find_tag(bytes, signature) {
+        Ok(tag) => Lut::parse(tag, lab, reverse).map(Some),
+        Err(IccError("missing tag")) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -160,6 +204,12 @@ fn primaries_of(colorants: [[f32; 3]; 3]) -> Result<Primaries, IccError> {
         return Err(IccError("degenerate colorants"));
     };
 
+    let axes = [red, green, blue].map(xyz);
+
+    if try_inverse(axes).is_none() {
+        return Err(IccError("degenerate colorants"));
+    }
+
     Ok(Primaries::Custom([red, green, blue, D65]))
 }
 
@@ -179,13 +229,14 @@ fn matrix_response(bytes: &Bytes<'_>) -> Option<[Vec<f32>; 3]> {
 /// Response of a LUT profile along each primary: luminance of the ramp over its peak.
 fn lut_response(lut: &Lut, colorants: [[f32; 3]; 3]) -> [Vec<f32>; 3] {
     std::array::from_fn(|channel| {
-        let peak = colorants[channel][1].max(f32::EPSILON);
+        let black = lut.to_xyz([0.; 3])[1];
+        let peak = (colorants[channel][1] - black).max(f32::EPSILON);
 
         sample(|signal| {
             let mut device = [0.; 3];
             device[channel] = signal;
 
-            (lut.to_xyz(device)[1] / peak).clamp(0., 1.)
+            ((lut.to_xyz(device)[1] - black) / peak).clamp(0., 1.)
         })
     })
 }
