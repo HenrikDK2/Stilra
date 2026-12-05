@@ -79,6 +79,11 @@ impl<'a> Image<'a> {
 
         self.pixels[y as usize * self.width + x as usize]
     }
+
+    pub(super) fn row(&self, x: i32, y: i32, width: usize) -> &[[u8; 4]] {
+        let start = (y - self.rect.y) as usize * self.width + (x - self.rect.x) as usize;
+        &self.pixels[start..start + width]
+    }
 }
 
 impl super::Scene<'_> {

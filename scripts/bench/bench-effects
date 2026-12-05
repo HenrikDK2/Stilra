@@ -221,7 +221,7 @@ def run_frames(args, binary, size, mode, config):
 def collect_samples(events, mode, ranking, renderer):
     """Pick the qualifying compose frames out of the trace.
 
-    Frames count once the surface is mapped; in animate mode only frames that blurred.
+    Animate mode counts filter builds and frames painted while a build is pending.
     Vulkan frames count from recording to the fence completion.
     """
     samples = TraceSamples()
@@ -237,6 +237,8 @@ def collect_samples(events, mode, ranking, renderer):
         elif event == blur_event:
             blurred = True
             samples.blur_events += 1
+        elif event == "blur-prewarm-pending":
+            blurred = True
         elif event == "blur-ns":
             samples.blur_ms.append(int(value) / 1e6)
         elif event == "blur-prewarm-ns" and samples.prewarm_ns is None:

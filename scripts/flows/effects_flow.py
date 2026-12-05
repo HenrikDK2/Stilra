@@ -100,6 +100,49 @@ def prewarm_flow(session, binary, line):
         compose = [int(event[1]) for event in events[start:end] if event[0] == "compose-ns"]
         assert compose and max(compose) <= 8_333_333, compose
 
+    live_prewarm(session, binary, line, config)
+
+
+def live_prewarm(session, binary, line, config):
+    config += "output WM-1 {\n scale = 4\n}\n"
+    width, height = 1280, 960
+
+    with session("--size", f"{width}x{height}", "--renderer", "software", config=config) as s:
+        bg = s.process(
+            [binary.parent / "examples/flow-client", "30", "patch"], stdin=sp.PIPE, stderr=sp.PIPE
+        )
+        line(bg.stderr, b"background ready")
+
+        def patch(x, width, value):
+            bg.stdin.write(f"{x} 0 {width} 240 {value}\n".encode())
+            bg.stdin.flush()
+            line(bg.stderr, b"patch shown")
+
+        s.client(80, "float", "tool")
+        capture = Capture(s, size=f"{width} {height}")
+        edge = (480 * width + 636) * 3
+
+        def wait_for_pixel(gray):
+            expected = bytes((gray,) * 3)
+
+            # Every request waits for the next damage-driven capture.
+            while True:
+                capture.request()
+                _, pixels = capture.frame()
+
+                if pixels[edge : edge + 3] == expected:
+                    return
+
+        wait_for_pixel(30)
+        patch(0, 320, 60)
+        patch(160, 160, 220)
+        wait_for_pixel(120)
+        capture.stop()
+
+        events = s.finish()
+        builds = [event for event in events if event[0] == "blur-prewarm-ns"]
+        assert len(builds) >= 2, events[-35:]
+
 
 def alpha_flow(session, binary, line):
     rules = "window {\n opacity = 0%\n frost = 100%\n}\napp org.* {\n opacity = 100%\n blur = 20\n}\napp org.glass {\n frost = 0%\n}\n"
