@@ -14,7 +14,7 @@ use stilra_sys::inotify::DirectoryWatch;
 use stilra_wlclient::{ClientWait, Poll, Source, Wake};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-type Callback<'a, M> = Box<dyn FnMut(&mut M) -> Result<bool> + 'a>;
+type Callback<'a, M> = Box<dyn FnMut(&mut M, u32) -> Result<bool> + 'a>;
 
 /// Reset or cancel a callback registered with [`Runtime::after`].
 ///
@@ -54,14 +54,21 @@ impl Timeout {
 /// # }
 /// ```
 pub struct Runtime<'a, M> {
+    #[cfg(feature = "system-services")]
+    pub(crate) system_bus: Option<crate::system_bus::SystemBus<'a, M>>,
     wait: ClientWait<M>,
-    callbacks: Vec<Callback<'a, M>>,
+    pub(crate) poll: std::sync::Arc<Poll>,
+    pub(crate) callbacks: Vec<Callback<'a, M>>,
 }
 
 impl<'a, M: 'static> Runtime<'a, M> {
     pub fn new(source: Source<M>) -> Result<Self> {
+        let poll = std::sync::Arc::new(Poll::new()?);
         Ok(Self {
-            wait: ClientWait::new(source, Poll::new()?)?,
+            #[cfg(feature = "system-services")]
+            system_bus: None,
+            wait: ClientWait::with_poll(source, poll.clone())?,
+            poll,
             callbacks: Vec::new(),
         })
     }
@@ -73,11 +80,19 @@ impl<'a, M: 'static> Runtime<'a, M> {
         mut source: S,
         mut ready: impl FnMut(&mut M, &mut S) -> Result<bool> + 'a,
     ) -> Result<()> {
-        let token = self.callbacks.len() as u64;
+        let token = self.source_token()?;
         self.wait.poll().watch(source.as_fd(), token)?;
         self.callbacks
-            .push(Box::new(move |model| ready(model, &mut source)));
+            .push(Box::new(move |model, _| ready(model, &mut source)));
         Ok(())
+    }
+
+    pub(crate) fn source_token(&self) -> io::Result<u64> {
+        let index = u32::try_from(self.callbacks.len())
+            .ok()
+            .filter(|index| *index != u32::MAX)
+            .ok_or_else(|| io::Error::other("too many event sources"))?;
+        Ok(u64::from(index) << u32::BITS)
     }
 
     /// Return the next absolute monotonic deadline in nanoseconds from update.
@@ -103,7 +118,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             match self.wait.next(deadline, pending_idle)? {
                 Wake::Idle => idle(model)?,
                 Wake::External(token) => {
-                    if !self.callbacks[token as usize](model)? {
+                    if !self.callbacks[(token >> u32::BITS) as usize](model, token as u32)? {
                         return Ok(());
                     }
                 }

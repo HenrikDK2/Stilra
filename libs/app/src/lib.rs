@@ -10,6 +10,10 @@ pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 mod runtime;
 mod services;
+mod subscription;
+#[cfg(feature = "system-services")]
+pub mod system_bus;
+pub use subscription::{EventService, Interest, ServiceHandle};
 
 pub use runtime::{Runtime, Timeout, worker};
 
