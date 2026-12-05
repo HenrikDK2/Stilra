@@ -69,6 +69,7 @@
 
 #![forbid(unsafe_code)]
 
+mod buffered_surface;
 mod client_wait;
 pub mod clipboard;
 mod deadline;
@@ -86,6 +87,7 @@ mod size;
 mod source;
 pub mod xdg;
 
+pub use buffered_surface::{BufferedFrame, BufferedSurface, BufferedSurfaceBuilder, SurfaceDamage};
 pub use client_wait::{ClientWait, Wake};
 pub use deadline::Deadline;
 pub use error::Error;

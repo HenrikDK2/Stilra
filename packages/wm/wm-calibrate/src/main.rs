@@ -8,9 +8,12 @@ mod step;
 use std::error::Error;
 
 use step::Step;
-use stilra_wlclient::{Scaling, Size, SlotRing, Source, SurfaceScale, Window};
+use stilra_wlclient::{
+    BufferedSurface, Scaling, Size, Source, SurfaceDamage, SurfaceScale, Window,
+};
 use wayland_client::QueueHandle;
-use wayland_client::protocol::{wl_compositor, wl_keyboard, wl_seat, wl_shm};
+use wayland_client::protocol::wl_shm;
+use wayland_client::protocol::{wl_compositor, wl_keyboard, wl_seat};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -31,12 +34,10 @@ const SEAT_VERSIONS: std::ops::RangeInclusive<u32> = 3..=4;
 
 struct State {
     shm: wl_shm::WlShm,
-    scale: SurfaceScale,
+    target: BufferedSurface,
     window: Window,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     size: (usize, usize),
-    /// Two buffers in flight; drawing waits while both are busy.
-    ring: SlotRing,
     pixels: Vec<u32>,
     configured: bool,
     dirty: bool,
@@ -82,12 +83,15 @@ impl State {
         }
 
         let logical_size = Size::new(self.size.0 as u32, self.size.1 as u32);
-        let buffer_size = self.scale.physical(logical_size);
-        let (width, height) = (buffer_size.width as usize, buffer_size.height as usize);
-
-        let Some(slot) = self.ring.acquire(&self.shm, queue, buffer_size)? else {
+        let Some(mut frame) =
+            self.target
+                .acquire(self.window.surface(), logical_size, &self.shm, queue)?
+        else {
             return Ok(());
         };
+
+        let size = frame.size();
+        let (width, height) = (size.width as usize, size.height as usize);
 
         self.pixels.resize(width * height, 0);
         pattern::paint(
@@ -99,13 +103,8 @@ impl State {
             self.color.pq,
         );
 
-        let surface = self.window.surface();
-
-        slot.memory().copy_pixels(0, &self.pixels);
-        slot.attach(surface);
-        self.scale.place(surface, logical_size);
-        surface.damage(0, 0, logical_size.width as i32, logical_size.height as i32);
-        surface.commit();
+        frame.pixels().0.copy_pixels(0, &self.pixels);
+        frame.present(SurfaceDamage::Full);
         self.dirty = false;
 
         Ok(())
@@ -129,12 +128,11 @@ fn run() -> Result<()> {
     let color = color::configure_color(globals.list(), window.surface(), &queue_handle);
     let scale = SurfaceScale::new(&scaling, window.surface(), &queue_handle, ());
     let mut state = State {
-        scale,
+        target: BufferedSurface::builder().scale(scale).build(),
         window,
         shm,
         keyboard: None,
         size: INITIAL_SIZE,
-        ring: SlotRing::new(wl_shm::Format::Xrgb8888),
         pixels: Vec::new(),
         configured: false,
         dirty: true,

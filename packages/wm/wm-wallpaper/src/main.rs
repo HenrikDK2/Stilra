@@ -148,7 +148,7 @@ impl State {
 
             let paint_due = screen.current.is_none() || now >= screen.deadline;
 
-            if screen.next.is_some() && paint_due && screen.clock.ready() {
+            if screen.next.is_some() && paint_due && screen.ready() {
                 screen.paint(&self.shm, queue, now, self.measure)?;
             }
 
