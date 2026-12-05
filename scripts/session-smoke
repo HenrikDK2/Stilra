@@ -16,6 +16,7 @@ import kms_hdr_flow
 import panel_flow
 import focus_flows
 import pointer_flows
+import client_protocol_flows
 from panel_icons_flow import panel_icons
 from panel_app_flow import (
     panel_rail,
@@ -282,6 +283,7 @@ if __name__ == "__main__":
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))
     flows.update(animation_flow.named_flows(session, BG, FOCUS, DIM))
+    flows.update(client_protocol_flows.named_flows())
     for radius in (4, 12, 24, 48):
         for frost in (0, 20):
             flows[f"checker-{radius}-{frost}"] = lambda r=radius, f=frost: effects_reference.check(
@@ -289,8 +291,4 @@ if __name__ == "__main__":
             )
     for hdr, mode in HDR_SURFACE_CASES:
         flows[f"hdr-surfaces-{hdr}-{mode}"] = lambda h=hdr, m=mode: hdr_surface(h, m)
-    for effect in ("none", "fade", "slide", "wipe"):
-        flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: wallpaper_flow.slideshow(
-            session, BIN / "wallpaper", line, effect
-        )
     sys.exit(run(flows, sys.argv[2:]))

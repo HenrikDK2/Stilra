@@ -27,6 +27,7 @@ pub struct HostEvents {
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
     pub(crate) over: Option<WlSurface>,
+    pub(crate) cursor: cursor::HostCursor,
 }
 
 struct Slot {
@@ -43,6 +44,7 @@ pub struct Nested {
     shm: wl_shm::WlShm,
 }
 
+mod cursor;
 mod shared;
 use shared::shared_buffer;
 impl Nested {
@@ -55,6 +57,7 @@ impl Nested {
         let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=3, ())?;
         let _seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+        s.host.cursor.bind(&g, q);
         let surface = comp.create_surface(q, ());
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
@@ -109,6 +112,8 @@ impl Nested {
     }
 
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
+        s.host.cursor.sync(s.cursor.shape());
+
         if s.host.paced {
             return Ok(());
         }
@@ -182,6 +187,7 @@ delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
 macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:ident,$q:ident|$body:block)=>{impl Dispatch<$m::$t,$data> for State{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,$d:&$data,_:&Connection,$q:&QueueHandle<Self>)$body}};}
+mod input;
 events!(
     wl_registry::WlRegistry,
     GlobalListContents,
@@ -214,111 +220,5 @@ events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
 
     if *seq != 0 {
         s.trace.push(Event::Number("present", *seq))
-    }
-});
-events!(wl_seat::WlSeat, (), |s, o, e, _d, q| {
-    if let wl_seat::Event::Capabilities {
-        capabilities: WEnum::Value(c),
-    } = e
-    {
-        if c.contains(wl_seat::Capability::Keyboard) {
-            if s.host.keyboard.is_none() {
-                s.host.keyboard = Some(o.get_keyboard(q, ()))
-            }
-        } else if let Some(k) = s.host.keyboard.take()
-            && k.version() >= 3
-        {
-            k.release()
-        }
-
-        if c.contains(wl_seat::Capability::Pointer) {
-            if s.host.pointer.is_none() {
-                s.host.pointer = Some(o.get_pointer(q, ()))
-            }
-        } else if let Some(p) = s.host.pointer.take()
-            && p.version() >= 3
-        {
-            p.release()
-        }
-    }
-});
-events!(wl_keyboard::WlKeyboard, (), |s, _o, e, _d, _q| {
-    use wl_keyboard::Event::*;
-
-    match e {
-        Keymap {
-            format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
-            fd,
-            size,
-        } => s.set_keymap(fd.into(), size),
-        Modifiers {
-            mods_depressed,
-            mods_latched,
-            mods_locked,
-            group,
-            ..
-        } => s.modifiers([mods_depressed, mods_latched, mods_locked, group]),
-        Key {
-            time,
-            key,
-            state: WEnum::Value(state),
-            ..
-        } => s.key(time, key, state == wl_keyboard::KeyState::Pressed),
-        Leave { .. } => s.reset_input(),
-        _ => {}
-    }
-});
-events!(wl_pointer::WlPointer, (), |s, _o, e, _d, _q| {
-    use wl_pointer::Event::*;
-    s.serial = s.serial.wrapping_add(1);
-
-    match e {
-        Enter {
-            surface_x,
-            surface_y,
-            ..
-        } => s.repoint(0, surface_x, surface_y),
-        Motion {
-            time,
-            surface_x,
-            surface_y,
-        } => s.motion(time, surface_x, surface_y),
-        Leave { .. } => s.pointer_leave(),
-        Button {
-            time,
-            button,
-            state: WEnum::Value(value),
-            ..
-        } => s.pointer_button(
-            time,
-            button,
-            if value == wl_pointer::ButtonState::Pressed {
-                server_pointer::ButtonState::Pressed
-            } else {
-                server_pointer::ButtonState::Released
-            },
-        ),
-        Axis {
-            time,
-            axis: WEnum::Value(axis),
-            value,
-        } => {
-            for p in s.pointer_targets() {
-                p.axis(
-                    time,
-                    if axis == wl_pointer::Axis::VerticalScroll {
-                        server_pointer::Axis::VerticalScroll
-                    } else {
-                        server_pointer::Axis::HorizontalScroll
-                    },
-                    value,
-                );
-
-                if p.version() >= 5 {
-                    p.frame()
-                }
-            }
-        }
-        _ => {}
     }
 });

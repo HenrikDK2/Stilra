@@ -3,6 +3,7 @@ pub use pixel_storage::PixelStorage;
 
 mod arrange;
 mod commit;
+mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
 mod pass;
@@ -149,6 +150,9 @@ pub struct State {
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
     pub clipboard: crate::handlers::Clipboard,
+    pub(crate) cursor: crate::handlers::cursor_shape::Cursor,
+    pub(crate) activation: crate::handlers::activation::Activation,
+    pub(crate) toplevel_icons: crate::handlers::toplevel_icon::ToplevelIcons,
     pub host: crate::backend::nested::HostEvents,
     pub w: i32,
     pub h: i32,
@@ -239,6 +243,9 @@ impl State {
             xevents: Vec::new(),
             host: Default::default(),
             clipboard: Default::default(),
+            cursor: Default::default(),
+            activation: Default::default(),
+            toplevel_icons: Default::default(),
             w,
             h,
             first_buffer: None,

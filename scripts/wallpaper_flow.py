@@ -300,8 +300,15 @@ def slideshow(session, binary, line, effect):
 
 def named_flows(session, bin_dir, line):
     """Wallpaper flows by name, for the session-smoke runner."""
-    return {
+    flows = {
         "wallpaper": lambda: wallpaper(session, bin_dir / "wallpaper", line),
         "wallpaper-config": lambda: configured(session, bin_dir / "wm", line),
         "wallpaper-formats": lambda: formats(session, bin_dir / "wallpaper", line),
     }
+
+    for effect in ("none", "fade", "slide", "wipe"):
+        flows[f"wallpaper-slideshow-{effect}"] = lambda effect=effect: slideshow(
+            session, bin_dir / "wallpaper", line, effect
+        )
+
+    return flows

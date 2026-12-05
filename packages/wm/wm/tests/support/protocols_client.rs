@@ -1,0 +1,188 @@
+//! Client convenience protocols for the interaction flows: one small XRGB
+//! toplevel plus the protocol a mode exercises.
+//!
+//! `proto-cursor`: asks for `text` before pointer focus (ignored), prints
+//! `cursor ready`, then on pointer enter sets `text` and `wait`, prints
+//! `cursor shaped` and exits after an invalid shape is rejected.
+use super::*;
+use wayland_client::WEnum;
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
+};
+
+use super::{activation_client, icon_client};
+
+#[derive(Default)]
+pub(super) struct Probe {
+    pub(super) configured: bool,
+    /// Serial of the latest pointer enter.
+    pub(super) entered: Option<u32>,
+    /// Surface with keyboard focus.
+    pub(super) keyboard: Option<wl_surface::WlSurface>,
+    /// Name from the latest activation token `done`.
+    pub(super) token: Option<String>,
+    /// Sizes from `xdg_toplevel_icon_manager_v1.icon_size`.
+    pub(super) icon_sizes: Vec<i32>,
+}
+
+/// A mapped 64x64 toplevel; returns its surface once the first buffer is committed.
+pub(super) fn map_window(
+    globals: &wayland_client::globals::GlobalList,
+    queue: &mut wayland_client::EventQueue<Probe>,
+    probe: &mut Probe,
+) -> Result<
+    (
+        wl_surface::WlSurface,
+        xdg_toplevel::XdgToplevel,
+        std::fs::File,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    let q = &queue.handle();
+    let compositor: wl_compositor::WlCompositor = globals.bind(q, 1..=4, ())?;
+    let base: xdg_wm_base::XdgWmBase = globals.bind(q, 1..=1, ())?;
+    let surface = compositor.create_surface(q, ());
+    let xdg = base.get_xdg_surface(&surface, q, ());
+    let toplevel = xdg.get_toplevel(q, ());
+    surface.commit();
+
+    while !probe.configured {
+        queue.blocking_dispatch(probe)?;
+    }
+
+    let format = wl_shm::Format::Xrgb8888;
+    let (buffer, file) = harness::solid_buffer(globals, q, 64, 64, format, 0x0050_5050)?;
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage(0, 0, 64, 64);
+    surface.commit();
+    queue.roundtrip(probe)?;
+
+    Ok((surface, toplevel, file))
+}
+
+pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let (conn, globals, mut queue) = harness::connect::<Probe>()?;
+    let mut probe = Probe::default();
+
+    match mode {
+        "proto-cursor" => cursor(&conn, &globals, &mut queue, &mut probe),
+        "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe),
+        "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
+        "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
+        _ => Err(format!("unknown mode {mode}").into()),
+    }
+}
+
+fn cursor(
+    conn: &Connection,
+    globals: &wayland_client::globals::GlobalList,
+    queue: &mut wayland_client::EventQueue<Probe>,
+    probe: &mut Probe,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let q = &queue.handle();
+    let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
+    let pointer = seat.get_pointer(q, ());
+    let manager: shape_manager::WpCursorShapeManagerV1 = globals.bind(q, 1..=2, ())?;
+    let device = manager.get_pointer(&pointer, q, ());
+    let _window = map_window(globals, queue, probe)?;
+
+    // No pointer focus yet: the wm ignores this.
+    device.set_shape(0, shape_device::Shape::Text);
+    queue.roundtrip(probe)?;
+    eprintln!("cursor ready");
+
+    let serial = loop {
+        if let Some(serial) = probe.entered {
+            break serial;
+        }
+
+        queue.blocking_dispatch(probe)?;
+    };
+
+    device.set_shape(serial, shape_device::Shape::Text);
+    device.set_shape(serial, shape_device::Shape::Wait);
+    queue.roundtrip(probe)?;
+    eprintln!("cursor shaped");
+
+    // Shape values past the bound version are a protocol error.
+    let raw = shape_device::Request::SetShape {
+        serial,
+        shape: WEnum::Unknown(99),
+    };
+
+    conn.send_request(&device, raw, None)?;
+    assert!(queue.roundtrip(probe).is_err());
+
+    let error = conn.protocol_error().ok_or("no protocol error")?;
+    assert_eq!(error.code, shape_device::Error::InvalidShape as u32);
+
+    Ok(())
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_pointer::Event::Enter { serial, .. } = event {
+            probe.entered = Some(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Probe {
+    fn event(
+        _: &mut Self,
+        base: &xdg_wm_base::XdgWmBase,
+        event: xdg_wm_base::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_wm_base::Event::Ping { serial } = event {
+            base.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        xdg: &xdg_surface::XdgSurface,
+        event: xdg_surface::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let xdg_surface::Event::Configure { serial } = event {
+            xdg.ack_configure(serial);
+            probe.configured = true;
+        }
+    }
+}
+
+impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
+}
+
+delegate_noop!(Probe: ignore wl_compositor::WlCompositor);
+delegate_noop!(Probe: ignore wl_surface::WlSurface);
+delegate_noop!(Probe: ignore wl_shm::WlShm);
+delegate_noop!(Probe: ignore wl_shm_pool::WlShmPool);
+delegate_noop!(Probe: ignore wl_buffer::WlBuffer);
+delegate_noop!(Probe: ignore wl_seat::WlSeat);
+delegate_noop!(Probe: ignore xdg_toplevel::XdgToplevel);
+delegate_noop!(Probe: ignore shape_manager::WpCursorShapeManagerV1);
+delegate_noop!(Probe: ignore shape_device::WpCursorShapeDeviceV1);

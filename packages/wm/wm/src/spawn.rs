@@ -49,6 +49,8 @@ pub struct Programs {
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
     portal: portal::Portal,
+    /// `XDG_ACTIVATION_TOKEN` for the next process started.
+    activation_token: Option<String>,
 }
 
 impl Programs {
@@ -71,6 +73,7 @@ impl Programs {
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
             portal: portal::Portal::new(scale)?,
+            activation_token: None,
         };
 
         programs.configure(&terminal, &launcher, &socket);
@@ -134,8 +137,14 @@ impl Programs {
         launch
     }
 
+    /// Give the next started process `token` in `XDG_ACTIVATION_TOKEN`.
+    pub fn set_activation_token(&mut self, token: String) {
+        self.activation_token = Some(token);
+    }
+
     pub fn start(&mut self, words: &[String], socket: &str) -> std::io::Result<u32> {
         let mut launch = self.command(words[0].as_ref(), &words[1..], socket);
+        pass_token(&mut self.activation_token, &mut launch);
 
         self.children.spawn(&mut launch)
     }
@@ -147,16 +156,19 @@ impl Programs {
             &mut self.launcher
         };
 
-        self.children
-            .spawn(launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?)
+        let launch = launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
+        pass_token(&mut self.activation_token, launch);
+
+        self.children.spawn(launch)
     }
 
     /// Starts the `spawn` command at `index` of `Keys::commands`.
     pub fn spawn(&mut self, index: usize) -> std::io::Result<u32> {
         let launch = self.spawns.get_mut(index).and_then(Option::as_mut);
+        let launch = launch.ok_or(std::io::ErrorKind::NotFound)?;
+        pass_token(&mut self.activation_token, launch);
 
-        self.children
-            .spawn(launch.ok_or(std::io::ErrorKind::NotFound)?)
+        self.children.spawn(launch)
     }
 
     pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
@@ -249,4 +261,14 @@ impl crate::state::State {
             eprintln!("wm-portal reap failed: {e}");
         }
     }
+}
+
+/// Hand the pending activation token to `launch`; without one the child gets none.
+fn pass_token(token: &mut Option<String>, launch: &mut Launch) {
+    let command = launch.command_mut();
+
+    match token.take() {
+        Some(token) => command.env("XDG_ACTIVATION_TOKEN", token),
+        None => command.env_remove("XDG_ACTIVATION_TOKEN"),
+    };
 }

@@ -56,6 +56,8 @@ impl Autostart {
         let due = self.pending.partition_point(|(time, _)| *time <= now);
 
         for (_, key) in self.pending.drain(..due) {
+            state.pass_activation_token();
+
             match state.programs.start(&key.1, socket) {
                 Ok(pid) => {
                     state.trace.push(Event::Number("autostart", pid.into()));

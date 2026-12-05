@@ -81,30 +81,7 @@ impl Dispatch<WlrHandle, Key> for State {
 
         match req {
             Activate { .. } => {
-                let owner = if surface.xfloating {
-                    surface.parent_id.unwrap_or(id)
-                } else {
-                    id
-                };
-
-                if let Some(space) = state.model.workspace_of(owner) {
-                    state.model.switch(space);
-                    state.model.focus(owner);
-
-                    if let Some(rect) = state.model.rect(owner) {
-                        state.dirty.add(rect);
-                    }
-
-                    state.arrange();
-                }
-
-                if state
-                    .surfaces
-                    .iter()
-                    .any(|w| w.id == id && w.xfloating && w.rect.is_some())
-                {
-                    state.change_focus(Some(id));
-                }
+                state.activate_toplevel(id);
             }
             Close => {
                 if let Some(xid) = surface.xwindow {
@@ -131,4 +108,38 @@ impl Dispatch<WlrHandle, Key> for State {
         }
     }
     invalidate_on_destroy!(WlrHandle, Key);
+}
+
+impl State {
+    /// Show and focus toplevel `id`, switching to its workspace.
+    pub(crate) fn activate_toplevel(&mut self, id: u32) {
+        let Some(surface) = self.surfaces.iter().find(|surface| surface.id == id) else {
+            return;
+        };
+
+        let owner = if surface.xfloating {
+            surface.parent_id.unwrap_or(id)
+        } else {
+            id
+        };
+
+        if let Some(space) = self.model.workspace_of(owner) {
+            self.model.switch(space);
+            self.model.focus(owner);
+
+            if let Some(rect) = self.model.rect(owner) {
+                self.dirty.add(rect);
+            }
+
+            self.arrange();
+        }
+
+        if self
+            .surfaces
+            .iter()
+            .any(|w| w.id == id && w.xfloating && w.rect.is_some())
+        {
+            self.change_focus(Some(id));
+        }
+    }
 }

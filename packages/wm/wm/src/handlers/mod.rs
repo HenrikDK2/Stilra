@@ -36,10 +36,12 @@ macro_rules! requests {
  ($module:ident::$iface:ident)=>{requests!($module::$iface,(),|_s,_obj,_req,_ud,_init|{});};
 }
 
+pub(crate) mod activation;
 pub mod background_effect;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
+pub(crate) mod cursor_shape;
 mod data_control;
 mod data_device;
 mod decoration;
@@ -54,6 +56,7 @@ pub mod output;
 pub mod panel;
 pub mod presentation;
 mod primary_selection;
+pub(crate) mod protocol_trace;
 mod seat;
 pub(crate) mod share;
 mod share_launcher;
@@ -62,6 +65,7 @@ mod shm;
 mod subcompositor;
 pub mod tearing_control;
 mod toplevel;
+pub(crate) mod toplevel_icon;
 mod virtual_keyboard;
 pub mod virtual_pointer;
 mod wlr_data_control;
@@ -69,12 +73,15 @@ mod wlr_screencopy;
 mod workspace;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
+    activation::register(d);
     background_effect::register(d);
     color_management::register(d);
     linux_dmabuf::register(d)?;
     color_representation::register(d);
+    cursor_shape::register(d);
     presentation::register(d);
     tearing_control::register(d);
+    toplevel_icon::register(d);
     panel::register(d);
     workspace::register(d);
     xwayland_shell::register(d);

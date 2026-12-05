@@ -1,0 +1,63 @@
+//! Trace records of the client convenience protocols (cursor shape, activation, icons).
+
+use std::fmt;
+
+pub enum ProtocolEvent {
+    /// The pointer cursor changed to `shape`, drawn from an image of `size` with `hotspot`.
+    CursorShape {
+        shape: u32,
+        size: (u32, u32),
+        hotspot: (u32, u32),
+    },
+    /// An activation request for toplevel `surface`: focused, or marked urgent.
+    Activation { surface: u32, focus: bool },
+    /// Toplevel `surface` set an icon (`None` name and no sizes: icon removed).
+    ToplevelIcon {
+        surface: u32,
+        name: Option<String>,
+        sizes: Vec<i32>,
+    },
+}
+
+impl fmt::Display for ProtocolEvent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CursorShape {
+                shape,
+                size,
+                hotspot,
+            } => write!(
+                formatter,
+                "cursor-shape {} size={}x{} hotspot={},{}",
+                super::cursor_shape::shape_name(*shape),
+                size.0,
+                size.1,
+                hotspot.0,
+                hotspot.1
+            ),
+            Self::Activation { surface, focus } => write!(
+                formatter,
+                "activation surface={surface} {}",
+                if *focus { "focus" } else { "urgent" }
+            ),
+            Self::ToplevelIcon {
+                surface,
+                name,
+                sizes,
+            } => {
+                let sizes: Vec<String> = sizes.iter().map(i32::to_string).collect();
+
+                write!(
+                    formatter,
+                    "toplevel-icon surface={surface} name={} sizes={}",
+                    name.as_deref().unwrap_or("-"),
+                    if sizes.is_empty() {
+                        "-".into()
+                    } else {
+                        sizes.join(",")
+                    }
+                )
+            }
+        }
+    }
+}

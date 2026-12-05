@@ -5,6 +5,7 @@ mod backend;
 mod capture;
 mod commands;
 mod config;
+mod cursor_theme;
 mod drag;
 mod effects;
 mod gpu;
@@ -164,6 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.direct_dmabuf = backend == "headless";
     s.share.refresh_mhz = refresh_mhz as u32;
     s.notice.duration_ns /= u64::from(scale);
+    s.activation.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
     s.allow_tearing = !config.disable_tearing;
     s.pointer_focus.follows_mouse = !config.click_to_focus;

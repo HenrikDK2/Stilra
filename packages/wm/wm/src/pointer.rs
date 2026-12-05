@@ -69,6 +69,7 @@ impl State {
         }
 
         self.host.over = None;
+        self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.

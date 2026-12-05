@@ -49,6 +49,8 @@ impl Notice {
 
 impl State {
     pub fn launch_program(&mut self, terminal: bool) {
+        self.pass_activation_token();
+
         match self.programs.launch(terminal) {
             Ok(pid) => self
                 .trace
@@ -70,6 +72,8 @@ impl State {
     }
 
     pub fn spawn_command(&mut self, index: usize) {
+        self.pass_activation_token();
+
         match self.programs.spawn(index) {
             Ok(pid) => self
                 .trace

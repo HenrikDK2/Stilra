@@ -1,0 +1,235 @@
+//! `wp_cursor_shape_v1`: clients name a cursor, the wm draws it from the cursor theme.
+
+use super::*;
+use crate::cursor_theme::{Image, Theme};
+use crate::handlers::protocol_trace::ProtocolEvent;
+use crate::trace::Event;
+use std::rc::Rc;
+use wayland_protocols::wp::cursor_shape::v1::server::{
+    wp_cursor_shape_device_v1 as device, wp_cursor_shape_manager_v1 as manager,
+};
+
+/// The `default` shape value.
+pub const DEFAULT: u32 = 1;
+
+/// Xcursor file names per shape value (1-based): the CSS name, then legacy X11 names.
+const NAMES: [&[&str]; 36] = [
+    &["default", "left_ptr"],
+    &["context-menu"],
+    &["help", "question_arrow"],
+    &["pointer", "hand2", "hand1"],
+    &["progress", "left_ptr_watch"],
+    &["wait", "watch"],
+    &["cell", "plus"],
+    &["crosshair", "cross"],
+    &["text", "xterm"],
+    &["vertical-text"],
+    &["alias", "link"],
+    &["copy"],
+    &["move", "fleur"],
+    &["no-drop"],
+    &["not-allowed", "crossed_circle"],
+    &["grab", "openhand"],
+    &["grabbing", "closedhand"],
+    &["e-resize", "right_side"],
+    &["n-resize", "top_side"],
+    &["ne-resize", "top_right_corner"],
+    &["nw-resize", "top_left_corner"],
+    &["s-resize", "bottom_side"],
+    &["se-resize", "bottom_right_corner"],
+    &["sw-resize", "bottom_left_corner"],
+    &["w-resize", "left_side"],
+    &["ew-resize", "sb_h_double_arrow"],
+    &["ns-resize", "sb_v_double_arrow"],
+    &["nesw-resize", "fd_double_arrow"],
+    &["nwse-resize", "bd_double_arrow"],
+    &["col-resize", "sb_h_double_arrow"],
+    &["row-resize", "sb_v_double_arrow"],
+    &["all-scroll", "fleur"],
+    &["zoom-in"],
+    &["zoom-out"],
+    &["dnd-ask", "copy"],
+    &["all-resize", "fleur"],
+];
+
+/// CSS name of a valid shape value.
+pub fn shape_name(shape: u32) -> &'static str {
+    NAMES[shape as usize - 1][0]
+}
+
+/// The pointer cursor image the wm shows and the shape it came from.
+///
+/// Images load from the theme on the first request for a shape and stay cached
+/// (36 shapes, one image each); misses are remembered. Pointer motion never
+/// touches this state.
+pub struct Cursor {
+    shape: u32,
+    generation: u64,
+    image: Rc<Image>,
+    arrow: Rc<Image>,
+    theme: Option<Theme>,
+    cache: [Option<Option<Rc<Image>>>; NAMES.len()],
+}
+
+impl Default for Cursor {
+    fn default() -> Self {
+        let arrow = Rc::new(Image::arrow());
+
+        Self {
+            shape: DEFAULT,
+            generation: 0,
+            image: arrow.clone(),
+            arrow,
+            theme: None,
+            cache: std::array::from_fn(|_| None),
+        }
+    }
+}
+
+impl Cursor {
+    /// The image to draw, hotspot included.
+    pub fn image(&self) -> &Image {
+        &self.image
+    }
+
+    /// Changes whenever `image` does.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn shape(&self) -> u32 {
+        self.shape
+    }
+
+    /// Show `shape`; returns whether the shape changed. `default` is the built-in
+    /// arrow, other shapes come from the theme, falling back to the arrow.
+    pub fn set(&mut self, shape: u32) -> bool {
+        if shape == self.shape {
+            return false;
+        }
+
+        self.shape = shape;
+
+        let image = if shape == DEFAULT {
+            self.arrow.clone()
+        } else {
+            self.themed(shape).unwrap_or_else(|| self.arrow.clone())
+        };
+
+        if !Rc::ptr_eq(&image, &self.image) {
+            self.image = image;
+            self.generation += 1;
+        }
+
+        true
+    }
+
+    fn themed(&mut self, shape: u32) -> Option<Rc<Image>> {
+        let slot = shape as usize - 1;
+
+        if let Some(cached) = &self.cache[slot] {
+            return cached.clone();
+        }
+
+        let theme = self.theme.get_or_insert_with(Theme::from_env);
+        let loaded = theme.load(NAMES[slot]).map(Rc::new);
+        self.cache[slot] = Some(loaded.clone());
+
+        loaded
+    }
+}
+
+impl State {
+    /// Show `shape` and record it; the next frame draws the new image.
+    pub(crate) fn set_cursor_shape(&mut self, shape: u32) {
+        if !self.cursor.set(shape) {
+            return;
+        }
+
+        let image = self.cursor.image();
+
+        let event = ProtocolEvent::CursorShape {
+            shape,
+            size: (image.width, image.height),
+            hotspot: image.hotspot,
+        };
+
+        self.trace.push(Event::Protocol(event));
+    }
+
+    /// The surface under the pointer is gone: show the default cursor until
+    /// the pointer enters another surface.
+    pub(crate) fn cursor_cleanup(&mut self) {
+        if self.host.over.as_ref().is_some_and(|over| !over.is_alive()) {
+            self.set_cursor_shape(DEFAULT);
+        }
+    }
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, manager::WpCursorShapeManagerV1, _>(2, ());
+}
+
+global!(manager::WpCursorShapeManagerV1);
+
+requests!(
+    manager::WpCursorShapeManagerV1,
+    (),
+    |_state, _manager, req, _data, init| {
+        match req {
+            manager::Request::GetPointer {
+                cursor_shape_device,
+                pointer,
+            } => {
+                init.init(cursor_shape_device, Some(pointer));
+            }
+            manager::Request::GetTabletToolV2 {
+                cursor_shape_device,
+                ..
+            } => {
+                // No tablet support: the device exists but never has pointer focus.
+                init.init(cursor_shape_device, Option::<wl_pointer::WlPointer>::None);
+            }
+            _ => {}
+        }
+    }
+);
+
+requests!(
+    device::WpCursorShapeDeviceV1,
+    Option<wl_pointer::WlPointer>,
+    |state, object, req, pointer, _init| {
+        if let device::Request::SetShape { shape, .. } = req {
+            state.request_shape(object, pointer.as_ref(), shape);
+        }
+    }
+);
+
+impl State {
+    fn request_shape(
+        &mut self,
+        object: &device::WpCursorShapeDeviceV1,
+        pointer: Option<&wl_pointer::WlPointer>,
+        shape: WEnum<device::Shape>,
+    ) {
+        let value = u32::from(shape);
+        let newest = if object.version() >= 2 { 36 } else { 34 };
+
+        if !(1..=newest).contains(&value) {
+            object.post_error(device::Error::InvalidShape, "unknown cursor shape");
+            return;
+        }
+
+        // Only the client under the pointer picks the cursor.
+        let focused = pointer.is_some_and(|pointer| {
+            self.host
+                .over
+                .as_ref()
+                .is_some_and(|over| over.id().same_client_as(&pointer.id()))
+        });
+
+        if focused {
+            self.set_cursor_shape(value);
+        }
+    }
+}
