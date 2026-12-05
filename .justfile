@@ -45,26 +45,29 @@ lint-policy:
     python3 scripts/checks/check-python.py
 
 [private]
-lint-rust:
+lint-rust: lint-format lint-clippy
+
+[private]
+lint-format:
     @cargo fmt --all -- --check
+
+[private]
+lint-clippy:
     @cargo clippy --quiet --locked --profile flow --workspace --all-targets -- -D warnings
 
 # Verify formatting, lints, tests and release compilation.
-check: lint-preflight
-    #!/usr/bin/env python3
-    import fcntl
-    import os
-    import subprocess
-
-    with open(f"/tmp/wm-check-{os.getuid()}.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        raise SystemExit(subprocess.call(["just", "check-locked"]))
+check: check-preflight
+    @python3 scripts/dev/check-gate.py
 
 [private]
-check-local: lint-preflight check-locked
+check-local: check-preflight check-locked
 
 [private]
-check-locked: lint-rust test build
+[parallel]
+check-preflight: lint-preflight lint-format
+
+[private]
+check-locked: lint-clippy test build
 
 # Run the whole desktop nested in a window on your session: owner only, never agents.
 # Options: --size WxH, --config FILE, --private-bus.

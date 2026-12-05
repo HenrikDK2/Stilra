@@ -25,7 +25,6 @@ branches=("${@#refs/heads/}")
 label="${branches[0]//\//-}"
 log=$(mktemp "/tmp/lead-merge-${label}.XXXXXXXX.log") || exit "$?"
 merge_log="$log.merge"
-lines_log="$log.lines"
 union_files=(scripts/checks/python-format-files)
 base=$(git rev-parse HEAD)
 
@@ -81,8 +80,6 @@ for branch in "${branches[@]}"; do
 done
 
 sha=$(git rev-parse HEAD)
-python3 scripts/checks/check-lines.py >"$lines_log" 2>&1 ||
-    fail "check-lines.py" "$?" "$lines_log"
 
 # A batch that changes only Markdown files cannot affect builds or flows,
 # so it runs the doc and policy checks instead of the full gate.
