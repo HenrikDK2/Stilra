@@ -20,7 +20,10 @@ pub struct Identity {
 impl Identity {
     pub fn load(user: &str) -> Self {
         Self {
-            name: real_name(user).unwrap_or_else(|| user.to_owned()),
+            name: stilra_login::Accounts::local()
+                .ok()
+                .and_then(|accounts| accounts.display_name(user).map(str::to_owned))
+                .unwrap_or_else(|| user.to_owned()),
             picture: picture(user),
         }
     }
@@ -33,17 +36,6 @@ impl Identity {
             .map(|letter| letter.to_uppercase().collect())
             .unwrap_or_default()
     }
-}
-
-/// The first GECOS field of the user's `/etc/passwd` line.
-fn real_name(user: &str) -> Option<String> {
-    let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
-    let line = passwd
-        .lines()
-        .find(|line| line.split(':').next() == Some(user))?;
-    let name = line.split(':').nth(4)?.split(',').next()?.trim();
-
-    (!name.is_empty()).then(|| name.to_owned())
 }
 
 /// `~/.face`, else the AccountsService icon.

@@ -1,10 +1,12 @@
 //! Session, brightness and sleep controls for systemd-logind.
 #![forbid(unsafe_code)]
 
+mod accounts;
 mod call;
 mod seat;
 mod session;
 
+pub use accounts::Accounts;
 pub use call::{PowerAction, Request, RequestKind};
 pub use seat::{DeviceEvent, DeviceId, Seat};
 pub use session::{SessionBuilder, SessionControl, SessionEvent};

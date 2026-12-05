@@ -24,7 +24,7 @@ wayland-client = "0.31"
 
 [features]
 lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
-lock-screen = ["ui", "dep:stilra-image", "dep:stilra-time"]
+lock-screen = ["ui", "dep:stilra-image", "dep:stilra-login", "dep:stilra-time"]
 ui = ["dep:stilra-ui"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]

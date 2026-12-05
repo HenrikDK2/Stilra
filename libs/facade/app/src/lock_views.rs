@@ -185,6 +185,11 @@ impl<D, V> LockViews<D, V> {
             .find_map(|(&id, screen)| (screen.role.surface() == surface).then_some(id))
     }
 
+    /// Configured dimensions for hit testing on an output.
+    pub fn size(&self, id: OutputId) -> Option<Size> {
+        self.screens.get(&id).map(|screen| screen.size)
+    }
+
     /// Paint configured dirty outputs with available slots. Return the number committed.
     pub fn paint(
         &mut self,

@@ -3,6 +3,7 @@
 mod identity;
 mod paint;
 pub mod shake;
+pub mod sign_in;
 use crate::{OutputMemory, Size};
 pub use identity::Identity;
 pub use paint::{Painting, View};

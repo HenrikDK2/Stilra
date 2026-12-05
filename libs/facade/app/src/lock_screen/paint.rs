@@ -78,9 +78,9 @@ impl Layout {
 /// screen.draw(size, memory, &mut painting, &view, background);
 /// ```
 pub struct Painting {
-    look: Look,
-    text: Text,
-    shapes: Shapes,
+    pub(super) look: Look,
+    pub(super) text: Text,
+    pub(super) shapes: Shapes,
 }
 
 impl Default for Painting {
@@ -99,6 +99,10 @@ impl Painting {
             }
         };
 
+        Self::with_look(look)
+    }
+
+    pub(super) fn with_look(look: Look) -> Self {
         let text = Text::from_look(&look);
 
         Self {
@@ -133,18 +137,16 @@ impl Painting {
     }
 }
 
-/// Clock, date, name, the avatar's initial and the note under the field.
+/// Shared clock and date.
+pub(super) fn clock(brush: &mut Brush, time: &LocalTime, clock: Rect, date: Rect) {
+    let hours = format!("{:02}:{:02}", time.hour, time.minute);
+    brush.caption(&hours, CLOCK, clock, brush.theme.text1);
+    brush.caption(&time.date.long_date(), DATE, date, brush.theme.text2);
+}
+
 fn paint_text(brush: &mut Brush, layout: &Layout, view: &View) {
     let theme = brush.theme;
-    let clock = format!("{:02}:{:02}", view.time.hour, view.time.minute);
-    let date = view.time.date.long_date();
-
-    brush
-        .painter
-        .caption(brush.text, &clock, CLOCK, layout.clock, theme.text1);
-    brush
-        .painter
-        .caption(brush.text, &date, DATE, layout.date, theme.text2);
+    clock(brush, view.time, layout.clock, layout.date);
     brush.painter.caption(
         brush.text,
         &view.identity.name,
