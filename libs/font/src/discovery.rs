@@ -10,10 +10,11 @@ use cache::{DirStamp, Record, Snapshot};
 use std::env;
 use stilra_os::xdg;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 /// NixOS fontconfig cache listing font store paths.
@@ -32,6 +33,8 @@ const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
 /// Font files by path, with their family and style names.
 pub struct FontIndex {
     records: BTreeMap<PathBuf, Record>,
+    /// Fonts already read, so families sharing a file share one copy.
+    loaded: Mutex<HashMap<PathBuf, Font>>,
 }
 
 impl FontIndex {
@@ -48,9 +51,7 @@ impl FontIndex {
         let mut previous = cache.and_then(Snapshot::read);
 
         if let Some(snapshot) = previous.take_if(|snapshot| snapshot.is_current(roots)) {
-            return Self {
-                records: snapshot.records,
-            };
+            return Self::from_records(snapshot.records);
         }
 
         let snapshot = walk(roots, previous.map(|snapshot| snapshot.records));
@@ -59,9 +60,28 @@ impl FontIndex {
             let _ = snapshot.save(path);
         }
 
+        Self::from_records(snapshot.records)
+    }
+
+    fn from_records(records: BTreeMap<PathBuf, Record>) -> Self {
         Self {
-            records: snapshot.records,
+            records,
+            loaded: Mutex::default(),
         }
+    }
+
+    /// Read and parse the font at `path` once; later calls share its data.
+    fn read_font(&self, path: &Path) -> Option<Font> {
+        let mut loaded = self.loaded.lock().ok()?;
+
+        if let Some(font) = loaded.get(path) {
+            return Some(font.clone());
+        }
+
+        let font = Font::parse(fs::read(path).ok()?)?;
+        loaded.insert(path.to_path_buf(), font.clone());
+
+        Some(font)
     }
 
     pub fn resolve<'a>(&'a self, family_or_path: &'a str, style: &str) -> Option<&'a Path> {
@@ -100,7 +120,7 @@ impl FontIndex {
             .chain(defaults.iter().copied())
             .filter_map(|family| self.resolve(family, "Regular"))
             .filter(|path| seen.insert(*path))
-            .filter_map(|path| Font::parse(fs::read(path).ok()?))
+            .filter_map(|path| self.read_font(path))
             .collect()
     }
 
@@ -113,7 +133,7 @@ impl FontIndex {
             self.resolve(family_or_path, style)?
         };
 
-        Font::parse(fs::read(path).ok()?)
+        self.read_font(path)
     }
 }
 
