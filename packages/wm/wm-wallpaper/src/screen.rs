@@ -176,7 +176,13 @@ impl Screen {
     ///
     /// Requires `settings`, `layer` and `next`. Does nothing while both
     /// buffers are held by the compositor.
-    pub fn paint(&mut self, shm: &WlShm, queue: &QueueHandle<State>, now: u64) -> Result<()> {
+    pub fn paint(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<State>,
+        now: u64,
+        measure: bool,
+    ) -> Result<()> {
         let (width, height) = self.size().ok_or("missing output dimensions")?;
         let buffer_size = Size::new(width as u32, height as u32);
         let Some(slot) = self.ring.acquire(shm, queue, buffer_size)? else {
@@ -232,6 +238,10 @@ impl Screen {
         } else {
             self.started.get_or_insert(now);
             self.clock.request(&surface, queue);
+        }
+
+        if measure {
+            surface.frame(queue, crate::protocol::MeasureFrame);
         }
 
         surface.commit();

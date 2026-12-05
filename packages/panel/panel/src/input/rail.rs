@@ -50,7 +50,11 @@ impl State {
                 ..
             } if matches!(kind, Kind::Dock(_)) => {
                 if pressed {
-                    screen.rail_actions.push(RailAction::OpenMenu(index));
+                    // A release can update the seat serial before the action runs.
+                    screen.rail_actions.push(RailAction::OpenMenu {
+                        index,
+                        serial: self.seat.serial(),
+                    });
                 }
 
                 true

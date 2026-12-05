@@ -87,6 +87,8 @@ struct Ready {
 
 struct State {
     options: Options,
+    /// Request frame callbacks for flow measurements.
+    measure: bool,
     compositor: WlCompositor,
     shell: ZwlrLayerShellV1,
     shm: WlShm,
@@ -153,7 +155,7 @@ impl State {
             let paint_due = screen.current.is_none() || now >= screen.deadline;
 
             if screen.next.is_some() && paint_due && screen.clock.ready() {
-                screen.paint(&self.shm, queue, now)?;
+                screen.paint(&self.shm, queue, now, self.measure)?;
             }
 
             let settings = screen.settings.as_ref().unwrap();
@@ -246,6 +248,7 @@ fn run(options: Options) -> Result<()> {
 
     let mut state = State {
         options,
+        measure: std::env::var_os("WM_WALLPAPER_MEASURE").is_some(),
         compositor: globals.bind(&queue, MAX_COMPOSITOR_VERSION)?,
         shell: globals.bind(&queue, MAX_LAYER_SHELL_VERSION)?,
         shm: globals.bind(&queue, SHM_VERSION)?,

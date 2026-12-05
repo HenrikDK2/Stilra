@@ -62,13 +62,28 @@ def panel_right_click_mute():
 
 def panel_scroll_brightness():
     """One wheel notch over the brightness icon moves the backlight by 5 %."""
-    with started("power") as fixture:
+    height = 480
+
+    with started("power", size=f"320x{height}") as fixture:
         # Level cells from the chevron: battery, notifications, brightness.
-        brightness = level_center(HEIGHT, 2)
-        fixture.rail_ready(brightness)
+        brightness = level_center(height, 2)
+        ready = fixture.rail_ready(brightness)
+        x, y = brightness
+        # The rail has an 8 px margin. This point on the lower-left arc is
+        # beyond 50 % clockwise from the top and within the filled 55 % arc.
+        gauge_x, gauge_y = x + 8 - 3, y - 8 + 11
+
+        def raised(frame):
+            red, _, blue = fixture.pixel(frame, gauge_x, gauge_y)
+
+            return red - blue > 75
 
         # The backlight starts at 50 %.
+        assert not raised(ready)
         fixture.pointer.scroll(brightness, "up")
-        fixture.event(rb"^brightness 55")
+        assert fixture.event(rb"^brightness ") == b"brightness 55\n"
+        # The service log precedes the D-Bus reply. Wait for the rail to show
+        # the new value before scrolling again.
+        fixture.until(raised)
         fixture.pointer.scroll(brightness, "down")
-        fixture.event(rb"^brightness 50")
+        assert fixture.event(rb"^brightness ") == b"brightness 50\n"
