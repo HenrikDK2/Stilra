@@ -1,0 +1,239 @@
+//! `xdg_activation_v1`: a client passes focus to another window with a token.
+//!
+//! Tokens are valid when the requesting client has keyboard focus, or names a
+//! recent input serial while it has keyboard or pointer focus. Processes the wm
+//! starts get a valid token in `XDG_ACTIVATION_TOKEN`. Activating with a valid,
+//! fresh token focuses the window (switching workspace); anything else marks
+//! the window urgent and leaves focus alone.
+
+use crate::handlers::protocol_trace::ProtocolEvent;
+use crate::handlers::*;
+use crate::trace::Event;
+use std::hash::{BuildHasher, RandomState};
+use std::sync::Mutex;
+use wayland_protocols::xdg::activation::v1::server::{
+    xdg_activation_token_v1 as token, xdg_activation_v1 as activation,
+};
+
+/// How long a token stays fresh, before `WM_TEST_TIME_SCALE`.
+const LIFETIME_NS: u64 = 10_000_000_000;
+
+/// Issued tokens kept; older ones are forgotten (and so stale).
+const KEPT_TOKENS: usize = 32;
+
+/// How many input serials back still count as recent.
+const RECENT_SERIALS: u32 = 64;
+
+/// What a client set on a token before `commit`.
+#[derive(Default)]
+pub struct TokenRequest {
+    serial: Option<u32>,
+    surface: Option<wl_surface::WlSurface>,
+    committed: bool,
+}
+
+struct Issued {
+    name: String,
+    valid: bool,
+    issued_ns: u64,
+}
+
+/// Issued tokens and windows waiting for attention.
+pub struct Activation {
+    issued: Vec<Issued>,
+    keys: RandomState,
+    count: u64,
+    lifetime_ns: u64,
+    /// Toplevel surface ids marked urgent; cleared when focused or gone.
+    urgent: Vec<u32>,
+}
+
+impl Default for Activation {
+    fn default() -> Self {
+        Self {
+            issued: Vec::new(),
+            keys: RandomState::new(),
+            count: 0,
+            lifetime_ns: LIFETIME_NS,
+            urgent: Vec::new(),
+        }
+    }
+}
+
+impl Activation {
+    /// Shorten the token lifetime for tests (`WM_TEST_TIME_SCALE`).
+    pub fn set_time_scale(&mut self, scale: u32) {
+        self.lifetime_ns = LIFETIME_NS / u64::from(scale.max(1));
+    }
+
+    /// Whether toplevel surface `id` waits for attention.
+    pub fn is_urgent(&self, id: u32) -> bool {
+        self.urgent.contains(&id)
+    }
+
+    /// Marks or unmarks toplevel surface `id`; true when that changed anything.
+    pub fn set_urgent(&mut self, id: u32, urgent: bool) -> bool {
+        let known = self.urgent.contains(&id);
+
+        match (urgent, known) {
+            (true, false) => self.urgent.push(id),
+            (false, true) => self.urgent.retain(|marked| *marked != id),
+            _ => return false,
+        }
+
+        true
+    }
+
+    /// A new unguessable token name.
+    pub fn issue(&mut self, valid: bool) -> String {
+        self.count += 1;
+
+        let now = stilra_sys::time::monotonic_ns();
+        let secret = self.keys.hash_one((self.count, now));
+        let name = format!("wm-{secret:016x}-{}", self.count);
+
+        if self.issued.len() == KEPT_TOKENS {
+            self.issued.remove(0);
+        }
+
+        self.issued.push(Issued {
+            name: name.clone(),
+            valid,
+            issued_ns: now,
+        });
+
+        name
+    }
+
+    /// Use up token `name`; true when it was valid and is still fresh.
+    fn redeem(&mut self, name: &str) -> bool {
+        let Some(index) = self.issued.iter().position(|issued| issued.name == name) else {
+            return false;
+        };
+
+        let issued = self.issued.remove(index);
+        let age = stilra_sys::time::monotonic_ns().saturating_sub(issued.issued_ns);
+
+        issued.valid && age <= self.lifetime_ns
+    }
+}
+
+pub fn register(display: &DisplayHandle) {
+    display.create_global::<State, activation::XdgActivationV1, _>(1, ());
+}
+
+global!(activation::XdgActivationV1);
+
+requests!(
+    activation::XdgActivationV1,
+    (),
+    |state, _object, req, _data, init| {
+        match req {
+            activation::Request::GetActivationToken { id } => {
+                init.init(id, Mutex::new(TokenRequest::default()));
+            }
+            activation::Request::Activate { token, surface } => {
+                state.activate_with(&token, &surface);
+            }
+            _ => {}
+        }
+    }
+);
+
+requests!(
+    token::XdgActivationTokenV1,
+    Mutex<TokenRequest>,
+    |state, object, req, data, _init| {
+        let Ok(mut request) = data.lock() else {
+            return;
+        };
+
+        if request.committed && !matches!(req, token::Request::Destroy) {
+            object.post_error(token::Error::AlreadyUsed, "token already committed");
+            return;
+        }
+
+        match req {
+            token::Request::SetSerial { serial, .. } => request.serial = Some(serial),
+            token::Request::SetSurface { surface } => request.surface = Some(surface),
+            token::Request::Commit => {
+                request.committed = true;
+                let valid = state.token_valid(object, &request);
+                object.done(state.activation.issue(valid));
+            }
+            _ => {}
+        }
+    }
+);
+
+impl State {
+    /// Whether the client of `object` may pass focus on with this request.
+    fn token_valid(&self, object: &token::XdgActivationTokenV1, request: &TokenRequest) -> bool {
+        let owns = |surface: Option<&wl_surface::WlSurface>| {
+            surface.is_some_and(|surface| surface.id().same_client_as(&object.id()))
+        };
+
+        let has_keyboard = owns(self.focused.as_ref());
+
+        if has_keyboard && request.surface.is_some() && request.surface == self.focused {
+            return true;
+        }
+
+        let recent = request
+            .serial
+            .is_some_and(|serial| self.serial.wrapping_sub(serial) < RECENT_SERIALS);
+
+        recent && (has_keyboard || owns(self.host.over.as_ref()))
+    }
+
+    fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {
+        let Some(id) = self
+            .surfaces
+            .iter()
+            .find(|s| s.obj == *surface && s.top.is_some())
+            .map(|s| s.id)
+        else {
+            return;
+        };
+
+        let focus = self.activation.redeem(name);
+
+        if focus {
+            self.activation.set_urgent(id, false);
+            self.activate_toplevel(id);
+        } else {
+            self.activation.set_urgent(id, true);
+        }
+
+        self.panel.dirty = true;
+
+        let event = ProtocolEvent::Activation { surface: id, focus };
+        self.trace.push(Event::Protocol(event));
+    }
+
+    /// The next process the wm starts gets a valid token.
+    pub(crate) fn pass_activation_token(&mut self) {
+        let token = self.activation.issue(true);
+        self.programs.set_activation_token(token);
+    }
+
+    /// Urgency ends when the window gets focus or goes away.
+    pub(crate) fn activation_cleanup(&mut self) {
+        if self.activation.urgent.is_empty() {
+            return;
+        }
+
+        let focused = self.focused.as_ref();
+        let surfaces = &self.surfaces;
+        let before = self.activation.urgent.len();
+
+        self.activation.urgent.retain(|id| {
+            surfaces
+                .iter()
+                .find(|s| s.id == *id)
+                .is_some_and(|s| s.obj.is_alive() && Some(&s.obj) != focused)
+        });
+
+        self.panel.dirty |= self.activation.urgent.len() != before;
+    }
+}

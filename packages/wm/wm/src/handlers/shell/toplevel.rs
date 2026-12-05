@@ -1,0 +1,245 @@
+use super::positioner::Positioner;
+use crate::handlers::*;
+use crate::{state::Surface, trace::Event};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
+
+use wm_core::{focus::Desktop, layout::Rect};
+
+pub(super) struct Toplevel {
+    pub(super) surface: wl_surface::WlSurface,
+    // The desktop owns fullscreen state once the first buffer maps the window.
+    initial_fullscreen: AtomicBool,
+    // Set while a decoration object exists for this toplevel.
+    pub(super) decorated: AtomicBool,
+    // Set once an xdg_dialog_v1 object was made for this toplevel.
+    pub(super) dialog: AtomicBool,
+}
+
+impl Toplevel {
+    pub(super) fn new(surface: wl_surface::WlSurface) -> Self {
+        Self {
+            surface,
+            initial_fullscreen: AtomicBool::new(false),
+            decorated: AtomicBool::new(false),
+            dialog: AtomicBool::new(false),
+        }
+    }
+}
+
+impl Surface {
+    pub(crate) fn take_toplevel_configure(
+        &mut self,
+        model: &Desktop,
+    ) -> Option<(i32, i32, bool, bool)> {
+        let (w, h, active, full) = self.next_configure?;
+
+        if self.resize_serial.is_some()
+            && self.configured.is_some_and(|cfg| cfg.3 == full)
+            && model.floating(self.id)
+        {
+            return None;
+        }
+
+        self.next_configure = None;
+
+        if full && self.mapped {
+            // The fullscreen buffer must not become the saved floating size.
+            self.prefer_size = false;
+        }
+
+        let (w, h) = if self.prefer_size && !full {
+            (0, 0)
+        } else {
+            (w, h)
+        };
+        Some((w, h, active, full))
+    }
+
+    pub(crate) fn queue_initial_toplevel_configure(&mut self, model: &Desktop, bounds: Rect) {
+        let full = self
+            .top
+            .as_ref()
+            .and_then(|top| top.data::<Toplevel>())
+            .is_some_and(|top| top.initial_fullscreen.load(Relaxed));
+        let rect = if full {
+            bounds
+        } else {
+            model.next_window().inset_by(self.border_width())
+        };
+        self.next_configure = Some((rect.w.max(1), rect.h.max(1), true, full));
+    }
+
+    pub(crate) fn apply_initial_fullscreen(&self, model: &mut Desktop) {
+        if self
+            .top
+            .as_ref()
+            .and_then(|top| top.data::<Toplevel>())
+            .is_some_and(|top| top.initial_fullscreen.swap(false, Relaxed))
+        {
+            model.set_fullscreen(self.id, true);
+        }
+    }
+}
+
+fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
+    let bounds = s.bounds();
+    let top = &mut s.surfaces[index];
+    let id = top.id;
+    s.trace.push(Event::Number(
+        if on { "fullscreen" } else { "unfullscreen" },
+        id.into(),
+    ));
+
+    if !top.mapped {
+        role.initial_fullscreen.store(on, Relaxed);
+
+        if top.configured.is_some() || top.next_configure.is_some() {
+            top.queue_initial_toplevel_configure(&s.model, bounds);
+        }
+
+        return;
+    }
+
+    s.model.set_fullscreen(id, on);
+
+    if on && s.model.current() != Some(id) {
+        s.model.focus(id);
+    }
+
+    s.arrange();
+    let top = &mut s.surfaces[index];
+    // A client request needs a configure even when the effective state is unchanged.
+    top.configured = None;
+
+    if top.rect.is_none() {
+        top.next_configure = Some((0, 0, false, false));
+    }
+}
+
+global!(xdg_wm_base::XdgWmBase);
+requests!(xdg_wm_base::XdgWmBase, (), |_s, _obj, req, _ud, init| {
+    match req {
+        xdg_wm_base::Request::GetXdgSurface { id, surface } => {
+            if _s
+                .surface_mut(&surface)
+                .is_some_and(|surface| surface.has_role())
+            {
+                init.post_error(id, xdg_wm_base::Error::Role, "surface already has a role");
+                return;
+            }
+
+            let role = init.init(id, surface.clone());
+
+            if let Some(surf) = _s.surface_mut(&surface) {
+                surf.xdg = Some(role);
+            } else {
+                role.post_error(0u32, "missing surface")
+            }
+        }
+        xdg_wm_base::Request::CreatePositioner { id } => {
+            init.init(id, Mutex::new(Positioner::default()));
+        }
+        _ => {}
+    }
+});
+requests!(
+    xdg_toplevel::XdgToplevel,
+    Toplevel,
+    |s, _obj, req, role, _init| {
+        let surface = &role.surface;
+        let Some(index) = s
+            .surfaces
+            .iter()
+            .position(|w| w.obj == *surface && w.top.as_ref() == Some(_obj))
+        else {
+            return;
+        };
+        let top = &mut s.surfaces[index];
+
+        match req {
+            xdg_toplevel::Request::SetAppId { app_id } => {
+                top.pass_combos.clear();
+                top.pass_combos.extend(
+                    s.keys
+                        .pass
+                        .iter()
+                        .filter(|r| r.matches(&app_id))
+                        .map(|r| r.combo),
+                );
+                top.pass_combos.sort_unstable();
+                top.pass_combos.dedup();
+                top.app_id = Some(app_id);
+                top.settings = s.window.resolve(&s.apps, top.window());
+                top.resolve_outline(s.outline, &s.apps);
+                s.foreign.changed();
+
+                if top.mapped {
+                    s.panel.dirty = true;
+                    s.resolve_effects();
+                }
+            }
+            xdg_toplevel::Request::SetParent { parent } => {
+                let id = top.id;
+                s.foreign.changed();
+                let parent = parent.and_then(|p| {
+                    s.surfaces
+                        .iter()
+                        .find(|w| w.top.as_ref() == Some(&p))
+                        .map(|w| w.id)
+                });
+                s.surface_mut(surface).unwrap().parent_id = parent;
+
+                if parent.is_some() {
+                    s.set_floating(id, true, None);
+                }
+            }
+            xdg_toplevel::Request::SetMinSize { width, height } => {
+                top.pending_limits.min = top.scale.size_to_physical((width, height))
+            }
+            xdg_toplevel::Request::SetMaxSize { width, height } => {
+                top.pending_limits.max = top.scale.size_to_physical((width, height))
+            }
+            xdg_toplevel::Request::SetMaximized => {
+                top.initial_float = Some(false);
+                let id = top.id;
+                s.set_floating(id, false, None);
+            }
+            xdg_toplevel::Request::UnsetMaximized => {
+                top.initial_float = Some(true);
+                let id = top.id;
+                s.set_floating(id, true, None);
+            }
+            xdg_toplevel::Request::SetFullscreen { .. }
+            | xdg_toplevel::Request::UnsetFullscreen => request_fullscreen(
+                s,
+                index,
+                role,
+                matches!(req, xdg_toplevel::Request::SetFullscreen { .. }),
+            ),
+            xdg_toplevel::Request::Move { serial, .. }
+            | xdg_toplevel::Request::Resize { serial, .. } => {
+                let id = top.id;
+
+                if let Some((owner, button, press)) = s.pressed_button
+                    && owner == id
+                    && press == serial
+                {
+                    s.start_interactive(
+                        id,
+                        button,
+                        matches!(req, xdg_toplevel::Request::Resize { .. }),
+                        false,
+                    );
+                }
+            }
+            xdg_toplevel::Request::SetTitle { title } => {
+                top.title = title;
+                s.foreign.changed();
+            }
+            _ => {}
+        }
+    }
+);

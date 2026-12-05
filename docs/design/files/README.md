@@ -330,7 +330,7 @@ Contract first; each slice own worktree and branch. Done (merged): S0. S7 create
 | S12 devices: drive grouping, UDisks2 unmounted rows, mount/unmount/eject, busy-process message | `app/sidebar/devices*`, `ops/devices*` | S7 |
 | S13 Open with (MIME globs, .desktop, mimeapps) and Properties popover | `app/{open_with,properties}*`, `ops/apps*` | S7 |
 | S14 FileManager1 + single instance, multiple windows | `app/instance*` | S7 |
-| S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/data_device.rs` (wm owner) | S8 |
+| S15 clipboard and drag to other apps (`text/uri-list`); wm MIME forwarding + drag-and-drop | `app/clipboard*`; wm `handlers/selection/data_device.rs` (wm owner) | S8 |
 | S16 panel dock default gains `files` | `packages/panel/` config default | S7 |
 | S22 compress via `bsdtar -a -c` subprocess: Compress… menu item, name + format dialog, temp name + rename, cancel, footer pill, `compress-format` and `compress-level` config, undo (removes the created archive); bench: MB/s per format, app CPU, child peak RSS | `app/ops_ui/compress*`, `ops/compress*`, bench | S8, S10 (`ops/archiver*`) |
 

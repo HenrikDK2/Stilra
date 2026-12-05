@@ -145,7 +145,7 @@ app com.obsproject.Studio {    # portal options match the frontend app id
 ## Architecture
 
 Processes:
-1. `wm`: all pixel work. `packages/wm/wm/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, policy; each < 300 lines). One handler per file: `handlers/image_capture_source.rs`, `image_copy_capture.rs`, `foreign_toplevel_list.rs`, `wlr_screencopy.rs`, `share.rs` (wm_share_v1).
+1. `wm`: all pixel work. `packages/wm/wm/src/capture/` (session, source, target, ring, copy, window, cursor, exclude, underlay, policy; each < 300 lines). One handler per file: `handlers/capture/image_capture_source.rs`, `handlers/capture/image_copy_capture.rs`, `handlers/shell/foreign_toplevel_list.rs`, `handlers/capture/wlr_screencopy.rs`, `handlers/capture/share.rs` (wm_share_v1).
 2. `packages/wm/wm-portal` (`wm-portal`): D-Bus backend, PipeWire producer I/O, picker UI, grants, app scopes. Single epoll thread. Reads slot pixels only for thumbnails, screenshots and PickColor.
 3. `libs/pipewire`: pure codec and state machine (POD encode/decode, native protocol v3 messages, core/client-node state, activation layout view over caller-supplied atomic accessors). No fds, no syscalls, `#![forbid(unsafe_code)]`, depends on nothing. Panel volume reuses it.
 4. `panel`: LIVE chip and popover.
@@ -244,7 +244,7 @@ Software renderer (now):
 - Region/ultrawide: same, clipped and translated. Pinned region follows toplevel rect each frame.
 - Stream size half/1080p: box-filter pass replaces the copy.
 - Window source: composite toplevel tree (root, subsurfaces, popups by `stack_root`, cropped to window geometry) from `Surface.pixels` with compose blend routines, letterboxed when Fit. HDR/10-bit surfaces through `hdr_surface` tone-map. Damage = union of tree commit damage.
-- Window source correctness: shm import (`handlers/shm.rs` `scatter_rows`) writes the visible span straight into `frame` and skips it in the shadow. While any surface in a captured tree has `captured = true`, import goes to the shadow first, then compose copies to `frame`.
+- Window source correctness: shm import (`handlers/surface/shm.rs` `scatter_rows`) writes the visible span straight into `frame` and skips it in the shadow. While any surface in a captured tree has `captured = true`, import goes to the shadow first, then compose copies to `frame`.
 - Captured hidden toplevels: frame callbacks and presentation feedback at stream rate; never `suspended`.
 - Exclusions: underlay save for topmost excluded content (capture ring and tab, wm overlays, portal layer surfaces, notification layer when hidden): before drawing it, stash `frame` rows under its rects into a preallocated per-output scratch; the copy patches those rects from scratch (true hide). Mid-stack excluded windows: mask (fill) or blur after copy. Old and new rects into every slot's damage on move, resize, unmap.
 - Cursor embedded: re-copy area under old cursor, blend sprite at new position; old + new rects into every slot's damage. Pointer-only motion = cursor-only frame, rate-capped.
@@ -331,12 +331,12 @@ Contract first; each slice own worktree and branch. Done (merged): S0, S1, S5, S
 | Slice | Paths | Depends on |
 | --- | --- | --- |
 | S0 contract: `wm-share-v1.xml`, launcher XML, phase1 sections, trace rows, decision 0004, restore_data format, architecture deps | `docs/`, `packages/wm/wm/protocols/` | none |
-| S1 capture core + output source + ext-image-copy-capture (shm, linux-dmabuf), async Pool copy, HDR fallback forcing, slot POLLOUT reuse, trace, flows | `compositor/src/capture/`, `handlers/image_capture_source.rs`, `handlers/image_copy_capture.rs`, one-line hook in `render/hdr_surface.rs` | S0 |
-| S2 ext-foreign-toplevel-list, toplevel source, off-screen window composite, `captured` shm import flag, hidden frame callbacks | `handlers/foreign_toplevel_list.rs`, `capture/window.rs`, hook in `handlers/shm.rs` | S1, wm-toplevel-mgmt |
+| S1 capture core + output source + ext-image-copy-capture (shm, linux-dmabuf), async Pool copy, HDR fallback forcing, slot POLLOUT reuse, trace, flows | `packages/wm/wm/src/capture/`, `handlers/capture/image_capture_source.rs`, `handlers/capture/image_copy_capture.rs`, one-line hook in `render/hdr_surface.rs` | S0 |
+| S2 ext-foreign-toplevel-list, toplevel source, off-screen window composite, `captured` shm import flag, hidden frame callbacks | `handlers/shell/foreign_toplevel_list.rs`, `capture/window.rs`, hook in `handlers/surface/shm.rs` | S1, wm-toplevel-mgmt |
 | S3 cursor embed + cursor session, exclusions (mask/blur), underlay save, direct-present override | `capture/cursor.rs`, `capture/exclude.rs`, `capture/underlay.rs` | S1 |
-| S4 wlr-screencopy adapter, per-buffer damage | `handlers/wlr_screencopy.rs` | S1 |
+| S4 wlr-screencopy adapter, per-buffer damage | `handlers/capture/wlr_screencopy.rs` | S1 |
 | S5 stilra-sys wrappers: ancillary, eventfd, peercred, SharedMapping | `libs/sys/` | none |
-| S6 wm_share_v1 + launcher: buffer pool (max size, VideoCrop), region/ultrawide/switchable/thumbnail sources, armed slots, portal spawn before clients, session env vars, scope requests, keybind actions | `handlers/share.rs`, `capture/ring.rs`, `spawn.rs` hook, `core/action.rs` | S1, S0 |
+| S6 wm_share_v1 + launcher: buffer pool (max size, VideoCrop), region/ultrawide/switchable/thumbnail sources, armed slots, portal spawn before clients, session env vars, scope requests, keybind actions | `handlers/capture/share.rs`, `capture/ring.rs`, `session/spawn.rs` hook, `core/action.rs` | S1, S0 |
 | S7 direct-capture policy + consent, toplevel-list gating | `capture/policy.rs` | S1, S5, S6 |
 | S8 stilra-pipewire codec + state machine + ABI pin tests | `libs/pipewire/` | S0 |
 | S9 portal D-Bus: ScreenCast v6, Screenshot stub, Request/Session, caller check, grants (random ids), PermissionStore delete, env push, scopes, `--ensure` wait, registration files, nixos snippet | `packages/wm/wm-portal/` | S0, stilra-dbus |

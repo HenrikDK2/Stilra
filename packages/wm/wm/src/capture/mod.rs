@@ -1,7 +1,7 @@
 //! Screen capture core: sessions, damage per client buffer, copy into client buffers.
 //!
 //! Behavior: `docs/phase1.md` `## Screen sharing`. Protocol entry points live in
-//! `handlers/image_capture_source.rs` and `handlers/image_copy_capture.rs`.
+//! `handlers/capture/image_capture_source.rs` and `handlers/capture/image_copy_capture.rs`.
 
 mod copy;
 mod cursor;
