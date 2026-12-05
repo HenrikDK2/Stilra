@@ -33,6 +33,7 @@ pub struct Screen {
     pub output_width: i32,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
+    pub tiles: crate::drawer::Tiles,
     pub detail: Option<crate::popup::Detail>,
     /// Live capture sessions, shown on the LIVE chip.
     pub live_count: u16,
@@ -65,6 +66,7 @@ impl Screen {
             output_width: 0,
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
+            tiles: crate::drawer::Tiles::all(),
             detail: None,
             live_count: 0,
             popup: None,

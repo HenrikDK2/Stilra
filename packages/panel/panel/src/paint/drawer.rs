@@ -56,7 +56,7 @@ impl Painter<'_> {
                 .zip(layout.controls)
                 .enumerate()
             {
-                if !self.clip.intersects(rect.inset(-2)) {
+                if !layout.tiles.shown(i) || !self.clip.intersects(rect.inset(-2)) {
                     continue;
                 }
 

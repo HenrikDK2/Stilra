@@ -2,6 +2,20 @@ use crate::popup::Control;
 use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 use stilra_ui::{Rect, interact::Change};
 
+mod tiles;
+
+pub use tiles::Tiles;
+use tiles::{MEDIA, NOTIFICATIONS, SLIDERS, SYSTEM, TOGGLES};
+
+/// Slots packed together with `slot`: the toggle grid, the slider rows, or alone.
+fn group_of(slot: usize) -> std::ops::Range<usize> {
+    match slot {
+        0..6 => TOGGLES,
+        6..8 => SLIDERS,
+        _ => slot..slot + 1,
+    }
+}
+
 pub enum Command {
     Choose(crate::details::Action),
     Reply(u32, String),
@@ -75,16 +89,44 @@ pub struct Layout {
     pub calendar: Rect,
     pub header: Rect,
     pub controls: [Rect; CONTROLS.len()],
+    pub tiles: Tiles,
 }
 
 impl Layout {
-    pub fn new(height: i32, origin: Origin) -> Self {
+    pub fn new(height: i32, origin: Origin, tiles: &Tiles) -> Self {
         let expanded = origin == Origin::Clock;
         let calendar_height = if expanded { 222 } else { 82 };
-        let quick_height = if expanded { 44 } else { 150 };
+
+        let quick_height = match (expanded, tiles.count(TOGGLES)) {
+            (_, 0) => 0,
+            (true, _) => 44,
+            (false, count) => count.div_ceil(2) as i32 * 50,
+        };
+
         let notification_height = if expanded { 110 } else { 38 };
-        let height_needed =
-            28 + 66 + calendar_height + quick_height + 2 * 36 + 2 * 44 + notification_height + 54;
+
+        let slider_block = match tiles.count(SLIDERS) {
+            0 => 0,
+            count => count as i32 * 36 + 4,
+        };
+
+        let media_height = if tiles.shown(MEDIA) { 44 } else { 0 };
+
+        let notification_block = if tiles.shown(NOTIFICATIONS) {
+            notification_height + 6
+        } else {
+            0
+        };
+        let system_height = if tiles.shown(SYSTEM) { 38 } else { 0 };
+        let height_needed = 28
+            + 66
+            + calendar_height
+            + quick_height
+            + slider_block
+            + media_height
+            + notification_block
+            + system_height
+            + 50;
         let glass = Rect::new(
             80,
             (height - height_needed).max(0),
@@ -99,18 +141,28 @@ impl Layout {
         let header = section(94, 14, 304, 60);
         let calendar = section(94, 80, 304, calendar_height);
         let start = 88 + calendar_height;
-        let controls = std::array::from_fn(|i| {
-            let index = i as i32;
+        let rest = start + quick_height;
+        let controls = std::array::from_fn(|slot| {
+            if !tiles.shown(slot) {
+                return Rect::default();
+            }
 
-            match i {
-                0..6 if expanded => section(94 + index * 51, start, 48, 38),
-                0..6 => section(94 + index % 2 * 156, start + index / 2 * 50, 148, 44),
-                6..8 => section(94, start + quick_height + (index - 6) * 36, 304, 32),
-                8 => section(94, start + quick_height + 76, 304, 38),
-                9 => section(94, start + quick_height + 120, 304, notification_height),
+            let rank = tiles.rank(group_of(slot), slot) as i32;
+
+            match slot {
+                0..6 if expanded => section(94 + rank * 51, start, 48, 38),
+                0..6 => section(94 + rank % 2 * 156, start + rank / 2 * 50, 148, 44),
+                6..8 => section(94, rest + rank * 36, 304, 32),
+                MEDIA => section(94, rest + slider_block, 304, 38),
+                NOTIFICATIONS => section(
+                    94,
+                    rest + slider_block + media_height,
+                    304,
+                    notification_height,
+                ),
                 _ => section(
                     94,
-                    start + quick_height + 126 + notification_height,
+                    rest + slider_block + media_height + notification_block,
                     304,
                     38,
                 ),
@@ -122,6 +174,7 @@ impl Layout {
             calendar,
             header,
             controls,
+            tiles: *tiles,
         }
     }
 

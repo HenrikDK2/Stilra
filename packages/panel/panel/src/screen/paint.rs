@@ -83,7 +83,7 @@ impl Screen {
         let inline = self.inline_detail();
         let drawer = self
             .drawer
-            .map(|origin| crate::drawer::Layout::new(h as i32, origin));
+            .map(|origin| crate::drawer::Layout::new(h as i32, origin, &self.tiles));
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, scale, width);
