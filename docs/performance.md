@@ -100,6 +100,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
+- Test traversal changes with warm cache entries (2ffd9788, cached blur compose 4.84 -> 4.85 ms with scanline order).
 
 ## Measure honestly
 
@@ -108,6 +109,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Measure slot copies apart from paint before changing buffer history (panel volume smoke 0.84–1.14 µs copy vs 41–49 µs rail paint).
 - Realistic content and a neighbour scenario; synthetic only as labelled extras; no benchmark-only tricks (b33492c revert).
 - Time end to end: GPU from recording to fence (0.94 vs 1.90 ms), commit to frame callback (frame 308 -> 67 ms); compose time alone misses import, conversion, reclaims.
+- Time producer buffer creation separately from consumer import (2ffd9788, resize client ack to commit 36.5–40.9 ms, SHM import copy 4.3–4.6 ms).
 - Split each refresh interval at client commit and end it at flip completion. At 5120x1440 under CPU load, 1327 of 1524 missed first vblanks preceded the client commit. Only five had a repaint timer armed for that vblank.
 - A GPU frame has a ~120 µs kernel floor (empty submit to sync_file wake).
 - Idle samples start after the last frame settles (panel idle 8 -> 0 wakes/10 s); subscriptions: idle sample with a peer connected.
