@@ -34,9 +34,7 @@ impl AllocationProbe {
     /// Biggest single allocation on this thread since `reset`, or `None` when
     /// the probe is not the global allocator.
     pub fn largest() -> Option<usize> {
-        INSTALLED
-            .with(Cell::get)
-            .then(|| LARGEST.with(Cell::get))
+        INSTALLED.with(Cell::get).then(|| LARGEST.with(Cell::get))
     }
 }
 

@@ -1,7 +1,7 @@
 use crate::mutation::{Rng, mutate};
-use stilra_sys::allocation_probe::AllocationProbe;
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant};
+use stilra_sys::allocation_probe::AllocationProbe;
 
 /// Mutated inputs per sample in a normal test run.
 const DEFAULT_ITERATIONS: u64 = 150;
@@ -117,7 +117,8 @@ fn try_input(
     );
     assert!(
         largest <= limit,
-        "{name}: allocation of {largest} bytes (cap {limit}) on sample {sample}, {label}\ninput ({} bytes): {}",
+        "{name}: allocation of {largest} bytes (cap {limit}) on sample {sample}, {label}\n\
+         input ({} bytes): {}",
         input.len(),
         describe(input)
     );
