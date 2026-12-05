@@ -1,20 +1,16 @@
-use crate::{
-    BROKER, Change, Pending, SERVICES, Service, System, battery, network,
-    objects::{MANAGER, PROPS, entries},
-};
+use crate::{BROKER, Change, Pending, SERVICES, System, battery, network, objects::PROPS};
 
 use std::io;
-use stilra_dbus::{Kind, Message, Value};
+use stilra_dbus::{Kind, Message, Value, object_manager::ObjectChange};
 
-const NAME_OWNER_CHANGED: &str = "NameOwnerChanged";
-const INTERFACES_ADDED: &str = "InterfacesAdded";
-const INTERFACES_REMOVED: &str = "InterfacesRemoved";
-const PROPERTIES_CHANGED: &str = "PropertiesChanged";
 const PROFILE_UPDATED: &str = "Updated";
 const LOGIN1_PATH: &str = "/org/freedesktop/login1";
 const LOGIN1_MANAGER: &str = "org.freedesktop.login1.Manager";
-const NETWORK_OBJECTS_ROOT: &str = "/org/freedesktop";
-const BLUETOOTH_OBJECTS_ROOT: &str = "/";
+
+enum FollowUp {
+    Profile(String),
+    Properties(String, String),
+}
 
 impl System {
     /// Request every property of one interface on one object.
@@ -30,12 +26,8 @@ impl System {
     }
 
     /// Reset a service snapshot for a new owner and start its initial queries.
-    fn owner_changed(&mut self, service: Change, owner: String) -> io::Result<()> {
+    fn owner_changed(&mut self, service: Change) -> io::Result<()> {
         self.pending.retain(|_, (target, _)| *target != service);
-        self.services[service as usize] = Service {
-            owner,
-            objects: Default::default(),
-        };
 
         if service == Change::Network {
             self.profiles = Default::default();
@@ -54,21 +46,7 @@ impl System {
         }
 
         match service {
-            Change::Network | Change::Bluetooth => {
-                let path = if service == Change::Network {
-                    NETWORK_OBJECTS_ROOT
-                } else {
-                    BLUETOOTH_OBJECTS_ROOT
-                };
-                let message = Message::call(
-                    self.owner(service)?,
-                    path,
-                    MANAGER,
-                    "GetManagedObjects",
-                    vec![],
-                );
-                self.send(service, message, Pending::Managed)
-            }
+            Change::Network | Change::Bluetooth => Ok(()),
             Change::Battery => {
                 self.properties(service, battery::DISPLAY.into(), battery::DEVICE.into())
             }
@@ -96,25 +74,69 @@ impl System {
         self.send(Change::Network, msg, Pending::Profile(path))
     }
 
-    /// Record a new object, and fetch the settings of new network profiles.
-    fn added(&mut self, service: Change, path: String, interfaces: Value) -> io::Result<()> {
-        let objects = &mut self.services[service as usize].objects;
-
-        if service == Change::Network {
-            objects.added(path.clone(), interfaces);
-
-            if objects.get(&path, network::PROFILE).is_some() {
-                self.profile(path)?;
+    fn mirror_event(&mut self, service: Change, msg: &mut Message) -> io::Result<bool> {
+        let (Some(mirror), Some(bus)) = (&mut self.services[service as usize], &mut self.bus)
+        else {
+            return Ok(false);
+        };
+        let generation = mirror.generation();
+        let mut followups = Vec::new();
+        let profiles = &mut self.profiles;
+        let handled = mirror.dispatch(bus, msg, |change, objects| match change {
+            ObjectChange::Added(path)
+                if service == Change::Network && objects.get(path, network::PROFILE).is_some() =>
+            {
+                followups.push(FollowUp::Profile(path.into()));
             }
-        } else {
-            objects.added(path, interfaces);
+
+            ObjectChange::Removed(path)
+                if service == Change::Network && objects.get(path, network::PROFILE).is_none() =>
+            {
+                profiles.forget(path);
+            }
+
+            ObjectChange::Properties {
+                path,
+                interface,
+                invalidated: true,
+            } => {
+                followups.push(FollowUp::Properties(path.into(), interface.into()));
+            }
+            _ => {}
+        })?;
+
+        if mirror.generation() != generation {
+            self.owner_changed(service)?;
+        } else if handled {
+            for followup in followups {
+                match followup {
+                    FollowUp::Profile(path) => self.profile(path)?,
+                    FollowUp::Properties(path, interface) => {
+                        self.properties(service, path, interface)?
+                    }
+                }
+            }
+
+            if msg.kind == Kind::Error {
+                self.last_error = msg.error_name.take();
+            }
+
+            if service == Change::Bluetooth {
+                self.sync_discovery();
+            }
         }
 
-        Ok(())
+        Ok(handled)
     }
 
     /// Apply one bus message and report which service snapshot changed.
-    pub(super) fn event(&mut self, msg: Message) -> io::Result<Option<Change>> {
+    pub(super) fn event(&mut self, mut msg: Message) -> io::Result<Option<Change>> {
+        for service in SERVICES {
+            if self.mirror_event(service, &mut msg)? {
+                return Ok(Some(service));
+            }
+        }
+
         match msg.kind {
             Kind::Return | Kind::Error => self.reply(msg),
             Kind::Signal => self.signal(msg),
@@ -122,14 +144,12 @@ impl System {
         }
     }
 
-    /// Accept replies from the service owner, or from the broker for
-    /// owner lookups and errors.
-    fn reply_is_trusted(&self, msg: &Message, service: Change, pending: &Pending) -> bool {
+    /// Accept replies from the service owner, or from the broker for errors.
+    fn reply_is_trusted(&self, msg: &Message, service: Change) -> bool {
         let sender = msg.sender.as_deref();
-        let from_broker = sender == Some(BROKER);
-        let broker_may_answer = matches!(pending, Pending::Owner) || msg.kind == Kind::Error;
 
-        (from_broker && broker_may_answer) || sender == self.owner(service).ok()
+        (sender == Some(BROKER) && msg.kind == Kind::Error)
+            || self.owner(service).is_ok_and(|owner| sender == Some(owner))
     }
 
     fn reply(&mut self, mut msg: Message) -> io::Result<Option<Change>> {
@@ -137,11 +157,11 @@ impl System {
             return Ok(None);
         };
 
-        let Some((service, pending)) = self.pending.get(&serial) else {
+        let Some((service, _)) = self.pending.get(&serial) else {
             return Ok(None);
         };
 
-        if !self.reply_is_trusted(&msg, *service, pending) {
+        if !self.reply_is_trusted(&msg, *service) {
             return Ok(None);
         }
 
@@ -162,9 +182,7 @@ impl System {
         }
 
         if msg.kind == Kind::Error {
-            if !matches!(pending, Pending::Owner) {
-                self.last_error = msg.error_name;
-            }
+            self.last_error = msg.error_name;
 
             return Ok(Some(service));
         }
@@ -188,19 +206,9 @@ impl System {
         value: Option<Value>,
     ) -> io::Result<()> {
         match (pending, value) {
-            (Pending::Owner, Some(Value::String(owner))) => self.owner_changed(service, owner)?,
-            (Pending::Managed, Some(value)) => {
-                for (path, interfaces) in entries(value) {
-                    self.added(service, path, interfaces)?;
-                }
-            }
             (Pending::Properties(path, interface), Some(value)) => {
-                let objects = &mut self.services[service as usize].objects;
-
-                if service == Change::Battery || objects.get(&path, &interface).is_some() {
-                    let props = objects.props(path, interface);
-                    *props = Default::default();
-                    props.update(value);
+                if let Some(mirror) = &mut self.services[service as usize] {
+                    mirror.replace_properties(path, interface, value);
                 }
             }
             (Pending::Profile(path), Some(value)) => {
@@ -225,111 +233,19 @@ impl System {
         Ok(())
     }
 
-    fn signal(&mut self, mut msg: Message) -> io::Result<Option<Change>> {
-        let sender = msg.sender.as_deref().unwrap_or("");
-        let interface = msg.interface.as_deref().unwrap_or("");
-        let member = msg.member.as_deref().unwrap_or("");
-
-        if sender == BROKER && interface == BROKER && member == NAME_OWNER_CHANGED {
-            return self.name_owner_signal(&mut msg);
-        }
-
-        let Some(path) = msg.path else {
-            return Ok(None);
-        };
-
-        let Some(service) = SERVICES
-            .into_iter()
-            .find(|&candidate| self.owner(candidate).ok() == Some(sender))
-        else {
-            return Ok(None);
-        };
-
-        let mut body = msg.body.into_iter();
-
-        match (interface, member) {
-            (MANAGER, INTERFACES_ADDED) => {
-                if let (Some(Value::Path(path)), Some(interfaces)) = (body.next(), body.next()) {
-                    self.added(service, path, interfaces)?;
-                }
-            }
-            (MANAGER, INTERFACES_REMOVED) => {
-                if let (Some(Value::Path(path)), Some(interfaces)) = (body.next(), body.next()) {
-                    self.interfaces_removed(service, &path, interfaces);
-                }
-            }
-            (PROPS, PROPERTIES_CHANGED) => {
-                if !self.properties_changed(service, path, &mut body)? {
-                    return Ok(None);
-                }
-            }
-            (network::PROFILE, PROFILE_UPDATED) if service == Change::Network => {
-                self.profile(path)?;
-            }
-            _ => return Ok(None),
-        }
-
-        if service == Change::Bluetooth {
-            self.sync_discovery();
-        }
-
-        Ok(Some(service))
-    }
-
-    /// Handle `NameOwnerChanged` for the services this crate watches.
-    fn name_owner_signal(&mut self, msg: &mut Message) -> io::Result<Option<Change>> {
-        if let [Value::String(name), _, Value::String(_)] = msg.body.as_slice()
-            && let Some(service) = SERVICES.into_iter().find(|s| s.name() == name)
-            && let Some(Value::String(owner)) = msg.body.pop()
+    fn signal(&mut self, msg: Message) -> io::Result<Option<Change>> {
+        if self
+            .owner(Change::Network)
+            .ok()
+            .is_some_and(|owner| msg.sender.as_deref() == Some(owner))
+            && msg.interface.as_deref() == Some(network::PROFILE)
+            && msg.member.as_deref() == Some(PROFILE_UPDATED)
+            && let Some(path) = msg.path
         {
-            self.owner_changed(service, owner)?;
-            return Ok(Some(service));
+            self.profile(path)?;
+            return Ok(Some(Change::Network));
         }
 
         Ok(None)
-    }
-
-    fn interfaces_removed(&mut self, service: Change, path: &str, interfaces: Value) {
-        self.services[service as usize]
-            .objects
-            .remove(path, interfaces);
-
-        let profile_gone = self.objects(service).get(path, network::PROFILE).is_none();
-
-        if service == Change::Network && profile_gone {
-            self.profiles.forget(path);
-        }
-    }
-
-    /// Merge changed properties. Returns false when the object is unknown.
-    fn properties_changed(
-        &mut self,
-        service: Change,
-        path: String,
-        body: &mut impl Iterator<Item = Value>,
-    ) -> io::Result<bool> {
-        let (
-            Some(Value::String(interface)),
-            Some(changed_values),
-            Some(Value::Array(_, invalidated)),
-        ) = (body.next(), body.next(), body.next())
-        else {
-            return Ok(true);
-        };
-
-        let Some(props) = self.services[service as usize]
-            .objects
-            .existing(&path, &interface)
-        else {
-            return Ok(false);
-        };
-
-        props.update(changed_values);
-
-        if !invalidated.is_empty() {
-            self.properties(service, path, interface)?;
-        }
-
-        Ok(true)
     }
 }

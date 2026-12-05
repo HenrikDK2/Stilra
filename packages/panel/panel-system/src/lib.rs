@@ -16,6 +16,8 @@ use std::{
     path::Path,
 };
 
+use stilra_dbus::object_manager::{MirrorBuilder, ObjectMirror};
+
 use stilra_dbus::{Connection, Message, Value};
 
 /// Service whose snapshot changed.
@@ -53,10 +55,6 @@ impl Change {
 
 /// What a method call in flight was for, to interpret its reply.
 enum Pending {
-    /// `GetNameOwner` for a service.
-    Owner,
-    /// `GetManagedObjects`.
-    Managed,
     /// `GetAll` for `(object path, interface)`.
     Properties(String, String),
     /// `GetSettings` for a network profile path.
@@ -72,13 +70,6 @@ enum Pending {
     Discovery(bool, String),
 }
 
-#[derive(Default)]
-struct Service {
-    /// Unique bus name of the current owner; empty when the service is absent.
-    owner: String,
-    objects: Objects,
-}
-
 /// Register the requested interests and pass the ready raw fd to dispatch.
 pub struct Interest<'a> {
     pub fd: BorrowedFd<'a>,
@@ -91,7 +82,8 @@ pub struct Interest<'a> {
 pub struct System {
     /// None when the system bus is unreachable or after a connection error.
     bus: Option<Connection>,
-    services: [Service; SERVICE_COUNT],
+    services: [Option<ObjectMirror>; SERVICE_COUNT],
+    empty: Objects,
     /// Calls in flight, keyed by message serial.
     pending: HashMap<u32, (Change, Pending)>,
     /// Logind session of this process; brightness needs it.
@@ -125,6 +117,7 @@ impl System {
         let mut system = Self {
             bus,
             services: Default::default(),
+            empty: Objects::default(),
             pending: HashMap::new(),
             backlight: Backlight::read(backlights),
             backlights: backlights.into(),
@@ -140,17 +133,15 @@ impl System {
                 break;
             };
 
-            let name = service.name();
+            let builder = MirrorBuilder::new(service.name());
 
-            bus.add_match(&format!(
-                "type='signal',sender='{BROKER}',interface='{BROKER}',\
-                 member='NameOwnerChanged',arg0='{name}'"
-            ))?;
-            bus.add_match(&format!("type='signal',sender='{name}'"))?;
+            let builder = match service {
+                Change::Network => builder.root("/org/freedesktop"),
+                Change::Bluetooth => builder,
+                Change::Battery | Change::Brightness => builder.properties_only(),
+            };
 
-            let lookup = Message::bus("GetNameOwner", vec![Value::String(name.into())]);
-
-            system.send(service, lookup, Pending::Owner)?;
+            system.services[service as usize] = Some(builder.start(bus)?);
         }
 
         Ok(system)
@@ -259,17 +250,16 @@ impl System {
     }
 
     fn objects(&self, service: Change) -> &Objects {
-        &self.services[service as usize].objects
+        self.services[service as usize]
+            .as_ref()
+            .map_or(&self.empty, ObjectMirror::objects)
     }
 
     fn owner(&self, service: Change) -> io::Result<&str> {
-        let owner = &self.services[service as usize].owner;
-
-        if owner.is_empty() {
-            Err(unavailable())
-        } else {
-            Ok(owner)
-        }
+        self.services[service as usize]
+            .as_ref()
+            .and_then(ObjectMirror::owner)
+            .ok_or_else(unavailable)
     }
 
     fn send(&mut self, service: Change, msg: Message, pending: Pending) -> io::Result<()> {

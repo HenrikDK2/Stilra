@@ -9,6 +9,8 @@ mod encode;
 mod introspect;
 mod message;
 mod names;
+#[cfg(feature = "object-manager")]
+pub mod object_manager;
 mod owner;
 mod server;
 mod types;

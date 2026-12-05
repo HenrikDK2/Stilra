@@ -10,8 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use stilra_dbus::Connection;
-use stilra_dbus::testing::TestBus;
+use stilra_dbus::testing::{FixtureObjects, TestBus};
+use stilra_dbus::{Connection, Message, Type, Value};
 
 use stilra_sys::event::{Poll, Timer};
 
@@ -20,6 +20,7 @@ struct Flow {
     timer: Timer,
     bus: TestBus,
     peers: [Option<Connection>; 4],
+    objects: [FixtureObjects; 4],
     system: System,
     backlight: PathBuf,
     calls: Vec<String>,
@@ -47,6 +48,7 @@ impl Flow {
             timer,
             bus,
             peers: Default::default(),
+            objects: std::array::from_fn(fake::objects),
             system,
             backlight,
             calls: Vec::new(),
@@ -61,11 +63,17 @@ impl Flow {
     }
 
     fn appear(&mut self, i: usize) {
+        self.objects[i] = fake::objects(i);
         let mut peer = self.bus.peer();
         let serial = peer.bus.request_name(fake::NAMES[i], 0).unwrap();
         peer.reply(serial);
         self.poll.watch(peer.bus.as_fd(), i as u64).unwrap();
         self.peers[i] = Some(peer.bus);
+    }
+
+    fn emit(&mut self, index: usize, update: impl FnOnce(&mut FixtureObjects) -> Message) {
+        let signal = update(&mut self.objects[index]);
+        self.peers[index].as_mut().unwrap().send(signal).unwrap();
     }
 
     fn step(&mut self) {
@@ -101,7 +109,12 @@ impl Flow {
                         self.calls.push(msg.member.clone().unwrap());
                     }
 
-                    for reply in fake::respond(i as usize, msg, &self.backlight) {
+                    for reply in fake::respond(
+                        i as usize,
+                        &mut self.objects[i as usize],
+                        msg,
+                        &self.backlight,
+                    ) {
                         peer.send(reply).unwrap();
                     }
                 }
@@ -173,11 +186,7 @@ fn service_controls_and_recovery() {
     }
     flow.until(|f| f.system.network().unwrap().vpns().next().unwrap().active == Some("/active"));
     flow.system.toggle_vpn("/vpn").unwrap();
-    flow.peers[0]
-        .as_mut()
-        .unwrap()
-        .send(fake::saved_wifi())
-        .unwrap();
+    flow.emit(0, |objects| objects.add("/saved", fake::PROFILE, []));
     flow.until(|f| {
         let network = f.system.network().unwrap();
         network.saved_profile(&network.active_wifi().unwrap()) == Some("/saved")
@@ -212,35 +221,49 @@ fn service_controls_and_recovery() {
 fn hotplug(flow: &mut Flow) {
     // Wireless device hotplug: only a wired device left, then wifi returns.
     assert!(flow.system.network().unwrap().has_wifi_device);
-    flow.peers[0]
-        .as_mut()
-        .unwrap()
-        .send(fake::wifi_removed())
-        .unwrap();
+    flow.emit(0, |objects| objects.remove("/wifi", fake::WIFI).unwrap());
     flow.until(|f| !f.system.network().unwrap().has_wifi_device);
     assert_eq!(
         flow.system.network().unwrap().ethernet_connected,
         Some(true)
     );
-    flow.peers[0]
-        .as_mut()
-        .unwrap()
-        .send(fake::wifi_added())
-        .unwrap();
+    flow.emit(0, |objects| {
+        objects.add(
+            "/wifi",
+            fake::WIFI,
+            [("AccessPoints", Value::Array(Type::Basic('o'), vec![]))],
+        )
+    });
     flow.until(|f| f.system.network().unwrap().has_wifi_device);
 
-    // A non-battery aggregate device hides the battery.
-    flow.peers[2]
-        .as_mut()
-        .unwrap()
-        .send(fake::battery_type(1))
-        .unwrap();
+    // Drop an invalidated value until the peer answers the new GetAll.
+    flow.emit(2, |_| {
+        Message::signal(
+            fake::DISPLAY,
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            vec![
+                wire::string(fake::BATTERY),
+                Value::dict_sv([]),
+                wire::strings(&["Percentage"]),
+            ],
+        )
+    });
     flow.until(|f| f.system.battery().is_none());
-    flow.peers[2]
-        .as_mut()
-        .unwrap()
-        .send(fake::battery_type(2))
-        .unwrap();
+    flow.until(|f| f.system.battery().is_some());
+
+    // A non-battery aggregate device hides the battery.
+    flow.emit(2, |objects| {
+        objects
+            .set(fake::DISPLAY, fake::BATTERY, "Type", Value::U32(1))
+            .unwrap()
+    });
+    flow.until(|f| f.system.battery().is_none());
+    flow.emit(2, |objects| {
+        objects
+            .set(fake::DISPLAY, fake::BATTERY, "Type", Value::U32(2))
+            .unwrap()
+    });
     flow.until(|f| f.system.battery().is_some());
 }
 
@@ -255,11 +278,16 @@ fn recovery(mut flow: Flow) {
     flow.dispatch_time = Duration::ZERO;
 
     for percent in 1..=100 {
-        flow.peers[2]
-            .as_mut()
-            .unwrap()
-            .send(fake::battery_signal(percent.into()))
-            .unwrap();
+        flow.emit(2, |objects| {
+            objects
+                .set(
+                    fake::DISPLAY,
+                    fake::BATTERY,
+                    "Percentage",
+                    Value::Double(percent.into()),
+                )
+                .unwrap()
+        });
         flow.until(|f| f.system.battery().unwrap().percent == f64::from(percent));
     }
 
