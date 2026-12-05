@@ -20,6 +20,9 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1 as WindowManager,
 };
 
+/// A window handle of the foreign-toplevel protocol.
+pub type WindowHandle = Window;
+
 #[derive(Default)]
 struct Toplevel {
     app: String,

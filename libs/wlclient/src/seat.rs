@@ -233,6 +233,11 @@ impl<K> Seat<K> {
         self.serial
     }
 
+    /// Last pointer position in the focused window's logical pixels.
+    pub fn position(&self) -> (f64, f64) {
+        self.position
+    }
+
     /// The attached `wl_seat`.
     pub fn wl_seat(&self) -> Option<&WlSeat> {
         self.seat.as_ref()

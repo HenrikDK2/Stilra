@@ -20,12 +20,14 @@ pub fn set_dock(path: &Path, ids: &[String]) -> io::Result<()> {
     }
 
     fs::write(&temporary, edited)?;
+
     fs::rename(&temporary, path)
 }
 
 /// `source` with its panel block's `dock` line set to `ids`.
 fn with_dock(source: &str, ids: &[String]) -> String {
     let line = format!("    dock = {}", ids.join(" "));
+    let line = line.trim_end().to_string();
     let mut output: Vec<String> = Vec::new();
     let mut in_panel = false;
     let mut depth = 0;
@@ -56,7 +58,9 @@ fn with_dock(source: &str, ids: &[String]) -> String {
         let is_dock = in_panel
             && depth == 1
             && header.is_none()
-            && code.split_once('=').is_some_and(|(key, _)| key.trim() == "dock");
+            && code
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == "dock");
 
         if is_dock {
             if !written {

@@ -32,7 +32,7 @@ Single column of 40x24 px pills (x 16, pitch 30), top at y 12. Shown: every occu
 | Left click pill | switch to that workspace (`ext_workspace` activate + commit) | now |
 | Left click active pill | nothing | now |
 | Middle / right click | nothing | now |
-| Scroll over switcher | previous/next visible workspace; no wrap | next (seat has no axis events yet) |
+| Scroll over switcher | previous/next visible workspace; no wrap | now |
 | Drag | none | - |
 | Hover pill | 8% overlay + preview popup (layout sketch, mode, shortcut) | now |
 | Keyboard focus + Enter/Space | same as click | now |
@@ -60,9 +60,9 @@ Tiles 44x44 px (x 14, pitch 52) below the separator. Content: bookmarks that are
 | Left click, focused, several windows | activate the next window of the app, wrapping | now |
 | Left click, focused, one window | nothing (no minimize in wm) | now |
 | Middle click | launch another instance (new window); no entry: nothing | now |
-| Right click | context menu (below) | next |
-| Hover | 8% overlay; tooltip with app name after 500 ms (below) | next |
-| Scroll over tile | cycle the app's windows (next/prev) | next |
+| Right click | context menu (below) | now |
+| Hover | 8% overlay; tooltip with app name after 500 ms (below) | now |
+| Scroll over tile | cycle the app's windows (next/prev) | now |
 | Keyboard focus + Enter/Space | same as left click | now |
 
 Empty state, nothing installed and nothing running: no tiles, no separator; switcher and status group stay.
@@ -74,8 +74,8 @@ All rail popups are `xdg_popup` children of the rail layer surface: 10 px right 
 | Popup | Opens | Contents | Click inside | Closes |
 |---|---|---|---|---|
 | Workspace preview | hover pill | sketch, mode, shortcut | nothing, stays open | pointer leaves pill and popup; Esc |
-| App tooltip `next` | hover tile 500 ms | app name, window count | nothing, stays open | pointer leaves tile and tooltip; any click; Esc |
-| App menu `next` | right click tile, or Menu/Shift+F10 on focus | rows below | on empty area (padding): nothing, stays open; on a row: runs it, closes | click outside (the click is consumed, not passed on); Esc; Tab out; app tile removed |
+| App tooltip | hover tile 500 ms | app name, window count | nothing, stays open | pointer leaves tile and tooltip; any click; Esc |
+| App menu | right click tile, or Menu/Shift+F10 on focus | rows below | on empty area (padding): nothing, stays open; on a row: runs it, closes | click outside (the click is consumed, not passed on); Esc; Tab out; app tile removed |
 
 App menu rows (disabled ones are dimmed and ignore clicks):
 

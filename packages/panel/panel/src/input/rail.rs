@@ -12,6 +12,7 @@ impl State {
     /// Handles `event` when it belongs to the rail's app tiles or switcher, or to the
     /// open app menu. `true` when consumed.
     pub(super) fn rail_pointer(&mut self, key: SurfaceKey, event: PointerEvent) -> bool {
+        let (x, y) = self.seat.position();
         let Some(screen) = self.screens.get_mut(&key.output) else {
             return false;
         };
@@ -31,7 +32,13 @@ impl State {
         let Some(rail) = &screen.rail else {
             return false;
         };
-        let Some(index) = rail.pointer.hovered() else {
+
+        // A workspace switch clears hover until the pointer moves; the wheel still works.
+        let Some(index) = rail
+            .pointer
+            .hovered()
+            .or_else(|| rail.hit(x.floor() as i32, y.floor() as i32))
+        else {
             return false;
         };
         let kind = rail.widgets[index].kind;

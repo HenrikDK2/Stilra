@@ -60,8 +60,12 @@ impl Screen {
         let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
             return;
         };
+
         let Some(rail) = &self.rail else { return };
-        let Some(app) = rail.app_at(index) else { return };
+        let Some(app) = rail.app_at(index) else {
+            return;
+        };
+
         let windows = match rail.widgets[index].kind {
             Kind::Dock(windows) => windows.count,
             _ => 0,

@@ -13,14 +13,15 @@ mod dock;
 mod drawer;
 mod input;
 mod live;
-mod pin;
 mod paint;
+mod pin;
 mod popup;
 mod protocol;
 mod providers;
 mod rail_actions;
 mod screen;
 mod services;
+mod sync;
 mod text;
 mod widgets;
 
@@ -30,7 +31,7 @@ use screen::Screen;
 use std::{collections::BTreeMap, error::Error, os::fd::AsFd};
 use stilra_ui::Text;
 use wayland_client::{
-    Connection, QueueHandle,
+    Connection,
     protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
 
@@ -127,59 +128,6 @@ impl State {
         }
 
         content.config = next;
-    }
-
-    /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
-    /// app tiles came or went.
-    fn sync_desktop(&mut self, content: &mut Content) {
-        if !self.desktop.changed {
-            return;
-        }
-
-        let plan = content.plan(&self.desktop);
-
-        for screen in self.screens.values_mut() {
-            let Some(rail) = &mut screen.rail else {
-                continue;
-            };
-
-            if rail.plan == plan {
-                rail.update_desktop(&self.desktop, &mut screen.dirty);
-            } else {
-                screen.reset();
-            }
-        }
-    }
-
-    /// Creates, updates and paints every screen's surface and popup.
-    fn sync_screens(
-        &mut self,
-        content: &mut Content,
-        (compositor, shell, shm, handle): (
-            &WlCompositor,
-            &ZwlrLayerShellV1,
-            &WlShm,
-            &QueueHandle<State>,
-        ),
-    ) -> Result<()> {
-        for (&id, screen) in &mut self.screens {
-            screen.refresh_details(&content.services, false);
-            screen.check_app_menu();
-
-            if screen.surface.is_none() {
-                screen.create(id, compositor, shell, handle)
-            }
-
-            screen.sync_live(&self.live);
-
-            screen.sync_blur(&self.blur, compositor, handle);
-            screen.paint(id, shm, handle, content, &self.desktop)?;
-            screen.update_popup(id, &self.xdg, compositor, handle, &mut self.live);
-
-            screen.paint_popup(shm, handle, content, &self.desktop, &mut self.live)?;
-        }
-
-        Ok(())
     }
 
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {

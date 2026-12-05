@@ -1,15 +1,12 @@
 //! The context menu of an app tile: rows, their actions and the keyboard handling.
 
 use crate::{
-    Screen, State,
-    dock::AppSlot,
-    popup::Detail,
-    rail_actions::RailAction,
+    Screen, State, desktop::WindowHandle, dock::AppSlot, popup::Detail, rail_actions::RailAction,
     widgets::Kind,
 };
+
 use stilra_ui::Rect;
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_protocols_wlr::foreign_toplevel::v1::client::zwlr_foreign_toplevel_handle_v1::ZwlrForeignToplevelHandleV1 as Window;
 
 /// Window titles listed at most.
 const MAX_TITLES: usize = 8;
@@ -30,7 +27,7 @@ const KEY_DOWN: u32 = 108;
 pub enum MenuAction {
     /// Start another instance of the app with this desktop file ID.
     NewWindow(String),
-    Window(Window),
+    Window(WindowHandle),
     /// Write this bookmark list to the config file.
     SetBookmarks(Vec<String>),
     /// Close the focused window of the app with these window app IDs.
@@ -97,7 +94,12 @@ impl AppMenu {
         }
 
         rows.push(MenuRow {
-            label: if app.bookmarked { "Unpin" } else { "Pin to rail" }.into(),
+            label: if app.bookmarked {
+                "Unpin"
+            } else {
+                "Pin to rail"
+            }
+            .into(),
             action: MenuAction::SetBookmarks(next),
             enabled: app.installed,
         });
@@ -167,8 +169,11 @@ impl State {
         let Some(screen) = self.screens.get_mut(&output) else {
             return;
         };
+
         let Some(rail) = &screen.rail else { return };
-        let Some(app) = rail.app_at(index) else { return };
+        let Some(app) = rail.app_at(index) else {
+            return;
+        };
 
         let bookmarks: Vec<String> = rail
             .plan
@@ -221,14 +226,17 @@ impl Screen {
             return;
         };
 
-        self.rail_actions.push(RailAction::Menu(item.action.clone()));
+        self.rail_actions
+            .push(RailAction::Menu(item.action.clone()));
         self.close_app_menu();
     }
 
     /// Pointer over the menu popup at popup coordinates `position`.
     pub fn hover_app_menu(&mut self, position: Option<(f64, f64)>) {
         let Some(popup) = &mut self.popup else { return };
-        let Some(menu) = &mut self.app_menu else { return };
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
 
         let body = popup.bounds();
         let row = position
@@ -243,7 +251,9 @@ impl Screen {
 
     /// A key press while the menu is open.
     pub fn app_menu_key(&mut self, key: u32) {
-        let Some(menu) = &mut self.app_menu else { return };
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
 
         match key {
             KEY_UP => menu.step(-1),
