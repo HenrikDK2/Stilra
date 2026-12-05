@@ -7,20 +7,20 @@ use crate::support::{
 
 use stilra_dbus::{Kind, Message, Type, Value};
 
-const INTERFACE: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
-const APP: &str = "org.example.Launcher";
-const HANDLE: &str = "/org/freedesktop/portal/desktop/session/1_1/keys";
-const ENVIRONMENT: [(&str, &str); 2] = [
+pub(super) const INTERFACE: &str = "org.freedesktop.impl.portal.GlobalShortcuts";
+pub(super) const APP: &str = "org.example.Launcher";
+pub(super) const HANDLE: &str = "/org/freedesktop/portal/desktop/session/1_1/keys";
+pub(super) const ENVIRONMENT: [(&str, &str); 2] = [
     ("WM_TEST_PORTAL_PICK", "cancel"),
     ("WM_TEST_PORTAL_STREAMS", "1"),
 ];
 
-fn method(member: &str, body: Vec<Value>) -> Message {
+pub(super) fn method(member: &str, body: Vec<Value>) -> Message {
     Message::call(PORTAL_NAME, OBJECT_PATH, INTERFACE, member, body)
 }
 
 /// A frontend that also listens to the shortcut signals.
-fn frontend(flow: &mut Flow) -> PeerId {
+pub(super) fn frontend(flow: &mut Flow) -> PeerId {
     let frontend = flow.frontend();
     let rule = format!("type='signal',interface='{INTERFACE}'");
     let reply = flow.call(frontend, Message::bus("AddMatch", vec![string(&rule)]));
@@ -30,7 +30,7 @@ fn frontend(flow: &mut Flow) -> PeerId {
     frontend
 }
 
-fn create_session(flow: &mut Flow, frontend: PeerId, handle: &str) {
+pub(super) fn create_session(flow: &mut Flow, frontend: PeerId, handle: &str) {
     let body = vec![
         path("/org/freedesktop/portal/desktop/request/1_1/create"),
         path(handle),
@@ -66,7 +66,12 @@ fn shortcuts(items: &[(&str, &str, &str)]) -> Value {
     )
 }
 
-fn bind(flow: &mut Flow, frontend: PeerId, handle: &str, items: &[(&str, &str, &str)]) -> Message {
+pub(super) fn bind(
+    flow: &mut Flow,
+    frontend: PeerId,
+    handle: &str,
+    items: &[(&str, &str, &str)],
+) -> Message {
     let body = vec![
         path("/org/freedesktop/portal/desktop/request/1_1/bind"),
         path(handle),
@@ -79,7 +84,7 @@ fn bind(flow: &mut Flow, frontend: PeerId, handle: &str, items: &[(&str, &str, &
 }
 
 /// `(id, trigger_description)` of a response's `shortcuts`, sorted by id.
-fn listed(reply: &Message) -> Vec<(String, String)> {
+pub(super) fn listed(reply: &Message) -> Vec<(String, String)> {
     let response = response(reply);
 
     assert_eq!(response.code, 0);
@@ -116,11 +121,11 @@ fn listed(reply: &Message) -> Vec<(String, String)> {
     listed
 }
 
-fn pair(id: &str, trigger: &str) -> (String, String) {
+pub(super) fn pair(id: &str, trigger: &str) -> (String, String) {
     (id.to_owned(), trigger.to_owned())
 }
 
-fn bind_record(id: &str, trigger: &str) -> BindRecord {
+pub(super) fn bind_record(id: &str, trigger: &str) -> BindRecord {
     BindRecord {
         session: HANDLE.into(),
         id: id.into(),

@@ -48,6 +48,12 @@ pub(super) struct ActiveConsent {
     pub surface: Surface,
 }
 
+pub(super) struct ActiveBind {
+    pub ticket: u64,
+    pub ui: super::bind_ui::BindUi,
+    pub surface: Surface,
+}
+
 pub(super) struct Link {
     pub connection: Connection,
     pub queue: EventQueue<State>,
@@ -62,6 +68,11 @@ pub struct Host {
     pub(super) consent: Option<ActiveConsent>,
     pub(super) waiting: VecDeque<PickRequest>,
     pub(super) waiting_consent: VecDeque<super::ConsentRequest>,
+    /// GlobalShortcuts approval dialog on screen and those waiting for it.
+    pub(super) bind: Option<ActiveBind>,
+    pub(super) waiting_binds: VecDeque<super::BindRequest>,
+    /// Answers the portal has not taken yet.
+    pub(crate) bind_answers: Vec<(u64, super::BindOutcome)>,
     pub(super) outcomes: Vec<(u64, PickOutcome)>,
     /// Color overlays that are up: ticket and output, for the portal to take.
     pub(super) views: Vec<(u64, String)>,
@@ -84,6 +95,9 @@ impl Host {
             consent: None,
             waiting: VecDeque::new(),
             waiting_consent: VecDeque::new(),
+            bind: None,
+            waiting_binds: VecDeque::new(),
+            bind_answers: Vec::new(),
             outcomes: Vec::new(),
             views: Vec::new(),
             look: None,
@@ -157,6 +171,7 @@ impl Host {
     /// Shows the next waiting request once no overlay is up and globals are bound.
     pub(super) fn advance(&mut self) {
         self.show_waiting_consent();
+        self.show_waiting_bind();
 
         let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
 

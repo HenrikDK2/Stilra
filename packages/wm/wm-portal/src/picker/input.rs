@@ -60,8 +60,7 @@ impl SeatHandler for State {
             Key {
                 sym: event.sym,
                 text: event.text,
-                ctrl: event.mods.ctrl(),
-                shift: event.mods.shift(),
+                mods: event.mods,
             },
         ));
     }

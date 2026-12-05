@@ -9,7 +9,7 @@ use super::{
 use stilra_ui::{Look, Rgba, Text, wash};
 
 /// Picker backdrop: 40% black.
-const PICKER_SCRIM: Rgba = Rgba::new(0, 0, 0, 0x66);
+pub(super) const PICKER_SCRIM: Rgba = Rgba::new(0, 0, 0, 0x66);
 
 /// Region scrim alpha outside the rectangle: 55% dark, 48% light.
 fn region_scrim(look: &Look) -> Rgba {
@@ -30,6 +30,7 @@ impl Host {
         self.paint_region();
         self.paint_color();
         self.paint_consent();
+        self.paint_bind();
     }
 
     pub(super) fn look(&mut self) -> Look {

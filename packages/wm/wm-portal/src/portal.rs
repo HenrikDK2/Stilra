@@ -203,6 +203,11 @@ impl Portal {
         let interface = call.interface.as_deref().unwrap_or("");
         let is_portal = interface.starts_with("org.freedesktop.impl.portal.");
 
+        // The manage entry is for any peer of the user's bus.
+        if interface == shortcuts::MANAGE {
+            return self.shortcuts_call(call);
+        }
+
         if !is_portal {
             for reply in self.objects.dispatch(call) {
                 self.bus.send(reply)?;

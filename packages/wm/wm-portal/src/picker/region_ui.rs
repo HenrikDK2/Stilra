@@ -69,15 +69,15 @@ impl RegionUi {
     }
 
     pub fn key(&mut self, key: &Key) -> Reply {
-        let step = if key.ctrl { 10 } else { 1 };
+        let step = if key.mods.ctrl() { 10 } else { 1 };
 
         match key.sym {
             ESCAPE => Reply::Cancel,
             RETURN | KP_ENTER if !self.tool.too_small() => Reply::Share,
-            LEFT => self.nudge(-step, 0, key.shift),
-            RIGHT => self.nudge(step, 0, key.shift),
-            UP => self.nudge(0, -step, key.shift),
-            DOWN => self.nudge(0, step, key.shift),
+            LEFT => self.nudge(-step, 0, key.mods.shift()),
+            RIGHT => self.nudge(step, 0, key.mods.shift()),
+            UP => self.nudge(0, -step, key.mods.shift()),
+            DOWN => self.nudge(0, step, key.mods.shift()),
             _ => Reply::None,
         }
     }

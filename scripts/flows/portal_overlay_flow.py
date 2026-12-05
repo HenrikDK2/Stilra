@@ -1,0 +1,179 @@
+"""Real wm-portal overlays on a private bus: PickColor loupe and GlobalShortcuts approval.
+
+`examples/portal-frontend` stands in for xdg-desktop-portal and prints one line per
+answer or signal. Overlay repaints are awaited through the overlay's own
+`wl_buffer.release` events; keys and pointer events come from `wm-bench`.
+"""
+
+import subprocess as sp
+from contextlib import contextmanager
+
+from flow_session import BIN, line
+from picker_flow import (
+    SIZE,
+    first_release_of_new_buffer,
+    frame,
+    picker_session,
+    pixel,
+    pointer,
+    released,
+)
+
+SESSION = "/org/freedesktop/portal/desktop/session/1_1/flow"
+# Theme `danger` token: the conflict note of the approval dialog.
+DANGER = bytes.fromhex("ff6b5e")
+LOUPE = 110
+
+
+@contextmanager
+def frontend(s):
+    """The stand-in portal frontend; `ask(command, pattern)` sends and waits for a line."""
+    p = s.process(
+        [BIN / "examples/portal-frontend"], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.DEVNULL
+    )
+    line(p.stdout, rb"ready")
+
+    def send(command):
+        p.stdin.write(f"{command}\n".encode())
+        p.stdin.flush()
+
+    def expect(pattern):
+        return line(p.stdout, pattern).decode().split()
+
+    p.send = send
+    p.expect = expect
+
+    yield p
+
+
+def changed(before, after, left, top, width, height):
+    """Pixels of the rectangle that differ between two frames."""
+    return sum(
+        pixel(before, x, y) != pixel(after, x, y)
+        for x in range(left, min(left + width, SIZE[0]))
+        for y in range(top, min(top + height, SIZE[1]))
+    )
+
+
+def loupe_shown(s, before, cursor):
+    """Wait for the repaint that puts the loupe next to `cursor`; returns that frame."""
+    while True:
+        released(s)
+        shown = frame(s)
+
+        if changed(before, shown, cursor[0] + 22, cursor[1] + 22, LOUPE, LOUPE) > 50:
+            return shown
+
+
+def portal_pick_color():
+    """Loupe paints the pixels, follows the pointer, a click answers its pixel, Esc cancels."""
+    with picker_session() as s:
+        s.client(200)
+        before = frame(s)
+
+        with frontend(s) as portal:
+            portal.send("pickcolor")
+            first_release_of_new_buffer(s)
+
+            first = (100, 100)
+            pointer(s, f"move {first[0]} {first[1]}")
+            line(s.portal_log, rb"<- wl_pointer@\d+\.enter")
+            shown = loupe_shown(s, before, first)
+
+            # The loupe leaves its first place when the pointer moves.
+            second = (400, 300)
+            pointer(s, f"move {second[0]} {second[1]}")
+
+            while changed(before, shown, first[0] + 22, first[1] + 22, LOUPE, LOUPE) > 0:
+                released(s)
+                shown = frame(s)
+
+            assert changed(before, shown, second[0] + 22, second[1] + 22, LOUPE, LOUPE) > 50
+
+            # The click answers the pixel under the hotspot.
+            expected = pixel(before, *second)
+            pointer(s, "button left down", "button left up")
+            red, green, blue = (int(word) for word in portal.expect(rb"^color ")[1:])
+            assert (red, green, blue) == expected, ((red, green, blue), expected)
+
+            # Esc cancels a second pick.
+            portal.send("pickcolor")
+            first_release_of_new_buffer(s)
+            s.send("Escape")
+            assert portal.expect(rb"^response ")[1] == "1"
+
+        s.finish()
+
+
+def open_dialog(s, portal, shortcuts):
+    """BindShortcuts for `shortcuts` (`id|description|trigger` words); the dialog's first paint."""
+    portal.send(f"session {SESSION}")
+    assert portal.expect(rb"^session ")[1] == "0"
+    portal.send(f"bind {SESSION} {shortcuts}")
+    first_release_of_new_buffer(s)
+
+
+def portal_shortcuts_allow():
+    """Allow binds the proposed triggers; the combo then reaches the app."""
+    with picker_session() as s:
+        before = frame(s)
+
+        with frontend(s) as portal:
+            open_dialog(s, portal, "toggle|Toggle_overlay|CTRL+ALT+k loose|Loose|")
+            shown = frame(s, "shortcuts-dialog")
+            assert pixel(shown, 4, 4) != pixel(before, 4, 4), "scrim missing"
+            assert DANGER not in shown.data, "no conflict to show"
+
+            # Rows start focused: Tab goes to Deny, Tab to Allow.
+            s.send("Tab", "Tab", "Return")
+            bound = portal.expect(rb"^bound")
+            assert bound[1:] == ["toggle=Ctrl+Alt+K", "loose="], bound
+
+            s.send("Ctrl+Alt+k")
+            assert portal.expect(rb"^signal Activated")[2] == "id=toggle"
+            assert portal.expect(rb"^signal Deactivated")[2] == "id=toggle"
+
+        s.finish()
+
+
+def portal_shortcuts_deny():
+    """Esc denies: response 1, and the proposed combo stays with the focused app."""
+    with picker_session() as s:
+        with frontend(s) as portal:
+            open_dialog(s, portal, "toggle|Toggle_overlay|CTRL+ALT+k")
+            s.send("Escape")
+            assert portal.expect(rb"^response ")[1] == "1"
+
+            s.send("Ctrl+Alt+k")
+
+        s.finish()
+
+
+def portal_shortcuts_edit():
+    """A wm-owned trigger shows as conflict; pressing keys edits it; Allow binds the edit."""
+    with picker_session() as s:
+        with frontend(s) as portal:
+            # Super+Return is a wm key bind: wm refuses it.
+            open_dialog(s, portal, "toggle|Toggle_overlay|LOGO+Return")
+            conflict = frame(s, "shortcuts-conflict")
+
+            while DANGER not in conflict.data:
+                released(s)
+                conflict = frame(s)
+
+            # Enter edits the focused row; the next key press is the trigger.
+            s.send("Return", "Ctrl+Shift+j")
+            cleared = frame(s)
+
+            while DANGER in cleared.data:
+                released(s)
+                cleared = frame(s, "shortcuts-edited")
+
+            s.send("Tab", "Tab", "Return")
+            bound = portal.expect(rb"^bound")
+            assert bound[1:] == ["toggle=Ctrl+Shift+J"], bound
+
+            s.send("Ctrl+Shift+j")
+            assert portal.expect(rb"^signal Activated")[2] == "id=toggle"
+
+        s.finish()

@@ -24,7 +24,7 @@ pub fn key(model: &mut Model, catalog: &Catalog, layout: &Layout, key: &Key) -> 
         return filtering(model, key);
     }
 
-    if key.ctrl {
+    if key.mods.ctrl() {
         return match key.text {
             Some(digit @ '1'..='3') => {
                 model.switch_tab(Tab::from_index(digit as usize - '1' as usize));
@@ -42,7 +42,7 @@ pub fn key(model: &mut Model, catalog: &Catalog, layout: &Layout, key: &Key) -> 
         ESCAPE => Reply::Cancel,
         RETURN | KP_ENTER => enter(model, catalog),
         TAB | ISO_LEFT_TAB => {
-            cycle_zone(model, key.shift || key.sym == ISO_LEFT_TAB);
+            cycle_zone(model, key.mods.shift() || key.sym == ISO_LEFT_TAB);
             Reply::Redraw
         }
         LEFT => arrow(model, catalog, layout, Step::Left),

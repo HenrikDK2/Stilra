@@ -131,6 +131,7 @@ impl Portal {
             self.screenshot_views(views)?;
         }
 
+        self.shortcut_dialogs()?;
         self.picker.take_outcomes(&mut outcomes);
 
         for (ticket, outcome) in outcomes {
