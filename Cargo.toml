@@ -19,6 +19,7 @@ stilra-icons = { path = "libs/icons" }
 stilra-image = { path = "libs/image" }
 stilra-input = { path = "libs/input" }
 stilra-keymap = { path = "libs/keymap" }
+stilra-mpris = { path = "libs/mpris" }
 stilra-os = { path = "libs/os" }
 stilra-pulse = { path = "libs/pulse" }
 stilra-panel-protocol = { path = "libs/panel-protocol" }

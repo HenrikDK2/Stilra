@@ -112,6 +112,7 @@ name = "panel-media"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-mpris",
  "stilra-os",
  "stilra-pulse",
  "stilra-sys",
@@ -250,6 +251,13 @@ version = "0.1.0"
 [[package]]
 name = "stilra-keymap"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-mpris"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+]
 
 [[package]]
 name = "stilra-os"

@@ -1,0 +1,10 @@
+[package]
+name = "stilra-mpris"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true }
+
+[lints]
+workspace = true

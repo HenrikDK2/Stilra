@@ -3,12 +3,17 @@ use std::time::Instant;
 use stilra_dbus::Value;
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
-const LOCAL_FILE_PREFIX: &str = "file://";
 
 const STATUS_PLAYING: &str = "Playing";
 const STATUS_PAUSED: &str = "Paused";
 
 /// MPRIS `PlaybackStatus`; unknown values count as stopped.
+///
+/// ```
+/// use stilra_mpris::Playback;
+///
+/// assert_eq!(Playback::default(), Playback::Stopped);
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Playback {
     Playing,
@@ -18,6 +23,15 @@ pub enum Playback {
 }
 
 /// One MPRIS player. Position is anchored to the last property or seek event.
+///
+/// ```
+/// use std::time::Instant;
+/// use stilra_mpris::Player;
+///
+/// fn track_label(player: &Player) -> String {
+///     format!("{} · {} s", player.title, player.position_us(Instant::now()) / 1_000_000)
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Player {
     /// Well-known bus name, `org.mpris.MediaPlayer2.*`.
@@ -76,7 +90,7 @@ impl Player {
         self.anchor = Instant::now();
     }
 
-    pub(crate) fn update(&mut self, props: &Value) {
+    pub(crate) fn update(&mut self, props: &Value, artwork_filter: Option<fn(&str) -> bool>) {
         let Ok(props) = props.as_dict_sv() else {
             return;
         };
@@ -95,7 +109,7 @@ impl Player {
         }
 
         if let Some(metadata) = props.get("Metadata").and_then(|v| v.as_dict_sv().ok()) {
-            self.update_metadata(&metadata);
+            self.update_metadata(&metadata, artwork_filter);
         }
 
         if let Some(Value::I64(position_us)) = props.get("Position") {
@@ -103,7 +117,11 @@ impl Player {
         }
     }
 
-    fn update_metadata(&mut self, metadata: &BTreeMap<&str, &Value>) {
+    fn update_metadata(
+        &mut self,
+        metadata: &BTreeMap<&str, &Value>,
+        artwork_filter: Option<fn(&str) -> bool>,
+    ) {
         self.title = string_value(metadata.get("xesam:title")).unwrap_or_default();
         self.artists = match metadata.get("xesam:artist") {
             Some(Value::Array(_, values)) => values
@@ -113,7 +131,7 @@ impl Player {
             _ => vec![],
         };
         self.art_url = string_value(metadata.get("mpris:artUrl"))
-            .filter(|url| url.starts_with(LOCAL_FILE_PREFIX));
+            .filter(|url| artwork_filter.is_none_or(|filter| filter(url)));
         self.length_us = match metadata.get("mpris:length") {
             Some(Value::I64(length)) if *length >= 0 => Some(*length),
             _ => None,

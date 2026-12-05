@@ -6,6 +6,7 @@ version.workspace = true
 [dependencies]
 stilra-os = { workspace = true }
 stilra-dbus = { workspace = true }
+stilra-mpris = { workspace = true }
 stilra-pulse = { workspace = true }
 
 [lints]
