@@ -208,3 +208,16 @@ def focus_flow(session, binary, line):
         events = s.finish()
         focus = max(i for i, (name, _) in enumerate(events) if name == "focus")
         assert all(name != "blur-tiles" for name, _ in events[focus:]), events[focus:]
+
+
+def named_flows(session, wallpaper, bench, line):
+    """Effects flows by name, for the session-smoke runner."""
+    return {
+        "effects": lambda: opacity_flow(session, wallpaper, line),
+        "effects-cache": lambda: cache_flow(session, wallpaper, line),
+        "effects-focus": lambda: focus_flow(session, bench, line),
+        "effects-alpha": lambda: alpha_flow(session, wallpaper, line),
+        "effects-frost": lambda: frost_flow(session, wallpaper, line),
+        "effects-subsurface": lambda: child_flow(session, "sub", line),
+        "effects-popup": lambda: child_flow(session, "popup", line),
+    }
