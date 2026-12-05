@@ -16,6 +16,7 @@ use super::{
 };
 
 use crate::protocol::share::wm_share_consent_v1::Answer;
+use stilra_wlclient::{Scale, Size};
 
 impl Host {
     /// The wm connection or the timer woke the portal.
@@ -55,15 +56,16 @@ impl Host {
 
         if redraw {
             self.sync_thumbs();
-            self.paint_all();
         }
+
+        self.paint_all(redraw);
     }
 
     /// True when something needs painting.
     fn handle(&mut self, event: Event) -> bool {
         match event {
-            Event::Configure(kind, width, height, serial) => {
-                self.configure(kind, width, height, serial);
+            Event::Configure(kind, size) => {
+                self.configure(kind, size);
                 true
             }
             Event::Closed(Kind::Consent) => {
@@ -79,12 +81,15 @@ impl Host {
                 false
             }
             Event::Entered(kind) => kind == Kind::Color,
-            Event::Released(kind) => self.released(kind),
             Event::Scale => true,
             Event::BufferScale(kind, proxy, factor) => self
                 .surface_mut(kind)
-                .filter(|surface| surface.surface == proxy)
-                .is_some_and(|surface| surface.preferred_buffer_scale(factor)),
+                .filter(|surface| surface.surface() == &proxy)
+                .is_some_and(|surface| {
+                    let before = surface.scale();
+                    surface.set_fallback(Scale::from_integer(factor.max(1)));
+                    surface.scale() != before
+                }),
             Event::Key(Kind::Color, key) => {
                 let reply = self
                     .active
@@ -105,9 +110,10 @@ impl Host {
             }
             Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
             Event::Pointer(Kind::Bind, pointer) => self.bind_input(|bind| {
-                let (width, height) = bind.surface.size;
+                let size = bind.surface.size();
 
-                bind.ui.pointer(width, height, pointer)
+                bind.ui
+                    .pointer(size.width as i32, size.height as i32, pointer)
             }),
             Event::Key(Kind::Consent, key) => {
                 let Some(consent) = &mut self.consent else {
@@ -124,8 +130,11 @@ impl Host {
                     return false;
                 };
 
-                let (width, height) = consent.surface.size;
-                let (reply, decision) = consent.consent.pointer(width, height, pointer);
+                let size = consent.surface.size();
+                let (reply, decision) =
+                    consent
+                        .consent
+                        .pointer(size.width as i32, size.height as i32, pointer);
 
                 self.decide(decision);
                 reply == Reply::Redraw
@@ -165,10 +174,6 @@ impl Host {
         }
     }
 
-    fn released(&mut self, kind: Kind) -> bool {
-        self.surface_mut(kind).is_some_and(Surface::released)
-    }
-
     fn surface_mut(&mut self, kind: Kind) -> Option<&mut Surface> {
         match kind {
             Kind::Picker => self
@@ -188,74 +193,58 @@ impl Host {
         }
     }
 
-    fn configure(&mut self, kind: Kind, width: i32, height: i32, serial: u32) {
-        let output = self
-            .link
-            .as_ref()
-            .and_then(|link| link.state.output_of(Kind::Picker))
-            .map(str::to_owned);
-        let catalog_last = self
-            .link
-            .as_ref()
-            .and_then(|link| link.state.feed.catalog.last_region.clone());
+    fn configure(&mut self, kind: Kind, size: Size) {
+        let Some(surface) = self.surface_mut(kind) else {
+            return;
+        };
+
+        surface.configure(size);
+
+        let (width, height) = (size.width as i32, size.height as i32);
 
         match kind {
-            Kind::Picker => {
-                if let Some(surface) = self
-                    .active
-                    .as_mut()
-                    .and_then(|active| active.surface.as_mut())
-                {
-                    surface.configure(width, height, serial);
-                }
-            }
-            Kind::Consent => {
-                if let Some(consent) = &mut self.consent {
-                    consent.surface.configure(width, height, serial);
-                }
-            }
+            Kind::Picker | Kind::Consent => {}
             Kind::Bind => {
                 if let Some(bind) = &mut self.bind {
-                    bind.surface.configure(width, height, serial);
                     bind.ui.resize(height);
                 }
             }
             Kind::Color => {
-                let Some(active) = &mut self.active else {
-                    return;
-                };
-
-                if let Some(surface) = &mut active.color_surface {
-                    surface.configure(width, height, serial);
-                }
-
-                if active.color.is_none() {
-                    active.color = Some(ColorUi::new(width, height));
+                if let Some(active) = &mut self.active {
+                    active
+                        .color
+                        .get_or_insert_with(|| ColorUi::new(width, height));
                 }
             }
             Kind::Region => {
-                let Some(active) = &mut self.active else {
+                let (Some(active), Some(link)) = (&mut self.active, &self.link) else {
                     return;
                 };
 
-                if let Some(surface) = &mut active.region_surface {
-                    surface.configure(width, height, serial);
-                }
+                active.region.get_or_insert_with(|| {
+                    let name = active
+                        .region_output
+                        .as_deref()
+                        .or_else(|| link.state.output_of(Kind::Picker))
+                        .unwrap_or_default();
+                    let last = link
+                        .state
+                        .feed
+                        .catalog
+                        .last_region
+                        .as_ref()
+                        .filter(|last| last.output == name)
+                        .map(|last| {
+                            stilra_ui::Rect::new(
+                                last.x,
+                                last.y,
+                                last.width as i32,
+                                last.height as i32,
+                            )
+                        });
 
-                if active.region.is_none() {
-                    let name = active.region_output.clone().or(output).unwrap_or_default();
-                    let last = catalog_last.filter(|last| last.output == name).map(|last| {
-                        stilra_ui::Rect::new(last.x, last.y, last.width as i32, last.height as i32)
-                    });
-
-                    active.region = Some(RegionUi::new(
-                        name,
-                        width,
-                        height,
-                        !active.region_only,
-                        last,
-                    ));
-                }
+                    RegionUi::new(name.to_owned(), width, height, !active.region_only, last)
+                });
             }
         }
     }
@@ -274,7 +263,13 @@ impl Host {
         };
 
         let catalog = &link.state.feed.catalog;
-        let layout = Layout::new(surface.size.0, surface.size.1, &active.model, catalog);
+        let size = surface.size();
+        let layout = Layout::new(
+            size.width as i32,
+            size.height as i32,
+            &active.model,
+            catalog,
+        );
 
         step(&mut active.model, catalog, &layout, &mut active.hover)
     }

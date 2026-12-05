@@ -7,7 +7,7 @@ use super::{
     model::{Context, Model, Purpose},
     region_ui::RegionUi,
     session::State,
-    surface::Surface,
+    surface::{Kind, Surface},
 };
 
 use crate::{protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
@@ -16,6 +16,7 @@ use wayland_client::{
     Connection, EventQueue, Proxy, backend::ObjectId, protocol::wl_registry::WlRegistry,
 };
 
+use stilra_app::PixelCanvas;
 use stilra_sys::event::Timer;
 use stilra_ui::{Look, Shapes, Text};
 
@@ -79,7 +80,7 @@ pub struct Host {
     pub(super) look: Option<Look>,
     pub(super) text: Option<Text>,
     pub(super) shapes: Shapes,
-    pub(super) pixels: Vec<u32>,
+    pub(super) canvas: PixelCanvas,
     pub(super) registry: Option<WlRegistry>,
     /// Next thumbnail arming and consent arming deadlines.
     pub(super) next_tick: Option<std::time::Instant>,
@@ -103,7 +104,7 @@ impl Host {
             look: None,
             text: None,
             shapes: Shapes::default(),
-            pixels: Vec::new(),
+            canvas: PixelCanvas::default(),
             registry: None,
             next_tick: None,
             arm_at: None,
@@ -191,31 +192,21 @@ impl Host {
             return;
         };
 
-        let queue = link.queue.handle();
-        let globals = &link.state.globals;
-        let (Some(compositor), Some(shell)) = (&globals.compositor, &globals.shell) else {
+        if !link.state.ready() {
             return;
-        };
+        }
 
         let color = request.kind == PickKind::Color;
 
         // A color pick shows no sources, so it needs no catalog feed.
         if !color && link.state.feed.object.is_none() {
-            link.state.feed.object = Some(link.share.get_picker(&queue, ()));
+            link.state.feed.object = Some(link.share.get_picker(&link.queue.handle(), ()));
         }
 
-        let surface = Surface::new(
-            if color {
-                super::surface::Kind::Color
-            } else {
-                super::surface::Kind::Picker
-            },
-            compositor,
-            shell,
-            None,
-            &globals.scaling,
-            &queue,
-        );
+        let kind = if color { Kind::Color } else { Kind::Picker };
+        let Some(surface) = link.overlay(kind, None) else {
+            return;
+        };
 
         let purpose = match request.kind {
             PickKind::ScreenCast => Purpose::ScreenCast,

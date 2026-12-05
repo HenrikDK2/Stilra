@@ -1,6 +1,6 @@
 //! Dialog frame: centered glass panel on a scrim, with header separator.
 use super::painter::Painter;
-use stilra_ui::{Rect, Rgba, wash};
+use stilra_ui::Rect;
 
 pub const DIALOG_RADIUS: i32 = 20;
 
@@ -22,9 +22,4 @@ impl Painter<'_> {
     pub fn separator(&mut self, rect: Rect) {
         self.ui.line(rect, self.theme.separator);
     }
-}
-
-/// Dims every pixel with `rgba` before the dialog draws.
-pub fn scrim(pixels: &mut [u32], rgba: Rgba) {
-    wash(pixels, rgba);
 }

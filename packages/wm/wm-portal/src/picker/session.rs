@@ -7,33 +7,29 @@ use super::{
     ui::input::{Key, Pointer},
 };
 
-use stilra_wlclient::{Scale, ScaleHandler, Scaling, Seat};
+use stilra_wlclient::{
+    Scale, ScaleHandler, Scaling, Seat, Size,
+    layer::{LayerHandler, ZwlrLayerShellV1},
+};
+
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
     protocol::{
-        wl_buffer::{self, WlBuffer},
         wl_compositor::WlCompositor,
         wl_output::{self, WlOutput},
         wl_registry::{self, WlRegistry},
         wl_shm::WlShm,
-        wl_shm_pool::WlShmPool,
         wl_surface::{self, WlSurface},
     },
-};
-
-use wayland_protocols_wlr::layer_shell::v1::client::{
-    zwlr_layer_shell_v1::ZwlrLayerShellV1,
-    zwlr_layer_surface_v1::{self, ZwlrLayerSurfaceV1},
 };
 
 /// What happened since the last `Host` step.
 #[derive(Debug)]
 pub enum Event {
-    Configure(Kind, i32, i32, u32),
+    Configure(Kind, Size),
     Closed(Kind),
     /// The surface entered an output (`State::output_of` knows it).
     Entered(Kind),
-    Released(Kind),
     /// The compositor prefers a new scale for the surface: repaint at its size.
     Scale,
     BufferScale(Kind, WlSurface, i32),
@@ -145,23 +141,8 @@ impl ScaleHandler for State {
     }
 }
 
-macro_rules! ignore_events {
-    ($($proxy:ty),*) => {$(
-        impl Dispatch<$proxy, ()> for State {
-            fn event(
-                _: &mut Self,
-                _: &$proxy,
-                _: <$proxy as wayland_client::Proxy>::Event,
-                _: &(),
-                _: &Connection,
-                _: &QueueHandle<Self>,
-            ) {
-            }
-        }
-    )*};
-}
-
-ignore_events!(WlCompositor, WlShm, WlShmPool, ZwlrLayerShellV1);
+stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_layer!(State);
 
 impl Dispatch<WlOutput, ()> for State {
     fn event(
@@ -212,42 +193,14 @@ impl Dispatch<WlSurface, Kind> for State {
     }
 }
 
-impl Dispatch<WlBuffer, Kind> for State {
-    fn event(
-        state: &mut Self,
-        _: &WlBuffer,
-        event: wl_buffer::Event,
-        kind: &Kind,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wl_buffer::Event::Release = event {
-            state.events.push(Event::Released(*kind));
-        }
-    }
-}
+impl LayerHandler for State {
+    type Key = Kind;
 
-impl Dispatch<ZwlrLayerSurfaceV1, Kind> for State {
-    fn event(
-        state: &mut Self,
-        _: &ZwlrLayerSurfaceV1,
-        event: zwlr_layer_surface_v1::Event,
-        kind: &Kind,
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            zwlr_layer_surface_v1::Event::Configure {
-                serial,
-                width,
-                height,
-            } => {
-                state
-                    .events
-                    .push(Event::Configure(*kind, width as i32, height as i32, serial));
-            }
-            zwlr_layer_surface_v1::Event::Closed => state.events.push(Event::Closed(*kind)),
-            _ => {}
-        }
+    fn layer_configure(&mut self, kind: Kind, size: Size) {
+        self.events.push(Event::Configure(kind, size));
+    }
+
+    fn layer_closed(&mut self, kind: Kind) {
+        self.events.push(Event::Closed(kind));
     }
 }

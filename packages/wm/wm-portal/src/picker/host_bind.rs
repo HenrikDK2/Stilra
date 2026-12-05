@@ -4,13 +4,9 @@ use super::{
     bind::{BindOutcome, BindRequest},
     bind_ui::BindUi,
     host::{ActiveBind, Host},
-    host_paint::{PICKER_SCRIM, picker_text},
     keys::Reply,
-    surface::{Kind, Surface},
-    ui::painter::Painter,
+    surface::Kind,
 };
-
-use stilra_ui::wash;
 
 impl Host {
     pub(super) fn bind_input(
@@ -65,22 +61,10 @@ impl Host {
             return;
         };
 
-        let globals = &link.state.globals;
-
-        let (Some(compositor), Some(shell)) = (&globals.compositor, &globals.shell) else {
+        let Some(surface) = link.overlay(Kind::Bind, None) else {
             self.bind_answers.push((request.ticket, BindOutcome::Deny));
             return;
         };
-
-        let queue = link.queue.handle();
-        let surface = Surface::new(
-            Kind::Bind,
-            compositor,
-            shell,
-            None,
-            &globals.scaling,
-            &queue,
-        );
 
         self.bind = Some(ActiveBind {
             ticket: request.ticket,
@@ -102,45 +86,5 @@ impl Host {
         }
 
         self.advance();
-    }
-
-    pub(super) fn paint_bind(&mut self) {
-        let look = self.look();
-        let text = self.text.get_or_insert_with(|| picker_text(&look));
-        let (Some(link), Some(bind)) = (&mut self.link, &mut self.bind) else {
-            return;
-        };
-
-        let surface = &mut bind.surface;
-
-        if !surface.mapped() {
-            return;
-        }
-
-        if surface.busy() {
-            surface.stale = true;
-            return;
-        }
-
-        let (width, height) = surface.size;
-
-        self.pixels.clear();
-        self.pixels.resize(surface.pixel_count(), 0);
-        wash(&mut self.pixels, PICKER_SCRIM);
-
-        let mut painter = Painter::new(
-            &mut self.pixels,
-            ((width, height), surface.scale()),
-            &mut self.shapes,
-            text,
-            &look.theme,
-        );
-
-        bind.ui.paint(&mut painter, width, height);
-
-        if let Some(shm) = &link.state.globals.shm {
-            surface.present(&self.pixels, shm, &link.queue.handle());
-            let _ = link.connection.flush();
-        }
     }
 }
