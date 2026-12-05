@@ -2,6 +2,7 @@
 use super::{
     host::Host,
     layout::Layout,
+    model::Purpose,
     paint::{self, View},
     session::State,
     surface::{Kind, Surface},
@@ -9,12 +10,13 @@ use super::{
 };
 
 use stilra_app::PixelCanvas;
-use stilra_raster::Color;
-use stilra_ui::{Look, Rgba, Scale, Shapes, Text};
+use stilra_ui::{Look, Rect, Rgba, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
+const DIM: Rgba = Rgba::new(0, 0, 0, 0x66);
+
 fn dim(pixels: &mut [u32], _: Scale, _: &Look) {
-    pixels.fill(Color::from(Rgba::new(0, 0, 0, 0x66)).0);
+    pixels.fill(DIM.premultiplied_argb());
 }
 
 impl Host {
@@ -42,25 +44,45 @@ impl Host {
             if let Some(surface) = &mut active.surface
                 && link.state.feed.seen
             {
-                let catalog = &link.state.feed.catalog;
+                if redraw {
+                    surface.invalidate();
+                }
 
-                paint.view(surface, dim, |painter, width, height| {
+                if surface.pending() && surface.available() {
+                    let catalog = &link.state.feed.catalog;
+                    let size = surface.size();
+                    let (width, height) = (size.width as i32, size.height as i32);
                     let layout = Layout::new(width, height, &active.model, catalog);
-                    let view = View {
-                        model: &active.model,
-                        catalog,
-                        layout: &layout,
-                        images: &link.state.thumbs.images,
-                        hover: active.hover,
-                    };
+                    let surface_bounds = Rect::new(0, 0, width, height);
+                    let dialog = layout.dialog.inset(-24);
 
-                    paint::paint(painter, &view);
-                });
+                    // Other picker titles can contain arbitrarily long app labels.
+                    let bounds = if active.model.context.purpose == Purpose::Screenshot {
+                        dialog
+                    } else {
+                        Rect::new(0, dialog.y, width, dialog.height)
+                    };
+                    let bounds = bounds.intersection(surface_bounds);
+
+                    let bounds = (width >= 1920 && height >= 1080).then_some(bounds);
+                    paint.view(surface, bounds, dim, |painter, _, _| {
+                        let view = View {
+                            model: &active.model,
+                            catalog,
+                            layout: &layout,
+                            images: &link.state.thumbs.images,
+                            hover: active.hover,
+                        };
+
+                        paint::paint(painter, &view);
+                    });
+                }
             }
 
             if let (Some(region), Some(surface)) = (&active.region, &mut active.region_surface) {
                 paint.view(
                     surface,
+                    None,
                     |pixels, scale, look| {
                         let alpha = if look.light { 122 } else { 140 };
 
@@ -75,6 +97,7 @@ impl Host {
                 // Capture needs the output behind the transparent color overlay.
                 let committed = paint.view(
                     surface,
+                    None,
                     |pixels, _, _| pixels.fill(0),
                     |painter, _, _| color.paint(painter),
                 );
@@ -90,13 +113,13 @@ impl Host {
         }
 
         if let Some(consent) = &mut self.consent {
-            paint.view(&mut consent.surface, dim, |painter, width, height| {
+            paint.view(&mut consent.surface, None, dim, |painter, width, height| {
                 consent.consent.paint(painter, width, height);
             });
         }
 
         if let Some(bind) = &mut self.bind {
-            paint.view(&mut bind.surface, dim, |painter, width, height| {
+            paint.view(&mut bind.surface, None, dim, |painter, width, height| {
                 bind.ui.paint(painter, width, height);
             });
         }
@@ -122,6 +145,7 @@ impl OverlayPaint<'_> {
     fn view(
         &mut self,
         surface: &mut Surface,
+        bounds: Option<Rect>,
         backdrop: impl FnOnce(&mut [u32], Scale, &Look),
         draw: impl FnOnce(&mut Painter<'_>, i32, i32),
     ) -> bool {
@@ -143,6 +167,30 @@ impl OverlayPaint<'_> {
             .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());
         let committed = surface
             .paint(self.shm, &self.queue.handle(), |physical, memory| {
+                if let Some(bounds) = bounds {
+                    self.canvas.paint_region(
+                        physical,
+                        memory,
+                        bounds.scaled(scale),
+                        DIM.premultiplied_argb(),
+                        |pixels| {
+                            let mut painter = Painter {
+                                ui: stilra_ui::Painter::in_region(
+                                    pixels,
+                                    bounds,
+                                    scale,
+                                    self.shapes,
+                                ),
+                                text,
+                                theme: &look.theme,
+                            };
+
+                            draw(&mut painter, width, height);
+                        },
+                    );
+                    return;
+                }
+
                 self.canvas.paint(physical, memory, |pixels| {
                     backdrop(pixels, scale, look);
 

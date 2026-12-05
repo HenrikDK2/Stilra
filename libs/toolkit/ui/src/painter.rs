@@ -42,20 +42,32 @@ impl<'a> Painter<'a> {
         scale: impl Into<Scale>,
         shapes: &'a mut Shapes,
     ) -> Self {
+        Self::in_region(pixels, Rect::new(0, 0, width, height), scale, shapes)
+    }
+
+    /// Paint in surface coordinates into a tightly packed rectangle of pixels.
+    ///
+    /// ```
+    /// use stilra_ui::{Painter, Rect, Shapes};
+    /// let mut pixels = [0; 20];
+    /// let mut shapes = Shapes::default();
+    /// let painter = Painter::in_region(&mut pixels, Rect::new(10, 5, 5, 4), 1, &mut shapes);
+    /// ```
+    pub fn in_region(
+        pixels: &'a mut [u32],
+        region: Rect,
+        scale: impl Into<Scale>,
+        shapes: &'a mut Shapes,
+    ) -> Self {
         let scale = scale.into();
-        let stride = scale.physical(width.max(0)) as usize;
-        let canvas = Canvas::new(
-            pixels,
-            stride as u32,
-            scale.physical(height.max(0)) as u32,
-            stride,
-        );
+        let bounds = region.scaled(scale).raster();
+        let canvas = Canvas::in_region(pixels, bounds, bounds.width as usize);
 
         Self {
             canvas,
             shapes,
             scale,
-            clip: Rect::new(0, 0, width, height),
+            clip: region,
         }
     }
 

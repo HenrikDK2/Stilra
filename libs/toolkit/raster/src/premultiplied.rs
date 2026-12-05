@@ -19,9 +19,13 @@ impl Canvas<'_> {
         let area = Rect::new(x, y, source_width as u32, source_height as u32);
         let clip = self.clip.intersect(area);
 
+        if clip.width == 0 {
+            return;
+        }
+
         for row in clip.y..clip.y + clip.height as i32 {
             let source_start = (row - y) as usize * source_width + (clip.x - x) as usize;
-            let canvas_start = row as usize * self.stride + clip.x as usize;
+            let canvas_start = self.pixel_index(clip.x, row);
             let width = clip.width as usize;
             let from = &source[source_start..source_start + width];
             let to = &mut self.pixels[canvas_start..canvas_start + width];

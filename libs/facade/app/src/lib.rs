@@ -78,6 +78,63 @@ impl PixelCanvas {
         paint(&mut self.0);
         target.copy_pixels(0, &self.0);
     }
+
+    /// Paint a packed rectangle in physical pixels and fill its surroundings.
+    ///
+    /// ```
+    /// # use stilra_app::{PixelCanvas, Size, OutputMemory};
+    /// # fn draw(memory: &mut OutputMemory) {
+    /// use stilra_ui::Rect;
+    /// PixelCanvas::default().paint_region(Size::new(8, 8), memory,
+    ///     Rect::new(1, 1, 2, 2), 0, |pixels| pixels.fill(0xffffffff));
+    /// # }
+    /// ```
+    #[cfg(feature = "ui")]
+    pub fn paint_region(
+        &mut self,
+        size: Size,
+        target: &mut OutputMemory,
+        region: stilra_ui::Rect,
+        backdrop: u32,
+        paint: impl FnOnce(&mut [u32]),
+    ) {
+        assert!(region.x >= 0 && region.y >= 0);
+        assert!(region.right() <= size.width as i32 && region.bottom() <= size.height as i32);
+
+        if region.is_empty() {
+            target.fill_pixels(0, size.area(), backdrop);
+            return;
+        }
+
+        let stride = size.width as usize;
+        let left = region.x as usize;
+        let top = region.y as usize;
+        let width = region.width as usize;
+        let len = width * region.height as usize;
+        self.0.truncate(len);
+        self.0.fill(backdrop);
+        self.0.resize(len, backdrop);
+        paint(&mut self.0);
+
+        if width == stride {
+            target.fill_pixels(0, top * stride, backdrop);
+            target.copy_pixels(top * stride, &self.0);
+            let end = top * stride + len;
+            target.fill_pixels(end, size.area() - end, backdrop);
+            return;
+        }
+
+        let mut end = 0;
+
+        for (row, pixels) in self.0.chunks_exact(width).enumerate() {
+            let start = (top + row) * stride + left;
+            target.fill_pixels(end, start - end, backdrop);
+            target.copy_pixels(start, pixels);
+            end = start + width;
+        }
+
+        target.fill_pixels(end, size.area() - end, backdrop);
+    }
 }
 
 /// Write a diagnostic on stderr with the same prefix as CLI failures.
