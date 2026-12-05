@@ -80,7 +80,8 @@ impl Host {
         if let (true, Some(consent)) = (due, &mut self.consent) {
             consent.consent.arm();
             self.arm_at = None;
-            self.paint_consent();
+            consent.surface.invalidate();
+            self.paint_all(false);
         }
     }
 }

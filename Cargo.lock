@@ -622,6 +622,7 @@ version = "0.1.0"
 name = "wm-portal"
 version = "0.1.0"
 dependencies = [
+ "stilra-app",
  "stilra-color",
  "stilra-config",
  "stilra-dbus",
@@ -638,7 +639,6 @@ dependencies = [
  "stilra-wlclient",
  "wayland-backend",
  "wayland-client",
- "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
 ]

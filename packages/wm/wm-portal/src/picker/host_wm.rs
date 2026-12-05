@@ -3,7 +3,7 @@ use super::{
     BindOutcome, BindRequest, ConsentRequest, PickKind, PickOutcome, PickRequest, Picker,
     consent::Consent,
     host::{DIRECT_TICKET, Host},
-    surface::{Kind, Surface},
+    surface::Kind,
 };
 
 use crate::{
@@ -130,8 +130,7 @@ impl Host {
             return;
         }
 
-        let globals = &link.state.globals;
-        let (Some(compositor), Some(shell)) = (&globals.compositor, &globals.shell) else {
+        let Some(surface) = link.overlay(Kind::Consent, None) else {
             request
                 .object
                 .answer(crate::protocol::share::wm_share_consent_v1::Answer::Deny);
@@ -143,15 +142,6 @@ impl Host {
         } else {
             "Screen"
         };
-        let queue = link.queue.handle();
-        let surface = Surface::new(
-            Kind::Consent,
-            compositor,
-            shell,
-            None,
-            &link.state.globals.scaling,
-            &queue,
-        );
 
         self.consent = Some(super::host::ActiveConsent {
             consent: Consent::new(request.exe, request.app_id, kind, request.label),

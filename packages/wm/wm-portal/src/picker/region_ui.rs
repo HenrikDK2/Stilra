@@ -4,19 +4,19 @@ use super::{
     ui::{
         input::{Key, Pointer},
         painter::{Painter, State},
-        region::{MIN_SIZE, Tool, scrim_outside},
+        region::{MIN_SIZE, scrim_outside},
         widgets::{Kind, SMALL},
     },
 };
 
-use stilra_ui::{Rect, Rgba, Scale, text::Style};
+use stilra_ui::{Rect, RegionSelection, Rgba, Scale, text::Style};
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
 const NOTICE: Style = Style::new(12, 600);
 
 pub struct RegionUi {
-    pub tool: Tool,
+    pub tool: RegionSelection,
     /// Output the overlay covers.
     pub output: String,
     /// Esc returns to the picker (`true`) or ends the request.
@@ -38,7 +38,7 @@ enum Button {
 impl RegionUi {
     pub fn new(output: String, width: i32, height: i32, back: bool, last: Option<Rect>) -> Self {
         Self {
-            tool: Tool::new(Rect::new(0, 0, width, height)),
+            tool: RegionSelection::new(Rect::new(0, 0, width, height)),
             output,
             back,
             last,
@@ -73,7 +73,7 @@ impl RegionUi {
 
         match key.sym {
             ESCAPE => Reply::Cancel,
-            RETURN | KP_ENTER if !self.tool.too_small() => Reply::Share,
+            RETURN | KP_ENTER if !self.tool.too_small(MIN_SIZE) => Reply::Share,
             LEFT => self.nudge(-step, 0, key.mods.shift()),
             RIGHT => self.nudge(step, 0, key.mods.shift()),
             UP => self.nudge(0, -step, key.mods.shift()),
@@ -121,7 +121,7 @@ impl RegionUi {
     fn press(&mut self, button: Button) -> Reply {
         match button {
             Button::Back => Reply::Cancel,
-            Button::Share if !self.tool.too_small() => Reply::Share,
+            Button::Share if !self.tool.too_small(MIN_SIZE) => Reply::Share,
             Button::Last => {
                 if let Some(last) = self.last {
                     self.tool.set(last);
@@ -147,7 +147,7 @@ impl RegionUi {
             None => "Drag to select".into(),
         };
 
-        let small = self.tool.rect().is_some() && self.tool.too_small();
+        let small = self.tool.rect().is_some() && self.tool.too_small(MIN_SIZE);
         let theme = painter.theme;
 
         painter.region(&self.tool, &readout);
@@ -197,7 +197,7 @@ impl RegionUi {
                     Kind::Primary,
                     State {
                         hover,
-                        disabled: self.tool.too_small(),
+                        disabled: self.tool.too_small(MIN_SIZE),
                         ..State::default()
                     },
                 ),

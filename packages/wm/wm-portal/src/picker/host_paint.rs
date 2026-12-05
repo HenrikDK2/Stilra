@@ -3,171 +3,163 @@ use super::{
     host::Host,
     layout::Layout,
     paint::{self, View},
-    ui::{dialog::scrim, painter::Painter},
+    session::State,
+    surface::{Kind, Surface},
+    ui::painter::Painter,
 };
 
-use stilra_ui::{Look, Rgba, Text, wash};
+use stilra_app::PixelCanvas;
+use stilra_raster::Color;
+use stilra_ui::{Look, Rgba, Scale, Shapes, Text};
+use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
-/// Picker backdrop: 40% black.
-pub(super) const PICKER_SCRIM: Rgba = Rgba::new(0, 0, 0, 0x66);
-
-/// Region scrim alpha outside the rectangle: 55% dark, 48% light.
-fn region_scrim(look: &Look) -> Rgba {
-    let alpha = if look.light { 122 } else { 140 };
-
-    Rgba::new(0, 0, 0, alpha)
-}
-
-/// Overlay text cache. A configured font file is used alone: the picker opens
-/// on a key press, so it never pays for a system font scan.
-pub(super) fn picker_text(look: &Look) -> Text {
-    Text::from_look(look).without_fallback_discovery()
+fn dim(pixels: &mut [u32], _: Scale, _: &Look) {
+    pixels.fill(Color::from(Rgba::new(0, 0, 0, 0x66)).0);
 }
 
 impl Host {
-    pub(super) fn paint_all(&mut self) {
-        self.paint_picker();
-        self.paint_region();
-        self.paint_color();
-        self.paint_consent();
-        self.paint_bind();
-    }
-
-    pub(super) fn look(&mut self) -> Look {
-        self.look.get_or_insert_with(Look::load).clone()
-    }
-
-    fn paint_picker(&mut self) {
-        let look = self.look();
-        let text = self.text.get_or_insert_with(|| picker_text(&look));
-        let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
+    pub(super) fn paint_all(&mut self, redraw: bool) {
+        let Some(link) = &self.link else {
             return;
         };
 
-        let Some(surface) = &mut active.surface else {
+        let Some(shm) = &link.state.globals.shm else {
             return;
         };
 
-        if !surface.mapped() || !link.state.feed.seen {
-            return;
+        let mut paint = OverlayPaint {
+            shm,
+            queue: &link.queue,
+            look: &mut self.look,
+            text: &mut self.text,
+            shapes: &mut self.shapes,
+            canvas: &mut self.canvas,
+            redraw,
+            committed: false,
+        };
+
+        if let Some(active) = &mut self.active {
+            if let Some(surface) = &mut active.surface
+                && link.state.feed.seen
+            {
+                let catalog = &link.state.feed.catalog;
+
+                paint.view(surface, dim, |painter, width, height| {
+                    let layout = Layout::new(width, height, &active.model, catalog);
+                    let view = View {
+                        model: &active.model,
+                        catalog,
+                        layout: &layout,
+                        images: &link.state.thumbs.images,
+                        hover: active.hover,
+                    };
+
+                    paint::paint(painter, &view);
+                });
+            }
+
+            if let (Some(region), Some(surface)) = (&active.region, &mut active.region_surface) {
+                paint.view(
+                    surface,
+                    |pixels, scale, look| {
+                        let alpha = if look.light { 122 } else { 140 };
+
+                        pixels.fill(0);
+                        region.paint_scrim(pixels, scale, Rgba::new(0, 0, 0, alpha));
+                    },
+                    |painter, _, _| region.paint(painter),
+                );
+            }
+
+            if let (Some(color), Some(surface)) = (&active.color, &mut active.color_surface) {
+                // Capture needs the output behind the transparent color overlay.
+                let committed = paint.view(
+                    surface,
+                    |pixels, _, _| pixels.fill(0),
+                    |painter, _, _| color.paint(painter),
+                );
+
+                if committed
+                    && !active.color_reported
+                    && let Some(output) = link.state.output_of(Kind::Color)
+                {
+                    active.color_reported = true;
+                    self.views.push((active.ticket, output.to_owned()));
+                }
+            }
         }
 
-        if surface.busy() {
-            surface.stale = true;
-            return;
+        if let Some(consent) = &mut self.consent {
+            paint.view(&mut consent.surface, dim, |painter, width, height| {
+                consent.consent.paint(painter, width, height);
+            });
         }
 
-        let (width, height) = surface.size;
+        if let Some(bind) = &mut self.bind {
+            paint.view(&mut bind.surface, dim, |painter, width, height| {
+                bind.ui.paint(painter, width, height);
+            });
+        }
 
-        self.pixels.clear();
-        self.pixels.resize(surface.pixel_count(), 0);
-        scrim(&mut self.pixels, PICKER_SCRIM);
-
-        let catalog = &link.state.feed.catalog;
-        let layout = Layout::new(width, height, &active.model, catalog);
-        let view = View {
-            model: &active.model,
-            catalog,
-            layout: &layout,
-            images: &link.state.thumbs.images,
-            hover: active.hover,
-        };
-
-        let mut painter = Painter::new(
-            &mut self.pixels,
-            ((width, height), surface.scale()),
-            &mut self.shapes,
-            text,
-            &look.theme,
-        );
-
-        paint::paint(&mut painter, &view);
-
-        if let Some(shm) = &link.state.globals.shm {
-            surface.present(&self.pixels, shm, &link.queue.handle());
+        if paint.committed {
             let _ = link.connection.flush();
         }
     }
+}
 
-    fn paint_region(&mut self) {
-        let look = self.look();
-        let text = self.text.get_or_insert_with(|| picker_text(&look));
-        let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
-            return;
-        };
+struct OverlayPaint<'a> {
+    shm: &'a WlShm,
+    queue: &'a EventQueue<State>,
+    look: &'a mut Option<Look>,
+    text: &'a mut Option<Text>,
+    shapes: &'a mut Shapes,
+    canvas: &'a mut PixelCanvas,
+    redraw: bool,
+    committed: bool,
+}
 
-        let (Some(region), Some(surface)) = (&active.region, &mut active.region_surface) else {
-            return;
-        };
-
-        if !surface.mapped() {
-            return;
+impl OverlayPaint<'_> {
+    fn view(
+        &mut self,
+        surface: &mut Surface,
+        backdrop: impl FnOnce(&mut [u32], Scale, &Look),
+        draw: impl FnOnce(&mut Painter<'_>, i32, i32),
+    ) -> bool {
+        if self.redraw {
+            surface.invalidate();
         }
 
-        if surface.busy() {
-            surface.stale = true;
-            return;
+        if !surface.pending() || !surface.available() {
+            return false;
         }
 
-        let (width, height) = surface.size;
+        let size = surface.size();
+        let (width, height) = (size.width as i32, size.height as i32);
+        let scale = surface.scale();
+        let look = self.look.get_or_insert_with(Look::load);
+        // Opening on a key press must avoid a system font scan.
+        let text = self
+            .text
+            .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());
+        let committed = surface
+            .paint(self.shm, &self.queue.handle(), |physical, memory| {
+                self.canvas.paint(physical, memory, |pixels| {
+                    backdrop(pixels, scale, look);
 
-        self.pixels.clear();
-        self.pixels.resize(surface.pixel_count(), 0);
-        region.paint_scrim(&mut self.pixels, surface.scale(), region_scrim(&look));
+                    let mut painter = Painter::new(
+                        pixels,
+                        ((width, height), scale),
+                        self.shapes,
+                        text,
+                        &look.theme,
+                    );
 
-        let mut painter = Painter::new(
-            &mut self.pixels,
-            ((width, height), surface.scale()),
-            &mut self.shapes,
-            text,
-            &look.theme,
-        );
+                    draw(&mut painter, width, height);
+                });
+            })
+            .unwrap_or(false);
 
-        region.paint(&mut painter);
-
-        if let Some(shm) = &link.state.globals.shm {
-            surface.present(&self.pixels, shm, &link.queue.handle());
-            let _ = link.connection.flush();
-        }
-    }
-
-    pub(super) fn paint_consent(&mut self) {
-        let look = self.look();
-        let text = self.text.get_or_insert_with(|| picker_text(&look));
-        let (Some(link), Some(consent)) = (&mut self.link, &mut self.consent) else {
-            return;
-        };
-
-        let surface = &mut consent.surface;
-
-        if !surface.mapped() {
-            return;
-        }
-
-        if surface.busy() {
-            surface.stale = true;
-            return;
-        }
-
-        let (width, height) = surface.size;
-
-        self.pixels.clear();
-        self.pixels.resize(surface.pixel_count(), 0);
-        wash(&mut self.pixels, PICKER_SCRIM);
-
-        let mut painter = Painter::new(
-            &mut self.pixels,
-            ((width, height), surface.scale()),
-            &mut self.shapes,
-            text,
-            &look.theme,
-        );
-
-        consent.consent.paint(&mut painter, width, height);
-
-        if let Some(shm) = &link.state.globals.shm {
-            surface.present(&self.pixels, shm, &link.queue.handle());
-            let _ = link.connection.flush();
-        }
+        self.committed |= committed;
+        committed
     }
 }
