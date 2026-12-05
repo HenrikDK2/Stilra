@@ -116,6 +116,58 @@ impl Painter<'_> {
         self.ui.set_clip(outer);
     }
 
+    /// Application volume row: app icon, name, slider track and mute button.
+    fn level_row(
+        &mut self,
+        content: &mut Content,
+        (index, rect): (usize, Rect),
+        row: &Row,
+        (percent, muted): (u8, bool),
+    ) {
+        let theme = &content.config.theme;
+        let label = Rect::new(rect.x + 38, rect.y, 84, rect.height);
+
+        if let Some(app) = &row.app_icon {
+            let cell = crate::drawer::level_icon(rect);
+
+            self.dock_icon(
+                cell,
+                app,
+                &mut content.icons,
+                &mut content.text,
+                theme.text2,
+            );
+        }
+
+        let glyph = if muted {
+            IconKind::VolumeMute
+        } else {
+            IconKind::VolumeHigh
+        };
+
+        self.icon(
+            300 + index % 24,
+            glyph,
+            crate::drawer::level_mute(rect),
+            16,
+            theme.text2,
+        );
+
+        self.ui.label_left(
+            &mut content.text,
+            &row.label,
+            Style::Caption,
+            label,
+            theme.text2,
+        );
+
+        let track = crate::drawer::level_track(rect);
+
+        Slider::new(track, percent)
+            .knob(14)
+            .paint(&mut self.brush(&mut content.text, theme));
+    }
+
     /// One list row: icon, label, and a note, lock or check at the right end.
     fn card_row(
         &mut self,
@@ -157,22 +209,8 @@ impl Painter<'_> {
                 );
                 return;
             }
-            Kind::Level(_, percent) => {
-                let label = text(12, rect.width - 104);
-
-                self.ui.label_left(
-                    &mut content.text,
-                    &row.label,
-                    Style::Caption,
-                    label,
-                    theme.text2,
-                );
-
-                let track = crate::drawer::level_track(rect);
-
-                Slider::new(track, percent)
-                    .knob(14)
-                    .paint(&mut self.brush(&mut content.text, theme));
+            Kind::Level(_, percent, muted) => {
+                self.level_row(content, (index, rect), row, (percent, muted));
                 return;
             }
             Kind::Item => {}

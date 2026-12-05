@@ -7,7 +7,7 @@ mod expand;
 mod layout;
 mod tiles;
 
-pub use card::{Card, CardHit, has_switch, level_track};
+pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
 pub use expand::Expand;
 pub use layout::{
     CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
@@ -28,6 +28,8 @@ pub enum Command {
     Step(Control, i8),
     /// Volume of one application stream, in percent.
     StreamLevel(u32, u8),
+    /// Mute or unmute one application stream.
+    StreamMute(u32, bool),
     /// Media card button.
     Transport(panel_media::Transport),
 }

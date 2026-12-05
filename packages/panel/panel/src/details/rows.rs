@@ -17,6 +17,7 @@ impl Rows {
             active,
             kind: Kind::Item,
             icon: None,
+            app_icon: None,
             secured: false,
             note: "",
         });
@@ -71,7 +72,10 @@ fn volume(rows: &mut Rows, services: &Services) {
         let level = stream.volume.iter().copied().max().unwrap_or(0);
         let percent = (u64::from(level) * 100 / 65536).min(100) as u8;
 
-        rows.add(stream.label.clone(), None, false).kind = Kind::Level(stream.index, percent);
+        let row = rows.add(stream.label.clone(), None, false);
+
+        row.kind = Kind::Level(stream.index, percent, stream.muted);
+        row.app_icon = Some(stream.icon.clone().unwrap_or_else(|| stream.label.clone()));
     }
 }
 

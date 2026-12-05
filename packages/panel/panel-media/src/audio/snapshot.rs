@@ -28,6 +28,8 @@ pub struct Endpoint {
     pub muted: bool,
     /// Pulse software volume per channel, 65536 at unity.
     pub volume: Vec<u32>,
+    /// Icon name of a stream: the application's icon name, else its binary name.
+    pub icon: Option<String>,
 }
 
 /// Decodes a sink list reply into endpoints.
@@ -73,7 +75,7 @@ fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
     fields.text()?;
     // Flags.
     fields.num()?;
-    fields.app_name()?;
+    fields.app_properties()?;
     // Configured latency.
     fields.fixed(TAG_USEC, USEC_LEN)?;
 
@@ -83,6 +85,7 @@ fn sink(fields: &mut Fields) -> io::Result<Endpoint> {
         label,
         volume,
         muted,
+        icon: None,
     })
 }
 
@@ -105,7 +108,9 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
     fields.text()?;
     fields.text()?;
     let muted = fields.boolean()?;
-    let label = fields.app_name()?.unwrap_or_else(|| name.clone());
+    let properties = fields.app_properties()?;
+    let label = properties.name.unwrap_or_else(|| name.clone());
+    let icon = properties.icon.or(properties.binary);
 
     Ok(Endpoint {
         index,
@@ -113,5 +118,6 @@ fn sink_input(fields: &mut Fields) -> io::Result<Endpoint> {
         label,
         volume,
         muted,
+        icon,
     })
 }

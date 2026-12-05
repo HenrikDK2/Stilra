@@ -4,7 +4,7 @@ Each flow starts only the fixtures it needs; the dashboard then holds just their
 Detail cards open inline under their row (accordion).
 """
 
-from panel_audio_fixture import SET_STREAM_VOLUME, sink_input
+from panel_audio_fixture import SET_STREAM_MUTE, SET_STREAM_VOLUME, sink_input
 from panel_dashboard_geometry import (
     CARD_LEVEL,
     CARD_ROW,
@@ -113,8 +113,18 @@ def panel_sound_card():
         fixture.shot("sound-expanded")
 
         _, music = sound.card_row(2, [CARD_ROW, CARD_SECTION, CARD_LEVEL, CARD_LEVEL])
-        fixture.pointer.click((CONTENT_X + 6 + 110 + 85, music))
+        fixture.pointer.click((CONTENT_X + 6 + 130 + 65, music))
         fixture.pulse.request(SET_STREAM_VOLUME)
+
+        # The mute button sits at the right end of the row.
+        x, _, width, _ = sound.card_rect()
+        mute = (x + width - 28, music)
+        fixture.pointer.click(mute)
+        fixture.pulse.request(SET_STREAM_MUTE)
+
+        # Streams that end leave the card: Applications section and rows go.
+        gone = sound.card_row(2, [CARD_ROW, CARD_SECTION, CARD_LEVEL, CARD_LEVEL])
+        changed(fixture, gone, lambda: fixture.pulse.set_streams(b""))
 
 
 def open_wifi_detail(fixture):

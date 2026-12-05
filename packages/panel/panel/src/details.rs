@@ -49,8 +49,8 @@ pub enum Kind {
     Section,
     /// Plain information line.
     Text,
-    /// Volume of one application: Pulse stream index and level in percent.
-    Level(u32, u8),
+    /// Volume of one application: Pulse stream index, level in percent and mute state.
+    Level(u32, u8, bool),
 }
 
 #[derive(PartialEq)]
@@ -61,6 +61,8 @@ pub struct Row {
     pub active: bool,
     pub kind: Kind,
     pub icon: Option<IconKind>,
+    /// Theme icon name of the application a volume row belongs to.
+    pub app_icon: Option<String>,
     /// Painted with a lock at the right end.
     pub secured: bool,
     /// Short state text at the right end, such as "Paired".
