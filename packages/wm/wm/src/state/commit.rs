@@ -63,8 +63,7 @@ impl State {
             .filter(|kind| s.content_type.apply(*kind))
         {
             let surface = s.id;
-            self.trace
-                .push(Event::Protocol(
+            self.trace.push(Event::Protocol(
                 crate::handlers::protocol_trace::ProtocolEvent::ContentType { surface, kind },
             ));
         }

@@ -39,10 +39,10 @@ macro_rules! requests {
 pub(crate) mod activation;
 pub mod alpha_modifier;
 pub mod background_effect;
-pub mod content_type;
 pub mod color_management;
 pub mod color_representation;
 mod compositor;
+pub mod content_type;
 pub(crate) mod cursor_shape;
 pub(crate) mod cursor_surface;
 mod data_control;
@@ -80,6 +80,7 @@ pub mod virtual_pointer;
 mod wlr_data_control;
 mod wlr_screencopy;
 mod workspace;
+mod xdg_dialog;
 mod xwayland_shell;
 pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     activation::register(d);
@@ -96,6 +97,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     toplevel_icon::register(d);
     panel::register(d);
     workspace::register(d);
+    xdg_dialog::register(d);
     xwayland_shell::register(d);
     foreign_toplevel::register(d);
     image_capture_source::register(d);

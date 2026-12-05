@@ -51,10 +51,7 @@ requests!(
     |state, object, req, resource, _init| {
         let Some(surface) = state.surface_mut(resource) else {
             if matches!(req, modifier::Request::SetMultiplier { .. }) {
-                object.post_error(
-                    modifier::Error::NoSurface,
-                    "the surface has been destroyed",
-                );
+                object.post_error(modifier::Error::NoSurface, "the surface has been destroyed");
             }
 
             return;

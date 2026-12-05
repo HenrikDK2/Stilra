@@ -15,7 +15,9 @@ impl State {
             map_generation: 0,
             color: None,
             tearing: Default::default(),
-            alpha_modifier: crate::handlers::staged::Staged::new(crate::handlers::alpha_modifier::OPAQUE),
+            alpha_modifier: crate::handlers::staged::Staged::new(
+                crate::handlers::alpha_modifier::OPAQUE,
+            ),
             content_type: crate::handlers::staged::Staged::new(Default::default()),
             scaling: Default::default(),
             representation: None,
@@ -48,6 +50,7 @@ impl State {
             anchor_buffer: (false, false),
             stack_root: None,
             parent_id: None,
+            modal: false,
             ever_floated: false,
             resize_serial: None,
             prefer_size: false,
@@ -106,6 +109,7 @@ impl State {
         surface.anchor_buffer = (false, false);
         surface.resize_serial = None;
         surface.parent_id = None;
+        surface.modal = false;
         surface.ever_floated = false;
         surface.prefer_size = false;
         surface.traced_map = false;

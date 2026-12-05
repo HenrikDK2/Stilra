@@ -55,9 +55,11 @@ impl State {
             let surface = &mut self.surfaces[i];
 
             // The client's own multiplier (`wp_alpha_modifier_v1`) stacks on the rule's.
-            effects.opacity =
-                (u16::from(effects.opacity) * u16::from(crate::handlers::alpha_modifier::percent(&surface.alpha_modifier)) / 100)
-                    as u8;
+            effects.opacity = (u16::from(effects.opacity)
+                * u16::from(crate::handlers::alpha_modifier::percent(
+                    &surface.alpha_modifier,
+                ))
+                / 100) as u8;
 
             // A window rule that blurs the whole window outranks the region.
             let limited =

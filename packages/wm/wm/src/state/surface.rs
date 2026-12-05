@@ -44,6 +44,8 @@ pub struct Surface {
     pub anchor_buffer: (bool, bool),
     pub stack_root: Option<u32>,
     pub parent_id: Option<u32>,
+    /// An `xdg_dialog_v1` marked this toplevel modal for its parent.
+    pub modal: bool,
     pub resize_serial: Option<u32>,
     pub ever_floated: bool,
     pub prefer_size: bool,

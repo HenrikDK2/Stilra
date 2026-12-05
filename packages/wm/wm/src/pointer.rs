@@ -108,6 +108,7 @@ impl State {
             .surfaces
             .iter()
             .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
+            .filter(|s| !self.modal_blocks_pointer(s))
             .max_by_key(|s| {
                 (
                     s.stack,

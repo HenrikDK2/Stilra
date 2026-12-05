@@ -2,6 +2,7 @@
 
 import subprocess as sp
 
+from client_protocol_flows import pointer_stream
 from flow_session import HELPER, line, session
 from layout_flow import BG
 
@@ -116,6 +117,59 @@ def content_type():
             assert [row[1] for row in events if row[0] == "flip"] == expected, events
 
 
+def dialog():
+    with session() as s:
+        pointer = pointer_stream(s)
+        client = s.process([HELPER, "proto-dialog"], stdin=sp.PIPE, stderr=sp.PIPE)
+
+        def settled():
+            """Client output up to the next `dialog ready|applied` line."""
+            lines = []
+
+            for raw in client.stderr:
+                lines.append(raw.decode().strip())
+
+                if lines[-1].startswith("dialog "):
+                    return lines
+
+            raise AssertionError("client ended")
+
+        def command(text):
+            client.stdin.write(f"{text}\n".encode())
+            client.stdin.flush()
+
+            return settled()
+
+        # The dialog maps last and takes the keyboard.
+        assert settled()[-1] == "dialog ready focus=child"
+
+        # Modal: the pointer passes over the parent's surface; focus stays on the dialog.
+        pointer("move", 30, 30)
+        seen = command("sync")
+        assert seen == ["dialog applied focus=child"], seen
+
+        # Not modal: the parent takes pointer focus and the keyboard again.
+        assert command("unmodal")[-1] == "dialog applied focus=child"
+        pointer("move", 32, 32)
+        seen = command("sync")
+        assert seen[-1] == "dialog applied focus=parent", seen
+        assert any(row.startswith("pointer enter") for row in seen), seen
+
+        # Modal again: the keyboard returns to the dialog at once.
+        assert command("modal")[-1] == "dialog applied focus=child"
+        pointer("move", 34, 34)
+        seen = command("sync")
+        assert not any(row.startswith("pointer enter") for row in seen), seen
+        assert seen[-1] == "dialog applied focus=child", seen
+
+        # One dialog object per toplevel.
+        client.stdin.write(b"duplicate\n")
+        client.stdin.flush()
+        line(client.stderr, b"dialog error")
+        assert client.wait() == 0
+        s.finish()
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -123,4 +177,5 @@ def named_flows():
         "single-pixel": single_pixel,
         "alpha-modifier": alpha_modifier,
         "content-type": content_type,
+        "dialog": dialog,
     }
