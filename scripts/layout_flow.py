@@ -255,9 +255,9 @@ def terminals():
         line(s.wm.stderr, rb"xdg_toplevel#\d+\.configure\(316, 236")
         s.pixels((160, 0, FOCUS))
         events = s.finish()
-        assert sum(k == "spawn" for k, v in events) == 2
-        assert sum(k == "map" for k, v in events) == 2
-        assert {k for k, v in events} >= {
+        assert sum(row[0] == "spawn" for row in events) == 2
+        assert sum(row[0] == "map" for row in events) == 2
+        assert {row[0] for row in events} >= {
             "key_in",
             "action",
             "spawn",
