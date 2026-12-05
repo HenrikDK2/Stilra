@@ -25,7 +25,7 @@ Prefix `nix develop -c`.
 
 - Own git worktree + branch. Never edit main checkout or another agent's worktree. Lead merges.
 - Stay in task's paths; one owner per module. Change needed elsewhere: report, don't make. No need to ask for: flow tests + support code; one-line hooks calling your module.
-- Rebase on `main` once, at end (earlier only if main touches your files or rules); `just check` passes on your branch alone.
+- Branch from current `main` tip. Rebase on `main` once, at end (earlier only if main touches your files or rules); `just check` passes on your branch alone. Edit hot docs (`architecture.md`, `roadmap.md`) last. Same conflict twice: report, don't loop.
 - Rule change on main (`AGENTS.md`, `docs/code-style.md`, quality gates): follow it at once for all remaining work, no waiting for the final rebase.
 - Never test against or send input to live session. Headless only; stop every process you start.
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
@@ -47,7 +47,7 @@ Prefix `nix develop -c`.
 - Every performance finding that can be made generic goes into `docs/performance.md` (new rule, evidence, or disproved rule), from any slice incl. rejected tries. Commits with a measured change state before -> after with unit (`9.95 -> 1.85 ms`); `just lint` then requires a branch commit touching `docs/performance.md` or trailer `Perf-doc: <why not generic>`. Report line: `perf doc: <SHA | reason>`.
 - Feature report ends with handoff for that agent, max 15 lines: files, entry points, how to run and measure (repo commands, not /tmp scripts), known slow spots.
 - Scope is the brief. Done = brief met, `docs/performance.md` applied, targets reported, checks pass. No extra polish; list leftovers in the report for other agents.
-- Session cap: 300k tokens context, lead enforces. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
+- Session cap: context ≥ 200k: finish step, commit, report done + leftovers + handoff, stop. Lead stops agents past 250k. Commit each complete step as you go. Late in session: no new tries. On lead stop: commit, report done + leftovers. Lead re-cuts the rest for fresh agents.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
@@ -66,7 +66,7 @@ Prefix `nix develop -c`.
 - No network, builds, `nix` in tests. Private socket + state dir per test (parallel). Small output. Lightest client; real terminal only when it is the subject.
 - Never wait on product timeouts in real time. Use `WM_TEST_TIME_SCALE`.
 - Runner enforces 0.5 s per flow. Loaded machines: `WM_FLOW_BUDGET_SCALE` multiplies budgets (default 1). Budget overrun only: rerun once at higher scale; investigate only if it repeats at scale 4 or the flow is yours.
-- Iterate with `just flow <name>` or `cargo clippy -p <crate>`; full `just check` at slice end and after final rebase. Prefer extending existing flows.
+- Iterate with `just flow <name>` or `cargo clippy -p <crate>`; full `just check` at slice end and after final rebase, never twice in a row on unchanged code; no `just lint` right before `just check`. Prefer extending existing flows.
 - Bug fix: add or extend flow failing before fix, passing after. Reuse existing flow when it can hit the regression.
 - Assert specified outcome. Event order or exact trace contents only when spec requires.
 
@@ -76,11 +76,11 @@ Prefix `nix develop -c`.
 - Files over 150 lines: `just outline`, then `just show` or `sed -n 'A,Bp'`. No whole-file `cat`, no ranges summing to whole file. Docs: only sections task names (`just section`).
 - No re-reads. After edit or rebase: `git diff` the file.
 - Read-only command with unchanged state: never rerun. Images: view once per change, ≤1000 px wide.
-- Patches: Edit tool. No heredoc rewrite scripts; never repeat a failed patch unchanged.
+- Patches: Edit tool. No heredoc rewrite scripts (`.claude/settings.json` hook blocks them); never repeat a failed patch unchanged.
 - Long output: redirect to `/tmp/<name>.log`, print tail or `grep`. Batch independent commands in one call.
 - Never Read whole `/tmp` diffs, logs or tool-result dumps: `rg`, `tail`.
 - `just lint` and `check-quality.py --fix` once per commit, not per edit. Chain steps in one `nix develop -c sh -c '…'`.
-- Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`.
+- Long job: `cmd >/tmp/x.log 2>&1; echo EXIT=$? >>/tmp/x.log`; wait with long yield (60 s); no status-only calls; read log once after exit with `rg 'EXIT|error|FAILED|panicked'`. Use `run_in_background`; no Monitor until-loops, no ScheduleWakeup fallbacks.
 - AGENTS.md already in context: never cat it.
 - Correctness and verification outrank token savings.
 - Every `docs/` file stays linked from AGENTS.md or architecture.md (Docs section). Delete docs when their content is done or superseded (git keeps history). `just lint` enforces.
