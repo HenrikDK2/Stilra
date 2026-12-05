@@ -13,10 +13,9 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Reuse wave 2: merge 10 done slices (services, grid/brush, dialog, config watch, OSD surface), then `step_row` and app ports onto `stilra-app` (OSD, panel, wallpaper, lock, picker) | libs |
+| App ports onto `stilra-app` (OSD, panel, lock, picker) after API ergonomics | libs |
 | API ergonomics: minimal boilerplate across all apps (config 1 line, service 1 line, declarative surfaces/widgets), calibrate + wallpaper ports | libs |
-| Rotated outputs: output-state transform, capture and picker on rotated heads | outputs |
-| `just bench quick` 5120x1440 resize: no frame event | tests |
+| Flows: rotated touch, nested rotated presentation | outputs |
 
 ## Next (unblocked, not started)
 
@@ -36,11 +35,14 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Config:** readable defaults installed on first start, component blocks appended on demand, read-only validation.
 - **Agent tooling:** token cuts: `just read`, `just review`, quiet build and flow output, read guard for Git, slimmer AGENTS.md, Codex compaction at 120k, lead-owned roadmap edits.
 - **Shared libs (reuse audit 1):** `stilra-mpris` Players, `stilra-ui::retained` repaint, dbus ObjectMirror + FixtureObjects, image BackdropBlur, wlclient ClientWait + BufferedSurface + Seat (wallpaper, lock, calibrate), ViewportGrid + ThemedBrush + ConfirmDialog, private_bus, ui IconButton + TimedIndicator.
+- **Shared libs (services):** `stilra-network`, `stilra-bluetooth`, `stilra-upower` BatteryMonitor, `stilra-login` SessionControl, `stilra-backlight`, config WatchedConfig, ui ViewportGrid + ThemedBrush + ConfirmDialog, flow private_bus, OSD on BufferedSurface (caller lines e.g. Network 461 -> 51, SessionControl 531 -> 114).
 - **Shared libs (reuse audit 2):** DirectoryEvents, scenario_deadline, CaptureDump, `surface_extension!`, `Rect::{subtract,union}`, assert_damage_pair, `AtomicWrite::private`, `Region::union`.
 - **App facade:** `stilra-app` (layers/windows, scale, buffers, keys, `App::attach(service)`), calibrate ported ([design](design/app-api.md)).
 - **Tests:** flake fixes (lock outputs, swipe, ethernet collapse, rail geometry). Default flow budgets pass under agent load (optimized test builds, shared fonts, capped workers); `bench-panel` icon readiness.
 - **Shell:** dashboard Lock and Power buttons, OSD layout-change popup, initial Caps Lock state.
 - **Screen sharing (outputs):** per-output capture sources at output scale, picker with output previews.
+- **Outputs:** all eight transforms (render, input, capture upright, KMS rotation dry run).
+- **Tests:** stock resize bench waits for resized frames (`bench-resize-frames` flow).
 - **Color:** KMS `CTM` + `DEGAMMA_LUT` (dry run), cached A2B/B2A ICC LUTs (Vulkan), 10-bit PQ portal streams.
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
@@ -75,6 +77,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
+Areas to optimize: resize at 5120x1440 (p99 59-102 ms), rotated wlr capture at 5120x1440 (p99 1.1 ms), software ICC LUT composition (22 ms at 1080p), panel geometry repaint (target 250 µs), resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
