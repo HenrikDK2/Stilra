@@ -1,7 +1,7 @@
 //! Outputs going away and coming back: `output NAME { enabled = no }` today,
 //! connector hotplug later. Both run the same path.
 
-use super::State;
+use crate::state::State;
 use wayland_server::DisplayHandle;
 use wm_core::config::{Config, NamedOutput};
 

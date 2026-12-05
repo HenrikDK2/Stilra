@@ -1,7 +1,11 @@
 mod caps;
+mod commands;
+pub(crate) mod cursor_theme;
+pub(crate) mod input_devices;
 mod keymap;
 pub(crate) mod layouts;
 mod pass;
+pub(crate) mod pointer;
 use crate::{state::State, trace::Event};
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{

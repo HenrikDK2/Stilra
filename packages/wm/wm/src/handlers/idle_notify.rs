@@ -2,7 +2,7 @@
 //! adds input-only idle notifications that ignore inhibitors.
 
 use super::*;
-use crate::state::idle::Watch;
+use crate::session::idle::Watch;
 use wayland_protocols::ext::idle_notify::v1::server::{
     ext_idle_notification_v1 as notification, ext_idle_notifier_v1 as notifier,
 };

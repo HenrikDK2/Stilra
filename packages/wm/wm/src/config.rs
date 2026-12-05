@@ -1,3 +1,5 @@
+pub(crate) mod notice;
+pub(crate) mod overlay;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;

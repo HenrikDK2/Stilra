@@ -153,10 +153,11 @@ One concern per file, named after what it handles. `handlers/tearing_control.rs`
 
 ```
 args.rs        option parsing
-main.rs        startup and event dispatch; socket.rs binds the listening socket
+main.rs        startup and event dispatch; session/socket.rs binds the listening socket
 config.rs      config reload; config/source.rs resolves, installs and validates the startup file; config/startup.rs loads and applies initial settings
-state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/surface.rs the Surface struct; state/geometry.rs window geometry, content and buffer rectangles; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes; state/scaled.rs resamples buffers that are not 1:1 at commit; state/output_scale.rs applies configured output scales and positions; state/surface_scale.rs gives each surface the scale of the output it overlaps most; state/surface_outputs.rs tracks the dominant output and sends wl_surface.enter/leave per overlap; state/outputs.rs the output list (canvas and logical rectangles, packing); state/output_size.rs resizes the output and canvas at runtime (nested host window, added outputs); state/hotplug.rs turns outputs off and on, output globals
-scale.rs       output scale: the only logical <-> physical conversion; scale/surface.rs buffer scale, transform and viewport placement; scale/border.rs border width (2 logical px) at a scale; scale/resample.rs bilinear resampling
+state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/surface.rs the Surface struct; state/geometry.rs window geometry, content and buffer rectangles; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes; state/scaled.rs resamples buffers that are not 1:1 at commit; state/surface_scale.rs gives each surface the scale of the output it overlaps most; state/surface_outputs.rs tracks the dominant output and sends wl_surface.enter/leave per overlap
+output/        output list, configured scales and positions, runtime canvas resize, hotplug and output globals
+output/scale.rs       output scale: the only logical <-> physical conversion; output/scale/surface.rs buffer scale, transform and viewport placement; output/scale/border.rs border width (2 logical px) at a scale; output/scale/resample.rs bilinear resampling
 backend/       backend entry points; nested/ shares client shm with the host, host.rs selects the single or multi-window session, multi.rs manages one host window per output, multi/events.rs handles output pacing and resize, multi/slots.rs copies clipped damage into host shm, scanout.rs presents exported Vulkan buffers on host release, color.rs tags XR30 buffers as BT.2020/PQ, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture, scale.rs negotiates host scale and window geometry with stilra-wlclient, resize.rs rebuilds host buffers when physical size changes, overlay.rs the software cursor while captured (sprite helpers shared with kms in backend/sprite.rs); kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, device-free output planning (plan/layout.rs assigns CRTCs and packs connector snapshots, plan/hdr.rs plans HDR) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device; composed.rs the composed primary: GPU target or dumb buffer); kms/gpu_target.rs GPU scanout targets (format negotiation, image rotation, buffer-age damage)
 backend/kms/   plan/vrr.rs plans variable refresh per connector, hotplug.rs tracks evdev nodes, timing.rs predicts repaint deadlines and delivers DRM presentation events, fake_clock.rs drives private timing and input fixtures
 backend/headless/events.rs  schedules callbacks and handles fake device events and frame dumps; rotated.rs writes native rows from the upright canvas
@@ -169,30 +170,30 @@ handlers/dnd.rs, dnd_grab.rs, dnd_offer.rs, toplevel_drag.rs  input drag grabs, 
 state/frame_callbacks.rs  software frame callback and presentation completion
 handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_viewporter and wp_fractional_scale_v1 surface state; xdg_positioner placement
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
-animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks, workspace swipe previews and close snapshots
-drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs); drag/tile.rs owns the preview toggle and drop; animation/preview.rs animates the highlight; render/tile_preview.rs supplies rounded spans to both renderers
+render/animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; render/animation/ owns paths, per-frame advance, start hooks, workspace swipe previews and close snapshots
+drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs); drag/tile.rs owns the preview toggle and drop; render/animation/preview.rs animates the highlight; render/tile_preview.rs supplies rounded spans to both renderers
 handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
-handlers/idle_notify.rs, idle_inhibit.rs, output_power.rs  idle protocols; state/idle/ owns policy, veil and per-output power state, ScreenSaver cookies, logind suspend requests
+handlers/idle_notify.rs, idle_inhibit.rs, output_power.rs  idle protocols; session/idle/ owns policy, veil and per-output power state, ScreenSaver cookies, logind suspend requests
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
-cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/gamma.rs plans the SDR GAMMA_LUT for the dry run, kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
-input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); input/layouts.rs validates configured XKB maps and tracks the selected group; commands.rs applies wm-core actions
-input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to clients, source.rs feeds fake devices from evdev FIFOs, kms/routed.rs feeds KMS pointing and touch devices
-input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
+input/cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/gamma.rs plans the SDR GAMMA_LUT for the dry run, kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
+input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); input/layouts.rs validates configured XKB maps and tracks the selected group; input/commands.rs applies wm-core actions
+input/input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input/input_devices/apply.rs delivers events to clients, source.rs feeds fake devices from evdev FIFOs, kms/routed.rs feeds KMS pointing and touch devices
+input/input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
 handlers/tablet.rs  tablet seat, tool and pad resources; libs/input/src/tablet.rs decodes tool and pad reports
 handlers/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe
-pointer.rs     pointer focus and button delivery; pointer/follow.rs focus follows mouse and output; pointer/space.rs logical pointer space across outputs
-overlay.rs     config error panel and embedded overlay/font.rs glyphs
-gpu/           Vulkan selection, KMS and nested frame submission, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads; lost.rs owns the device-lost fallback to software, the retry timer and the `WM_TEST_DEVICE_LOST` test hook; hdr.rs uploads native HDR surface images and records the HDR output stage
+input/pointer.rs     pointer focus and button delivery; input/pointer/follow.rs focus follows mouse and output; input/pointer/space.rs logical pointer space across outputs
+config/overlay.rs     config error panel and embedded config/overlay/font.rs glyphs
+render/gpu/           Vulkan selection, KMS and nested frame submission, texture damage, scene batches and sync_file completion; render/gpu/effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads; lost.rs owns the device-lost fallback to software, the retry timer and the `WM_TEST_DEVICE_LOST` test hook; hdr.rs uploads native HDR surface images and records the HDR output stage
 render.rs      composition, damage (latency-critical)
 render/        night light schedule, fade and temperature (night_light.rs), ICC file loading with fast-path check (output_icc.rs), SDR output stage for brightness, night light and ICC on 8-bit outputs (sdr_output.rs), panel brightness and night light overrides (color_control.rs), output tuning rebuild (output_color.rs), animated window drawing, scaled and faded, plus GPU placement (animated.rs), region-limited blur painting (limited.rs), surface painting, edge padding while a resize is owed (pad.rs), staged shm imports, direct presentation and client buffer lifetime (direct_source.rs reads leased shm and dma-buf pixels), pure plane planner with headless fake caps (planes/), plane leases and what composition skips under KMS planes (plane_lease.rs), frame-backed surface images, damage storage and visible background damage projection, HDR output conversion, surface path selection and pixel transforms
-effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
-effects/cache/ tile building and cold wallpaper tile batches
-autostart.rs   schedule configured starts at readiness and reload
-spawn.rs       launch and reap children, session environment; spawn/companion.rs supervises wallpaper and panel; spawn/portal.rs runs wm-portal on a private connection with respawn backoff
-notice.rs      shortcut launches and the program-not-found banner
+render/effects/       surface effects, stack sampling, shared backdrop tiles, opaque image sampling and Gaussian filtering; area.rs holds blur regions
+render/effects/cache/ tile building and cold wallpaper tile batches
+session/autostart.rs   schedule configured starts at readiness and reload
+session/spawn.rs       launch and reap children, session environment; session/spawn/companion.rs supervises wallpaper and panel; session/spawn/portal.rs runs wm-portal on a private connection with respawn backoff
+config/notice.rs      shortcut launches and the program-not-found banner
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, frame extents, XSETTINGS, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
@@ -210,7 +211,7 @@ trace.rs       preallocated event recording
 
 `libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.; output_stage.rs (pipelines in hdr_pipelines.rs) converts the frame to output light and PQ codes.
 
-`libs/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `libs/color/src/icc_output.rs` prepares shared SDR and PQ ICC corrections. The compositor's `gpu/color.rs` caches the shared grids as textures, which `libs/sys/shaders/icc.frag` samples in the SDR and PQ output passes. `libs/sys/src/color_lut.rs` applies the prepared tables to software rows with SIMD. `readback.rs` records scene and PQ transfers. The compositor's `gpu/capture.rs` publishes completed pixels to capture readers.
+`libs/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `libs/color/src/icc_output.rs` prepares shared SDR and PQ ICC corrections. The compositor's `render/gpu/color.rs` caches the shared grids as textures, which `libs/sys/shaders/icc.frag` samples in the SDR and PQ output passes. `libs/sys/src/color_lut.rs` applies the prepared tables to software rows with SIMD. `readback.rs` records scene and PQ transfers. The compositor's `render/gpu/capture.rs` publishes completed pixels to capture readers.
 
 `libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame). `canvas/resize.rs` rebuilds the off-screen attachment when the output size changes.
 
@@ -277,7 +278,7 @@ protocol.rs    client bindings for the share protocols
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
-| Idle stage or protocol | `wm` `state/idle/` and `handlers/`; settings in `wm-core` `config/idle.rs` |
+| Idle stage or protocol | `wm` `session/idle/` and `handlers/`; settings in `wm-core` `config/idle.rs` |
 | Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer |
 | Architectural change | record in `docs/decisions/`, with measurements |
 

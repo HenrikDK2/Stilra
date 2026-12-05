@@ -1,8 +1,9 @@
 //! Changing the output size or the output set while running (nested host
 //! window resized, headless outputs added at startup).
 
-use super::{PixelStorage, State, outputs};
+use super::outputs;
 use crate::render::Damage;
+use crate::state::{PixelStorage, State};
 
 impl State {
     pub(super) fn trace_output_size(&mut self) {

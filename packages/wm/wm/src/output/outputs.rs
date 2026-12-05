@@ -174,7 +174,7 @@ pub fn place_in_row(outputs: &mut [Output]) {
     }
 }
 
-impl super::State {
+impl crate::state::State {
     /// Adds `count` outputs the size of the primary output right of it.
     /// Startup only: their globals are registered with the first one.
     pub fn add_outputs(&mut self, count: usize) {

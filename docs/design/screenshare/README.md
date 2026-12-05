@@ -155,7 +155,7 @@ Unsafe: only `libs/sys`. New safe wrappers: `ancillary` (sendmsg/recvmsg SCM_RIG
 
 ### Launch and registration
 
-- wm spawns `wm-portal` at startup, before accepting clients (`spawn.rs` sibling-exe pattern), passing a private `WAYLAND_SOCKET`. Only that connection sees `wm_share_v1`. The portal claims `org.freedesktop.impl.portal.desktop.wm` first, then sends `wm_share_v1.ready` to reset respawn backoff. SIGCHLD: respawn with backoff (1 s, 2 s, 4 s, max 30 s).
+- wm spawns `wm-portal` at startup, before accepting clients (`session/spawn.rs` sibling-exe pattern), passing a private `WAYLAND_SOCKET`. Only that connection sees `wm_share_v1`. The portal claims `org.freedesktop.impl.portal.desktop.wm` first, then sends `wm_share_v1.ready` to reset respawn backoff. SIGCHLD: respawn with backoff (1 s, 2 s, 4 s, max 30 s).
 - D-Bus `.service` is a fallback: `Exec=wm-portal --ensure`. `--ensure` binds `wm_share_launcher_v1` on public `$WAYLAND_DISPLAY`, sends `ensure_portal`, then blocks on `NameOwnerChanged` until the name has an owner (timeout 5 s, exit 1 on timeout) and exits 0. Activation never sees a child exit before the name exists.
 - Portal startup: claim name; `UpdateActivationEnvironment` and systemd `SetEnvironment` with `XDG_CURRENT_DESKTOP=wm`, `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`; then `TryRestartUnit xdg-desktop-portal.service` once if its environment lacked `XDG_CURRENT_DESKTOP=wm`.
 - wm sets the same variables for all children. Without `XDG_SESSION_TYPE=wayland` Electron/Chromium use XWayland and libwebrtc's X11 capturer (Wayland windows black).

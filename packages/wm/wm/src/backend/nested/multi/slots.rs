@@ -48,7 +48,7 @@ impl Window {
                     if alpha != 0 {
                         self.shade_pq.clear();
                         self.shade_pq.extend_from_slice(row);
-                        crate::state::idle::shade_xr30(&mut self.shade_pq, alpha);
+                        crate::session::idle::shade_xr30(&mut self.shade_pq, alpha);
                         row = &self.shade_pq;
                     }
 
@@ -59,7 +59,7 @@ impl Window {
                     if alpha != 0 {
                         slot.shade_row.clear();
                         slot.shade_row.extend_from_slice(row);
-                        crate::state::idle::shade_rgb(&mut slot.shade_row, alpha);
+                        crate::session::idle::shade_rgb(&mut slot.shade_row, alpha);
                         row = &slot.shade_row;
                     }
 

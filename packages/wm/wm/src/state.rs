@@ -5,14 +5,9 @@ mod arrange;
 mod commit;
 mod frame_callbacks;
 mod geometry;
-mod hotplug;
-pub(crate) mod idle;
 pub(crate) mod layers;
 mod lifecycle;
-mod output_scale;
-mod output_size;
-pub(crate) mod outputs;
-pub use outputs::Output;
+pub use crate::output::outputs::Output;
 mod pass;
 mod scaled;
 mod shm;
@@ -99,7 +94,7 @@ pub struct State {
     pub(crate) devices: crate::input_devices::Devices,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
     pub(crate) fake_input: Option<crate::input_devices::source::FakeDevices>,
-    pub(crate) idle: crate::state::idle::Idle,
+    pub(crate) idle: crate::session::idle::Idle,
     pub gpu: Option<crate::gpu::Renderer>,
     pub(crate) gpu_recovery: Option<crate::gpu::lost::Recovery>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
@@ -149,7 +144,7 @@ pub struct State {
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
-    configured_scale: Option<u32>,
+    pub(crate) configured_scale: Option<u32>,
     pub(crate) per_output_hdr: Option<bool>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
@@ -250,7 +245,7 @@ impl State {
             devices: Default::default(),
             gestures: Default::default(),
             fake_input: None,
-            idle: crate::state::idle::Idle::new()?,
+            idle: crate::session::idle::Idle::new()?,
             bell_flash: Default::default(),
             banner: None,
             consumed_buttons: 0,

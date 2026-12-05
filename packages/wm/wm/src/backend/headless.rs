@@ -76,7 +76,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 for (area, alpha) in s.veil_areas(s.bounds()) {
                     for y in area.y..area.y + area.h {
                         let start = (y * w + area.x) as usize;
-                        crate::state::idle::shade_xr30(
+                        crate::session::idle::shade_xr30(
                             &mut pixels[start..start + area.w as usize],
                             alpha,
                         );
@@ -113,7 +113,7 @@ fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
     for (area, alpha) in state.veil_areas(state.bounds()) {
         for y in area.y..area.y + area.h {
             let start = ((y * state.w + area.x) * 4) as usize;
-            crate::state::idle::shade_rgb(&mut pixels[start..start + area.w as usize * 4], alpha);
+            crate::session::idle::shade_rgb(&mut pixels[start..start + area.w as usize * 4], alpha);
         }
     }
 
@@ -152,7 +152,7 @@ fn write_mixed(out: &mut impl Write, state: &crate::state::State) -> io::Result<
             } else if output.hdr {
                 pq_row.clear();
                 pq_row.extend_from_slice(&pq.pixels[start..end]);
-                crate::state::idle::shade_xr30(&mut pq_row, alpha);
+                crate::session::idle::shade_xr30(&mut pq_row, alpha);
                 write_codes(out, pq_row.iter().copied())?;
             } else {
                 for pixel in sdr[start * 4..end * 4].as_chunks::<4>().0 {

@@ -1,7 +1,7 @@
 //! Applying configured output scales and positions at startup and on reload.
 
-use super::State;
 use crate::scale::Scale;
+use crate::state::State;
 use crate::trace::Event;
 use wm_core::config::{NamedOutput, XwaylandScale};
 
