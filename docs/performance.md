@@ -20,9 +20,11 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 - Unchanged output produces no updates, no damage, no requests (65b8155 45 -> 0 requests/slide).
 - Retain results and redraw only the changed part (panel per-widget damage; cached icons 1306 -> 0.9 µs).
 - Keep distinct masks for a control's small set of recurring shapes. A one-entry cache rerasterized the speaker on each volume threshold crossing. Retaining the three variants reduced panel CPU from 125.79 to 58.77 µs/update at 1080p and from 99.19 to 61.48 µs/update at 5120×1440 (`just bench-panel`, base 4a44a14).
+- Keep derived caches across events that do not change their inputs: a resize that only changes width must not drop height-keyed masks, shadows and icon rasters. Drawer reopen paint 3167 -> 1741 µs at 1080p and 3424 -> 2059 µs at 5120x1440, key-to-commit 3472 -> 2056 / 3818 -> 2425 µs, PSS after reopen +182 / +220 KiB; popups recreated per hover anchor keep the screen's shapes: paint 225 -> 156 µs at 1080p, 229 -> 160 µs at 5120x1440, move-to-commit 425 -> 354 / 436 -> 356 µs (min of 6 alternated `just bench-panel` runs).
 - Cache derived results keyed on every input that affects them, nothing else (378c07e 1305 -> 1.7 µs; shadow cache 13072 -> 0.02 µs). Transient state (focus, hover) stays out of expensive keys (279a406).
 - Optional heavy resources (icon themes, fonts): no startup IO, no IO while drawing. Drawing queues a miss and shows a fallback; the main loop loads one item per idle turn (`Poll::try_wait`, no thread) and repaints only its dependents (panel icons: first frame 96.2 -> 100.3 ms within run noise, idle wakeups 0).
 - Bound the cost of negative lookups: one `stat` per candidate directory adds up. Search the likely directories (Applications context) fully and the rest only at the exact size; remember misses (icon miss 50 -> 9 ms, panel icon lookup).
+- Prefer an index the system already ships over probing, and read it with positioned reads (`read_at`; no mmap, no whole-file load): GTK `icon-theme.cache` answers a missing icon in a few small reads, roots without one memoize which directories exist so a miss stats only real ones, and duplicate data dirs (same inode) are dropped. Dock icon loads 9.17 -> 3.17 ms total at 1080p and 9.07 -> 2.12 ms at 5120x1440 (`just bench-panel` `icon_total`, hicolor only); with Papirus-Dark and Papirus installed (private run, 93 data dirs) the two missing icons cost 10.0 / 9.9 -> 3.0 / 1.6 ms.
 - Build lookup tables, indexes and match rules once at load; keep them across unchanged reloads (d361c64, 10ecadd).
 - Reconcile only objects that changed per event (73074b9).
 - Limit an effect's input to the area it fills: clamp filter samples to the client region's bounds so its dependency rect excludes neighbours, and compute only the cache-unit columns the region covers (rail blur region, 72 of 128 tile columns, terminal updating one line per frame beside it: 335 -> 4.6 µs/frame at 1080p and 345 -> 10.0 µs at 5120×1440, `scripts/bench-panel-blur`; fading wallpaper behind it, 12 tiles rebuilt per frame: blur build 3.10 -> 1.04 ms at 5120×1440; clamp and columns measured together).
@@ -59,6 +61,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 - Use readiness fds and completion fds in the existing event loop; no polling, no blocking waits on the main thread, no own threads (5ade0c6: GPU copy flow, 0 idle voluntary switches/s at both sizes).
 - Timers: absolute deadlines on a fixed monotonic grid, armed only while work is pending (f8ad845, 7c2dd2d).
+- Split an idle-turn job of unknown length into steps of bounded cost with a resumable cursor (about 100 `stat`s, 0.15-0.3 ms); input then waits one step, not the whole job. Longest icon-load stall 19.4 -> 0.32 ms with Papirus (private run; the first resolver build, 2.7 ms, remains one step), bench env 8.67 -> 0.26 ms at 1080p and 8.60 -> 0.19 ms at 5120x1440 (min of 6 alternated runs, `just bench-panel` `icon_stall`).
 - Skip redundant syscalls: same timer value, empty flush (c62e835, f512228). Disarm watchdogs when idle (ee9748c).
 - Deadline that moves later on every event (keepalive after each frame): re-arm only when it moves earlier; an early fire re-checks and re-arms (1ae8bd75: portal stream timer 1-2 settime calls per frame -> 1 per keepalive interval).
 - Retry work a peer refused on a paced deadline, never on the peer's completion or a deadline already past: either loops at 100% CPU (40b62fd2: unread frame 1725 -> 0 empty PipeWire cycles; follower keepalive 71 ms CPU in 92 ms -> under 25 ms).
@@ -68,6 +71,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 ## Compute faster
 
 - Pick the algorithm's complexity first (sweep with live edge list: 2aa4c4a 228 -> 58 µs; the naive version in 85c7c71 needed a fix series).
+- Parse key-file indexes in one streaming pass into borrowed `&str` keyed by section, keeping only the needed keys; a generic section list with a linear section lookup per entry is quadratic (300-directory `index.theme`: first icon resolver build 3.10 -> 2.73 ms, PSS -76 KiB, min of 4 alternated runs).
 - Reuse existing kernels, pools and caches before writing new ones (5375da2).
 - Precompute per row, span or table, not per element per frame (2b2c9e3, c2a1bc3).
 - Rasterize vector art once per (source, size, scale) at the target size, never per draw, and never from a larger intermediate (SVG icon at 48 px: 145 µs per file including read, 8509 Papirus icons mean 163 µs, `shared-svg`).

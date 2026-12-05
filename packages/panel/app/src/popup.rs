@@ -38,7 +38,6 @@ pub struct Popup {
     next_page: Option<usize>,
     pub slot: Option<Slot>,
     pixels: Vec<u32>,
-    shapes: Shapes,
 }
 
 impl Screen {
@@ -138,8 +137,35 @@ impl Screen {
             next_page: None,
             slot: None,
             pixels: Vec::new(),
-            shapes: Shapes::default(),
         });
+    }
+}
+
+impl Screen {
+    /// Paints the open popup, reusing the screen's retained shapes.
+    pub fn paint_popup(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<State>,
+        content: &mut Content,
+        desktop: &crate::desktop::Desktop,
+    ) -> Result<()> {
+        let Some(popup) = &mut self.popup else {
+            return Ok(());
+        };
+
+        let data = crate::details::DetailData {
+            desktop,
+            options: &self.options,
+        };
+
+        popup.paint(
+            shm,
+            queue,
+            content,
+            data,
+            (self.scale, &mut self.popup_shapes),
+        )
     }
 }
 
@@ -182,12 +208,15 @@ impl Popup {
         queue: &QueueHandle<State>,
         content: &mut Content,
         data: crate::details::DetailData<'_>,
-        scale: i32,
+        target: (i32, &mut Shapes),
     ) -> Result<()> {
+        let (scale, shapes) = target;
+
         if !self.configured || !self.dirty || self.slot.as_ref().is_some_and(|slot| slot.busy) {
             return Ok(());
         }
 
+        let start = content.measure.then(std::time::Instant::now);
         let (width, height) = self.size;
         let buffer_width = (width * scale) as usize;
         let buffer_height = (height * scale) as usize;
@@ -202,14 +231,7 @@ impl Popup {
         let rect = Rect::new(0, 0, width, height);
         self.pixels.fill(0);
         let body = self.bounds();
-        let mut painter = Painter::new(
-            &mut self.pixels,
-            width,
-            height,
-            scale,
-            rect,
-            &mut self.shapes,
-        );
+        let mut painter = Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
 
         painter.notch(body.x, self.notch_y, content.config.theme.popover);
 
@@ -230,6 +252,11 @@ impl Popup {
         self.surface.attach(Some(&slot.buffer), 0, 0);
         self.surface.commit();
         self.dirty = false;
+
+        if let Some(start) = start {
+            eprintln!("popup-paint {}", start.elapsed().as_nanos());
+        }
+
         Ok(())
     }
 }

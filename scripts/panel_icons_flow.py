@@ -11,9 +11,10 @@ from session_io import dump_frame
 
 SIZE = "320x1000"
 WIDTH = 320
+PNG_FLAG = 4
 RED, GREEN, BLUE, YELLOW, CYAN = "ff0000", "00ff00", "0000ff", "ffff00", "00ffff"
 # Dock order: icon-less app first, so the last queued load always changes pixels.
-DOCK = ("missing-app", "svg-app", "inherited-app", "desktop-app", "wmclass-app")
+DOCK = ("cache-trap", "missing-app", "svg-app", "inherited-app", "desktop-app", "wmclass-app")
 # Widget centers: rail margin 8, tile 44 px at 227 + 52 per entry.
 CENTER_X = 8 + 14 + 22
 
@@ -42,6 +43,73 @@ def svg(color):
     )
 
 
+def gtk_hash(name):
+    """GTK's icon name hash: h = h * 31 + c over the characters."""
+    value = ord(name[0])
+
+    for character in name[1:]:
+        value = (value * 31 + ord(character)) & 0xFFFFFFFF
+
+    return value
+
+
+def icon_cache(directories, icons, buckets=3):
+    """GTK `icon-theme.cache` bytes; `icons` maps a name to its (directory index, flags)."""
+    names = sorted(icons)
+    table = 12
+    chains = table + 4 + 4 * buckets
+    images = chains + 12 * len(names)
+    strings = images + sum(4 + 8 * len(icons[name]) for name in names)
+    directory_table = strings + sum(len(name) + 1 for name in names)
+    directory_strings = directory_table + 4 + 4 * len(directories)
+
+    image_offsets = {}
+    name_offsets = {}
+    cursor = images
+
+    for name in names:
+        image_offsets[name] = cursor
+        cursor += 4 + 8 * len(icons[name])
+
+    cursor = strings
+
+    for name in names:
+        name_offsets[name] = cursor
+        cursor += len(name) + 1
+
+    heads = [0xFFFFFFFF] * buckets
+    chain_entries = b""
+
+    for index, name in enumerate(names):
+        bucket = gtk_hash(name) % buckets
+        chain_entries += struct.pack(">III", heads[bucket], name_offsets[name], image_offsets[name])
+        heads[bucket] = chains + 12 * index
+
+    image_lists = b"".join(
+        struct.pack(">I", len(icons[name]))
+        + b"".join(struct.pack(">HHI", index, flags, 0) for index, flags in icons[name])
+        for name in names
+    )
+    offsets = []
+    cursor = directory_strings
+
+    for directory in directories:
+        offsets.append(cursor)
+        cursor += len(directory) + 1
+
+    return (
+        struct.pack(">HHII", 1, 0, table, directory_table)
+        + struct.pack(">I", buckets)
+        + b"".join(struct.pack(">I", head) for head in heads)
+        + chain_entries
+        + image_lists
+        + b"".join(name.encode() + b"\0" for name in names)
+        + struct.pack(">I", len(directories))
+        + b"".join(struct.pack(">I", offset) for offset in offsets)
+        + b"".join(directory.encode() + b"\0" for directory in directories)
+    )
+
+
 def theme(root, name, directories, inherits=""):
     """Writes index.theme; `directories` maps path to (type, size)."""
     folder = root / "icons" / name
@@ -63,11 +131,16 @@ def theme(root, name, directories, inherits=""):
 
 
 def fixture(root):
-    """Papirus-Dark (svg) -> Parent (png) -> hicolor (png, wrong size); Plain overrides."""
+    """Papirus-Dark (svg) -> Parent (png, cached) -> hicolor (png, wrong size); Plain overrides."""
     dark = theme(root, "Papirus-Dark", {"scalable/apps": ("Scalable", 48)}, "Parent")
     (dark / "scalable/apps/svg-app.svg").write_text(svg(RED))
     parent = theme(root, "Parent", {"32x32/apps": ("Fixed", 32)})
     (parent / "32x32/apps/inherited-app.png").write_bytes(png(BLUE, 32))
+    # The cache is authoritative, as in GTK: this file is not listed, so it is never probed.
+    (parent / "32x32/apps/cache-trap.png").write_bytes(png(BLUE, 32))
+    (parent / "icon-theme.cache").write_bytes(
+        icon_cache(["32x32/apps"], {"inherited-app": [(0, PNG_FLAG)]})
+    )
     base = theme(root, "hicolor", {"48x48/apps": ("Fixed", 48)})
     (base / "48x48/apps/shared-icon.png").write_bytes(png(GREEN, 48))
     plain = theme(root, "Plain", {"32x32/apps": ("Fixed", 32)})
@@ -131,22 +204,24 @@ def panel_icons():
 
         frame = wait_icons(current, panel, len(DOCK))
         # Scalable svg in the selected theme.
-        assert sample(frame, 1) == RED, sample(frame, 1)
-        # Found through Inherits, exact size.
-        assert sample(frame, 2) == BLUE, sample(frame, 2)
+        assert sample(frame, 2) == RED, sample(frame, 2)
+        # Found through Inherits and the parent's icon-theme.cache, exact size.
+        assert sample(frame, 3) == BLUE, sample(frame, 3)
         # desktop file Icon=, found only in hicolor at another size.
-        assert sample(frame, 3) == GREEN, sample(frame, 3)
+        assert sample(frame, 4) == GREEN, sample(frame, 4)
         # Desktop file found through StartupWMClass, not its file name.
-        assert sample(frame, 4) == CYAN, sample(frame, 4)
+        assert sample(frame, 5) == CYAN, sample(frame, 5)
         # No icon anywhere: the generic glyph, not a theme color.
+        assert sample(frame, 1) not in (RED, GREEN, BLUE, YELLOW, CYAN)
+        # On disk but missing from the parent's cache, which is trusted like GTK does.
         assert sample(frame, 0) not in (RED, GREEN, BLUE, YELLOW, CYAN)
 
         # Config override switches theme and redraws without restarting the panel.
         path.write_text(config("    icon-theme = Plain\n", font))
         frame = wait_icons(current, panel, len(DOCK))
-        assert sample(frame, 1) == YELLOW, sample(frame, 1)
-        assert sample(frame, 2) not in (BLUE, RED), sample(frame, 2)
-        assert sample(frame, 3) == GREEN, sample(frame, 3)
+        assert sample(frame, 2) == YELLOW, sample(frame, 2)
+        assert sample(frame, 3) not in (BLUE, RED), sample(frame, 3)
+        assert sample(frame, 4) == GREEN, sample(frame, 4)
 
         panel.terminate()
         panel.communicate()

@@ -31,6 +31,21 @@ impl Screen {
         }
     }
 
+    /// Measure mode: dirty bit count, paint time in ns and pixel storage in bytes.
+    fn report_paint(dirty: &[bool], start: std::time::Instant, backing_bytes: usize) {
+        let message = if dirty[0] {
+            "full-redraw"
+        } else {
+            "widget-redraw"
+        };
+
+        eprintln!(
+            "{message} {} {} {backing_bytes}",
+            dirty.iter().filter(|d| **d).count(),
+            start.elapsed().as_nanos()
+        );
+    }
+
     pub fn paint(
         &mut self,
         id: u32,
@@ -144,13 +159,7 @@ impl Screen {
         if let Some(start) = start {
             surface.frame(queue, ());
 
-            if !self.dirty[0] {
-                eprintln!(
-                    "widget-redraw {} {} {backing_bytes}",
-                    self.dirty.iter().filter(|d| **d).count(),
-                    start.elapsed().as_nanos()
-                );
-            }
+            Self::report_paint(&self.dirty, start, backing_bytes);
         }
 
         self.dirty.fill(false);

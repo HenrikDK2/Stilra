@@ -56,9 +56,14 @@ def wait_redraw(panel, expected=1, profile=None):
 
 
 def settle_icons(panel, apps):
-    """Blocks until every dock icon is cached and its repaint reached the compositor."""
+    """Blocks until every dock icon is cached and its repaint reached the compositor.
+
+    Returns the longest main-loop stall and the total time of the icon loads, in ns.
+    """
     redraws = frames = 0
     loaded = repaint = False
+    steps = []
+    loads = []
 
     for message in panel.stderr:
         if message.startswith(b"widget-redraw "):
@@ -66,15 +71,104 @@ def settle_icons(panel, apps):
             repaint = False
         elif message.startswith(b"panel-frame-ready"):
             frames += 1
+        elif message.startswith(b"icon-step "):
+            steps.append(int(message.split()[1]))
         elif message.startswith(b"icon-cache "):
-            _, entries, _, repaints, _ = message.split()
+            _, entries, _, repaints, nanoseconds = message.split()
+            loads.append(int(nanoseconds))
             loaded = int(entries) == apps
             repaint = loaded and repaints == b"1"
 
         if loaded and not repaint and frames >= redraws:
-            return
+            # Panels without bounded steps report one block per icon.
+            stalls = steps or loads
+
+            return max(stalls), sum(stalls)
 
     raise AssertionError("no icon load")
+
+
+def percentile(samples, fraction):
+    return samples[math.ceil(fraction * len(samples)) - 1]
+
+
+def drawer_step(panel, keys, combo):
+    """Sends one key and blocks until the resulting full repaint is committed.
+
+    Returns the key-to-commit latency and the panel's paint time, both in ns. The wait for
+    the frame callback only synchronizes; it is quantized by the output's frame clock.
+    """
+    start = time.perf_counter_ns()
+    keys.stdin.write(f"{combo}\n".encode())
+    keys.stdin.flush()
+    painted = line(panel.stderr, b"full-redraw ")
+    latency = time.perf_counter_ns() - start
+    line(panel.stderr, b"panel-frame-ready")
+
+    return latency, int(painted.split()[2])
+
+
+def measure_drawer(current, panel, size, smoke):
+    """Opens and closes the clock drawer: latency, paint time and CPU per open."""
+    keys = current.process(
+        [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+    )
+    line(keys.stdout, b"ready")
+    opens = []
+    paints = []
+    before_cpu, _ = schedstat(panel.pid)
+
+    for _ in range(2 if smoke else 30):
+        latency, paint = drawer_step(panel, keys, "Super+n")
+        opens.append(latency)
+        paints.append(paint)
+        drawer_step(panel, keys, "Escape")
+
+    after_cpu, _ = schedstat(panel.pid)
+    opens.sort()
+    paints.sort()
+
+    if not smoke:
+        # Each open and close repaints once; the CPU covers both.
+        print(
+            f"{size}: drawer open key-to-commit min={opens[0] / 1000:.0f}us "
+            f"p50={percentile(opens, 0.50) / 1000:.0f}us "
+            f"p99={percentile(opens, 0.99) / 1000:.0f}us "
+            f"paint min={paints[0] / 1000:.0f}us p50={percentile(paints, 0.50) / 1000:.0f}us "
+            f"cpu={(after_cpu - before_cpu) / len(opens) / 1000:.0f}us/open+close "
+            f"pss={metric(panel.pid, 'Pss', 'smaps_rollup')}KiB",
+            flush=True,
+        )
+
+
+def measure_popup(pointer, panel, size, smoke):
+    """Hovers workspace cells alternately: each move recreates the popup for a new anchor."""
+    before_cpu, _ = schedstat(panel.pid)
+    latencies = []
+    paints = []
+
+    for index in range(2 if smoke else 30):
+        start = time.perf_counter_ns()
+        pointer.stdin.write(f"move 20 {93 if index % 2 == 0 else 189}\n".encode())
+        pointer.stdin.flush()
+        assert pointer.stdout.readline().strip().isdigit()
+        painted = line(panel.stderr, b"popup-paint ")
+        latencies.append(time.perf_counter_ns() - start)
+        paints.append(int(painted.split()[1]))
+        line(panel.stderr, b"panel-frame-ready")
+
+    after_cpu, _ = schedstat(panel.pid)
+    latencies.sort()
+    paints.sort()
+
+    if not smoke:
+        print(
+            f"{size}: popup hover move-to-commit min={latencies[0] / 1000:.0f}us "
+            f"p50={percentile(latencies, 0.50) / 1000:.0f}us "
+            f"paint min={paints[0] / 1000:.0f}us "
+            f"cpu={(after_cpu - before_cpu) / len(latencies) / 1000:.0f}us/popup",
+            flush=True,
+        )
 
 
 def measure(size, smoke, services, profile):
@@ -96,7 +190,7 @@ def measure(size, smoke, services, profile):
         panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
         line(panel.stderr, b"panel-frame-ready")
         startup = time.perf_counter_ns() - start
-        settle_icons(panel, DOCK_APPS)
+        stall, icon_total = settle_icons(panel, DOCK_APPS)
 
         if listener is not None:
             peer = stack.enter_context(connected(listener))
@@ -139,6 +233,9 @@ def measure(size, smoke, services, profile):
         after_cpu, _ = schedstat(panel.pid)
 
         if smoke:
+            measure_drawer(current, panel, size, smoke)
+            measure_popup(pointer, panel, size, smoke)
+
             return
 
         samples.sort()
@@ -154,10 +251,13 @@ def measure(size, smoke, services, profile):
             f"p50={samples[math.ceil(0.50 * len(samples)) - 1] / 1000:.2f}us "
             f"p99={samples[math.ceil(0.99 * len(samples)) - 1] / 1000:.2f}us "
             f"cpu={cpu_us:.2f}us/event pss={pss}KiB peak_rss={peak_rss}KiB "
-            f"pixel_buffers={backing_bytes}B idle_wakes={wakes}/10s",
+            f"pixel_buffers={backing_bytes}B idle_wakes={wakes}/10s "
+            f"icon_stall={stall / 1e6:.2f}ms icon_total={icon_total / 1e6:.2f}ms",
             flush=True,
         )
         assert wakes == 0
+        measure_drawer(current, panel, size, smoke)
+        measure_popup(pointer, panel, size, smoke)
 
 
 def timeout(*_):

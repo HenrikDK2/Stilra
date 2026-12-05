@@ -52,7 +52,7 @@ packages/<package>/<part>/   cargo package `<package>-<part>`; shared/<part>/: c
       src/jpeg/exif.rs  JPEG orientation metadata
       src/png/       PNG row filtering and sample conversion
     raster/          lib `shared-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
-    icons/           lib `shared-icons`: freedesktop icon themes (index.theme, Inherits chain, file search), PNG/SVG loading, bounded raster cache, queued idle loading
+    icons/           lib `shared-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
     desktop/         lib `shared-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2)
     svg/             lib `shared-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `shared-raster`
     os/              lib `shared-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex; std only
