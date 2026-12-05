@@ -172,7 +172,8 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
     let size = (image.width, image.height);
 
     // Resampled buffers (`State::begin_scaled_import`) need their pixels.
-    let unscaled = gpu.imports.scale.is_some_and(|scale| {
+    let unscaled = gpu.imports.scale.is_some_and(|output| {
+        let scale = surface.output_scale(output);
         let placement = surface.scaling.pending.place(size, scale);
         placement.is_ok_and(|placement| placement.is_identity(size))
     });

@@ -141,7 +141,7 @@ requests!(
         };
 
         let object = init.init(id, surface.clone());
-        let preferred = state.scale.units_120();
+        let output = state.scale;
 
         let Some(surface) = state.surface_mut(&surface) else {
             return;
@@ -155,7 +155,7 @@ requests!(
             return;
         }
 
-        object.preferred_scale(preferred);
+        object.preferred_scale(surface.output_scale(output).units_120());
         surface.scaling.fractional = Some(object);
     }
 );

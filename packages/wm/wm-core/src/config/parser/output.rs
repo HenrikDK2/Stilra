@@ -13,6 +13,7 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "peak",
     "min",
     "scale",
+    "xwayland-scale",
     "vividness",
     "brightness",
     "night-temperature",
@@ -102,6 +103,16 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
                 "Invalid scale.",
                 "a number from 0.5 to 4 in steps of 1/120, like 1, 1.25, 1.5 or 2",
             )),
+        }
+
+        return;
+    }
+
+    if key.text == "xwayland-scale" {
+        match value.text {
+            "native" => config.xwayland_scale = XwaylandScale::Native,
+            "upscale" => config.xwayland_scale = XwaylandScale::Upscale,
+            _ => errors.push(value.error("Invalid xwayland-scale.", "native or upscale")),
         }
 
         return;

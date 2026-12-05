@@ -36,7 +36,8 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
             return;
         };
 
-        send_geometry(output, &out);
+        let client_output = client_output(s, output, &out);
+        send_geometry(output, &out, client_output.position);
         send_mode(output, &out);
 
         if out.version() >= 4 {
@@ -45,7 +46,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
         }
 
         if out.version() >= 2 {
-            out.scale(output.scale.integer_ceil());
+            out.scale(client_output.scale.integer_ceil());
             out.done()
         }
 
@@ -57,8 +58,7 @@ impl GlobalDispatch<wl_output::WlOutput, u32> for State {
 requests!(wl_output::WlOutput, u32, |_s, _obj, _req, _ud, _init| {});
 
 /// Logical position and physical size in millimeters at 96 dpi.
-fn send_geometry(output: &Output, object: &wl_output::WlOutput) {
-    let (x, y) = output.position;
+fn send_geometry(output: &Output, object: &wl_output::WlOutput, (x, y): (i32, i32)) {
     object.geometry(
         x,
         y,
@@ -69,6 +69,36 @@ fn send_geometry(output: &Output, object: &wl_output::WlOutput) {
         "Phase 1".into(),
         wl_output::Transform::Normal,
     );
+}
+
+struct ClientOutput {
+    position: (i32, i32),
+    size: (i32, i32),
+    scale: crate::scale::Scale,
+}
+
+/// Xwayland has one root coordinate space spanning the packed canvas.
+fn client_output(state: &State, output: &Output, object: &wl_output::WlOutput) -> ClientOutput {
+    if object
+        .client()
+        .is_some_and(|client| client.get_data::<crate::xwayland::Peer>().is_some())
+    {
+        let scale = state.xscale();
+        let canvas = output.canvas;
+        let (x, y) = scale.size_to_logical((canvas.x, canvas.y));
+        let (right, bottom) = scale.size_to_logical((canvas.x + canvas.w, canvas.y + canvas.h));
+        ClientOutput {
+            position: (x, y),
+            size: (right - x, bottom - y),
+            scale,
+        }
+    } else {
+        ClientOutput {
+            position: output.position,
+            size: output.logical_size(),
+            scale: output.scale,
+        }
+    }
 }
 
 fn send_mode(output: &Output, object: &wl_output::WlOutput) {
@@ -126,8 +156,9 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1) {
         return;
     };
 
-    let (width, height) = output.logical_size();
-    let (x, y) = output.position;
+    let client_output = client_output(state, output, wl);
+    let (x, y) = client_output.position;
+    let (width, height) = client_output.size;
     object.logical_position(x, y);
     object.logical_size(width, height);
 
@@ -160,11 +191,12 @@ impl State {
                 continue;
             };
 
-            send_geometry(output, object);
+            let client_output = client_output(self, output, object);
+            send_geometry(output, object, client_output.position);
             send_mode(output, object);
 
             if object.version() >= 2 {
-                object.scale(output.scale.integer_ceil());
+                object.scale(client_output.scale.integer_ceil());
             }
         }
 
@@ -182,11 +214,9 @@ impl State {
             }
         }
 
-        let preferred = self.scale.units_120();
-
         for surface in &self.surfaces {
             if let Some(object) = &surface.scaling.fractional {
-                object.preferred_scale(preferred);
+                object.preferred_scale(surface.output_scale(self.scale).units_120());
             }
         }
     }

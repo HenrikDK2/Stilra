@@ -180,7 +180,7 @@ impl State {
         );
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;
-        self.set_output_scale(config.scale_120, false);
+        self.set_output_scale(config.scale_120, config.xwayland_scale, false);
         self.apply_output_states(&config.disabled_outputs);
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);

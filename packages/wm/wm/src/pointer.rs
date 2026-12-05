@@ -116,16 +116,23 @@ impl State {
                     self.model.stack().position(|id| Some(id) == s.stack_root),
                 )
             })
-            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()));
-        let window = target.as_ref().and_then(|(_, _, window)| *window);
+            .map(|s| {
+                (
+                    s.obj.clone(),
+                    s.buffer_rect(),
+                    s.focusable_window(),
+                    s.output_scale(self.scale),
+                )
+            });
+        let window = target.as_ref().and_then(|(_, _, window, _)| *window);
 
-        if self.host.over.as_ref() != target.as_ref().map(|(s, _, _)| s) {
+        if self.host.over.as_ref() != target.as_ref().map(|(s, ..)| s) {
             self.pointer_leave();
 
-            if let Some((obj, r, _)) = target {
+            if let Some((obj, r, _, scale)) = target {
                 self.host.over = Some(obj.clone());
 
-                let (local_x, local_y) = self.scale.local_point((x, y), (r.x, r.y));
+                let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
 
                 for p in self.pointer_targets() {
                     p.enter(self.serial, &obj, local_x, local_y);
@@ -135,8 +142,8 @@ impl State {
                     }
                 }
             }
-        } else if send_motion && let Some((_, r, _)) = target {
-            let (local_x, local_y) = self.scale.local_point((x, y), (r.x, r.y));
+        } else if send_motion && let Some((_, r, _, scale)) = target {
+            let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
 
             for p in self.pointer_targets() {
                 p.motion(time, local_x, local_y);

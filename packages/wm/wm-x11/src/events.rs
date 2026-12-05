@@ -30,6 +30,9 @@ pub enum Event {
         window: u32,
         button: u8,
         pressed: bool,
+        /// Pointer position relative to `window`.
+        x: i16,
+        y: i16,
     },
     Focus {
         window: u32,

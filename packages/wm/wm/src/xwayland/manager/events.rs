@@ -105,40 +105,17 @@ impl Manager {
                 self.windows.entry(window).or_default();
                 self.conn.select_input(window, 1 << 22)?;
 
-                for atom in [
-                    a.class,
-                    a.net_name,
-                    a.name,
-                    a.protocols,
-                    a.hints,
-                    a.normal_hints,
-                    a.transient,
-                    a.window_type,
-                    a.motif,
-                    a.state,
-                ] {
+                for atom in a.window_properties() {
                     self.replies.insert(
                         a.read(&mut self.conn, window, atom)?,
                         Reply::Property(window, atom),
                     );
                 }
+
                 self.conn.map_window(window)?;
             }
             Event::Property { window, atom, .. }
-                if self.windows.contains_key(&window)
-                    && [
-                        a.class,
-                        a.net_name,
-                        a.name,
-                        a.protocols,
-                        a.hints,
-                        a.normal_hints,
-                        a.transient,
-                        a.window_type,
-                        a.motif,
-                        a.state,
-                    ]
-                    .contains(&atom) =>
+                if self.windows.contains_key(&window) && a.window_properties().contains(&atom) =>
             {
                 self.replies.insert(
                     a.read(&mut self.conn, window, atom)?,

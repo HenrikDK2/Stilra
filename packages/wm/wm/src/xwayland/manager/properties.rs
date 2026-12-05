@@ -1,0 +1,95 @@
+//! Applies a window property reply (class, title, hints, frame extents...)
+//! to the tracked X11 window.
+
+use super::*;
+
+/// Updates window `id` from the reply to a read of property `atom`.
+pub(super) fn apply_property(
+    windows: &mut HashMap<u32, Window>,
+    atoms: &Atoms,
+    state: &mut State,
+    (id, atom): (u32, u32),
+    reply: &wm_x11::Reply<'_>,
+) -> io::Result<()> {
+    if let Some(window) = windows.get_mut(&id) {
+        let property = reply.property()?;
+
+        match atoms.metadata(atom, &property) {
+            Some(Metadata::Protocols(list)) => {
+                window.delete = list.iter().any(|id| id == atoms.delete);
+                window.take_focus = list.iter().any(|id| id == atoms.take_focus);
+            }
+            Some(Metadata::Class { class, .. }) => {
+                if window.class != class {
+                    window.class.clear();
+                    window.class.extend_from_slice(class);
+                    window.class_changed = true;
+                    state.xwindows_changed = true;
+                }
+            }
+            value if atom == atoms.name || atom == atoms.net_name => {
+                window
+                    .titles
+                    .update(atom == atoms.net_name, value, state, id);
+            }
+            None if atom == atoms.transient => {
+                state.xwindows_changed |= window.parent.take().is_some();
+            }
+            Some(Metadata::TransientFor(parent)) => {
+                state.xwindows_changed |= window.parent != Some(parent);
+                window.parent = Some(parent)
+            }
+            Some(Metadata::WindowTypes(list)) => {
+                window.dialog = list
+                    .iter()
+                    .any(|id| id == atoms.dialog || id == atoms.utility)
+            }
+            Some(Metadata::FrameExtents(extents)) => {
+                window.extents = Some(extents);
+                window.extents_changed = true;
+                state.xwindows_changed = true;
+            }
+            None if atom == atoms.gtk_frame_extents => {
+                window.extents_changed = window.extents.take().is_some();
+                state.xwindows_changed |= window.extents_changed;
+            }
+            Some(Metadata::Hints { flags, input, .. }) => {
+                window.accepts_focus = (flags & 1 != 0).then_some(input);
+                let urgent = flags & URGENCY_HINT != 0;
+                window.urgent_changed |= urgent != window.urgent;
+                window.urgent = urgent;
+                state.xwindows_changed |= window.urgent_changed;
+            }
+            Some(Metadata::States(list)) => {
+                window.states = list.iter().collect();
+
+                if window.serial.is_none()
+                    && window.legacy.is_none()
+                    && window.states.contains(&atoms.fullscreen)
+                {
+                    window.requested_full = Some(true);
+                    state.xwindows_changed = true;
+                }
+            }
+            None if atom == atoms.protocols => {
+                window.take_focus = false;
+                window.delete = false;
+            }
+            None if atom == atoms.class => {
+                window.class.clear();
+                window.class_changed = true;
+                state.xwindows_changed = true;
+            }
+            None if atom == atoms.hints => {
+                window.accepts_focus = None;
+                window.urgent_changed |= window.urgent;
+                window.urgent = false;
+                state.xwindows_changed |= window.urgent_changed;
+            }
+            None if atom == atoms.state => window.states.clear(),
+            _ => {}
+        }
+    }
+
+    Ok(())
+}

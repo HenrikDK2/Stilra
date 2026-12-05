@@ -16,6 +16,10 @@ pub(super) fn client(dir: &Path, bin: &str) -> Command {
 }
 
 pub(super) fn frame(dir: &Path, pid: u32) -> io::Result<Vec<u8>> {
+    frame_at_width(dir, pid, 320)
+}
+
+pub(super) fn frame_at_width(dir: &Path, pid: u32, width: usize) -> io::Result<Vec<u8>> {
     let dump = Command::new("python3")
         .args(["-B", "-c", "import sys, os\nfrom session_io import dump_frame\nsys.stdout.buffer.write(dump_frame(os.pidfd_open(int(sys.argv[1])), sys.argv[2]))"])
         .arg(pid.to_string()).arg(dir.join("frame"))
@@ -24,7 +28,7 @@ pub(super) fn frame(dir: &Path, pid: u32) -> io::Result<Vec<u8>> {
 
     Ok(dump
         .stdout
-        .strip_prefix(b"P6\n320 240\n255\n")
+        .strip_prefix(format!("P6\n{width} 240\n255\n").as_bytes())
         .unwrap()
         .into())
 }

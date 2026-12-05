@@ -1,6 +1,9 @@
 //! Line-based configuration parser that collects every diagnostic instead of stopping early.
 
-use super::{App, Combo, Config, Layout, PassRule, action, command_words, workspace_index};
+use super::{
+    App, Combo, Config, Layout, PassRule, XwaylandScale, action, command_words, workspace_index,
+};
+
 use crate::layout::Gaps;
 use std::collections::BTreeSet;
 pub use stilra_config::Diagnostic;

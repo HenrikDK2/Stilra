@@ -162,7 +162,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
-    s.set_output_scale(config.scale_120, true);
+    s.set_output_scale(config.scale_120, config.xwayland_scale, true);
     s.apply_policies(config.disable_tearing, config.click_to_focus);
     s.programs.configure_spawns(&config.keys.commands);
     s.programs.configure_bell(config.bell.as_deref());

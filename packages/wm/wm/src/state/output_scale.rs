@@ -5,23 +5,40 @@ use crate::scale::Scale;
 use crate::trace::Event;
 
 impl State {
+    /// X root units use one scale across the packed canvas.
+    pub fn xscale(&self) -> Scale {
+        if self.xnative { Scale::ONE } else { self.scale }
+    }
+
     /// Sets the output scale from `output { scale }` (120ths, `None` is 1).
     /// A change after startup resends output state, resamples shown images
     /// and reconfigures every surface at its new logical size.
-    pub fn set_output_scale(&mut self, units_120: Option<u32>, startup: bool) {
+    pub fn set_output_scale(
+        &mut self,
+        units_120: Option<u32>,
+        xwayland: wm_core::config::XwaylandScale,
+        startup: bool,
+    ) {
         let scale = Scale::from_120(units_120.unwrap_or(120));
-        let changed = scale != self.scale;
+        let native = xwayland == wm_core::config::XwaylandScale::Native;
+        let changed = scale != self.scale || native != self.xnative;
 
         if !changed && !startup {
             return;
         }
 
         self.scale = scale;
+        self.xnative = native;
 
-        for output in &mut self.outputs {
+        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
             output.scale = scale;
         }
 
+        for surface in &mut self.surfaces {
+            surface.xnative = native && surface.xclient.is_some();
+        }
+
+        self.repack_outputs();
         self.model.set_gap_scale(scale.units_120());
         let client_cursor = self.cursor.source.clone();
         self.cursor.set_scale(scale);

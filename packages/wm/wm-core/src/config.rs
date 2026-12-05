@@ -115,6 +115,16 @@ impl Keys {
     }
 }
 
+/// How X11 clients meet the output scale.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum XwaylandScale {
+    /// X coordinates are physical pixels; clients draw at output size.
+    #[default]
+    Native,
+    /// X clients draw at scale 1 and the compositor scales them up.
+    Upscale,
+}
+
 /// Parsed configuration file with defaults applied by `Config::parse`.
 #[derive(Default)]
 pub struct Config {
@@ -123,6 +133,8 @@ pub struct Config {
     pub color: ColorTuning,
     /// Output scale in 120ths (`output { scale }`); `None` means 1.
     pub scale_120: Option<u32>,
+    /// How X11 clients are scaled (`output { xwayland-scale }`).
+    pub xwayland_scale: XwaylandScale,
     /// Output names with `output NAME { enabled = no }`.
     pub disabled_outputs: Vec<String>,
     /// Top-level gaps; layouts without their own gaps inherit them.

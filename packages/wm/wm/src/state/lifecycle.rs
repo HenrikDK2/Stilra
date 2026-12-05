@@ -5,11 +5,9 @@ impl State {
         let id = self.next_id;
         self.next_id += 1;
         self.child_queue.reserve(self.surfaces.len() + 1);
-        let xclient = obj
-            .client()
-            .filter(|c| c.get_data::<crate::xwayland::Peer>().is_some())
-            .map(|c| c.id());
-        self.xwindows_changed |= xclient.is_some();
+        let xclient = self.track_xclient(&obj);
+        let xclient_native = self.xnative && xclient.is_some();
+
         self.surfaces.push(Surface {
             dma: Default::default(),
             map_generation: 0,
@@ -31,6 +29,8 @@ impl State {
             xrole: false,
             xfloating: false,
             xoverride: false,
+            xnative: xclient_native,
+            xextents: None,
             xowner: 0,
             xpressed: [0; 4],
             blur: Default::default(),
@@ -101,6 +101,15 @@ impl State {
             next_configure: None,
             size: SizeSync::default(),
         });
+    }
+
+    fn track_xclient(&mut self, obj: &WlSurface) -> Option<wayland_server::backend::ClientId> {
+        let client = obj
+            .client()
+            .filter(|client| client.get_data::<crate::xwayland::Peer>().is_some())?;
+        self.xwindows_changed = true;
+
+        Some(client.id())
     }
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

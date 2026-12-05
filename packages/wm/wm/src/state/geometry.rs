@@ -36,12 +36,28 @@ impl Surface {
 
     /// Sets `geometry` from the committed logical window geometry at `scale`,
     /// clamped to the image. Returns whether it changed.
-    pub fn refresh_geometry(&mut self, scale: crate::scale::Scale) -> bool {
+    pub fn refresh_geometry(&mut self, output: crate::scale::Scale) -> bool {
+        let scale = self.output_scale(output);
         let image = Rect::new(0, 0, self.image_w, self.image_h);
+
+        // X11 clients state their shadow as `_GTK_FRAME_EXTENTS`; the
+        // window geometry is the image minus those margins.
+        let extents_geometry = self.xextents.map(|[left, right, top, bottom]| {
+            let [left, right, top, bottom] =
+                [left, right, top, bottom].map(|extent| scale.to_physical(extent));
+
+            (
+                left,
+                top,
+                self.image_w - left - right,
+                self.image_h - top - bottom,
+            )
+        });
 
         let geometry = self
             .window_geometry
             .map(|logical| scale.rect_to_physical(logical))
+            .or(extents_geometry)
             .map(|(x, y, w, h)| Rect::new(x, y, w, h).clip(image))
             .filter(|rect| rect.w > 0 && rect.h > 0);
 
@@ -49,6 +65,16 @@ impl Surface {
         self.geometry = geometry;
 
         changed
+    }
+
+    /// Scale this surface's logical units have: native X11 clients count
+    /// output pixels, everything else uses the output scale.
+    pub fn output_scale(&self, output: crate::scale::Scale) -> crate::scale::Scale {
+        if self.xnative {
+            crate::scale::Scale::ONE
+        } else {
+            output
+        }
     }
 
     pub fn content(&self) -> Rect {

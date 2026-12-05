@@ -53,6 +53,9 @@ struct Window {
     /// WM_HINTS asks for attention.
     urgent: bool,
     urgent_changed: bool,
+    /// `_GTK_FRAME_EXTENTS` in X units (left, right, top, bottom).
+    extents: Option<[i32; 4]>,
+    extents_changed: bool,
 }
 
 pub struct Manager {
@@ -70,6 +73,8 @@ pub struct Manager {
     writable: bool,
     early_events: Vec<Event>,
     scratch: Vec<u8>,
+    /// Last published `Xft.dpi`; zero before the first write.
+    dpi: u32,
 }
 
 impl Manager {
@@ -96,6 +101,7 @@ impl Manager {
             writable: false,
             early_events: Vec::new(),
             scratch: Vec::new(),
+            dpi: 0,
         };
 
         m.flush(poll)?;
@@ -121,10 +127,6 @@ impl Manager {
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
     )]
     pub fn dispatch(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
         match self.conn.read() {
@@ -233,74 +235,8 @@ impl Manager {
                         )?;
                     }
                     Some(Reply::Property(w, atom)) => {
-                        if let Some(window) = self.windows.get_mut(&w) {
-                            let a = self.atoms.as_ref().unwrap();
-                            let property = r.property()?;
-
-                            match a.metadata(atom, &property) {
-                                Some(Metadata::Protocols(list)) => {
-                                    window.delete = list.iter().any(|id| id == a.delete);
-                                    window.take_focus = list.iter().any(|id| id == a.take_focus);
-                                }
-                                Some(Metadata::Class { class, .. }) => {
-                                    if window.class != class {
-                                        window.class.clear();
-                                        window.class.extend_from_slice(class);
-                                        window.class_changed = true;
-                                        s.xwindows_changed = true;
-                                    }
-                                }
-                                value if atom == a.name || atom == a.net_name => {
-                                    window.titles.update(atom == a.net_name, value, s, w);
-                                }
-                                None if atom == a.transient => {
-                                    s.xwindows_changed |= window.parent.take().is_some();
-                                }
-                                Some(Metadata::TransientFor(parent)) => {
-                                    s.xwindows_changed |= window.parent != Some(parent);
-                                    window.parent = Some(parent)
-                                }
-                                Some(Metadata::WindowTypes(list)) => {
-                                    window.dialog =
-                                        list.iter().any(|id| id == a.dialog || id == a.utility)
-                                }
-                                Some(Metadata::Hints { flags, input, .. }) => {
-                                    window.accepts_focus = (flags & 1 != 0).then_some(input);
-                                    let urgent = flags & URGENCY_HINT != 0;
-                                    window.urgent_changed |= urgent != window.urgent;
-                                    window.urgent = urgent;
-                                    s.xwindows_changed |= window.urgent_changed;
-                                }
-                                Some(Metadata::States(list)) => {
-                                    window.states = list.iter().collect();
-
-                                    if window.serial.is_none()
-                                        && window.legacy.is_none()
-                                        && window.states.contains(&a.fullscreen)
-                                    {
-                                        window.requested_full = Some(true);
-                                        s.xwindows_changed = true;
-                                    }
-                                }
-                                None if atom == a.protocols => {
-                                    window.take_focus = false;
-                                    window.delete = false;
-                                }
-                                None if atom == a.class => {
-                                    window.class.clear();
-                                    window.class_changed = true;
-                                    s.xwindows_changed = true;
-                                }
-                                None if atom == a.hints => {
-                                    window.accepts_focus = None;
-                                    window.urgent_changed |= window.urgent;
-                                    window.urgent = false;
-                                    s.xwindows_changed |= window.urgent_changed;
-                                }
-                                None if atom == a.state => window.states.clear(),
-                                _ => {}
-                            }
-                        }
+                        let a = self.atoms.as_ref().unwrap();
+                        properties::apply_property(&mut self.windows, a, s, (w, atom), &r)?
                     }
                     None => {}
                 },
@@ -324,4 +260,6 @@ impl Manager {
 }
 
 mod arrange;
+mod dpi;
 mod events;
+mod properties;
