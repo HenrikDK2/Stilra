@@ -31,6 +31,7 @@ impl Session<'_> {
                     s.finish_dma_release();
 
                     if e.page_flip {
+                        self.first_presented = true;
                         self.displayed = s.presented.clone();
                         self.scanout_flipped(s);
                     }
@@ -45,11 +46,6 @@ impl Session<'_> {
                     self.timing
                         .observe(super::timing::timestamp(&e), self.enabled || asynchronous);
                     super::timing::complete(s, &e, refresh, asynchronous);
-
-                    if self.phase == super::Phase::Draining {
-                        self.finish_release()?;
-                        s.trace.push(Event::Number("kms-pause", s.seq));
-                    }
                 }
             }
 
@@ -117,13 +113,7 @@ impl Session<'_> {
                     if (e.kind, e.code) == (0, 0) {
                         device.dropped = false;
 
-                        if let Some(enabled) = device
-                            .device
-                            .num_lock_led()
-                            .ok()
-                            .flatten()
-                            .or_else(|| self.tty.num_lock_led().ok())
-                        {
+                        if let Some(enabled) = device.device.num_lock_led().ok().flatten() {
                             s.set_num_lock(enabled);
                         }
 
@@ -187,10 +177,7 @@ impl Session<'_> {
 
                             match device.device.set_num_lock_led(enabled).ok().flatten() {
                                 Some(enabled) => s.set_num_lock(enabled),
-                                None => match self.tty.set_num_lock(enabled) {
-                                    Ok(enabled) => s.set_num_lock(enabled),
-                                    Err(error) => eprintln!("Num Lock LED: {error}"),
-                                },
+                                None => s.set_num_lock(enabled),
                             }
                         }
 
@@ -222,7 +209,7 @@ impl Session<'_> {
                             if down && ctrl_alt {
                                 s.trace.push(Event::Key(code.into(), true));
                                 self.vt_keys |= bit;
-                                self.tty.switch(vt)?;
+                                self.devices.borrow_mut().seat.switch_vt(vt.into())?;
                                 continue;
                             }
 

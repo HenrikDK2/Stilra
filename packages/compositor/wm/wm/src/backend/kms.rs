@@ -1,5 +1,6 @@
 mod buffer;
 mod cursor;
+pub(crate) mod devices;
 mod dispatch;
 mod draw;
 pub(crate) mod fake_clock;
@@ -9,17 +10,17 @@ mod phase;
 pub(crate) mod plan;
 mod routed;
 pub(crate) mod scanout;
+pub(crate) mod startup;
 mod target;
 mod timing;
-use crate::{state::State, trace::Event};
+use crate::state::State;
 use buffer::Buffer;
 use phase::Phase;
 use plan::Result;
 pub use plan::{Options, Plan};
 use routed::Routed;
-use std::{io, os::fd::AsFd};
+use std::{cell::RefCell, io, os::fd::AsFd};
 use stilra_sys::{
-    device::vt::Console,
     drm, evdev,
     event::{Poll, StallWatchdog, Timer},
 };
@@ -27,12 +28,12 @@ use stilra_sys::{
 pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 
-struct CursorPlane<'a> {
+struct CursorPlane {
     id: u32,
-    fb: drm::ScalarProperty<'a>,
-    crtc: drm::ScalarProperty<'a>,
-    x: drm::ScalarProperty<'a>,
-    y: drm::ScalarProperty<'a>,
+    fb: drm::ScalarProperty,
+    crtc: drm::ScalarProperty,
+    x: drm::ScalarProperty,
+    y: drm::ScalarProperty,
     images: cursor::CursorImages,
     /// The plane shows the cursor; false while the software cursor draws an image too large for it.
     visible: bool,
@@ -54,8 +55,8 @@ struct KeyboardPointer {
     reason = "quality backlog: group state flags"
 )]
 pub struct Session<'a> {
-    plan: &'a Plan,
-    tty: &'a Console,
+    plan: Plan,
+    devices: &'a RefCell<devices::Devices>,
     poll: &'a Poll,
     watchdog: &'a StallWatchdog,
     phase: Phase,
@@ -65,10 +66,12 @@ pub struct Session<'a> {
     vt_keys: u16,
     buffers: [Buffer; 2],
     next: usize,
+    first_presented: bool,
+    blobs: [Option<u32>; 2],
     initial: drm::AtomicRequest,
     flip: drm::AtomicRequest,
-    fb: drm::ScalarProperty<'a>,
-    vrr: Option<drm::ScalarProperty<'a>>,
+    fb: drm::ScalarProperty,
+    vrr: Option<drm::ScalarProperty>,
     modeset: bool,
     pending: Option<u64>,
     displayed: Option<crate::render::direct::DirectPresent>,
@@ -80,9 +83,9 @@ pub struct Session<'a> {
     due: bool,
     vblank_cookie: u64,
     cursor: Rect,
-    cursor_plane: Option<CursorPlane<'a>>,
+    cursor_plane: Option<CursorPlane>,
     cursor_moved: bool,
-    scanout_device: Option<scanout::CardDevice<'a>>,
+    scanout_device: Option<scanout::CardDevice>,
     /// A client buffer was on the primary plane last frame.
     scanned_out: bool,
     cursor_generation: u64,
@@ -97,16 +100,14 @@ enum FlipMode {
 
 impl<'a> Session<'a> {
     pub fn new(
-        plan: &'a Plan,
-        tty: &'a Console,
+        plan: Plan,
+        devices: &'a RefCell<devices::Devices>,
         poll: &'a Poll,
         watchdog: &'a StallWatchdog,
     ) -> Result<Self> {
         let card = &plan.card;
-        card.set_master()
-            .map_err(|e| format!("DRM master: {e}; requires foreground seat and DRM access"))?;
         let format = plan.color.hdr.as_ref().map_or(plan::FORMAT, |h| h.format);
-        let buffers = [Buffer::new(plan, format)?, Buffer::new(plan, format)?];
+        let buffers = [Buffer::new(&plan, format)?, Buffer::new(&plan, format)?];
         let blob = card.mode_blob(&plan.mode)?;
         let hdr = plan
             .color
@@ -118,7 +119,7 @@ impl<'a> Session<'a> {
         let mut flip = card.atomic_request();
         let mut fb = None;
         let mut vrr = None;
-        let cursor_plane = cursor::plane(plan)?;
+        let cursor_plane = cursor::plane(&plan)?;
         let image = cursor_plane.as_ref().map(|plane| plane.images.fb());
 
         for (obj, key, id, value) in &plan.props {
@@ -143,7 +144,7 @@ impl<'a> Session<'a> {
             let value = match key.as_str() {
                 "MODE_ID" => blob.into(),
                 "HDR_OUTPUT_METADATA" => hdr.unwrap_or(0).into(),
-                "FB_ID" => buffers[0].fb.into(),
+                "FB_ID" => buffers[0].fb.id.into(),
                 _ => *value,
             };
 
@@ -169,8 +170,7 @@ impl<'a> Session<'a> {
         Ok(Self {
             poll,
             watchdog,
-            plan,
-            tty,
+            devices,
             phase: Phase::Active,
             inputs: vec![],
             hotplug,
@@ -178,6 +178,8 @@ impl<'a> Session<'a> {
             vt_keys: 0,
             buffers,
             next: 0,
+            first_presented: false,
+            blobs: [Some(blob), hdr],
             initial,
             flip,
             fb: fb.ok_or("no FB_ID")?,
@@ -197,11 +199,12 @@ impl<'a> Session<'a> {
             scanout_device: None,
             scanned_out: false,
             cursor_generation: 0,
+            plan,
             cursor: Rect::new(0, 0, 12, 20),
         })
     }
 
-    fn drop_master(&mut self) -> io::Result<()> {
+    fn restore_output(&mut self) -> io::Result<()> {
         if std::mem::take(&mut self.enabled)
             && let Some(vrr) = &self.vrr
         {
@@ -211,69 +214,36 @@ impl<'a> Session<'a> {
                 .and_then(|()| request.commit(0, 0));
         }
 
-        let restore = if self.modeset {
+        if self.modeset {
             Ok(())
         } else {
             self.plan.restore_color()
-        };
-        self.plan.card.drop_master()?;
-
-        restore
+        }
     }
 
-    fn finish_release(&mut self) -> Result<()> {
-        self.drop_master()?;
-        self.tty.release()?;
+    pub fn presented(&self) -> bool {
+        self.first_presented
+    }
+
+    pub fn pause(&mut self, state: &mut State, cooperative: bool) -> Result<()> {
+        if cooperative {
+            self.restore_output()?;
+        }
+
         self.phase = Phase::Paused;
+        self.poll.unwatch(self.plan.card.as_fd())?;
 
-        Ok(())
-    }
-
-    pub fn switch(&mut self, release: bool, s: &mut State) -> Result<()> {
-        let required = if release {
-            Phase::Active
-        } else {
-            Phase::Paused
-        };
-
-        if self.phase != required || !self.tty.active()? {
-            return Ok(());
+        for slot in 0..self.inputs.len() {
+            if self.inputs[slot].is_some() {
+                self.remove_input(slot, state);
+            }
         }
 
-        if release {
-            for slot in 0..self.inputs.len() {
-                if self.inputs[slot].is_some() {
-                    self.release_pressed(slot, s);
-                }
-            }
-
-            self.inputs.clear();
-            self.held.fill(0);
-            self.vt_keys = 0;
-            s.reset_input();
-            self.cancel_repaint()?;
-
-            if self.pending.is_some() {
-                self.phase.pause(true);
-            } else {
-                self.finish_release()?;
-                s.trace.push(Event::Number("kms-pause", s.seq));
-            }
-        } else {
-            self.tty.acquire()?;
-
-            // A second switch can be pending by the time VT_RELDISP consumes the ack.
-            if !self.tty.active()? {
-                return Ok(());
-            }
-
-            self.plan.card.set_master()?;
-            self.phase = Phase::Active;
-            self.modeset = true;
-            self.timing = timing::Timing::new(self.plan.refresh_mhz());
-            s.dirty.add(s.bounds());
-            s.trace.push(Event::Number("kms-resume", s.seq));
-        }
+        state.reset_input();
+        state
+            .trace
+            .push(crate::trace::Event::Number("kms-pause", state.seq));
+        self.cancel_repaint()?;
 
         Ok(())
     }
@@ -282,7 +252,11 @@ impl<'a> Session<'a> {
 impl Drop for Session<'_> {
     fn drop(&mut self) {
         if self.phase != Phase::Paused {
-            let _ = self.drop_master();
+            let _ = self.restore_output();
+        }
+
+        for blob in self.blobs.into_iter().flatten() {
+            let _ = self.plan.card.destroy_blob(blob);
         }
     }
 }

@@ -99,7 +99,7 @@ libs/                shared libraries
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, and asynchronous commands
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
-    login/           lib `stilra-login`: session lookup, sleep inhibitors and logind action requests
+    login/           lib `stilra-login`: session lookup, seat control and device leases, sleep inhibitors and logind action requests
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
@@ -227,6 +227,8 @@ handlers/shell/xwayland_shell.rs  privileged Xwayland surface role
 handlers/selection/data_device.rs, handlers/selection/primary_selection.rs, handlers/selection/data_control.rs, handlers/selection/ext_data_control.rs, handlers/selection/wlr_data_control.rs  clipboard and primary selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/shell/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/capture/image_capture_source.rs, handlers/capture/image_copy_capture.rs  ext-image-copy-capture over capture/; handlers/shell/foreign_toplevel_list.rs toplevel capture sources
+backend/kms/devices.rs  logind seat leases, pause and resume dispatch (libs/services/login/src/seat.rs)
+backend/kms/startup.rs  first-presentation deadline for packages/compositor/wm/stilra-session
 backend/kms/plan/matrix.rs  dry-run CRTC CTM and degamma/gamma payloads
 backend/kms/plan/rotation.rs  dry-run primary-plane rotation and composition fallback
 render/hdr_icc.rs  ICC correction wiring for composed HDR damage

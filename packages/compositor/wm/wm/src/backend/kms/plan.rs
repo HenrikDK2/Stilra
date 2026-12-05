@@ -192,7 +192,7 @@ fn select(
 impl Plan {
     pub fn dry_run(opts: &Options) -> Result<()> {
         let Some(dir) = &opts.snapshot else {
-            return Self::discover(opts).map(drop);
+            return Self::discover(opts, |path| Card::open(path, false)).map(drop);
         };
 
         let connectors = dir.join("connectors");

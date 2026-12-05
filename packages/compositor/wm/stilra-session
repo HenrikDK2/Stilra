@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -eu
+
+state=${XDG_STATE_HOME:-"$HOME/.local/state"}/stilra
+(umask 077; mkdir -p -- "$state" && touch -- "$state/session.log")
+exec > >(tee -a -- "$state/session.log" | systemd-cat -t stilra-session) 2>&1
+
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=wm XDG_SESSION_DESKTOP=stilra
+export WAYLAND_DISPLAY="wayland-stilra-$$"
+export NIXOS_OZONE_WL=1 ELECTRON_OZONE_PLATFORM_HINT=auto
+timeout 10 dbus-update-activation-environment --systemd XDG_SESSION_TYPE XDG_CURRENT_DESKTOP \
+    XDG_SESSION_DESKTOP WAYLAND_DISPLAY NIXOS_OZONE_WL ELECTRON_OZONE_PLATFORM_HINT || {
+    echo "Stilra could not import the Wayland session environment" >&2
+    exit 1
+}
+exec "$(dirname -- "$0")/wm" --backend kms --socket "$WAYLAND_DISPLAY"

@@ -1,6 +1,7 @@
 //! Device-free repaint and flip events on an absolute monotonic clock.
 
 mod controls;
+mod seat;
 
 use super::{Options, Phase, plan::vrr, timing};
 
@@ -23,6 +24,7 @@ enum Wake {
 pub(crate) struct Clock {
     timing: timing::Timing,
     phase: Phase,
+    seat: Option<seat::Fixture>,
     controls: Option<controls::Controls>,
     vrr: vrr::Plan,
     enabled: bool,
@@ -43,6 +45,7 @@ impl Options {
         Some(Clock {
             timing: timing::Timing::new(refresh_mhz),
             phase: Phase::Active,
+            seat: None,
             controls: None,
             vrr: vrr::Plan::fake(self),
             enabled: false,
@@ -63,6 +66,8 @@ impl Clock {
     }
 
     pub(in crate::backend) fn watch(&mut self, poll: &Poll) -> io::Result<()> {
+        self.seat = seat::Fixture::start(poll)?;
+
         if let Some(directory) = std::env::var_os("WM_TEST_KMS_NODES") {
             self.controls = Some(controls::Controls::new(directory.into(), poll)?);
         }
@@ -121,6 +126,20 @@ impl Clock {
             controls.reconcile(poll, state)?;
         }
 
+        Ok(())
+    }
+
+    pub(in crate::backend) fn seat_event(
+        &mut self,
+        state: &mut State,
+        timer: &Timer,
+    ) -> io::Result<()> {
+        let mut seat = self
+            .seat
+            .take()
+            .ok_or_else(|| io::Error::other("missing fake seat"))?;
+        seat.dispatch(self, state, timer)?;
+        self.seat = Some(seat);
         Ok(())
     }
 
@@ -249,6 +268,10 @@ impl Clock {
                 self.submit(state, timer, true, self.vrr.enabled(state))?;
             }
             Some(Wake::Complete { at, flip, .. }) => {
+                if flip && let Some(seat) = &mut self.seat {
+                    seat.presented();
+                }
+
                 self.sequence = self.sequence.wrapping_add(1);
                 let event = FlipEvent {
                     page_flip: flip,

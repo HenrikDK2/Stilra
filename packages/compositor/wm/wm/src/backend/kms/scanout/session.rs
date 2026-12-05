@@ -11,7 +11,7 @@ use wm_core::layout::Rect;
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
 /// framebuffer replaces the composed one.
 pub(in crate::backend::kms) fn apply(
-    device: Option<&CardDevice<'_>>,
+    device: Option<&CardDevice>,
     state: &State,
     out: &mut drm::AtomicRequest,
 ) -> Result<()> {

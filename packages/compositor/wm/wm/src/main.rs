@@ -35,6 +35,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     options.renderer.prepare()?;
+    let scale = args::time_scale(&options.backend);
+    let signals = stilra_sys::event::Signals::with_shutdown_deadline(
+        std::time::Duration::from_secs(2) / scale,
+    )?;
+    let mut startup = (options.backend == "kms" && !options.kms_options.dry)
+        .then(|| backend::kms::startup::deadline(scale))
+        .transpose()?;
 
     let Some(config::startup::Startup {
         path: config_path,
@@ -87,22 +94,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
 
-    let plan = if backend == "kms" {
-        Some(backend::kms::Plan::discover(&kms_options)?)
-    } else {
-        None
-    };
+    let devices = (backend == "kms")
+        .then(backend::kms::devices::Devices::new)
+        .transpose()?
+        .map(std::cell::RefCell::new);
+    let plan = devices
+        .as_ref()
+        .map(|devices| devices.borrow_mut().discover(&kms_options))
+        .transpose()?;
 
     if let Some(p) = &plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
 
     let refresh_mhz = args::refresh_mhz(plan.as_ref(), &backend, refresh);
-
-    let scale = args::time_scale(&backend);
-    let signals = stilra_sys::event::Signals::with_shutdown_deadline(
-        std::time::Duration::from_secs(2) / scale,
-    )?;
 
     let mut xserver = if xmode == xwayland::Mode::Off {
         None
@@ -178,24 +183,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut headless = backend::headless::Events::new(&poll, refresh, dump, fake_clock)?;
     let watchdog = args::stall_watchdog(&backend, scale);
-    let tty = plan
-        .as_ref()
-        .map(|p| stilra_sys::device::vt::Console::enter(&p.card))
-        .transpose()?;
-    let mut kms = plan
-        .as_ref()
-        .zip(tty.as_ref())
-        .zip(watchdog.as_ref())
-        .map(|((p, t), w)| backend::kms::Session::new(p, t, &poll, w))
-        .transpose()?;
+    let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
+
     let mut nested = if backend == "nested" {
         use backend::nested::Host;
 
         Some(Host::start(&mut s, outputs, &kms_options, &poll)?)
     } else {
         if let Some(k) = &mut kms {
+            k.open_inputs(&mut s)?;
             k.draw(&mut s)?;
-        } else if s.fake_kms_clock && s.gpu.is_some() {
+        } else if s.fake_kms_clock
+            && (s.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
+        {
             s.copier.prepare();
             headless.draw(&mut s, &poll, false)?;
         } else {
@@ -208,118 +208,123 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{name}");
     io::stdout().flush()?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
-    let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-        starts.configure(&s)?;
+    starts.configure(&s)?;
 
-        while !s.exit {
-            let token = match &watchdog {
-                Some(watchdog) => watchdog.wait(&poll)?,
-                None => poll.wait()?,
-            };
+    while !s.exit {
+        let token = backend::kms::devices::wait(devices.as_ref(), watchdog.as_ref(), &poll)?;
 
-            match token {
-                handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
-                handlers::commit_timing::TOKEN => s.timing_wake()?,
-                capture::TOKEN => s.capture_fence_ready(),
-                effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
-                token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
-                token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
-                autostart::TOKEN => starts.fired(&mut s, name)?,
-                render::night_light::TOKEN => s.night_fired()?,
-                session::idle::TOKEN => s.idle_timer_fired()?,
-                session::idle::SUSPEND_TOKEN => s.suspend_ready(),
-                session::idle::screensaver::TOKEN => {
-                    session::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);
+        match token {
+            handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
+            handlers::commit_timing::TOKEN => s.timing_wake()?,
+            capture::TOKEN => s.capture_fence_ready(),
+            effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
+            token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
+            token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
+            autostart::TOKEN => starts.fired(&mut s, name)?,
+            render::night_light::TOKEN => s.night_fired()?,
+            session::idle::TOKEN => s.idle_timer_fired()?,
+            session::idle::SUSPEND_TOKEN => s.suspend_ready(),
+            session::idle::screensaver::TOKEN => {
+                session::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);
+            }
+            spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
+            9 => break,
+            8 => {
+                config::saved(
+                    watch.as_mut().unwrap(),
+                    config_path.as_deref(),
+                    &mut s,
+                    &commands,
+                    &mut starts,
+                    name,
+                )?;
+
+                if let Some(server) = &mut xserver {
+                    server.rematch_classes();
                 }
-                spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
-                9 => break,
-                8 => {
-                    config::saved(
-                        watch.as_mut().unwrap(),
-                        config_path.as_deref(),
-                        &mut s,
-                        &commands,
-                        &mut starts,
-                        name,
-                    )?;
-
-                    if let Some(server) = &mut xserver {
-                        server.rematch_classes();
-                    }
-                }
-
-                handlers::security_context::BASE..xwayland::LISTENER => {
-                    s.security_ready(token, &mut handle)?;
-                }
-                xwayland::WIRE | xwayland::TRANSFER.. => {}
-                xwayland::LISTENER => {
-                    let x = xserver.as_mut().unwrap();
-
-                    if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
-                        eprintln!("Xwayland startup failed: {e}");
-                        x.reject_pending()?;
-                    }
-                }
-                xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
-                5 => headless.tick(&mut s, refresh)?,
-                1 => socket::accept_clients(&socket, &s.policy, &mut handle)?,
-                2 => {
-                    d.dispatch_clients(&mut s)?;
-                    s.cleanup();
-                    s.update_dnd(0);
-                }
-                4 => nested.as_mut().unwrap().dispatch(&mut s)?,
-                3 => match s.programs.signals.read()? {
-                    (12, _) if kms.is_none() => s.exit = true,
-                    (17, _) => {
-                        s.reap_programs();
-
-                        if let Some(x) = &mut xserver {
-                            x.reap(&mut s, &poll)?;
-                        }
-                    }
-                    (n @ (10 | 12), 128) if kms.is_some() => {
-                        kms.as_mut().unwrap().switch(n == 10, &mut s)?
-                    }
-                    (10, _) if kms.is_none() => {
-                        headless.request_dump();
-                    }
-                    _ => {}
-                },
-                token if input_devices::source::owns(token) => s.read_fake_input(token)?,
-                token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
-                token => headless.fake_event(token, &poll, &mut s)?,
             }
 
-            if let Some(x) = &mut xserver {
-                x.update(&mut s, &poll, token)?;
+            handlers::security_context::BASE..xwayland::LISTENER => {
+                s.security_ready(token, &mut handle)?;
             }
+            xwayland::WIRE | xwayland::TRANSFER.. => {}
+            xwayland::LISTENER => {
+                let x = xserver.as_mut().unwrap();
 
-            s.schedule_commits()?;
-            s.before_draw(&handle);
-
-            if let Some(k) = &mut kms {
-                k.draw(&mut s)?
-            } else if let Some(n) = &mut nested {
-                n.draw(&mut s)?;
-            } else {
-                headless.draw(&mut s, &poll, measure_compose)?;
+                if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
+                    eprintln!("Xwayland startup failed: {e}");
+                    x.reject_pending()?;
+                }
             }
+            xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
+            5 => headless.tick(&mut s, refresh)?,
+            1 => socket::accept_clients(&socket, &s.policy, &mut handle)?,
+            2 => {
+                d.dispatch_clients(&mut s)?;
+                s.cleanup();
+                s.update_dnd(0);
+            }
+            4 => nested.as_mut().unwrap().dispatch(&mut s)?,
+            3 => match s.programs.signals.read()? {
+                (12, _) if devices.is_none() => s.exit = true,
+                (17, _) => {
+                    s.reap_programs();
 
-            s.flush_capture();
-            headless.finish_dump(&mut s)?;
-            #[cfg(feature = "input-trace")]
-            s.trace.before_client_flush();
-            d.flush_clients()?;
-            s.shm_retirement.submit();
+                    if let Some(x) = &mut xserver {
+                        x.reap(&mut s, &poll)?;
+                    }
+                }
+                (10, _) if devices.is_none() => {
+                    headless.request_dump();
+                }
+                _ => {}
+            },
+            backend::kms::devices::TOKEN if devices.is_some() => {
+                let devices = devices.as_ref().unwrap();
+                backend::kms::devices::dispatch(
+                    devices,
+                    &mut kms,
+                    &mut kms_options,
+                    &poll,
+                    watchdog.as_ref().unwrap(),
+                    &mut s,
+                )?;
+            }
+            token if input_devices::source::owns(token) => s.read_fake_input(token)?,
+            token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
+            _ if devices.is_some() => {}
+            token => headless.fake_event(token, &poll, &mut s)?,
         }
 
-        Ok(())
-    })();
+        if let Some(x) = &mut xserver {
+            x.update(&mut s, &poll, token)?;
+        }
+
+        s.schedule_commits()?;
+        s.before_draw(&handle);
+
+        if let Some(k) = &mut kms {
+            k.draw(&mut s)?
+        } else if let Some(n) = &mut nested {
+            n.draw(&mut s)?;
+        } else if devices.is_none() {
+            headless.draw(&mut s, &poll, measure_compose)?;
+        }
+
+        if kms.as_ref().is_some_and(|active| active.presented()) {
+            startup.take();
+        }
+
+        s.flush_capture();
+        headless.finish_dump(&mut s)?;
+        #[cfg(feature = "input-trace")]
+        s.trace.before_client_flush();
+        d.flush_clients()?;
+        s.shm_retirement.submit();
+    }
+
     drop(kms);
-    drop(plan);
-    drop(tty);
     s.trace.write()?;
 
-    result
+    Ok(())
 }
