@@ -38,7 +38,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | --- | --- |
 | Panel header action buttons (lock, power) | OSD + power menu merge |
 | Structure moves: packages by role, src by concern | all running agents done |
-| Optimization of every area (resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint) | stage 2 |
 | `--renderer auto` as default | Vulkan wins every bench row (stage 2) |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 | File manager (`design/files/`, S3 onward) | owner |
@@ -74,5 +73,7 @@ Method:
 3. Take the top row, fix, keep wins beyond noise, one commit per change with before/after.
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
+
+Areas to optimize: resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint.
 
 Known starting points: losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
