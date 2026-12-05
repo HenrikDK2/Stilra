@@ -36,6 +36,8 @@ impl State {
         }
 
         s.apply_representation(&mut self.trace);
+        self.commit_cursor_surface(index);
+        let s = &mut self.surfaces[index];
         s.apply_color(&mut self.trace);
 
         if let Some(region) = s.pending_opaque.take() {
@@ -74,6 +76,11 @@ impl State {
             s.limits.min != s.pending_limits.min || s.limits.max != s.pending_limits.max;
         let became_fixed = !s.limits.fixed() && s.pending_limits.fixed();
         s.limits = s.pending_limits;
+
+        if let Some(geometry) = s.pending_geometry.take() {
+            s.window_geometry = Some(geometry);
+        }
+
         let mut map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
         let mut opened = None;
 
@@ -138,12 +145,7 @@ impl State {
 
             match buffer {
                 Some(buf) => {
-                    let role = s.top.is_some()
-                        || s.xclient.is_some()
-                        || s.layer.is_some()
-                        || s.sub.is_some()
-                        || s.popup.is_some()
-                        || s.ime_popup.is_some();
+                    let role = s.has_role();
                     let dma = role && buf.data::<crate::handlers::linux_dmabuf::Image>().is_some();
                     let imported = dma && self.import_dma(index, &buf, retain);
 
@@ -156,12 +158,21 @@ impl State {
                     let s = &mut self.surfaces[index];
 
                     if imported || (role && buf.data::<Buffer>().is_some()) {
-                        let (w, h) = (s.image_w, s.image_h);
+                        // A resampled image is still buffer-sized here; the
+                        // geometry is refreshed after the resample.
+                        if !s.scaling.resample {
+                            s.refresh_geometry(self.scale);
+                        }
+
+                        let (w, h) = (s.geometry_rect().w, s.geometry_rect().h);
 
                         if s.prefer_size && s.resize_serial.is_none() && self.model.floating(s.id) {
                             if let Some(r) = self.model.rect(s.id) {
-                                let rect =
-                                    s.limits.centered((r.x + r.w / 2, r.y + r.h / 2), (w, h));
+                                let rect = s.limits.centered(
+                                    (r.x + r.w / 2, r.y + r.h / 2),
+                                    (w, h),
+                                    crate::scale::border::width(),
+                                );
                                 self.model.place(s.id, rect);
 
                                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
@@ -211,6 +222,12 @@ impl State {
         }
 
         self.finish_scaled_import(index);
+
+        if self.surfaces[index].refresh_geometry(self.scale)
+            && let Some(rect) = self.surfaces[index].rect
+        {
+            self.dirty.add(rect);
+        }
 
         if self.surfaces[index].held.is_none() {
             crate::render::hdr_surface::import(self, index);
@@ -269,7 +286,12 @@ impl State {
             && self.model.floating(id)
             && let Some(r) = self.model.rect(id)
         {
-            let rect = limits.centered((r.x + r.w / 2, r.y + r.h / 2), (r.w - 4, r.h - 4));
+            let border = crate::scale::border::width();
+            let rect = limits.centered(
+                (r.x + r.w / 2, r.y + r.h / 2),
+                (r.w - 2 * border, r.h - 2 * border),
+                border,
+            );
 
             if rect != r {
                 self.model.place(id, rect);

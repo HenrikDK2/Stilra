@@ -7,8 +7,9 @@ from flow_session import BIN, HELPER, line, session
 
 SCALE_125 = "output {\n scale = 1.25\n}\n"
 
-# One tiled window: 316x236 physical content at 2,2; 253x189 logical at 1.25.
-CONTENT = (2, 2, 316, 236)
+# One tiled window: the 3 px border (2 logical px at 1.25) leaves 314x234 physical
+# content at 3,3; 251x187 logical at 1.25.
+CONTENT = (3, 3, 314, 234)
 
 
 def columns(x):
@@ -40,7 +41,7 @@ def fractional():
             s,
             "scale-fractional",
             "output scale 2 logical 256x192",
-            "fractional buffer 316x236 logical 253x189 scale 150",
+            "fractional buffer 314x234 logical 251x187 scale 150",
         )
         assert_columns(s.frame(), *CONTENT)
         trace = s.finish()
@@ -50,12 +51,12 @@ def fractional():
 
 def legacy():
     with session(config=SCALE_125) as s:
-        client(s, "scale-legacy", "legacy buffer 253x189")
-        frame = s.frame((2, 2, 50), (150, 120, 50), (167, 120, 200), (317, 237, 200))
-        row = frame.row(120)[2 * 3 : 318 * 3 : 3]
+        client(s, "scale-legacy", "legacy buffer 251x187")
+        frame = s.frame((3, 3, 50), (150, 120, 50), (167, 120, 200), (316, 236, 200))
+        row = frame.row(120)[3 * 3 : 317 * 3 : 3]
 
-        # A 253 px buffer covers all 316 content pixels; bilinear blends at
-        # most two pixels across the 50 -> 200 edge (at 126 x 1.25 = 157.5).
+        # A 251 px buffer covers all 314 content pixels; bilinear blends at
+        # most two pixels across the 50 -> 200 edge (at 125.5 x 1.25 = 156.9).
         assert list(row) == sorted(row), row
         assert sum(1 for gray in row if gray not in (50, 200)) <= 2, row
         s.finish()
@@ -63,14 +64,14 @@ def legacy():
 
 def pointer():
     with session(config=SCALE_125) as s:
-        window = client(s, "scale-legacy", "legacy buffer 253x189")
+        window = client(s, "scale-legacy", "legacy buffer 251x187")
         sp.run(
-            [BIN / "wm-bench", "pointer", "move", "102", "52"],
+            [BIN / "wm-bench", "pointer", "move", "103", "53"],
             env=s.env,
             stdout=sp.DEVNULL,
             check=True,
         )
-        # Physical 100,50 inside the content is logical 80,40.
+        # Physical 100,50 inside the content at 3,3 is logical 80,40.
         line(window.stderr, b"motion 80.00 40.00")
         s.finish()
 
@@ -78,20 +79,20 @@ def pointer():
 def popup():
     with session(config=SCALE_125) as s:
         client(s, "scale-popup", "popup configure 10 10 20 20", "popup drawn")
-        # Logical 10,10 inside content at 2,2 is physical 15,15; 20 px is 25.
-        s.frame((14, 14, 95), (15, 15, 200), (39, 39, 200), (40, 40, 95))
+        # Logical 10,10 inside content at 3,3 is physical 16,16; 20 px is 25.
+        s.frame((15, 15, 95), (16, 16, 200), (40, 40, 200), (41, 41, 95))
         s.finish()
 
 
 def layer():
     with session(config=SCALE_125) as s:
         client(s, "scale-layer", "layer buffer 320x25")
-        # The 20 px zone reserves 25 physical rows; the tile starts below it.
+        # The 20 px zone reserves 25 physical rows; the tile starts below it, border 3.
         window = client(
-            s, "scale-fractional", "fractional buffer 316x211 logical 253x169 scale 150"
+            s, "scale-fractional", "fractional buffer 314x209 logical 251x167 scale 150"
         )
         frame = s.frame((0, 0, 255), (319, 24, 255))
-        assert_columns(frame, 2, 27, 316, 211)
+        assert_columns(frame, 3, 28, 314, 209)
         window.kill()
         s.finish()
 
@@ -99,15 +100,16 @@ def layer():
 def reload():
     with session(config=SCALE_125) as s:
         window = client(
-            s, "scale-fractional", "fractional buffer 316x236 logical 253x189 scale 150"
+            s, "scale-fractional", "fractional buffer 314x234 logical 251x187 scale 150"
         )
         (s.path / "config/stilra/config").write_text("output {\n scale = 2\n}\n")
         line(s.wm.stderr, b"^config ok$")
-        line(window.stderr, b"fractional buffer 316x236 logical 158x118 scale 240")
-        assert_columns(s.frame(), *CONTENT)
+        line(window.stderr, b"fractional buffer 312x232 logical 156x116 scale 240")
+        # Scale 2: the border is 4 px, so the content is 312x232 at 4,4.
+        assert_columns(s.frame(), 4, 4, 312, 232)
         window.kill()
         window.wait()
-        client(s, "scale-legacy", "output scale 2 logical 160x120", "legacy buffer 158x118")
+        client(s, "scale-legacy", "output scale 2 logical 160x120", "legacy buffer 156x116")
         trace = s.finish()
 
     scales = [row[1:] for row in trace if row[0] == "output-scale"]

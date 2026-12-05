@@ -1,10 +1,7 @@
 //! Floating window geometry: client size limits, drag anchors and keeping
 //! windows reachable inside the usable area.
 
-use crate::layout::{BORDER, Rect};
-
-/// Border pixels along one axis: one border on each side.
-const BORDERS: i32 = 2 * BORDER;
+use crate::layout::Rect;
 
 /// Largest accepted client size, leaving headroom for position arithmetic.
 const MAX_CLIENT_SIZE: i32 = i32::MAX / 4;
@@ -30,22 +27,24 @@ impl Limits {
     }
 
     /// Clamps an outer length (client plus borders) to the client limits.
-    fn axis(value: i32, min: i32, max: i32) -> i32 {
-        let min = min.clamp(1, MAX_CLIENT_SIZE).saturating_add(BORDERS);
+    fn axis(value: i32, min: i32, max: i32, borders: i32) -> i32 {
+        let min = min.clamp(1, MAX_CLIENT_SIZE).saturating_add(borders);
 
         let max = if max == 0 {
-            MAX_CLIENT_SIZE + BORDERS
+            MAX_CLIENT_SIZE + borders
         } else {
-            max.clamp(1, MAX_CLIENT_SIZE) + BORDERS
+            max.clamp(1, MAX_CLIENT_SIZE) + borders
         };
 
         value.clamp(min, max.max(min))
     }
 
-    /// Outer rectangle for a client `image` size, centered on `center`.
-    pub fn centered(self, center: (i32, i32), image: (i32, i32)) -> Rect {
-        let w = Self::axis(image.0 + BORDERS, self.min.0, self.max.0);
-        let h = Self::axis(image.1 + BORDERS, self.min.1, self.max.1);
+    /// Outer rectangle for a client `image` size, centered on `center`, with
+    /// a `border` on each side.
+    pub fn centered(self, center: (i32, i32), image: (i32, i32), border: i32) -> Rect {
+        let borders = 2 * border;
+        let w = Self::axis(image.0 + borders, self.min.0, self.max.0, borders);
+        let h = Self::axis(image.1 + borders, self.min.1, self.max.1, borders);
 
         Rect::new(center.0 - w / 2, center.1 - h / 2, w, h)
     }
@@ -83,13 +82,13 @@ impl Grab {
     }
 
     /// Window rectangle with the pointer at `point`: resized within `limits`
-    /// when `resize`, else moved.
-    pub fn motion(self, point: (i32, i32), resize: bool, limits: Limits) -> Rect {
+    /// when `resize` (with a `border` on each side), else moved.
+    pub fn motion(self, point: (i32, i32), resize: bool, limits: Limits, border: i32) -> Rect {
         let dx = point.0.saturating_sub(self.origin.0);
         let dy = point.1.saturating_sub(self.origin.1);
 
         if resize {
-            return self.resized(dx, dy, limits);
+            return self.resized(dx, dy, limits, 2 * border);
         }
 
         let mut moved = self.rect;
@@ -99,17 +98,19 @@ impl Grab {
         moved
     }
 
-    fn resized(self, dx: i32, dy: i32, limits: Limits) -> Rect {
+    fn resized(self, dx: i32, dy: i32, limits: Limits, borders: i32) -> Rect {
         let mut resized = self.rect;
         resized.w = Limits::axis(
             dragged_length(resized.w, dx, self.left),
             limits.min.0,
             limits.max.0,
+            borders,
         );
         resized.h = Limits::axis(
             dragged_length(resized.h, dy, self.top),
             limits.min.1,
             limits.max.1,
+            borders,
         );
 
         // Grabbed left or top edges move; the opposite edges stay put.

@@ -1,6 +1,6 @@
 //! Integer screen rectangles and their set operations.
 
-/// Window border width in pixels on each side of a tile.
+/// Window border width in logical pixels on each side of a tile.
 pub const BORDER: i32 = 2;
 
 /// Axis-aligned rectangle in screen pixels.
@@ -41,13 +41,13 @@ impl Rect {
         )
     }
 
-    /// Shrinks the rectangle by the border width on every side.
-    pub fn inset(self) -> Self {
+    /// Shrinks the rectangle by `border` on every side.
+    pub fn inset_by(self, border: i32) -> Self {
         Self::new(
-            self.x + BORDER,
-            self.y + BORDER,
-            (self.w - 2 * BORDER).max(0),
-            (self.h - 2 * BORDER).max(0),
+            self.x + border,
+            self.y + border,
+            (self.w - 2 * border).max(0),
+            (self.h - 2 * border).max(0),
         )
     }
 

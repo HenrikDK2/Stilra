@@ -114,7 +114,7 @@ impl State {
                     self.model.stack().position(|id| Some(id) == s.stack_root),
                 )
             })
-            .map(|s| (s.obj.clone(), s.content(), s.focusable_window()));
+            .map(|s| (s.obj.clone(), s.buffer_rect(), s.focusable_window()));
         let window = target.as_ref().and_then(|(_, _, window)| *window);
 
         if self.host.over.as_ref() != target.as_ref().map(|(s, _, _)| s) {

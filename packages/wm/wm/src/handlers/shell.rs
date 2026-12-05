@@ -79,7 +79,7 @@ impl State {
 requests!(
     xdg_surface::XdgSurface,
     wl_surface::WlSurface,
-    |s, _obj, req, surface, init| {
+    |s, obj, req, surface, init| {
         match req {
             xdg_surface::Request::AckConfigure { serial } => {
                 if let Some(top) = s.surface_mut(surface) {
@@ -88,6 +88,24 @@ requests!(
                     if top.resize_serial == Some(serial) {
                         top.resize_serial = None;
                     }
+                }
+            }
+            xdg_surface::Request::SetWindowGeometry {
+                x,
+                y,
+                width,
+                height,
+            } => {
+                if width <= 0 || height <= 0 {
+                    obj.post_error(
+                        xdg_surface::Error::InvalidSize,
+                        "window geometry size must be positive",
+                    );
+                    return;
+                }
+
+                if let Some(top) = s.surface_mut(surface) {
+                    top.pending_geometry = Some((x, y, width, height));
                 }
             }
             xdg_surface::Request::GetToplevel { id } => {

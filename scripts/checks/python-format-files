@@ -111,6 +111,7 @@ scripts/lib/bench_slot.py
 scripts/flows/nested_flows.py
 scripts/dev/desktop
 scripts/flows/scale_flow.py
+scripts/flows/geometry_flow.py
 scripts/flows/nested_panel_flow.py
 scripts/flows/panel_layout_flow.py
 scripts/flows/panel_flows.py

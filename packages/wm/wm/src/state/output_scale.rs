@@ -18,7 +18,15 @@ impl State {
 
         self.scale = scale;
         self.model.set_gap_scale(scale.units_120());
+        let client_cursor = self.cursor.source.clone();
         self.cursor.set_scale(scale);
+
+        if client_cursor.is_some() {
+            self.cursor.source = client_cursor;
+            self.apply_client_cursor();
+        }
+
+        crate::scale::border::set(scale);
 
         let (width, height) = self.logical_size();
         let text = format!("output-scale {}@{width}x{height}", scale.label());
@@ -32,6 +40,7 @@ impl State {
 
         for index in 0..self.surfaces.len() {
             self.rescale_image(index);
+            self.surfaces[index].refresh_geometry(scale);
 
             // Sizes sent before were in the old logical units.
             self.surfaces[index].configured = None;

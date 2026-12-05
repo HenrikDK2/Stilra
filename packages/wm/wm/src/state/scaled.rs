@@ -36,6 +36,12 @@ impl State {
         let surface = &mut self.surfaces[index];
         surface.scaling.commit();
 
+        // Role-less surfaces (cursors) import nothing, so there is nothing to resample.
+        if !surface.has_role() {
+            surface.scaling.resample = false;
+            return true;
+        }
+
         let Some(buffer) = buffer else {
             surface.scaling.resample = false;
             return true;

@@ -71,6 +71,10 @@ pub struct Cursor {
     cache: [Option<Option<Rc<Image>>>; NAMES.len()],
     /// Output scale; theme images load at the nominal size times this.
     scale: crate::scale::Scale,
+    /// `image` comes from a client cursor surface, not from `shape`.
+    client: bool,
+    /// The client cursor surface the pointer shows, if any (`cursor_surface.rs`).
+    pub(crate) source: Option<super::cursor_surface::Source>,
 }
 
 impl Default for Cursor {
@@ -85,6 +89,8 @@ impl Default for Cursor {
             theme: None,
             cache: std::array::from_fn(|_| None),
             scale: crate::scale::Scale::ONE,
+            client: false,
+            source: None,
         }
     }
 }
@@ -107,11 +113,13 @@ impl Cursor {
     /// Show `shape`; returns whether the shape changed. `default` is the built-in
     /// arrow, other shapes come from the theme, falling back to the arrow.
     pub fn set(&mut self, shape: u32) -> bool {
-        if shape == self.shape {
+        if shape == self.shape && !self.client {
             return false;
         }
 
         self.shape = shape;
+        self.client = false;
+        self.source = None;
 
         let image = if shape == DEFAULT {
             self.arrow.clone()
@@ -125,6 +133,25 @@ impl Cursor {
         }
 
         true
+    }
+
+    /// Show a client cursor surface's `image`; returns whether the picture changed.
+    /// The next `set` goes back to a themed shape.
+    pub(crate) fn show_client(&mut self, image: Image) -> bool {
+        if self.client && *self.image == image {
+            return false;
+        }
+
+        self.client = true;
+        self.image = Rc::new(image);
+        self.generation += 1;
+
+        true
+    }
+
+    /// Output scale cursor images are made for.
+    pub(crate) fn scale(&self) -> crate::scale::Scale {
+        self.scale
     }
 
     /// Reloads the arrow and theme images for output `scale`.
@@ -251,24 +278,10 @@ impl State {
         }
     }
 
-    fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
+    pub(super) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
         self.host
             .over
             .as_ref()
             .is_some_and(|over| over.id().same_client_as(&pointer.id()))
-    }
-
-    /// `wl_pointer.set_cursor` from the client under the pointer. The wm draws theme
-    /// cursors only: a client surface is not shown, and a null surface hides nothing
-    /// extra. Recorded in the trace for tests.
-    pub(crate) fn pointer_set_cursor(&mut self, pointer: &wl_pointer::WlPointer, hidden: bool) {
-        if !self.pointer_focused(pointer) {
-            return;
-        }
-
-        let kind = if hidden { "hidden" } else { "surface" };
-
-        self.trace
-            .push(Event::Protocol(ProtocolEvent::PointerCursor(kind)));
     }
 }

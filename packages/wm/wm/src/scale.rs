@@ -2,6 +2,7 @@
 //! clients and layout see) and physical pixels (buffers, render, damage).
 
 mod bilinear;
+pub mod border;
 pub mod resample;
 pub mod surface;
 
