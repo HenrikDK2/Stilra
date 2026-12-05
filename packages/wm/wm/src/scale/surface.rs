@@ -1,0 +1,139 @@
+//! Per-surface buffer scale, buffer transform and viewport state, and the
+//! physical size a committed buffer is drawn at.
+
+use super::Scale;
+
+/// `wl_output.transform` value; 0 is normal, 4..=7 are flipped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Transform(pub u32);
+
+impl Transform {
+    pub fn is_normal(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Transforms rotating by 90 or 270 degrees swap width and height.
+    pub fn swaps_axes(self) -> bool {
+        self.0 % 2 == 1
+    }
+}
+
+/// Double-buffered surface geometry requests, applied on commit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Geometry {
+    pub buffer_scale: i32,
+    pub transform: Transform,
+    /// Viewport source rect `(x, y, w, h)` in surface-scaled buffer coordinates.
+    pub source: Option<[f64; 4]>,
+    /// Viewport destination size in logical units.
+    pub destination: Option<(i32, i32)>,
+}
+
+impl Default for Geometry {
+    fn default() -> Self {
+        Self {
+            buffer_scale: 1,
+            transform: Transform::default(),
+            source: None,
+            destination: None,
+        }
+    }
+}
+
+/// Why a committed buffer cannot be used with the committed geometry.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Invalid {
+    /// Buffer size is not a multiple of the buffer scale.
+    BufferSize,
+    /// Viewport source without destination has a fractional size.
+    SourceSize,
+    /// Viewport source reaches outside the buffer.
+    OutOfBuffer,
+}
+
+/// How a buffer reaches the frame: its crop in buffer pixels and the
+/// physical size it covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Placement {
+    /// Logical surface size, as clients and layout see it.
+    pub logical: (i32, i32),
+    /// Physical pixels the surface covers on the output.
+    pub physical: (i32, i32),
+    /// Crop of the buffer `(x, y, w, h)` in buffer pixels (normal transform).
+    pub crop: (i32, i32, i32, i32),
+    pub transform: Transform,
+}
+
+impl Placement {
+    /// Plain 1:1 copy: full buffer, no transform, same size on the output.
+    pub fn is_identity(&self, buffer: (i32, i32)) -> bool {
+        self.transform.is_normal()
+            && self.crop == (0, 0, buffer.0, buffer.1)
+            && self.physical == buffer
+    }
+}
+
+impl Geometry {
+    /// Surface-coordinate damage in buffer pixels. Exact for plain buffer
+    /// scales; viewports and transforms damage the whole buffer.
+    pub fn surface_damage_to_buffer(&self, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+        if self.source.is_some() || self.destination.is_some() || !self.transform.is_normal() {
+            return (0, 0, i32::MAX, i32::MAX);
+        }
+
+        let factor = self.buffer_scale.max(1);
+        let grow = |value: i32| value.saturating_mul(factor);
+
+        (grow(x), grow(y), grow(w), grow(h))
+    }
+
+    /// Where a `buffer`-sized buffer goes on an output at `scale`.
+    pub fn place(&self, buffer: (i32, i32), scale: Scale) -> Result<Placement, Invalid> {
+        let factor = self.buffer_scale.max(1);
+
+        if buffer.0 % factor != 0 || buffer.1 % factor != 0 {
+            return Err(Invalid::BufferSize);
+        }
+
+        // Buffer size after transform, in surface-scaled buffer coordinates.
+        let (oriented_w, oriented_h) = if self.transform.swaps_axes() {
+            (buffer.1, buffer.0)
+        } else {
+            buffer
+        };
+        let surface_w = f64::from(oriented_w / factor);
+        let surface_h = f64::from(oriented_h / factor);
+
+        let source = self.source.unwrap_or([0., 0., surface_w, surface_h]);
+        let [source_x, source_y, source_w, source_h] = source;
+
+        if source_x + source_w > surface_w || source_y + source_h > surface_h {
+            return Err(Invalid::OutOfBuffer);
+        }
+
+        let logical = match (self.destination, self.source) {
+            (Some(size), _) => size,
+            (None, Some(_)) if source_w.fract() != 0. || source_h.fract() != 0. => {
+                return Err(Invalid::SourceSize);
+            }
+            (None, _) => (source_w as i32, source_h as i32),
+        };
+
+        // Crop back into buffer pixels; only normal transforms crop exactly,
+        // others crop the oriented rect and the resampler applies the turn.
+        let to_buffer = |value: f64| (value * f64::from(factor)).round() as i32;
+        let crop = (
+            to_buffer(source_x),
+            to_buffer(source_y),
+            to_buffer(source_w),
+            to_buffer(source_h),
+        );
+
+        Ok(Placement {
+            logical,
+            physical: scale.size_to_physical(logical),
+            crop,
+            transform: self.transform,
+        })
+    }
+}

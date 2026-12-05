@@ -30,6 +30,22 @@ fn axis(edge: u32, horizontal: bool) -> i64 {
 }
 
 impl Positioner {
+    /// Positioner values are logical; placement math runs in physical pixels.
+    fn to_physical(self, scale: crate::scale::Scale) -> Self {
+        let anchor = self.anchor;
+        let (x, y, w, h) = scale.rect_to_physical((anchor.x, anchor.y, anchor.w, anchor.h));
+        let (width, height) = scale.size_to_physical((self.w, self.h));
+
+        Self {
+            anchor: Rect::new(x, y, w, h),
+            w: width,
+            h: height,
+            dx: scale.to_physical(self.dx),
+            dy: scale.to_physical(self.dy),
+            ..self
+        }
+    }
+
     fn rect(self, parent: Rect, bounds: Rect) -> Rect {
         let coordinate = |horizontal: bool| {
             let (origin, anchor, extent, size, offset, limit) = if horizontal {
@@ -160,7 +176,8 @@ impl State {
             .find(|s| s.obj == popup.parent && s.rect.is_some())?
             .content();
 
-        Some((parent, popup.placement.rect(parent, self.bounds())))
+        let placement = popup.placement.to_physical(self.scale);
+        Some((parent, placement.rect(parent, self.bounds())))
     }
 
     pub fn position_popups(&mut self) {
@@ -303,12 +320,13 @@ requests!(
 
                     if let Some((parent, r)) = s.popup_rect(id) {
                         role.repositioned(token);
-                        role.configure(
+                        let (local_x, local_y, w, h) = s.scale.rect_to_logical((
                             r.x.saturating_sub(parent.x),
                             r.y.saturating_sub(parent.y),
                             r.w,
                             r.h,
-                        );
+                        ));
+                        role.configure(local_x, local_y, w, h);
                         s.serial = s.serial.wrapping_add(1);
                         let serial = s.serial;
 

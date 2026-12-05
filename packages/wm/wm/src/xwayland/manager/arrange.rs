@@ -168,12 +168,19 @@ impl Manager {
                 None => Some(s.bounds()),
             };
 
+            // X root coordinates are logical: X clients render at scale 1.
+            let requested = w.requested;
+            let (x, y, width, height) =
+                s.scale
+                    .rect_to_physical((requested.x, requested.y, requested.w, requested.h));
+            let requested = Rect::new(x, y, width, height);
+
             let r = base.map(|p| {
                 if w.override_redirect {
-                    w.requested
+                    requested
                 } else {
-                    let width = w.requested.w.min(p.w).max(1);
-                    let height = w.requested.h.min(p.h).max(1);
+                    let width = requested.w.min(p.w).max(1);
+                    let height = requested.h.min(p.h).max(1);
                     Rect::new(
                         p.x + (p.w - width) / 2,
                         p.y + (p.h - height) / 2,
@@ -248,14 +255,15 @@ impl Manager {
             if !w.override_redirect && surf.rect.is_some() && w.rect != Some(surf.content()) {
                 let r = surf.content();
                 w.rect = Some(r);
+                let (x, y, width, height) = s.scale.rect_to_logical((r.x, r.y, r.w, r.h));
                 self.conn.configure_window(
                     id,
                     31,
                     &[
-                        r.x as u32,
-                        r.y as u32,
-                        r.w.max(1) as u32,
-                        r.h.max(1) as u32,
+                        x as u32,
+                        y as u32,
+                        width.max(1) as u32,
+                        height.max(1) as u32,
                         0,
                     ],
                 )?;

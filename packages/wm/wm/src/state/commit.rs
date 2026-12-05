@@ -53,8 +53,14 @@ impl State {
             .as_ref()
             .and_then(Option::as_ref)
             .and_then(crate::render::direct::DirectPresent::from_resource);
-        let retain = self.retain_candidate(index);
-        let direct = self.prepare_import(index, retain);
+        if !self.begin_scaled_import(index) {
+            return;
+        }
+
+        // Resampled buffers are always copied, never presented or written in place.
+        let resample = self.surfaces[index].scaling.resample;
+        let retain = !resample && self.retain_candidate(index);
+        let direct = self.prepare_import(index, retain).filter(|_| !resample);
         let s = &mut self.surfaces[index];
         crate::render::hdr_surface::begin(s);
         s.commit_generation = s.commit_generation.wrapping_add(1);
@@ -86,23 +92,25 @@ impl State {
 
         if !s.mapped && s.configured.is_none() {
             if let (Some(p), Some(x), Some((parent, r))) = (&s.popup, &s.xdg, popup_rect) {
-                p.role.configure(
+                let (local_x, local_y, w, h) = self.scale.rect_to_logical((
                     r.x.saturating_sub(parent.x),
                     r.y.saturating_sub(parent.y),
                     r.w,
                     r.h,
-                );
+                ));
+                p.role.configure(local_x, local_y, w, h);
                 self.serial = self.serial.wrapping_add(1);
                 x.configure(self.serial);
                 s.configured = Some((r.w, r.h, false, false));
             } else if let Some(role) = &s.layer {
-                let r = s.layer_layout.rect(if s.layer_layout.zone < 0 {
+                let r = s.layer_layout.to_physical(self.scale).rect(if s.layer_layout.zone < 0 {
                     bounds
                 } else {
                     self.model.usable_area()
                 });
                 self.serial = self.serial.wrapping_add(1);
-                role.configure(self.serial, r.w as u32, r.h as u32);
+                let (w, h) = self.scale.size_to_logical((r.w, r.h));
+                role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
                 s.prefer_size = s.starts_floating(&self.apps, &self.model);
@@ -197,6 +205,8 @@ impl State {
                 }
             }
         }
+
+        self.finish_scaled_import(index);
 
         if self.surfaces[index].held.is_none() {
             crate::render::hdr_surface::import(self, index);

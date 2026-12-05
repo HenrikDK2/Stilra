@@ -41,6 +41,32 @@ impl Image {
     }
 }
 
+impl Image {
+    /// Nearest-neighbour copy scaled by `units_120` / 120, hotspot included.
+    pub fn scaled(&self, units_120: u32) -> Self {
+        let scale = |value: u32| ((u64::from(value) * u64::from(units_120) + 60) / 120) as u32;
+        let width = scale(self.width).max(1);
+        let height = scale(self.height).max(1);
+        let mut pixels = Vec::with_capacity((width * height) as usize);
+
+        for y in 0..height {
+            let source_y = (u64::from(y) * u64::from(self.height) / u64::from(height)) as u32;
+
+            for x in 0..width {
+                let source_x = (u64::from(x) * u64::from(self.width) / u64::from(width)) as u32;
+                pixels.push(self.pixels[(source_y * self.width + source_x) as usize]);
+            }
+        }
+
+        Self {
+            width,
+            height,
+            hotspot: (scale(self.hotspot.0), scale(self.hotspot.1)),
+            pixels,
+        }
+    }
+}
+
 /// Where and what to look up; `from_env` reads the libXcursor variables.
 pub struct Theme {
     name: String,
@@ -73,6 +99,13 @@ impl Theme {
             .unwrap_or(24);
 
         Self::new(name, size, search_roots())
+    }
+
+    /// Same theme at the nominal size multiplied by `units_120` / 120.
+    pub fn scaled(mut self, units_120: u32) -> Self {
+        let size = (u64::from(self.size) * u64::from(units_120) + 60) / 120;
+        self.size = (size as u32).max(1);
+        self
     }
 
     /// The first of `names` the theme (or a theme it inherits) has, at the size

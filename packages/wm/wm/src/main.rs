@@ -15,6 +15,7 @@ mod notice;
 mod overlay;
 mod pointer;
 mod render;
+mod scale;
 mod socket;
 mod spawn;
 mod state;
@@ -166,6 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, config.reference_white);
+    s.set_output_scale(config.scale_120, true);
     s.allow_tearing = !config.disable_tearing;
     s.pointer_focus.follows_mouse = !config.click_to_focus;
     s.programs.configure_spawns(&config.keys.commands);

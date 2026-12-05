@@ -75,6 +75,8 @@ mod presentation_client;
 mod primary_client;
 mod protocols_client;
 mod resize_client;
+mod scale_client;
+mod scale_events;
 mod screencopy_client;
 mod share_client;
 mod subsurface_client;
@@ -133,6 +135,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if mode.starts_with("proto-") {
         return protocols_client::run(&mode);
+    }
+
+    if mode.starts_with("scale-") {
+        return scale_client::run(&mode);
     }
 
     if mode.starts_with("color-") {

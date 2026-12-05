@@ -1,0 +1,256 @@
+//! Commit-time scaling: buffers whose placement is not 1:1 are imported at
+//! buffer size as usual, then resampled once into a physical-size image, so
+//! render, effects and capture only ever see physical pixels.
+
+use super::{PixelStorage, Rect, State};
+use crate::handlers::viewporter::Swapped;
+use crate::scale::resample::{Source, resample};
+use crate::scale::surface::{Invalid, Placement};
+use wayland_protocols::wp::viewporter::server::wp_viewport;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_surface;
+
+/// Largest buffer side imported for resampling.
+const MAX_SIDE: i32 = 8192;
+
+impl State {
+    /// Size of the pending buffer, if the commit attaches one.
+    fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
+        let buffer = self.surfaces[index].pending.as_ref()?.as_ref()?;
+
+        if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
+            return Some((shm.w, shm.h));
+        }
+
+        let image = buffer.data::<crate::handlers::linux_dmabuf::Image>()?;
+        Some((image.width, image.height))
+    }
+
+    /// Before importing: places the pending buffer, posts protocol errors,
+    /// and puts the buffer-size image back where importers expect it.
+    /// Returns false when the commit raised a protocol error.
+    pub(super) fn begin_scaled_import(&mut self, index: usize) -> bool {
+        let scale = self.scale;
+        let buffer = self.pending_buffer_size(index);
+        let surface = &mut self.surfaces[index];
+        surface.scaling.commit();
+
+        let Some(buffer) = buffer else {
+            surface.scaling.resample = false;
+            return true;
+        };
+
+        let placement = match surface.scaling.current.place(buffer, scale) {
+            Ok(placement) => placement,
+            Err(problem) => {
+                post_placement_error(&surface.obj, surface.scaling.viewport.as_ref(), problem);
+                return false;
+            }
+        };
+
+        let resample = !placement.is_identity(buffer);
+        surface.scaling.resample = resample;
+
+        // Importers update the buffer-size image; park the physical one.
+        if let Some(parked) = surface.scaling.other.take() {
+            let physical = Swapped {
+                pixels: std::mem::replace(&mut surface.pixels, parked.pixels),
+                width: surface.image_w,
+                height: surface.image_h,
+            };
+            surface.image_w = parked.width;
+            surface.image_h = parked.height;
+            surface.solid_rows.clear();
+            surface.solid_rows.resize(
+                if surface.alpha { parked.height as usize } else { 0 },
+                None,
+            );
+
+            if resample {
+                surface.scaling.other = Some(Box::new(physical));
+            }
+        }
+
+        surface.scaling.placement = resample.then_some(placement);
+        true
+    }
+
+    /// Largest image importers keep for surface `index`: the output, or the
+    /// buffer itself when it is resampled afterwards.
+    pub(crate) fn import_limit(&self, index: usize) -> (i32, i32) {
+        if self.surfaces[index].scaling.resample {
+            (MAX_SIDE, MAX_SIDE)
+        } else {
+            (self.w, self.h)
+        }
+    }
+
+    /// After importing: resamples the damaged area into the physical image
+    /// and turns the commit's damage into physical pixels.
+    pub(super) fn finish_scaled_import(&mut self, index: usize) {
+        let surface = &mut self.surfaces[index];
+
+        if !surface.scaling.resample {
+            return;
+        }
+
+        surface.scaling.resample = false;
+
+        let Some(placement) = surface.scaling.placement else {
+            return;
+        };
+
+        let (width, height) = placement.physical;
+        let bytes = width as usize * height as usize * 4;
+        let mut physical = surface
+            .scaling
+            .other
+            .take()
+            .filter(|parked| (parked.width, parked.height) == (width, height))
+            .map(|parked| parked.pixels);
+        let full = physical.is_none();
+        let mut target = physical.take().unwrap_or_else(|| PixelStorage::new(bytes));
+
+        let areas = if full {
+            vec![(0, 0, width, height)]
+        } else {
+            surface
+                .damage
+                .iter()
+                .map(|rect| physical_damage(rect, &placement))
+                .collect()
+        };
+
+        let source = Source {
+            pixels: &surface.pixels,
+            width: surface.image_w,
+            height: surface.image_h,
+            ten_bit: surface.ten_bit,
+        };
+
+        for &area in &areas {
+            resample(&source, &placement, &mut target, area);
+        }
+
+        let unscaled = Swapped {
+            pixels: std::mem::replace(&mut surface.pixels, target),
+            width: surface.image_w,
+            height: surface.image_h,
+        };
+        surface.scaling.other = Some(Box::new(unscaled));
+        surface.image_w = width;
+        surface.image_h = height;
+        surface.solid_rows.clear();
+        surface
+            .solid_rows
+            .resize(if surface.alpha { height as usize } else { 0 }, None);
+
+        surface.damage.clear();
+
+        for (x, y, w, h) in areas {
+            surface.damage.add(Rect::new(x, y, w, h));
+        }
+    }
+}
+
+impl State {
+    /// After an output scale change: rebuilds the shown image of surface
+    /// `index` from its buffer-size pixels at the new physical size.
+    /// Surfaces without CPU pixels catch up on their next commit.
+    pub(super) fn rescale_image(&mut self, index: usize) {
+        let scale = self.scale;
+        let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
+        let surface = &mut self.surfaces[index];
+
+        if surface.held.is_some()
+            || surface.hdr.is_some()
+            || first_buffer == Some(surface.id)
+            || !surface.has_committed_buffer
+        {
+            return;
+        }
+
+        // Put the buffer-size image back as the shown one.
+        if let Some(parked) = surface.scaling.other.take() {
+            surface.pixels = parked.pixels;
+            surface.image_w = parked.width;
+            surface.image_h = parked.height;
+        }
+
+        let buffer = (surface.image_w, surface.image_h);
+        let bytes = buffer.0 as usize * buffer.1 as usize * 4;
+
+        if buffer.0 <= 0 || buffer.1 <= 0 || surface.pixels.len() < bytes {
+            return;
+        }
+
+        surface.solid_rows.clear();
+        surface
+            .solid_rows
+            .resize(if surface.alpha { buffer.1 as usize } else { 0 }, None);
+        surface.damage.clear();
+        surface.damage.add(Rect::new(0, 0, buffer.0, buffer.1));
+
+        let placement = surface.scaling.current.place(buffer, scale).ok();
+        surface.scaling.placement = placement.filter(|placement| !placement.is_identity(buffer));
+        surface.scaling.resample = surface.scaling.placement.is_some();
+        self.finish_scaled_import(index);
+
+        let surface = &mut self.surfaces[index];
+
+        if let Some(gpu) = &mut self.gpu {
+            gpu.damage(surface);
+        }
+
+        surface.damage.clear();
+    }
+}
+
+/// Physical area a buffer damage rect can change, widened by a pixel for the
+/// bilinear footprint. Transformed buffers damage everything.
+fn physical_damage(rect: Rect, placement: &Placement) -> (i32, i32, i32, i32) {
+    let (width, height) = placement.physical;
+    let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
+
+    if !placement.transform.is_normal() || crop_w <= 0 || crop_h <= 0 {
+        return (0, 0, width, height);
+    }
+
+    let map = |value: i32, start: i32, length: i32, target: i32| {
+        i64::from(value - start) * i64::from(target) / i64::from(length)
+    };
+
+    let left = map(rect.x, crop_x, crop_w, width) - 1;
+    let top = map(rect.y, crop_y, crop_h, height) - 1;
+    let right = map(rect.x + rect.w, crop_x, crop_w, width) + 2;
+    let bottom = map(rect.y + rect.h, crop_y, crop_h, height) + 2;
+
+    let left = left.clamp(0, i64::from(width)) as i32;
+    let top = top.clamp(0, i64::from(height)) as i32;
+    let right = right.clamp(0, i64::from(width)) as i32;
+    let bottom = bottom.clamp(0, i64::from(height)) as i32;
+
+    (left, top, right - left, bottom - top)
+}
+
+fn post_placement_error(
+    surface: &wl_surface::WlSurface,
+    viewport: Option<&wp_viewport::WpViewport>,
+    problem: Invalid,
+) {
+    match (problem, viewport) {
+        (Invalid::BufferSize, _) => surface.post_error(
+            wl_surface::Error::InvalidSize,
+            "buffer size is not a multiple of the buffer scale",
+        ),
+        (Invalid::SourceSize, Some(viewport)) => viewport.post_error(
+            wp_viewport::Error::BadSize,
+            "source size is not integer and no destination is set",
+        ),
+        (Invalid::OutOfBuffer, Some(viewport)) => viewport.post_error(
+            wp_viewport::Error::OutOfBuffer,
+            "source rectangle extends outside the buffer",
+        ),
+        (_, None) => surface.post_error(0u32, "invalid viewport"),
+    }
+}

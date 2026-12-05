@@ -7,6 +7,8 @@ mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
 mod pass;
+mod output_scale;
+mod scaled;
 mod shm;
 mod size_sync;
 pub use size_sync::SizeSync;
@@ -53,6 +55,7 @@ pub struct Surface {
     pub(crate) held: Option<crate::render::direct::DirectPresent>,
     pub has_committed_buffer: bool,
     pub tearing: crate::handlers::tearing_control::Hints,
+    pub scaling: crate::handlers::viewporter::SurfaceScale,
     pub representation: Option<Box<crate::handlers::color_representation::RepresentationState>>,
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
     pub xclient: Option<wayland_server::backend::ClientId>,
@@ -194,6 +197,9 @@ pub struct State {
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
     pub outputs: Vec<WlOutput>,
+    pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
+    /// Output scale; layout and clients use `w`, `h` divided by it.
+    pub scale: crate::scale::Scale,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
@@ -287,6 +293,8 @@ impl State {
             pointers: vec![],
             foreign: Default::default(),
             outputs: vec![],
+            xdg_outputs: vec![],
+            scale: crate::scale::Scale::ONE,
             demand_focus: None,
             focused: None,
             keymap,
@@ -310,6 +318,11 @@ impl State {
 
     pub fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.w, self.h)
+    }
+
+    /// Output size in logical units.
+    pub fn logical_size(&self) -> (i32, i32) {
+        self.scale.size_to_logical((self.w, self.h))
     }
 
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

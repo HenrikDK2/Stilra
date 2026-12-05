@@ -115,6 +115,8 @@ pub struct Config {
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
     pub reference_white: Option<u16>,
+    /// Output scale in 120ths (`output { scale }`); `None` means 1.
+    pub scale_120: Option<u32>,
     /// Top-level gaps; layouts without their own gaps inherit them.
     gaps: Gaps,
     pub window: Effects,

@@ -143,10 +143,22 @@ impl Layout {
     }
 
     /// Writes each occupied slot once. Column membership is indexed when parsing.
-    pub fn arrange(&self, w: i32, h: i32, count: usize, mut place: impl FnMut(usize, Rect)) {
+    /// Configured gaps are multiplied by `gap_scale` (120ths, the output scale).
+    pub fn arrange(
+        &self,
+        w: i32,
+        h: i32,
+        count: usize,
+        gap_scale: u32,
+        mut place: impl FnMut(usize, Rect),
+    ) {
+        let scaled = |gap: Option<i32>| {
+            let gap = i64::from(gap.unwrap_or(0));
+            ((gap * i64::from(gap_scale) + 60) / 120) as i32
+        };
         let gaps = GapSizes {
-            inner: self.gaps.inner.unwrap_or(0),
-            outer: self.gaps.outer.unwrap_or(0),
+            inner: scaled(self.gaps.inner),
+            outer: scaled(self.gaps.outer),
         };
 
         if gaps.inner == 0 && gaps.outer == 0 {

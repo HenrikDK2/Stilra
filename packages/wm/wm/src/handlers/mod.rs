@@ -66,6 +66,7 @@ mod shm;
 mod subcompositor;
 pub mod tearing_control;
 mod toplevel;
+pub(crate) mod viewporter;
 pub(crate) mod toplevel_icon;
 mod virtual_keyboard;
 pub mod virtual_pointer;
@@ -82,6 +83,7 @@ pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
     cursor_shape::register(d);
     presentation::register(d);
     tearing_control::register(d);
+    viewporter::register(d);
     toplevel_icon::register(d);
     panel::register(d);
     workspace::register(d);

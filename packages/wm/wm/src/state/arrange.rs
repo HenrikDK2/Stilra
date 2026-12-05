@@ -22,7 +22,7 @@ impl State {
             let rect = if !s.mapped {
                 None
             } else if s.layer.is_some() {
-                Some(s.layer_layout.rect(s.layer_bounds))
+                Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
             } else if let Some(id) = full {
                 (s.id == id).then_some(bounds)
             } else {
@@ -55,7 +55,8 @@ impl State {
 
                 if s.configured != Some(cfg) {
                     self.serial = self.serial.wrapping_add(1);
-                    role.configure(self.serial, r.w as u32, r.h as u32);
+                    let (w, h) = self.scale.size_to_logical((r.w, r.h));
+                    role.configure(self.serial, w as u32, h as u32);
                     s.configured = Some(cfg);
                 }
             }
@@ -139,7 +140,8 @@ impl State {
                 states.extend((xdg_toplevel::State::Activated as u32).to_ne_bytes())
             }
 
-            top.configure(w, h, states);
+            let (logical_w, logical_h) = self.scale.size_to_logical((w, h));
+            top.configure(logical_w, logical_h, states);
             self.serial = self.serial.wrapping_add(1);
             xdg.configure(self.serial);
             let size_changed = s.configured.is_none_or(|old| (old.0, old.1) != (w, h));

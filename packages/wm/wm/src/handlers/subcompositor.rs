@@ -301,8 +301,8 @@ impl State {
                     .filter(|_| s.mapped)
                     .map(|p| {
                         Rect::new(
-                            p.x.saturating_add(sub.offset.0),
-                            p.y.saturating_add(sub.offset.1),
+                            p.x.saturating_add(self.scale.to_physical(sub.offset.0)),
+                            p.y.saturating_add(self.scale.to_physical(sub.offset.1)),
                             s.image_w,
                             s.image_h,
                         )
