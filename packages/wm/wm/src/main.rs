@@ -33,7 +33,7 @@ fn main() -> std::process::ExitCode {
     reason = "quality backlog: extract named steps"
 )]
 fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
-    options.renderer.prepare()?;
+    gpu::Selection::prepare()?;
     let scale = args::time_scale(&options.backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
