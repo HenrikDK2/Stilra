@@ -210,17 +210,27 @@ impl State {
 
                     if let Some(visual) = s.visual {
                         let opacity = if EFFECTS { s.effects.opacity } else { 100 };
-                        let under = animated::beneath(&mut self.frame, stride, r, painted);
+                        let visual = animated::Visual {
+                            opacity: (u16::from(visual.opacity) * u16::from(opacity) / 100) as u8,
+                            ..visual
+                        };
+
+                        let picture = animated::Picture::of(s, visual.base);
+                        let under = painted.unwrap_or_else(|| {
+                            let cover = if self.capture.exclude.is_empty() {
+                                picture.swipe_cover(visual, area)
+                            } else {
+                                Rect::default()
+                            };
+                            clear_around(&mut self.frame, stride, r, cover, BACKGROUND);
+                            r
+                        });
                         self.capture.stash(s.id, area, &self.frame, self.w, false);
                         animated::paint(
                             &mut self.frame,
                             stride,
-                            &animated::Picture::of(s, visual.base),
-                            animated::Visual {
-                                opacity: (u16::from(visual.opacity) * u16::from(opacity) / 100)
-                                    as u8,
-                                ..visual
-                            },
+                            &picture,
+                            visual,
                             area,
                             &mut self.anim.scratch,
                         );
