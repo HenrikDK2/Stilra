@@ -7,7 +7,7 @@ use crate::capture::{
     cursor::{self, Draw, Placed},
     damage::FrameDamage,
     hdr_stream::{self, XR30},
-    jobs::{Finished, Jobs, Outcome, Owner},
+    jobs::{Finished, Jobs, Outcome},
     slot_write::{self, Picture},
     stream::{Placement, Stream},
     stream_cursor::{self, Mode},
@@ -16,8 +16,13 @@ use crate::capture::{
 
 use crate::handlers::share::protocol::wm_share_session_v1::State as Shown;
 use crate::state::PixelStorage;
-use std::{os::fd::AsFd, sync::Arc};
-use stilra_sys::{event::Poll, time::monotonic_ns};
+use std::{
+    io,
+    os::fd::{AsFd, OwnedFd},
+    sync::Arc,
+};
+
+use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -39,7 +44,7 @@ fn embedded_cursor(
 /// What one stream's delivery reads, and the worker queue it hands the write to.
 pub(super) struct Delivery<'a> {
     pub(super) frame: &'a PixelStorage,
-    pub(super) window_pixels: Option<stilra_sys::memory::PixelLease>,
+    pub(super) window_pixels: Option<PixelLease>,
     pub(super) offset: usize,
     pub(super) pq: Option<&'a Arc<Vec<u32>>>,
     pub(super) stride: usize,
@@ -65,6 +70,49 @@ pub(crate) struct StreamCopy {
     composed_ns: u64,
     /// Main-thread time spent submitting the write.
     submit_ns: u64,
+}
+
+/// Owned source and destination for a portal slot write on the capture worker.
+pub(in crate::capture) struct StreamWrite {
+    lease: Option<PixelLease>,
+    pq: Option<Arc<Vec<u32>>>,
+    target: Arc<Target>,
+    damage: FrameDamage,
+    picture: Picture,
+    dmabuf: Option<Arc<OwnedFd>>,
+    stride: usize,
+    offset: usize,
+    protected: bool,
+}
+
+impl StreamWrite {
+    pub(in crate::capture) fn run(self) -> io::Result<()> {
+        let Some(lease) = self.lease else {
+            let frame = self.pq.as_deref().map(Vec::as_slice);
+            return hdr_stream::write(
+                &self.target,
+                &self.damage,
+                &self.picture,
+                frame,
+                self.stride / BYTES_PER_PIXEL,
+            );
+        };
+
+        let source = Source {
+            frame: &lease.bytes()[self.offset..],
+            stride: self.stride,
+            pool: None,
+            lease: (!self.protected).then_some(&lease),
+        };
+
+        slot_write::write_sdr(
+            &self.target,
+            &self.damage,
+            &self.picture,
+            &source,
+            self.dmabuf.as_deref(),
+        )
+    }
 }
 
 /// Start filling the stream's oldest armed slot if it has damage; returns the trace event.
@@ -149,36 +197,21 @@ pub(super) fn deliver(
             .window_pixels
             .unwrap_or_else(|| delivery.frame.lend())
     });
-    let frame_stride = delivery.stride;
-    let offset = delivery.offset;
-    let protected = std::mem::take(&mut stream.protect);
-    let job_target = target.clone();
-
-    let write = move || {
-        let Some(lease) = lease else {
-            let frame = pq.as_deref().map(Vec::as_slice);
-            return hdr_stream::write(
-                &job_target,
-                &damage,
-                &picture,
-                frame,
-                frame_stride / BYTES_PER_PIXEL,
-            );
-        };
-
-        let source = Source {
-            frame: &lease.bytes()[offset..],
-            stride: frame_stride,
-            pool: None,
-            lease: (!protected).then_some(&lease),
-        };
-
-        slot_write::write_sdr(&job_target, &damage, &picture, &source, dmabuf.as_deref())
+    let write = StreamWrite {
+        lease,
+        pq,
+        target: target.clone(),
+        damage,
+        picture,
+        dmabuf,
+        stride: delivery.stride,
+        offset: delivery.offset,
+        protected: std::mem::take(&mut stream.protect),
     };
 
     delivery
         .jobs
-        .spawn(delivery.poll, Owner::Stream(stream.id), write)
+        .write_stream(delivery.poll, stream.id, write)
         .map_err(|_| ())?;
 
     stream.copying = Some(StreamCopy {

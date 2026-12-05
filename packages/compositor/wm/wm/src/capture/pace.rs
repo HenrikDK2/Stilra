@@ -28,7 +28,7 @@ use crate::{
 };
 
 use copy::{Delivery, deliver};
-pub(super) use copy::{StreamCopy, finish};
+pub(super) use copy::{StreamCopy, StreamWrite, finish};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;

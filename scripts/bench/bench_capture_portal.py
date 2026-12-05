@@ -57,7 +57,7 @@ def portal_copies(size, content, stream, frames, embedded=False, window=False):
 
         for index in range(frames + WARMUP):
             portal.ok(f"arm bench {index % 4}")
-            portal.frame("bench")
+            portal.frame("bench", pixels=False)
 
         events = s.finish()
 
@@ -103,7 +103,7 @@ def share_compose(size, shared, frames, border=None):
 
             for index in range(frames + WARMUP):
                 portal.ok(f"arm bench {index % 4}")
-                portal.frame("bench")
+                portal.frame("bench", pixels=False)
         else:
             # Unshared, the photo animates at the output rate meanwhile.
             time.sleep(1)

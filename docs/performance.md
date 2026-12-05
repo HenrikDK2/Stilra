@@ -60,6 +60,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reconcile only changed objects; build tables and indexes once, keep them across unchanged reloads (73074b9).
 - Specialize exact ratios and unscaled cases: own loop, blend straight from source, no per-row gather (software retile 4365 -> 1987 µs).
 - Mostly-empty masks (rings, outlines): blend the edge and corner parts only, never scan the interior (ring 912x80 px 24 -> 6.5 µs).
+- Benchmark display overlay passes while readback is active. Narrow Vulkan ring passes preserved pixels but raised the best of eight 5120x1440 shared compose p99 from 69.35 to 77.58 ms on lavapipe.
 - Cull clipped shape parts before looking up masks (5120x1440 panel geometry best-of-eight p99 133.75 -> 113.28 µs).
 - Key files read by many consumers: keep only the group and keys used, drop other-locale keys unallocated (182 `.desktop` full scan 4.2 -> 2.75 ms).
 
@@ -90,6 +91,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Hold less memory
 
 - Reuse scratch while active; shrink when the consumer leaves (fb40dde 28.13 -> 0.02 MiB).
+- Queue recurring worker jobs by value in reusable storage. Portal frames skip the job wrapper allocation after queue warmup and keep the existing completion signal.
 - Bound every cache by entries and bytes; report retained bytes (33b57b7 31.5 -> 4.0 MB).
 - One loaded copy per font file, shared by every family that falls back to it (panel PSS 11150 -> 8884 KiB, startup min 13.6 -> 12.8 ms).
 - Free large data after its last consumer or its idle deadline; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB; idle portal PSS 10,800 -> 6,444 KiB).
@@ -134,7 +136,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 ## Measure honestly
 
 - Measure in the same slice: timing plus identical-output check; bench row ships with the feature (p50/p99, CPU, PSS, idle wakeups, 1080p and 5120x1440).
-- Rows assert the path their name claims; a stale path hid a 3.6 ms copy.
+- Assert the measured path and time deferred work separately from dispatch (rotated 5120x1440 SHM p99: 13 µs dispatch/completion, 5.87 ms worker).
 - Measure slot copies apart from paint before changing buffer history (panel volume smoke 0.84–1.14 µs copy vs 41–49 µs rail paint).
 - Realistic content and a neighbour scenario; synthetic only as labelled extras; no benchmark-only tricks (b33492c revert).
 - Time end to end: GPU from recording to fence (0.94 vs 1.90 ms), commit to frame callback (frame 308 -> 67 ms); compose time alone misses import, conversion, reclaims.

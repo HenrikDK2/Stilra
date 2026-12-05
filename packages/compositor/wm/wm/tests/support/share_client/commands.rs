@@ -58,7 +58,8 @@ impl Driver {
             ["session", arguments @ ..] => self.session(arguments),
             ["pool", arguments @ ..] => self.pool(arguments),
             ["arm", name, slot] => self.arm(name, slot.parse()?),
-            ["wait", name] => self.wait(name),
+            ["wait", name] => self.wait(name, true),
+            ["wait-ready", name] => self.wait(name, false),
             ["poll"] => self.poll(),
             ["retarget", name, source] => {
                 let source = self.source_named(source)?.clone();

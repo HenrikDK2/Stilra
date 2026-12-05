@@ -134,7 +134,7 @@ impl Driver {
     }
 
     /// Take the oldest `ready` or `capture_failed` of this session, blocking until one arrives.
-    pub(super) fn wait(&mut self, name: &str) -> Outcome<String> {
+    pub(super) fn wait(&mut self, name: &str, dump: bool) -> Outcome<String> {
         let delivery = loop {
             if let Some(delivery) = self.take_delivery(name) {
                 break delivery;
@@ -150,8 +150,10 @@ impl Driver {
             Err(reason) => return Ok(format!("failed {name} slot={slot} reason={reason}")),
         };
 
-        let rgb = self.read_rgb(name, slot, frame.crop)?;
-        std::fs::write(self.directory.join(format!("{name}.rgb")), rgb)?;
+        if dump {
+            let rgb = self.read_rgb(name, slot, frame.crop)?;
+            std::fs::write(self.directory.join(format!("{name}.rgb")), rgb)?;
+        }
 
         Ok(ready_line(name, slot, &frame))
     }

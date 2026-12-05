@@ -12,7 +12,7 @@ use std::{io, os::fd::AsFd};
 
 use stilra_sys::{event::Poll, pool::Background};
 
-use super::{StopReason, handoff, pace, ring::Ring};
+use super::{StopReason, handoff, pace, pace::StreamWrite, ring::Ring};
 use crate::{state::State, trace::Event};
 
 /// The worker's completion eventfd shares the capture token on `State.dma_poll`.
@@ -47,6 +47,44 @@ pub(crate) struct Finished {
     pub(crate) worker_ns: u64,
     /// The ring an allocation job built.
     pub(crate) ring: Option<Ring>,
+}
+
+#[expect(
+    clippy::large_enum_variant,
+    reason = "Store per-frame stream writes inline"
+)]
+enum Work {
+    Stream(StreamWrite),
+    Other(Box<dyn FnOnce() -> io::Result<Option<Ring>> + Send>),
+}
+
+struct Job {
+    owner: Owner,
+    work: Work,
+}
+
+impl Job {
+    fn run(self) -> Finished {
+        let start = stilra_sys::time::monotonic_ns();
+
+        let result = match self.work {
+            Work::Stream(write) => write.run().map(|()| None),
+            Work::Other(job) => job(),
+        };
+
+        let (outcome, ring) = match result {
+            Ok(ring) => (Outcome::Copied, ring),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => (Outcome::Revoked, None),
+            Err(_) => (Outcome::Failed, None),
+        };
+
+        Finished {
+            owner: self.owner,
+            outcome,
+            worker_ns: stilra_sys::time::monotonic_ns() - start,
+            ring,
+        }
+    }
 }
 
 impl State {
@@ -162,7 +200,7 @@ impl State {
 /// The worker thread, started with the first job and kept while wm runs.
 #[derive(Default)]
 pub(crate) struct Jobs {
-    worker: Option<Background<Finished>>,
+    worker: Option<Background<Finished, Job>>,
     /// Jobs queued or running.
     pending: usize,
 }
@@ -175,7 +213,21 @@ impl Jobs {
         owner: Owner,
         job: impl FnOnce() -> io::Result<()> + Send + 'static,
     ) -> io::Result<()> {
-        self.start(poll, owner, move || job().map(|()| None))
+        self.start(
+            poll,
+            owner,
+            Work::Other(Box::new(move || job().map(|()| None))),
+        )
+    }
+
+    /// Queue a stream write inline in the worker's existing FIFO.
+    pub(super) fn write_stream(
+        &mut self,
+        poll: &Poll,
+        id: u32,
+        write: StreamWrite,
+    ) -> io::Result<()> {
+        self.start(poll, Owner::Stream(id), Work::Stream(write))
     }
 
     /// Queue a job that builds a slot ring; it arrives in [`Finished::ring`].
@@ -185,7 +237,7 @@ impl Jobs {
         owner: Owner,
         job: impl FnOnce() -> io::Result<Ring> + Send + 'static,
     ) -> io::Result<()> {
-        self.start(poll, owner, move || job().map(Some))
+        self.start(poll, owner, Work::Other(Box::new(move || job().map(Some))))
     }
 
     /// Drop `value` on the worker: unmapping and unpinning large buffers stays
@@ -200,41 +252,16 @@ impl Jobs {
         drop(queued);
     }
 
-    fn start(
-        &mut self,
-        poll: &Poll,
-        owner: Owner,
-        job: impl FnOnce() -> io::Result<Option<Ring>> + Send + 'static,
-    ) -> io::Result<()> {
+    fn start(&mut self, poll: &Poll, owner: Owner, work: Work) -> io::Result<()> {
         if self.worker.is_none() {
-            let worker = Background::new("capture")?;
+            let worker = Background::with_jobs("capture", Job::run)?;
             poll.watch(worker.as_fd(), TOKEN)?;
             self.worker = Some(worker);
         }
 
         let worker = self.worker.as_ref().expect("worker started above");
 
-        worker.spawn(move || {
-            let start = stilra_sys::time::monotonic_ns();
-
-            let mut ring = None;
-
-            let outcome = match job() {
-                Ok(built) => {
-                    ring = built;
-                    Outcome::Copied
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => Outcome::Revoked,
-                Err(_) => Outcome::Failed,
-            };
-
-            Finished {
-                owner,
-                outcome,
-                worker_ns: stilra_sys::time::monotonic_ns() - start,
-                ring,
-            }
-        });
+        worker.submit(Job { owner, work });
 
         self.pending += 1;
 
