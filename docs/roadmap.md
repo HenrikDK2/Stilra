@@ -5,8 +5,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage | Outcome | Status |
 | --- | --- | --- |
 | 1 | WM and panel features | done |
-| 2 | Bug fixing and performance | now |
-| - | File manager | now, low priority |
+| 2 | Bug fixing and performance | paused after current rounds (owner) |
+| - | Remaining features: greeter design, theme unify, file manager | now |
 | - | Hardware verification | owner, anytime |
 
 ## Now
@@ -17,13 +17,16 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2: wide cold frame setup and wide fade late frames | wm render |
 | Stage 2: software ICC round 2: 1080p full-damage p99 under 8.33 ms | wm color |
 | Stage 2 #9: callback CPU vs sway, SIGBUS-guarded SHM import (Claude agent) | wm, sys |
-| Tooling speed round 2: flow overruns under parallel load | tooling |
+| Tooling speed round 3: last 20 minutes' iteration blockers | tooling |
 | Theme unify: drop named themes, all colors from `theme {}` (dark defaults) | config, shell, files |
-| Stage 2: bench overfit re-measure, competitor rows, cost re-ranking | benchmarks |
+| Greeter redesign: modern login screen | greeter |
+| File manager S9: grid view, thumbnail pipeline | files |
+| File manager S11: bookmarks editing | files |
 
 ## Next (unblocked, not started)
 
-- File manager (low priority): S9 onward per `design/files/` order.
+- File manager S12, S13, S14 + S16, then S10, S15, S22, S17 (`design/files/` order).
+- Stage 2 (paused): wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
 
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
 - Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
@@ -60,6 +63,9 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Stage 2 GPU resample (#5, area closed at +2.29% round 3):** Vulkan uploads scaled SHM at native size and filters at draw: scaled commit p99 11.19 -> 4.21 ms (1080p), 34.78 -> 4.35 ms (5120x1440); max RGB delta 1 (+5032 B). Round 3 staging trial dropped (uploads already damage-staged); wide tail source unresolved.
 - **Stage 2 software ICC (round 1, +40.8%):** exact SDR interpolation cache: 1080p full-damage p99 17.55 -> 15.34 ms, 5120x1440 68.0 -> 62.4 ms (pinned 2-CPU runs); exact frames; 1.13 MiB per active profile (-376 B).
 - **Stage 2 renderer comparison:** 86 paired rows; software stays default; Vulkan loses idle startup (104 vs 58 ms) and effects-off commit p99 (3.35 vs 1.77 ms at 1080p); game rows tie; ICD selection and cold SHM release kept ([report](benchmarks/2026-12-05-s2-renderer-comparison.md)).
+- **Stage 2 re-measure:** cost ranking at 8.33 ms budget, paired vs sway, KWin, nested Hyprland ([ranking](benchmarks/cost-ranking.md)).
+- **Greeter:** own greetd greeter, shared sign-in UI with lock, `services.stilra.greeter.enable`; live acceptance pending (owner).
+- **Tooling speed 2:** flow suites queue per physical core (overruns 63 -> 2 per 100 under contention), 10k fixture on tmpfs (470 -> 304 ms).
 - **Live login session (placeholder):** `stilra-session` starts single-output KMS from a display manager or TTY; logind device access, VT switch reacquire, 10 s first-frame watchdog, Ctrl+Alt+Backspace. Hardware acceptance pending (owner).
 - **File manager S8:** file operations, in-app Ctrl+X/C/V cut, copy and paste.
 - **Tooling speed:** fullscreen-close flake fixed (asserts first completed repaint after disconnect); last-hour cost: failed checks 1758 of 5794 s.
