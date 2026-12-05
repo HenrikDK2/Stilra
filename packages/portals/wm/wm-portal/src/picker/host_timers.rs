@@ -1,7 +1,8 @@
-//! Thumbnail subscriptions and the host's single timer: thumbnail pacing and
-//! consent arming.
+//! Thumbnail subscriptions and deadlines for thumbnail pacing, consent arming,
+//! and releasing idle overlay buffers.
 use super::{host::Host, images::Subject, model::Tab, thumbs};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use stilra_app::PixelCanvas;
 
 impl Host {
     /// Subjects whose thumbnails the current tab shows.
@@ -45,8 +46,9 @@ impl Host {
         }
     }
 
-    /// Arms the single timer for the next thumbnail tick or consent arming.
+    /// Arms the single timer for the earliest pending deadline.
     pub(super) fn schedule(&mut self) {
+        let now = Instant::now();
         let thumbs_active = self
             .link
             .as_ref()
@@ -54,22 +56,49 @@ impl Host {
 
         if thumbs_active && self.next_tick.is_none() {
             self.next_tick = Some(
-                std::time::Instant::now()
-                    + Duration::from_millis(thumbs::INTERVAL_MS) / super::host_wm::time_scale(),
+                now + Duration::from_millis(thumbs::INTERVAL_MS) / super::host_wm::time_scale(),
             );
         }
 
-        let now = std::time::Instant::now();
-        let next = [self.next_tick.filter(|_| thumbs_active), self.arm_at]
-            .into_iter()
-            .flatten()
-            .min();
+        let next = [
+            self.next_tick.filter(|_| thumbs_active),
+            self.arm_at,
+            self.buffer_deadline(now),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
 
-        if let (Some(timer), Some(next)) = (&self.timer, next) {
-            let wait = next.saturating_duration_since(now).as_nanos().max(1) as u64;
+        if let Some(timer) = &self.timer
+            && self.timer_at != next
+        {
+            let wait = next.map_or(0, |at| {
+                at.saturating_duration_since(now).as_nanos().max(1) as u64
+            });
 
-            let _ = timer.set(wait);
+            if timer.set(wait).is_ok() {
+                self.timer_at = next;
+            }
         }
+    }
+
+    fn buffer_deadline(&mut self, now: Instant) -> Option<Instant> {
+        let link = self.link.as_ref()?;
+        let solid = &link.state.globals.solid;
+        let at = solid.retained_buffer_deadline()?;
+
+        if at <= now {
+            solid.release_retained_buffer();
+
+            if self.active.is_none() && self.consent.is_none() && self.bind.is_none() {
+                self.canvas = PixelCanvas::default();
+            }
+
+            let _ = link.connection.flush();
+            return None;
+        }
+
+        Some(at)
     }
 
     pub(super) fn arm_consent(&mut self) {

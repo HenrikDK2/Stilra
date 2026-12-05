@@ -11,7 +11,12 @@ use super::{
 };
 
 use crate::{grants::source::Source, protocol::share::wm_share_v1::WmShareV1, wm::WmLink};
-use std::{collections::VecDeque, os::fd::AsFd, os::fd::BorrowedFd};
+use std::{
+    collections::VecDeque,
+    os::fd::{AsFd, BorrowedFd},
+    time::{Duration, Instant},
+};
+
 use wayland_client::{
     Connection, EventQueue, Proxy, backend::ObjectId, protocol::wl_registry::WlRegistry,
 };
@@ -84,8 +89,9 @@ pub struct Host {
     pub(super) canvas: PixelCanvas,
     pub(super) registry: Option<WlRegistry>,
     /// Next thumbnail arming and consent arming deadlines.
-    pub(super) next_tick: Option<std::time::Instant>,
-    pub(super) arm_at: Option<std::time::Instant>,
+    pub(super) next_tick: Option<Instant>,
+    pub(super) arm_at: Option<Instant>,
+    pub(super) timer_at: Option<Instant>,
 }
 
 impl Host {
@@ -109,6 +115,7 @@ impl Host {
             registry: None,
             next_tick: None,
             arm_at: None,
+            timer_at: None,
         }
     }
 
@@ -118,11 +125,20 @@ impl Host {
         };
 
         let connection = wm.connection().clone();
+        let mut state = State::default();
+
+        if self.timer.is_some() {
+            let idle = Duration::from_secs(30) / super::host_wm::time_scale();
+            state
+                .globals
+                .solid
+                .retain_released_buffer(8 * 1024 * 1024, idle);
+        }
 
         self.link = Some(Link {
             queue: connection.new_event_queue(),
             connection,
-            state: State::default(),
+            state,
             share: share.clone(),
         });
     }
@@ -261,6 +277,8 @@ impl Host {
             link.state.entered.clear();
             let _ = link.connection.flush();
         }
+
+        self.schedule();
     }
 
     pub(super) fn finish(&mut self, outcome: PickOutcome) {

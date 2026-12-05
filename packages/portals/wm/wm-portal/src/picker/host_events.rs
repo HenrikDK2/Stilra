@@ -21,8 +21,10 @@ use stilra_wlclient::{Scale, Size};
 impl Host {
     /// The wm connection or the timer woke the portal.
     pub fn dispatch(&mut self) {
-        if let Some(timer) = &mut self.timer {
-            let _ = timer.consume();
+        if let Some(timer) = &mut self.timer
+            && timer.consume().is_ok()
+        {
+            self.timer_at = None;
         }
 
         let Some(link) = &mut self.link else {

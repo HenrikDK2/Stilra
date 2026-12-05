@@ -1,7 +1,13 @@
 //! A bounded SHM image surrounded by synchronized single-pixel subsurfaces.
 use crate::{OutputMemory, named::RegionBackdrop, wl::*};
 use pixel::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
-use std::sync::Arc;
+use std::{
+    cell::RefCell,
+    rc::{Rc, Weak},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
 use stilra_ui::Rect;
 use wayland_client::{
     Dispatch, QueueHandle,
@@ -23,6 +29,10 @@ use wayland_protocols::wp::{
     viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
 };
 
+mod piece;
+
+use piece::{Child, Piece};
+
 /// Optional globals for a view with a solid backdrop. Missing protocols leave
 /// the view on the normal single-buffer path.
 /// ```ignore
@@ -34,6 +44,7 @@ pub struct SolidProtocols {
     subcompositor: Option<WlSubcompositor>,
     pixels: Option<WpSinglePixelBufferManagerV1>,
     viewporter: Option<WpViewporter>,
+    cache: Option<Rc<BufferCache>>,
 }
 
 impl SolidProtocols {
@@ -48,6 +59,34 @@ impl SolidProtocols {
             subcompositor: globals.try_bind(queue, 1),
             pixels: globals.try_bind(queue, 1),
             viewporter: globals.try_bind(queue, 1),
+            cache: None,
+        }
+    }
+
+    /// Keep one released SHM buffer between views on the same event queue.
+    /// Use the retention deadline to drop idle storage even if no view reopens.
+    pub fn retain_released_buffer(&mut self, max_bytes: usize, idle: Duration) {
+        self.cache = Some(Rc::new(BufferCache {
+            max_bytes,
+            idle,
+            canvas: RefCell::new(None),
+        }));
+    }
+
+    /// When the cached buffer should be released, if one is retained.
+    pub fn retained_buffer_deadline(&self) -> Option<Instant> {
+        self.cache
+            .as_ref()?
+            .canvas
+            .borrow()
+            .as_ref()
+            .map(|(at, _)| *at)
+    }
+
+    /// Drop the cached buffer and queue its Wayland destroy request.
+    pub fn release_retained_buffer(&self) {
+        if let Some(cache) = &self.cache {
+            cache.canvas.take();
         }
     }
 
@@ -125,16 +164,34 @@ impl SolidProtocols {
         Some(SolidOverlay {
             content,
             pieces,
-            canvas: BufferedSurface::builder()
-                .format(Format::Argb8888)
-                .slots(1)
-                .build(),
+            canvas: self
+                .cache
+                .as_ref()
+                .and_then(|cache| cache.canvas.take())
+                .filter(|(at, _)| *at > Instant::now())
+                .map(|(_, canvas)| canvas)
+                .unwrap_or_else(new_canvas),
+            cache: self.cache.as_ref().map_or_else(Weak::new, Rc::downgrade),
+            bytes: 0,
             blank: manager.create_u32_rgba_buffer(0, 0, 0, 0, queue, ()),
             background: manager.create_u32_rgba_buffer(red, green, blue, alpha, queue, ()),
             color,
             committed: None,
         })
     }
+}
+
+struct BufferCache {
+    max_bytes: usize,
+    idle: Duration,
+    canvas: RefCell<Option<(Instant, BufferedSurface)>>,
+}
+
+fn new_canvas() -> BufferedSurface {
+    BufferedSurface::builder()
+        .format(Format::Argb8888)
+        .slots(1)
+        .build()
 }
 
 /// Dispatch objects used by `SolidProtocols`. Pair with `delegate_core!` and
@@ -154,58 +211,12 @@ macro_rules! delegate_solid_overlay {
     };
 }
 
-struct Child {
-    role: WlSubsurface,
-    surface: WlSurface,
-}
-
-impl Drop for Child {
-    fn drop(&mut self) {
-        self.role.destroy();
-        self.surface.destroy();
-    }
-}
-
-struct Piece {
-    child: Child,
-    viewport: WpViewport,
-    rect: Option<Rect>,
-}
-
-impl Piece {
-    fn place(&mut self, rect: Rect, color: &WlBuffer) {
-        let next = (!rect.is_empty()).then_some(rect);
-
-        if self.rect == next {
-            return;
-        }
-
-        let surface = &self.child.surface;
-
-        if let Some(rect) = next {
-            self.child.role.set_position(rect.x, rect.y);
-            self.viewport.set_destination(rect.width, rect.height);
-            surface.attach(Some(color), 0, 0);
-            surface.damage(0, 0, rect.width, rect.height);
-        } else {
-            surface.attach(None, 0, 0);
-        }
-
-        surface.commit();
-        self.rect = next;
-    }
-}
-
-impl Drop for Piece {
-    fn drop(&mut self) {
-        self.viewport.destroy();
-    }
-}
-
 pub(crate) struct SolidOverlay {
     content: Child,
     pieces: [Piece; 4],
     canvas: BufferedSurface,
+    cache: Weak<BufferCache>,
+    bytes: usize,
     blank: WlBuffer,
     background: WlBuffer,
     color: u32,
@@ -249,6 +260,7 @@ impl SolidOverlay {
             return Ok(false);
         };
         let size = slot.size();
+        self.bytes = size.area() * size_of::<u32>();
         draw(size, slot.pixels().0);
 
         if self.committed.map(|(_, rect)| (rect.x, rect.y)) != Some((region.x, region.y)) {
@@ -312,5 +324,16 @@ impl Drop for SolidOverlay {
     fn drop(&mut self) {
         self.blank.destroy();
         self.background.destroy();
+
+        if let Some(cache) = self.cache.upgrade()
+            && self.bytes > 0
+            && self.bytes <= cache.max_bytes
+            && self.canvas.available()
+        {
+            cache.canvas.replace(Some((
+                Instant::now() + cache.idle,
+                std::mem::replace(&mut self.canvas, new_canvas()),
+            )));
+        }
     }
 }
