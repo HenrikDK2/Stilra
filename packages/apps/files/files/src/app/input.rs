@@ -29,6 +29,12 @@ pub(super) struct Input {
     pub keyboard_active: bool,
 }
 
+impl Input {
+    pub(super) fn position(&self) -> (i32, i32) {
+        self.at
+    }
+}
+
 impl App {
     pub(super) fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
         let entries = &self.list.entries;
@@ -78,7 +84,9 @@ impl App {
     }
 
     fn hide_menu(&mut self) {
-        self.menu = None;
+        if let Some(menu) = self.menu.take() {
+            self.lanes.cancel(menu.token);
+        }
     }
 
     pub fn popup_pointer(&mut self, event: PointerEvent) {
@@ -108,6 +116,10 @@ impl App {
     }
 
     fn menu_action(&mut self, action: MenuAction) {
+        if self.choose_application(action) {
+            return;
+        }
+
         if matches!(action, MenuAction::Keep | MenuAction::Redraw) {
             return;
         }
@@ -141,6 +153,9 @@ impl App {
             Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
             Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
+            Some(Command::OpenWith(path)) => self.show_open_with(path),
+            Some(Command::Properties(path)) => self.show_properties(path),
+            Some(Command::DeviceProperties(path)) => self.show_device_properties(path),
             None => {}
         }
     }

@@ -13,14 +13,16 @@ pub(super) fn height(kind: MenuKind, target: bool, compress: Option<MenuItem<'_>
     let rows = match kind {
         MenuKind::More => 108,
         MenuKind::GridMore | MenuKind::Sort => 136,
-        MenuKind::Context if target => 166,
+        MenuKind::Context if target => 230,
         MenuKind::Context => 136,
-        MenuKind::Archive(true, _) => 204,
-        MenuKind::Archive(false, _) => 236,
-        MenuKind::Folder => 256,
+        MenuKind::Archive(true, _) => 236,
+        MenuKind::Archive(false, _) => 268,
+        MenuKind::Folder => 288,
+        MenuKind::Device => 108,
         MenuKind::Place | MenuKind::Bookmark(false, _) => 76,
         MenuKind::Bookmark(true, _) => 136,
         MenuKind::Shortcuts => 204,
+        MenuKind::OpenWith | MenuKind::Properties => 320,
     };
 
     let compression = match compress {
@@ -73,6 +75,14 @@ impl PopupMenu {
         let size = Size::new(area.width as u32, area.height as u32);
         let (items, count) = self.items(settings.hidden);
         let hint = self.archiver_hint.then(|| self.hint_area());
+
+        let details = match self.kind {
+            MenuKind::OpenWith => Some(self.open_with.items()),
+            MenuKind::Properties => Some(super::super::properties::items(&self.properties)),
+            _ => None,
+        };
+
+        let kind = self.kind;
         let model = &mut self.model;
         let shapes = &mut self.shapes;
         self.buffer.paint(
@@ -83,7 +93,16 @@ impl PopupMenu {
                 pixels.fill(0);
                 let mut painter = Painter::in_region(pixels, clip, scale, shapes);
                 let mut brush = Brush::new(&mut painter, text, &settings.look.theme);
-                model.paint(&mut brush, area, &items[..count]);
+
+                if matches!(kind, MenuKind::OpenWith | MenuKind::Properties) {
+                    brush.painter.fill(area, 14, brush.theme.popover);
+                }
+
+                model.paint(
+                    &mut brush,
+                    area,
+                    details.as_deref().unwrap_or(&items[..count]),
+                );
 
                 if let Some(hint) = hint {
                     paint_archiver_hint(&mut brush, hint);

@@ -128,7 +128,12 @@ impl App {
                 return;
             };
 
-            (MenuKind::Place, Some(path))
+            let kind = if self.sidebar.drive_at(self.layout.sidebar, (x, y)).is_some() {
+                MenuKind::Device
+            } else {
+                MenuKind::Place
+            };
+            (kind, Some(path))
         } else if self.layout.list.area().contains(x, y) {
             self.clear_sidebar_focus();
 

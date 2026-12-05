@@ -111,7 +111,7 @@ impl App {
 
         match intent {
             ArchiveIntent::Open if archive => self.begin_extract(path, false),
-            ArchiveIntent::Open => self.launch(stilra_desktop::Launch::new("xdg-open").arg(path)),
+            ArchiveIntent::Open => self.open_with_default(path),
             ArchiveIntent::Folder if archive => self.begin_extract(path, true),
             ArchiveIntent::Folder => {}
             ArchiveIntent::Menu(at, serial) => {

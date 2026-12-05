@@ -1,0 +1,197 @@
+use std::{
+    collections::HashSet,
+    env,
+    fs::{self, OpenOptions},
+    io,
+    path::PathBuf,
+};
+
+use stilra_os::{AtomicWrite, xdg};
+
+use crate::{Applications, DesktopEntry, application_dirs, ini};
+
+/// Resolved MIME handlers, with the configured default first when available.
+///
+/// ```no_run
+/// use stilra_desktop::{Applications, MimeHandlers};
+/// let applications = Applications::installed();
+/// let handlers = MimeHandlers::installed(&applications, "text/plain");
+/// println!("{:?}", handlers.default.map(|app| &app.name));
+/// ```
+pub struct MimeHandlers<'a> {
+    pub default: Option<&'a DesktopEntry>,
+    pub apps: Vec<&'a DesktopEntry>,
+}
+
+impl<'a> MimeHandlers<'a> {
+    pub fn installed(applications: &'a Applications, mime: &str) -> Self {
+        let visible = applications.for_mime(mime);
+        let mut defaults = Vec::new();
+        let mut added = Vec::new();
+        let mut decided = HashSet::new();
+
+        for path in association_paths() {
+            let Ok(content) = fs::read_to_string(path) else {
+                continue;
+            };
+
+            defaults.extend(ids(&content, "Default Applications", mime));
+
+            for id in ids(&content, "Removed Associations", mime) {
+                decided.insert(id);
+            }
+
+            for id in ids(&content, "Added Associations", mime) {
+                if decided.insert(id.clone()) {
+                    added.push(id);
+                }
+            }
+        }
+
+        let find = |id: &str| {
+            applications
+                .entry(id.strip_suffix(".desktop")?)
+                .filter(|app| !app.hidden && app.exec.is_some())
+        };
+
+        let default = defaults.iter().find_map(|id| {
+            (!decided.contains(id) || added.contains(id))
+                .then(|| find(id))
+                .flatten()
+        });
+        let mut apps: Vec<_> = default.into_iter().collect();
+
+        for app in
+            added
+                .iter()
+                .filter_map(|id| find(id))
+                .chain(visible.into_iter().filter(|app| {
+                    app.exec.is_some() && !decided.contains(&format!("{}.desktop", app.id))
+                }))
+        {
+            if !apps.iter().any(|entry| entry.id == app.id) {
+                apps.push(app);
+            }
+        }
+
+        Self { default, apps }
+    }
+
+    /// Sets the user's default and registers the entry for this MIME type.
+    pub fn set_default(mime: &str, app: &DesktopEntry) -> io::Result<()> {
+        let directory = xdg::config_home().ok_or(io::ErrorKind::NotFound)?;
+        fs::create_dir_all(&directory)?;
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(directory.join(".mimeapps.list.lock"))?;
+        lock.lock()?;
+        let path = directory.join("mimeapps.list");
+
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(error),
+        };
+
+        let id = format!("{}.desktop", app.id);
+
+        if [mime, &id]
+            .iter()
+            .any(|value| value.contains(['\n', '\r', '=', ';']))
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+
+        let content = edit(&content, "Default Applications", mime, &id, true);
+        let content = edit(&content, "Added Associations", mime, &id, true);
+        let content = edit(&content, "Removed Associations", mime, &id, false);
+
+        AtomicWrite::new(path).write(content.as_bytes())
+    }
+}
+
+fn ids(content: &str, group: &str, mime: &str) -> Vec<String> {
+    ini::parse_group(content, group, |key| key == mime)
+        .and_then(|section| section.get(mime).map(ini::semicolon_list))
+        .unwrap_or_default()
+}
+
+fn association_paths() -> Vec<PathBuf> {
+    let desktops = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let config_dirs = env::var_os("XDG_CONFIG_DIRS")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "/etc/xdg".into());
+    let mut paths = Vec::new();
+
+    for dir in xdg::config_home()
+        .into_iter()
+        .chain(env::split_paths(&config_dirs).filter(|path| path.is_absolute()))
+        .chain(application_dirs())
+    {
+        for desktop in desktops
+            .split(':')
+            .filter(|name| !name.is_empty() && !name.contains('/'))
+        {
+            paths.push(dir.join(format!("{}-mimeapps.list", desktop.to_ascii_lowercase())));
+        }
+
+        paths.push(dir.join("mimeapps.list"));
+    }
+
+    paths
+}
+
+fn edit(content: &str, group: &str, mime: &str, id: &str, insert: bool) -> String {
+    use std::fmt::Write;
+
+    let mut entries = ids(content, group, mime);
+    entries.retain(|entry| entry != id);
+
+    if insert {
+        entries.insert(0, id.to_owned());
+    }
+
+    let mut result = String::new();
+    let mut in_group = false;
+    let mut found = false;
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+
+        if let Some(section) = trimmed
+            .strip_prefix('[')
+            .and_then(|line| line.strip_suffix(']'))
+        {
+            in_group = section == group;
+            let _ = writeln!(result, "{line}");
+
+            if in_group && !found {
+                write_ids(&mut result, mime, &entries);
+                found = true;
+            }
+        } else if !in_group
+            || !trimmed
+                .split_once('=')
+                .is_some_and(|(key, _)| key.trim() == mime)
+        {
+            let _ = writeln!(result, "{line}");
+        }
+    }
+
+    if !found && !entries.is_empty() {
+        let _ = writeln!(result, "\n[{group}]");
+        write_ids(&mut result, mime, &entries);
+    }
+
+    result
+}
+
+fn write_ids(result: &mut String, mime: &str, entries: &[String]) {
+    use std::fmt::Write;
+
+    if !entries.is_empty() {
+        let _ = writeln!(result, "{mime}={};", entries.join(";"));
+    }
+}

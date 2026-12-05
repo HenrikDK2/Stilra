@@ -105,6 +105,7 @@ pub(super) fn window(
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        property_watch: files_ops::properties::PropertyWatch::new().ok(),
         ops: Default::default(),
         clipboard,
         wayland_clipboard,
@@ -126,6 +127,9 @@ pub(super) fn window(
     app.relayout();
 
     let mut runtime = Runtime::new(source)?;
+
+    app.watch_properties(&mut runtime)?;
+
     app.register_devices(&mut runtime);
     app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
@@ -155,7 +159,10 @@ pub(super) fn window(
 
 fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {
     let mut clipboard_changed = false;
+    let mut properties_changed = false;
     watch.drain(|event| {
+        properties_changed |= app.properties_affected(&event);
+
         if clipboard.is_some() && event.watch == clipboard {
             clipboard_changed = true;
         } else {
@@ -163,6 +170,10 @@ fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) ->
             app.watch_change(event);
         }
     })?;
+
+    if properties_changed {
+        app.refresh_properties();
+    }
 
     if clipboard_changed {
         app.refresh_clipboard();

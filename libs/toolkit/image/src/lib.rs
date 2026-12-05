@@ -10,6 +10,7 @@ mod gif;
 mod ico;
 mod inflate;
 mod jpeg;
+mod metadata;
 mod orientation;
 mod png;
 mod pnm;
@@ -21,6 +22,7 @@ mod webp;
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
 pub use jpeg::{Exif, JpegScale, decode_jpeg, jpeg_metadata};
+pub use metadata::ImageMetadata;
 pub use preview::Preview;
 pub use scale::{Mode, render, render_with_workers};
 

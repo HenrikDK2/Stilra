@@ -8,9 +8,11 @@ mod list;
 mod menu;
 mod mounts;
 mod navigation;
+mod open_with;
 mod ops_ui;
 mod paint;
 mod pathbar;
+mod properties;
 mod services;
 mod sidebar;
 mod theme;
@@ -53,6 +55,7 @@ struct App {
     input: Input,
     filter: Filter,
     menu: Option<PopupMenu>,
+    property_watch: Option<Arc<files_ops::properties::PropertyWatch>>,
     ops: ops_ui::Operations,
     clipboard: files_ops::fileops::clipboard::Clipboard,
     wayland_clipboard: Option<ops_ui::WaylandClipboard>,

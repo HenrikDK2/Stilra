@@ -245,11 +245,74 @@ def named_flows():
         "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
+        "files-open-with": files_open_with,
+        "files-properties": files_properties,
         "files-instance": files_instance,
         "files-activation": files_activation,
         "files-thumbnails": files_thumbnails,
         "files-legacy-thumbnails": files_legacy_thumbnails,
     }
+
+
+def files_open_with():
+    def prepare(home):
+        data = home.parent / "app-data"
+        config = home.parent / "app-config"
+        (data / "mime").mkdir(parents=True)
+        (data / "applications").mkdir()
+        config.mkdir()
+        (home / "file one.s13").touch()
+        (home / "file two.s14").touch()
+        (data / "mime/globs2").write_text("90:text/x-s13:*.s13\n90:text/x-s14:*.s14\n")
+
+        for app in ("Default", "Second"):
+            (data / f"applications/{app}.desktop").write_text(
+                f"[Desktop Entry]\nType=Application\nName={app}\n"
+                f"Exec=/bin/echo {app} %f\nMimeType=text/x-s13;\n"
+            )
+
+        (config / "mimeapps.list").write_text(
+            "[Default Applications]\ntext/x-s13=Absent.desktop;Default.desktop;\n"
+            "[Removed Associations]\ntext/x-s13=Second.desktop;\n"
+        )
+
+    env = {
+        "XDG_DATA_DIRS": "/nonexistent",
+        "XDG_CONFIG_DIRS": "/nonexistent",
+        "XDG_CURRENT_DESKTOP": "Fixture",
+        "WAYLAND_DEBUG": "client",
+    }
+
+    with files_session(prepare=prepare, app_env=env) as (display, app, home, _):
+        line(app.stderr, b"files-ready")
+        display.send("Down", "Return")
+        expected = f"Default {home / 'file one.s13'}\n".encode()
+        assert line(app.stdout, b"^Default ") == expected
+        display.send("Down", "Return")
+        line(app.stderr, rb"files-open-with mime=text/x-s14 handlers=0")
+        line(app.stderr, rb"<- xdg_popup@\d+\.configure,")
+        display.send("Return", "s", "Down", "Return", "Down", "Return")
+        line(app.stderr, b"files-default-saved")
+        expected = f"Second {home / 'file two.s14'}\n".encode()
+        assert line(app.stdout, b"^Second ") == expected
+        defaults = home.parent / "app-config/mimeapps.list"
+        assert "text/x-s14=Second.desktop;" in defaults.read_text()
+
+
+def files_properties():
+    def prepare(home):
+        folder = home / "folder" / "nested"
+        folder.mkdir(parents=True)
+        (home / "folder").chmod(0o750)
+        (folder / "item").write_bytes(b"abc")
+
+    with files_session(prepare=prepare) as (display, app, home, _):
+        line(app.stderr, b"files-ready")
+        display.send("Down", "Alt+Return")
+        line(app.stderr, b"files-properties bytes=3 files=1 folders=1 mode=750")
+        (home / "folder/nested/item").write_bytes(b"abcdef")
+        line(app.stderr, b"files-properties bytes=6 files=1 folders=1 mode=750")
+        display.send("Escape")
 
 
 def files_instance():

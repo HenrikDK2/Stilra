@@ -36,11 +36,13 @@ pub enum Reply {
         result: Loaded,
     },
     Started(io::Result<Child>),
+    DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
 }
 
 enum Work {
     Launch(Launch),
+    SetDefault(String, Box<stilra_desktop::DesktopEntry>),
     Operation(Box<Operation>),
 }
 
@@ -72,6 +74,9 @@ impl Lanes {
         let mut engine = Engine::default();
         let operations = workers.lane("files-operations", 8, move |work| match work {
             Work::Launch(mut launch) => Reply::Started(launch.spawn()),
+            Work::SetDefault(mime, app) => {
+                Reply::DefaultSaved(stilra_desktop::MimeHandlers::set_default(&mime, &app))
+            }
             Work::Operation(job) => {
                 let (job, notice) = engine.run(*job);
                 Reply::Operation(Box::new(job), notice)
@@ -145,6 +150,12 @@ impl Lanes {
 
     pub fn launch(&self, command: Launch) -> bool {
         self.operations.submit(Work::Launch(command)).is_ok()
+    }
+
+    pub fn set_default(&self, mime: String, app: stilra_desktop::DesktopEntry) -> bool {
+        self.operations
+            .submit(Work::SetDefault(mime, Box::new(app)))
+            .is_ok()
     }
 
     pub fn operation(&self, job: Box<Operation>) -> bool {

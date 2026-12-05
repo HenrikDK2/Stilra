@@ -113,6 +113,13 @@ impl Sidebar {
         }
     }
 
+    pub fn drive_at(&self, area: Rect, at: (i32, i32)) -> Option<&Drive> {
+        self.rows(area).find_map(|(rect, row)| match row {
+            Row::Drive(drive) if rect.contains(at.0, at.1) => Some(drive),
+            _ => None,
+        })
+    }
+
     pub fn keyboard_index(&self, area: Rect, requested: usize) -> usize {
         requested.min(self.rows(area).count().saturating_sub(1))
     }

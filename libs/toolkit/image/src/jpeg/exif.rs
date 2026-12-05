@@ -206,3 +206,30 @@ pub(crate) fn tiff_orientation(bytes: &[u8]) -> Option<u8> {
     let tiff = Tiff::from_tiff(bytes.strip_prefix(EXIF_HEADER).unwrap_or(bytes))?;
     tiff.orientation(tiff.offset(4)?)
 }
+
+pub(crate) fn header_dimensions(mut bytes: &[u8]) -> Option<(u32, u32)> {
+    use super::bits::byte;
+    use super::{SOF0, SOF2};
+
+    if marker(&mut bytes).ok()? != SOI {
+        return None;
+    }
+
+    loop {
+        let tag = marker(&mut bytes).ok()?;
+
+        if matches!(tag, SOS | EOI) {
+            return None;
+        }
+
+        let size = word(&mut bytes).ok()?.checked_sub(2)?;
+        let mut segment = take(&mut bytes, size).ok()?;
+
+        if matches!(tag, SOF0 | SOF2) {
+            byte(&mut segment).ok()?;
+            let height = word(&mut segment).ok()?;
+            let width = word(&mut segment).ok()?;
+            return Some((width as u32, height as u32));
+        }
+    }
+}

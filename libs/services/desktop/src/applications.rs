@@ -119,6 +119,15 @@ impl Applications {
         entries
     }
 
+    /// Looks up a MIME association's exact desktop file ID, without the suffix.
+    pub(crate) fn entry(&self, id: &str) -> Option<&DesktopEntry> {
+        let entries = self.entries();
+        entries
+            .binary_search_by(|entry| entry.id.as_str().cmp(id))
+            .ok()
+            .map(|index| &entries[index])
+    }
+
     fn entries(&self) -> &[DesktopEntry] {
         self.parsed.get_or_init(|| {
             let mut entries: Vec<DesktopEntry> = self

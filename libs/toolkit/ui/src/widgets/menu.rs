@@ -5,6 +5,7 @@ use crate::{Rect, ViewportGrid, interact::State};
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
     Row(&'a str),
+    Label(&'a str),
     Disabled(&'a str),
     Toggle(&'a str, bool),
     Slider(&'a str, u8),
@@ -85,7 +86,7 @@ impl Menu {
         match item {
             MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
             MenuItem::Row(_) => MenuAction::Activate(self.focus),
-            MenuItem::Slider(_, _) | MenuItem::Disabled(_) => MenuAction::Keep,
+            MenuItem::Slider(_, _) | MenuItem::Label(_) | MenuItem::Disabled(_) => MenuAction::Keep,
         }
     }
 
@@ -131,6 +132,15 @@ impl Menu {
             };
 
             let (label, right) = match items[index] {
+                MenuItem::Label(label) => {
+                    brush.label_left(
+                        label,
+                        crate::text::Style::new(13, 500),
+                        row.inset(6),
+                        brush.theme.text3,
+                    );
+                    continue;
+                }
                 MenuItem::Row(label) | MenuItem::Disabled(label) => (label, row.right()),
                 MenuItem::Toggle(label, on) => {
                     let toggle = Toggle::new(row, on);
