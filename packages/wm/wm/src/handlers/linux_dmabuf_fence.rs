@@ -1,8 +1,8 @@
-use super::Image;
-use crate::{
-    effects::Region,
-    state::{State, Surface},
+use super::{
+    Image,
+    commit::{Color, Commit},
 };
+use crate::state::State;
 
 use std::{
     collections::VecDeque,
@@ -10,10 +10,7 @@ use std::{
     os::fd::{AsFd, OwnedFd},
 };
 
-use wayland_server::{
-    Resource,
-    protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback},
-};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys::vk::external::Copy;
@@ -27,90 +24,6 @@ pub(crate) struct Pending {
     pub(super) active_copy: Option<Copy>,
     spare: Option<stilra_sys::vk::external::HostBuffer>,
     pub current: Option<WlBuffer>,
-}
-
-#[derive(Default)]
-struct Color {
-    description: Option<Option<stilra_color::ColorDescription>>,
-    pending: Option<crate::handlers::color_representation::PendingRepresentation>,
-    cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
-}
-
-struct Commit {
-    // Keep any shm attachment busy while an earlier dma-buf fence is pending.
-    shm_lease: Option<crate::render::direct::DirectPresent>,
-    presentation:Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
-    hint: Option<bool>,
-    blur: Option<Region>,
-    color: Color,
-    fence: Option<OwnedFd>,
-    needs_copy: bool,
-    buffer: Option<Option<WlBuffer>>,
-    damage: Vec<wm_core::layout::Rect>,
-    callbacks: Vec<WlCallback>,
-    opaque: Option<Region>,
-    limits: wm_core::floating::Limits,
-    layer: crate::state::layers::LayerLayout,
-    serial: Option<u64>,
-}
-
-impl Commit {
-    // Exchange just the state owned by this commit. Requests received while its
-    // fence is pending stay on the surface for the next commit.
-    fn swap(&mut self, surface: &mut Surface) {
-        let feedback = if surface.sub.is_some() {
-            &mut surface.presentation.cached
-        } else {
-            &mut surface.presentation.pending
-        };
-        std::mem::swap(feedback, &mut self.presentation);
-        std::mem::swap(
-            surface.tearing.commit_slot(surface.sub.is_some()),
-            &mut self.hint,
-        );
-        std::mem::swap(
-            surface.blur.commit_slot(surface.sub.is_some()),
-            &mut self.blur,
-        );
-
-        if surface.color.is_some() || self.color.description.is_some() {
-            let color = surface.color.get_or_insert_with(Default::default);
-
-            let slot = if surface.sub.is_some() {
-                &mut color.cached
-            } else {
-                &mut color.pending
-            };
-            std::mem::swap(slot, &mut self.color.description);
-        }
-
-        if surface.representation.is_some()
-            || self.color.pending.is_some()
-            || self.color.cached.is_some()
-        {
-            let repr = surface.representation.get_or_insert_with(Default::default);
-
-            if surface.sub.is_some() {
-                std::mem::swap(&mut repr.cached, &mut self.color.cached)
-            } else {
-                std::mem::swap(&mut repr.pending, &mut self.color.pending)
-            }
-        }
-
-        std::mem::swap(&mut self.buffer, &mut surface.pending);
-        let damage = std::mem::take(&mut self.damage);
-        self.damage.extend(surface.damage.iter());
-        surface.damage.clear();
-
-        for rect in damage {
-            surface.damage.add(rect)
-        }
-
-        std::mem::swap(&mut self.opaque, &mut surface.pending_opaque);
-        std::mem::swap(&mut self.limits, &mut surface.pending_limits);
-        std::mem::swap(&mut self.layer, &mut surface.pending_layer);
-        std::mem::swap(&mut self.serial, &mut surface.xpending);
-    }
 }
 
 impl State {
