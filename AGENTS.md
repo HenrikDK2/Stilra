@@ -27,7 +27,7 @@ Prefix `nix develop -c`.
 - Stay in task's paths; one owner per module. Change needed elsewhere: report, don't make. No need to ask for: flow tests + support code; one-line hooks calling your module.
 - Branch from current `main` tip. Rebase on `main` once, at end (earlier only if main touches your files or rules); `just check` passes on your branch alone. Edit hot docs (`architecture.md`, `roadmap.md`) last. Same conflict twice: report, don't loop.
 - Rule change on main (`AGENTS.md`, `docs/code-style.md`, quality gates): follow it at once for all remaining work, no waiting for the final rebase.
-- Never test against or send input to live session. Headless only; stop every process you start.
+- Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
 - Unsafe: only `libs/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Repo conventions. Smallest complete change. Behavior outside scope unchanged.
