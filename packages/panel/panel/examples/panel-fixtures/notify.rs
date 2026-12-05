@@ -10,6 +10,8 @@ const URGENCY_CRITICAL: u8 = 2;
 
 pub struct Notifier {
     sent: bool,
+    /// Serials of `Notify` calls the panel has not answered yet.
+    unanswered: Vec<u32>,
     name_check: Option<u32>,
 }
 
@@ -30,6 +32,7 @@ impl Notifier {
     pub fn new() -> Self {
         Self {
             sent: false,
+            unanswered: Vec::new(),
             name_check: None,
         }
     }
@@ -59,10 +62,9 @@ impl Notifier {
                 ],
             );
 
-            bus.send(call).unwrap();
+            self.unanswered.push(bus.send(call).unwrap());
         }
 
-        log("notify", "sent");
     }
 }
 
@@ -99,6 +101,15 @@ impl Service for Notifier {
                 if !owner.is_empty() =>
             {
                 self.send_all(bus)
+            }
+            (Kind::Return, _, _)
+                if msg.reply_serial.is_some_and(|serial| self.unanswered.contains(&serial)) =>
+            {
+                self.unanswered.retain(|serial| Some(*serial) != msg.reply_serial);
+
+                if self.unanswered.is_empty() {
+                    log("notify", "sent");
+                }
             }
             (Kind::Signal, Some("NotificationClosed"), [Value::U32(id), Value::U32(reason)]) => {
                 log("notify", format_args!("closed {id} reason={reason}"))

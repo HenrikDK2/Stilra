@@ -44,6 +44,69 @@ def panel_dashboard_shot():
         fixture.shot("dashboard-full")
 
 
+def panel_detail_shot():
+    """Review frames: Wi-Fi and notification details next to the dashboard."""
+    with started(*ALL_SERVICES) as fixture:
+        fixture.event(rb"^notify sent")
+        layout = Dashboard(HEIGHT, toggles=5, sliders=1)
+        probes = (layout.tile(0), layout.tile(3), layout.row_center("notifications"))
+        open_dashboard(fixture, layout, *probes)
+        wifi = layout.tile_chevron(0)
+        fixture.pointer.click(wifi)
+        fixture.until(lambda frame: fixture.has_icon(frame, (500, layout.tile(0)[1])))
+        fixture.shot("detail-wifi")
+
+        fixture.key("Escape")
+        fixture.pointer.click(layout.row_center("notifications"))
+        fixture.until(lambda frame: fixture.has_icon(frame, (500, layout.row_center("notifications")[1])))
+        fixture.shot("detail-notifications")
+
+
+def open_wifi_detail(fixture):
+    """Dashboard with the Wi-Fi network list open; the list holds Home, Guest, Neighbor."""
+    layout = Dashboard(HEIGHT, toggles=4, media=False)
+    open_dashboard(fixture, layout, layout.tile(0), layout.tile(1))
+    fixture.pointer.click(layout.tile_chevron(0))
+    row = (500, layout.tile(0)[1])
+    fixture.until(lambda frame: fixture.has_icon(frame, row))
+
+
+def panel_wifi_connect_open():
+    """Enter on an open network connects without a password."""
+    with started("nm") as fixture:
+        open_wifi_detail(fixture)
+        fixture.key("Down", "Return")
+        fixture.event(rb"^nm connect Guest open")
+
+
+def panel_wifi_password():
+    """A secured unsaved network asks for its password; Enter connects with it."""
+    with started("nm") as fixture:
+        open_wifi_detail(fixture)
+        fixture.key("Down", "Down", "Return")
+        fixture.key(*"hunterpw", "Return")
+        fixture.event(rb"^nm connect Neighbor psk=hunterpw")
+
+
+def panel_clear_all():
+    """Clear all dismisses every open notification."""
+    with started("notify") as fixture:
+        fixture.event(rb"^notify sent")
+        layout = Dashboard(HEIGHT, toggles=1, media=False)
+        open_dashboard(fixture, layout, layout.row_center("notifications"))
+        fixture.pointer.click(layout.row_center("notifications"))
+        # The popup is bottom aligned: its selected first entry sits above the row center.
+        row = (570, layout.row_center("notifications")[1] - 22)
+        fixture.until(lambda frame: fixture.has_icon(frame, row))
+        # Each entry is a summary, an optional body, its actions and Mark read: Backup 3
+        # rows, Updates 5, Mail 3. Clear all follows them.
+        fixture.key(*["Down"] * 11)
+
+        # The notifications row shows the newest open entry until Clear all empties it.
+        title = (200, layout.row_center("notifications")[1] - 9)
+        changed(fixture, title, lambda: fixture.key("Return"))
+
+
 def panel_dashboard_media():
     """The media card buttons send Previous, PlayPause and Next to the player."""
     with started("mpris") as fixture:

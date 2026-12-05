@@ -1,7 +1,6 @@
 //! Wire-format builders shared by the service tests and the panel fixture example.
 
-// Each includer uses a different subset.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each includer uses a different subset")]
 
 use stilra_dbus::{Message, Type, Value};
 
