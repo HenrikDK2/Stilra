@@ -1,0 +1,57 @@
+//! HDR output capture: an XRGB2101010 shm buffer receives the output's PQ pixels.
+//!
+//! The format is offered beside XRGB8888 while the output is HDR and its pixels
+//! are readable (headless, nested). A consumer that attaches such a buffer gets
+//! the output's color description (BT.2020 primaries, PQ transfer); SDR stays
+//! the default for every other buffer. Cursor sprites and exclusion masks are
+//! SDR drawing operations, so exclusion rules turn the offer off.
+
+use super::{Formats, Session};
+use crate::{backend::kms::Pixels, state::State};
+use wayland_server::Resource;
+
+impl State {
+    /// Whether a new session may offer the HDR format now.
+    pub(crate) fn hdr_capture_available(&self) -> bool {
+        self.capture.exclude.is_empty()
+            && self
+                .output_color
+                .as_ref()
+                .is_some_and(|output| matches!(output.pixels, Pixels::Memory(_)))
+    }
+
+    /// Copies the PQ words of the output into `capture.hdr_bytes`, one frame.
+    ///
+    /// `false` when the output no longer has readable PQ pixels.
+    pub(crate) fn fill_hdr_bytes(&mut self) -> bool {
+        let Some(output) = &self.output_color else {
+            return false;
+        };
+
+        let Pixels::Memory(words) = &output.pixels else {
+            return false;
+        };
+
+        let bytes = &mut self.capture.hdr_bytes;
+        bytes.resize(words.len() * 4, 0);
+
+        for (chunk, word) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(words) {
+            *chunk = word.to_le_bytes();
+        }
+
+        true
+    }
+}
+
+impl Session {
+    /// The pending frame's buffer asks for HDR pixels.
+    pub(crate) fn wants_hdr(&self) -> bool {
+        self.formats == Formats::SdrAndHdr
+            && self
+                .frame
+                .as_ref()
+                .and_then(|frame| frame.buffer.as_ref())
+                .and_then(|buffer| buffer.data::<crate::handlers::Buffer>())
+                .is_some_and(|shm| shm.ten_bit)
+    }
+}

@@ -63,7 +63,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
         let gpu = s.dump_gpu()?;
-        let pixels = gpu.as_deref().unwrap_or(&s.frame);
+        let pixels = gpu.as_deref().unwrap_or(s.shown_frame());
 
         for p in pixels.as_chunks::<4>().0 {
             out.write_all(&[p[2], p[1], p[0]])?

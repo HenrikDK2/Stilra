@@ -59,14 +59,24 @@ pub(crate) enum Refused {
 
 impl Target {
     /// Build a target for `buffer` if it matches the constraints of `crop` in
-    /// `fourcc`, [`XRGB8888`] or [`ARGB8888`].
-    pub(crate) fn new(buffer: &WlBuffer, crop: Rect, fourcc: [u8; 4]) -> Result<Self, Refused> {
+    /// `fourcc`, [`XRGB8888`] or [`ARGB8888`]; `hdr_allowed` also accepts an
+    /// XRGB2101010 shm buffer, which the caller fills with PQ pixels.
+    pub(crate) fn new(
+        buffer: &WlBuffer,
+        crop: Rect,
+        fourcc: [u8; 4],
+        hdr_allowed: bool,
+    ) -> Result<Self, Refused> {
         let (width, height) = (crop.w, crop.h);
         let origin = (crop.x, crop.y);
         let alpha = fourcc == ARGB8888;
 
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
-            if shm.w != width || shm.h != height || shm.alpha != alpha || shm.ten_bit {
+            if shm.w != width
+                || shm.h != height
+                || shm.alpha != alpha
+                || (shm.ten_bit && !hdr_allowed)
+            {
                 return Err(Refused::Constraints);
             }
 

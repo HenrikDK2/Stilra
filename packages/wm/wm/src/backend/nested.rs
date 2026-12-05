@@ -167,11 +167,12 @@ impl Nested {
                 if r.w == s.w {
                     let a = (r.y * s.w * 4) as usize;
                     let end = a + (r.h * s.w * 4) as usize;
-                    slot.memory.copy(a, &s.frame[a..end])?;
+                    slot.memory.copy(a, &s.shown_frame()[a..end])?;
                 } else if r.w > 0 {
                     for y in r.y..r.y + r.h {
                         let a = ((y * s.w + r.x) * 4) as usize;
-                        slot.memory.copy(a, &s.frame[a..a + r.w as usize * 4])?
+                        slot.memory
+                            .copy(a, &s.shown_frame()[a..a + r.w as usize * 4])?
                     }
                 }
             }

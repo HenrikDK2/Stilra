@@ -1,9 +1,10 @@
 use super::{
     CaptureEvent, Content, Session, StopReason, TOKEN,
-    copy::{self, Source},
+    copy::Source,
     cursor,
     damage::FrameDamage,
     handoff::{self, Lender},
+    main_copy::{copy_here, fail, trace_format, trace_idle},
     overlay::Overlay,
     target::Refused,
     underlay,
@@ -46,6 +47,17 @@ impl State {
         if composed {
             self.flush_streams(pointer.as_ref());
         }
+
+        let hdr_ready = composed
+            && self.capture.sessions.iter().any(Session::wants_hdr)
+            && self.fill_hdr_bytes();
+
+        let hdr = Source {
+            frame: &self.capture.hdr_bytes,
+            stride: self.w as usize * 4,
+            pool: None,
+            lease: None,
+        };
 
         let output = Source {
             frame: &self.frame,
@@ -114,6 +126,7 @@ impl State {
                     frame: &self.frame,
                     offset: 0,
                 }),
+                hdr: hdr_ready.then_some(&hdr),
             };
 
             if deliver(session, delivery).is_err() {
@@ -180,6 +193,8 @@ pub(super) struct Delivery<'a> {
     pub(super) poll: &'a Poll,
     /// Hands the copy to the capture worker; `None` copies here.
     pub(super) lender: Option<Lender<'a>>,
+    /// The output's PQ pixels for XRGB2101010 buffers; `None` when unavailable.
+    pub(super) hdr: Option<&'a Source<'a>>,
 }
 
 /// Fill the session's captured frame if it has damage. `Err` means the session must stop.
@@ -224,6 +239,21 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
     };
 
     trace_format(session, index, delivery.bounds, delivery.trace);
+
+    // An XRGB2101010 buffer receives the PQ pixels: no sprite, mask or worker copy.
+    let mut delivery = delivery;
+
+    if session.slots[index].hdr {
+        let Some(source) = delivery.hdr else {
+            fail(session, FailureReason::BufferConstraints);
+            return Ok(());
+        };
+
+        delivery.source = source;
+        delivery.cursor = None;
+        delivery.overlay = None;
+        delivery.lender = None;
+    }
 
     // The sprite as this buffer shows it: clipped to the crop, hotspot at its origin.
     let cursor = delivery.cursor.clone().map(|placed| {
@@ -296,88 +326,5 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
             handoff::submit(session, job, lender, delivery.poll)
         }
         _ => copy_here(session, &job, delivery),
-    }
-}
-
-/// Copy on the main thread: cursor sessions and copies drawing excluded content.
-fn copy_here(session: &mut Session, job: &handoff::Job, delivery: Delivery<'_>) -> Result<(), ()> {
-    let index = job.index;
-    let damage = &job.damage;
-    let target = &session.slots[index].target;
-    let start = stilra_sys::time::monotonic_ns();
-
-    let copied = copy::run_then(delivery.source, damage.rects(), target, |target| {
-        if let Some(overlay) = delivery.overlay {
-            overlay.apply(target, damage.rects())?;
-        }
-
-        match &job.draw {
-            Some(draw) => cursor::draw(delivery.source, target, draw),
-            None => Ok(()),
-        }
-    });
-
-    if copied.is_err() {
-        fail(session, FailureReason::Unknown);
-        return Ok(());
-    }
-
-    let copy_ns = stilra_sys::time::monotonic_ns() - start + delivery.prepare_ns;
-    let crop = session.slots[index].crop;
-    session.slots[index].cursor = job.draw.as_ref().map(cursor::Draw::drawn);
-    session.seq += 1;
-    session.mark_used(index);
-
-    if let Some(frame) = session.frame.take() {
-        let origin = Rect::new(crop.x, crop.y, 0, 0);
-        let report = frame.wait_for_damage;
-        frame
-            .object
-            .ready(damage, origin, report, delivery.composed_ns);
-    }
-
-    delivery.trace.push(Event::Capture(CaptureEvent::Frame {
-        id: session.id,
-        seq: session.seq,
-        rects: damage.rects().len(),
-        width: crop.w,
-        height: crop.h,
-        copy_ns,
-        worker_ns: 0,
-    }));
-
-    Ok(())
-}
-
-fn trace_format(session: &mut Session, index: usize, bounds: Rect, trace: &mut Trace) {
-    let kind = session.slots[index].target.kind();
-
-    if session.format.replace(kind) == Some(kind) {
-        return;
-    }
-
-    trace.push(Event::Capture(CaptureEvent::Format {
-        id: session.id,
-        kind,
-        fourcc: session.content.fourcc(),
-        width: bounds.w,
-        height: bounds.h,
-    }));
-}
-
-fn trace_idle(session: &mut Session, trace: &mut Trace) {
-    let Some(frame) = &mut session.frame else {
-        return;
-    };
-
-    if !frame.idle_traced {
-        frame.idle_traced = true;
-        trace.push(Event::Capture(CaptureEvent::Idle { id: session.id }));
-    }
-}
-
-pub(super) fn fail(session: &mut Session, reason: FailureReason) {
-    if let Some(frame) = session.frame.take() {
-        frame.object.fail(reason);
     }
 }

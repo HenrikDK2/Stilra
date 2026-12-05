@@ -64,6 +64,10 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(single_pixel_client::run());
     }
 
+    if mode == "panel-color" {
+        return Some(panel_color_client::run());
+    }
+
     if mode == "panel" {
         return Some(panel_client::run());
     }

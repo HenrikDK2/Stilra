@@ -41,6 +41,11 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
                 p.values = vec![min.parse()?, max.parse()?];
                 drm::MAX_BPC
             }
+            ("GAMMA_LUT", []) => "GAMMA_LUT",
+            ("GAMMA_LUT_SIZE", [size]) => {
+                p.values = vec![size.parse()?];
+                "GAMMA_LUT_SIZE"
+            }
             _ => return Err("invalid snapshot property".into()),
         };
 
@@ -49,7 +54,9 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
 
     let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
     color.print();
+    print_gamma(&props, opts);
     color.print_restore();
+    print_gamma_restore(&props);
 
     if opts.scanout {
         let planes = std::fs::read_to_string(dir.join("planes"))?;
@@ -57,4 +64,24 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Planned CRTC gamma table, when the snapshot has the property and the tuning fits it.
+fn print_gamma(props: &drm::Properties, opts: &Options) {
+    let (Some(lut), Some(size)) = (props.get("GAMMA_LUT"), props.get("GAMMA_LUT_SIZE")) else {
+        return;
+    };
+
+    let size = size.values.first().copied().unwrap_or(0);
+
+    match super::gamma::plan(&opts.tuning, size as u32) {
+        Some(plan) => plan.print(lut.id),
+        None => println!("GAMMA_LUT unused: software stage or neutral"),
+    }
+}
+
+fn print_gamma_restore(props: &drm::Properties) {
+    if let Some(lut) = props.get("GAMMA_LUT") {
+        println!("restore: GAMMA_LUT id={} value={}", lut.id, lut.value);
+    }
 }

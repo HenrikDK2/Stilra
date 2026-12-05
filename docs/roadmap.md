@@ -66,14 +66,15 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Other missing features
 
-In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2); toplevel-drag, fifo, commit-timing, DRM lease (protocols-batch-2).
+In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2); toplevel-drag, fifo, commit-timing, DRM lease (protocols-batch-2).
 
 - YCbCr surface rendering, remaining: KMS overlay planes for YUV (planner `render/planes/scene.rs`, COLOR_ENCODING/COLOR_RANGE, fake device / dry-run); disjoint-plane import verified on lavapipe only as refused (it sizes each plane like the whole image), untested on hardware. Done: CPU decode of udmabuf NV12/P010/YUYV/YU12 (`libs/color` `yuv`); Vulkan `VkSamplerYcbcrConversion` sampling of GPU Y'CbCr buffers, pipelines cached per conversion; copier plane readback for everything else, so no advertised buffer is refused; reconversion on representation change without attach.
 
 ### Color pipeline
 
-- Done (HDR outputs, software path): `output` keys `vividness`, `brightness` (scales reference white, HDR PQ untouched), night light (`night-*`: kelvin, clock or sun schedule, smooth fade), `icc` (v2/v4 matrix and LUT profiles to display primaries); all live on reload. Captures are SDR tone-mapped on every path; no HDR capture format is offered. Flows `color-*`, `capture-hdr*`; bench rows `full+vivid|night|all`.
-- Missing: SDR-output stage (tuning, night light and ICC ignore SDR outputs; KMS `GAMMA_LUT`/`CTM` or an SDR transform), ICC TRC/LUT curves beyond primaries, HDR capture negotiation, panel brightness and night light dashboard hooks (panel has no backend for night light; wm has no brightness IPC), vector kernel for night-shifted HDR windows.
+- Done (HDR outputs, software and headless Vulkan): `output` keys `vividness`, `brightness` (scales reference white, HDR PQ untouched), night light (`night-*`: kelvin, clock or sun schedule, smooth fade), `icc` (v2/v4 matrix and LUT profiles to display primaries); all live on reload. Vulkan uses a light pass and a PQ encode pass. Flows `color-*`, `capture-hdr*`; bench rows `full+vivid|night|all`.
+- Done (SDR outputs and capture, software path): SDR output stage (`render/sdr_output.rs`): brightness, night light, ICC primaries plus per-channel tone response on headless, nested and KMS SDR, flows `color-sdr-*`; KMS dry run plans a per-channel `GAMMA_LUT` (`kms-gamma`); HDR capture offer of XRGB2101010 PQ on wlr-screencopy and ext-image-copy for headless HDR (`capture-hdr-negotiated`; portal stays SDR); `wm_panel_v1` v3 brightness and night light requests and events (`color-panel-control`).
+- Missing: Vulkan SDR output tuning (tuned SDR uses the CPU stage), live KMS `GAMMA_LUT` commit (dry run only; needs hardware test) and `CTM` + `DEGAMMA_LUT` for display primaries, panel hookup of the color IPC (brightness slider, night light tile), HDR capture on KMS scanout (pixels write-only) and through portal streams, ICC full LUT pipelines (SDR uses a per-channel response), SDR stage speed (single-thread, no pixel pool), vector kernel for night-shifted HDR windows.
 
 ## 2. Bug fixing and performance
 

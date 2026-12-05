@@ -149,7 +149,8 @@ impl State {
     }
 
     fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
-        ten_bit == self.output_color.is_some()
+        self.sdr_output.is_none()
+            && ten_bit == self.output_color.is_some()
             && *self.surface_color(surface)
                 == self
                     .output_color

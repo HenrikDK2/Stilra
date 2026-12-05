@@ -110,6 +110,11 @@ impl Night {
 }
 
 impl State {
+    /// Night light temperature shown now; `None` while neutral.
+    pub(crate) fn night_temperature(&self) -> Option<f32> {
+        (self.night.kelvin < NEUTRAL_KELVIN).then_some(self.night.kelvin)
+    }
+
     /// Applies the night light settings at startup and on reload. The change
     /// is immediate; only the schedule switching fades.
     pub(crate) fn night_configure(&mut self, config: Option<NightLight>) {

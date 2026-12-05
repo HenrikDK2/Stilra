@@ -80,6 +80,7 @@ mod input_client;
 mod modes;
 mod open_client;
 mod panel_client;
+mod panel_color_client;
 mod policy_client;
 mod popup_client;
 mod presentation_client;

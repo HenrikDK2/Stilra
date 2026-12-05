@@ -15,6 +15,7 @@ wayland_scanner::generate_server_code!("../../../libs/panel-protocol/protocols/w
 use wm_panel_v1::{Mode, Origin, WmPanelV1};
 
 pub(crate) mod capture;
+mod color;
 
 #[derive(Default)]
 struct Sketch {
@@ -199,6 +200,7 @@ restricted!(WmPanelV1, |state, obj| {
 
     obj.done();
     state.send_capture_state(&obj);
+    state.send_color_to(&obj);
     state.panel.clients.push(obj);
 });
 impl Dispatch<WmPanelV1, ()> for State {
@@ -227,6 +229,10 @@ impl Dispatch<WmPanelV1, ()> for State {
                 state.panel_stop_viewer(session, viewer);
             }
             wm_panel_v1::Request::RevokeGrant { id } => state.panel_revoke_grant(id),
+            wm_panel_v1::Request::SetBrightness { percent } => state.set_brightness(percent),
+            wm_panel_v1::Request::SetNightLight { on, kelvin } => {
+                state.set_night_light(on != 0, kelvin);
+            }
             _ => {}
         }
     }

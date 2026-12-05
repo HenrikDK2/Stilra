@@ -1,4 +1,5 @@
 mod discover;
+mod gamma;
 mod hdr;
 mod inputs;
 mod snapshot;
@@ -18,6 +19,8 @@ pub struct Options {
     pub snapshot: Option<PathBuf>,
     pub fake: Option<super::scanout::FakeDevice>,
     pub scanout: bool,
+    /// Color tuning of the config, for the planned gamma table.
+    pub tuning: wm_core::config::ColorTuning,
     pub overrides: wm_display::Overrides,
 }
 
@@ -57,10 +60,20 @@ impl Options {
                 settings,
                 super::Pixels::Memory(vec![0; s.frame.len() / 4]),
             );
+        } else {
+            let settings = Settings {
+                white,
+                peak: None,
+                min: None,
+                tuning,
+            };
+
+            output_color::start_sdr(s, settings);
         }
     }
 
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
+        self.tuning = config.color.clone();
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
 

@@ -98,6 +98,8 @@ fn description(settings: &Settings) -> ColorDescription {
 }
 
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
+    s.color_control.set_base(&settings);
+
     let description = description(&settings);
     let night = settings.tuning.night.clone();
     let display = load_profile(&settings.tuning);
@@ -117,9 +119,24 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     s.night_configure(night);
 }
 
-pub(crate) fn reload(s: &mut State, settings: Settings) {
+/// Config reload: the config becomes the base again and drops panel overrides.
+pub(crate) fn reload(state: &mut State, settings: Settings) {
+    state.color_control.set_base(&settings);
+    apply(state, settings);
+    state.send_color_state();
+}
+
+/// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
+pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
+    state.color_control.set_base(&settings);
+    apply(state, settings);
+}
+
+/// Applies `settings` to the running output.
+pub(super) fn apply(s: &mut State, settings: Settings) {
     let mut description = description(&settings);
     let night = settings.tuning.night.clone();
+    let tuning = settings.tuning.clone();
     let display = load_profile(&settings.tuning);
 
     if let Some(output) = &s.output_color
@@ -153,12 +170,15 @@ pub(crate) fn reload(s: &mut State, settings: Settings) {
         }
     }
 
+    super::sdr_output::configure(s, &tuning);
     s.night_configure(night);
 }
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     let Some(output) = &mut state.output_color else {
+        super::sdr_output::set_temperature(state, kelvin);
+
         return;
     };
 
@@ -244,6 +264,8 @@ pub(crate) fn convert(s: &mut State) {
     }
 
     let Some(output) = &mut s.output_color else {
+        super::sdr_output::convert(s);
+
         return;
     };
 

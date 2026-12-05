@@ -7,7 +7,7 @@
 //! and ignored until cursor capture lands, like the ext `paint_cursors` option.
 
 use super::*;
-use crate::capture::Refused;
+use crate::capture::{Formats, Refused};
 use crate::capture::{
     Frame, FrameData, FrameObject, MAX_SESSIONS, OUTPUT_NAME, StopReason, XRGB8888, policy::Verdict,
 };
@@ -132,6 +132,11 @@ impl State {
 
         let (width, height) = (crop.w as u32, crop.h as u32);
         object.buffer(wl_shm::Format::Xrgb8888, width, height, width * 4);
+
+        // Only version 3 announces several buffer formats, ended by `buffer_done`.
+        if session.formats == Formats::SdrAndHdr && object.version() >= VERSION {
+            object.buffer(wl_shm::Format::Xrgb2101010, width, height, width * 4);
+        }
 
         if object.version() >= VERSION {
             if dmabuf_supported() {

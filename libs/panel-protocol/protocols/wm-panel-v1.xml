@@ -105,6 +105,40 @@
     <event name="grant_removed" since="2">
       <arg name="id" type="string"/>
     </event>
+    <request name="set_brightness" since="3">
+      <description summary="set SDR brightness">
+        Percent of full SDR output light, 10 through 100. Out of range values are
+        ignored. The next config reload restores the configured value. HDR content
+        keeps its absolute signal. SDR outputs also have a backlight; the panel
+        controls that through logind, this request scales output light.
+      </description>
+      <arg name="percent" type="uint"/>
+    </request>
+    <request name="set_night_light" since="3">
+      <description summary="switch night light">
+        on 0 turns night light off; on 1 turns it on without schedule. kelvin is
+        1700 through 6500; 0 keeps the configured temperature, or 3400 when none
+        is configured. Out of range values are ignored. The next config reload
+        restores the configured behavior.
+      </description>
+      <arg name="on" type="uint"/>
+      <arg name="kelvin" type="uint"/>
+    </request>
+    <event name="brightness" since="3">
+      <description summary="SDR brightness changed">
+        Sent on bind, after set_brightness and after a config reload.
+      </description>
+      <arg name="percent" type="uint"/>
+    </event>
+    <event name="night_light" since="3">
+      <description summary="night light setting changed">
+        on is 1 while night light is enabled (schedule included, so the screen can
+        still be neutral outside the night). kelvin is its target temperature, 0
+        when off. Sent on bind, after set_night_light and after a config reload.
+      </description>
+      <arg name="on" type="uint"/>
+      <arg name="kelvin" type="uint"/>
+    </event>
     <event name="show"><arg name="origin" type="uint" enum="origin"/></event>
   </interface>
 </protocol>
