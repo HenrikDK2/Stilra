@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use wm_core::config::{Config, DEFAULT_CONFIG, Diagnostic};
+use wm_core::config::{Config, DEFAULT_CONFIG};
 
 /// The `--config` path, else `$XDG_CONFIG_HOME/stilra/config` (`~/.config/stilra/config`).
 pub fn path(explicit: Option<PathBuf>, install: bool) -> io::Result<Option<PathBuf>> {
@@ -59,46 +59,20 @@ pub fn read_config(
     modifier: u32,
     required: bool,
 ) -> Result<Loaded, Vec<String>> {
-    let source = if let Some(path) = path {
+    let parse = |source: &str| Config::parse(source, modifier);
+
+    let parsed = if let Some(path) = path {
         match std::fs::read(path) {
-            Ok(bytes) => match String::from_utf8(bytes) {
-                Ok(source) => source,
-                Err(err) => {
-                    let bytes = err.as_bytes();
-                    let lossy = String::from_utf8_lossy(bytes);
-                    let mut errors = Config::parse(&lossy, modifier).err().unwrap_or_default();
-
-                    for (i, line) in bytes.split(|&v| v == b'\n').enumerate() {
-                        let mut column = 1;
-
-                        for chunk in line.utf8_chunks() {
-                            column += chunk.valid().chars().count();
-
-                            if !chunk.invalid().is_empty() {
-                                errors.push(Diagnostic::encoding(
-                                    i + 1,
-                                    column,
-                                    &String::from_utf8_lossy(line),
-                                ));
-                                column += 1;
-                            }
-                        }
-                    }
-
-                    errors.sort_by_key(|d| (d.line, d.column));
-                    return Err(errors
-                        .iter()
-                        .map(|d| d.format(&path.to_string_lossy()))
-                        .collect());
-                }
-            },
-            Err(e) if !required && e.kind() == io::ErrorKind::NotFound => DEFAULT_CONFIG.into(),
-            Err(e) => return Err(vec![format!("{}: {e}", path.display())]),
+            Ok(bytes) => stilra_config::parse_utf8(&bytes, parse),
+            Err(error) if !required && error.kind() == io::ErrorKind::NotFound => {
+                parse(DEFAULT_CONFIG)
+            }
+            Err(error) => return Err(vec![format!("{}: {error}", path.display())]),
         }
     } else {
-        DEFAULT_CONFIG.into()
+        parse(DEFAULT_CONFIG)
     };
-    let config = Config::parse(&source, modifier).map_err(|errors| {
+    let config = parsed.map_err(|errors| {
         let file = path.unwrap_or(Path::new("config")).to_string_lossy();
         errors.iter().map(|d| d.format(&file)).collect::<Vec<_>>()
     })?;
