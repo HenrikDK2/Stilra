@@ -141,6 +141,11 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
     };
 
     let format = copier::format(image.format);
+
+    if let Some(key) = key.filter(|key| key.siting().y == stilra_color::ChromaOffset::End) {
+        return canvas.import_bottom_sited(size, format, image.modifier, &planes, key.vulkan());
+    }
+
     let ycbcr = key.map(Key::vulkan);
 
     canvas.import_dmabuf(size, format, image.modifier, &planes, ycbcr)

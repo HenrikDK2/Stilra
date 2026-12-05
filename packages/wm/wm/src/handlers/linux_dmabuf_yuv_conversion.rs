@@ -79,7 +79,7 @@ impl Key {
     }
 
     /// H.273 `Chroma420SampleLocType` 0..=5; unset keeps the video default (type 0).
-    pub(super) fn siting(self) -> ChromaSiting {
+    pub(crate) fn siting(self) -> ChromaSiting {
         use ChromaOffset::{End, Middle, Start};
 
         match self.location {
@@ -102,9 +102,8 @@ impl Key {
         };
 
         let site = |offset: ChromaOffset| match offset {
-            ChromaOffset::Start => ChromaSite::CositedEven,
+            ChromaOffset::Start | ChromaOffset::End => ChromaSite::CositedEven,
             ChromaOffset::Middle => ChromaSite::Midpoint,
-            ChromaOffset::End => ChromaSite::CositedOdd,
         };
 
         let siting = self.siting();

@@ -48,8 +48,6 @@ pub enum ChromaSite {
     CositedEven,
     /// Halfway between two luma samples.
     Midpoint,
-    /// On the odd luma sample (bottom row of a 4:2:0 block).
-    CositedOdd,
 }
 
 /// How the renderer converts a Y'CbCr image to R'G'B' when sampling it.
@@ -108,6 +106,7 @@ impl YcbcrPipelines {
         format: Format,
         modifier: u64,
         ycbcr: Ycbcr,
+        bottom_sited: bool,
     ) -> Result<Self> {
         if !graphics.device.ycbcr_supported || !format.is_ycbcr() {
             return Err(Error::other("Y'CbCr sampling unsupported"));
@@ -122,7 +121,7 @@ impl YcbcrPipelines {
                 properties.drm_format_modifier_tiling_features
             });
 
-        let bottom = if ycbcr.y_site == ChromaSite::CositedOdd && format != Format::YUYV {
+        let bottom = if bottom_sited && format != Format::YUYV {
             if features & FEATURE_LINEAR_CHROMA_FILTER == 0 {
                 return Err(Error::other(
                     "bottom-sited chroma requires linear reconstruction",

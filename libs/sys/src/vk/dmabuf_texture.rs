@@ -202,6 +202,35 @@ impl Canvas {
         planes: &[Plane<'_>],
         ycbcr: Option<Ycbcr>,
     ) -> Result<DmabufTexture> {
+        self.import_sited(
+            size,
+            format,
+            modifier,
+            planes,
+            ycbcr.map(|conversion| (conversion, false)),
+        )
+    }
+
+    /// Imports a 4:2:0 image with chroma on the second luma row of each pair.
+    pub fn import_bottom_sited(
+        &self,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        conversion: Ycbcr,
+    ) -> Result<DmabufTexture> {
+        self.import_sited(size, format, modifier, planes, Some((conversion, true)))
+    }
+
+    fn import_sited(
+        &self,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        ycbcr: Option<(Ycbcr, bool)>,
+    ) -> Result<DmabufTexture> {
         let graphics = self.target.graphics.clone();
 
         let ycbcr = match ycbcr.filter(|_| format.is_ycbcr()) {
@@ -235,7 +264,7 @@ impl Canvas {
         &self,
         format: Format,
         modifier: u64,
-        ycbcr: Ycbcr,
+        ycbcr: (Ycbcr, bool),
     ) -> Result<Rc<YcbcrPipelines>> {
         let key = (format, modifier, ycbcr);
         let mut cache = self.ycbcr.borrow_mut();
@@ -245,7 +274,9 @@ impl Canvas {
         }
 
         let graphics = self.target.graphics.clone();
-        let pipelines = Rc::new(YcbcrPipelines::new(graphics, format, modifier, ycbcr)?);
+        let pipelines = Rc::new(YcbcrPipelines::new(
+            graphics, format, modifier, ycbcr.0, ycbcr.1,
+        )?);
         cache.push((key, pipelines.clone()));
 
         Ok(pipelines)

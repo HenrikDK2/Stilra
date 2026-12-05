@@ -24,7 +24,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
-type YcbcrKey = (Format, u64, Ycbcr);
+type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
 /// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
 const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
