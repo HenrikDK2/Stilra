@@ -61,6 +61,7 @@ mod color_client;
 mod dmabuf_client;
 mod effect_client;
 mod foreign_client;
+mod harness;
 mod panel_client;
 mod policy_client;
 mod presentation_client;
@@ -117,8 +118,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let color: u8 = mode.parse()?;
-    let conn = Connection::connect_to_env()?;
-    let (g, mut queue) = registry_queue_init::<Client>(&conn)?;
+    let harness::Connected {
+        connection: conn,
+        globals: g,
+        mut queue,
+    } = harness::connect::<Client>()?;
     let q = &queue.handle();
     let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
     let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
@@ -291,7 +295,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         popup.grab(&seat, s.serial);
-        let mut tile = effect_client::shm_file()?;
+        let mut tile = harness::shm_file(256)?;
         tile.write_all(&[200; 256])?;
         let pool = shm.create_pool(tile.as_fd(), 256, q, ());
         let buf = pool.create_buffer(0, 8, 8, 32, wl_shm::Format::Xrgb8888, q, ());

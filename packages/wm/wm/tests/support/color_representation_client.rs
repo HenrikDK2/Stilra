@@ -7,7 +7,6 @@ use wayland_client::protocol::wl_shm;
 )]
 pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     use repr::{AlphaMode::*, Coefficients::*, Range::*};
-    use std::os::fd::AsFd;
     use wayland_client::Proxy;
 
     let conn = Connection::connect_to_env()?;
@@ -75,11 +74,8 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
             (surface_interface, repr::Error::Inert as u32)
         }
         "color-repr-pixel-format" => {
-            let shm = globals.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
-            let file = stilra_sys::memory::anonymous_file()?;
-            file.set_len(4)?;
-            let pool = shm.create_pool(file.as_fd(), 4, q, ());
-            let buffer = pool.create_buffer(0, 1, 1, 4, wl_shm::Format::Xrgb8888, q, ());
+            let (buffer, _file) =
+                crate::harness::solid_buffer(&globals, q, 1, 1, wl_shm::Format::Xrgb8888, 0)?;
             wl.attach(Some(&buffer), 0, 0);
             wl.commit();
             object.set_coefficients_and_range(Bt709, Limited);

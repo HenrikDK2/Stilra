@@ -35,8 +35,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let image_bytes = (stride * height) as usize;
     let child_bytes = (CHILD_SIZE * CHILD_SIZE * 4) as usize;
-    let file = effect_client::shm_file()?;
-    file.set_len((image_bytes + child_bytes) as u64)?;
+    let file = super::harness::shm_file(image_bytes + child_bytes)?;
     file.write_all_at(&vec![color; image_bytes], 0)?;
     file.write_all_at(&vec![CHILD_VALUE; child_bytes], image_bytes as u64)?;
 

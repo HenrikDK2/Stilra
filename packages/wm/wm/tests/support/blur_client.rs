@@ -125,7 +125,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         queue.blocking_dispatch(&mut glass)?;
     }
 
-    let mut file = super::effect_client::shm_file()?;
+    let mut file = super::harness::shm_file(SIZE * SIZE * 4)?;
     file.write_all(&glass_pixels())?;
     let pool = shm.create_pool(file.as_fd(), (SIZE * SIZE * 4) as i32, handle, ());
     let buffer = pool.create_buffer(

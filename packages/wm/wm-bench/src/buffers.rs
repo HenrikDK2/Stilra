@@ -8,7 +8,6 @@ use crate::{MAX_DIMENSION, Result, content};
 use std::{
     env, fs,
     os::{fd::AsFd, unix::fs::FileExt},
-    path::Path,
     rc::Rc,
 };
 
@@ -133,14 +132,7 @@ impl Buffers {
         animate: bool,
         previous: Option<&Rc<Atlas>>,
     ) -> Result<Self> {
-        let path =
-            Path::new(&env::var("XDG_RUNTIME_DIR")?).join(format!("shm-{}", std::process::id()));
-        let file = fs::OpenOptions::new()
-            .create_new(true)
-            .read(true)
-            .write(true)
-            .open(&path)?;
-        fs::remove_file(path)?;
+        let file = stilra_sys::memory::anonymous_file()?;
 
         let (width, height) = size;
         let kind = env::var("WM_BENCH_CONTENT")
