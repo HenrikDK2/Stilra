@@ -9,7 +9,7 @@ import socket
 import subprocess as sp
 import sys
 
-from bench_build import command, git_revision
+from bench_build import command
 from bench_latency import BenchRunner, LatencyRun, drag_runs, idle_and_load_runs
 import bench_markdown as markdown
 
@@ -136,7 +136,7 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections):
 def report(quick, out, snapshot):
     """Run every benchmark and publish the report."""
     size = os.environ.get("WM_BENCH_SIZE", DEFAULT_SIZE)
-    revision = git_revision()
+    revision = snapshot.revision()
 
     if quick and os.environ.get("WM_BENCH_RENDERER"):
         sp.run([sys.executable, SIBLING_SCRIPTS / "bench-gpu", snapshot.wm_bench], check=True)

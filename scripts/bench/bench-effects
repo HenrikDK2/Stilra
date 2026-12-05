@@ -104,12 +104,14 @@ def drain(stream):
 
 
 def write_slides(binary, folder, size, animate):
-    """Write the wallpaper images; return the first slide path."""
-    folder.mkdir()
+    """Prepare immutable wallpaper images shared by sessions of this output size."""
     slides = [FIRST_SLIDE, SECOND_SLIDE] if animate else [FIRST_SLIDE]
 
     for name, seed, gradient in slides:
         path = folder / name
+
+        if path.exists():
+            continue
 
         if os.environ.get("WM_BENCH_WALLPAPER") == SYNTHETIC_GRADIENT:
             path.write_bytes(b"P6\n2 1\n255\n" + bytes(gradient))
@@ -119,9 +121,8 @@ def write_slides(binary, folder, size, animate):
     return folder / FIRST_SLIDE[0]
 
 
-def start_wallpaper(binary, session, animate, size):
+def start_wallpaper(binary, session, folder, animate, size):
     """Launch the wallpaper client, a static image or a fading slideshow."""
-    folder = session.path / "slides"
     image = write_slides(binary, folder, size, animate)
 
     if animate:
@@ -167,7 +168,7 @@ def effects_config(args, mode):
     return f"window {{\n opacity = 80%\n blur = 20\n frost = {args.frost}%\n}}\n"
 
 
-def run_frames(args, binary, size, mode, config):
+def run_frames(args, binary, size, mode, config, slides):
     """Drive the gated terminal client for the requested frames.
 
     Returns the compositor resource counters and the session trace events.
@@ -184,7 +185,7 @@ def run_frames(args, binary, size, mode, config):
         env.update(IDLE_ENV)
 
     with session("--size", size, *renderer, config=config, env=env) as current:
-        start_wallpaper(binary, current, mode == MODE_ANIMATE, size)
+        start_wallpaper(binary, current, slides, mode == MODE_ANIMATE, size)
 
         if mode == MODE_VEIL:
             clock = notifier(current, 2000, "input")
@@ -305,13 +306,13 @@ def print_summary_row(size, mode, focus_us, resources, samples):
     print(json.dumps(result), flush=True)
 
 
-def measure(args, size, mode, run):
+def measure(args, size, mode, run, slides):
     binary = args.binaries.resolve()
     config = effects_config(args, mode)
     # wm-bench latency starts its own software compositor.
     measure_focus = mode != MODE_ANIMATE and not args.ranking and args.renderer == "software"
     focus_us = focus_latency_us(binary, size, config) if measure_focus else None
-    resources, events = run_frames(args, binary, size, mode, config)
+    resources, events = run_frames(args, binary, size, mode, config, slides)
     samples = collect_samples(events, mode, args.ranking, args.renderer)
 
     if args.ranking:
@@ -342,10 +343,11 @@ def main():
     run_count = RANKING_RUNS if args.ranking else 1
 
     for size in [args.size] if args.size else OUTPUT_SIZES:
-        for mode in modes_to_run(args):
-            for run in range(1, run_count + 1):
-                with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
-                    measure(args, size, mode, run)
+        with tempfile.TemporaryDirectory(prefix="wm-bench-slides-") as directory:
+            for mode in modes_to_run(args):
+                for run in range(1, run_count + 1):
+                    with scenario_deadline(SCENARIO_ALARM_SECONDS, label="headless benchmark"):
+                        measure(args, size, mode, run, Path(directory))
 
 
 if __name__ == "__main__":
