@@ -65,8 +65,9 @@ impl DesktopEntry {
     ///
     /// `None` without a `[Desktop Entry]` group or when its `Type` is not `Application`.
     pub fn parse(id: &str, text: &str, locale: &Locale) -> Option<Self> {
-        let sections = ini::parse(text);
-        let group = ini::section(&sections, "Desktop Entry")?;
+        let tags = locale.candidates();
+        let group = ini::parse_group(text, "Desktop Entry", |key| wanted_key(key, &tags))?;
+        let group = &group;
 
         if group.get("Type").is_some_and(|kind| kind != "Application") {
             return None;
@@ -94,6 +95,28 @@ impl DesktopEntry {
     /// Whether menus and launchers list the entry.
     pub fn is_visible(&self) -> bool {
         !self.no_display && !self.hidden
+    }
+}
+
+/// Keys of the entry group the parser reads; `Name[tag]` only for the locale's tags.
+fn wanted_key(key: &str, tags: &[String]) -> bool {
+    match key.split_once('[') {
+        Some(("Name", tag)) => tag
+            .strip_suffix(']')
+            .is_some_and(|tag| tags.iter().any(|candidate| candidate == tag)),
+        Some(_) => false,
+        None => matches!(
+            key,
+            "Type"
+                | "Name"
+                | "Icon"
+                | "Exec"
+                | "NoDisplay"
+                | "Hidden"
+                | "Terminal"
+                | "StartupWMClass"
+                | "MimeType"
+        ),
     }
 }
 
