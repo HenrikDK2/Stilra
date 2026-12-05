@@ -211,37 +211,14 @@ impl Texture {
         Ok(())
     }
 
-    /// Records a barrier around a transfer into this texture.
-    ///
-    /// `initial` moves the fresh image from `UNDEFINED` to `GENERAL`.
-    /// `sampled == false` precedes an upload: it waits for earlier uploads and
-    /// shader reads. `sampled == true` follows an upload: it makes the
-    /// transfer writes visible to fragment shader reads.
-    pub fn barrier(&self, command: Handle, initial: bool, sampled: bool) {
-        let src_access_mask = if initial {
-            0
-        } else if sampled {
-            VK_ACCESS_TRANSFER_WRITE_BIT
-        } else {
-            VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT
-        };
-
-        let dst_access_mask = if sampled {
-            VK_ACCESS_SHADER_READ_BIT
-        } else {
-            VK_ACCESS_TRANSFER_WRITE_BIT
-        };
-
-        let old_layout = if initial {
-            VK_IMAGE_LAYOUT_UNDEFINED
-        } else {
-            VK_IMAGE_LAYOUT_GENERAL
-        };
-
+    /// Records the barrier moving the fresh image from `UNDEFINED` to
+    /// `GENERAL` before its first upload. Later uploads need no per-texture
+    /// barrier (see `Canvas::flush_uploads`).
+    pub fn initialize(&self, command: Handle) {
         let barrier = ImageMemoryBarrier {
-            src_access_mask,
-            dst_access_mask,
-            old_layout,
+            src_access_mask: 0,
+            dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
+            old_layout: VK_IMAGE_LAYOUT_UNDEFINED,
             new_layout: VK_IMAGE_LAYOUT_GENERAL,
             src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
             dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
@@ -250,8 +227,8 @@ impl Texture {
             ..Default::default()
         };
 
-        // SAFETY: callers record outside a render pass, and this texture is in
-        // `old_layout` (UNDEFINED before its first barrier, GENERAL after).
+        // SAFETY: callers record outside a render pass, once, before any other
+        // command uses this fresh texture.
         unsafe { record_image_barrier(&self.graphics, command, &barrier) };
     }
 }

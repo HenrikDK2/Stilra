@@ -264,6 +264,8 @@ pub(super) fn begin(
     framebuffer: Handle,
     render_area: Rect2D,
 ) {
+    canvas.flush_uploads();
+
     let graphics = &canvas.target.graphics;
 
     let info = RenderPassBeginInfo {

@@ -2,8 +2,14 @@ use super::QuadPipelines;
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
 use super::staging::Staging;
-use super::texture::Texture;
+use super::texture::{
+    Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+    VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+};
+
+use std::cell::Cell;
 use std::io::{Error, Result};
+use std::ptr::null;
 use std::rc::Rc;
 
 /// Texture pixels are 4-byte BGRA or ARGB words.
@@ -33,6 +39,10 @@ pub(super) struct UploadRing {
     chunks: Vec<Chunk>,
     /// First chunk that may still have room; earlier chunks are full this frame.
     index: usize,
+    /// Copies were recorded since the last `Canvas::flush_uploads`.
+    unflushed: Cell<bool>,
+    /// A pass that may sample textures was recorded this frame.
+    sampled: Cell<bool>,
 }
 
 impl UploadRing {
@@ -44,6 +54,8 @@ impl UploadRing {
         }
 
         self.index = 0;
+        self.unflushed.set(false);
+        self.sampled.set(false);
     }
 
     /// Reserves `size` bytes in the first chunk with room at or after the cursor,
@@ -71,6 +83,64 @@ impl UploadRing {
         let offset = chunk.used;
         chunk.used += size;
         Ok((&mut chunk.staging, offset))
+    }
+}
+
+impl Canvas {
+    /// Makes this frame's texture copies visible to the passes after it.
+    /// Every pass begin calls it, so uploads cost one barrier per frame
+    /// instead of two per copied rectangle.
+    pub(super) fn flush_uploads(&self) {
+        self.uploads.sampled.set(true);
+
+        if self.uploads.unflushed.replace(false) {
+            self.memory_barrier(
+                VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_ACCESS_SHADER_READ_BIT,
+            );
+        }
+    }
+
+    /// Orders a texture copy after this frame's earlier passes, which may read
+    /// the texture. The previous submission completed before
+    /// `Canvas::uploads`, so the first copies of a frame need no barrier.
+    fn before_upload(&self) {
+        if self.uploads.sampled.replace(false) {
+            self.memory_barrier(
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                VK_ACCESS_SHADER_READ_BIT,
+                VK_ACCESS_TRANSFER_WRITE_BIT,
+            );
+        }
+
+        self.uploads.unflushed.set(true);
+    }
+
+    /// Records a global memory barrier from `src_stage` to every later command.
+    fn memory_barrier(&self, src_stage: u32, src_access_mask: u32, dst_access_mask: u32) {
+        let barrier = MemoryBarrier {
+            src_access_mask,
+            dst_access_mask,
+            ..Default::default()
+        };
+
+        // SAFETY: recorded outside render passes on the owning graphics queue;
+        // one memory barrier and no buffer or image barriers.
+        unsafe {
+            (self.target.graphics.functions.barrier)(
+                self.slot.command,
+                src_stage,
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                0,
+                1,
+                &barrier,
+                0,
+                null(),
+                0,
+                null(),
+            )
+        };
     }
 }
 
@@ -144,7 +214,7 @@ impl Uploads<'_> {
         }
 
         let texture = Texture::new(canvas.target.graphics.clone(), width, height, alpha)?;
-        texture.barrier(canvas.slot.command, true, false);
+        texture.initialize(canvas.slot.command);
         canvas.created.push(id);
         canvas.textures.insert(id, texture);
 
@@ -171,6 +241,9 @@ impl Uploads<'_> {
             return Err(Error::other("invalid texture upload region"));
         }
 
+        // Copies wait only for passes recorded earlier in this frame.
+        canvas.before_upload();
+
         let row = rect.width as usize * BYTES_PER_PIXEL;
         let size = row * rect.height as usize;
         let (chunk, offset) = canvas.uploads.reserve(&canvas.target.graphics, size)?;
@@ -190,7 +263,6 @@ impl Uploads<'_> {
         }
 
         let copy = region_copy(offset, rect);
-        texture.barrier(canvas.slot.command, false, false);
 
         // SAFETY: both regions are in bounds. Slot retains source and destination.
         unsafe {
@@ -203,7 +275,7 @@ impl Uploads<'_> {
                 &copy,
             )
         };
-        texture.barrier(canvas.slot.command, false, true);
+
         Ok(())
     }
 }
