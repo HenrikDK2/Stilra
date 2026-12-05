@@ -2,7 +2,7 @@
 //! buffer size as usual, then resampled once into a physical-size image, so
 //! render, effects and capture only ever see physical pixels.
 
-use super::{PixelStorage, Rect, State};
+use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
 use crate::scale::resample::{Source, resample};
 use crate::scale::surface::{Invalid, Placement};
@@ -12,6 +12,12 @@ use wayland_server::protocol::wl_surface;
 
 /// Largest buffer side imported for resampling.
 const MAX_SIDE: i32 = 8192;
+
+impl Surface {
+    pub(crate) fn physical_pixels(&self) -> &PixelStorage {
+        &self.pixels
+    }
+}
 
 impl State {
     /// Size of the pending buffer, if the commit attaches one.

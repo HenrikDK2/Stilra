@@ -238,14 +238,16 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
         return;
     }
 
-    if surface.pixels.len() < image_width * surface.image_h as usize * BYTES_PER_PIXEL {
+    let pixels = surface.physical_pixels();
+
+    if pixels.len() < image_width * surface.image_h as usize * BYTES_PER_PIXEL {
         return;
     }
 
     for y in area.y..area.y + area.h {
         let line = (y - image.y) as usize;
         let start = line * image_width * BYTES_PER_PIXEL + column;
-        let source = &surface.pixels[start..start + width];
+        let source = &pixels[start..start + width];
         let row = canvas_row(canvas, area, y);
 
         if !surface.alpha {
@@ -326,7 +328,7 @@ pub(super) fn single_image(
         return Image::Frame(offset);
     }
 
-    if toplevel.pixels.len() < bytes {
+    if toplevel.physical_pixels().len() < bytes {
         return Image::Staging;
     }
 
@@ -344,7 +346,7 @@ impl Image {
         let stride = root.image_w as usize * BYTES_PER_PIXEL;
 
         match *self {
-            Self::Pixels => (&root.pixels, 0, stride),
+            Self::Pixels => (root.physical_pixels(), 0, stride),
             Self::Frame(offset) => (output, offset, width as usize * BYTES_PER_PIXEL),
             Self::Staging => (staging, 0, stride),
         }
