@@ -47,9 +47,12 @@ from config_flow import (
     autostart,
     config_banner_scaling,
     config_reload,
+    default_config_startup,
     invalid,
+    invalid_config_fallback,
     missing_shortcuts,
     overrides,
+    printed_config_startup,
 )
 from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
 from default_config_flow import default_config_file
@@ -281,6 +284,9 @@ if __name__ == "__main__":
             foreign_toplevel,
             global_keys,
             invalid,
+            default_config_startup,
+            printed_config_startup,
+            invalid_config_fallback,
             config_banner_scaling,
             config_reload,
             missing_shortcuts,

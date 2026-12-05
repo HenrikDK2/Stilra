@@ -148,11 +148,13 @@ def missing_shortcuts():
         s.finish()
 
 
+INVALID_CONFIG = "termnal = foot\nkeybinds {\n Mod+Retun = termnal\n Mod+T fullscreen\n}\n}"
+
+
 def invalid():
     with tempfile.TemporaryDirectory(prefix="wm-invalid-") as directory:
         config = Path(directory) / "stilra/config"
         config.parent.mkdir()
-        bad = "termnal = foot\nkeybinds {\n Mod+Retun = termnal\n Mod+T fullscreen\n}\n}"
         check = [BIN / "wm", "--check-config", config]
         env = dict(os.environ, XDG_RUNTIME_DIR=directory)
         config.write_text("panel {}\ntheme {\n accent = #12345678 # rgba\n extra = #fff\n}\n")
@@ -161,7 +163,7 @@ def invalid():
         config.write_text("theme {\n accent = #12345g\n}\n")
         invalid_color = sp.run(check, env=env, capture_output=True, text=True)
         assert invalid_color.returncode == 1 and "#rrggbb" in invalid_color.stderr
-        config.write_text(bad)
+        config.write_text(INVALID_CONFIG)
         result = sp.run(check, env=env, capture_output=True, text=True)
         assert result.returncode == 1
 
@@ -225,17 +227,31 @@ keybinds {
         for location in ("2:12", "3:12"):
             assert f"{config}:{location}: This character is not valid UTF-8." in encoding.stderr
 
-        for source in (None, defaults, bad):
-            with session(config=source) as s:
-                s.client(31)
 
-                if source == bad:
-                    line(s.wm.stderr, b"did you mean 'terminal'")
-                    banner(s)
+def fullscreen_with_config(source):
+    with session(config=source) as s:
+        s.client(31)
 
-                s.send("Super+f")
-                s.pixels((319,239,31))
-                s.finish()
+        if source == INVALID_CONFIG:
+            line(s.wm.stderr, b"did you mean 'terminal'")
+            banner(s)
+
+        s.send("Super+f")
+        s.pixels((319, 239, 31))
+        s.finish()
+
+
+def default_config_startup():
+    fullscreen_with_config(None)
+
+
+def printed_config_startup():
+    defaults = sp.check_output([BIN / "wm", "--default-config"], text=True)
+    fullscreen_with_config(defaults)
+
+
+def invalid_config_fallback():
+    fullscreen_with_config(INVALID_CONFIG)
 
 
 def config_banner_scaling():
