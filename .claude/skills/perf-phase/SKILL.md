@@ -17,7 +17,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
    Skip closed areas unless new data reopens them. If the ranking is stale (many merges since it was made), the first area is a re-measure slice.
 2. **Ask** the owner how many agents (AskUserQuestion). Offer counts up to the free CPU pairs, recommend one per ranked area, and list the areas each count covers. Wait for the answer.
 3. **Spawn** one Codex agent per area: `codex/gpt-6.2-sol`, settings `{thinkingOptionId: medium, modeId: full-access}`. Each gets its own worktree branch `s2-<area>` from the main tip and its own CPU pair from 1,9 / 2,10 / 3,11 / 4,12 / 5,13 / 6,14 / 7,15. Never 0,8. Pass `notifyOnFinish: false` on every later `send_agent_prompt`.
-4. **Approve sizes.** Binary growth is pre-approved up to +16 KB per slice when the gate is otherwise clean. Agents report the figure and record it in performance.md, and ask only above that. Size never decides whether an area is done.
+4. **Approve sizes.** Binary growth is pre-approved up to +16 KB per slice when the gate is otherwise clean. Report the size, record it in the commit and ask only above the allowance. Size never counts toward the stop rule.
 5. **Hold or merge.**
    - Hold if any flagged row is unexplained. The agent reruns it with 8 or more isolated pairs: noise reverses, a real cost gets fixed.
    - To merge: pin the SHA as `<branch>-a`, then run `scripts/dev/lead-merge <branch>-a` in the background. One check at a time. Never commit on main while a check runs.
@@ -42,7 +42,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
 > Include `serverId: "<lead server ID>"` if the lead is on another host; include the check-ok SHA in the final handoff.
-> Handoff: check-ok SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Commit each kept change with its numbers; performance claims update docs/performance.md. Headless only: never the live session, no KMS.
+> Handoff: check-ok SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules. Headless only: never the live session, no KMS.
 
 ## Stop rule (owner)
 

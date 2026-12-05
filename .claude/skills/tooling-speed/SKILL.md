@@ -47,6 +47,7 @@ Goal: faster internal tools with identical results. Every check, lint rule, flow
 > - Fixed base SHA, alternating AB/BA runs, 5 pairs or more per entry point, warm and cold where the cache matters.
 > - Pin with `taskset -c <pair>` and limit cargo and test jobs to that pair, so pairs compare.
 > - Report wall p50 and max, CPU time and peak RSS.
+> - Put size and numbers in the commit message. Merge generic lessons into docs/performance.md as one-line rules.
 > - Prove identical coverage: flow, test and lint counts before and after, plus one deliberately broken input still failing.
 > Deps rule: workspace crates plus `wayland-*` only; tooling stays Python stdlib, just and nix.
 > Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.

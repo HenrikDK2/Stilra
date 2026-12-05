@@ -38,6 +38,7 @@ Prefix `nix develop -c`.
 - Behavior change: read relevant `docs/phase1.md` section; update it when specified behavior changes.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
+- performance.md: rules only, one line each; evidence in commits/benchmarks.
 - End feature report with optimization handoff before roadmap line, max 15 handoff lines: files, entry points, repo run/measure commands, known slow spots.
 - End slice report with `roadmap:` (one-line Done text, leftovers for Next/Blocked). Lead alone applies updates after merge and clears Now.
 - Commit each complete step. At ≥200k context (~150 calls without meter), finish step, commit, report done/leftovers/handoff, stop. No new tries late. Lead stops agents past 250k; on lead stop, commit and report done/leftovers. Lead re-cuts remainder for fresh agents.
