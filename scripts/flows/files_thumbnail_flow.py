@@ -116,3 +116,61 @@ def files_legacy_thumbnails():
             assert frame.pixel(360, 110) == (255, 0, 0)
             assert frame.pixel(520, 110) == (0, 255, 0)
             assert frame.pixel(680, 110) == (0, 0, 255)
+
+
+def rgb_tiff(rgb):
+    """1x1 little-endian baseline TIFF, uncompressed RGB."""
+    entries = [
+        (256, 3, 1, 1),  # width
+        (257, 3, 1, 1),  # height
+        (258, 3, 3, 128),  # bits per sample, stored after the directory
+        (259, 3, 1, 1),  # no compression
+        (262, 3, 1, 2),  # RGB
+        (273, 4, 1, 8),  # strip offset
+        (277, 3, 1, 3),  # samples per pixel
+        (278, 3, 1, 1),  # rows per strip
+        (279, 4, 1, 3),  # strip byte count
+    ]
+    directory = struct.pack("<H", len(entries))
+
+    for tag, kind, count, value in entries:
+        directory += struct.pack("<HHII", tag, kind, count, value)
+
+    return (
+        b"II*\0"
+        + struct.pack("<I", 14)
+        + bytes(rgb)
+        + b"\0\0\0"
+        + directory
+        + b"\0\0\0\0"
+        + struct.pack("<3H", 8, 8, 8)
+    )
+
+
+def solid_svg(color):
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">'
+        f'<rect width="8" height="8" fill="{color}"/></svg>'
+    ).encode()
+
+
+def files_tiff_svg_thumbnails():
+    config = CONFIG + "files {\n    view = grid\n}\n"
+
+    with TemporaryDirectory(prefix="files-tiff-svg-thumbnails-") as directory:
+        source = Path(directory) / "photos"
+        source.mkdir()
+        (source / "a.tiff").write_bytes(rgb_tiff((0, 0, 255)))
+        (source / "b.SVG").write_bytes(solid_svg("#ffff00"))
+
+        with files_session(
+            size="800x480",
+            config=config,
+            start_path=source,
+            app_env={"XDG_CACHE_HOME": str(Path(directory) / "cache")},
+        ) as (display, app, _, _):
+            _, samples = thumbnail_fill(app)
+            assert [hit for hit, _ in samples] == [False] * 2, samples
+            frame = display.frame()
+            assert frame.pixel(360, 110) == (0, 0, 255)
+            assert frame.pixel(520, 110) == (255, 255, 0)

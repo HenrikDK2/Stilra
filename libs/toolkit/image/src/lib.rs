@@ -17,6 +17,7 @@ mod pnm;
 mod preview;
 mod scale;
 pub mod thumbnail;
+mod tiff;
 mod webp;
 
 pub use backdrop_blur::BackdropBlur;
@@ -66,7 +67,7 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
         .ok_or("unsupported image dimensions")
 }
 
-/// Decodes a PNG, JPEG, GIF, BMP, ICO, WebP or PNM file, chosen by its leading bytes.
+/// Decodes a PNG, JPEG, GIF, BMP, ICO, WebP, TIFF or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         png::decode(chunks)
@@ -80,6 +81,8 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         ico::decode(bytes)
     } else if webp::matches(bytes) {
         webp::Frame::parse(bytes)?.decode()
+    } else if tiff::is_tiff(bytes) {
+        tiff::decode(bytes)
     } else {
         pnm::decode(bytes)
     }
@@ -96,6 +99,8 @@ fn source_size(bytes: &[u8]) -> Result<(usize, usize), Error> {
         bmp::size(bytes)
     } else if bytes.starts_with(ico::SIGNATURE) {
         ico::size(bytes)
+    } else if tiff::is_tiff(bytes) {
+        tiff::size(bytes)
     } else {
         pnm::size(bytes)
     }

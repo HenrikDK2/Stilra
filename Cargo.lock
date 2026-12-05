@@ -342,6 +342,7 @@ name = "stilra-image"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
+ "stilra-svg",
  "stilra-sys",
  "stilra-test",
 ]

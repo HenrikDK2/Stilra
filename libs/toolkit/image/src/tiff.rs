@@ -1,0 +1,84 @@
+//! Baseline TIFF: first page, 8-bit gray, gray+alpha, RGB, RGBA and palette, strips or
+//! tiles, uncompressed, PackBits, LZW or Deflate, optional horizontal predictor.
+
+mod compress;
+mod ifd;
+mod lzw;
+mod pixels;
+
+use crate::{Error, Image};
+use ifd::Plan;
+
+/// Whether `bytes` start with a little- or big-endian TIFF header.
+pub fn is_tiff(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*")
+}
+
+/// Image dimensions from the first directory, without decoding.
+pub fn size(bytes: &[u8]) -> Result<(usize, usize), Error> {
+    ifd::size(bytes)
+}
+
+pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
+    let plan = ifd::plan(bytes)?;
+    let mut image = Image {
+        width: plan.width,
+        height: plan.height,
+        pixels: vec![0; plan.width * plan.height],
+    };
+
+    let (unit_width, unit_height) = plan.layout.unit;
+    let units_across = plan.width.div_ceil(unit_width);
+
+    for (index, &(offset, length)) in plan.layout.units.iter().enumerate() {
+        let left = index % units_across * unit_width;
+        let top = index / units_across * unit_height;
+        let data = &bytes[offset..offset + length];
+        place(&plan, data, (left, top), &mut image)?;
+    }
+
+    Ok(image)
+}
+
+/// Decodes one strip or tile and writes its visible part at `(left, top)`.
+fn place(
+    plan: &Plan,
+    data: &[u8],
+    (left, top): (usize, usize),
+    image: &mut Image,
+) -> Result<(), Error> {
+    let (unit_width, unit_height) = plan.layout.unit;
+
+    // Strips end at the image edge; tiles are always stored whole.
+    let rows = if plan.layout.tiled {
+        unit_height
+    } else {
+        unit_height.min(plan.height - top)
+    };
+    let row_bytes = unit_width * plan.samples;
+    let expected = rows
+        .checked_mul(row_bytes)
+        .ok_or("unsupported image dimensions")?;
+
+    let mut raw = compress::unit(data, plan.compression, expected)?;
+
+    if plan.horizontal_predictor {
+        compress::undo_predictor(&mut raw, row_bytes, plan.samples);
+    }
+
+    let visible = unit_width.min(plan.width - left);
+
+    for (offset, samples) in raw.chunks_exact(row_bytes).enumerate() {
+        let y = top + offset;
+
+        if y >= plan.height {
+            break;
+        }
+
+        let start = y * plan.width + left;
+        let row = &mut image.pixels[start..start + visible];
+        pixels::convert_row(plan, &samples[..visible * plan.samples], row);
+    }
+
+    Ok(())
+}

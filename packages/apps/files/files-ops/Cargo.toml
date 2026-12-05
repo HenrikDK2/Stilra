@@ -8,7 +8,7 @@ files-core.workspace = true
 stilra-app.workspace = true
 stilra-config.workspace = true
 stilra-desktop.workspace = true
-stilra-image = { workspace = true, features = ["thumbnail-cache"] }
+stilra-image = { workspace = true, features = ["thumbnail-cache", "svg"] }
 stilra-os.workspace = true
 stilra-sys.workspace = true
 stilra-time.workspace = true

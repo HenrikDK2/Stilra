@@ -5,6 +5,9 @@ use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 mod memory;
 pub use memory::TileCache;
 
+#[cfg(feature = "svg")]
+mod svg;
+
 #[cfg(feature = "thumbnail-cache")]
 mod disk;
 #[cfg(feature = "thumbnail-cache")]
@@ -27,6 +30,11 @@ pub struct Tile {
 impl Tile {
     /// Decode on one worker, checking the source size before allocating pixels.
     pub fn decode(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
+        #[cfg(feature = "svg")]
+        if let Some(tile) = svg::decode(bytes, size) {
+            return tile;
+        }
+
         let is_jpeg = bytes.starts_with(JPEG_SOI);
         let webp = webp::matches(bytes)
             .then(|| webp::Frame::parse(bytes))

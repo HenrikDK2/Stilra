@@ -1,7 +1,10 @@
 //! Damaged image files fail cleanly: no panic, hang or huge allocation.
 
+mod tiff_fixture;
+
 use stilra_image::{Image, Png, decode};
 use stilra_test::{AllocationCap, AllocationProbe, robustness_capped};
+use tiff_fixture::{Compression, Spec, build, samples};
 
 #[path = "support/legacy.rs"]
 mod legacy;
@@ -32,16 +35,49 @@ fn png_sample() -> Vec<u8> {
     Png::encode(&image).unwrap()
 }
 
+/// One TIFF per compression, one of them tiled with the predictor.
+fn tiff_samples() -> Vec<Vec<u8>> {
+    let pixels = samples(3);
+    let mut files = Vec::new();
+
+    for compression in [
+        Compression::None,
+        Compression::PackBits,
+        Compression::Lzw,
+        Compression::Deflate,
+    ] {
+        let spec = Spec {
+            compression,
+            ..Spec::default()
+        };
+
+        files.push(build(&spec, &pixels));
+    }
+
+    let tiled = Spec {
+        compression: Compression::Lzw,
+        predictor: true,
+        tile: Some((2, 2)),
+        ..Spec::default()
+    };
+
+    files.push(build(&tiled, &pixels));
+
+    files
+}
+
 #[test]
 fn decoders_survive_damaged_files() {
     let png = png_sample();
-    let samples: [&[u8]; 5] = [
+    let tiffs = tiff_samples();
+    let mut samples: Vec<&[u8]> = vec![
         &png,
         BASELINE_JPEG,
         PROGRESSIVE_JPEG,
         b"P6\n2 2\n255\n\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0a\x0b\x0c",
         b"P3\n2 1\n255\n1 2 3 4 5 6\n",
     ];
+    samples.extend(tiffs.iter().map(Vec::as_slice));
 
     robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);

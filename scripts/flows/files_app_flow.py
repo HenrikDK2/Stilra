@@ -236,7 +236,7 @@ def files_menu():
 
 
 def named_flows():
-    from files_thumbnail_flow import files_legacy_thumbnails, files_thumbnails
+    import files_thumbnail_flow as thumbnails
 
     return {
         "files-navigate": files_navigate,
@@ -249,8 +249,9 @@ def named_flows():
         "files-properties": files_properties,
         "files-instance": files_instance,
         "files-activation": files_activation,
-        "files-thumbnails": files_thumbnails,
-        "files-legacy-thumbnails": files_legacy_thumbnails,
+        "files-thumbnails": thumbnails.files_thumbnails,
+        "files-legacy-thumbnails": thumbnails.files_legacy_thumbnails,
+        "files-tiff-svg-thumbnails": thumbnails.files_tiff_svg_thumbnails,
     }
 
 
