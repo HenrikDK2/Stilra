@@ -8,6 +8,7 @@
 packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `stilra-<part>`, code several packages use
   wm/                the window manager package: compositor and the programs it ships
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
+      tests/support/  flow clients, with invalid session-lock requests in session_lock_client.rs
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
       src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, pointer image, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
       protocols/     share launcher XML

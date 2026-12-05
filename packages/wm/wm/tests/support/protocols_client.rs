@@ -7,22 +7,21 @@
 //! `proto-geometry`: `geometry_client.rs`; `proto-cursor-surface`: `cursor_surface_client.rs`.
 use super::*;
 use wayland_client::WEnum;
-use wayland_protocols::ext::session_lock::v1::client::{
-    ext_session_lock_manager_v1 as lock_manager, ext_session_lock_surface_v1 as lock_surface,
-    ext_session_lock_v1 as lock,
-};
-use wayland_protocols::wp::cursor_shape::v1::client::{
-    wp_cursor_shape_device_v1 as shape_device, wp_cursor_shape_manager_v1 as shape_manager,
-};
-use wayland_protocols::wp::pointer_constraints::zv1::client::{
-    zwp_confined_pointer_v1 as confined, zwp_locked_pointer_v1 as locked,
-    zwp_pointer_constraints_v1 as constraints,
-};
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1 as shape_device;
+use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_manager_v1 as shape_manager;
+use wayland_protocols::wp::pointer_constraints::zv1::client as pointer_constraints;
+
+use pointer_constraints::zwp_confined_pointer_v1 as confined;
+use pointer_constraints::zwp_locked_pointer_v1 as locked;
+use pointer_constraints::zwp_pointer_constraints_v1 as constraints;
 
 use super::{
     activation_client, cursor_surface_client, decoration_client, dialog_client, geometry_client,
     icon_client, idle_client, ime_client,
 };
+
+#[path = "session_lock_client.rs"]
+mod session_lock_client;
 
 #[derive(Default)]
 pub(super) struct Probe {
@@ -95,7 +94,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-pointer-constraint" => duplicate_constraint(&conn, &globals, &mut queue, &mut probe),
         "proto-resize-held" => held_resize(&globals, &mut queue, &mut probe),
         "proto-lock-duplicate" | "proto-lock-role" => {
-            invalid_lock(&conn, &globals, &mut queue, &mut probe, mode)
+            session_lock_client::invalid(&conn, &globals, &mut queue, &mut probe, mode)
         }
         "proto-geometry" => geometry_client::run(&globals, &mut queue, &mut probe),
         "proto-cursor-surface" => cursor_surface_client::run(&globals, &mut queue, &mut probe),
@@ -170,41 +169,6 @@ fn duplicate_constraint(
     let error = conn.protocol_error().ok_or("no protocol error")?;
     assert_eq!(error.code, constraints::Error::AlreadyConstrained as u32);
     assert_eq!(error.object_interface, "zwp_pointer_constraints_v1");
-
-    Ok(())
-}
-
-fn invalid_lock(
-    conn: &Connection,
-    globals: &wayland_client::globals::GlobalList,
-    queue: &mut wayland_client::EventQueue<Probe>,
-    probe: &mut Probe,
-    mode: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let q = &queue.handle();
-    let compositor: wl_compositor::WlCompositor = globals.bind(q, 1..=4, ())?;
-    let output: wl_output::WlOutput = globals.bind(q, 1..=4, ())?;
-    let manager: lock_manager::ExtSessionLockManagerV1 = globals.bind(q, 1..=1, ())?;
-    let (window, _role, _file) = map_window(globals, queue, probe)?;
-    let lock = manager.lock(q, ());
-    queue.roundtrip(probe)?;
-
-    let expected = if mode == "proto-lock-duplicate" {
-        let surface = compositor.create_surface(q, ());
-        lock.get_lock_surface(&surface, &output, q, ());
-        queue.roundtrip(probe)?;
-        let second = compositor.create_surface(q, ());
-        lock.get_lock_surface(&second, &output, q, ());
-        lock::Error::DuplicateOutput
-    } else {
-        lock.get_lock_surface(&window, &output, q, ());
-        lock::Error::Role
-    };
-
-    assert!(queue.roundtrip(probe).is_err());
-    let error = conn.protocol_error().ok_or("no protocol error")?;
-    assert_eq!(error.code, expected as u32);
-    assert_eq!(error.object_interface, "ext_session_lock_v1");
 
     Ok(())
 }
@@ -323,6 +287,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Probe {
             } else {
                 xdg.ack_configure(serial);
             }
+
             probe.configured = true;
         }
     }
@@ -352,6 +317,3 @@ delegate_noop!(Probe: ignore shape_device::WpCursorShapeDeviceV1);
 delegate_noop!(Probe: ignore constraints::ZwpPointerConstraintsV1);
 delegate_noop!(Probe: ignore locked::ZwpLockedPointerV1);
 delegate_noop!(Probe: ignore confined::ZwpConfinedPointerV1);
-delegate_noop!(Probe: ignore lock_manager::ExtSessionLockManagerV1);
-delegate_noop!(Probe: ignore lock::ExtSessionLockV1);
-delegate_noop!(Probe: ignore lock_surface::ExtSessionLockSurfaceV1);

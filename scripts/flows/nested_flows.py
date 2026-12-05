@@ -83,6 +83,7 @@ def nested(session, line, BIN, HELPER, BG):
             assert direct == (pool == "sealed-pool"), pool
             host.finish()
 
+
 # The nested window is 200x120, centered on the 320x240 host output at (60, 60).
 WINDOW_POINT = (76, 76)
 

@@ -240,12 +240,13 @@ def session_lock_password():
             s.send("a", "Return")
 
             # The error extends left of the shorter "Checking…" hint.
-            area = slice((430 * 480 + 120) * 3, (430 * 480 + 180) * 3)
+            area = (120, 430, 60, 20)
+            initial_hint = before.crop(*area).data
+
             for data in frames:
                 frame = Frame.parse(data)
-                if any(frame.data[area.start + row * 1440 : area.stop + row * 1440]
-                       != before.data[area.start + row * 1440 : area.stop + row * 1440]
-                       for row in range(20)):
+
+                if frame.crop(*area).data != initial_hint:
                     break
 
             frames.close()

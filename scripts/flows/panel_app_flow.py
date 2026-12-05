@@ -226,6 +226,7 @@ def panel_notification_pixels():
             stdout=subprocess.PIPE,
         )
         line(monitor.stdout, b"NameAcquired")
+
         with open_dbus_connection(address) as peer:
             assert peer.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
             line(monitor.stdout, name.encode())

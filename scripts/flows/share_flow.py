@@ -193,7 +193,9 @@ def share_switch():
 
 def share_sources():
     """Ultrawide halves, stills, refresh, and stale captures of a replaced pool."""
-    with portal_session("--outputs", "2", config="output WM-2 {\n enabled = no\n}\n") as (s, portal):
+    disabled = "output WM-2 {\n enabled = no\n}\n"
+
+    with portal_session("--outputs", "2", config=disabled) as (s, portal):
         patch = background(s, 40)
         patch(200, 40, 32, 32, 180)
         portal.ok("source out output WM-1")
@@ -377,9 +379,8 @@ def share_launch():
 
         # A portal that exits is respawned after the scaled 1 s backoff.
         portal.exit()
-        config.write_text(
-            config.read_text() + 'app downtime {\n start = /bin/sh -c "echo downtime-started >&2"\n}\n'
-        )
+        start = '/bin/sh -c "echo downtime-started >&2"'
+        config.write_text(config.read_text() + f"app downtime {{\n start = {start}\n}}\n")
         line(s.wm.stderr, rb"^downtime-started$")
         portal.connect()
         assert portal.env["XDG_CURRENT_DESKTOP"] == "wm", portal.env

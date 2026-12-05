@@ -126,10 +126,14 @@ def content_type():
             # The hint is stored per surface; only `game` may flip async without tearing control.
             assert [row[2] for row in events if row[0] == "content-type"] == [kind], events
             assert [row[1] for row in events if row[0] == "flip"] == expected, events
+
             if kind == "game" and config is None:
                 reload = events.index(["config", "ok"])
                 restored = events.index(["flip", "vsync"], reload)
-                assert restored < next(i for i, row in enumerate(events) if row[0] == "unfullscreen")
+                left_fullscreen = next(
+                    i for i, row in enumerate(events) if row[0] == "unfullscreen"
+                )
+                assert restored < left_fullscreen
 
 
 def dialog():

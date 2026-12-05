@@ -216,9 +216,11 @@ def panel_media_title_pages():
         assert title(first) != title(second)
 
         player = DBusAddress(
-            "/org/mpris/MediaPlayer2", bus_name="org.mpris.MediaPlayer2.PanelFixture",
+            "/org/mpris/MediaPlayer2",
+            bus_name="org.mpris.MediaPlayer2.PanelFixture",
             interface="org.mpris.MediaPlayer2.Player",
         )
+
         with open_dbus_connection(fixture.current.env["DBUS_SESSION_BUS_ADDRESS"]) as connection:
             connection.send_and_get_reply(new_method_call(player, "Next"))
             fixture.panel.wait(rb"^popup-frame-ready$")
