@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-pub use stilra_time::{Date, LocalTime, TimeZone};
+pub use stilra_time::{Date, LocalTime, MonthSelection, TimeZone};
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;

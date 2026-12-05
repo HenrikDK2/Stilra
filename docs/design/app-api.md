@@ -140,6 +140,33 @@ for damaged bands. `DialogCard` combines with `ButtonStrip`, `SuffixField`,
 applies user overrides. `PriorityLanes` schedules bounded queues and isolates slow
 affinities on spare workers. `Runtime::on_completions` dispatches their ordered replies.
 
+Panel uses `AppGroups` for desktop entry resolution, running app grouping and
+detached launches. It supplies its own bookmark defaults and activation rules.
+`MonthSelection` owns month navigation and date selection. `MinuteClock` uses
+the client's existing readiness loop, and `Runtime::watch_file` watches the
+config path for writes and replacements. Panel still owns config parsing and
+which views a change invalidates.
+
+Panel extraction order weighs removable source lines against likely reuse:
+
+1. App grouping and launches (~130 lines). Files can use detached launches.
+   The portal picker can use desktop entry labels and grouping when showing
+   multiple windows from one app.
+2. Calendar selection and minute timing (~85 lines). Lock and greeter can use
+   minute timing. A calendar view in files can reuse month navigation.
+3. Config watch (~6 lines). Files, lock and greeter can use the callback when
+   their existing loaders own parsing and invalidation.
+4. Popup lifecycle (~60 lines). Files menus and portal overlays can use the
+   existing wlclient popup builder and app view. Panel's direct dispatch keeps
+   one set of protocol data and retains its current configure and grab order.
+5. Service readiness (~45 lines). OSD and greeter could share source adapters.
+   Panel's service keys, bus routing and notification expiry still share one
+   dispatch path. Network, Bluetooth, UPower, MPRIS and Pulse already have
+   shared models or clients.
+6. Slider keys and icon idle wiring (~15 lines each). Files and portal
+   controls can use the existing slider widget and icon cache. Panel-specific
+   focus routing, invalidation and trace output account for most of the code.
+
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.
 2. Port the OSD after its BufferedSurface migration. Introduce typed service adapters that register sources once with ClientWait, dispatch readiness inline and update the earliest absolute deadline. Keep one poll and zero idle wakes. Give each attached source its own token range and remove registrations before dropping fds. Put Pulse Link and D-Bus name watching behind features. Share a bus between MPRIS, network and power when their connection semantics allow.
 3. Port panel and its transient popups after the service crates merge. Route focus by surface key, keep parent serials and role lifetimes together, release per-output resources on removal. Put desktop application discovery, icon lookup and local time formatting in the corresponding views. Keep OS file and clock helpers below the facade.

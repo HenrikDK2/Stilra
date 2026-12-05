@@ -1,10 +1,10 @@
 //! The context menu of an app tile: rows, their actions and the keyboard handling.
 
 use crate::{
-    Screen, State, desktop::WindowHandle, dock::AppSlot, popup::Detail, rail_actions::RailAction,
-    widgets::Kind,
+    Screen, State, desktop::WindowHandle, popup::Detail, rail_actions::RailAction, widgets::Kind,
 };
 
+use stilra_desktop::AppGroup;
 use stilra_ui::Rect;
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -58,7 +58,7 @@ impl AppMenu {
     /// Rows for `app`: `bookmarks` is the current bookmark list, `windows` the app's windows.
     pub fn new(
         widget: usize,
-        app: &AppSlot,
+        app: &AppGroup,
         bookmarks: &[String],
         windows: &[crate::desktop::WindowInfo],
     ) -> Self {

@@ -1,7 +1,8 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
-use crate::{State, app_menu::MenuAction, dock::Dock, widgets::Kind};
+use crate::{State, app_menu::MenuAction, widgets::Kind};
 use std::path::Path;
+use stilra_desktop::AppGroups;
 
 pub enum RailAction {
     /// Go to workspace 1..=10.
@@ -51,7 +52,7 @@ pub fn middle(rail: &crate::widgets::Rail, index: usize) -> Option<RailAction> {
 impl State {
     /// Runs the queued rail actions of every screen. `config` is the config file that
     /// pinning rewrites.
-    pub fn apply_rail_actions(&mut self, dock: &mut Dock, config: Option<&Path>) {
+    pub fn apply_rail_actions(&mut self, dock: &mut AppGroups, config: Option<&Path>) {
         let queued: Vec<(u32, RailAction)> = self
             .screens
             .iter_mut()
@@ -67,7 +68,7 @@ impl State {
             match action {
                 RailAction::Workspace(number) => self.desktop.switch_workspace(number),
                 RailAction::Launch(key) => {
-                    dock.launch(&key);
+                    launch(dock, &key);
                 }
                 RailAction::Activate(ids) => {
                     self.desktop.activate_app(&ids);
@@ -89,10 +90,10 @@ impl State {
         }
     }
 
-    fn run_menu_action(&mut self, action: MenuAction, dock: &mut Dock, config: Option<&Path>) {
+    fn run_menu_action(&mut self, action: MenuAction, dock: &mut AppGroups, config: Option<&Path>) {
         match action {
             MenuAction::NewWindow(key) => {
-                dock.launch(&key);
+                launch(dock, &key);
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
             MenuAction::SetBookmarks(keys) => {
@@ -108,5 +109,11 @@ impl State {
             MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
             MenuAction::QuitAll(ids) => self.desktop.close_app(&ids),
         }
+    }
+}
+
+fn launch(dock: &mut AppGroups, key: &str) {
+    if let Err(error) = dock.launch(key) {
+        eprintln!("panel: launch {key}: {error}");
     }
 }

@@ -16,9 +16,11 @@
 
 mod calendar;
 mod local;
+mod month_selection;
 mod tz_rule;
 mod zone;
 
 pub use calendar::Date;
 pub use local::LocalTime;
+pub use month_selection::MonthSelection;
 pub use zone::TimeZone;

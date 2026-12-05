@@ -1,6 +1,6 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
-use panel_system::Date;
+use panel_system::{Date, MonthSelection};
 use stilra_ui::{Rect, ViewportGrid};
 
 /// Popup size including the 12 px notch on its left edge.
@@ -26,11 +26,7 @@ pub enum Target {
 /// Shown month, selected day and hover of the calendar popup. Reset on every open.
 #[derive(Clone, Copy)]
 pub struct Calendar {
-    /// Today as of the last clock tick or paint; the shown month is relative to it.
-    pub today: Date,
-    /// Months away from the current month.
-    offset: i32,
-    pub selected: Option<Date>,
+    pub month: MonthSelection,
     /// Show the ISO week column; copied from the config at every paint.
     pub week_numbers: bool,
     pub hover: Option<Target>,
@@ -39,54 +35,22 @@ pub struct Calendar {
 impl Calendar {
     pub fn new(today: Date) -> Self {
         Self {
-            today,
-            offset: 0,
-            selected: None,
+            month: MonthSelection::new(today),
             week_numbers: false,
             hover: None,
         }
     }
 
-    /// First day of the shown month.
-    pub fn shown(&self) -> Date {
-        let index = self.today.year * 12 + i32::from(self.today.month) - 1 + self.offset;
-
-        Date {
-            year: index.div_euclid(12),
-            month: index.rem_euclid(12) as u8 + 1,
-            day: 1,
-        }
-    }
-
-    /// True while the shown month is not the current month.
-    pub fn away(&self) -> bool {
-        self.offset != 0
-    }
-
-    pub fn step(&mut self, months: i32) {
-        self.offset += months;
-        self.selected = None;
-    }
-
-    pub fn show_today(&mut self) {
-        self.offset = 0;
-        self.selected = None;
-    }
-
     /// Applies a click, returning whether the popup needs repainting.
     pub fn click(&mut self, target: Option<Target>) -> bool {
         match target {
-            None => return self.selected.take().is_some(),
-            Some(Target::Previous) => self.step(-1),
-            Some(Target::Next) => self.step(1),
-            Some(Target::Today) => self.show_today(),
+            None => return self.month.selected.take().is_some(),
+            Some(Target::Previous) => self.month.step(-1),
+            Some(Target::Next) => self.month.step(1),
+            Some(Target::Today) => self.month.show_today(),
             Some(Target::Day(row, column)) => {
-                let day = self.shown().month_grid()[row][column];
-                let months = (day.year - self.today.year) * 12 + i32::from(day.month)
-                    - i32::from(self.today.month);
-
-                self.selected = Some(day);
-                self.offset = months;
+                self.month
+                    .select(self.month.shown().month_grid()[row][column]);
             }
         }
 
@@ -220,7 +184,7 @@ impl crate::Screen {
     /// one large surface at a time.
     pub fn open_calendar(&mut self) {
         self.set_drawer(None);
-        self.calendar = crate::calendar::Calendar::new(self.calendar.today);
+        self.calendar = crate::calendar::Calendar::new(self.calendar.month.today);
         self.detail = Some(crate::popup::Detail::Calendar);
     }
 }
