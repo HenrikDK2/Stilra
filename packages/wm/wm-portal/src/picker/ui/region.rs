@@ -1,7 +1,8 @@
 //! Region tool: drag out, move, resize and nudge a rectangle inside bounds;
 //! scrim, thirds grid, handles and size pill. Knows nothing of sharing.
-use super::{geom::Rect, painter::Painter, text::Style};
+use super::painter::Painter;
 use stilra_raster::Color;
+use stilra_ui::{Rect, Rgba, text::Style};
 
 /// Smallest shareable region edge.
 pub const MIN_SIZE: i32 = 64;
@@ -190,8 +191,8 @@ fn grab(rect: Rect, x: i32, y: i32) -> Option<(Edge, Edge)> {
 }
 
 /// Writes `rgba` into every pixel of a cleared buffer outside `hole`.
-pub fn scrim_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: u32) {
-    let Color(color) = Color::from_rgba(rgba);
+pub fn scrim_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: Rgba) {
+    let Color(color) = Color::from(rgba);
     let hole = hole.unwrap_or_default();
 
     for (row, line) in pixels.chunks_exact_mut(width as usize).enumerate() {
@@ -206,6 +207,9 @@ pub fn scrim_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: u
 }
 
 const PILL: Style = Style::new(12, 600);
+
+/// Rule-of-thirds guides while dragging.
+const THIRDS: Rgba = Rgba::new(255, 255, 255, 0x55);
 
 impl Painter<'_> {
     /// Border, thirds grid while dragging, handles and the size pill.
@@ -228,7 +232,7 @@ impl Painter<'_> {
             Rect::new(rect.x - 1, rect.y - 1, 2, rect.height + 2),
             Rect::new(rect.right() - 1, rect.y - 1, 2, rect.height + 2),
         ] {
-            self.brush.line(&mut self.canvas, edge, color);
+            self.ui.line(edge, color);
         }
 
         if tool.dragging() {
@@ -237,12 +241,8 @@ impl Painter<'_> {
                 let y = rect.y + rect.height * third / 3;
                 let grid = Rect::new(x, rect.y, 1, rect.height);
 
-                self.brush.line(&mut self.canvas, grid, 0xffffff55);
-                self.brush.line(
-                    &mut self.canvas,
-                    Rect::new(rect.x, y, rect.width, 1),
-                    0xffffff55,
-                );
+                self.ui.line(grid, THIRDS);
+                self.ui.line(Rect::new(rect.x, y, rect.width, 1), THIRDS);
             }
         }
 
@@ -256,14 +256,21 @@ impl Painter<'_> {
     }
 
     /// Opaque pill above the rectangle, right-aligned; below when no room.
-    fn size_pill(&mut self, rect: Rect, readout: &str, ink: u32) {
+    fn size_pill(&mut self, rect: Rect, readout: &str, ink: Rgba) {
         let width = self.text.measure(readout, PILL) + 20;
         let height = 24;
         let above = rect.y - height - 8;
         let y = if above >= 0 { above } else { rect.bottom() + 8 };
         let pill = Rect::new(rect.right() - width, y, width, height);
 
-        self.fill(pill, height / 2, self.theme.popover | 0xff);
+        self.fill(
+            pill,
+            height / 2,
+            Rgba {
+                alpha: 255,
+                ..self.theme.popover
+            },
+        );
         self.ring(pill, height / 2, 1, self.theme.border);
         self.label_centered(readout, PILL, pill, ink);
     }

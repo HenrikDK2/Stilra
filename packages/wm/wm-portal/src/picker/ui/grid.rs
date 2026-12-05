@@ -1,6 +1,7 @@
 //! Scrolling grid: cell geometry, visibility, keyboard stepping and the
 //! scroll shadow at clipped edges.
-use super::{geom::Rect, painter::Painter};
+use super::painter::Painter;
+use stilra_ui::{Rect, Rgba};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Grid {
@@ -96,8 +97,11 @@ impl Painter<'_> {
 
         for step in 0..SHADOW_DEPTH {
             let fade = (SHADOW_DEPTH - step) as u32;
-            let alpha = ((strength & 255) * fade / SHADOW_DEPTH as u32 / 2).min(255);
-            let color = (strength & !255) | alpha;
+            let alpha = (u32::from(strength.alpha) * fade / SHADOW_DEPTH as u32 / 2).min(255);
+            let color = Rgba {
+                alpha: alpha as u8,
+                ..strength
+            };
 
             if scroll > 0 {
                 self.fill(Rect::new(area.x, area.y + step, area.width, 1), 0, color);

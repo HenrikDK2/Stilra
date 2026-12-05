@@ -3,13 +3,20 @@ use super::{
     host::Host,
     layout::Layout,
     paint::{self, View},
-    ui::{brush::wash, dialog::scrim, painter::Painter, text::Text, theme::Look},
+    ui::{dialog::scrim, painter::Painter},
 };
 
-use stilra_raster::Canvas;
+use stilra_ui::{Look, Rgba, Text, wash};
 
 /// Picker backdrop: 40% black.
-const PICKER_SCRIM: u32 = 0x0000_0066;
+const PICKER_SCRIM: Rgba = Rgba::new(0, 0, 0, 0x66);
+
+/// Region scrim alpha outside the rectangle: 55% dark, 48% light.
+fn region_scrim(look: &Look) -> Rgba {
+    let alpha = if look.light { 122 } else { 140 };
+
+    Rgba::new(0, 0, 0, alpha)
+}
 
 impl Host {
     pub(super) fn paint_all(&mut self) {
@@ -24,9 +31,7 @@ impl Host {
 
     fn paint_picker(&mut self) {
         let look = self.look();
-        let text = self
-            .text
-            .get_or_insert_with(|| Text::new(&look.font, &look.mono));
+        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
         let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
             return;
         };
@@ -60,17 +65,13 @@ impl Host {
             hover: active.hover,
         };
 
-        let mut painter = Painter {
-            canvas: Canvas::new(
-                &mut self.pixels,
-                width as u32,
-                height as u32,
-                width as usize,
-            ),
-            brush: &mut self.brush,
+        let mut painter = Painter::new(
+            &mut self.pixels,
+            (width, height),
+            &mut self.shapes,
             text,
-            theme: &look.theme,
-        };
+            &look.theme,
+        );
 
         paint::paint(&mut painter, &view);
 
@@ -82,9 +83,7 @@ impl Host {
 
     fn paint_region(&mut self) {
         let look = self.look();
-        let text = self
-            .text
-            .get_or_insert_with(|| Text::new(&look.font, &look.mono));
+        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
         let (Some(link), Some(active)) = (&mut self.link, &mut self.active) else {
             return;
         };
@@ -106,19 +105,15 @@ impl Host {
 
         self.pixels.clear();
         self.pixels.resize(width as usize * height as usize, 0);
-        region.paint_scrim(&mut self.pixels, look.region_scrim());
+        region.paint_scrim(&mut self.pixels, region_scrim(&look));
 
-        let mut painter = Painter {
-            canvas: Canvas::new(
-                &mut self.pixels,
-                width as u32,
-                height as u32,
-                width as usize,
-            ),
-            brush: &mut self.brush,
+        let mut painter = Painter::new(
+            &mut self.pixels,
+            (width, height),
+            &mut self.shapes,
             text,
-            theme: &look.theme,
-        };
+            &look.theme,
+        );
 
         region.paint(&mut painter);
 
@@ -130,9 +125,7 @@ impl Host {
 
     pub(super) fn paint_consent(&mut self) {
         let look = self.look();
-        let text = self
-            .text
-            .get_or_insert_with(|| Text::new(&look.font, &look.mono));
+        let text = self.text.get_or_insert_with(|| Text::from_look(&look));
         let (Some(link), Some(consent)) = (&mut self.link, &mut self.consent) else {
             return;
         };
@@ -154,17 +147,13 @@ impl Host {
         self.pixels.resize(width as usize * height as usize, 0);
         wash(&mut self.pixels, PICKER_SCRIM);
 
-        let mut painter = Painter {
-            canvas: Canvas::new(
-                &mut self.pixels,
-                width as u32,
-                height as u32,
-                width as usize,
-            ),
-            brush: &mut self.brush,
+        let mut painter = Painter::new(
+            &mut self.pixels,
+            (width, height),
+            &mut self.shapes,
             text,
-            theme: &look.theme,
-        };
+            &look.theme,
+        );
 
         consent.consent.paint(&mut painter, width, height);
 

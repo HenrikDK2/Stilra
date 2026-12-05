@@ -6,12 +6,12 @@ use super::{
     model::{Card, Choice, Zone, ultrawide_name},
     paint::View,
     ui::{
-        geom::Rect,
         painter::{Painter, State},
-        text::Style,
         widgets::{BODY, Kind, SMALL},
     },
 };
+
+use stilra_ui::{Rect, Rgba, text::Style};
 
 const CARD_TITLE: Style = Style::new(13, 600);
 const BIG: Style = Style::new(15, 600);
@@ -69,7 +69,7 @@ fn window_card(
     }
 
     if asking {
-        painter.brush.dashed(&mut painter.canvas, rect, theme.text3);
+        painter.dashed(rect, theme.text3);
     }
 
     painter.fill(thumb, 8, theme.off);
@@ -80,13 +80,18 @@ fn window_card(
     );
 
     if toplevel.excluded() {
-        painter
-            .brush
-            .hatch(&mut painter.canvas, thumb, theme.border);
+        painter.hatch(thumb, theme.border);
 
         let pill = Rect::new(thumb.x + 12, thumb.center().1 - 22, thumb.width - 24, 44);
 
-        painter.fill(pill, 10, theme.popover | 0xff);
+        painter.fill(
+            pill,
+            10,
+            Rgba {
+                alpha: 255,
+                ..theme.popover
+            },
+        );
         painter.label_centered(
             "Hidden from capture",
             SMALL,
@@ -122,19 +127,14 @@ fn window_card(
     );
 
     let text_width = rect.width - 24;
-    let lines = painter
-        .text
-        .wrap(&toplevel.title, CARD_TITLE, text_width, 2);
+    let title_area = Rect::new(
+        rect.x + 12,
+        thumb.bottom() + 6,
+        text_width,
+        2 * CARD_TITLE.line(),
+    );
 
-    for (row, line) in lines.iter().enumerate() {
-        painter.label(
-            line,
-            CARD_TITLE,
-            rect.x + 12,
-            thumb.bottom() + 6 + row as i32 * CARD_TITLE.line(),
-            theme.text1,
-        );
-    }
+    painter.paragraph(&toplevel.title, CARD_TITLE, title_area, 2, theme.text1);
 
     let meta = format!("{} · WS {}", toplevel.app_id, toplevel.workspace);
     let meta = painter.text.ellipsize(&meta, SMALL, text_width);

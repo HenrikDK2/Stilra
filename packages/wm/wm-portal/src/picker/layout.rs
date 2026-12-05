@@ -2,8 +2,10 @@
 use super::{
     data::Catalog,
     model::{Model, Setting, Tab},
-    ui::{dialog, geom::Rect, grid::Grid, widgets::segments},
+    ui::{dialog, grid::Grid, widgets::segments},
 };
+
+use stilra_ui::Rect;
 
 use crate::grants::source::UltrawidePart;
 
