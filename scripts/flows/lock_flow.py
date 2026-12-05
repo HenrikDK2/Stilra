@@ -4,6 +4,7 @@ import os
 import signal
 import stat
 import subprocess as sp
+from pathlib import Path
 
 from capture_flow import Capture
 from capture_window_flow import SharedWindow, WindowCapture
@@ -209,6 +210,29 @@ def session_lock_capture():
         portal.ok("arm main 0")
         assert window_pixels in portal.frame("main")[1]
         s.finish()
+
+
+def session_lock_layout():
+    with scratch() as directory:
+        keymap = directory / "lock.xkb"
+        source = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        # A compiled keymap need not assign a symbol to the Escape position.
+        lines = source.read_text().splitlines(keepends=True)
+        keymap.write_text("".join(line for line in lines if "key <ESC>" not in line))
+        helper = FAKE_HELPER.replace('b"secret"', 'b"z"')
+        env = lock_env(directory)
+        executable(directory / "chkpwd", helper)
+        config = f"keyboard-layouts = us,de\nkeyboard-keymap = {keymap}\n"
+
+        with session(env=env, config=config) as s:
+            client = s.client(CLIENT, "keyboard-layout")
+            s.send("Super+Shift+Space")
+            line(client.stderr, rb"^layout indicator 1 de$")
+            lock = lock_client(s)
+            wait_drawn(lock)
+            s.send("y", "Return")
+            assert lock.wait(timeout=1) == 0
+            s.finish()
 
 
 def session_lock_crash():

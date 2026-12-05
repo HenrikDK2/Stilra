@@ -104,6 +104,7 @@ from lock_flow import (
     session_lock,
     session_lock_capture,
     session_lock_crash,
+    session_lock_layout,
     session_lock_outputs,
     session_lock_password,
 )
@@ -196,6 +197,7 @@ if __name__ == "__main__":
             session_lock,
             session_lock_capture,
             session_lock_crash,
+            session_lock_layout,
             session_lock_outputs,
             session_lock_password,
             capture_busy,

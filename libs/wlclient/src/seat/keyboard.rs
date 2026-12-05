@@ -14,9 +14,6 @@ use super::{KeyEvent, KeyMods, Seat, SeatHandler};
 /// Largest keymap text accepted from the compositor.
 const MAX_KEYMAP_BYTES: u32 = 4 * 1024 * 1024;
 
-/// Evdev code of Escape; a keymap that cannot type it was not really compiled.
-const KEY_ESCAPE: u32 = 1;
-
 /// Keymap, modifiers and repeat state of the seat's keyboard.
 #[derive(Default)]
 pub(super) struct Keys {
@@ -50,11 +47,7 @@ impl Keys {
         // Include-based keymaps (test keyboards) do not compile here: use wm's own US layout.
         self.keymap = Keymap::from_bytes(&bytes)
             .ok()
-            .filter(|keymap| {
-                keymap
-                    .lookup(KEY_ESCAPE, &ModifierState::default())
-                    .is_some()
-            })
+            .filter(|keymap| keymap.group_count() > 0)
             .or_else(|| Keymap::parse(stilra_keymap::US_XKB).ok());
     }
 
