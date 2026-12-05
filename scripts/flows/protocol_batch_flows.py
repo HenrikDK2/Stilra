@@ -170,6 +170,27 @@ def dialog():
         s.finish()
 
 
+def system_bell():
+    # The configured command starts on a ring; each ring is traced.
+    with session(config=f"bell = {HELPER} bell-hook\n") as s:
+        client = s.process([HELPER, "proto-bell"], stderr=sp.PIPE)
+        line(client.stderr, b"bell rung")
+        line(s.wm.stderr, b"bell hook")
+        assert client.wait() == 0
+        rings = [row[1:] for row in s.finish() if row[0] == "bell"]
+
+    surface = rings[0][0]
+    assert surface.startswith("surface=") and surface != "surface=-", rings
+    assert rings == [[surface], ["surface=-"], [surface]], rings
+
+    # Without a command a ring is only traced.
+    with session() as s:
+        client = s.process([HELPER, "proto-bell"], stderr=sp.PIPE)
+        line(client.stderr, b"bell rung")
+        assert client.wait() == 0
+        assert len([row for row in s.finish() if row[0] == "bell"]) == 3
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -178,4 +199,5 @@ def named_flows():
         "alpha-modifier": alpha_modifier,
         "content-type": content_type,
         "dialog": dialog,
+        "system-bell": system_bell,
     }

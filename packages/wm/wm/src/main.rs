@@ -171,6 +171,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.set_output_scale(config.scale_120, true);
     s.apply_policies(config.disable_tearing, config.click_to_focus);
     s.programs.configure_spawns(&config.keys.commands);
+    s.programs.configure_bell(config.bell.as_deref());
     s.keys = config.keys;
     s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);

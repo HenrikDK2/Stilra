@@ -80,6 +80,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-urgent" => activation_client::run(&globals, &mut queue, &mut probe, true),
         "proto-decoration" => decoration_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-dialog" => dialog_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-bell" => bell_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
         "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),

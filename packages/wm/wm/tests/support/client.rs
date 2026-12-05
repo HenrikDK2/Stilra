@@ -55,6 +55,7 @@ struct Client {
 }
 
 mod activation_client;
+mod bell_client;
 mod blur_client;
 mod capture_client;
 mod capture_cursor_client;

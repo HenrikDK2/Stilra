@@ -138,6 +138,8 @@ pub struct Config {
     pub wallpaper_off: bool,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
+    /// `bell`: command started when a client rings the system bell.
+    pub bell: Option<String>,
     /// `nested-host-key`: releases input capture in a nested session.
     pub nested_host_key: HostKey,
     pub screenshare: Screenshare,

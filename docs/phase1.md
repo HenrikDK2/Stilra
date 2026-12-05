@@ -60,6 +60,7 @@ Top level:
 - `panel = on|off`, `wallpaper = on|off`, `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
+- `bell`: command line started when a client rings `xdg_system_bell_v1` (quoted like `terminal`); none by default, a missing program means no bell. See Small protocols.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, see Scale.
 - `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
@@ -554,6 +555,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 - `wp_alpha_modifier_v1`: `set_multiplier` (32-bit, applied on commit like the buffer; subsurfaces cache it) multiplies the surface's window opacity (rules and animation included) in every compose path; the factor is rounded to whole percent. Destroying the object restores full opacity on the next commit. Second object for a surface: `already_constructed`. Applies to its own surface only, not subsurfaces.
 - `wp_content_type_manager_v1`: `set_content_type` (`none`, `photo`, `video`, `game`; applied on commit, destroying the object resets to `none`; second object `already_constructed`). A fullscreen `game` surface without a `wp_tearing_control_v1` object may present with async flips (`allow-tearing = on`); a tearing-control object always decides alone. KMS VRR under `--vrr fullscreen` skips fullscreen `photo` and `video` surfaces; `always` and `off` ignore the hint. Trace: `content-type surface=<id> <kind>` per change.
 - `xdg_wm_dialog_v1`: `set_modal` and `unset_modal` apply at once. A modal toplevel with a parent floats centered on it (as any child window) and, while mapped, blocks the parent window and its popups and subsurfaces: keyboard focus goes to the dialog (nested dialogs: the innermost), and the pointer passes over the blocked surfaces without enter, motion or buttons. Unset, unmap or destroy unblocks. A second dialog object for one toplevel is `already_used`.
+- `xdg_system_bell_v1`: `ring` (with or without a surface) starts the `bell` config command, at most once per 100 ms; no command means no sound or flash. Trace: `bell surface=<id|->` per ring.
 
 ## Trace contract
 
@@ -568,6 +570,7 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
 | `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
+| `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
 | `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
 | `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |

@@ -37,9 +37,16 @@ fn executable(word: &str) -> Option<PathBuf> {
         .find(|path| is_executable(path))
 }
 
+/// Shortest time between two `bell` command starts, so a client cannot fork-bomb the session.
+const BELL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub struct Programs {
     terminal: Option<Launch>,
     launcher: Option<Launch>,
+    /// The `bell` command; `None` when unset or its program is absent.
+    bell: Option<Launch>,
+    /// When the `bell` command last started; rings within `BELL_INTERVAL` are dropped.
+    last_bell: Option<std::time::Instant>,
     /// Resolved `spawn` binding commands, indexed like `Keys::commands`; `None` when not found.
     spawns: Vec<Option<Launch>>,
     children: Children,
@@ -65,6 +72,8 @@ impl Programs {
         let mut programs = Self {
             terminal: None,
             launcher: None,
+            bell: None,
+            last_bell: None,
             spawns: Vec::new(),
             children: Children::default(),
             socket: socket.clone(),
@@ -83,6 +92,30 @@ impl Programs {
     pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         self.terminal = self.resolve(terminal, socket);
         self.launcher = self.resolve(launcher, socket);
+    }
+
+    /// Resolves the `bell` command; `None` clears it.
+    pub fn configure_bell(&mut self, command: Option<&str>) {
+        self.bell = command.and_then(|spec| self.resolve(spec, &self.socket));
+    }
+
+    /// Starts the `bell` command; no-op without one.
+    pub fn ring_bell(&mut self) -> std::io::Result<()> {
+        let Some(launch) = self.bell.as_mut() else {
+            return Ok(());
+        };
+
+        let now = std::time::Instant::now();
+
+        if self
+            .last_bell
+            .is_some_and(|last| now.duration_since(last) < BELL_INTERVAL)
+        {
+            return Ok(());
+        }
+
+        self.last_bell = Some(now);
+        self.children.spawn(launch).map(drop)
     }
 
     /// Resolves the command lines of `spawn` bindings, in `Keys::commands` order.
