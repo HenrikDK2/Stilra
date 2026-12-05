@@ -320,6 +320,10 @@ impl<'a> Parser<'a> {
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             "bell" => self.config.bell = Some(value.text.into()),
+            "bell-flash" => match value.flag("a visual bell setting", "on", "off") {
+                Ok(enabled) => self.config.bell_flash = Some(enabled),
+                Err(problem) => self.errors.push(problem),
+            },
             "nested-host-key" => match super::HostKey::parse(value.text) {
                 Some(key) => self.config.nested_host_key = key,
                 None => self.errors.push(value.problem(HOST_KEY)),

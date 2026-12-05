@@ -2,7 +2,7 @@
 
 import subprocess as sp
 
-from client_protocol_flows import pointer_stream
+from client_protocol_flows import non_pointer_drag, pointer_stream, toplevel_drag, touch_popup
 from flow_session import HELPER, line, session
 from layout_flow import BG
 
@@ -87,9 +87,14 @@ def alpha_modifier():
         send("alpha 0")
         assert_mix(0)
 
+        white = 255 << 24
+        send(f"color {white} {white} {white} {white}")
+        send(f"alpha {(1 << 32) * 49 // 10000}")
+        s.frame((160, 120, bytes(channel + 1 for channel in BG)))
+
         # Removing the modifier restores the surface at the next commit.
         send("alpha-destroy")
-        assert_mix(100)
+        s.frame((160, 120, 255))
 
         client.stdin.close()
         assert client.wait() == 0
@@ -183,12 +188,21 @@ def system_bell():
     assert surface.startswith("surface=") and surface != "surface=-", rings
     assert rings == [[surface], ["surface=-"], [surface]], rings
 
-    # Without a command a ring is only traced.
+    # VISUAL bell is disabled by default.
     with session() as s:
-        client = s.process([HELPER, "proto-bell"], stderr=sp.PIPE)
+        client = s.process([HELPER, "proto-bell-output"], stderr=sp.PIPE)
         line(client.stderr, b"bell rung")
         assert client.wait() == 0
-        assert len([row for row in s.finish() if row[0] == "bell"]) == 3
+        s.frame((10, 10, BG))
+        assert [row[1:] for row in s.finish() if row[0] == "bell"] == [["surface=-"]]
+
+    with session(config="bell-flash = on\n") as s:
+        client = s.process([HELPER, "proto-bell-output"], stderr=sp.PIPE)
+        line(client.stderr, b"bell rung")
+        flash = bytes((channel * 207 + 255 * 48 + 127) // 255 for channel in BG)
+        s.frame((10, 10, flash))
+        assert client.wait() == 0
+        s.finish()
 
 
 def toplevel_tag():
@@ -323,47 +337,20 @@ def commit_timing(size="320x240"):
         return presented - deadline
 
 
-def toplevel_drag():
-    drag_window(False)
-    drag_window(True)
-
-
-def drag_window(dock, size="320x240"):
-    env = {"WM_BENCH_COMPOSE": "1", "WM_BENCH_SIZE": size} if size != "320x240" else None
-
-    with session("--size", size, config="animations = off\n", env=env) as s:
-        pointer = pointer_stream(s)
-        client = s.process(
-            [HELPER, "proto-toplevel-drag", "dock" if dock else "detach"],
-            stdin=sp.PIPE,
-            stderr=sp.PIPE,
+def timed_tree(size="320x240"):
+    with session("--refresh", "120", "--size", size) as s:
+        client = s.process([HELPER, "75", "presentation", "timed-tree"], stderr=sp.PIPE)
+        _, output = client.communicate()
+        assert client.returncode == 0, output
+        deadline = int(
+            next(row.split()[1] for row in output.splitlines() if row.startswith(b"deadline "))
         )
-        line(client.stderr, b"^drag ready$")
-        pointer("move", 40, 40)
-        pointer("button", "left", "down")
-        line(client.stderr, b"^drag enter$")
-        line(client.stderr, b"^drag mapped$")
-        first_motion = pointer("move", 170, 100)
-        s.frame((180, 110, 144))
-        pointer("move", 220, 140)
-        s.frame((230, 150, 144))
-        drop = pointer("button", "left", "up")
-
-        if dock:
-            line(client.stderr, b"^drag docked$")
-
-        line(client.stderr, b"^drag dropped$")
-        pointer("move", 80, 80)
-        s.frame((230, 150, 144))
-        client.stdin.close()
-        assert client.wait() == 0
+        rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
+        assert sorted(int(row[1]) for row in rows) == [1, 2], output
+        assert all(int(row[2]) >= deadline for row in rows), (deadline, rows)
+        assert rows[0][4] == rows[1][4], rows
         s.finish()
-        trace = (s.path / "trace").read_text().splitlines() if env else []
-        return [
-            int(value)
-            for timestamp, _, value in (row.split() for row in trace if " compose-ns " in row)
-            if first_motion <= int(timestamp) < drop
-        ]
+        return int(rows[0][2]) - deadline
 
 
 def named_flows():
@@ -381,5 +368,8 @@ def named_flows():
         "drm-lease": drm_lease,
         "fifo": fifo,
         "commit-timing": commit_timing,
+        "timed-tree": timed_tree,
         "toplevel-drag": toplevel_drag,
+        "non-pointer-drag": non_pointer_drag,
+        "touch-popup": touch_popup,
     }

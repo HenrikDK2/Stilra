@@ -311,7 +311,7 @@ fn parent<'a>(surface: &Surface, all: &'a [Surface]) -> Option<&'a Surface> {
 /// The part of `surface` compose paints opaquely: its tile when the buffer
 /// fills the content, else only the buffer, like damage culling.
 fn opaque_area(surface: &Surface) -> Option<Rect> {
-    if surface.alpha || surface.effects.opacity != 100 {
+    if surface.alpha || !surface.full_opacity() {
         return None;
     }
 

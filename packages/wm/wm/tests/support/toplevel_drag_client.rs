@@ -12,6 +12,21 @@ delegate_noop!(Probe: ignore XdgToplevelDragV1);
 delegate_noop!(Probe: ignore wl_data_device_manager::WlDataDeviceManager);
 delegate_noop!(Probe: ignore wl_data_offer::WlDataOffer);
 
+impl Dispatch<wl_touch::WlTouch, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_touch::Event::Down { serial, .. } = event {
+            probe.dnd.pressed = Some(serial);
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Events {
     pub(super) pressed: Option<u32>,
@@ -48,6 +63,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for Probe {
                 offer.destroy();
                 eprintln!("drag docked");
             }
+            wl_data_device::Event::Motion { .. } => eprintln!("drag motion"),
             _ => {}
         }
     }
@@ -80,10 +96,13 @@ pub(super) fn run(
     probe: &mut Probe,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (origin, _top, _buffer) = map_window(globals, queue, probe)?;
-    probe.dnd.dock = std::env::args().nth(2).as_deref() == Some("dock");
+    let mode = std::env::args().nth(2);
+    probe.dnd.dock = mode.as_deref() == Some("dock");
     let q = queue.handle();
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(&q, 1..=5, ())?;
     let _pointer = seat.get_pointer(&q, ());
+    let _keyboard = (mode.as_deref() == Some("keyboard")).then(|| seat.get_keyboard(&q, ()));
+    let _touch = (mode.as_deref() == Some("touch")).then(|| seat.get_touch(&q, ()));
     let data = globals.bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(&q, 3..=3, ())?;
     let device = data.get_data_device(&seat, &q, ());
     let source = data.create_data_source(&q, ());
@@ -98,8 +117,20 @@ pub(super) fn run(
         queue.blocking_dispatch(probe)?;
     }
 
-    device.start_drag(Some(&source), &origin, None, probe.dnd.pressed.unwrap());
-    let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(&q, 1..=4, ())?;
+    let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(&q, 5..=6, ())?;
+    let icon = compositor.create_surface(&q, ());
+    let (icon_buffer, _icon_file) =
+        harness::solid_buffer(globals, &q, 20, 20, wl_shm::Format::Xrgb8888, 0x00e0_e0e0)?;
+    device.start_drag(
+        Some(&source),
+        &origin,
+        Some(&icon),
+        probe.dnd.pressed.unwrap(),
+    );
+    icon.attach(Some(&icon_buffer), 0, 0);
+    icon.offset(2, 0);
+    icon.damage(0, 0, 20, 20);
+    icon.commit();
     let base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(&q, 1..=1, ())?;
     let surface = compositor.create_surface(&q, ());
     let xdg = base.get_xdg_surface(&surface, &q, ());

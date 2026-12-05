@@ -14,7 +14,7 @@ impl Cache {
             || !self.tiles.is_empty()
             || s.stack_root.is_some()
             || s.blur_limited()
-            || s.effects.opacity == 100
+            || s.full_opacity()
         {
             return 0;
         }

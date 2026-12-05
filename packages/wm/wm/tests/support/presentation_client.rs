@@ -98,6 +98,59 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, u8> for Client {
     }
 }
 
+fn timed(
+    globals: &GlobalList,
+    queue: &mut EventQueue<Client>,
+    client: &mut Client,
+    manager: &wp_presentation::WpPresentation,
+    tree: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let q = queue.handle();
+
+    let child = if tree {
+        let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(&q, 1..=4, ())?;
+        let subcompositor =
+            globals.bind::<wl_subcompositor::WlSubcompositor, _, _>(&q, 1..=1, ())?;
+        let child = compositor.create_surface(&q, ());
+        let sub = subcompositor.get_subsurface(&child, &client.surface, &q, ());
+        let (buffer, _) =
+            harness::solid_buffer(globals, &q, 20, 20, wl_shm::Format::Xrgb8888, 0x00e0_e0e0)?;
+        sub.set_position(20, 20);
+        child.attach(Some(&buffer), 0, 0);
+        child.damage(0, 0, 20, 20);
+        Some(child)
+    } else {
+        None
+    };
+    let timer = globals.bind::<WpCommitTimingManagerV1, _, _>(&q, 1..=1, ())?;
+    let timer = timer.get_timer(child.as_ref().unwrap_or(&client.surface), &q, ());
+    let deadline = stilra_sys::time::monotonic_ns() + 40_000_000;
+    let sec = deadline / 1_000_000_000;
+    timer.set_timestamp(
+        (sec >> 32) as u32,
+        sec as u32,
+        (deadline % 1_000_000_000) as u32,
+    );
+    eprintln!("deadline {deadline}");
+
+    if let Some(child) = &child {
+        manager.feedback(child, &q, 2);
+        child.commit();
+    }
+
+    manager.feedback(&client.surface, &q, 1);
+    client.surface.commit();
+    timer.destroy();
+
+    let last = if child.is_some() { 2 } else { 1 };
+
+    while client.presentation_tag != last {
+        queue.blocking_dispatch(client)?;
+    }
+
+    Ok(())
+}
+
 pub(super) fn run(
     globals: &GlobalList,
     queue: &mut EventQueue<Client>,
@@ -137,26 +190,14 @@ pub(super) fn run(
         return Ok(());
     }
 
-    if mode.as_deref() == Some("timed") {
-        let timer = globals.bind::<WpCommitTimingManagerV1, _, _>(&q, 1..=1, ())?;
-        let timer = timer.get_timer(&s.surface, &q, ());
-        let deadline = stilra_sys::time::monotonic_ns() + 40_000_000;
-        let sec = deadline / 1_000_000_000;
-        timer.set_timestamp(
-            (sec >> 32) as u32,
-            sec as u32,
-            (deadline % 1_000_000_000) as u32,
+    if matches!(mode.as_deref(), Some("timed" | "timed-tree")) {
+        return timed(
+            globals,
+            queue,
+            s,
+            &manager,
+            mode.as_deref() == Some("timed-tree"),
         );
-        eprintln!("deadline {deadline}");
-        request(&s.surface, 1);
-        s.surface.commit();
-        timer.destroy();
-
-        while s.presentation_tag != 1 {
-            queue.blocking_dispatch(s)?;
-        }
-
-        return Ok(());
     }
 
     if mode.as_deref() == Some("disconnect") {

@@ -201,7 +201,7 @@ pub(crate) fn plan(s: &mut State) {
         let direct = s.output_color.is_some()
             && !effects_below
             && !covered
-            && surface.effects.opacity == 100
+            && surface.full_opacity()
             && surface.effects.blur == 0
             && surface.effects.frost == 0
             && !s.banner.as_ref().is_some_and(|b| intersects(b.rect))

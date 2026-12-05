@@ -18,10 +18,8 @@ impl State {
         for surface in &self.surfaces {
             queued |= surface.dma.queue.iter().any(|entry| entry.timing_blocked);
 
-            if let Some(head) = surface.dma.queue.front().filter(|head| {
-                head.timing_blocked && head.fence.is_none() && !surface.dma.restoring
-            }) {
-                match head.timing.deadline(surface) {
+            if let Some(head) = surface.dma.queue.front().filter(|head| head.timing_blocked) {
+                match self.queue_deadline(surface, head) {
                     None => ready = true,
                     Some(u64::MAX) => {}
                     Some(deadline) => {
@@ -33,6 +31,45 @@ impl State {
 
         (queued, next, ready)
     }
+
+    fn queue_deadline(&self, surface: &Surface, head: &Commit) -> Option<u64> {
+        let Some(tree) = &head.tree else {
+            return head_deadline(surface, head);
+        };
+
+        let mut deadline = None;
+
+        for member in &tree.members {
+            let Some(surface) = self.surfaces.iter().find(|surface| surface.obj == *member) else {
+                continue;
+            };
+
+            let Some(entry) = surface.dma.queue.front().filter(|entry| {
+                entry
+                    .tree
+                    .as_ref()
+                    .is_some_and(|other| std::rc::Rc::ptr_eq(other, tree))
+            }) else {
+                return Some(u64::MAX);
+            };
+
+            deadline = deadline.max(head_deadline(surface, entry));
+        }
+
+        deadline
+    }
+}
+
+fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
+    if head.fence.is_some()
+        || surface.dma.restoring
+        || (surface.dma.active_copy.is_some() && head.copy != CopyState::Ready)
+    {
+        return Some(u64::MAX);
+    }
+
+    head.timing
+        .deadline(&surface.timing, surface.rect.is_some())
 }
 
 #[derive(Default)]
@@ -42,7 +79,17 @@ pub(super) struct Color {
     pub(super) cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CopyState {
+    Start,
+    Waiting,
+    Ready,
+}
+
 pub(super) struct Commit {
+    pub(super) copy: CopyState,
+    pub(super) tree: Option<std::rc::Rc<crate::handlers::subsurface_commit::Tree>>,
+    pub(super) drag_offset: Option<(i32, i32)>,
     pub(super) timing: crate::handlers::commit_timing::Constraint,
     pub(super) timing_blocked: bool,
     pub(super) geometry: Option<(i32, i32, i32, i32)>,
@@ -56,7 +103,6 @@ pub(super) struct Commit {
     pub(super) content: Option<crate::handlers::content_type::Kind>,
     pub(super) color: Color,
     pub(super) fence: Option<OwnedFd>,
-    pub(super) needs_copy: bool,
     /// The buffer came with an explicit acquire point (`fence` waits on it).
     pub(super) explicit: bool,
     pub(super) buffer: Option<Option<WlBuffer>>,
@@ -85,6 +131,13 @@ impl Commit {
             .and_then(Option::as_ref)
             .and_then(crate::render::direct::DirectPresent::from_resource);
         Self {
+            copy: if needs_copy {
+                CopyState::Start
+            } else {
+                CopyState::Waiting
+            },
+            tree: None,
+            drag_offset: None,
             timing: Default::default(),
             timing_blocked: timed,
             geometry: None,
@@ -97,7 +150,6 @@ impl Commit {
             content: None,
             color: Color::default(),
             fence,
-            needs_copy,
             explicit,
             buffer: None,
             damage: Vec::new(),
@@ -121,6 +173,7 @@ impl Commit {
     // Exchange just the state owned by this commit. Requests received while its
     // fence is pending stay on the surface for the next commit.
     pub(super) fn swap(&mut self, surface: &mut Surface) {
+        std::mem::swap(&mut self.drag_offset, &mut surface.pending_drag_offset);
         std::mem::swap(surface.timing.slot(surface.sub.is_some()), &mut self.timing);
         std::mem::swap(&mut surface.pending_geometry, &mut self.geometry);
         std::mem::swap(&mut surface.scaling.pending, &mut self.scale);

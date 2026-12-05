@@ -1,0 +1,180 @@
+//! Readiness and application of deferred surface commits.
+
+use super::super::commit::CopyState;
+use super::*;
+
+impl State {
+    pub(crate) fn ready_dma(&mut self) {
+        self.dma_release.reap_copies();
+
+        for surface in &mut self.surfaces {
+            // A later fence may wake epoll before the head of the queue.
+            for commit in &mut surface.dma.queue {
+                if let Some(fd) = &commit.fence {
+                    match sync_file_ready(fd.as_fd()) {
+                        Ok(true) => commit.fence = None,
+                        Ok(false) => {}
+                        Err(_) => {
+                            surface.obj.post_error(0u32, "invalid dma-buf fence");
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+
+        loop {
+            let mut progress = false;
+
+            for index in 0..self.surfaces.len() {
+                progress |= self.drain_commits(index);
+            }
+
+            // A surface visited earlier may now have every member at its head.
+            if !progress || !self.commit_scheduler.queued {
+                break;
+            }
+        }
+    }
+
+    fn drain_commits(&mut self, index: usize) -> bool {
+        if self.finish_lease_import(index) {
+            return false;
+        }
+
+        let mut progress = false;
+
+        while self.prepare_commit(index) {
+            let head = self.surfaces[index].dma.queue.front().unwrap();
+
+            if let Some(tree) = head.tree.clone() {
+                return self.apply_ready_tree(&tree) || progress;
+            }
+
+            self.apply_queued_commit(index);
+            progress = true;
+        }
+
+        progress
+    }
+
+    fn apply_ready_tree(
+        &mut self,
+        tree: &std::rc::Rc<crate::handlers::subsurface_commit::Tree>,
+    ) -> bool {
+        if !self.prepare_tree(tree) {
+            return false;
+        }
+
+        for member in &tree.members {
+            if let Some(index) = self
+                .surfaces
+                .iter()
+                .position(|surface| surface.obj == *member)
+            {
+                self.apply_queued_commit(index);
+            }
+        }
+
+        self.apply_tree_layout(tree);
+        true
+    }
+
+    fn prepare_tree(
+        &mut self,
+        tree: &std::rc::Rc<crate::handlers::subsurface_commit::Tree>,
+    ) -> bool {
+        for member in &tree.members {
+            let Some(index) = self
+                .surfaces
+                .iter()
+                .position(|surface| surface.obj == *member)
+            else {
+                continue;
+            };
+
+            if !self.surfaces[index]
+                .dma
+                .queue
+                .front()
+                .and_then(|head| head.tree.as_ref())
+                .is_some_and(|head| std::rc::Rc::ptr_eq(tree, head))
+                || !self.prepare_commit(index)
+            {
+                return false;
+            }
+        }
+
+        true
+    }
+
+    fn prepare_commit(&mut self, index: usize) -> bool {
+        let surface = &mut self.surfaces[index];
+        let Some(head) = surface.dma.queue.front_mut() else {
+            return false;
+        };
+
+        if head.fence.is_some()
+            || head
+                .timing
+                .deadline(&surface.timing, surface.rect.is_some())
+                .is_some()
+            || surface.dma.restoring
+        {
+            return false;
+        }
+
+        if head.copy == CopyState::Ready {
+            return true;
+        }
+
+        if head.copy == CopyState::Start {
+            head.copy = CopyState::Waiting;
+            let image = head
+                .buffer
+                .as_ref()
+                .and_then(Option::as_ref)
+                .and_then(|buffer| buffer.data::<Image>())
+                .expect("queued GPU image");
+            surface.dma.active_copy =
+                self.copier
+                    .start(image, surface.dma.spare.take(), &self.dma_poll);
+        }
+
+        if let Some(copy) = &surface.dma.active_copy {
+            match sync_file_ready(copy.completion()) {
+                Ok(false) => return false,
+                Ok(true) => {
+                    let _ = self.dma_poll.unwatch(copy.completion());
+                }
+                Err(_) => {
+                    self.copier.lost();
+                    surface.dma.active_copy = None;
+                }
+            }
+        }
+
+        head.copy = CopyState::Ready;
+
+        true
+    }
+
+    fn apply_queued_commit(&mut self, index: usize) {
+        let surface = &mut self.surfaces[index];
+        let mut commit = surface.dma.queue.pop_front().unwrap();
+        commit.swap(surface);
+        // Its acquire point signaled before it got here.
+        surface.show_acquire(commit.explicit.then_some(None));
+        let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
+        surface.callbacks.append(&mut commit.callbacks);
+        self.apply_commit(index);
+        let surface = &mut self.surfaces[index];
+
+        if surface.dma.active_copy.is_some() {
+            surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+        }
+
+        surface.callbacks.append(&mut pending_callbacks);
+        commit.swap(surface);
+    }
+}

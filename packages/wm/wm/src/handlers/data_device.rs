@@ -84,10 +84,10 @@ requests!(
             source,
             origin,
             serial,
-            ..
+            icon,
         } = req
         {
-            s.start_dnd(dev, origin, source, serial);
+            s.start_dnd(dev, origin, source, icon, serial);
             return;
         }
 

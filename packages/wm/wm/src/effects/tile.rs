@@ -67,7 +67,7 @@ impl Entry {
                 } else {
                     &s.pixels.as_chunks::<4>().0[source..source + len]
                 };
-            stilra_sys::opacity::blend(
+            crate::handlers::alpha_modifier::blend(
                 &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
                 source,
                 stilra_sys::opacity::Backdrop::Rows(
@@ -76,6 +76,7 @@ impl Entry {
                     weight,
                 ),
                 s.effects.opacity,
+                s.alpha_modifier.current(),
                 s.alpha,
             );
         }

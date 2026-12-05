@@ -22,6 +22,17 @@ requests!(
             output,
         } = req
         {
+            if s.surface_mut(&surface)
+                .is_some_and(|surface| surface.has_role())
+            {
+                init.post_error(
+                    id,
+                    zwlr_layer_shell_v1::Error::Role,
+                    "surface already has a role",
+                );
+                return;
+            }
+
             let role = init.init(id, surface.clone());
             // A null output means the focused one.
             let output_id = output

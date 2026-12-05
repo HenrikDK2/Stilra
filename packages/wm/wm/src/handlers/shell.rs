@@ -162,11 +162,8 @@ requests!(
 
         match req {
             xdg_popup::Request::Grab { serial, .. } => {
-                let allowed = s
-                    .focused
-                    .as_ref()
-                    .is_some_and(|f| f.id().same_client_as(&surface.id()))
-                    && s.grab_serial == Some(serial);
+                let allowed = s.popup_grab_allowed(surface, serial);
+
                 if let Some(p) = s.surface_mut(surface).and_then(|w| w.popup.as_mut()) {
                     p.grabbed = allowed;
 

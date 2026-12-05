@@ -70,6 +70,10 @@ fn read(buffer: &WlBuffer) -> Option<Rc<Image>> {
         return read_shm(shm);
     }
 
+    if let Some(pixel) = buffer.data::<super::single_pixel_buffer::SolidPixel>() {
+        return Some(image_from(&pixel.0, 1, 1, true));
+    }
+
     read_dmabuf(buffer.data::<dmabuf::Image>()?)
 }
 

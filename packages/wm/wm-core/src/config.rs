@@ -178,6 +178,8 @@ pub struct Config {
     pub launcher: Option<String>,
     /// `bell`: command started when a client rings the system bell.
     pub bell: Option<String>,
+    /// `bell-flash`: flash an output when a client rings the system bell. Defaults to off.
+    pub bell_flash: Option<bool>,
     /// `nested-host-key`: releases input capture in a nested session.
     pub nested_host_key: HostKey,
     pub screenshare: Screenshare,

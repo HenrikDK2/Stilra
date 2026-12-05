@@ -1,10 +1,6 @@
 //! `wp_alpha_modifier_v1`: a per-surface opacity multiplier.
 //!
-//! The factor follows the buffer's commit boundaries and folds into the
-//! surface's effective window opacity (`State::resolve_effects`), so every
-//! compose path (software, effects, Vulkan, capture) already honors it and
-//! no frame allocates for it.
-use super::staged::Staged;
+//! The factor follows the buffer commit and multiplies rule and animation opacity.
 use super::*;
 use wayland_protocols::wp::alpha_modifier::v1::server::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as manager,
@@ -13,11 +9,57 @@ use wayland_protocols::wp::alpha_modifier::v1::server::{
 /// Multiplier meaning "no change": the full 32-bit range.
 pub const OPAQUE: u32 = u32::MAX;
 
-/// The surface's factor as a percentage of full opacity, rounded.
-pub fn percent(factor: &Staged<u32>) -> u8 {
-    let scaled = u64::from(factor.current()) * 100 + u64::from(OPAQUE) / 2;
+use crate::state::Surface;
+use stilra_sys::opacity::{self, Backdrop};
 
-    (scaled / u64::from(OPAQUE)) as u8
+impl Surface {
+    pub(crate) fn full_opacity(&self) -> bool {
+        self.effects.opacity == 100 && self.alpha_modifier.current() == OPAQUE
+    }
+}
+
+/// Keep the SIMD percentage path for clients without a multiplier.
+pub(crate) fn blend(
+    dest: &mut [[u8; 4]],
+    source: &[[u8; 4]],
+    backdrop: Backdrop<'_>,
+    percent: u8,
+    factor: u32,
+    alpha: bool,
+) {
+    if factor == OPAQUE {
+        opacity::blend(dest, source, backdrop, percent, alpha);
+        return;
+    }
+
+    let strength = f64::from(factor) * f64::from(percent) / (100.0 * f64::from(OPAQUE));
+
+    for (index, (target, pixel)) in dest.iter_mut().zip(source).enumerate() {
+        let inverse = 1.0
+            - strength
+                * if alpha {
+                    f64::from(pixel[3]) / 255.0
+                } else {
+                    1.0
+                };
+
+        for channel in 0..3 {
+            let under = match backdrop {
+                Backdrop::Frame => f64::from(target[channel]),
+                Backdrop::Solid(color) => f64::from(color[channel]),
+                Backdrop::Rows(first, next, weight) => {
+                    let first = f64::from(first[index][channel]);
+                    let next = f64::from(next[index][channel]);
+                    first + (next - first) * (f64::from(weight) / 256.0)
+                }
+            };
+
+            target[channel] =
+                (f64::from(pixel[channel]) * strength + under * inverse).round() as u8;
+        }
+
+        target[3] = 255;
+    }
 }
 
 pub fn register(display: &DisplayHandle) {

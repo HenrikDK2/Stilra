@@ -205,6 +205,7 @@ impl State {
         self.trace.push(Event::Number("lock-client", 1));
 
         if !was_locked {
+            self.clear_bell_flash();
             self.cancel_animations_for_lock();
             self.capture_lock_changed();
             self.trace.push(Event::Number("session-lock", 1));

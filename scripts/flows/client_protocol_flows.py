@@ -5,6 +5,7 @@ import struct
 import subprocess as sp
 
 from flow_session import BIN, HELPER, line, scratch, session
+from input_devices import EV_KEY, KEY_A, devices
 
 
 def xcursor(images):
@@ -146,6 +147,102 @@ def text_input_focus():
         _, errors = client.communicate()
         assert client.returncode == 0, errors.decode()
         s.finish()
+
+
+def toplevel_drag():
+    drag_window(False)
+    drag_window(True)
+
+
+def touch_popup():
+    with devices("", ("touchscreen", "touchscreen"), window=False) as (s, _, fakes):
+        client = s.process([HELPER, "95", "touch-popup"], stderr=sp.PIPE)
+        line(client.stderr, b"entered")
+        touch = fakes["touchscreen"]
+        touch.down(1000, (0, 125, 167))
+        touch.up(2000, 0)
+        line(client.stderr, b"menu entered")
+        s.frame((14, 14, 200))
+        touch.down(3000, (0, 125, 167))
+        line(client.stderr, b"dismissed")
+        touch.up(4000, 0)
+        s.frame((14, 14, 95))
+        s.finish()
+
+
+def non_pointer_drag():
+    for mode, kind in (("keyboard", "keyboard"), ("touch", "touchscreen")):
+        with devices("animations = off\n", (kind, kind), window=False) as (s, _, fakes):
+            pointer = pointer_stream(s)
+            client = s.process([HELPER, "proto-toplevel-drag", mode], stdin=sp.PIPE, stderr=sp.PIPE)
+            line(client.stderr, b"^drag ready$")
+            device = fakes[kind]
+            pointer("move", 40, 40)
+
+            if mode == "keyboard":
+                device.send(1000, (EV_KEY, KEY_A, 1))
+            else:
+                device.down(1000, (0, 125, 167))
+
+            line(client.stderr, b"^drag enter$")
+            line(client.stderr, b"^drag mapped$")
+
+            if mode == "keyboard":
+                pointer("move", 170, 100)
+            else:
+                device.move(2000, (0, 532, 417))
+
+            line(client.stderr, b"^drag motion$")
+            s.frame((181, 111, 224))
+
+            if mode == "keyboard":
+                device.send(3000, (EV_KEY, KEY_A, 0))
+            else:
+                device.up(3000, 0)
+
+            line(client.stderr, b"^drag dropped$")
+            s.frame((181, 111, 144))
+            client.stdin.close()
+            assert client.wait() == 0
+            s.finish()
+
+
+def drag_window(dock, size="320x240"):
+    env = {"WM_BENCH_COMPOSE": "1", "WM_BENCH_SIZE": size} if size != "320x240" else None
+
+    with session("--size", size, config="animations = off\n", env=env) as s:
+        pointer = pointer_stream(s)
+        client = s.process(
+            [HELPER, "proto-toplevel-drag", "dock" if dock else "detach"],
+            stdin=sp.PIPE,
+            stderr=sp.PIPE,
+        )
+        line(client.stderr, b"^drag ready$")
+        pointer("move", 40, 40)
+        pointer("button", "left", "down")
+        line(client.stderr, b"^drag enter$")
+        line(client.stderr, b"^drag mapped$")
+        first_motion = pointer("move", 170, 100)
+        s.frame((180, 110, 224), (191, 111, 224), (192, 111, 144))
+        pointer("move", 220, 140)
+        s.frame((230, 150, 224))
+        drop = pointer("button", "left", "up")
+
+        if dock:
+            line(client.stderr, b"^drag docked$")
+
+        line(client.stderr, b"^drag dropped$")
+        pointer("move", 80, 80)
+        s.frame((230, 150, 144))
+        client.stdin.close()
+        assert client.wait() == 0
+        s.finish()
+        trace = (s.path / "trace").read_text().splitlines() if env else []
+        return [
+            int(value)
+            for timestamp, _, value in (row.split() for row in trace if " compose-ns " in row)
+            if first_motion <= int(timestamp) < drop
+        ]
 
 
 def named_flows():

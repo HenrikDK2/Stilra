@@ -27,9 +27,8 @@ pub(super) fn paint<const EFFECTS: bool>(
     let area = damage.clip(surface.content());
     let damage = content.clip(area);
 
-    let padded = area != damage
-        && super::pad::active(surface)
-        && (!EFFECTS || surface.effects.opacity == 100);
+    let padded =
+        area != damage && super::pad::active(surface) && (!EFFECTS || surface.full_opacity());
 
     if padded {
         super::pad::paint(frame, stride, surface, area, content);
@@ -77,18 +76,19 @@ pub(super) fn paint<const EFFECTS: bool>(
             continue;
         }
 
-        if EFFECTS && surface.effects.opacity < 100 {
+        if EFFECTS && !surface.full_opacity() {
             let backdrop = if on_background {
                 stilra_sys::opacity::Backdrop::Solid(BACKGROUND)
             } else {
                 stilra_sys::opacity::Backdrop::Frame
             };
-            stilra_sys::opacity::blend(
+            crate::handlers::alpha_modifier::blend(
                 dest.as_chunks_mut::<4>().0,
                 row.as_chunks::<4>().0,
                 backdrop,
                 surface.effects.opacity,
-                surface.alpha,
+                surface.alpha_modifier.current(),
+                surface.alpha && !surface.force_opaque,
             );
         } else if !surface.alpha || EFFECTS && surface.force_opaque {
             dest.copy_from_slice(row)
@@ -156,5 +156,16 @@ fn paint_border<const EFFECTS: bool>(
         } else {
             clear_around(frame, stride, damage, damage.clip(surface.content()), color);
         }
+    }
+}
+
+pub(super) fn bell(frame: &mut [u8], stride: usize, damage: Rect, flash: Option<Rect>) {
+    if let Some(flash) = flash {
+        fill::blend_rect(
+            frame,
+            stride,
+            damage.clip(flash),
+            [255, 255, 255, crate::handlers::system_bell::ALPHA],
+        );
     }
 }

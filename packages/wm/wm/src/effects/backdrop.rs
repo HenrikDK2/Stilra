@@ -16,7 +16,7 @@ impl<'a> Image<'a> {
         let visible = surface.content().clip(rect);
         let needed = input.clip(bounds);
 
-        if surface.alpha || surface.effects.opacity != 100 || needed.clip(visible) != needed {
+        if surface.alpha || !surface.full_opacity() || needed.clip(visible) != needed {
             return None;
         }
 
@@ -91,7 +91,7 @@ impl super::Scene<'_> {
             || source.alpha
             || source.force_opaque
             || source.border
-            || source.effects.opacity != 100
+            || !source.full_opacity()
         {
             return false;
         }

@@ -232,6 +232,10 @@ impl State {
         self.pressed[i] = down;
         self.update_modifiers(key);
 
+        if self.dnd_key(key, down) {
+            return;
+        }
+
         if !down {
             match std::mem::take(&mut self.routes[i]) {
                 KeyRoute::Binding => {
@@ -297,11 +301,9 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
 
-        if down {
-            self.grab_serial = Some(self.serial)
-        }
-
         let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
+
+        self.record_key_grab(key, down && !held);
 
         for keyboard in &mut self.keyboards {
             let k = &keyboard.object;

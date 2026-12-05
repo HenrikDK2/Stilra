@@ -12,14 +12,16 @@ import sys
 sys.dont_write_bytecode = True
 import bench_paths
 from bench_slot import claim
-from protocol_batch_flows import commit_timing, drag_window, fifo
+from client_protocol_flows import drag_window
+from protocol_batch_flows import commit_timing, fifo, timed_tree
 
 
 def measure(size, count):
     rows = {
-        "drag_compose": [value for _ in range(count) for value in drag_window(False, size)],
+        "drag_icon_compose": [value for _ in range(count) for value in drag_window(False, size)],
         "fifo_frame_interval": [fifo(size) for _ in range(count)],
         "commit_timestamp_lateness": [commit_timing(size) for _ in range(count)],
+        "tree_timestamp_lateness": [timed_tree(size) for _ in range(count)],
     }
 
     for name, samples in rows.items():

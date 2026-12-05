@@ -3,7 +3,7 @@
 
 use super::{Rect, Surface, fill::blend_strips};
 pub(crate) use crate::animation::Visual;
-use stilra_sys::opacity::{Backdrop, blend};
+use stilra_sys::opacity::Backdrop;
 
 /// A window image in its logical (unanimated) geometry.
 pub(crate) struct Picture<'a> {
@@ -13,6 +13,7 @@ pub(crate) struct Picture<'a> {
     pub width: i32,
     pub height: i32,
     pub alpha: bool,
+    pub multiplier: u32,
     /// Logical buffer rectangle.
     pub buffer: Rect,
     /// Logical content rectangle the buffer is clipped to.
@@ -34,6 +35,7 @@ impl<'a> Picture<'a> {
             width: surface.image_w,
             height: surface.image_h,
             alpha: surface.alpha,
+            multiplier: surface.alpha_modifier.current(),
             buffer: surface.buffer_rect_in(content),
             content,
             border: surface.border.then_some(surface.border_color),
@@ -219,12 +221,21 @@ pub(crate) fn paint(
             .as_chunks_mut::<4>()
             .0;
 
-        if opacity >= 100 && !picture.alpha {
+        let full = opacity == 100 && picture.multiplier == u32::MAX;
+
+        if full && !picture.alpha {
             dest.copy_from_slice(line);
-        } else if opacity >= 100 {
+        } else if full {
             stilra_sys::memory::blend_argb(dest, line, None);
         } else {
-            blend(dest, line, Backdrop::Frame, opacity, picture.alpha);
+            crate::handlers::alpha_modifier::blend(
+                dest,
+                line,
+                Backdrop::Frame,
+                opacity,
+                picture.multiplier,
+                picture.alpha,
+            );
         }
     }
 }

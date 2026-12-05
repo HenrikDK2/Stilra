@@ -1,20 +1,7 @@
 use super::*;
+use crate::handlers::single_pixel_buffer::SolidPixel;
 
 impl State {
-    pub fn commit_now(&mut self, obj: &WlSurface, callbacks: Option<usize>) -> bool {
-        let Some(i) = self.surfaces.iter().position(|s| s.obj == *obj) else {
-            return false;
-        };
-
-        if self.defer_dma(i, callbacks) {
-            return false;
-        }
-
-        self.apply_commit(i);
-
-        true
-    }
-
     #[expect(
         clippy::too_many_lines,
         clippy::excessive_nesting,
@@ -162,6 +149,7 @@ impl State {
         }
 
         if let Some(buffer) = s.pending.take() {
+            s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();
             let next = buffer
                 .as_ref()
@@ -188,9 +176,19 @@ impl State {
                         return;
                     }
 
+                    let solid = buf.data::<SolidPixel>();
+
+                    if let Some(pixel) = solid {
+                        if role {
+                            self.import_solid(index, pixel.0);
+                        }
+
+                        buf.release();
+                    }
+
                     let s = &mut self.surfaces[index];
 
-                    if imported || (role && buf.data::<Buffer>().is_some()) {
+                    if imported || (role && (lease.is_some() || solid.is_some())) {
                         // A resampled image is still buffer-sized here; the
                         // geometry is refreshed after the resample.
                         if !s.scaling.resample {
@@ -249,6 +247,7 @@ impl State {
         }
 
         self.finish_scaled_import(index);
+        self.commit_drag_icon(index);
 
         if self.surfaces[index].refresh_geometry()
             && let Some(rect) = self.surfaces[index].rect
@@ -341,7 +340,9 @@ impl State {
             self.resolve_effects();
         }
 
-        if blur_changed && let Some(rect) = self.surfaces[index].rect {
+        if (blur_changed || alpha_changed)
+            && let Some(rect) = self.surfaces[index].rect
+        {
             // A new region changes what lies under it and what blurs above it.
             self.dirty.add(rect);
             self.backdrop.damage(id, rect, &mut self.dirty);
