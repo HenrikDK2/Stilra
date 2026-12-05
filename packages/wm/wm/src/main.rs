@@ -15,6 +15,7 @@ mod notice;
 mod overlay;
 mod pointer;
 mod render;
+mod socket;
 mod spawn;
 mod state;
 mod trace;
@@ -23,11 +24,10 @@ use state::State;
 use std::{
     io::{self, Write},
     os::fd::AsFd,
-    path::PathBuf,
     sync::Arc,
 };
 
-use wayland_server::{Display, ListeningSocket};
+use wayland_server::Display;
 
 use config::read_config;
 use wm_core::config::Config;
@@ -85,21 +85,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let socket = if let Some(n) = name {
-        ListeningSocket::bind(n)?
-    } else {
-        ListeningSocket::bind_auto("wayland", 1..64)?
-    };
-    let name = socket.socket_name().unwrap().to_str().unwrap();
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("missing runtime directory")?;
-    let socket_path = PathBuf::from(&runtime).join(name);
-    let lock_path = socket_path.with_extension("lock");
-    let previous = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let _ = std::fs::remove_file(&socket_path);
-        let _ = std::fs::remove_file(&lock_path);
-        previous(info);
-    }));
+    let socket = socket::bind(name, &runtime)?;
+    let name = socket.socket_name().unwrap().to_str().unwrap();
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle)?;

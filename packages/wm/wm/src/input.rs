@@ -1,4 +1,5 @@
 mod keymap;
+mod pass;
 use crate::{state::State, trace::Event};
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{
@@ -155,90 +156,6 @@ impl State {
         self.routes.fill(KeyRoute::Focus);
 
         self.modifiers([0; 4])
-    }
-
-    fn release_pass(&mut self, time: u32, key: u32) {
-        self.route_xrule(
-            time,
-            Combo {
-                key,
-                modifiers: self.mods[0],
-            },
-            false,
-            false,
-        );
-        self.serial = self.serial.wrapping_add(1);
-
-        for k in &mut self.keyboards {
-            let Some(recipients) = &mut k.recipients else {
-                continue;
-            };
-
-            let id = std::mem::take(&mut recipients[key as usize]);
-
-            if id != 0 {
-                k.deliver(
-                    id,
-                    self.focused.as_ref(),
-                    self.mods,
-                    self.serial,
-                    (time, key, KeyState::Released),
-                    &mut self.trace,
-                );
-            }
-        }
-    }
-
-    fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
-        let Some(exclusive) = self.keys.pass_mode(combo) else {
-            return false;
-        };
-
-        if bound && !exclusive {
-            return false;
-        }
-
-        self.route_xrule(time, combo, true, exclusive);
-        self.serial = self.serial.wrapping_add(1);
-
-        for k in &mut self.keyboards {
-            let focused = self
-                .focused
-                .as_ref()
-                .filter(|s| k.object.id().same_client_as(&s.id()));
-            let target = self.surfaces.iter().find(|s| {
-                s.mapped
-                    && (s.xwindow.is_none() || Some(&s.obj) == focused)
-                    && s.pass_combos.binary_search(&combo).is_ok()
-                    && k.object.id().same_client_as(&s.obj.id())
-            });
-            let id = target.map(|s| s.id).or_else(|| {
-                if exclusive {
-                    return None;
-                }
-
-                let f = focused?;
-                self.surfaces.iter().find(|s| s.obj == *f).map(|s| s.id)
-            });
-
-            if let Some(id) = id {
-                if focused.is_some() {
-                    self.grab_serial = Some(self.serial)
-                }
-
-                k.recipients.as_mut().unwrap()[combo.key as usize] = id;
-                k.deliver(
-                    id,
-                    self.focused.as_ref(),
-                    self.mods,
-                    self.serial,
-                    (time, combo.key, KeyState::Pressed),
-                    &mut self.trace,
-                );
-            }
-        }
-
-        true
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
