@@ -23,7 +23,10 @@ import picker_flow
 
 SIZES = [(1920, 1080), (5120, 1440)]
 CONFIGURE = rb"\.ack_configure\("
-SURFACE_ROLE = rb"\.(?:get_layer_surface\(zwlr_layer_surface_v1|get_xdg_surface\(xdg_surface)@\d+, wl_surface@(\d+)"
+SURFACE_ROLE = (
+    rb"\.(?:get_layer_surface\(zwlr_layer_surface_v1|get_xdg_surface\(xdg_surface)"
+    rb"@\d+, wl_surface@(\d+)"
+)
 RELEASE = rb"wl_buffer@\d+\.release"
 THUMBNAIL = rb"wm_share_pool_v1@\d+\.ready,"
 SOLID = ["solid-software", "solid-vulkan"]
@@ -113,7 +116,9 @@ def runs(stack, size, versions, scenario):
             )
             for binaries in versions
         ]
-        return [lambda verify, display=display: solid_frame(display, verify) for display in displays]
+        return [
+            lambda verify, display=display: solid_frame(display, verify) for display in displays
+        ]
 
     if scenario in ("calibrate", "osd"):
         display = stack.enter_context(session("--size", f"{width}x{height}", config=FONT_CONFIG))

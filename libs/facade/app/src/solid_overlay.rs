@@ -1,5 +1,6 @@
 //! A bounded SHM image surrounded by synchronized single-pixel subsurfaces.
 use crate::{OutputMemory, named::RegionBackdrop, wl::*};
+use pixel_manager::WpSinglePixelBufferManagerV1;
 use std::sync::Arc;
 use stilra_ui::Rect;
 use wayland_client::{
@@ -16,9 +17,9 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
-use wayland_protocols::wp::{
-    single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1,
-    viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
+use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1 as pixel_manager;
+use wayland_protocols::wp::viewporter::client::{
+    wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };
 
 /// Optional globals for a view with a solid backdrop. Missing protocols leave
@@ -100,6 +101,7 @@ impl SolidProtocols {
             let surface = compositor.create_surface(queue, ());
             surface.set_input_region(Some(&input));
             let role = subcompositor.get_subsurface(&surface, root, queue, ());
+
             Child { role, surface }
         };
         let content = child();
@@ -145,7 +147,8 @@ macro_rules! delegate_solid_overlay {
         $crate::wl::wayland_client::delegate_noop!($app: ignore
             $crate::wl::wayland_client::protocol::wl_subsurface::WlSubsurface);
         $crate::wl::wayland_client::delegate_noop!($app: ignore
-            $crate::wl::wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1);
+            $crate::wl::wayland_protocols::wp::single_pixel_buffer::v1::client
+                ::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1);
     };
 }
 

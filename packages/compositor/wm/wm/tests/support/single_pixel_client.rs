@@ -82,6 +82,7 @@ pub fn run(full: bool) -> Result<(), Box<dyn std::error::Error>> {
         handle,
         (),
     );
+
     if full {
         role.set_size(0, 0);
         role.set_anchor(

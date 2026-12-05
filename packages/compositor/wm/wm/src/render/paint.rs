@@ -122,6 +122,7 @@ fn blend_solid(dest: &mut [u8], color: [u8; 4], on_background: bool) {
             pixel[i] = color[i].saturating_add((u16::from(pixel[i]) * remaining / 255) as u8);
         }
     };
+
     let pixels = dest.as_chunks_mut::<4>().0;
 
     if on_background {

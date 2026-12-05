@@ -185,6 +185,7 @@ pub(crate) fn paint(
     };
 
     let area = target.clip(damage);
+
     if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || !picture.complete() {
         return;
     }
