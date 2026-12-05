@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Compare headless app frame latency from two release binary directories.
+
+Usage: bench-app-frames AFTER BEFORE {calibrate,osd,picker,thumbnail} [pairs]
+Both directories need the app binaries; AFTER also needs wm, wm-bench and
+examples/flow-client. Pin the caller to its assigned CPUs before running.
+"""
+
+import argparse
+from contextlib import ExitStack
+from pathlib import Path
+import re
+import signal
+import statistics
+import subprocess
+
+import bench_paths
+from bench_slot import claim
+from flow_session import line, session
+from osd_fixture import FONT_CONFIG
+import picker_flow
+
+SIZES = [(1920, 1080), (5120, 1440)]
+CONFIGURE = rb"\.ack_configure\("
+ATTACH = rb"wl_surface@\d+\.attach\(wl_buffer"
+COMMIT = rb"wl_surface@\d+\.commit\("
+RELEASE = rb"wl_buffer@\d+\.release"
+THUMBNAIL = rb"wm_share_pool_v1@\d+\.ready,"
+
+
+def fail(*_args):
+    raise TimeoutError("app frame sample timed out")
+
+
+def timestamp(event):
+    return float(re.search(rb"\[\s*([\d.]+)\]", event).group(1))
+
+
+def commit_after(log, event):
+    start = line(log, event)
+    line(log, ATTACH)
+    commit = line(log, COMMIT)
+
+    return timestamp(commit) - timestamp(start)
+
+
+def app_frame(display, binaries, scenario, compare_pixels):
+    if scenario == "calibrate":
+        command = [binaries / "wm-calibrate", "--dry-run"]
+    else:
+        command = [binaries / "osd", "power"]
+
+    app = display.process(command, env={"WAYLAND_DEBUG": "1"}, stderr=subprocess.PIPE)
+    latency = commit_after(app.stderr, CONFIGURE)
+    line(app.stderr, rb"wl_keyboard@\d+\.enter")
+    image = bytes(display.frame().data) if compare_pixels else None
+    display.send("Escape")
+    assert app.wait(timeout=5) == 0
+
+    return latency, image
+
+
+def picker_frame(display, scenario, compare_pixels):
+    log = display.portal_log
+    display.send("Print")
+    latency = commit_after(log, CONFIGURE)
+    line(log, RELEASE)
+
+    if scenario == "thumbnail":
+        latency = commit_after(log, THUMBNAIL)
+        line(log, RELEASE)
+
+    image = bytes(display.frame().data) if compare_pixels else None
+    display.send("Escape")
+    line(log, rb"zwlr_layer_surface_v1@\d+\.destroy")
+
+    return latency, image
+
+
+def runs(stack, size, versions, scenario):
+    if scenario in ("calibrate", "osd"):
+        width, height = size
+        display = stack.enter_context(session("--size", f"{width}x{height}", config=FONT_CONFIG))
+
+        return [
+            lambda verify, binaries=binaries: app_frame(display, binaries, scenario, verify)
+            for binaries in versions
+        ]
+
+    samples = []
+
+    for binaries in versions:
+        picker_flow.BIN = binaries
+        display = stack.enter_context(
+            picker_flow.picker_session(size=size, env={"WAYLAND_DEBUG": None})
+        )
+
+        if scenario == "thumbnail":
+            display.client(200)
+
+        samples.append(lambda verify, display=display: picker_frame(display, scenario, verify))
+
+    return samples
+
+
+def quantiles(samples):
+    return statistics.median(samples), sorted(samples)[(99 * len(samples) + 99) // 100 - 1]
+
+
+def measure(size, versions, scenario, pairs):
+    with ExitStack() as stack:
+        sample = runs(stack, size, versions, scenario)
+        signal.alarm(10)
+        _, before_pixels = sample[0](True)
+        _, after_pixels = sample[1](True)
+        assert before_pixels == after_pixels, (scenario, size)
+        durations = [[], []]
+
+        for pair in range(pairs):
+            for index in (pair % 2, 1 - pair % 2):
+                signal.alarm(10)
+                duration, _ = sample[index](False)
+                durations[index].append(duration)
+
+        signal.alarm(0)
+
+    before, after = map(quantiles, durations)
+    width, height = size
+    print(
+        f"{scenario} {width}x{height}, {pairs} pairs, p50/p99 ms "
+        f"{before[0]:.3f}/{before[1]:.3f} -> {after[0]:.3f}/{after[1]:.3f}",
+        flush=True,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("after", type=Path)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("scenario", choices=["calibrate", "osd", "picker", "thumbnail"])
+    parser.add_argument("pairs", type=int, nargs="?", default=100)
+    args = parser.parse_args()
+
+    if args.pairs < 1:
+        parser.error("pairs must be positive")
+
+    claim()
+    signal.signal(signal.SIGALRM, fail)
+
+    for size in SIZES:
+        measure(size, [args.before.resolve(), args.after.resolve()], args.scenario, args.pairs)
+
+
+if __name__ == "__main__":
+    main()
