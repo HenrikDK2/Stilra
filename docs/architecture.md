@@ -10,7 +10,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/state/pixel_storage.rs  page-aligned shared-memory pixel storage
       src/capture/   capture core: sessions (lifecycle), frames (ext and wlr), copy, damage, flush, target, trace; window sources, pointer image, exclusions (exclude, overlay, underlay); ring, sources, pacing (decision 0004)
-      protocols/     private protocol XML: share (portal), share launcher
+      protocols/     share launcher XML
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/config/parser/blocks/columns.rs  layout column names and indices
     wm-display/      lib `wm-display`: pure EDID/DisplayID parsing, output capabilities
@@ -27,8 +27,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/picker/ui/ generic GUI parts without portal state, for extraction into `stilra-ui`: painter context (toolkit painter + text + theme; widgets are thin wrappers over `stilra_ui::widgets`), dialog, region tool, input
       data/          portal registration files (`wm.portal`, `wm-portals.conf`, D-Bus service, NixOS snippet)
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
-      src/damage.rs  changed pixel bounds for slide transitions
-      src/paint.rs   transition progress and frame drawing
+      src/screen.rs  per-output slideshow; `libs/image/src/transition/` draws and tracks damage
   panel/             the panel package
     panel/           bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots (desktop/actions.rs: workspace switch, window activate), dock.rs plans the app section from installed `.desktop` files and launches apps, rail_actions.rs runs rail clicks, wheel steps and menu rows (pin.rs rewrites the `dock` config line), app_menu.rs + app_tip.rs + paint/app_menu.rs are the app tile menu and tooltip (tooltip timer in main.rs), icon_idle.rs advances icon loads on idle turns, input/rail.rs routes right click, wheel and menu pointer input, sync.rs updates and paints screens, desktop/panel_events.rs handles wm_panel_v1 (sketches, urgency), widgets.rs lays out the rail from a Plan (switcher pills, app tiles), services.rs dispatches service fds; blur.rs sets the glass blur region; live.rs + live/ hold capture state from wm_panel_v1 (LIVE chip rail widget, Sharing popover layout, saved permissions), painted by paint/live.rs
                       popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
@@ -38,15 +37,11 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   osd/               the osd package
-    osd/             bin `osd`: layer-shell indicators and power menu; design/osd.md
+    osd/             bin `osd`: layer-shell indicators and power menu
   lock/              the lock screen package
     lock/            bin `lock`: ext-session-lock client (app.rs loop, app/seat.rs input, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
-  files/             the file manager package (planned, design/files/README.md)
-    files/           bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
-    files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
-    files-ops/       lib `files-ops`: loader and operations lanes (decision 0005), file operations, thumbnails, archiver child
   libs/            code used by several packages
-    app/             lib `stilra-app`: shell clients, session-lock views, model painting, keyboard input, readiness callbacks, ordered command sockets, optional Pulse subscriptions and worker delivery
+    app/             lib `stilra-app`: shell client facade, per-output layer and lock roles, paced repaint, input, ordered command sockets, optional Pulse subscriptions and worker delivery
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
@@ -101,11 +96,11 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
 
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 
-- `lock`: `lock` (lock screen, optional; needs setuid `unix_chkpwd`).
+- `lock`: `lock` (lock screen, optional; password auth needs setuid `unix_chkpwd`).
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
-- `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
+- `files` is planned.
 - `desktop` (default): `symlinkJoin` of all of them.
 - App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
 
@@ -127,19 +122,18 @@ wm runs with any other package or optional program absent: wallpaper, panel and 
 - [Desktop API reuse audit](research/2026-12-05-reuse-audit.md): shared API proposals, estimates and slice order
 - [Second desktop API reuse audit](research/2026-12-05-reuse-audit-2.md): server handlers, app policies, capture fixtures and benchmark tooling
 - decisions: [0001](decisions/0001-dependency-policy.md), [0002](decisions/0002-pixel-worker-threads.md), [0003](decisions/0003-zero-copy-and-gpu-renderer.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
-- designs and mockups: [osd](design/osd.md), [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md), [shared code extraction](design/reuse/README.md)
+- designs and mockups: [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md)
 - research: [stack-evaluation](research/stack-evaluation.md), [code-quality audit](research/2026-12-04-code-quality-audit.md), [bench-overfit audit](research/2026-12-04-bench-overfit-audit.md), [XDP portal contract](research/2026-12-04-xdp-portal-contract.md), [zero-copy GPU plan](research/2026-12-04-zero-copy-gpu-plan.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
 
-Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` enforces.
+`just lint` checks links and doc reachability from here and `AGENTS.md`.
 
 ## Dependencies
 
 - `wm` -> `wm-core`, `stilra-config`, `stilra-sys`, `stilra-color`, `stilra-dbus`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`.
-- `wm-portal` -> `stilra-config`, `stilra-sys`, `stilra-dbus`, `stilra-image`, `stilra-os`, `stilra-raster`, `stilra-ui`, `stilra-font`, `stilra-keymap`, `stilra-pipewire`. `stilra-pipewire` depends on nothing and forbids unsafe.
+- Portal wire codec: `stilra-pipewire` depends on nothing and forbids unsafe. Direct dependencies are in crate manifests.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
 - `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
-- `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`, `stilra-sys`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`, `stilra-scale`; `stilra-ui` -> also `stilra-scale`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
@@ -243,7 +237,7 @@ focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigatio
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 
-## `portal/app/src`
+## `packages/wm/wm-portal/src`
 
 ```
 main.rs        `wm-portal [--ensure]`
