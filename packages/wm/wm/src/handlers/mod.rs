@@ -56,6 +56,7 @@ pub(crate) mod linux_dmabuf;
 pub mod output;
 pub mod panel;
 pub mod presentation;
+mod positioner;
 mod primary_selection;
 pub(crate) mod protocol_trace;
 mod seat;

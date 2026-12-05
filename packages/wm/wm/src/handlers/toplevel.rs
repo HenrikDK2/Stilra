@@ -1,4 +1,4 @@
-use super::shell::Positioner;
+use super::positioner::Positioner;
 use super::*;
 use crate::{state::Surface, trace::Event};
 use std::sync::{
