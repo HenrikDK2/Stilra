@@ -80,9 +80,8 @@ def broken_links(markdown_files):
     return broken
 
 
-def referenced_by_code(files):
+def referenced_by_code(files, candidates):
     """Return the docs paths named by scripts/, the justfile or packages/ and libs/."""
-    docs = [path for path in files if path.startswith("docs/")]
     names = set()
 
     for path in files:
@@ -96,7 +95,7 @@ def referenced_by_code(files):
         except UnicodeDecodeError:
             continue
 
-        names.update(doc for doc in docs if doc in text)
+        names.update(doc for doc in candidates if doc in text)
 
     return names
 
@@ -132,7 +131,7 @@ def reachable_docs(files):
     return reached
 
 
-def named_by_reachable_docs(files, reached):
+def named_by_reachable_docs(candidates, reached):
     """Return files whose path relative to a reachable doc appears in its text."""
     names = set()
 
@@ -143,13 +142,13 @@ def named_by_reachable_docs(files, reached):
         text = Path(source).read_text(errors="replace")
         directory = Path(source).parent
 
-        for path in files:
-            if directory not in Path(path).parents:
+        for path in candidates:
+            relative = Path(path)
+
+            if not relative.is_relative_to(directory):
                 continue
 
-            relative = str(Path(path).relative_to(directory))
-
-            if relative in text:
+            if str(relative.relative_to(directory)) in text:
                 names.add(path)
 
     return names
@@ -157,22 +156,21 @@ def named_by_reachable_docs(files, reached):
 
 def unreachable_docs(files):
     reached = reachable_docs(files)
-    named_by_code = referenced_by_code(files) | named_by_reachable_docs(files, reached)
-    orphans = []
+    orphans = [
+        path
+        for path in files
+        if path.startswith("docs/")
+        and path not in reached
+        and not any(pattern.fullmatch(path) for pattern in GENERATED_PATTERNS)
+    ]
+    candidates = [path for path in orphans if not path.endswith(".md")]
 
-    for path in files:
-        if not path.startswith("docs/") or path in reached:
-            continue
+    if not candidates:
+        return orphans
 
-        if any(pattern.fullmatch(path) for pattern in GENERATED_PATTERNS):
-            continue
+    named = referenced_by_code(files, candidates) | named_by_reachable_docs(candidates, reached)
 
-        if not path.endswith(".md") and path in named_by_code:
-            continue
-
-        orphans.append(path)
-
-    return orphans
+    return [path for path in orphans if path not in named]
 
 
 def main():
