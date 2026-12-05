@@ -114,7 +114,22 @@ def kms_cursor_plane():
     # 4x3, 6x6, then 300x300 composed in software (plane off), then 6x6 on the plane again.
     paths = [plan["cursor"] for plan in plans(trace)]
     assert paths == ["plane", "plane", "compose", "plane", "plane"], paths
-    assert sent[-2]["FB_ID"] == "0" and shown[-1] == shown[0], sent
+    detached = [i for i, plane in enumerate(sent) if plane["FB_ID"] == "0"]
+    assert len(detached) == 1, sent
+    off = detached[0]
+    assert 0 < off < len(sent) - 1 and sent[off]["CRTC_ID"] == "0", sent
+
+    # Both small client images use the same hotspot. Closing the client
+    # restores the arrow at the pointer, which is still at the center.
+    client_origin = (CENTER[0] - HOTSPOT[0], CENTER[1] - HOTSPOT[1])
+
+    for plane, origin in (
+        (sent[off - 1], client_origin),
+        (sent[off + 1], client_origin),
+        (sent[-1], CENTER),
+    ):
+        assert plane["FB_ID"] != "0" and plane["CRTC_ID"] != "0", plane
+        assert (int(plane["CRTC_X"]), int(plane["CRTC_Y"])) == origin, plane
 
 
 def dmabuf_cursor(env=None):
