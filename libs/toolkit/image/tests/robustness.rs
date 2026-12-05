@@ -1,4 +1,4 @@
-//! Damaged PNG, JPEG and PNM files fail cleanly: no panic, hang or huge allocation.
+//! Damaged raster files fail cleanly: no panic, hang or huge allocation.
 
 use stilra_image::{Image, Png, decode};
 use stilra_test::{AllocationCap, AllocationProbe, robustness_capped};
@@ -41,6 +41,22 @@ fn decoders_survive_damaged_files() {
     ];
 
     robustness_capped("image", &samples, IMAGE_CAP, |bytes| {
+        let _ = decode(bytes);
+    });
+}
+
+#[test]
+fn webp_survives_damaged_files() {
+    let samples: [&[u8]; 6] = [
+        include_bytes!("images/webp-green.webp"),
+        include_bytes!("images/webp-palette.webp"),
+        include_bytes!("images/webp-lossless.webp"),
+        include_bytes!("images/webp-lossy.webp"),
+        include_bytes!("images/webp-alpha.webp"),
+        include_bytes!("images/webp-raw-alpha.webp"),
+    ];
+
+    robustness_capped("webp", &samples, IMAGE_CAP, |bytes| {
         let _ = decode(bytes);
     });
 }

@@ -9,6 +9,7 @@ from files_app_flow import CONFIG, files_session
 from flow_session import line
 
 JPEG = Path(__file__).resolve().parents[2] / "libs/toolkit/image/tests/images/2x2-baseline.jpg"
+WEBP = JPEG.with_name("webp-green.webp")
 
 
 def rgb_png(rgb):
@@ -47,7 +48,8 @@ def files_thumbnails():
         png = source / "a.png"
         png.write_bytes(rgb_png(red))
         (source / "b.jpeg").write_bytes(JPEG.read_bytes())
-        (source / "c.ppm").write_bytes(b"P3 1 1 255 0 255 0")
+        (source / "c.webp").write_bytes(WEBP.read_bytes())
+        (source / "d.ppm").write_bytes(b"P3 1 1 255 0 255 0")
         cache = Path(directory) / "cache"
         env = {"XDG_CACHE_HOME": str(cache)}
 
@@ -58,7 +60,7 @@ def files_thumbnails():
             _,
         ):
             _, samples = thumbnail_fill(app)
-            assert [hit for hit, _ in samples] == [False] * 3, samples
+            assert [hit for hit, _ in samples] == [False] * 4, samples
             frame = display.frame()
             assert frame.pixel(360, 110) == red
             assert frame.pixel(680, 110) == green
@@ -74,7 +76,7 @@ def files_thumbnails():
 
             display.send("Ctrl+2")
             _, samples = thumbnail_fill(app)
-            assert [hit for hit, _ in samples] == [True] * 3, samples
+            assert [hit for hit, _ in samples] == [True] * 4, samples
             assert display.frame().pixel(360, 110) == green
             line(app.stderr, b"files-thumbnails-flushed")
 

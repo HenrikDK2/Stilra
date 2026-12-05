@@ -331,7 +331,7 @@ fn image_name(name: &OsStr) -> bool {
         return false;
     };
 
-    ["png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm"]
+    ["png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "webp"]
         .iter()
         .any(|format| {
             extension

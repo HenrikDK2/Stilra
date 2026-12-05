@@ -1,4 +1,4 @@
-//! Still image decoding (PNG, JPEG, PNM), PNG encoding and wallpaper scaling.
+//! Still image decoding (PNG, JPEG, WebP, PNM), PNG encoding and wallpaper scaling.
 
 #![forbid(unsafe_code)]
 
@@ -7,11 +7,13 @@ mod crc;
 mod encode;
 mod inflate;
 mod jpeg;
+mod orientation;
 mod png;
 mod pnm;
 mod preview;
 mod scale;
 pub mod thumbnail;
+mod webp;
 
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
@@ -59,12 +61,14 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
         .ok_or("unsupported image dimensions")
 }
 
-/// Decodes a PNG, JPEG or PNM file, chosen by its leading bytes.
+/// Decodes a PNG, JPEG, WebP or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         png::decode(chunks)
     } else if bytes.starts_with(JPEG_SOI) {
         jpeg::decode(bytes)
+    } else if webp::matches(bytes) {
+        webp::Frame::parse(bytes)?.decode()
     } else {
         pnm::decode(bytes)
     }
