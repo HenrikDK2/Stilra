@@ -72,8 +72,9 @@ impl State {
             return true;
         }
 
-        let gpu_image = image
-            .filter(|image| image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface));
+        let gpu_image = image.filter(|image| {
+            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface)
+        });
         let idle = surface.dma.queue.is_empty() && !surface.dma.restoring;
         let needs_copy = gpu_image.is_some() && !idle;
 
