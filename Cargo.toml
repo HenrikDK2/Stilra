@@ -70,6 +70,7 @@ allow_attributes = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
+codegen-units = 32
 
 [profile.release]
 opt-level = 3
