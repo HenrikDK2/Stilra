@@ -104,12 +104,39 @@ def drawer_step(panel, input_stream, command):
     return latency, int(painted.split()[2])
 
 
-def measure_drawer(current, panel, pointer, size, smoke):
+def measure_slider_focus(panel, keys, size, smoke):
+    """Measure focus moves between volume and brightness with Pulse connected."""
+    drawer_step(panel, keys, "Super+s")
+    keys.stdin.write(b"Tab\n")
+    keys.stdin.flush()
+    wait_redraw(panel)
+    costs = []
+
+    for index in range(2 if smoke else 100):
+        keys.stdin.write(b"Tab\n" if index % 2 == 0 else b"Shift+Tab\n")
+        keys.stdin.flush()
+        cost, _ = wait_redraw(panel, expected=2)
+        costs.append(cost)
+
+    drawer_step(panel, keys, "Escape")
+    costs.sort()
+    print(
+        f"{size}: slider focus paint p50={percentile(costs, 0.50) / 1000:.2f}us "
+        f"p99={percentile(costs, 0.99) / 1000:.2f}us",
+        flush=True,
+    )
+
+
+def measure_drawer(current, panel, pointer, size, smoke, services):
     """Opens and closes the dashboard: latency, paint time and CPU per open."""
     keys = current.process(
         [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     line(keys.stdout, b"ready")
+
+    if services:
+        measure_slider_focus(panel, keys, size, smoke)
+
     pointer.stdin.write(b"move 500 100\n")
     pointer.stdin.flush()
     assert pointer.stdout.readline().strip().isdigit()
@@ -281,7 +308,7 @@ def measure(size, smoke, services, profile):
             line(panel.stderr, rb"^(widget|full)-redraw ")
             line(panel.stderr, b"panel-frame-ready")
             samples = []
-            stages = {b"dispatch": 0, b"rail": 0} if profile else None
+            stages = dict.fromkeys((b"dispatch", b"rail", b"slot-copy"), 0) if profile else None
             before_cpu, _ = schedstat(panel.pid)
 
             for index in range(2 if smoke else 100):
@@ -318,7 +345,7 @@ def measure(size, smoke, services, profile):
         after_cpu, _ = schedstat(panel.pid)
 
         if smoke:
-            measure_drawer(current, panel, pointer, size, smoke)
+            measure_drawer(current, panel, pointer, size, smoke, services)
             measure_popup(pointer, panel, size, smoke)
 
             return
@@ -341,7 +368,7 @@ def measure(size, smoke, services, profile):
             flush=True,
         )
         assert wakes == 0
-        measure_drawer(current, panel, pointer, size, smoke)
+        measure_drawer(current, panel, pointer, size, smoke, services)
         measure_popup(pointer, panel, size, smoke)
 
 
