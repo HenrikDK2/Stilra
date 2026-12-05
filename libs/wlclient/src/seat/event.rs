@@ -113,6 +113,9 @@ impl KeyMods {
     /// Super / Windows key.
     pub const LOGO: Self = Self(8);
 
+    /// Caps Lock is on (locked modifier).
+    pub const CAPS: Self = Self(16);
+
     /// Both sets together.
     pub const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -132,5 +135,9 @@ impl KeyMods {
 
     pub const fn logo(self) -> bool {
         self.0 & Self::LOGO.0 != 0
+    }
+
+    pub const fn caps(self) -> bool {
+        self.0 & Self::CAPS.0 != 0
     }
 }

@@ -123,6 +123,12 @@ pub trait SeatHandler: Sized + 'static {
         let _ = (key, event);
     }
 
+    /// The modifier state changed while window `key` had keyboard focus
+    /// (also sent on focus enter, which carries the current state).
+    fn modifiers_changed(&mut self, key: Self::Key, mods: KeyMods) {
+        let _ = (key, mods);
+    }
+
     /// Keyboard focus left window `key`, or the keyboard went away.
     /// Called while [`Seat::keyboard_focus`] is still set.
     fn keyboard_leave(&mut self, key: Self::Key) {

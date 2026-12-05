@@ -11,6 +11,9 @@ pub const SUPER: u32 = 64;
 /// Index of the built-in `files` command in `Keys::commands`.
 pub const FILES_COMMAND: usize = 0;
 
+/// Index of the built-in `lock` command in `Keys::commands`.
+pub const LOCK_COMMAND: usize = 1;
+
 // Linux evdev key codes (`linux/input-event-codes.h`).
 const KEY_1: u32 = 2;
 const KEY_0: u32 = 11;
@@ -23,6 +26,7 @@ const KEY_S: u32 = 31;
 const KEY_D: u32 = 32;
 const KEY_F: u32 = 33;
 const KEY_X: u32 = 45;
+const KEY_L: u32 = 38;
 const KEY_N: u32 = 49;
 pub(crate) const KEY_SPACE: u32 = 57;
 const KEY_F4: u32 = 62;
@@ -76,6 +80,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     match (shifted, key) {
         (_, KEY_TAB) => Some(CycleLayout { forward: !shifted }),
         (false, KEY_ENTER) => Some(Terminal),
+        (false, KEY_L) => Some(Spawn(LOCK_COMMAND)),
         (false, KEY_N) => Some(PanelClock),
         (false, KEY_S) => Some(PanelStatus),
         (false, KEY_SPACE) => Some(Launcher),

@@ -18,6 +18,7 @@ impl Surface {
             || self.ime_popup.as_ref().is_some_and(|p| !p.role.is_alive())
             || self.top.as_ref().is_some_and(|o| !o.is_alive())
             || self.layer.as_ref().is_some_and(|o| !o.is_alive())
+            || self.lock.as_ref().is_some_and(|o| !o.is_alive())
     }
 
     /// Resolves border colors from config and app rules; the border shows them at once.
@@ -61,6 +62,7 @@ impl Surface {
         self.top.is_some()
             || self.xclient.is_some()
             || self.layer.is_some()
+            || self.lock.is_some()
             || self.sub.is_some()
             || self.popup.is_some()
             || self.ime_popup.is_some()

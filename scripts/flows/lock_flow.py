@@ -1,0 +1,163 @@
+"""Session lock flows: lock client, input isolation, auth and crash behavior."""
+
+import os
+import signal
+import stat
+import subprocess as sp
+
+from flow_session import BIN, line, scratch, session
+
+CLIENT = 200
+
+# Stands in for unix_chkpwd: password and NUL on stdin, exit 0 for the right one.
+FAKE_HELPER = """#!/usr/bin/env python3
+import sys
+sys.exit(0 if sys.stdin.buffer.read().rstrip(b"\\0") == b"secret" else 1)
+"""
+
+# Bound to Super+L: runs the lock screen with its stdout on a FIFO the flow reads.
+LAUNCHER = """#!/bin/sh
+exec "{lock}" > "{fifo}"
+"""
+
+CORNERS = ((5, 5), (315, 5), (5, 235), (315, 235))
+
+
+def executable(path, text):
+    path.write_text(text)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+    return path
+
+
+def lock_env(directory):
+    helper = executable(directory / "chkpwd", FAKE_HELPER)
+
+    return {
+        "LOCK_HELPER": str(helper),
+        "LOCK_USER": "tester",
+        "LOCK_WALLPAPER": str(directory / "none"),
+        "PATH": f"{BIN}:{os.environ['PATH']}",
+    }
+
+
+def lock_client(s):
+    """The lock screen with stdout piped; its lines tell `locked`, `drawn`, `denied`."""
+    return s.process([BIN / "lock"], stdout=sp.PIPE, stderr=sp.PIPE)
+
+
+def wait_drawn(p):
+    line(p.stdout, rb"^locked$")
+    line(p.stdout, rb"^drawn$")
+
+
+def dark_corners(s):
+    """Every corner shows the dark lock background, not the window."""
+    frame = s.frame()
+
+    for x, y in CORNERS:
+        pixel = frame.pixel(x, y)
+        assert max(pixel) < 40, (x, y, pixel)
+
+
+def key_events(client):
+    """Keys the client received up to the sentinel (key 44, `z`), which it must get."""
+    received = []
+
+    for raw in client.stderr:
+        words = raw.decode().split()
+
+        if words == ["release", "44"]:
+            return received
+
+        if words[:1] == ["key"] and words[1] != "44":
+            received.append(int(words[1]))
+
+    raise AssertionError("client exited before sentinel")
+
+
+def session_lock():
+    with scratch() as directory:
+        fifo = directory / "lock-out"
+        os.mkfifo(fifo)
+        launcher = executable(directory / "launch", LAUNCHER.format(lock=BIN / "lock", fifo=fifo))
+        config = f"keybinds {{\n    Mod+L = spawn {launcher}\n}}\n"
+
+        with session(env=lock_env(directory), config=config) as s:
+            client = s.client(CLIENT)
+            s.pixels(*((x, y, CLIENT) for x, y in CORNERS))
+
+            # Super+L starts the lock screen, which takes the session. The FIFO stays
+            # open: the launcher exits with the lock screen, which ends the stream.
+            s.send("Super+L")
+            out = open(fifo, "rb")
+            line(out, rb"^locked$")
+            line(out, rb"^drawn$")
+            dark_corners(s)
+
+            # Typed keys and shortcuts reach only the lock screen.
+            s.send("a", "Return")
+            line(out, rb"^denied$")
+            s.send("Super+Return")
+            dark_corners(s)
+
+            # A second lock client is refused while this one lives.
+            second = lock_client(s)
+            line(second.stderr, rb"another client holds")
+            assert second.wait() == 1
+
+            # The fake helper accepts "secret": the lock screen unlocks and exits.
+            s.send("s", "e", "c", "r", "e", "t", "Return")
+
+            assert out.read() == b""
+            out.close()
+            s.pixels(*((x, y, CLIENT) for x, y in CORNERS))
+            s.send("z")
+            assert key_events(client) == []
+            s.finish()
+
+
+def session_lock_password():
+    with scratch() as directory, session(env=lock_env(directory)) as s:
+        client = s.client(CLIENT)
+        lock = lock_client(s)
+        wait_drawn(lock)
+        dark_corners(s)
+
+        # Wrong password: denied, still locked, window input stays hidden.
+        s.send("a", "b", "Return")
+        line(lock.stdout, rb"^denied$")
+        assert lock.poll() is None
+        dark_corners(s)
+
+        # Right password unlocks; the window is back and had no keys while locked.
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert lock.wait() == 0
+        s.pixels(*((x, y, CLIENT) for x, y in CORNERS))
+        s.send("z")
+        assert key_events(client) == []
+        s.finish()
+
+
+def session_lock_crash():
+    with scratch() as directory, session(env=lock_env(directory)) as s:
+        s.client(CLIENT)
+        lock = lock_client(s)
+        wait_drawn(lock)
+        lock.send_signal(signal.SIGKILL)
+        lock.wait()
+
+        # The lock client died: the session stays locked and shows a solid fallback.
+        frame = s.frame()
+        first = frame.pixel(5, 5)
+
+        assert max(first) < 40
+        assert all(frame.pixel(x, y) == first for x, y in CORNERS + ((160, 120),))
+
+        # A new lock client takes over and unlocks with the right password.
+        again = lock_client(s)
+        wait_drawn(again)
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert again.wait() == 0
+        s.pixels(*((x, y, CLIENT) for x, y in CORNERS))
+        s.finish()

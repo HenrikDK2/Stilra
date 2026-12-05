@@ -36,6 +36,8 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
                       screen/paint.rs submits damaged buffers; drawer.rs lays out controls; paint/drawer.rs paints them
     panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
     panel-system/    lib `panel-system`: service state and controls; re-exports `stilra-time`
+  lock/              the lock screen package
+    lock/            bin `lock`: ext-session-lock client (app.rs loop, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, watch.rs `--watch` logind watcher (Lock, PrepareForSleep)
   files/             the file manager package (planned, design/files/README.md)
     files/           bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
     files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
@@ -84,6 +86,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose; run
 
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 
+- `lock`: `lock` (lock screen, optional; needs setuid `unix_chkpwd`).
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `files`: planned, commented stub in `flake.nix` until `packages/files/*` exists.
@@ -115,6 +118,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `wm` -> `wm-core`, `stilra-sys`, `stilra-color`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `stilra-sys`, `stilra-dbus`, `stilra-image`, `stilra-os`, `stilra-raster`, `stilra-ui`, `stilra-font`, `stilra-keymap`, `stilra-pipewire`. `stilra-pipewire` depends on nothing and forbids unsafe.
 - `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-os` (tooltip time scale), `stilra-icons` (themes are installed at runtime, never vendored), `stilra-ui` (feature `icons`); `stilra-ui` -> `stilra-raster`, `stilra-font`, `stilra-config`, `stilra-color`, optional `stilra-icons`.
+- `lock` -> `stilra-wlclient`, `stilra-ui`, `stilra-image`, `stilra-time`, `stilra-os`, `stilra-config`, `stilra-dbus`. Package `lock` (flake output, in `desktop`); wm runs without it.
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
@@ -139,6 +143,7 @@ handlers/output.rs, viewporter.rs, positioner.rs  wl_output and xdg-output; wp_v
 handlers/background_effect.rs  ext_background_effect_v1 blur regions (protocol from `wayland-protocols` staging; no vendored XML)
 animation.rs   window animations (open, close, retile, workspace slide, outline fade) on the frame clock; animation/ owns paths, per-frame advance, start hooks and close snapshots
 drag.rs        floating transitions and interactive move/resize; floating tiles hug the committed buffer (`Surface::tile`, state/window.rs)
+handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records

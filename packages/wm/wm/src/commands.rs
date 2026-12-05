@@ -33,6 +33,11 @@ impl State {
 
 impl State {
     pub fn execute(&mut self, action: Action) {
+        // A locked session runs no command, whoever asks (keys, panel, portal).
+        if self.session_lock.locked() {
+            return;
+        }
+
         match action {
             Action::Terminal | Action::Launcher => {
                 self.launch_program(action == Action::Terminal);

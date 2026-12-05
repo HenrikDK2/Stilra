@@ -76,6 +76,7 @@ mod error;
 mod frame;
 mod globals;
 pub mod layer;
+pub mod lock;
 mod output;
 pub mod seat;
 mod shm;
@@ -88,6 +89,7 @@ pub use error::Error;
 pub use frame::{FrameClock, FrameTicket};
 pub use globals::Globals;
 pub use layer::{LayerData, LayerHandler, LayerSurface};
+pub use lock::{LockHandler, LockSurface, SessionLock};
 pub use output::{Output, OutputHandler, OutputId, Outputs};
 pub use seat::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, Seat, SeatBuilder,

@@ -1,0 +1,16 @@
+[package]
+name = "lock"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-config = { workspace = true }
+stilra-dbus = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-time = { workspace = true }
+stilra-ui = { workspace = true }
+stilra-wlclient = { workspace = true }

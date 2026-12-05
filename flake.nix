@@ -63,10 +63,17 @@
         '';
       };
 
+      # Lock screen and its logind watcher. Checks passwords through the system's setuid
+      # `unix_chkpwd` (NixOS: security.pam.services.<name> or security.wrappers.unix_chkpwd).
+      lock = component {
+        pname = "lock";
+        crates = [ "lock" ];
+      };
+
       # Planned file manager: add once packages/files exists and builds.
       # files = component { pname = "files"; crates = [ "files" ]; };
 
-      components = { inherit wm panel; };
+      components = { inherit wm panel lock; };
 
       desktop = pkgs.symlinkJoin {
         name = "desktop-${version}";

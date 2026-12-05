@@ -43,9 +43,10 @@ impl State {
         self.input_lock.focus(self.focused.as_ref());
     }
 
-    /// The focused surface asked for every key, compositor shortcuts included.
+    /// The focused surface asked for every key, compositor shortcuts included,
+    /// or the session is locked and only the lock client may see keys.
     pub(crate) fn shortcuts_inhibited(&self) -> bool {
-        self.input_lock.inhibited()
+        self.session_lock.locked() || self.input_lock.inhibited()
     }
 
     /// The pointer left its surface: deactivate that surface's lock or confinement.

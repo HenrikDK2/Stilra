@@ -22,6 +22,7 @@
 mod brush;
 mod button;
 mod choice;
+mod password;
 mod row;
 mod slider;
 mod toggle;
@@ -29,6 +30,7 @@ mod toggle;
 pub use brush::Brush;
 pub use button::{BUTTON, Button, Kind};
 pub use choice::{Segmented, Tab, segments};
+pub use password::{PasswordField, Secret};
 pub use row::Row;
 pub use slider::Slider;
 pub use toggle::Toggle;
