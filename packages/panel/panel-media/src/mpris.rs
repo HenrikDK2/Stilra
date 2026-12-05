@@ -1,23 +1,15 @@
 use crate::{Playback, Player};
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use stilra_dbus::{Connection, Kind, Message, Value};
+use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, Value};
 
-const PREFIX: &str = "org.mpris.MediaPlayer2.";
+const NAMESPACE: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-const BUS: &str = "org.freedesktop.DBus";
 
-/// Match rules that deliver player appearance, property and seek signals.
-const MATCH_RULES: [&str; 3] = [
-    concat!(
-        "type='signal',",
-        "sender='org.freedesktop.DBus',",
-        "interface='org.freedesktop.DBus',",
-        "member='NameOwnerChanged',",
-        "arg0namespace='org.mpris.MediaPlayer2'",
-    ),
+/// Match rules that deliver player property and seek signals.
+const MATCH_RULES: [&str; 2] = [
     concat!(
         "type='signal',",
         "path='/org/mpris/MediaPlayer2',",
@@ -33,23 +25,11 @@ const MATCH_RULES: [&str; 3] = [
     ),
 ];
 
-/// A bus call whose reply is still awaited, keyed by serial in `Players::pending`.
-enum Request {
-    /// `ListNames` at startup.
-    List,
-    /// `GetNameOwner` for a well-known player name.
-    Owner(String),
-    /// `GetAll` on the owner of a player.
-    Properties { name: String, owner: String },
-}
-
-impl Request {
-    fn player_name(&self) -> Option<&str> {
-        match self {
-            Request::Owner(name) | Request::Properties { name, .. } => Some(name),
-            Request::List => None,
-        }
-    }
+/// A `GetAll` call on the owner of a player whose reply is still awaited, keyed by serial in
+/// `Players::pending`.
+struct Request {
+    name: String,
+    owner: String,
 }
 
 /// A player whose properties must be fetched again.
@@ -63,6 +43,8 @@ struct Refetch {
 pub struct Players {
     players: BTreeMap<String, Player>,
     pending: HashMap<u32, Request>,
+    /// Who owns each player name; `None` until `start`.
+    owners: Option<NameWatch>,
 }
 
 /// Playback control sent to the active player.
@@ -110,8 +92,7 @@ impl Players {
             bus.add_match(rule)?;
         }
 
-        let serial = bus.send(Message::bus("ListNames", vec![]))?;
-        self.pending.insert(serial, Request::List);
+        self.owners = Some(NameWatch::namespace(bus, NAMESPACE)?);
 
         Ok(())
     }
@@ -124,7 +105,7 @@ impl Players {
             "GetAll",
             vec![Value::String(INTERFACE.into())],
         ))?;
-        let request = Request::Properties {
+        let request = Request {
             name: name.into(),
             owner: owner.into(),
         };
@@ -134,16 +115,17 @@ impl Players {
         Ok(())
     }
 
-    fn replace(&mut self, bus: &mut Connection, name: &str, owner: &str) -> io::Result<()> {
-        self.pending
-            .retain(|_, request| request.player_name() != Some(name));
-        self.players.remove(name);
+    fn replace(&mut self, bus: &mut Connection, change: OwnerChange) -> io::Result<()> {
+        let name = change.name;
 
-        // An empty owner means the player left the bus.
-        if !owner.is_empty() {
-            let player = Player::new(name.into(), owner.into());
-            self.players.insert(name.into(), player);
-            self.refresh(bus, name, owner)?;
+        self.pending.retain(|_, request| request.name != name);
+        self.players.remove(&name);
+
+        // No owner means the player left the bus.
+        if let Some(owner) = change.owner {
+            let player = Player::new(name.clone(), owner.clone());
+            self.players.insert(name.clone(), player);
+            self.refresh(bus, &name, &owner)?;
         }
 
         Ok(())
@@ -151,6 +133,16 @@ impl Players {
 
     /// Returns whether a visible player changed.
     pub(crate) fn handle(&mut self, bus: &mut Connection, msg: &Message) -> io::Result<bool> {
+        if let Some(owners) = &mut self.owners
+            && let Some(change) = owners.handle(bus, msg)?
+        {
+            self.replace(bus, change)?;
+
+            // A player that appears or leaves shows at once; the initial lookups wait for
+            // their property snapshot.
+            return Ok(msg.kind == Kind::Signal);
+        }
+
         if matches!(msg.kind, Kind::Return | Kind::Error)
             && let Some(request) = msg
                 .reply_serial
@@ -160,21 +152,11 @@ impl Players {
                 return Ok(false);
             }
 
-            return self.handle_reply(bus, request, msg);
+            return Ok(self.handle_snapshot(request, msg));
         }
 
         if msg.kind != Kind::Signal {
             return Ok(false);
-        }
-
-        if msg.sender.as_deref() == Some(BUS)
-            && msg.interface.as_deref() == Some(BUS)
-            && msg.member.as_deref() == Some("NameOwnerChanged")
-            && let [Value::String(name), _, Value::String(owner)] = msg.body.as_slice()
-            && name.starts_with(PREFIX)
-        {
-            self.replace(bus, name, owner)?;
-            return Ok(true);
         }
 
         if msg.path.as_deref() != Some(PATH) {
@@ -184,46 +166,14 @@ impl Players {
         self.handle_player_signal(bus, msg)
     }
 
-    fn handle_reply(
-        &mut self,
-        bus: &mut Connection,
-        request: Request,
-        msg: &Message,
-    ) -> io::Result<bool> {
-        let from_bus = msg.sender.as_deref() == Some(BUS);
-
-        match (request, msg.body.as_slice()) {
-            (Request::List, [Value::Array(_, names)]) if from_bus => {
-                self.request_owners(bus, names)?;
+    /// A `GetAll` reply; ignored when it does not come from the owner we asked.
+    fn handle_snapshot(&mut self, request: Request, msg: &Message) -> bool {
+        match msg.body.as_slice() {
+            [props] if msg.sender.as_ref() == Some(&request.owner) => {
+                self.apply_snapshot(request.name, request.owner, props)
             }
-            (Request::Owner(name), [Value::String(owner)]) if from_bus => {
-                self.replace(bus, &name, owner)?;
-            }
-            (Request::Properties { name, owner }, [props])
-                if msg.sender.as_ref() == Some(&owner) =>
-            {
-                return Ok(self.apply_snapshot(name, owner, props));
-            }
-
-            _ => {}
+            _ => false,
         }
-
-        Ok(false)
-    }
-
-    /// Asks for the owner of each unseen player name in a `ListNames` reply.
-    fn request_owners(&mut self, bus: &mut Connection, names: &[Value]) -> io::Result<()> {
-        for value in names {
-            if let Value::String(name) = value
-                && name.starts_with(PREFIX)
-                && !self.players.contains_key(name)
-            {
-                let serial = bus.send(Message::bus("GetNameOwner", vec![value.clone()]))?;
-                self.pending.insert(serial, Request::Owner(name.clone()));
-            }
-        }
-
-        Ok(())
     }
 
     /// Replaces the player with a fresh one built from a full property snapshot.

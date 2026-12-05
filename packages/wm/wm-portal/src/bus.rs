@@ -13,10 +13,6 @@ use stilra_dbus::{Connection, Kind, Message};
 /// What a pending method call's reply is for.
 #[derive(Debug)]
 pub enum Awaiting {
-    /// RequestName for the portal's well-known name.
-    NameRequest,
-    /// GetNameOwner for the frontend's name.
-    FrontendOwner,
     Environment(crate::environment::Step),
     Scope {
         unit: String,
@@ -37,6 +33,11 @@ impl Bus {
             connection: Connection::session()?,
             awaiting: HashMap::new(),
         })
+    }
+
+    /// The raw connection, for helpers that track their own replies (`own_name`, `NameWatch`).
+    pub fn connection_mut(&mut self) -> &mut Connection {
+        &mut self.connection
     }
 
     /// Sends a call and remembers what its reply means.

@@ -18,13 +18,9 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd};
 use std::path::Path;
 use std::time::Instant;
-use stilra_dbus::{Connection, Kind, Message, Type, Value};
+use stilra_dbus::{Connection, Kind, Message, OwnedName, Ownership, Type, Value, own_name};
 
-const BUS_NAME: &str = "org.freedesktop.DBus";
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
-
-/// `RequestName` replies that mean this process owns the name: primary owner, already owner.
-const REQUEST_NAME_OWNER_REPLIES: [u32; 2] = [1, 4];
 
 /// What changed during dispatch; re-read the matching snapshot.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,8 +41,8 @@ pub struct Interest<'a> {
 /// Panel-owned service sockets and their snapshots. Dispatch from the panel event loop.
 pub struct Media {
     bus: Option<Connection>,
-    /// Serial of the pending `RequestName` call for the notification name.
-    name_request: Option<u32>,
+    /// The notification service name; owning it makes the panel the notification daemon.
+    name: Option<OwnedName>,
     notifications: Notifications,
     players: Players,
     pulse: Option<audio::Link>,
@@ -75,15 +71,15 @@ impl Media {
         let mut players = Players::default();
         let session = address.and_then(|address| {
             let mut bus = Connection::connect(address).ok()?;
-            let name_request = bus.request_name(notifications::NAME, 0).ok()?;
+            let name = own_name(&mut bus, notifications::NAME, 0).ok()?;
             players.start(&mut bus).ok()?;
-            Some((bus, name_request))
+            Some((bus, name))
         });
-        let (bus, name_request) = session.unzip();
+        let (bus, name) = session.unzip();
 
         Self {
             bus,
-            name_request,
+            name,
             notifications: Notifications::default(),
             players,
             pulse: pulse_path.map(audio::Link::new),
@@ -146,6 +142,7 @@ impl Media {
     /// Forgets the bus, its players, and closes every notification.
     fn drop_bus(&mut self) {
         self.bus = None;
+        self.name = None;
         self.players = Players::default();
         self.notifications.available = false;
 
@@ -166,23 +163,8 @@ impl Media {
         bus.flush()?;
 
         for msg in bus.poll_read()? {
-            let from_bus = msg.sender.as_deref() == Some(BUS_NAME);
-
-            if self.name_request.is_some() && self.name_request == msg.reply_serial && from_bus {
-                self.name_request = None;
-                self.notifications.available = matches!(
-                    msg.body.as_slice(),
-                    [Value::U32(reply)] if REQUEST_NAME_OWNER_REPLIES.contains(reply)
-                );
-                changes.push(Change::Notifications);
-            } else if msg.kind == Kind::Signal
-                && from_bus
-                && msg.interface.as_deref() == Some(BUS_NAME)
-                && let [Value::String(name)] = msg.body.as_slice()
-                && name == notifications::NAME
-                && matches!(msg.member.as_deref(), Some("NameAcquired" | "NameLost"))
-            {
-                self.notifications.available = msg.member.as_deref() == Some("NameAcquired");
+            if let Some(ownership) = self.name.as_mut().and_then(|name| name.handle(&msg)) {
+                self.notifications.available = ownership == Ownership::Acquired;
                 changes.push(Change::Notifications);
             } else if self.notifications.available
                 && msg.kind == Kind::Call
