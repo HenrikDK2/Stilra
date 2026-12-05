@@ -9,7 +9,7 @@ def calibrate():
     original = "# before\r\noutput {  # display\r\n\tpeak  =  800  # panel\r\n}\r\n# after"
 
     with session(config=original) as s:
-        config = s.path / "config/wm/config"
+        config = s.path / "config/stilra/config"
 
         def launch(*args):
             p = s.process(

@@ -207,7 +207,7 @@ app *chat {
     with session(config="") as s:
         chat = s.client(31, "listener", "chat")
         editor = s.client(63, "listener", "editor")
-        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
         path.write_text("app chat {\n exclusive-keys = F8\n}")
         line(s.wm.stderr, b"^config ok$")
         keyboard = s.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)

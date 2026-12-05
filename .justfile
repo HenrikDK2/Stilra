@@ -34,6 +34,7 @@ check: lint test build
 # Run a nested compositor with Alt shortcuts.
 [positional-arguments]
 run *args:
+    cargo build --locked --release -p wm -p panel -p wm-wallpaper -p wm-portal --bins
     cargo run --locked --release -p wm -- --backend nested --mod alt "$@"
 
 # Start or operate a private headless compositor.

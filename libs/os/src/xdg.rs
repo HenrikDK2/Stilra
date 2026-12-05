@@ -4,7 +4,7 @@
 //! to their `$HOME` default; [`runtime_dir`] has none.
 //!
 //! ```no_run
-//! let config = stilra_os::xdg::config_home().map(|dir| dir.join("wm/config"));
+//! let config = stilra_os::xdg::config_home().map(|dir| dir.join("stilra/config"));
 //! ```
 
 use std::{

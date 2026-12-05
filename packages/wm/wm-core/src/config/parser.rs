@@ -168,7 +168,9 @@ impl<'a> Parser<'a> {
             self.errors.push(label.problem(WILDCARD));
         }
 
-        self.config.panel |= kind == BlockKind::Panel;
+        if kind == BlockKind::Panel {
+            self.config.panel.get_or_insert(true);
+        }
 
         let block = Block::new(kind, label, named);
         let closed_on_same_line = word.text.ends_with('}');
@@ -274,6 +276,14 @@ impl<'a> Parser<'a> {
                 Err(problem) => self.errors.push(problem),
             },
             "animations" => self.animations_switch(value),
+            "wallpaper" => match value.flag("a wallpaper setting", "on", "off") {
+                Ok(on) => self.config.wallpaper_off = !on,
+                Err(problem) => self.errors.push(problem),
+            },
+            "panel" => match value.flag("a panel setting", "on", "off") {
+                Ok(on) => self.config.panel = Some(on),
+                Err(problem) => self.errors.push(problem),
+            },
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             _ => self.errors.push(key.unknown(SETTING, TOP)),

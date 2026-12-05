@@ -115,6 +115,7 @@ def private_environment(path):
         SHELL="/bin/sh",
         # Never start wm-portal: it would claim its name on the user's bus.
         WM_PORTAL="",
+        WM_TEST_COMPANIONS="off",
         WM_TEST_SHARE_DIRECT="allow",
     )
 

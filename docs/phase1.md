@@ -17,7 +17,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, GPU compos
 
 ## Config
 
-File: `--config <file>`, else `$XDG_CONFIG_HOME/wm/config`, else built-in defaults (`wm --default-config` prints them, fully commented).
+File: `--config <file>`, else `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`), else built-in defaults (`wm --default-config` prints them, fully commented).
 
 ```
 terminal = foot
@@ -57,7 +57,7 @@ app discord {
 Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line; one setting per line; values are comma-separated lists where noted. Unknown names are errors.
 
 Top level:
-- `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
+- `panel = on|off`, `wallpaper = on|off`, `panel { }`, `theme { }`: see Panel. Unknown panel and theme keys warn.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203). See HDR.
@@ -181,7 +181,7 @@ Tooling:
 - App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<random>.scope` (16 hex digits) with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope; it needs `<desktop_id>.desktop` in its data dirs, no dot required (`docs/research/2026-12-04-xdp-portal-contract.md`). `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
 - Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
 - Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`, else none: one stderr line, screen sharing and `screenshot` stay off, no retries; empty: no portal (flows).
-- `wallpaper` and `panel` companions: sibling binary, else `PATH`. Absent: one stderr line, feature off, no notice, no retry, wm keeps running.
+- `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both start with built-in defaults even without a config file; `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: one stderr line, feature off, no notice, no retry, wm keeps running.
 
 ## Floating
 
@@ -246,7 +246,7 @@ wallpaper {
 - Decode PNG, 8-bit Huffman JPEG, PPM and PGM in-house; limit 64 Mi pixels. Reduce 16-bit PNG samples to their high byte.
 - Sorted directories use pathname order; random selection avoids immediate repeats. Skip unreadable images; use color when none remain.
 - Slideshow interval starts after presentation of each completed image. Slide pushes left; wipe reveals from the left.
-- wm starts the sibling `wallpaper` executable or searches PATH. A changed block restarts it, removal stops it, and an unchanged block preserves it. A failed child gets one retry, then stderr and an on-screen notice.
+- wm starts the sibling `wallpaper` executable or searches PATH. It starts without a block, with the defaults above and no image (solid color); a block overrides them and `wallpaper = off` disables it. A changed block restarts it, removal returns to defaults, and an unchanged block preserves it. A failed child gets one retry, then stderr and an on-screen notice.
 - Idle: zero wakeups between slideshow changes; no redraw outside transitions.
 
 ## Animations
@@ -292,6 +292,7 @@ panel {
     week      = iso             # iso | none: week numbers in the calendar
     dock      = foot firefox nautilus   # pinned app IDs, in order
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
+    enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
 
 theme {                         # every color in the panel; #rrggbb or #rrggbbaa
@@ -325,7 +326,7 @@ theme {                         # every color in the panel; #rrggbb or #rrggbbaa
 ```
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept. `theme = light` switches base tokens to the light column of the design README; set tokens override either base.
-- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable like `wallpaper` when a `panel` block exists, passing `--config <path>`. Removing the block stops the child. Editing either block keeps its PID.
+- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID.
 - Surfaces: rail reserves 80 px (margin 8 + `exclusive_zone` 72; wm adds the anchored-edge margin to the zone like sway and Hyprland), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets the rounded glass (20 px corners, rows of rectangles) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
 - Data: workspaces from `ext_workspace_manager_v1`; windows, focus and activation from `zwlr_foreign_toplevel_manager_v1`; read-only title, app ID and stable per-map identifier from `ext_foreign_toplevel_list_v1`. Both list native and managed XWayland windows. Minimize requests are ignored (wm has no minimized state); per-workspace layout sketch and tiling mode (plus mode toggle) from `wm_panel_v1` (wm private protocol, `libs/panel-protocol/protocols/`). Clock, calendar from `/etc/localtime` (TZif, in-house). Network (NetworkManager), Bluetooth (BlueZ), battery (UPower), brightness (logind + sysfs backlight), media (MPRIS), notifications (panel owns `org.freedesktop.Notifications`) over in-house D-Bus (`libs/dbus`). Volume via the PipeWire Pulse socket; on hangup the volume control hides, and the panel reconnects and resyncs when the socket reappears (also when absent at start), watched by inotify: no timers, no retries, 0 wakeups while down. Missing service: its control shows unavailable; panel keeps running.
 - Rail hides indicators without a service snapshot. The playback indicator shows the active player's state and a short track title.
@@ -475,7 +476,7 @@ Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-scre
 - Restore (no picker, restored toast) only when SelectSources carries restore_data, vendor is `wm`, version is 2, `grant` is well formed, and a live entry with that id has the same app key. Anything else: picker.
 - App key: frontend app id only (scope or Flatpak). Empty: Remember hidden, persist_mode 0, restore_data ignored.
 - persist_mode 1: entry in portal memory only; portal restart forgets it. persist_mode 2: entry also in the grants file. The frontend owns tokens and app lifetime.
-- Grants file `$XDG_STATE_HOME/wm/share-grants`, mode 0600, replaced atomically (temp file + rename). First line `wm-share-grants 1`; other header, unreadable or not UTF-8: file ignored and never overwritten (fail closed). Save failed, or source not representable (`:` in a name): persist_mode 0. A new grant replaces any grant with the same app key and source/options. Then one grant per line, tab-separated: `<id>`, `<app key>`, `<source>`, `<options>`, `<last used, unix s>`. Tab, newline and backslash in fields escape as `\t`, `\n`, `\\`. Malformed lines are skipped.
+- Grants file `$XDG_STATE_HOME/stilra/share-grants`, mode 0600, replaced atomically (temp file + rename). First line `wm-share-grants 1`; other header, unreadable or not UTF-8: file ignored and never overwritten (fail closed). Save failed, or source not representable (`:` in a name): persist_mode 0. A new grant replaces any grant with the same app key and source/options. Then one grant per line, tab-separated: `<id>`, `<app key>`, `<source>`, `<options>`, `<last used, unix s>`. Tab, newline and backslash in fields escape as `\t`, `\n`, `\\`. Malformed lines are skipped.
   - `<source>`: `output:<name>`, `region:<output>:<x>,<y>,<w>,<h>[:pin=<app id>]`, `ultrawide:<output>:center|left|right`, `toplevel:<app id>:<title glob>` (restores the match with the highest picker `focus_serial`; none: picker).
   - `<options>`: comma list of `cursor=hidden|embedded|metadata`, `resize=fit|resize`, `size=native|half|1080p|<w>x<h>`, `fps=<n>`, `switch=yes` (restore as switchable); missing: config default.
 - Revoke and Forget (portal toast or panel via `revoke_grant`) delete the entry, then PermissionStore: `List("screencast")`, `Lookup` each id, and `DeletePermission("screencast", id, <app key>)` where the data is `(suv)` with vendor `wm` and `grant` equal to the id. Old tokens then fall back to the picker.

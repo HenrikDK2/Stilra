@@ -41,11 +41,11 @@ from layout_flow import (
     retile,
     terminals,
 )
+from companion_flow import default_companions, panel_config
 from config_flow import (
     autostart,
     invalid,
     overrides,
-    panel_config,
 )
 from screenshare_config_flow import screenshare_config, screenshare_dmabuf, screenshare_settings
 from protocol_flow import (
@@ -275,6 +275,7 @@ if __name__ == "__main__":
             "focus-disabled": lambda: focus_flows.disabled(session, line, BIN, FOCUS, DIM),
             "focus-layer": lambda: focus_flows.layer(session, line, BIN, HELPER, FOCUS),
             "layer-zones": panel_flow.zones,
+            "default-companions": default_companions,
             "panel-config": panel_config,
             "screenshare-config": screenshare_config,
             "screenshare-settings": screenshare_settings,

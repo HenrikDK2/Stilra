@@ -126,8 +126,12 @@ pub struct Config {
     pub disable_tearing: bool,
     /// `focus-follows-mouse = no`: keyboard focus moves only on click.
     pub click_to_focus: bool,
-    pub panel: bool,
+    /// `None`: no `panel` setting, so the panel starts when its binary exists.
+    pub panel: Option<bool>,
+    /// `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
     pub wallpaper: Option<Vec<String>>,
+    /// `wallpaper = off`.
+    pub wallpaper_off: bool,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
     pub screenshare: Screenshare,

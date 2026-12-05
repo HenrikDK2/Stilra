@@ -3,13 +3,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use wm_core::config::{Config, Diagnostic};
 
-/// The `--config` path, else `$XDG_CONFIG_HOME/wm/config` when that variable is set.
+/// The `--config` path, else `$XDG_CONFIG_HOME/stilra/config` (`~/.config/stilra/config`).
 pub fn path(explicit: Option<PathBuf>) -> Option<PathBuf> {
-    explicit.or_else(|| {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|p| !p.is_empty())
-            .map(|d| PathBuf::from(d).join("wm/config"))
-    })
+    explicit.or_else(|| stilra_os::xdg::config_home().map(|dir| dir.join("stilra/config")))
 }
 
 pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys::inotify::Watch>> {
@@ -90,6 +86,7 @@ pub fn saved(
         let (status, message) = match read_config(path, s.binding_mod, true) {
             Ok(mut c) => {
                 let args = c.wallpaper.take();
+                let wallpaper_off = c.wallpaper_off;
                 let panel = c.panel;
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
@@ -98,7 +95,7 @@ pub fn saved(
                 s.reload(c);
                 s.show_errors(&[])?;
                 starts.configure(s)?;
-                s.configure_wallpaper(args);
+                s.configure_wallpaper(args, wallpaper_off);
                 s.configure_panel(panel, path);
                 ("ok", "config ok\n")
             }
@@ -257,15 +254,29 @@ pub fn commands(
     )
 }
 
+/// Flows set `WM_TEST_COMPANIONS=off` so default-started companions stay away.
+fn companions_off() -> bool {
+    std::env::var_os("WM_TEST_COMPANIONS").is_some_and(|v| v == "off")
+}
+
 impl State {
-    pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>) {
+    /// Starts the wallpaper with the block's arguments, or its defaults without a block,
+    /// unless the config turns it off. `WM_TEST_COMPANIONS=off` changes only the default.
+    pub fn configure_wallpaper(&mut self, args: Option<Vec<String>>, off: bool) {
+        let tests_off = args.is_none() && companions_off();
+        let args = (!off && !tests_off).then(|| args.unwrap_or_default());
+
         if let Err(e) = self.programs.wallpaper(args) {
             self.companion_error("Wallpaper", e);
         }
     }
 
-    pub fn configure_panel(&mut self, present: bool, path: Option<&Path>) {
-        if let Err(e) = self.programs.panel(path.filter(|_| present)) {
+    /// Starts the panel unless the config turns it off. `WM_TEST_COMPANIONS=off`
+    /// changes only the default, so flows with a `panel` setting still get one.
+    pub fn configure_panel(&mut self, setting: Option<bool>, path: Option<&Path>) {
+        let enabled = setting.unwrap_or(!companions_off());
+
+        if let Err(e) = self.programs.panel(enabled.then_some(path)) {
             self.companion_error("Panel", e);
         }
     }

@@ -140,7 +140,7 @@ app com.obsproject.Studio {    # portal options match the frontend app id
 
 - `exclude` match keys: `app-id`, `title`, `layer` (namespace); `*` at either end. Modes: `mask` (fill); `blur` (frost, app-id rules only, cosmetic). Topmost excluded surfaces are hidden for real (underlay save).
 - Picker and region overlay colors come from the panel `theme { }` block (same tokens).
-- Grants are state, not config: `$XDG_STATE_HOME/wm/share-grants` (mode 2 only).
+- Grants are state, not config: `$XDG_STATE_HOME/stilra/share-grants` (mode 2 only).
 
 ## Architecture
 
@@ -201,7 +201,7 @@ D-Bus (portal side, impl interfaces):
 - Frontend owns tokens: mode 1 = transient token bound to the app's bus lifetime; mode 2 = PermissionStore table `screencast`. Backend never tracks app lifetime.
 - restore_data `("wm", 2, v)`; v = `a{sv}`: `grant` s (32 lowercase hex digits), optional `label` s. The source is read from the grant entry, never from the blob. Unknown vendor/version, missing id, or id not in grants for this app key: picker.
 - Grant key: frontend-supplied app_id only (from scope or Flatpak). Empty: Remember hidden, persist_mode 0. No toplevel app_id fallback.
-- Grant store: mode 2 entries in `$XDG_STATE_HOME/wm/share-grants` (id, app key, source, options, last used); mode 1 entries in portal memory only (portal restart → picker, fail closed).
+- Grant store: mode 2 entries in `$XDG_STATE_HOME/stilra/share-grants` (id, app key, source, options, last used); mode 1 entries in portal memory only (portal restart → picker, fail closed).
 - Revoke and Forget delete the grant, then use PermissionStore `List` and `Lookup` to find matching `screencast` tokens and `DeletePermission` for the app key. Old tokens reopen the picker.
 - Per-app default (last choice) only preselects in the picker.
 

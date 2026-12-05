@@ -103,3 +103,4 @@ scripts/animation_flow.py
 scripts/bench-animations
 scripts/client_protocol_flows.py
 scripts/share_live_flow.py
+scripts/companion_flow.py

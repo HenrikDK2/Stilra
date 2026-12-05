@@ -340,7 +340,7 @@ def share_launch():
 
         # A start command spawned before the portal is ready waits for ready, then
         # gets an app scope with its label escaped like a systemd unit name.
-        config = s.path / "config/wm/config"
+        config = s.path / "config/stilra/config"
         config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
         pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
         assert not [token for token in portal.poll() if token.startswith("scope:")]

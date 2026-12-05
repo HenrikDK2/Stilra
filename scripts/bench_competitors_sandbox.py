@@ -93,6 +93,7 @@ def sandbox_environment(tmp):
         XDG_CONFIG_HOME=tmp,
         # wm alone: no wm-portal process skews the comparison.
         WM_PORTAL="",
+        WM_TEST_COMPANIONS="off",
         WM_TEST_SHARE_DIRECT="allow",
     )
 

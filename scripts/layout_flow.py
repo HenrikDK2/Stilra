@@ -174,7 +174,7 @@ layout repeats {
             assert {"layout_next", "layout_previous"} <= {v for k, v in events if k == "action"}
 
     with session(config="") as s:
-        path = Path(s.env["XDG_CONFIG_HOME"]) / "wm/config"
+        path = Path(s.env["XDG_CONFIG_HOME"]) / "stilra/config"
         s.client(31)
         s.send("Super+Tab", "Super+2")
         s.client(63)
