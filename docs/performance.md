@@ -17,6 +17,7 @@ Read before designing or optimizing anything on a hot path: input, protocol disp
 
 - Skip what is covered or out of view before doing it (opaque culling: a35617a 9.95 -> 1.85 ms/frame; 8e2eaa0).
 - Process only what changed; a move or resize touches old + new exposed area (d5e9bcf resize 170 -> 10 µs; embedded capture cursor: each buffer remembers where it got the sprite, so pointer motion re-copies old + new sprite rects, 0.6 / 0.8 µs vs a full sealed copy 101 / 429 µs at 1080p / 5120x1440, `just bench capture`).
+- A ring slot's own stale damage is not a reason to fill it: the consumer already saw those frames through other slots. Fill an armed slot only when damage arrived since the last write (any slot); the slot then copies its accumulated rects. Real PipeWire consumer frames after map 3 -> 2, portal CPU 32.0 -> 20.5 µs/frame at 1080p full, 30.7 -> 21.6 at 5120x1440 (`just share-real --bench`; p50/p99 within noise: 103/202 -> 120/153 and 385/495 -> 406/606 µs; flow share-pacing counts copies per real frame).
 - Unchanged output produces no updates, no damage, no requests (65b8155 45 -> 0 requests/slide).
 - Retain results and redraw only the changed part (panel per-widget damage; cached icons 1306 -> 0.9 µs).
 - Keep distinct masks for a control's small set of recurring shapes. A one-entry cache rerasterized the speaker on each volume threshold crossing. Retaining the three variants reduced panel CPU from 125.79 to 58.77 µs/update at 1080p and from 99.19 to 61.48 µs/update at 5120×1440 (`just bench-panel`, base 4a44a14).
