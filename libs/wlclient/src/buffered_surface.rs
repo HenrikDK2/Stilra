@@ -12,9 +12,7 @@ use wayland_client::{
     },
 };
 
-use crate::{
-    BufferData, Error, FrameClock, FrameTicket, Scale, Size, Slot, SlotRing, SurfaceScale,
-};
+use crate::{BufferData, Error, FrameClock, FrameTicket, Scale, Size, SlotRing, SurfaceScale};
 
 const DAMAGE_BUFFER_VERSION: u32 = 4;
 const BUFFER_SCALE_VERSION: u32 = 3;
@@ -145,6 +143,11 @@ impl<T: Default> BufferedSurface<T> {
         }
     }
 
+    /// Start tracking preferred scale and viewport for the role's surface.
+    pub fn set_surface_scale(&mut self, scale: SurfaceScale) {
+        self.scaling = Some(scale);
+    }
+
     pub fn physical(&self, logical: Size) -> Size {
         self.scaling.as_ref().map_or_else(
             || logical.scaled(self.integer_scale.unwrap_or(1) as u32),
@@ -183,12 +186,14 @@ impl<T: Default> BufferedSurface<T> {
         D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
     {
         let size = self.physical(logical);
-        let Some(slot) = self.ring.acquire(shm, queue, size)? else {
+        let Some(index) = self.ring.acquire_index(shm, queue, size)? else {
             return Ok(None);
         };
 
         Ok(Some(BufferedFrame {
-            slot,
+            ring: &mut self.ring,
+            index,
+            size,
             surface,
             logical,
             queue,
@@ -213,7 +218,9 @@ impl<T: Default> BufferedSurface<T> {
 /// }
 /// ```
 pub struct BufferedFrame<'a, T, D> {
-    slot: &'a mut Slot<T>,
+    ring: &'a mut SlotRing<T>,
+    index: usize,
+    size: Size,
     surface: &'a WlSurface,
     logical: Size,
     queue: &'a QueueHandle<D>,
@@ -224,17 +231,26 @@ pub struct BufferedFrame<'a, T, D> {
 
 impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> {
     pub fn size(&self) -> Size {
-        self.slot.size()
+        self.size
     }
 
     /// Pixels and per-slot paint history.
     pub fn pixels(&mut self) -> (&mut OutputMemory, &mut T) {
-        self.slot.split()
+        self.ring.slot(self.index).split()
+    }
+
+    /// Update paint history on the acquired slot and every other slot.
+    pub fn update_history(&mut self, update: impl FnMut(&mut T)) {
+        self.ring.update_history(update);
+    }
+
+    pub fn slot_count(&self) -> usize {
+        self.ring.slots().len()
     }
 
     /// Upload pixels starting at the first pixel of the buffer.
     pub fn write_pixels(&mut self, pixels: &[u32]) {
-        self.slot.memory().copy_pixels(0, pixels);
+        self.pixels().0.copy_pixels(0, pixels);
     }
 
     /// Copy at most one row's worth of pixels, starting at its left edge.
@@ -242,7 +258,7 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         let size = self.size();
         let width = size.width as usize;
         assert!(row < size.height as usize && pixels.len() <= width);
-        self.slot.memory().copy_pixels(row * width, pixels);
+        self.pixels().0.copy_pixels(row * width, pixels);
     }
 
     pub fn present(self, damage: SurfaceDamage) {
@@ -275,7 +291,7 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
             self.surface.set_buffer_scale(scale);
         }
 
-        self.slot.attach(self.surface);
+        self.ring.slot(self.index).attach(self.surface);
         self.damage(damage);
 
         if paced {

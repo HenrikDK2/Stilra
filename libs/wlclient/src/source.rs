@@ -79,15 +79,18 @@ impl<D: 'static> Source<D> {
     {
         let connection = Connection::connect_to_env()?;
         let (list, queue) = registry_queue_init::<D>(&connection)?;
-        let source = Self {
+        Ok((Self::from_queue(connection, queue), Globals::new(list)))
+    }
+
+    /// Wrap an existing queue, keeping its registry and object dispatch intact.
+    pub fn from_queue(connection: Connection, queue: EventQueue<D>) -> Self {
+        Self {
             connection,
             queue,
             read: None,
             token: None,
             writable_interest: false,
-        };
-
-        Ok((source, Globals::new(list)))
+        }
     }
 
     /// Handle for creating protocol objects on this queue.

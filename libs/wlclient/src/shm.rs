@@ -163,7 +163,7 @@ impl<T: Default> SlotRing<T> {
         );
 
         Self {
-            slots: Vec::with_capacity(DEFAULT_SLOTS),
+            slots: Vec::new(),
             capacity: DEFAULT_SLOTS,
             format,
         }
@@ -172,7 +172,6 @@ impl<T: Default> SlotRing<T> {
     /// Keep up to `count` buffers (at least one).
     pub fn with_slots(mut self, count: usize) -> Self {
         self.capacity = count.max(1);
-        self.slots.reserve(self.capacity);
 
         self
     }
@@ -190,10 +189,24 @@ impl<T: Default> SlotRing<T> {
     where
         D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
     {
+        Ok(self
+            .acquire_index(shm, queue, size)?
+            .map(|index| self.slot(index)))
+    }
+
+    pub(crate) fn acquire_index<D>(
+        &mut self,
+        shm: &WlShm,
+        queue: &QueueHandle<D>,
+        size: Size,
+    ) -> Result<Option<usize>, Error>
+    where
+        D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
+    {
         self.slots.retain(|slot| slot.busy() || slot.size == size);
 
         if let Some(index) = self.slots.iter().position(|slot| !slot.busy()) {
-            return Ok(Some(&mut self.slots[index]));
+            return Ok(Some(index));
         }
 
         if self.slots.len() >= self.capacity {
@@ -201,9 +214,30 @@ impl<T: Default> SlotRing<T> {
         }
 
         let slot = create_slot(shm, queue, size, self.format)?;
+
+        if self.slots.capacity() == 0 {
+            self.slots.reserve_exact(self.capacity);
+        }
+
         self.slots.push(slot);
 
-        Ok(self.slots.last_mut())
+        Ok(Some(self.slots.len() - 1))
+    }
+}
+
+impl<T> SlotRing<T> {
+    pub(crate) fn slot(&mut self, index: usize) -> &mut Slot<T> {
+        &mut self.slots[index]
+    }
+
+    pub(crate) fn slots(&self) -> &[Slot<T>] {
+        &self.slots
+    }
+
+    pub(crate) fn update_history(&mut self, mut update: impl FnMut(&mut T)) {
+        for slot in &mut self.slots {
+            update(&mut slot.data);
+        }
     }
 
     /// Drop every mapping. Released buffers are destroyed now; buffers the

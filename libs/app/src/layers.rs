@@ -79,6 +79,20 @@ impl<V: OutputModel> LayerViews<V> {
         self.screens.get_mut(&id).map(|screen| &mut screen.model)
     }
 
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (OutputId, &mut V)> {
+        self.screens
+            .iter_mut()
+            .map(|(&id, entry)| (id, &mut entry.model))
+    }
+
+    pub fn layer(&self, id: OutputId) -> Option<&LayerSurface> {
+        self.screens
+            .get(&id)?
+            .surface
+            .as_ref()
+            .map(|(layer, _)| layer)
+    }
+
     /// Update configured views in output order. Create roles on first use.
     pub fn update<D, E>(
         &mut self,
@@ -162,9 +176,8 @@ impl<V: OutputModel> LayerViews<V> {
         }
     }
 
-    #[doc(hidden)]
-    pub fn remove(&mut self, id: OutputId) {
-        self.screens.remove(&id);
+    pub fn remove(&mut self, id: OutputId) -> Option<V> {
+        self.screens.remove(&id).map(|entry| entry.model)
     }
 
     #[doc(hidden)]
@@ -215,6 +228,21 @@ where
         draw: impl FnOnce(&mut OutputMemory, &mut H) -> (SurfaceDamage, bool),
         before_commit: impl FnOnce(&WlSurface),
     ) -> Result<bool, Error> {
+        self.paint_frame(
+            |slot| {
+                let (pixels, history) = slot.pixels();
+                draw(pixels, history)
+            },
+            before_commit,
+        )
+    }
+
+    /// Access all slot histories before drawing into the acquired slot.
+    pub fn paint_frame(
+        &mut self,
+        draw: impl FnOnce(&mut BufferedFrame<'_, H, D>) -> (SurfaceDamage, bool),
+        before_commit: impl FnOnce(&WlSurface),
+    ) -> Result<bool, Error> {
         if !self.target.ready() {
             return Ok(false);
         }
@@ -225,8 +253,7 @@ where
         else {
             return Ok(false);
         };
-        let (pixels, history) = slot.pixels();
-        let (damage, animated) = draw(pixels, history);
+        let (damage, animated) = draw(&mut slot);
         slot.present_with(damage, animated, before_commit);
         Ok(true)
     }
