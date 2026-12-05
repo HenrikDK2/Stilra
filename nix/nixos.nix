@@ -28,6 +28,8 @@ in {
       configPackages = [ stilraPackages.portal ];
     };
     environment.sessionVariables.STILRA_DEFAULT_CONFIG = lib.mkIf cfg.installDefaults "/etc/stilra/config";
+    environment.sessionVariables.XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
+    environment.sessionVariables.XCURSOR_SIZE = lib.mkDefault (toString cfg.cursor.size);
     environment.etc."stilra/config" = lib.mkIf cfg.installDefaults {
       source = import ./validated-config.nix {
         inherit pkgs;

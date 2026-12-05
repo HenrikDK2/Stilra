@@ -34,6 +34,16 @@ let
       meta = { inherit license; };
     };
 
+  sunity-cursors = pkgs.callPackage ./sunity-cursors.nix {};
+  cursorEnvironment = pkgs.lib.escapeShellArg ''
+    export XCURSOR_THEME="''${XCURSOR_THEME:-Sunity-cursors}"
+    export XCURSOR_SIZE="''${XCURSOR_SIZE:-24}"
+    if [ -z "''${XCURSOR_PATH:-}" ]; then
+      cursorDataDirs="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+      export XCURSOR_PATH="''${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:''${cursorDataDirs//:/\/icons:}/icons:/usr/share/pixmaps:${sunity-cursors}/share/icons"
+    fi
+  '';
+
   compositor = component {
     pname = "wm";
     crates = [ "wm" "wm-calibrate" ];
@@ -41,8 +51,10 @@ let
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
+      wrapProgram "$out/bin/wm" --run ${cursorEnvironment}
       wrapProgram "$out/bin/stilra-session" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus ]}
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus ]} \
+        --run ${cursorEnvironment}
       install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
       substituteInPlace "$out/bin/stilra-logs" \
         --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
@@ -123,7 +135,7 @@ let
 in {
   inherit rust libraries buildInputs;
   packages = components // {
-    inherit compositor wallpaper portal desktop;
+    inherit compositor wallpaper portal desktop sunity-cursors;
     default = desktop;
   };
 }

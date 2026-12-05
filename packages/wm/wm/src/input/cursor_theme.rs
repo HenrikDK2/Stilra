@@ -1,7 +1,7 @@
 //! Named cursor images from an installed Xcursor theme.
 //!
 //! Self-contained: no compositor state. Lookup follows libXcursor: theme from
-//! `XCURSOR_THEME` (default `default`), size from `XCURSOR_SIZE` (default 24),
+//! `XCURSOR_THEME` (default `Sunity-cursors`), size from `XCURSOR_SIZE` (default 24),
 //! search path from `XCURSOR_PATH` or the XDG icon directories, `Inherits=` in
 //! `index.theme`. Files are read with positioned reads, one image per load.
 
@@ -89,16 +89,25 @@ impl Theme {
         }
     }
 
-    pub fn from_env() -> Self {
-        let name = std::env::var("XCURSOR_THEME").unwrap_or_default();
-        let name = if name.is_empty() { "default" } else { &name };
+    pub fn selection() -> (String, u32) {
+        let name = std::env::var("XCURSOR_THEME")
+            .ok()
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "Sunity-cursors".to_owned());
 
         let size = std::env::var("XCURSOR_SIZE")
             .ok()
             .and_then(|size| size.parse().ok())
-            .unwrap_or(24);
+            .unwrap_or(24)
+            .max(1);
 
-        Self::new(name, size, search_roots())
+        (name, size)
+    }
+
+    pub fn from_env() -> Self {
+        let (name, size) = Self::selection();
+
+        Self::new(&name, size, search_roots())
     }
 
     /// Same theme at the nominal size multiplied by `units_120` / 120.

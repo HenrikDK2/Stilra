@@ -3,7 +3,7 @@
 Add the Stilra flake as an input named `stilra`. Its `nixpkgs` input supports
 `inputs.stilra.inputs.nixpkgs.follows = "nixpkgs";`.
 
-The flake packages use the [PolyForm Noncommercial license](../LICENSE.md).
+The Stilra code uses the [PolyForm Noncommercial license](../LICENSE.md).
 Direct flake builds allow Stilra packages. The modules use the consumer's
 `pkgs`, so enable `nixpkgs.config.allowUnfree` there or allow only the Stilra
 packages with a predicate.
@@ -20,6 +20,23 @@ packages with a predicate.
 Set this policy where `pkgs` is imported. With Home Manager's `useGlobalPkgs`,
 set it in NixOS. For packages outside the modules, add `inputs.stilra.overlays.default`
 to your nixpkgs overlays and use `pkgs.stilraPackages`.
+
+## Cursor theme
+
+The compositor package brings in dark Sunity by alvatip as a separate
+`sunity-cursors` package under GPL-3.0. It installs the upstream license and
+README with the theme. The pinned upstream revision contains the editable
+artwork, build scripts and cursor files. Keep the notices and provide access
+to that source when redistributing the theme.
+[Upstream source and license](https://github.com/alvatip/Sunity-cursors/tree/919a16a3aab85102f530e991db8cfeec2963cf98)
+
+Both modules default to `Sunity-cursors` at 24 pixels. To choose another
+installed theme or size, set `programs.stilra.cursor.theme` or
+`programs.stilra.cursor.size`. The modules export `XCURSOR_THEME` and
+`XCURSOR_SIZE` through their session variables. Outside the modules, set those
+variables before starting Stilra. The Nix launchers add the bundled theme to
+the default cursor search path. A nonempty `XCURSOR_PATH` selects your own
+search path.
 
 ## Home Manager
 

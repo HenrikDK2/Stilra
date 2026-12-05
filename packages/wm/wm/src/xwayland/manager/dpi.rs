@@ -10,7 +10,6 @@ const PROPERTY_CHANGE: u32 = 1 << 22;
 const BASE_DPI: u32 = 96;
 const DPI_UNITS: u32 = 1024;
 const SCALE_ONE: u32 = 120;
-const DEFAULT_CURSOR_SIZE: u32 = 24;
 const SETTING_INTEGER: u8 = 0;
 const SETTING_STRING: u8 = 1;
 const LITTLE_ENDIAN: u8 = 0;
@@ -37,15 +36,7 @@ pub(super) struct Settings {
 
 impl Settings {
     pub(super) fn new() -> Self {
-        let theme = std::env::var("XCURSOR_THEME")
-            .ok()
-            .filter(|theme| !theme.is_empty())
-            .unwrap_or_else(|| "default".to_owned());
-        let cursor_size = std::env::var("XCURSOR_SIZE")
-            .ok()
-            .and_then(|size| size.parse::<u32>().ok())
-            .unwrap_or(DEFAULT_CURSOR_SIZE)
-            .max(1);
+        let (theme, cursor_size) = crate::cursor_theme::Theme::selection();
 
         Self {
             owner: 0,
