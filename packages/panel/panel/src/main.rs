@@ -11,6 +11,7 @@ mod desktop;
 mod details;
 mod dock;
 mod drawer;
+mod icon_idle;
 mod input;
 mod live;
 mod paint;
@@ -81,6 +82,21 @@ const TOOLTIP: u64 = 5;
 const APPLICATIONS: u64 = 6;
 
 impl Content {
+    fn new(config: config::Config, timer: &Timer, poll: &Poll) -> Result<Self> {
+        let services = services::Services::new(poll)?;
+
+        Ok(Self {
+            text: Text::new(&config.font, &config.mono),
+            icons: stilra_icons::Icons::new(&config.icon_theme),
+            dock: dock::Dock::new(),
+            config,
+            clock: services.system.clock.start(timer)?,
+            services,
+            measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
+            profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
+        })
+    }
+
     fn timed<T>(&mut self, stage: &str, operation: impl FnOnce(&mut Self) -> T) -> T {
         let start = self.profile.then(std::time::Instant::now);
         let result = operation(self);
@@ -172,52 +188,6 @@ impl State {
 
         Ok(())
     }
-
-    /// Advances the queued icon loads by one bounded step on an idle turn; repaints the
-    /// dock widgets and detail cards showing an icon once it is cached.
-    fn load_icon(&mut self, content: &mut Content) {
-        let start = std::time::Instant::now();
-        let finished = content.icons.load_next();
-        let elapsed = start.elapsed();
-
-        let loaded = finished.as_ref().and_then(Option::as_ref);
-
-        if let Some(app_id) = loaded {
-            for screen in self.screens.values_mut() {
-                screen.invalidate_app_icon(app_id);
-            }
-        }
-
-        // Entries, retained bytes, whether a repaint follows, and the step time in ns;
-        // printed when an icon finishes. Every step prints its own time.
-        if content.measure {
-            eprintln!("icon-step {}", elapsed.as_nanos());
-
-            if finished.is_some() {
-                eprintln!(
-                    "icon-cache {} {} {} {}",
-                    content.icons.entries(),
-                    content.icons.retained_bytes(),
-                    u8::from(loaded.is_some()),
-                    elapsed.as_nanos()
-                );
-            }
-        }
-    }
-
-    /// Signals the benchmark once the icon queue drains and all its repaints are committed.
-    fn report_icons_idle(&self, content: &Content, pending: &mut bool) {
-        if *pending
-            && !content.icons.has_pending()
-            && self
-                .screens
-                .values()
-                .all(|screen| !screen.dirty.iter().any(|dirty| *dirty))
-        {
-            eprintln!("panel-icons-idle");
-            *pending = false;
-        }
-    }
 }
 
 /// Reads pending Wayland events; a spurious wakeup with nothing to read is fine.
@@ -240,17 +210,7 @@ fn run() -> Result<()> {
     let mut watch = path.as_deref().map(WatchedConfig::open).transpose()?;
     let mut timer = Timer::new()?;
     let poll = Poll::new()?;
-    let services = services::Services::new(&poll)?;
-    let mut content = Content {
-        text: Text::new(&config.font, &config.mono),
-        icons: stilra_icons::Icons::new(&config.icon_theme),
-        dock: dock::Dock::new(),
-        config,
-        clock: services.system.clock.start(&timer)?,
-        services,
-        measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
-        profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
-    };
+    let mut content = Content::new(config, &timer, &poll)?;
 
     let signals = Signals::new()?;
     let connection = Connection::connect_to_env()?;

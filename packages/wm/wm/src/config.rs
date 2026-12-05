@@ -6,8 +6,8 @@ use wm_core::config::Config;
 mod source;
 pub(crate) mod startup;
 
+pub(crate) use source::Loaded;
 use source::read_config;
-pub(crate) use source::{Loaded, load_startup, path};
 
 pub fn saved(
     watch: &mut stilra_config::WatchedConfig,

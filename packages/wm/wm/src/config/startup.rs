@@ -1,7 +1,46 @@
 //! Applying the initial compositor configuration.
 
-use super::{Config, State, io};
-use crate::input::layouts::PreparedLayouts;
+use super::{Config, State, io, source};
+use crate::{args::Options, backend::nested::probe::Host, input::layouts::PreparedLayouts};
+use std::path::PathBuf;
+use stilra_config::WatchedConfig;
+
+pub(crate) struct Startup {
+    pub path: Option<PathBuf>,
+    pub watch: Option<WatchedConfig>,
+    pub loaded: source::Loaded,
+    pub errors: Vec<String>,
+}
+
+pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std::error::Error>> {
+    let required = options.config.is_some();
+    let watch_enabled = !options.check && !options.kms_options.dry;
+    let path = source::path(options.config.take(), watch_enabled)?;
+    let watch = path
+        .as_deref()
+        .filter(|_| watch_enabled)
+        .map(WatchedConfig::open)
+        .transpose()?;
+
+    // Bindings parse against `Mod`, so the host decides it before the config loads.
+    if options.backend == "nested" && !options.check {
+        (options.modifier, options.size) =
+            Host::startup(options.modifier, options.size, options.size_given)?;
+    }
+
+    let Some((loaded, errors)) =
+        source::load_startup(path.as_deref(), options.modifier, required, options.check)
+    else {
+        return Ok(None);
+    };
+
+    Ok(Some(Startup {
+        path,
+        watch,
+        loaded,
+        errors,
+    }))
+}
 
 pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,

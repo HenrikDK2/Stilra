@@ -36,56 +36,46 @@ use wm_core::config::Config;
     reason = "quality backlog: extract named steps"
 )]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(args::Options {
+    let Some(mut options) = args::parse()? else {
+        return Ok(());
+    };
+
+    options.renderer.prepare()?;
+
+    let Some(config::startup::Startup {
+        path: config_path,
+        mut watch,
+        loaded: config::Loaded {
+            mut config,
+            keyboard,
+        },
+        errors,
+    }) = config::startup::load(&mut options)?
+    else {
+        return Ok(());
+    };
+    let args::Options {
         trace_events,
         xkeys,
         xmode,
         refresh,
         name,
-        config,
         mut size,
-        size_given,
         outputs,
         path,
         dump,
         backend,
         terminal,
         launcher,
-        mut modifier,
+        modifier,
         mut kms_options,
         render_threads,
         renderer,
         gpu_retry,
         planes,
-        check,
-    }) = args::parse()?
-    else {
-        return Ok(());
-    };
-    renderer.prepare()?;
-    let required = config.is_some();
-    let config_path = config::path(config, !check && !kms_options.dry)?;
-    let mut watch = config_path
-        .as_deref()
-        .filter(|_| !check && !kms_options.dry)
-        .map(stilra_config::WatchedConfig::open)
-        .transpose()?;
+        ..
+    } = options;
 
-    // Bindings parse against `Mod`, so the host decides it before the config loads.
-    if backend == "nested" && !check {
-        (modifier, size) = backend::nested::probe::Host::startup(modifier, size, size_given)?;
-    }
-
-    let Some((
-        config::Loaded {
-            mut config,
-            keyboard,
-        },
-        errors,
-    )) = config::load_startup(config_path.as_deref(), modifier, required, check)
-    else {
-        return Ok(());
-    };
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
