@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Measure fullscreen video frame CPU and idle resources on private headless outputs."""
 
-import fcntl
 import json
 from pathlib import Path
 import statistics
@@ -12,6 +11,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import cpu_time, sample
+from bench_slot import claim
 from flow_session import BIN, line, session
 
 
@@ -60,9 +60,8 @@ def measure(size, policy, count):
     )
 
 
-with open("/tmp/wm-bench.lock", "a") as lock:
-    fcntl.flock(lock, fcntl.LOCK_EX)
+claim()
 
-    for size in ("1920x1080", "5120x1440"):
-        for policy in ("off", "on"):
-            measure(size, policy, 1 if "--smoke" in sys.argv else 100)
+for size in ("1920x1080", "5120x1440"):
+    for policy in ("off", "on"):
+        measure(size, policy, 1 if "--smoke" in sys.argv else 100)

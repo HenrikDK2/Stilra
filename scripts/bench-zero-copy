@@ -6,7 +6,6 @@ Prints one JSON row per metric, output size, renderer and run; the numbers decid
 """
 
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -16,6 +15,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 import bench_session
+from bench_slot import claim
 from desktop_zero_copy import game_latency, output_write
 
 OUTPUT_SIZES = ("1920x1080", "5120x1440")
@@ -23,7 +23,6 @@ RENDERERS = ("software", "vulkan")
 RUNS_PER_ROW = 3
 FRAMES = 32
 SMOKE_FRAMES = 2
-LOCK_PATH = "/tmp/wm-bench.lock"
 
 
 def rows(count):
@@ -76,6 +75,5 @@ if __name__ == "__main__":
 
     frames, runs = (SMOKE_FRAMES, 1) if options.smoke else (options.frames, options.runs)
 
-    with open(LOCK_PATH, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        report(options.binary, frames, runs)
+    claim()
+    report(options.binary, frames, runs)

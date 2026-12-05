@@ -19,6 +19,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packages/wm/wm-bench/src"))
 from bench_session import stats
+from bench_slot import claim
 from flow_session import BIN, line, session
 from wallpaper_flow import launch
 
@@ -211,6 +212,7 @@ arguments.add_argument(
     help="vulkan compose time includes GPU execution; tiles count filtered backdrops",
 )
 options = arguments.parse_args()
+claim()
 signal.signal(signal.SIGALRM, stalled)
 
 for output in [options.size] if options.size else OUTPUT_SIZES:

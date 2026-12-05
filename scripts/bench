@@ -11,6 +11,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from bench_build import build_snapshot, cargo_target_directory
 from bench_report import report
+from bench_slot import claim
 
 USAGE = "usage: just bench [quick|effects|output-color|capture]"
 SCRIPTS = Path(__file__).parent
@@ -75,7 +76,10 @@ def run_capture():
 def run_report(quick):
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
-        report(quick, out, build_snapshot(out))
+        snapshot = build_snapshot(out)
+        # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
+        claim(exclusive=not quick)
+        report(quick, out, snapshot)
 
 
 def main(arguments):

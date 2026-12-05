@@ -3,7 +3,6 @@
 
 import argparse
 import datetime
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -13,13 +12,13 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
+from bench_slot import claim
 from bench_competitors_measure import measure
 from bench_competitors_sandbox import run
 from bench_competitors_setup import CASES
 
 SIZES = ("1920x1080", "5120x1440")
 RUN_CHOICES = (1, 2, 3)
-LOCK_PATH = "/tmp/wm-bench.lock"
 WORKER_ALARM_SECONDS = 30
 REPORT_CONTENT = {"animated": "video", "static": "terminal", "wallpaper": "photo"}
 MOUNT_NAMESPACE = "/proc/self/ns/mnt"
@@ -59,22 +58,19 @@ def parse_options():
 
 
 def run_locked(case, size, fullscreen):
-    """Run one measurement while holding the machine-wide bench lock.
+    """Run one measurement; `main` holds the exclusive bench claim.
 
     Returns the result row and whether it failed; a failure carries an `error` field.
     """
-    with open(LOCK_PATH, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        result = run(case, size, fullscreen)
 
-        try:
-            result = run(case, size, fullscreen)
+        if fullscreen:
+            result["fullscreen"] = True
 
-            if fullscreen:
-                result["fullscreen"] = True
-
-            return result, False
-        except (OSError, RuntimeError, sp.TimeoutExpired) as error:
-            return {"error": str(error)}, True
+        return result, False
+    except (OSError, RuntimeError, sp.TimeoutExpired) as error:
+        return {"error": str(error)}, True
 
 
 def collect_rows(options):
@@ -115,6 +111,8 @@ def main():
         return
 
     options = parse_options()
+    # Other compositors use every core and the whole GPU: only a quiet machine is a fair race.
+    claim(exclusive=True)
     write_report(options.output, collect_rows(options))
 
 

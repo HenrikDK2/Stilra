@@ -58,7 +58,7 @@ flow +names: flow-tools
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
 dmabuf-gpu mode="": flow-tools
-    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
+    ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/debug" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
@@ -73,7 +73,7 @@ bench-planes *args:
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    flock /tmp/wm-bench.lock ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
+    ./scripts/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Compare complete headless Vulkan frames to software on lavapipe.
 gpu-flow: flow-tools
@@ -81,7 +81,7 @@ gpu-flow: flow-tools
 
 # Measure compositor latency and resource usage.
 bench mode="":
-    flock /tmp/wm-bench.lock ./scripts/bench {{mode}}
+    ./scripts/bench {{mode}}
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
@@ -105,11 +105,11 @@ show file name:
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
-    flock /tmp/wm-bench.lock ./scripts/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
+    ./scripts/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build
-    flock /tmp/wm-bench.lock ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
+    ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.

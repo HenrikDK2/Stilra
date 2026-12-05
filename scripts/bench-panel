@@ -12,6 +12,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+from bench_slot import claim
 from flow_session import BIN, line, session
 from panel_audio_fixture import connected, endpoint
 
@@ -282,6 +283,7 @@ arguments.add_argument(
     "--profile", action="store_true", help="time service dispatch and rail painting separately"
 )
 options = arguments.parse_args()
+claim()
 signal.signal(signal.SIGALRM, timeout)
 for size in ("1920x1080", "5120x1440"):
     signal.alarm(90)
