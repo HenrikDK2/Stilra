@@ -1,13 +1,14 @@
 """Panel drawer pixels in a private headless session."""
 
 import subprocess
+from contextlib import closing
 
-from flow_session import BIN, line, session
+from flow_session import BIN, line, scratch, session
 from panel_app_flow import config
 from panel_audio_fixture import connected, endpoint
 from panel_fixture import HEIGHT, Pointer, started
 from panel_geometry import chevron_center
-from session_io import dump_frame
+from session_io import dump_frame, recorded_frames
 
 
 def frame(current):
@@ -225,26 +226,34 @@ def panel_calendar_pixels():
 
 def panel_outside_click():
     """Outside presses dismiss popups over both the desktop and transparent panel."""
-    with started("nm") as fixture:
-        fixture.rail_ready(chevron_center(HEIGHT))
-        desktop = fixture.frame()
+    with (
+        scratch("wm-frames-") as directory,
+        closing(recorded_frames(directory)) as frames,
+        started("nm", extra_env={"WM_TEST_ANIMATION_FRAMES": str(directory)}) as fixture,
+    ):
+        shots = (ppm.split(b"\n255\n", 1)[1] for ppm in frames)
+        desktop = next(shot for shot in shots if fixture.has_icon(shot, chevron_center(HEIGHT)))
         calendar = (250, 600)
         outside = (600, 300)
 
         def changed(shot, point):
             return fixture.pixel(shot, *point) != fixture.pixel(desktop, *point)
 
+        def wait_visible(point, visible):
+            # Popup commits and destruction can redraw wm without a panel frame callback.
+            next(shot for shot in shots if changed(shot, point) == visible)
+
         fixture.key("Super+n")
-        fixture.until(lambda shot: changed(shot, calendar))
+        wait_visible(calendar, True)
         fixture.pointer.move(outside)
         assert changed(fixture.frame(), calendar)
         fixture.pointer.click(outside)
-        fixture.until(lambda shot: not changed(shot, calendar))
+        wait_visible(calendar, False)
 
         dashboard = (240, 680)
 
         for point in (outside, (250, 150)):
             fixture.key("Super+s")
-            fixture.until(lambda shot: changed(shot, dashboard))
+            wait_visible(dashboard, True)
             fixture.pointer.click(point)
-            fixture.until(lambda shot: not changed(shot, dashboard))
+            wait_visible(dashboard, False)
