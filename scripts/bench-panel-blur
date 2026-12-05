@@ -25,6 +25,7 @@ from wallpaper_flow import launch
 
 OUTPUT_SIZES = ("1920x1080", "5120x1440")
 HOVERS = 100
+IDLE_SETTLE_SECONDS = 1
 ANIMATED_FRAMES = 144
 WARMUP_FRAMES = 5
 SCENARIO_ALARM_SECONDS = 120
@@ -110,6 +111,9 @@ def static_background(size, smoke):
         start_wallpaper(size, current, current.path / "slides", [("a.ppm", 29)], [])
         panel = start_panel(current)
         hover(current, 2 if smoke else HOVERS)
+        # Let the last hover frame finish (GPU fence, frame callback timer),
+        # so the sample counts idle wakeups rather than that frame's tail.
+        time.sleep(IDLE_SETTLE_SECONDS)
         before = schedules(current.wm.pid)
         time.sleep(1 if smoke else 10)
         wakes = schedules(current.wm.pid) - before
