@@ -22,6 +22,7 @@
 mod brush;
 mod button;
 mod choice;
+mod confirm;
 mod icon_button;
 mod indicator;
 mod password;
@@ -34,6 +35,7 @@ mod toggle;
 pub use brush::Brush;
 pub use button::{BUTTON, Button, Kind};
 pub use choice::{Segmented, Tab, segments};
+pub use confirm::{ConfirmDialog, Decision};
 pub use icon_button::IconButton;
 pub use indicator::Indicator;
 pub use password::{PasswordField, Secret};
