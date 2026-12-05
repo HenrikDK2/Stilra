@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 PERFORMANCE_DOC = "docs/performance.md"
-MAX_WORDS = 1600
+MAX_WORDS = 900
 MAX_BULLET_CHARS = 200
 EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/benchmarks."
 
