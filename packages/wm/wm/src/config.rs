@@ -115,15 +115,13 @@ impl State {
             }
         }
 
-        crate::render::output_color::reload(
-            self,
-            crate::render::output_color::Settings {
-                white: config.color.reference_white,
-                peak: config.peak_nits,
-                min: config.min_nits,
-                tuning: config.color.clone(),
-            },
-        );
+        let color = crate::render::output_color::Settings {
+            white: config.color.reference_white,
+            peak: config.peak_nits,
+            min: config.min_nits,
+            tuning: config.color.clone(),
+        };
+
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;
         self.set_output_scales(
@@ -133,6 +131,8 @@ impl State {
             false,
         );
         self.apply_output_states(&config.named_outputs);
+        self.set_named_hdr(&config.named_outputs, &color);
+        crate::render::output_color::reload(self, color);
         self.apply_window_settings(config.window, config.outline, config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_input(

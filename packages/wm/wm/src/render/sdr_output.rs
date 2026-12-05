@@ -146,7 +146,7 @@ impl State {
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
 pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
-    if state.output_color.is_some() {
+    if state.output_color.is_some() && !state.mixed_hdr() {
         state.sdr_output = None;
 
         return;
@@ -195,6 +195,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
 pub(crate) fn convert(state: &mut State) {
     let width = state.w as usize;
     let bounds = state.bounds();
+    let mixed = state.mixed_hdr();
 
     let Some(output) = &mut state.sdr_output else {
         return;
@@ -211,13 +212,26 @@ pub(crate) fn convert(state: &mut State) {
         output.output.resize(width, 0);
     }
 
-    if full {
-        output.rect(&state.frame, width, bounds);
+    let clips = state
+        .outputs
+        .iter()
+        .filter(|output| !output.hdr)
+        .map(|output| output.canvas);
+    let targets = mixed
+        .then_some(clips)
+        .into_iter()
+        .flatten()
+        .chain((!mixed).then_some(bounds));
 
-        return;
-    }
-
-    for area in state.dirty.iter() {
-        output.rect(&state.frame, width, area);
+    for target in targets {
+        if full {
+            output.rect(&state.frame, width, target);
+        } else {
+            for area in state.dirty.iter().map(|area| area.clip(target)) {
+                if area.w > 0 && area.h > 0 {
+                    output.rect(&state.frame, width, area);
+                }
+            }
+        }
     }
 }

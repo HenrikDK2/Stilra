@@ -1,6 +1,6 @@
 # Multiple outputs
 
-Status: phases 1-5 (ext-workspace groups excepted) and hotplug off/on done; `roadmap.md` (Multiple outputs) lists the rest.
+Per-output capture sources and picker remain open.
 
 ## Starting point
 
@@ -13,7 +13,7 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 - Canvas coordinates stay the only internal coordinates: window rectangles, damage, surface images, effects. The renderer, damage tracking, effect cache and capture copy need no per-output code; per-output work is a crop of the canvas.
 - Global logical space: what clients see. Each output has a logical position (config `position`, else placed right of the previous output) and logical size = physical / scale. `wl_output.geometry` and `xdg_output.logical_position` report it. Logical <-> canvas mapping is per output (`Output::to_canvas`, `Output::to_logical`).
 - Per-output damage: `dirty` clipped to the output's canvas rectangle. A backend presents an output only when its clip is non-empty; frame callbacks and presentation feedback go to surfaces on presented outputs.
-- Per-output color/HDR: `Output` owns its color state later; until then HDR follows the primary output.
+- Per-output color/HDR: each headless output and each nested output with host support selects SDR or PQ. The color stages convert dirty pixels within the corresponding output rectangles.
 
 ## Workspaces and focus
 
@@ -57,9 +57,9 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 
 ## Backends
 
-- Headless: `--outputs N` creates `HEADLESS-1..N`, each `--size`. Dumps write the whole canvas; trace line `output NAME canvas X,Y WxH logical X,Y scale S` per output tells flows where each output is.
+- Headless: `--outputs N` creates `WM-1..WM-N`, each `--size`. Dumps write the whole canvas; trace line `output NAME canvas X,Y WxH logical X,Y scale S` per output tells flows where each output is.
 - KMS: plan every connected connector, assign CRTCs, each scans out its canvas crop. Dry run only (`--dry-run`/fake device); no DRM master, modeset or commit.
-- Nested: one host window for the canvas; one host window per output optional later.
+- Nested: one host window per output with its own buffer releases and frame callbacks.
 
 ## Phases
 
@@ -69,4 +69,4 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 4. Layer shell per output; panel and wallpaper per output.
 5. Per-output scale; preferred scale by largest overlap.
 6. KMS multi-connector planning, dry run.
-7. Nested: optional host window per output.
+7. Nested: one host window per output.

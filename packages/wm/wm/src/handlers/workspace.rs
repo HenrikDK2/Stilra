@@ -12,13 +12,25 @@ type Space = space::ExtWorkspaceHandleV1;
 
 pub(super) struct Subscription {
     manager: Manager,
-    group: Group,
-    handles: Vec<(Space, space::State)>,
+    groups: Vec<OutputGroup>,
+    handles: Vec<Workspace>,
     pending: Option<usize>,
 }
 
+struct OutputGroup {
+    id: u32,
+    handle: Group,
+    outputs: Vec<wl_output::WlOutput>,
+}
+
+struct Workspace {
+    handle: Space,
+    flags: space::State,
+    output: u32,
+}
+
 fn flags(state: &State, index: usize) -> space::State {
-    if state.model.active_workspace() == index {
+    if state.model.monitor_of_workspace(index).is_some() {
         space::State::Active
     } else if state.model.workspace_windows(index).len() == 0 {
         space::State::Hidden
@@ -28,35 +40,140 @@ fn flags(state: &State, index: usize) -> space::State {
 }
 
 impl Subscription {
-    pub(super) fn output_enter(&self, out: &wl_output::WlOutput) {
-        if self.group.is_alive() && self.group.id().same_client_as(&out.id()) {
-            self.group.output_enter(out);
+    pub(super) fn output_enter(&mut self, out: &wl_output::WlOutput) {
+        if let Some(group) = self.groups.iter_mut().find(|group| {
+            group.id == super::output::output_id(out)
+                && group.handle.is_alive()
+                && group.handle.id().same_client_as(&out.id())
+        }) {
+            group.handle.output_enter(out);
+            group.outputs.push(out.clone());
             self.manager.done();
         }
     }
-}
 
-pub(super) fn update(state: &mut State) {
-    if state.panel.groups.is_empty() {
-        return;
+    fn add_group(&mut self, dh: &DisplayHandle, id: u32, outputs: &[wl_output::WlOutput]) -> bool {
+        if self.groups.iter().any(|group| group.id == id) {
+            return false;
+        }
+
+        let Some(client) = self.manager.client() else {
+            return false;
+        };
+
+        let Ok(handle) = client.create_resource::<Group, _, State>(dh, 1, ()) else {
+            return false;
+        };
+
+        self.manager.workspace_group(&handle);
+        handle.capabilities(group::GroupCapabilities::empty());
+
+        let outputs = outputs
+            .iter()
+            .filter(|out| {
+                out.is_alive()
+                    && super::output::output_id(out) == id
+                    && handle.id().same_client_as(&out.id())
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+
+        for out in &outputs {
+            handle.output_enter(out);
+        }
+
+        self.groups.push(OutputGroup {
+            id,
+            handle,
+            outputs,
+        });
+
+        true
     }
 
-    let states: [_; 10] = std::array::from_fn(|i| flags(state, i));
-
-    for sub in &mut state.panel.groups {
+    fn update(&mut self, dh: &DisplayHandle, state: &State) -> bool {
         let mut changed = false;
 
-        for ((handle, previous), current) in sub.handles.iter_mut().zip(states) {
-            if handle.is_alive() && *previous != current {
-                handle.state(current);
-                *previous = current;
+        for output in &state.outputs {
+            changed |= self.add_group(dh, output.id, &state.wl_outputs);
+        }
+
+        for (index, workspace) in self.handles.iter_mut().enumerate() {
+            if !workspace.handle.is_alive() {
+                continue;
+            }
+
+            let current = flags(state, index);
+
+            if workspace.flags != current {
+                workspace.handle.state(current);
+                workspace.flags = current;
                 changed = true;
+            }
+
+            let output = state.model.monitor_of_workspace(index).map_or_else(
+                || {
+                    state
+                        .output_by_id(workspace.output)
+                        .map_or(state.outputs[0].id, |output| output.id)
+                },
+                |monitor| state.outputs[monitor].id,
+            );
+
+            if workspace.output == output {
+                continue;
+            }
+
+            let group = |id| {
+                self.groups
+                    .iter()
+                    .find(|group| group.id == id && group.handle.is_alive())
+            };
+
+            if let Some(old) = group(workspace.output) {
+                old.handle.workspace_leave(&workspace.handle);
+            }
+
+            if let Some(new) = group(output) {
+                new.handle.workspace_enter(&workspace.handle);
+            }
+
+            workspace.output = output;
+            changed = true;
+        }
+
+        self.groups.retain(|group| {
+            if state.output_by_id(group.id).is_some() {
+                return true;
+            }
+
+            if group.handle.is_alive() {
+                for out in group.outputs.iter().filter(|out| out.is_alive()) {
+                    group.handle.output_leave(out);
+                }
+
+                group.handle.removed();
+                changed = true;
+            }
+
+            false
+        });
+
+        changed
+    }
+}
+
+impl State {
+    pub(crate) fn sync_workspace_groups(&mut self, dh: &DisplayHandle) {
+        let mut subscriptions = std::mem::take(&mut self.panel.groups);
+
+        for sub in &mut subscriptions {
+            if sub.update(dh, self) {
+                sub.manager.done();
             }
         }
 
-        if changed {
-            sub.manager.done();
-        }
+        self.panel.groups = subscriptions;
     }
 }
 
@@ -78,20 +195,12 @@ impl GlobalDispatch<Manager, ()> for State {
         init: &mut DataInit<'_, State>,
     ) {
         let manager = init.init(new, ());
-        let Ok(group) = client.create_resource::<Group, _, State>(dh, 1, ()) else {
-            return;
+        let mut sub = Subscription {
+            manager: manager.clone(),
+            groups: Vec::with_capacity(state.outputs.len()),
+            handles: Vec::with_capacity(10),
+            pending: None,
         };
-
-        manager.workspace_group(&group);
-        group.capabilities(group::GroupCapabilities::empty());
-
-        for out in &state.wl_outputs {
-            if out.is_alive() && manager.id().same_client_as(&out.id()) {
-                group.output_enter(out);
-            }
-        }
-
-        let mut handles = Vec::with_capacity(10);
 
         for i in 0..10 {
             let Ok(handle) = client.create_resource::<Space, _, State>(dh, 1, (manager.clone(), i))
@@ -104,17 +213,16 @@ impl GlobalDispatch<Manager, ()> for State {
             handle.capabilities(space::WorkspaceCapabilities::Activate);
             let flags = flags(state, i);
             handle.state(flags);
-            group.workspace_enter(&handle);
-            handles.push((handle, flags));
+            sub.handles.push(Workspace {
+                handle,
+                flags,
+                output: 0,
+            });
         }
 
+        sub.update(dh, state);
         manager.done();
-        state.panel.groups.push(Subscription {
-            manager,
-            group,
-            handles,
-            pending: None,
-        });
+        state.panel.groups.push(sub);
     }
 }
 

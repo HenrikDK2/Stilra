@@ -41,7 +41,10 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     use manager::Request::*;
 
     match req {
-        GetOutput { id, .. } => s.color_protocol.outputs.push(init.init(id, ())),
+        GetOutput { id, output } => {
+            let output = super::output::output_id(&output);
+            s.color_protocol.outputs.push(init.init(id, output));
+        }
         GetSurface { id, surface } => {
             init.init(id, surface.clone());
 
@@ -74,6 +77,7 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
 pub struct OutputColor {
     description: ColorDescription,
     identity: u32,
+    sdr_identity: u32,
     serial: u32,
     pending_done: Vec<info::WpImageDescriptionInfoV1>,
     outputs: Vec<output::WpColorManagementOutputV1>,
@@ -101,6 +105,18 @@ impl OutputColor {
         }
     }
 
+    fn sdr_image(&mut self) -> Image {
+        if self.sdr_identity == 0 {
+            self.sdr_identity = self.next_id();
+        }
+
+        Image {
+            color: ColorDescription::default(),
+            id: self.sdr_identity,
+            information: true,
+        }
+    }
+
     pub fn cleanup(&mut self) {
         // The Wayland backend installs new object data after the request returns.
         for info in self.pending_done.drain(..).filter(Resource::is_alive) {
@@ -110,6 +126,20 @@ impl OutputColor {
         self.outputs.retain(Resource::is_alive);
         self.feedback
             .retain(|f| f.is_alive() && f.data::<WlSurface>().is_some_and(Resource::is_alive));
+    }
+
+    pub(crate) fn surface_preferred(&mut self, surface: &WlSurface, sdr: bool) {
+        let id = if sdr {
+            self.sdr_image().id
+        } else {
+            self.image().id
+        };
+
+        for feedback in &self.feedback {
+            if feedback.is_alive() && feedback.data::<WlSurface>() == Some(surface) {
+                feedback.preferred_changed(id);
+            }
+        }
     }
 }
 
@@ -123,9 +153,13 @@ impl State {
 
         c.description = description;
         c.identity = c.next_id();
-        c.cleanup();
+        self.announce_output_color();
+    }
 
-        for output in &c.outputs {
+    pub(crate) fn announce_output_color(&mut self) {
+        self.color_protocol.cleanup();
+
+        for output in &self.color_protocol.outputs {
             output.image_description_changed();
         }
 
@@ -135,17 +169,45 @@ impl State {
             }
         }
 
-        for f in &c.feedback {
-            f.preferred_changed(c.identity);
+        let sdr = self.color_protocol.sdr_image().id;
+        let output = self.color_protocol.image().id;
+
+        for feedback in &self.color_protocol.feedback {
+            let preferred = feedback
+                .data::<WlSurface>()
+                .and_then(|object| self.surfaces.iter().find(|surface| surface.obj == *object))
+                .and_then(|surface| surface.output);
+            feedback.preferred_changed(if self.sdr_description(preferred) {
+                sdr
+            } else {
+                output
+            });
+        }
+    }
+
+    fn sdr_description(&self, id: Option<u32>) -> bool {
+        self.per_output_hdr.is_some()
+            && self.output_color.is_some()
+            && id
+                .and_then(|id| self.output_by_id(id))
+                .is_some_and(|output| !output.hdr)
+    }
+
+    fn output_description(&mut self, id: Option<u32>) -> Image {
+        if self.sdr_description(id) {
+            self.color_protocol.sdr_image()
+        } else {
+            self.color_protocol.image()
         }
     }
 }
 requests!(
     output::WpColorManagementOutputV1,
-    (),
-    |s, _obj, req, _ud, init| {
+    u32,
+    |s, _obj, req, id, init| {
         if let output::Request::GetImageDescription { image_description } = req {
-            s.color_protocol.image().ready(image_description, init);
+            s.output_description(Some(*id))
+                .ready(image_description, init);
         }
     }
 );
@@ -157,7 +219,12 @@ requests!(
             feedback::Request::GetPreferred { image_description }
             | feedback::Request::GetPreferredParametric { image_description } => {
                 if wl.is_alive() {
-                    s.color_protocol.image().ready(image_description, init);
+                    let output = s
+                        .surfaces
+                        .iter()
+                        .find(|surface| surface.obj == *wl)
+                        .and_then(|surface| surface.output);
+                    s.output_description(output).ready(image_description, init);
                 } else {
                     obj.post_error(feedback::Error::Inert, "surface destroyed");
                 }

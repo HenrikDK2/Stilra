@@ -11,7 +11,20 @@ impl State {
 
         // First: the frame shows animations at the time it is drawn.
         self.animate(stilra_sys::time::monotonic_ns());
-        self.sync_output_globals(display);
+        let outputs_changed = self.sync_output_globals(display);
+
+        if outputs_changed || self.panel.dirty {
+            self.sync_workspace_groups(display);
+        }
+
+        if outputs_changed {
+            let outputs = &self.outputs;
+            self.wl_outputs.retain(|object| {
+                let id = crate::handlers::output::output_id(object);
+                outputs.iter().any(|output| output.id == id)
+            });
+        }
+
         self.flush_configures();
         self.flush_foreign(display);
         self.flush_panel();

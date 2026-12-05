@@ -199,6 +199,10 @@ pub(crate) fn plan(s: &mut State) {
                 w.rect.is_some_and(intersects) && (w.effects.blur > 0 || w.effects.frost > 0)
             });
         let direct = s.output_color.is_some()
+            && (!s.mixed_hdr()
+                || s.outputs
+                    .iter()
+                    .any(|output| output.hdr && area.clip(output.canvas) == area))
             && !effects_below
             && !covered
             && surface.full_opacity()

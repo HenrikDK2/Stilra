@@ -65,17 +65,23 @@ impl State {
 
     /// Removes the globals of unplugged outputs and creates missing ones.
     /// Runs before each draw, where the display handle is at hand.
-    pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) {
+    pub(crate) fn sync_output_globals(&mut self, display: &DisplayHandle) -> bool {
+        let mut changed = false;
+
         for output in &mut self.unplugged {
             if let Some(global) = output.global.take() {
                 display.remove_global::<State>(global);
+                changed = true;
             }
         }
 
         for index in 0..self.outputs.len() {
             if self.outputs[index].global.is_none() {
                 self.register_output(display, index);
+                changed = true;
             }
         }
+
+        changed
     }
 }

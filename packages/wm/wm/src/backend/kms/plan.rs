@@ -2,6 +2,7 @@ mod discover;
 mod gamma;
 mod hdr;
 mod inputs;
+mod layout;
 mod snapshot;
 pub(super) use inputs::{ReadableInput, readable_inputs};
 use std::path::PathBuf;
@@ -21,6 +22,8 @@ pub struct Options {
     pub scanout: bool,
     /// Color tuning of the config, for the planned gamma table.
     pub tuning: wm_core::config::ColorTuning,
+    named: Vec<wm_core::config::NamedOutput>,
+    scale_120: u32,
     pub overrides: wm_display::Overrides,
 }
 
@@ -30,12 +33,17 @@ impl Options {
         s: &mut crate::state::State,
         plan: Option<&Plan>,
         backend: &str,
-        tuning: &wm_core::config::ColorTuning,
+        outputs: usize,
     ) {
         use crate::render::output_color::{self, Settings};
 
-        let white = tuning.reference_white;
-        let tuning = tuning.clone();
+        let white = self.tuning.reference_white;
+        let tuning = self.tuning.clone();
+
+        if backend == "headless" {
+            self.start_named_color(s);
+            return;
+        }
 
         if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
             let damage = Box::new(crate::render::Damage::new(s.w, s.h));
@@ -47,7 +55,16 @@ impl Options {
             };
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
-        } else if (backend == "headless" || backend == "nested" && s.gpu.is_some()) && self.hdr {
+        } else if backend == "nested"
+            && outputs == 1
+            && s.gpu.is_some()
+            && self
+                .named
+                .iter()
+                .find(|output| output.name == s.outputs[0].name)
+                .and_then(|output| output.hdr)
+                .unwrap_or(self.hdr)
+        {
             let settings = Settings {
                 white,
                 peak: self.overrides.peak_nits,
@@ -72,7 +89,27 @@ impl Options {
         }
     }
 
+    pub(crate) fn start_named_color(&self, state: &mut crate::state::State) {
+        use crate::render::output_color::{self, Settings};
+
+        let settings = Settings {
+            white: self.tuning.reference_white,
+            peak: self.overrides.peak_nits,
+            min: self.overrides.min_nits,
+            tuning: self.tuning.clone(),
+        };
+
+        state.per_output_hdr = Some(self.hdr);
+        state.set_named_hdr(&self.named, &settings);
+
+        if state.output_color.is_none() {
+            output_color::start_sdr(state, settings);
+        }
+    }
+
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
+        self.named.clone_from(&config.named_outputs);
+        self.scale_120 = config.scale_120.unwrap_or(120);
         self.tuning = config.color.clone();
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
@@ -148,11 +185,17 @@ fn select(
 
 impl Plan {
     pub fn dry_run(opts: &Options) -> Result<()> {
-        if let Some(dir) = &opts.snapshot {
-            return snapshot::print(dir, opts);
+        let dir = opts
+            .snapshot
+            .as_ref()
+            .ok_or("--dry-run requires --kms-snapshot")?;
+        let connectors = dir.join("connectors");
+
+        if connectors.try_exists()? {
+            return layout::print(&connectors, opts);
         }
 
-        Self::discover(opts).map(drop)
+        snapshot::print(dir, opts)
     }
 
     pub fn restore_color(&self) -> std::io::Result<()> {
