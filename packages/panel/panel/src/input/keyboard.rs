@@ -11,6 +11,10 @@ const KEY_UP: u32 = 103;
 const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
 const KEY_DOWN: u32 = 108;
+const KEY_HOME: u32 = 102;
+const KEY_PAGE_UP: u32 = 104;
+const KEY_PAGE_DOWN: u32 = 109;
+const KEY_T: u32 = 20;
 
 /// Applies one key press to the screen that has keyboard focus.
 pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
@@ -18,6 +22,10 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
 
     if screen.options.reply.is_some() {
         screen.reply_key(key, event.text);
+        return;
+    }
+
+    if screen.detail == Some(crate::popup::Detail::Calendar) && calendar_key(screen, key) {
         return;
     }
 
@@ -42,6 +50,22 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent) {
     }
 
     navigate(screen, key);
+}
+
+/// Month navigation of the calendar popup; false when `key` is not one of its keys.
+fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
+    match key {
+        KEY_LEFT | KEY_PAGE_UP => screen.calendar.step(-1),
+        KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.step(1),
+        KEY_HOME | KEY_T => screen.calendar.show_today(),
+        _ => return false,
+    }
+
+    if let Some(popup) = &mut screen.popup {
+        popup.dirty = true;
+    }
+
+    true
 }
 
 fn navigate(screen: &mut crate::Screen, key: u32) {

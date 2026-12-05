@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod blur;
 mod buffer;
+mod calendar;
 mod clock;
 mod config;
 mod damage;
@@ -284,11 +285,11 @@ fn run() -> Result<()> {
             Some(MINUTE) => {
                 drop(guard);
                 timer.consume()?;
-                let old_date = content.clock.local_date;
                 content.clock = content.services.system.clock.arm_minute(&timer)?;
 
                 for screen in state.screens.values_mut() {
-                    screen.invalidate_clock(old_date != content.clock.local_date);
+                    screen.calendar.today = content.clock.local_date;
+                    screen.invalidate_clock();
                 }
 
                 state.live.tick();

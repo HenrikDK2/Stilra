@@ -1,4 +1,4 @@
-mod cards;
+mod calendar;
 mod detail;
 mod dock_icon;
 mod drawer;
@@ -170,6 +170,7 @@ impl<'a> Painter<'a> {
         rail: &Rail,
         content: &mut Content,
         origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
+        calendar_open: bool,
     ) {
         use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
@@ -198,7 +199,7 @@ impl<'a> Painter<'a> {
 
             let mut colors = widget.colors(theme);
 
-            if matches!(widget.kind, Kind::Clock) && origin == Some(Origin::Clock) {
+            if matches!(widget.kind, Kind::Clock) && calendar_open {
                 colors.fill = theme.soft;
             }
 

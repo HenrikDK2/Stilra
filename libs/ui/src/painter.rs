@@ -216,6 +216,26 @@ impl<'a> Painter<'a> {
         self.label_padded(text, value, style, (rect, 0), rgba);
     }
 
+    /// Like [`Painter::label_ellipsized`], but starting at `rect`'s left edge instead
+    /// of centered: titles and captions beside an icon.
+    pub fn label_left(
+        &mut self,
+        text: &mut Text,
+        value: &str,
+        style: impl Into<Style>,
+        rect: Rect,
+        rgba: Rgba,
+    ) {
+        let scale = self.scale;
+
+        if let Some(label) = text.ellipsized(value, style, rect, scale) {
+            let width = (label.width() + scale - 1) / scale;
+            let hugging = Rect::new(rect.x, rect.y, width, rect.height);
+
+            label.draw(&mut self.canvas, hugging, rgba, scale);
+        }
+    }
+
     /// Like [`Painter::label_ellipsized`], but fitted to `rect` shrunk by
     /// `padding` on every side while centered in the whole `rect`.
     pub fn label_padded(

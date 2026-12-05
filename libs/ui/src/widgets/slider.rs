@@ -12,11 +12,13 @@ use crate::Rect;
 /// assert_eq!(Slider::percent_at(track, 110), 50);
 /// assert_eq!(Slider::percent_at(track, 400), 100);
 /// assert_eq!(Slider::new(track, 25u8).filled().width, 50);
+/// assert_eq!(Slider::new(track, 50u8).knob(12).knob_rect().unwrap().x, 104);
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Slider {
     track: Rect,
     percent: u16,
+    knob: i32,
 }
 
 impl Slider {
@@ -24,6 +26,7 @@ impl Slider {
         Self {
             track,
             percent: percent.into().min(100),
+            knob: 0,
         }
     }
 
@@ -44,6 +47,26 @@ impl Slider {
         )
     }
 
+    /// Adds a round handle of `diameter` pixels at the end of the filled part.
+    pub fn knob(mut self, diameter: i32) -> Self {
+        self.knob = diameter;
+        self
+    }
+
+    /// The handle square, when a knob is set.
+    pub fn knob_rect(&self) -> Option<Rect> {
+        (self.knob > 0).then(|| {
+            let filled = self.filled();
+
+            Rect::new(
+                filled.x + filled.width - self.knob / 2,
+                self.track.y + (self.track.height - self.knob) / 2,
+                self.knob,
+                self.knob,
+            )
+        })
+    }
+
     pub fn paint(&self, brush: &mut Brush) {
         let radius = self.track.height / 2;
 
@@ -51,5 +74,9 @@ impl Slider {
         brush
             .painter
             .fill(self.filled(), radius, brush.theme.accent);
+
+        if let Some(knob) = self.knob_rect() {
+            brush.painter.fill(knob, self.knob / 2, brush.theme.text1);
+        }
     }
 }

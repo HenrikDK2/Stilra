@@ -209,7 +209,7 @@ impl Dispatch<WmPanelV1, ()> for State {
                     .map(|key| key.output)
                     .or_else(|| state.screens.keys().next().copied());
                 if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
-                    screen.set_drawer(Some(origin));
+                    screen.show(origin);
                 }
             }
             panel::Event::Workspace { workspace, mode } if (1..=10).contains(&workspace) => {

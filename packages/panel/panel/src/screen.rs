@@ -31,6 +31,9 @@ pub struct Screen {
     pub commands: Vec<crate::drawer::Command>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
     pub output_width: i32,
+    pub calendar: crate::calendar::Calendar,
+    /// Whether the rail clock is painted as the calendar popup owner.
+    clock_open: bool,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
@@ -64,6 +67,12 @@ impl Screen {
             commands: Vec::new(),
             control_values: Default::default(),
             output_width: 0,
+            calendar: crate::calendar::Calendar::new(panel_system::Date {
+                year: 1970,
+                month: 1,
+                day: 1,
+            }),
+            clock_open: false,
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
@@ -240,7 +249,7 @@ impl Screen {
         }
 
         if old.clock12 != next.clock12 {
-            self.invalidate_clock(false);
+            self.invalidate_clock();
         }
     }
 
@@ -268,14 +277,16 @@ impl Screen {
         }
     }
 
-    pub fn invalidate_clock(&mut self, date_changed: bool) {
+    /// Repaints the rail clock, and the calendar popup that shows the time too.
+    pub fn invalidate_clock(&mut self) {
         if let Some(rail) = &self.rail {
             self.dirty[rail.widgets.len()] = true;
+        }
 
-            if self.drawer.is_some() {
-                self.dirty[rail.widgets.len() + 2] = true;
-                self.dirty[rail.widgets.len() + 3] |= date_changed;
-            }
+        if self.detail == Some(crate::popup::Detail::Calendar)
+            && let Some(popup) = &mut self.popup
+        {
+            popup.dirty = true;
         }
     }
 

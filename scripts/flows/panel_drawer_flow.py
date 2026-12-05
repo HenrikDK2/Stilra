@@ -18,6 +18,11 @@ def pixel(frame, x, y, width):
     return frame[start : start + 3]
 
 
+def hover(current, x, y):
+    command = [BIN / "wm-bench", "pointer", "move", x, y]
+    assert current.process(command, stdout=subprocess.DEVNULL).wait() == 0
+
+
 def click(current, x, y):
     for action in (["move", x, y], ["button", "left", "down"], ["button", "left", "up"]):
         command = [BIN / "wm-bench", "pointer", *action]
@@ -32,6 +37,11 @@ def glass_top(opened, closed, width, height):
             return y
 
     raise AssertionError("no drawer glass")
+
+
+def band(shot, top, width):
+    """Pixels sampled over the first dashboard row (14 px below the glass top, 44 px tall)."""
+    return [pixel(shot, x, y, width) for y in range(top + 14, top + 58) for x in range(94, 398, 6)]
 
 
 def panel_drawer_tiles():
@@ -51,58 +61,105 @@ def panel_drawer_tiles():
         current.send("Super+s")
         line(panel.stderr, rb"wl_surface.*damage\(0, 0, 412,")
         line(panel.stderr, b"panel-frame-ready")
-        bare = glass_top(frame(current), closed, width, height)
+        empty = frame(current)
+        # The empty dashboard is a glass note; a narrow output reserves room for details.
+        top = glass_top(empty, closed, width, height)
+        bare = band(empty, top, width)
 
-        # No device, no tile: the sinkless drawer keeps no slider rows.
+        # No device, no tile: a hotplugged sink adds the volume row in place.
         with connected(listener) as pulse:
-            line(panel.stderr, rb"wl_surface.*damage\(0, 0, 412,")
             line(panel.stderr, b"panel-frame-ready")
-            with_volume = glass_top(frame(current), closed, width, height)
-            # One 36 px slider row plus its 4 px gap; the other tiles stay packed.
-            assert bare - with_volume == 40, (bare, with_volume)
+            assert band(frame(current), top, width) != bare
+
+            # The row's chevron expands the detail card inline, a second click closes it.
+            click(current, "391", str(top + 36))
+            line(panel.stderr, rb"wl_surface.*damage\(94,")
+            line(panel.stderr, b"panel-frame-ready")
+            popover = bytes.fromhex("493366")
+            assert popover in band(frame(current), top, width)
+            click(current, "391", str(top + 36))
+            line(panel.stderr, rb"wl_surface.*damage\(94,")
+            line(panel.stderr, b"panel-frame-ready")
             pulse.update(16384)
 
-        line(panel.stderr, rb"wl_surface.*damage\(0, 0, 412,")
         line(panel.stderr, b"panel-frame-ready")
-        assert glass_top(frame(current), closed, width, height) == bare
+        assert band(frame(current), top, width) == bare
         current.send("Escape")
         current.finish()
 
 
 def panel_drawer_pixels():
+    """The dashboard opens from the status group; without devices it shows an empty note."""
     size = "640x720"
     env = {"WM_BENCH_SIZE": size, "WAYLAND_DEBUG": "client"}
 
     with session("--size", size, config=config("2367ba"), env=env) as current:
         line(current.wm.stderr, rb"wl_buffer.*release")
         closed = frame(current)
-        current.send("Super+n")
+        current.send("Super+s")
         line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 412,")
         line(current.wm.stderr, rb"wl_buffer.*release")
-        clock = frame(current)
-        # Drawer glass covers the desktop; today's calendar cell is accent filled.
-        top = glass_top(clock, closed, 640, 720)
-        assert pixel(clock, 250, top + 20, 640) != pixel(closed, 250, top + 20, 640)
-        # The cell column depends on the date, so look for the accent anywhere in the grid.
-        accent = bytes.fromhex("e8930c")
-        rows = range(top + 80, top + 300)
-        grid = [pixel(clock, x, y, 640) for y in rows for x in range(130, 400)]
-        assert grid.count(accent) > 100
-
-        # Chevron click expands the detail card inline over the calendar.
-        click(current, "391", str(top + 330))
-        line(current.wm.stderr, rb"wl_surface.*damage\(94,")
-        line(current.wm.stderr, rb"wl_buffer.*release")
-        detail = frame(current)
-        popover = bytes.fromhex("493366")
-        assert popover in [pixel(detail, 250, y, 640) for y in range(top + 80, top + 300)]
-
-        current.send("Escape")
-        line(current.wm.stderr, rb"wl_surface.*damage\(94,")
-        line(current.wm.stderr, rb"wl_buffer.*release")
-        assert frame(current) != detail
+        opened = frame(current)
+        # Drawer glass covers the desktop; the headless desktop has no controls.
+        top = glass_top(opened, closed, 640, 720)
+        assert pixel(opened, 250, top + 20, 640) != pixel(closed, 250, top + 20, 640)
         current.send("Escape")
         line(current.wm.stderr, rb"wl_surface.*damage\(0, 0, 72,")
         line(current.wm.stderr, rb"wl_buffer.*release")
         assert pixel(frame(current), 250, 300, 640) == pixel(closed, 250, 300, 640)
+        current.finish()
+
+
+def panel_calendar_pixels():
+    """The rail clock opens a calendar popup; month buttons and Today move the shown month."""
+    size = "640x720"
+    env = {"WM_BENCH_SIZE": size, "WAYLAND_DEBUG": "client"}
+    popup = rb"wl_surface.*damage\(0, 0, 316, 340\)"
+    accent = bytes.fromhex("e8930c")
+
+    def accent_cells(shot):
+        # Today's cell is the only accent fill inside the month grid.
+        grid = [pixel(shot, x, y, 640) for y in range(520, 700) for x in range(90, 400)]
+        return grid.count(accent)
+
+    with session("--size", size, config=config("2367ba"), env=env) as current:
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        closed = frame(current)
+        current.send("Super+n")
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        december = frame(current)
+        assert december != closed
+        assert accent_cells(december) > 100
+
+        # The popup sits at the bottom edge: its month buttons are 98 px below its top.
+        top = 720 - 340
+        hover(current, "358", str(top + 112))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        click(current, "358", str(top + 112))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        january = frame(current)
+        assert january != december
+        assert accent_cells(january) == 0
+
+        # The Today pill appears away from the current month and returns to it.
+        hover(current, "279", str(top + 112))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        click(current, "279", str(top + 112))
+        line(current.wm.stderr, popup)
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        assert accent_cells(frame(current)) > 100
+
+        # A click on empty popup area changes nothing.
+        click(current, "200", str(top + 90))
+        click(current, "120", str(top + 40))
+        assert accent_cells(frame(current)) > 100
+
+        current.send("Escape")
+        line(current.wm.stderr, rb"xdg_popup.*destroy")
+        line(current.wm.stderr, rb"wl_buffer.*release")
+        assert pixel(frame(current), 250, 600, 640) == pixel(closed, 250, 600, 640)
         current.finish()

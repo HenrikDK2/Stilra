@@ -9,6 +9,7 @@ use stilra_ui::Rect;
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
     pub options: &'a Options,
+    pub calendar: &'a crate::calendar::Calendar,
     pub live: &'a mut crate::live::Capture,
 }
 
