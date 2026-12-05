@@ -32,8 +32,12 @@ impl Policy {
 
 fn policy(opts: &Options, name: &str) -> Policy {
     opts.vrr_policy.unwrap_or_else(|| {
-        let configured = opts.vrr_outputs.iter().find(|(output, _)| output == name);
-        Policy::Config(configured.map_or(opts.vrr_default, |(_, policy)| *policy))
+        let configured = opts
+            .named
+            .iter()
+            .find(|output| output.name == name)
+            .and_then(|output| output.vrr);
+        Policy::Config(configured.unwrap_or(opts.vrr_default))
     })
 }
 

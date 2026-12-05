@@ -18,7 +18,6 @@ pub struct Options {
     pub vrr: Option<String>,
     vrr_policy: Option<vrr::Policy>,
     vrr_default: wm_core::config::Vrr,
-    vrr_outputs: Vec<(String, wm_core::config::Vrr)>,
     pub hdr: bool,
     pub dry: bool,
     pub snapshot: Option<PathBuf>,
@@ -117,11 +116,6 @@ impl Options {
         self.tuning = config.color.clone();
         self.vrr_policy = self.vrr.as_deref().map(vrr::Policy::cli).transpose()?;
         self.vrr_default = config.vrr;
-        self.vrr_outputs = config
-            .named_outputs
-            .iter()
-            .filter_map(|output| Some((output.name.clone(), output.vrr?)))
-            .collect();
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
 
@@ -195,10 +189,10 @@ fn select(
 
 impl Plan {
     pub fn dry_run(opts: &Options) -> Result<()> {
-        let dir = opts
-            .snapshot
-            .as_ref()
-            .ok_or("--dry-run requires --kms-snapshot")?;
+        let Some(dir) = &opts.snapshot else {
+            return Self::discover(opts).map(drop);
+        };
+
         let connectors = dir.join("connectors");
 
         if connectors.try_exists()? {

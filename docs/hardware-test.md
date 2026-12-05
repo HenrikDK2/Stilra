@@ -8,7 +8,7 @@ Review found SysRq disabled, sshd inactive and the seat owner outside the input 
 2. Run `sudo systemctl start sshd`. From a second device, run `ssh <user>@<host>`, confirm `sudo -v` works and keep the login open.
 3. Run `sudo sysctl -w kernel.sysrq=1`. Record the KDE VT with `loginctl show-session "$XDG_SESSION_ID" -p VTNr --value`.
 4. Enable Adaptive Sync in the monitor OSD. Switch to a free text VT, log in, and record its number with `tty`.
-5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
+5. Run `nix develop -c scripts/dev/tty-check --dry-run`. Read-only discovery reports one connector per run. Pass `--card` and `--output` to choose it. Confirm the intended keyboard and pointer are readable and check connector, timing, planes and VRR floor.
 
 ## Run on the text VT
 
