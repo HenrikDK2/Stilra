@@ -129,8 +129,7 @@ impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, u32> for State {
                 }
 
                 if screen.logical != (width, height) {
-                    screen.logical = (width, height);
-                    screen.reset();
+                    screen.set_logical_size(width, height);
                 }
             }
             zwlr_layer_surface_v1::Event::Closed => {

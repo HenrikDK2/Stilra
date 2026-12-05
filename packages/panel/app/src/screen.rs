@@ -169,6 +169,21 @@ impl Screen {
         self.rail = None
     }
 
+    /// Adopts the configured surface size. Shapes depend on the surface height, not its
+    /// width, so opening or closing the drawer keeps them; the buffers and rail layout
+    /// are rebuilt for the new size.
+    pub fn set_logical_size(&mut self, width: u32, height: u32) {
+        let height_changed = self.logical.1 != height;
+        self.logical = (width, height);
+
+        if height_changed {
+            self.reset();
+        } else {
+            self.slots.clear();
+            self.rail = None;
+        }
+    }
+
     pub fn reload(&mut self, next: &Config, old: &Config) {
         if let Some(popup) = &mut self.popup {
             popup.dirty |=
