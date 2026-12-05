@@ -8,7 +8,7 @@ use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
 /// use stilra_os::archive::Format;
 /// assert_eq!(Format::sniff(b"Rar!\x1a\x07\0"), Some(Format::Rar));
 /// ```
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Rar,
     Other,
