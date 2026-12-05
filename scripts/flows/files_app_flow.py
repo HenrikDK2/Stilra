@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from files_activation_flow import file_manager_call, files_activation
-from flow_session import BIN, line, session
+from flow_session import BIN, line, lines_with_log, session
 from panel_fixture import Pointer, broker
 
 FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
@@ -102,10 +102,13 @@ def files_theme_terminal():
             "theme {\n    popover = #493366\n}\n"
         )
         replacement.replace(config)
-        line(app.stderr, b"invalid setting theme = light")
-        line(app.stderr, b"files-config-reloaded")
-        line(app.stderr, b"files-frame")
-        line(app.stderr, b"files-presented")
+        lines_with_log(
+            app.stderr,
+            rb" msg=files: config line \d+: invalid setting theme = light$",
+            b"files-config-reloaded",
+            b"files-frame",
+            b"files-presented",
+        )
         assert display.frame().pixel(280, 220) == (0x49, 0x33, 0x66)
         display.send("Ctrl+Alt+t")
 
@@ -245,75 +248,12 @@ def named_flows():
         "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
-        "files-open-with": files_open_with,
-        "files-properties": files_properties,
         "files-instance": files_instance,
         "files-activation": files_activation,
         "files-thumbnails": thumbnails.files_thumbnails,
         "files-legacy-thumbnails": thumbnails.files_legacy_thumbnails,
         "files-tiff-svg-thumbnails": thumbnails.files_tiff_svg_thumbnails,
     }
-
-
-def files_open_with():
-    def prepare(home):
-        data = home.parent / "app-data"
-        config = home.parent / "app-config"
-        (data / "mime").mkdir(parents=True)
-        (data / "applications").mkdir()
-        config.mkdir()
-        (home / "file one.s13").touch()
-        (home / "file two.s14").touch()
-        (data / "mime/globs2").write_text("90:text/x-s13:*.s13\n90:text/x-s14:*.s14\n")
-
-        for app in ("Default", "Second"):
-            (data / f"applications/{app}.desktop").write_text(
-                f"[Desktop Entry]\nType=Application\nName={app}\n"
-                f"Exec=/bin/echo {app} %f\nMimeType=text/x-s13;\n"
-            )
-
-        (config / "mimeapps.list").write_text(
-            "[Default Applications]\ntext/x-s13=Absent.desktop;Default.desktop;\n"
-            "[Removed Associations]\ntext/x-s13=Second.desktop;\n"
-        )
-
-    env = {
-        "XDG_DATA_DIRS": "/nonexistent",
-        "XDG_CONFIG_DIRS": "/nonexistent",
-        "XDG_CURRENT_DESKTOP": "Fixture",
-        "WAYLAND_DEBUG": "client",
-    }
-
-    with files_session(prepare=prepare, app_env=env) as (display, app, home, _):
-        line(app.stderr, b"files-ready")
-        display.send("Down", "Return")
-        expected = f"Default {home / 'file one.s13'}\n".encode()
-        assert line(app.stdout, b"^Default ") == expected
-        display.send("Down", "Return")
-        line(app.stderr, rb"files-open-with mime=text/x-s14 handlers=0")
-        line(app.stderr, rb"<- xdg_popup@\d+\.configure,")
-        display.send("Return", "s", "Down", "Return", "Down", "Return")
-        line(app.stderr, b"files-default-saved")
-        expected = f"Second {home / 'file two.s14'}\n".encode()
-        assert line(app.stdout, b"^Second ") == expected
-        defaults = home.parent / "app-config/mimeapps.list"
-        assert "text/x-s14=Second.desktop;" in defaults.read_text()
-
-
-def files_properties():
-    def prepare(home):
-        folder = home / "folder" / "nested"
-        folder.mkdir(parents=True)
-        (home / "folder").chmod(0o750)
-        (folder / "item").write_bytes(b"abc")
-
-    with files_session(prepare=prepare) as (display, app, home, _):
-        line(app.stderr, b"files-ready")
-        display.send("Down", "Alt+Return")
-        line(app.stderr, b"files-properties bytes=3 files=1 folders=1 mode=750")
-        (home / "folder/nested/item").write_bytes(b"abcdef")
-        line(app.stderr, b"files-properties bytes=6 files=1 folders=1 mode=750")
-        display.send("Escape")
 
 
 def files_instance():

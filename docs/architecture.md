@@ -78,11 +78,13 @@ libs/                shared libraries
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose
   flows/             named headless interaction flows and fixtures
+    files_dialog_flow.py  Open With and Properties flows
   bench/             benchmark scenarios, Stage 2 capture and comparisons
   lib/               shared script helpers
   checks/            lint policies and caches
   hooks/             agent and git hooks
   dev/               development, review, merge and session helpers
+    stilra-logs      log reader and support bundler installed by the wm package
 ```
 
 ## Ownership

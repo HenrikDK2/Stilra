@@ -4,8 +4,10 @@ import struct
 import subprocess as sp
 
 from color_icc_flow import (
+    BAD_PROFILE,
     P3,
     assert_lut_patches,
+    await_profile_reload,
     lut_profile,
     matrix_profile,
     profile,
@@ -113,8 +115,7 @@ def color_sdr_icc():
         (s.path / "bad.icc").write_bytes(b"not a profile")
         config = s.path / "config/stilra/config"
         config.write_text(f"output {{\n icc = {s.path / 'bad.icc'}\n}}\n")
-        line(s.wm.stderr, b"^icc .*bad.icc: ")
-        line(s.wm.stderr, b"^config ok$")
+        await_profile_reload(s, BAD_PROFILE)
         assert_near(patch_pixel(s, "255 0 0"), (255, 0, 0), 0)
 
         show_patch(s, "255 255 0")

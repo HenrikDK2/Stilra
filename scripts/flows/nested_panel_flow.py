@@ -131,7 +131,7 @@ def nested_panel():
             # A panel that dies is reported with its exit status, then restarted.
             (panel,) = [pid for pid in children(nested.pid) if command(pid) == "panel"]
             os.kill(panel, signal.SIGKILL)
-            line(nested.stderr, rb"^panel exited with signal: 9")
+            line(nested.stderr, rb" msg=panel exited with signal: 9(?: \(SIGKILL\))?$")
             nested.send_signal(signal.SIGTERM)
             assert nested.wait() == 0
             s.finish()

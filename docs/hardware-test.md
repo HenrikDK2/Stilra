@@ -17,7 +17,7 @@ With [the agent installed](design/polkit/README.md), run `pkexec true` under a p
 
 ## Recovery
 
-From the other VT or SSH, run `loginctl terminate-session ID` and choose Plasma. Collect logs with `nix develop -c just logs --bundle stilra-report.tar.gz`. Record the display manager, seat, connector and mode.
+From the other VT or SSH, run `loginctl terminate-session ID` and choose Plasma. Collect logs with `stilra-logs --bundle stilra-report.tar.gz`. Record the display manager, seat, connector and mode.
 
 ## VRR, timing, input and session
 

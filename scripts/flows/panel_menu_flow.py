@@ -200,7 +200,7 @@ def panel_rail_installed():
         before = frame(current)
 
         install_app(share)
-        line(panel.stderr, rb"^applications reloaded$")
+        line(panel.stderr, rb" msg=applications reloaded$")
         line(panel.stderr, b"rail-layout ")
         settle(panel, b"widget-redraw")
         assert frame(current) != before

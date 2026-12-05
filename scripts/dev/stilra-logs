@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-dir=${STILRA_LOG_DIR:-${XDG_STATE_HOME:-"${HOME:?Set HOME or STILRA_LOG_DIR}/.local/state"}/stilra/logs}
+dir=
 level=
 component=
 since=0
@@ -19,13 +19,14 @@ while (( $# )); do
         --follow) follow=(-F) ;;
         --bundle) bundle=$2; shift ;;
         --help)
-            echo 'Usage: just logs [--dir PATH] [--level LEVEL] [--component NAME] [--since DATE] [--lines N] [--follow] [--bundle FILE.tar.gz]'
+            echo 'Usage: stilra-logs [--dir PATH] [--level LEVEL] [--component NAME] [--since DATE] [--lines N] [--follow] [--bundle FILE.tar.gz]'
             exit ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
 
+dir=${dir:-${STILRA_LOG_DIR:-${XDG_STATE_HOME:-"${HOME:?Set HOME, STILRA_LOG_DIR or --dir}/.local/state"}/stilra/logs}}
 printf 'Log directory: %s\n' "$dir" >&2
 shopt -s nullglob
 if [[ -n $bundle ]]; then
