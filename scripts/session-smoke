@@ -10,6 +10,7 @@ import effects_flow
 import effects_reference
 import files_flow
 import missing_flow
+import nested_panel_flow
 import animation_flow
 import gaps_flow
 import kms_hdr_flow
@@ -289,6 +290,7 @@ if __name__ == "__main__":
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "missing-components": missing_flow.missing_components,
+            "nested-in-headless": nested_panel_flow.nested_panel,
         }
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))

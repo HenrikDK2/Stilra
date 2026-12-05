@@ -107,3 +107,4 @@ scripts/companion_flow.py
 scripts/bench_slot.py
 scripts/nested_flows.py
 scripts/desktop
+scripts/nested_panel_flow.py

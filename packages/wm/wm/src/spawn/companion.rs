@@ -85,6 +85,9 @@ impl Companion {
         {
             self.child = None;
 
+            // The child's own stderr is inherited; this line says why it went away.
+            eprintln!("{} exited with {status}", self.name);
+
             if self.retried {
                 return Err(std::io::Error::other(format!("exited with {status}")));
             }

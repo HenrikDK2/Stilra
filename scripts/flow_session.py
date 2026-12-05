@@ -97,8 +97,13 @@ class Session:
         stack.callback(os.close, self.fd)
 
     def process(self, args, env=None, **kw):
-        """Run `args` in the session environment plus `env`; it is killed when the session ends."""
-        p = sp.Popen(args, env=dict(self.env, **(env or {})), start_new_session=True, **kw)
+        """Run `args` in the session environment plus `env`; it is killed when the session ends.
+
+        A `None` value in `env` unsets the variable.
+        """
+        merged = dict(self.env, **(env or {}))
+        merged = {name: value for name, value in merged.items() if value is not None}
+        p = sp.Popen(args, env=merged, start_new_session=True, **kw)
 
         def stop():
             try:

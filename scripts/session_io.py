@@ -36,3 +36,41 @@ def dump_frame(pidfd, path):
                 offset += length
     finally:
         os.close(fd)
+
+
+def recorded_frames(directory):
+    """An iterator over each PPM wm renames into `directory` (`WM_TEST_ANIMATION_FRAMES`).
+
+    The watch starts at the call, so call it before the frames of interest can be written.
+    """
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_CLOEXEC)
+
+    if fd < 0:
+        raise OSError(ctypes.get_errno(), "inotify_init1")
+
+    # IN_MOVED_TO: wm writes each frame to a temporary name, then renames it.
+    if libc.inotify_add_watch(fd, os.fsencode(directory), 0x80) < 0:
+        error = OSError(ctypes.get_errno(), "inotify_add_watch")
+        os.close(fd)
+        raise error
+
+    return _renamed_frames(fd, Path(directory))
+
+
+def _renamed_frames(fd, directory):
+    try:
+        while True:
+            batch = os.read(fd, 4096)
+            offset = 0
+
+            while offset < len(batch):
+                _, _, _, length = struct.unpack_from("iIII", batch, offset)
+                offset += 16
+                name = batch[offset : offset + length].rstrip(b"\0")
+                offset += length
+
+                if name.endswith(b".ppm"):
+                    yield (directory / os.fsdecode(name)).read_bytes()
+    finally:
+        os.close(fd)
