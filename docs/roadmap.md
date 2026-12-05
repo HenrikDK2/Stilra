@@ -16,7 +16,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2 #1: fixed-refresh game path | wm present, KMS, input |
 | Stage 2 #2 round 2: resize compositor stages (commit delivery, callback, SHM import, cold blur) | wm resize, compose |
 | Stage 2 #5: GPU resample (scaled commits) | wm render |
-| Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 | Stage 2 #8: capture costs (rotated capture, ring, portal window worker allocation) | wm capture |
 | Stage 2 #9: losing rows vs sway (callback CPU, PSS, key latency), with overfit re-measure | wm |
 | Stage 2 #10: XWayland first start and key delivery | wm XWayland, wm-x11 |
@@ -54,7 +53,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Tests:** `invalid` split into four flows (548 -> 256 ms); `panel-outside-click` waits for compositor frames (popup vs panel frame-ready race).
 - **Stage 2 color (#3, #6):** software night shift 60 -> 2.1 ms at 1080p (214 -> 10 ms at 5120x1440), software ICC 19.8 -> 10.2 ms at 1080p (2 threads, packed quantization), exact pixels; +1728 B accepted.
 - **Stage 2 game path (#1):** flip timing, missed-refresh counts, key-driven redraw bench rows; loaded 5120x1440 misses are late client commits; 1 ms repaint lead kept (+1.75% round). Key-to-flip under load is one refresh (8.27 ms) once the client damages only what changed; fake-flip timestamps fixed (flips never predate submission); `bench-layer-callback`, `--input-trace`.
-- **Stage 2 app first frames:** p99 at 5120x1440: calibrate 18.1 -> 7.3 ms, OSD 30.6 -> 2.3 ms, picker 28.4 -> 8.5 ms, thumbnail 13.7 -> 5.9 ms; single-pixel buffers drawn as solid rects (software solid 12.2 -> 4.4 ms); layer subsurfaces inherit layer stacking (+3472 B accepted).
+- **Stage 2 app first frames (area closed):** p99 at 5120x1440: calibrate 18.1 -> 7.3 ms, OSD 30.6 -> 2.3 ms, picker 28.4 -> 8.5 ms, thumbnail 13.7 -> 5.9 ms; single-pixel buffers drawn as solid rects (software solid 12.2 -> 4.4 ms); layer subsurfaces inherit layer stacking (+3472 B accepted). Picker reopen 7.4 -> 5.0 ms via one cached SHM slot with 30 s idle expiry (idle PSS back to baseline). Cold picker 8.5 ms left (font/masks, SHM copy).
 - **Stage 2 panel (#7, area closed at 4.9% round):** geometry paint p99 113-134 µs (target 250), slider focus p99 ~64 µs (was 2.3 ms), 0 idle wakeups in 10 s; shared `Painter` clipping.
 - **Screen sharing:** `hide-notifications` holds panel toasts until the last share ends (`wm_panel_v1` v7), per-app picker preselect, input regions honored for click-through; capture ring (`border = yes`) on output, crop and direct window shares; portal window (toplevel) source with restore.
 - **Structure:** panel (58 files) and portal (45 files) src grouped by concern; package crates grouped by role with component owner lookup (785 files), shared crates in six library layers (578 files).
@@ -101,6 +100,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: calibrate cold first commit at 5120x1440 (p99 17.5 ms vs 8.33 ms; `Calibration::paint`, `OutputMemory::fill_pixels`), capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), OSD power menu first frame p99 14.3 ms (`libs/facade/app/src/overlay.rs` `Menu::run`, `Overlay::draw`), picker full-output scratch copy and live thumbnail refresh, resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load (round 2 running).
+Areas to optimize: capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load (round 2 running).
 
 Known starting points: fixed-refresh KMS p99 at 5120x1440 swings 15-33 ms on the fake device (game path, first); losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
