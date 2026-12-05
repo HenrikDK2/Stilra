@@ -20,6 +20,10 @@ fail() {
     local step="$1" status="$2" raw_log="$3" sha
     sha=$(git rev-parse HEAD)
     printf '%s FAIL (%s, exit %s) %s\n' "$sha" "$step" "$status" "$raw_log" >&2
+    awk '/FAILED|panicked|^error|CONFLICT|AssertionError|TimeoutError/ {
+        print substr($0, 1, 160)
+        if (++matches == 12) exit
+    }' "$raw_log" >&2
     git diff --name-only --diff-filter=U >&2
     exit "$status"
 }
