@@ -6,10 +6,12 @@ use std::collections::BTreeSet;
 pub use stilra_config::Diagnostic;
 use stilra_config::{Alpha, DurationRule, Line, Units, Word, block_header, first_word};
 
+mod animations;
 mod blocks;
 mod diagnostics;
 mod effects;
 mod names;
+mod outline;
 mod output;
 mod panel;
 mod shortcut;
@@ -271,6 +273,7 @@ impl<'a> Parser<'a> {
                 Ok(follows) => self.config.click_to_focus = !follows,
                 Err(problem) => self.errors.push(problem),
             },
+            "animations" => self.animations_switch(value),
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             _ => self.errors.push(key.unknown(SETTING, TOP)),

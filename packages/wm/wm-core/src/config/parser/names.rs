@@ -16,6 +16,7 @@ pub(super) const TOP: &[&str] = &[
     "output",
     "files",
     "screenshare",
+    "animations",
 ];
 pub(super) const BLOCK_NAMES: &[&str] = &[
     "layout",
@@ -29,11 +30,27 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "output",
     "files",
     "screenshare",
+    "animations",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
 pub(super) const SCREENSHARE_DIRECT: &[&str] = &["ask", "allow", "deny"];
 pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];
-pub(super) const WINDOW: &[&str] = &["opacity", "blur", "frost"];
+pub(super) const WINDOW: &[&str] = &[
+    "opacity",
+    "blur",
+    "frost",
+    "outline-active",
+    "outline-inactive",
+];
+pub(super) const ANIMATIONS: &[&str] = &[
+    "enabled",
+    "speed",
+    "open",
+    "close",
+    "retile",
+    "workspace",
+    "focus",
+];
 pub(super) const APP: &[&str] = &[
     "global-keys",
     "exclusive-keys",
@@ -47,6 +64,8 @@ pub(super) const APP: &[&str] = &[
     "opacity",
     "blur",
     "frost",
+    "outline-active",
+    "outline-inactive",
 ];
 pub(super) const ACTIONS: &[&str] = &[
     "terminal",

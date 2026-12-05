@@ -20,6 +20,7 @@ pub(super) enum BlockKind {
     Theme,
     Wallpaper,
     Window,
+    Animations,
     Output,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
     Files,
@@ -41,6 +42,7 @@ impl BlockKind {
             "theme" => Self::Theme,
             "wallpaper" => Self::Wallpaper,
             "window" => Self::Window,
+            "animations" => Self::Animations,
             "output" => Self::Output,
             "files" => Self::Files,
             "screenshare" => Self::Screenshare,
@@ -59,6 +61,7 @@ impl BlockKind {
             Self::Theme => "theme",
             Self::Wallpaper => "wallpaper",
             Self::Window => "window",
+            Self::Animations => "animations",
             Self::Output => "output",
             Self::Files => "files",
             Self::Screenshare => "screenshare",
@@ -175,7 +178,11 @@ impl<'a> Block<'a> {
         }
 
         match self.kind {
-            BlockKind::Window => self.effects(errors).apply(&mut config.window),
+            BlockKind::Window => {
+                self.effects(errors).apply(&mut config.window);
+                self.outline(errors).apply(&mut config.outline);
+            }
+            BlockKind::Animations => config.animations = self.animations(config.animations, errors),
             BlockKind::App => {
                 let effects = self.effects(errors);
                 self.finish_app(effects, config, errors);
@@ -220,6 +227,9 @@ impl<'a> Block<'a> {
             BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),
             BlockKind::Window if !WINDOW.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, WINDOW));
+            }
+            BlockKind::Animations if !ANIMATIONS.contains(&key.text) => {
+                errors.push(key.unknown(SETTING, ANIMATIONS));
             }
             BlockKind::Exclude if !EXCLUDE.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, EXCLUDE));
