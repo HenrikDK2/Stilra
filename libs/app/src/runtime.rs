@@ -57,7 +57,7 @@ impl Timeout {
 pub struct Runtime<'a, M> {
     #[cfg(feature = "system-services")]
     pub(crate) system_bus: Option<crate::system_bus::SystemBus<'a, M>>,
-    wait: ClientWait<M>,
+    pub(crate) wait: ClientWait<M>,
     pub(crate) poll: std::sync::Arc<Poll>,
     pub(crate) callbacks: Vec<Callback<'a, M>>,
 }
@@ -133,6 +133,10 @@ impl<'a, M: 'static> Runtime<'a, M> {
         )
     }
 
+    pub(crate) fn dispatch_external(&mut self, model: &mut M, token: u64) -> Result<bool> {
+        self.callbacks[(token >> u32::BITS) as usize](model, token as u32)
+    }
+
     fn drive(
         mut self,
         model: &mut M,
@@ -148,7 +152,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             match self.wait.next(deadline, pending_idle)? {
                 Wake::Idle => idle(model)?,
                 Wake::External(token) => {
-                    if !self.callbacks[(token >> u32::BITS) as usize](model, token as u32)? {
+                    if !self.dispatch_external(model, token)? {
                         return Ok(());
                     }
                 }

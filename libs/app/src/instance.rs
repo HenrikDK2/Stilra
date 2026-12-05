@@ -20,7 +20,38 @@ pub fn cli(name: &str, run: impl FnOnce(env::ArgsOs) -> Result<(), Box<dyn std::
     crate::command(name, || run(args))
 }
 
+/// Parse CLI words, report usage errors with status 2, and run a typed command.
+pub fn command_cli<C, E: std::fmt::Display>(
+    name: &str,
+    usage: &str,
+    parse: impl FnOnce(&[String]) -> Result<C, E>,
+    run: impl FnOnce(C) -> Result<(), Box<dyn std::error::Error>>,
+) {
+    let words: Vec<_> = env::args().skip(1).collect();
+    let command = parse(&words).unwrap_or_else(|error| {
+        eprintln!("{name}: {error}\n{usage}");
+        std::process::exit(2)
+    });
+    crate::command(name, || run(command));
+}
+
 impl CommandSocket {
+    /// Forward to the running instance, or serve the first typed command locally.
+    pub fn serve<C: std::fmt::Display>(
+        name: &str,
+        command: C,
+        first: impl FnOnce(C, Self) -> Result<(), Box<dyn std::error::Error>>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let path = stilra_os::xdg::runtime_dir()
+            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?
+            .join(name);
+        if let Some(socket) = Self::claim(path, &command.to_string())? {
+            first(command, socket)?;
+        }
+
+        Ok(())
+    }
+
     /// Forward one UTF-8 command to the owner, or return the socket for a new owner.
     /// The caller handles the initial command when this function returns Some.
     pub fn claim(path: impl AsRef<Path>, command: &str) -> io::Result<Option<Self>> {

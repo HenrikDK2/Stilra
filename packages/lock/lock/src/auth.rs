@@ -9,10 +9,8 @@
 
 use std::{
     io::Write,
-    os::unix::net::UnixStream,
     path::PathBuf,
     process::{Command, Stdio},
-    sync::mpsc::Sender,
 };
 
 /// Where the helper lives on the common distributions.
@@ -63,15 +61,14 @@ impl Auth {
 
     /// Checks `password` on a worker thread: the helper delays failures on purpose.
     ///
-    /// The verdict goes to `verdicts`, then one byte to `wake` so the event loop notices.
-    pub fn check(&self, password: String, verdicts: Sender<Verdict>, mut wake: UnixStream) {
+    /// The mailbox wakes the event loop when a verdict is ready.
+    pub fn check(&self, password: String, verdicts: stilra_app::Mailbox<Verdict>) {
         let helper = self.helper.clone();
         let user = self.user.clone();
 
         std::thread::spawn(move || {
             let verdict = run_helper(helper, &user, password);
             let _ = verdicts.send(verdict);
-            let _ = wake.write_all(&[1]);
         });
     }
 }

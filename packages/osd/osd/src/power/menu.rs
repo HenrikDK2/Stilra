@@ -1,7 +1,7 @@
 //! Power menu state: the item list, the confirm step and what keys and clicks do.
 
 use super::layout::{Layout, Target};
-use crate::app::Input;
+use stilra_app::overlay::Input;
 use stilra_ui::widgets::{ConfirmDialog, Decision};
 use stilra_wlclient::{BUTTON_LEFT, KeyEvent, PointerEvent};
 

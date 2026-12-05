@@ -21,6 +21,12 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const TOKEN_BUS: u64 = 1;
 const TOKEN_CHILD: u64 = 2;
 /// How the watcher is configured (`lock { sleep = on|off }`).
+///
+/// ```no_run
+/// # fn example() -> Result<(), Box<dyn std::error::Error>> {
+/// stilra_app::lock_watch::Options { lock_on_sleep: true }.run()
+/// # }
+/// ```
 pub struct Options {
     pub lock_on_sleep: bool,
 }
@@ -121,41 +127,45 @@ fn set(screen: &Mutex<Screen>, change: impl FnOnce(&mut Screen)) {
 }
 
 /// Watches logind until the bus goes away.
-pub fn run(options: Options) -> Result<()> {
-    let mut bus = Connection::system_with_fds()?;
-    let session = SessionControl::builder()
-        .watch_lock(true)
-        .sleep_delay(options.lock_on_sleep)
-        .attach(&mut bus)?;
+impl Options {
+    /// Launch the current executable with no arguments on session lock requests.
+    pub fn run(self) -> Result<()> {
+        let options = self;
+        let mut bus = Connection::system_with_fds()?;
+        let session = SessionControl::builder()
+            .watch_lock(true)
+            .sleep_delay(options.lock_on_sleep)
+            .attach(&mut bus)?;
 
-    let (mut wake_reader, wake) = UnixStream::pair()?;
-    let mut watcher = Watcher {
-        options,
-        screen: Arc::default(),
-        wake,
-        session,
-        sleeping: false,
-    };
+        let (mut wake_reader, wake) = UnixStream::pair()?;
+        let mut watcher = Watcher {
+            options,
+            screen: Arc::default(),
+            wake,
+            session,
+            sleeping: false,
+        };
 
-    let poll = Poll::new()?;
+        let poll = Poll::new()?;
 
-    poll.watch(bus.as_fd(), TOKEN_BUS)?;
-    poll.watch(wake_reader.as_fd(), TOKEN_CHILD)?;
+        poll.watch(bus.as_fd(), TOKEN_BUS)?;
+        poll.watch(wake_reader.as_fd(), TOKEN_CHILD)?;
 
-    loop {
-        bus.flush()?;
-        poll.interest(bus.as_fd(), TOKEN_BUS, true, bus.wants_write())?;
+        loop {
+            bus.flush()?;
+            poll.interest(bus.as_fd(), TOKEN_BUS, true, bus.wants_write())?;
 
-        match poll.wait()? {
-            TOKEN_BUS => {
-                for message in bus.poll_read()? {
-                    watcher.handle(&mut bus, message)?;
+            match poll.wait()? {
+                TOKEN_BUS => {
+                    for message in bus.poll_read()? {
+                        watcher.handle(&mut bus, message)?;
+                    }
                 }
-            }
-            _ => {
-                let mut byte = [0];
-                wake_reader.read_exact(&mut byte)?;
-                watcher.release_sleep();
+                _ => {
+                    let mut byte = [0];
+                    wake_reader.read_exact(&mut byte)?;
+                    watcher.release_sleep();
+                }
             }
         }
     }

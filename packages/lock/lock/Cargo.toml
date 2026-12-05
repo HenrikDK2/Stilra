@@ -7,10 +7,9 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-app = { workspace = true }
+stilra-app = { workspace = true, features = ["lock-screen", "lock-watch"] }
 stilra-config = { workspace = true }
 stilra-dbus = { workspace = true }
-stilra-login = { workspace = true }
 stilra-image = { workspace = true }
 stilra-os = { workspace = true }
 stilra-time = { workspace = true }

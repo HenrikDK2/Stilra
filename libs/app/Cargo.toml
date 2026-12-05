@@ -7,6 +7,10 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+stilra-login = { workspace = true, optional = true }
+stilra-image = { workspace = true, optional = true }
+stilra-os.workspace = true
+stilra-time = { workspace = true, optional = true }
 stilra-ui = { workspace = true, optional = true }
 stilra-pulse = { workspace = true, optional = true }
 stilra-bluetooth = { workspace = true, optional = true }
@@ -19,6 +23,8 @@ stilra-sys.workspace = true
 wayland-client = "0.31"
 
 [features]
+lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
+lock-screen = ["ui", "dep:stilra-image", "dep:stilra-time"]
 ui = ["dep:stilra-ui"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]

@@ -7,6 +7,10 @@ use stilra_image::{Mode, decode, render};
 pub const AVATAR: usize = 88;
 
 /// Name shown under the avatar and the picture, when the account has one.
+///
+/// ```ignore
+/// let account = Identity::load(user);
+/// ```
 pub struct Identity {
     pub name: String,
     /// Opaque `AVATAR` x `AVATAR` pixels.

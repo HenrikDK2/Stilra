@@ -5,10 +5,7 @@ use super::{
     menu::{ITEMS, Item, Menu, View},
 };
 
-use stilra_ui::{
-    Brush, IconKind, Painter, Rect, Rgba, Text, Theme, interact::State, text::Style,
-    widgets::Button,
-};
+use stilra_ui::{Brush, IconKind, Rect, Rgba, interact::State, text::Style, widgets::Button};
 
 const CARD_RADIUS: i32 = 18;
 const ICON_SIZE: i32 = 20;
@@ -39,18 +36,16 @@ fn highlighted(on: bool) -> State {
     }
 }
 
-pub fn paint(painter: &mut Painter, text: &mut Text, theme: &Theme, menu: &Menu, layout: &Layout) {
-    painter.fill(layout.window(), 0, SCRIM);
+pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout) {
+    brush.painter.fill(layout.window(), 0, SCRIM);
 
     let card = layout.card(menu.view);
-    painter.fill(card, CARD_RADIUS, theme.popover);
-    painter.ring(card, CARD_RADIUS, 1, theme.border);
-
-    let mut brush = Brush::new(painter, text, theme);
+    brush.painter.fill(card, CARD_RADIUS, brush.theme.popover);
+    brush.painter.ring(card, CARD_RADIUS, 1, brush.theme.border);
 
     match menu.view {
-        View::List => rows(&mut brush, menu, layout),
-        View::Confirm(item) => confirm(&mut brush, item, menu, layout),
+        View::List => rows(brush, menu, layout),
+        View::Confirm(item) => confirm(brush, item, menu, layout),
     }
 }
 

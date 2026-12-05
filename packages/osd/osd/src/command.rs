@@ -1,5 +1,8 @@
 //! Command line words: what `osd` is asked to show or do.
 
+use crate::reading::Reading;
+use stilra_app::timed_overlay::Request;
+
 /// Usage text printed for unknown words.
 pub const USAGE: &str = concat!(
     "usage: osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down\n",
@@ -25,6 +28,24 @@ pub enum Command {
 }
 
 impl Command {
+    /// Resolve device and layout policy; defer audio until its snapshot arrives.
+    pub fn indicator(
+        self,
+        brightness: &mut crate::brightness::Brightness,
+    ) -> Request<Self, Reading> {
+        match self {
+            Self::VolumeUp | Self::VolumeDown | Self::Mute | Self::MicMute => Request::Audio(self),
+            Self::BrightnessUp | Self::BrightnessDown => brightness
+                .change(&self)
+                .map_or(Request::Ignore, Request::Show),
+            Self::Caps(state) => Request::Show(Reading::Caps {
+                on: state.unwrap_or_else(crate::reading::caps_led),
+            }),
+            Self::Layout(name) => Request::Show(Reading::Layout(name)),
+            Self::Power => Request::Ignore,
+        }
+    }
+
     /// Parses the words after the program name.
     pub fn parse(words: &[String]) -> Result<Self, String> {
         let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -44,26 +65,30 @@ impl Command {
             _ => Err(format!("unknown command {:?}", words.join(" "))),
         }
     }
+}
 
-    /// The line a client sends to the running indicator.
-    pub fn line(&self) -> String {
-        match self {
-            Self::VolumeUp => "volume-up".into(),
-            Self::VolumeDown => "volume-down".into(),
-            Self::Mute => "mute".into(),
-            Self::MicMute => "mic-mute".into(),
-            Self::BrightnessUp => "brightness-up".into(),
-            Self::BrightnessDown => "brightness-down".into(),
-            Self::Caps(None) => "caps".into(),
-            Self::Caps(Some(true)) => "caps on".into(),
-            Self::Caps(Some(false)) => "caps off".into(),
-            Self::Layout(name) => format!("layout {name}"),
-            Self::Power => "power".into(),
-        }
+impl std::fmt::Display for Command {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str(match self {
+            Self::VolumeUp => "volume-up",
+            Self::VolumeDown => "volume-down",
+            Self::Mute => "mute",
+            Self::MicMute => "mic-mute",
+            Self::BrightnessUp => "brightness-up",
+            Self::BrightnessDown => "brightness-down",
+            Self::Caps(None) => "caps",
+            Self::Caps(Some(true)) => "caps on",
+            Self::Caps(Some(false)) => "caps off",
+            Self::Layout(name) => return write!(out, "layout {name}"),
+            Self::Power => "power",
+        })
     }
+}
 
-    /// Parses a line produced by [`Command::line`].
-    pub fn from_line(line: &str) -> Result<Self, String> {
+impl std::str::FromStr for Command {
+    type Err = String;
+
+    fn from_str(line: &str) -> Result<Self, String> {
         let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
 
         Self::parse(&words)

@@ -4,32 +4,20 @@ mod seat;
 
 use crate::{
     auth::{Auth, Verdict},
-    fingerprint::{Fingerprint, Status},
-    identity::Identity,
-    paint::{Painting, View},
-    screen::Screen,
-    shake,
+    fingerprint::{Fingerprint, Verification},
 };
 
-use std::{
-    error::Error,
-    io::Read,
-    os::{fd::AsFd, unix::net::UnixStream},
-    sync::mpsc::{self, Receiver, Sender},
-};
+use std::{error::Error, ops::ControlFlow};
 
-use stilra_app::{LockViews, lock_views};
+use stilra_app::lock_screen::{Identity, Painting, Screen, View, shake};
+use stilra_app::{LockViews, Runtime, lock_views};
 use stilra_time::LocalTime;
 use stilra_ui::widgets::Secret;
 use stilra_wlclient::{
-    ClientWait, KeyEvent, OutputId, Poll, Seat, Source, Wake, monotonic_ns,
-    wayland_client::protocol::wl_seat::WlSeat,
+    KeyEvent, OutputId, Seat, Source, monotonic_ns, wayland_client::protocol::wl_seat::WlSeat,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-
-const TOKEN_AUTH: u64 = 3;
-const TOKEN_FINGERPRINT: u64 = 4;
 
 /// Evdev codes of the editing keys.
 const KEY_ESCAPE: u32 = 1;
@@ -53,9 +41,7 @@ pub struct App {
     screens: LockViews<Self, Screen>,
     secret: Secret,
     auth: Auth,
-    verdicts: Receiver<Verdict>,
-    verdict_sender: Sender<Verdict>,
-    wake: UnixStream,
+    verdicts: stilra_app::Mailbox<Verdict>,
     identity: Identity,
     painting: Painting,
     caps: bool,
@@ -96,14 +82,9 @@ impl App {
             return;
         }
 
-        let Ok(wake) = self.wake.try_clone() else {
-            return;
-        };
-
         self.stage = Stage::Checking;
         self.note = Some("Checking…".into());
-        self.auth
-            .check(self.secret.reveal(), self.verdict_sender.clone(), wake);
+        self.auth.check(self.secret.reveal(), self.verdicts.clone());
         self.redraw();
     }
 
@@ -168,7 +149,13 @@ impl App {
         };
 
         let painted = self.screens.paint(|_, screen, size, memory| {
-            screen.draw(size, memory, &mut self.painting, &view);
+            screen.draw(
+                size,
+                memory,
+                &mut self.painting,
+                &view,
+                crate::background::blurred,
+            );
         })?;
 
         let interval = if animating {
@@ -202,8 +189,7 @@ pub fn run() -> Result<i32> {
     let (source, globals) = Source::<App>::connect()?;
     let queue = source.handle();
     let auth = Auth::from_env();
-    let (verdict_sender, verdicts) = mpsc::channel();
-    let (mut wake_reader, wake) = UnixStream::pair()?;
+    let mut runtime = Runtime::new(source)?;
     let mut seat = Seat::<OutputId>::builder().keyboard().build();
 
     seat.attach(globals.bind::<WlSeat, App>(&queue, 5)?);
@@ -215,9 +201,10 @@ pub fn run() -> Result<i32> {
         screens: LockViews::request(&globals, &queue)?,
         secret: Secret::default(),
         auth,
-        verdicts,
-        verdict_sender,
-        wake,
+        verdicts: runtime.mailbox(|app: &mut App, verdict| {
+            app.verdict(verdict);
+            Ok(())
+        })?,
         identity,
         painting: Painting::new(),
         caps: false,
@@ -226,50 +213,21 @@ pub fn run() -> Result<i32> {
         exit: None,
     };
 
-    let mut wait = ClientWait::new(source, Poll::new()?)?;
-    wait.poll().watch(wake_reader.as_fd(), TOKEN_AUTH)?;
-    let mut fingerprint = None;
-    let mut announced = false;
-
-    loop {
-        wait.dispatch_pending(&mut app)?;
-
-        if let Some(status) = app.exit {
-            wait.roundtrip(&mut app).ok();
-
-            return Ok(status);
-        }
-
-        let (wake_at, painted) = app.update(monotonic_ns())?;
-        wait.set_deadline(Some(wake_at))?;
-
-        // `drawn` tells watchers (and flows) the compositor has the first frame.
-        if !announced && painted {
-            wait.roundtrip(&mut app)?;
-            println!("drawn");
-            announced = true;
-            fingerprint = Fingerprint::open(app.auth.user(), wait.poll(), TOKEN_FINGERPRINT).ok();
-        }
-
-        match wait.wait(false)? {
-            Wake::Disconnected(_) => return Ok(1),
-            Wake::External(TOKEN_FINGERPRINT) => {
-                if let Some(reader) = &mut fingerprint {
-                    match reader.ready(wait.poll(), TOKEN_FINGERPRINT) {
-                        Ok(Status::Matched) => app.verdict(Verdict::Granted),
-                        Ok(Status::Pending) => {}
-                        Ok(Status::Unavailable) | Err(_) => fingerprint = None,
-                    }
-                }
+    runtime.run_lock(
+        &mut app,
+        |app, now| match app.exit {
+            Some(status) => Ok(ControlFlow::Break(status)),
+            None => Ok(ControlFlow::Continue(app.update(now)?)),
+        },
+        |app, runtime| {
+            if let Ok(reader) = Fingerprint::open(app.auth.user()) {
+                let _ = runtime.attach(Verification(Some(reader)), |app, ()| {
+                    app.verdict(Verdict::Granted);
+                    Ok(())
+                });
             }
-            Wake::External(TOKEN_AUTH) => {
-                wake_reader.read_exact(&mut [0])?;
 
-                while let Ok(verdict) = app.verdicts.try_recv() {
-                    app.verdict(verdict);
-                }
-            }
-            _ => {}
-        }
-    }
+            Ok(())
+        },
+    )
 }
