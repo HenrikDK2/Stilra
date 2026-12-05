@@ -26,6 +26,8 @@ let
 in
 assert enabled.services.greetd.enable;
 assert enabled.services.greetd.settings.default_session.user == "greeter";
+# greetd already runs the command as `exec <command>` under sh; a second exec fails.
+assert !(pkgs.lib.hasPrefix "exec " command);
 assert enabled.services.displayManager.defaultSession == "stilra";
 assert builtins.elem "stilra" enabled.services.displayManager.sessionData.sessionNames;
 assert contains "${packages.compositor}/bin/wm";

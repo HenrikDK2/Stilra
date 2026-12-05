@@ -42,7 +42,7 @@ in {
     systemd.tmpfiles.rules = [ "d /var/lib/stilra-greeter 0700 greeter greeter -" ];
     services.greetd.settings.default_session = {
       user = "greeter";
-      command = "exec " + lib.escapeShellArgs ([
+      command = lib.escapeShellArgs ([
         "${pkgs.coreutils}/bin/env"
         "XDG_STATE_HOME=/var/lib/stilra-greeter"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
