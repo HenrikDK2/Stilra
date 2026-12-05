@@ -156,7 +156,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
-        if state.mode == Mode::ResizeFrames {
+        if matches!(state.mode, Mode::ResizeFrames | Mode::KeyFrames) {
             println!("shown");
             return;
         }
@@ -255,9 +255,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
         event: wl_keyboard::Event,
         _: &(),
         _: &Connection,
-        _: &QueueHandle<Self>,
+        queue_handle: &QueueHandle<Self>,
     ) {
         match event {
+            wl_keyboard::Event::Key {
+                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } if state.mode == Mode::KeyFrames => state.frame(queue_handle),
             wl_keyboard::Event::Key {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..

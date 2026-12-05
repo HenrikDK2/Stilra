@@ -29,6 +29,8 @@ pub(crate) enum Mode {
     Keys,
     /// Like `Keys`, and also print `shown` once the first frame is visible.
     ReadyKeys,
+    /// Redraw on each key press and report the resulting frame callback.
+    KeyFrames,
 }
 
 impl Mode {
@@ -42,6 +44,7 @@ impl Mode {
             Some("step") => Self::Step,
             Some("keys") => Self::Keys,
             Some("ready-keys") => Self::ReadyKeys,
+            Some("key-frames") => Self::KeyFrames,
             _ => Self::Still,
         }
     }
@@ -49,7 +52,12 @@ impl Mode {
     pub(crate) fn animates(self) -> bool {
         matches!(
             self,
-            Self::Animate | Self::Progress | Self::Gated | Self::Commits | Self::Step
+            Self::Animate
+                | Self::Progress
+                | Self::Gated
+                | Self::Commits
+                | Self::Step
+                | Self::KeyFrames
         )
     }
 
