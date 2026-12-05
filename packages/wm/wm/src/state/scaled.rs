@@ -23,6 +23,7 @@ impl State {
         }
 
         let image = buffer.data::<crate::handlers::linux_dmabuf::Image>()?;
+
         Some((image.width, image.height))
     }
 
@@ -58,11 +59,16 @@ impl State {
                 width: surface.image_w,
                 height: surface.image_h,
             };
+
             surface.image_w = parked.width;
             surface.image_h = parked.height;
             surface.solid_rows.clear();
             surface.solid_rows.resize(
-                if surface.alpha { parked.height as usize } else { 0 },
+                if surface.alpha {
+                    parked.height as usize
+                } else {
+                    0
+                },
                 None,
             );
 
@@ -72,6 +78,7 @@ impl State {
         }
 
         surface.scaling.placement = resample.then_some(placement);
+
         true
     }
 
@@ -137,6 +144,7 @@ impl State {
             width: surface.image_w,
             height: surface.image_h,
         };
+
         surface.scaling.other = Some(Box::new(unscaled));
         surface.image_w = width;
         surface.image_h = height;

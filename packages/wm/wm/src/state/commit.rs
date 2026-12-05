@@ -103,11 +103,14 @@ impl State {
                 x.configure(self.serial);
                 s.configured = Some((r.w, r.h, false, false));
             } else if let Some(role) = &s.layer {
-                let r = s.layer_layout.to_physical(self.scale).rect(if s.layer_layout.zone < 0 {
-                    bounds
-                } else {
-                    self.model.usable_area()
-                });
+                let r = s
+                    .layer_layout
+                    .to_physical(self.scale)
+                    .rect(if s.layer_layout.zone < 0 {
+                        bounds
+                    } else {
+                        self.model.usable_area()
+                    });
                 self.serial = self.serial.wrapping_add(1);
                 let (w, h) = self.scale.size_to_logical((r.w, r.h));
                 role.configure(self.serial, w as u32, h as u32);

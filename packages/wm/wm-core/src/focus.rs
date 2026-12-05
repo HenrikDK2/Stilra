@@ -140,11 +140,17 @@ impl Desktop {
     fn retile(&mut self, workspace: usize) {
         let space = &mut self.spaces[workspace];
         let layout = &self.layouts[space.layout];
-        layout.arrange(self.area.w, self.area.h, space.tiled(), self.gap_scale, |i, mut rect| {
-            rect.x += self.area.x;
-            rect.y += self.area.y;
-            space.windows[i].rect = rect;
-        });
+        layout.arrange(
+            self.area.w,
+            self.area.h,
+            space.tiled(),
+            self.gap_scale,
+            |i, mut rect| {
+                rect.x += self.area.x;
+                rect.y += self.area.y;
+                space.windows[i].rect = rect;
+            },
+        );
     }
 
     /// Rectangle a new tiled window would get on the active workspace.
@@ -152,11 +158,17 @@ impl Desktop {
         let space = &self.spaces[self.active];
         let layout = &self.layouts[space.layout];
         let mut rect = Rect::default();
-        layout.arrange(self.area.w, self.area.h, space.tiled() + 1, self.gap_scale, |i, tile| {
-            if i == 0 {
-                rect = tile
-            }
-        });
+        layout.arrange(
+            self.area.w,
+            self.area.h,
+            space.tiled() + 1,
+            self.gap_scale,
+            |i, tile| {
+                if i == 0 {
+                    rect = tile
+                }
+            },
+        );
 
         rect.x += self.area.x;
         rect.y += self.area.y;

@@ -156,6 +156,7 @@ impl Layout {
             let gap = i64::from(gap.unwrap_or(0));
             ((gap * i64::from(gap_scale) + 60) / 120) as i32
         };
+
         let gaps = GapSizes {
             inner: scaled(self.gaps.inner),
             outer: scaled(self.gaps.outer),

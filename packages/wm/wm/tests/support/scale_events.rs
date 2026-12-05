@@ -5,6 +5,7 @@ use super::*;
 use wayland_protocols::wp::fractional_scale::v1::client::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
 };
+
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::xdg_output::zv1::client::{
     zxdg_output_manager_v1 as xdg_output_manager, zxdg_output_v1 as xdg_output,
@@ -69,6 +70,7 @@ impl Dispatch<xdg_surface::XdgSurface, Role> for Scaled {
                 Role::Popup => state.popup.map_or((0, 0), |rect| (rect.2, rect.3)),
                 _ => state.size,
             };
+
             state.configure = Some((*role, serial, width, height));
         }
     }

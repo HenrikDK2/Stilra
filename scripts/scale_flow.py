@@ -87,7 +87,9 @@ def layer():
     with session(config=SCALE_125) as s:
         client(s, "scale-layer", "layer buffer 320x25")
         # The 20 px zone reserves 25 physical rows; the tile starts below it.
-        window = client(s, "scale-fractional", "fractional buffer 316x211 logical 253x169 scale 150")
+        window = client(
+            s, "scale-fractional", "fractional buffer 316x211 logical 253x169 scale 150"
+        )
         frame = s.frame((0, 0, 255), (319, 24, 255))
         assert_columns(frame, 2, 27, 316, 211)
         window.kill()
@@ -96,7 +98,9 @@ def layer():
 
 def reload():
     with session(config=SCALE_125) as s:
-        window = client(s, "scale-fractional", "fractional buffer 316x236 logical 253x189 scale 150")
+        window = client(
+            s, "scale-fractional", "fractional buffer 316x236 logical 253x189 scale 150"
+        )
         (s.path / "config/wm/config").write_text("output {\n scale = 2\n}\n")
         line(s.wm.stderr, b"^config ok$")
         line(window.stderr, b"fractional buffer 316x236 logical 158x118 scale 240")

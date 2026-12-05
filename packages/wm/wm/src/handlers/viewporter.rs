@@ -8,6 +8,7 @@ use crate::state::PixelStorage;
 use wayland_protocols::wp::fractional_scale::v1::server::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
 };
+
 use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
 
 /// Scale-related surface state: pending and committed geometry, and the
@@ -39,6 +40,7 @@ impl SurfaceScale {
     pub fn commit(&mut self) -> bool {
         let changed = self.pending != self.current;
         self.current = self.pending;
+
         changed
     }
 }
@@ -65,7 +67,12 @@ requests!(
             return;
         };
 
-        if surface.scaling.viewport.as_ref().is_some_and(Resource::is_alive) {
+        if surface
+            .scaling
+            .viewport
+            .as_ref()
+            .is_some_and(Resource::is_alive)
+        {
             viewporter.post_error(
                 wp_viewporter::Error::ViewportExists,
                 "surface already has a viewport",
@@ -85,6 +92,7 @@ requests!(
             if !matches!(req, wp_viewport::Request::Destroy) {
                 viewport.post_error(wp_viewport::Error::NoSurface, "surface is gone");
             }
+
             return;
         };
 

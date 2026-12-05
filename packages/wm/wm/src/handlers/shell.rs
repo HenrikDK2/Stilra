@@ -1,6 +1,6 @@
+use super::positioner::Positioner;
 use super::*;
 use std::sync::Mutex;
-use super::positioner::Positioner;
 use wm_core::layout::Rect;
 pub struct Popup {
     pub role: xdg_popup::XdgPopup,
@@ -25,6 +25,7 @@ impl State {
             .content();
 
         let placement = popup.placement.to_physical(self.scale);
+
         Some((parent, placement.rect(parent, self.bounds())))
     }
 

@@ -65,8 +65,12 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             width,
             height,
         } => {
-            let damage = surf.scaling.pending.surface_damage_to_buffer((x, y, width, height));
-            surf.damage.add(Rect::new(damage.0, damage.1, damage.2, damage.3));
+            let damage = surf
+                .scaling
+                .pending
+                .surface_damage_to_buffer((x, y, width, height));
+            surf.damage
+                .add(Rect::new(damage.0, damage.1, damage.2, damage.3));
         }
         DamageBuffer {
             x,
@@ -76,7 +80,10 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
         } => surf.damage.add(Rect::new(x, y, width, height)),
         SetBufferScale { scale } => {
             if scale < 1 {
-                obj.post_error(wl_surface::Error::InvalidScale, "buffer scale must be positive");
+                obj.post_error(
+                    wl_surface::Error::InvalidScale,
+                    "buffer scale must be positive",
+                );
                 return;
             }
 
@@ -87,7 +94,10 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
                 surf.scaling.pending.transform = crate::scale::surface::Transform(transform as u32);
             }
             WEnum::Unknown(_) => {
-                obj.post_error(wl_surface::Error::InvalidTransform, "unknown buffer transform");
+                obj.post_error(
+                    wl_surface::Error::InvalidTransform,
+                    "unknown buffer transform",
+                );
             }
         },
         Frame { callback } => surf.callbacks.push(init.init(callback, ())),

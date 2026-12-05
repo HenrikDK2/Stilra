@@ -26,6 +26,7 @@ fn scale_120(text: &str) -> Option<u32> {
     }
 
     let units = units as u32;
+
     SCALE_120.contains(&units).then_some(units)
 }
 

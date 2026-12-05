@@ -6,14 +6,14 @@ mod commit;
 mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
-mod pass;
 mod output_scale;
+mod pass;
 mod scaled;
 mod shm;
 mod size_sync;
 mod surface;
-pub use surface::Surface;
 pub use size_sync::SizeSync;
+pub use surface::Surface;
 mod time_scale;
 mod window;
 

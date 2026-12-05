@@ -105,6 +105,7 @@ impl Theme {
     pub fn scaled(mut self, units_120: u32) -> Self {
         let size = (u64::from(self.size) * u64::from(units_120) + 60) / 120;
         self.size = (size as u32).max(1);
+
         self
     }
 

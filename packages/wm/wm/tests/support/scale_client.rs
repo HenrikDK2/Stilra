@@ -14,7 +14,8 @@
 //! 255); prints `layer buffer <w>x<h>`.
 use super::*;
 use wayland_client::globals::GlobalList;
-use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_manager_v1 as fractional_manager;
+use wayland_protocols::wp::fractional_scale::v1::client as fractional;
+
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 use wayland_protocols::xdg::xdg_output::zv1::client::zxdg_output_manager_v1 as xdg_output_manager;
 
@@ -56,7 +57,7 @@ impl Canvas {
     fn draw(
         &mut self,
         globals: &GlobalList,
-        q: &QueueHandle<Scaled>,
+        handle: &QueueHandle<Scaled>,
         (width, height): (i32, i32),
         logical: (i32, i32),
         pattern: impl Fn(i32, i32) -> u8,
@@ -74,7 +75,7 @@ impl Canvas {
         std::os::unix::fs::FileExt::write_all_at(&file, &pixels, 0)?;
         let format = wl_shm::Format::Xrgb8888;
         let buffer =
-            harness::file_buffer(globals, q, &file, width as u32, height as u32, format)?;
+            harness::file_buffer(globals, handle, &file, width as u32, height as u32, format)?;
 
         if let Some(viewport) = &self.viewport {
             viewport.set_destination(logical.0, logical.1);
@@ -97,64 +98,38 @@ fn physical((width, height): (i32, i32), preferred: u32) -> (i32, i32) {
 
 pub(super) fn run(mode: &str) -> Result<(), Error> {
     let (_conn, globals, mut queue) = harness::connect::<Scaled>()?;
-    let q = &queue.handle();
+    let handle = &queue.handle();
     let mut state = Scaled {
         preferred: 120,
         ..Scaled::default()
     };
 
-    let output: wl_output::WlOutput = globals.bind(q, 2..=4, ())?;
-    let outputs: xdg_output_manager::ZxdgOutputManagerV1 = globals.bind(q, 3..=3, ())?;
-    outputs.get_xdg_output(&output, q, ());
-    queue.roundtrip(&mut state)?;
-    let (width, height) = state.logical_output.ok_or("no xdg-output size")?;
-    eprintln!("output scale {} logical {width}x{height}", state.output_scale);
+    print_output(&globals, &mut queue, &mut state)?;
 
-    let compositor: wl_compositor::WlCompositor = globals.bind(q, 4..=4, ())?;
-    let viewporter: wp_viewporter::WpViewporter = globals.bind(q, 1..=1, ())?;
-    let fractions: fractional_manager::WpFractionalScaleManagerV1 = globals.bind(q, 1..=1, ())?;
+    let compositor: wl_compositor::WlCompositor = globals.bind(handle, 4..=4, ())?;
+    let viewporter: wp_viewporter::WpViewporter = globals.bind(handle, 1..=1, ())?;
+    let fractions: fractional::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
+        globals.bind(handle, 1..=1, ())?;
     let legacy = mode == "scale-legacy";
 
     if legacy {
-        let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
-        seat.get_pointer(q, ());
+        let seat: wl_seat::WlSeat = globals.bind(handle, 1..=5, ())?;
+        seat.get_pointer(handle, ());
     }
 
-    let surface = compositor.create_surface(q, ());
+    let surface = compositor.create_surface(handle, ());
     let mut canvas = Canvas {
-        viewport: (!legacy).then(|| viewporter.get_viewport(&surface, q, ())),
+        viewport: (!legacy).then(|| viewporter.get_viewport(&surface, handle, ())),
         surface,
         _file: None,
     };
 
     if !legacy {
-        fractions.get_fractional_scale(&canvas.surface, q, ());
+        fractions.get_fractional_scale(&canvas.surface, handle, ());
     }
 
-    let base: xdg_wm_base::XdgWmBase = globals.bind(q, 1..=3, ())?;
-    let mut window = None;
-    let mut panel = None;
-
-    if mode == "scale-layer" {
-        let shell: shell::ZwlrLayerShellV1 = globals.bind(q, 1..=4, ())?;
-        let layer = shell.get_layer_surface(
-            &canvas.surface,
-            None,
-            shell::Layer::Top,
-            "panel".into(),
-            q,
-            Role::Layer,
-        );
-        layer.set_anchor(layer::Anchor::Top | layer::Anchor::Left | layer::Anchor::Right);
-        layer.set_size(0, 20);
-        layer.set_exclusive_zone(20);
-        panel = Some(layer);
-    } else {
-        let xdg = base.get_xdg_surface(&canvas.surface, q, Role::Window);
-        xdg.get_toplevel(q, ());
-        window = Some(xdg);
-    }
-
+    let base: xdg_wm_base::XdgWmBase = globals.bind(handle, 1..=3, ())?;
+    let (window, panel) = assign_role(mode, &globals, handle, &base, &canvas.surface)?;
     canvas.surface.commit();
     let mut popup = None;
 
@@ -171,16 +146,30 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
         match role {
             Role::Layer => {
                 panel.as_ref().ok_or("no layer")?.ack_configure(serial);
-                canvas.draw(&globals, q, exact, logical, |_, _| 255)?;
+                canvas.draw(&globals, handle, exact, logical, |_, _| 255)?;
                 eprintln!("layer buffer {}x{}", exact.0, exact.1);
             }
             Role::Window => {
                 window.as_ref().ok_or("no window")?.ack_configure(serial);
-                draw_window(mode, &mut canvas, &globals, q, logical, exact, state.preferred)?;
+                draw_window(
+                    mode,
+                    &mut canvas,
+                    &globals,
+                    handle,
+                    logical,
+                    state.preferred,
+                )?;
 
                 if mode == "scale-popup" && popup.is_none() {
                     let xdg = window.as_ref().ok_or("no window")?;
-                    popup = Some(open_popup(&compositor, &viewporter, &fractions, &base, xdg, q));
+                    popup = Some(open_popup(
+                        &compositor,
+                        &viewporter,
+                        &fractions,
+                        &base,
+                        xdg,
+                        handle,
+                    ));
                 }
             }
             Role::Popup => {
@@ -188,7 +177,13 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
                 xdg.ack_configure(serial);
                 let (x, y, w, h) = state.popup.ok_or("no popup configure")?;
                 eprintln!("popup configure {x} {y} {w} {h}");
-                canvas.draw(&globals, q, physical((w, h), state.preferred), (w, h), |_, _| 200)?;
+                canvas.draw(
+                    &globals,
+                    handle,
+                    physical((w, h), state.preferred),
+                    (w, h),
+                    |_, _| 200,
+                )?;
                 eprintln!("popup drawn");
             }
         }
@@ -199,20 +194,25 @@ fn draw_window(
     mode: &str,
     canvas: &mut Canvas,
     globals: &GlobalList,
-    q: &QueueHandle<Scaled>,
+    handle: &QueueHandle<Scaled>,
     logical: (i32, i32),
-    exact: (i32, i32),
     preferred: u32,
 ) -> Result<(), Error> {
+    let exact = physical(logical, preferred);
+
     match mode {
         "scale-legacy" => {
             let half = logical.0 / 2;
-            canvas.draw(globals, q, logical, logical, |x, _| if x < half { 50 } else { 200 })?;
+            canvas.draw(globals, handle, logical, logical, |x, _| {
+                if x < half { 50 } else { 200 }
+            })?;
             eprintln!("legacy buffer {}x{}", logical.0, logical.1);
         }
-        "scale-popup" => canvas.draw(globals, q, exact, logical, |_, _| 95)?,
+        "scale-popup" => canvas.draw(globals, handle, exact, logical, |_, _| 95)?,
         _ => {
-            canvas.draw(globals, q, exact, logical, |x, _| if x % 2 == 0 { 40 } else { 200 })?;
+            canvas.draw(globals, handle, exact, logical, |x, _| {
+                if x % 2 == 0 { 40 } else { 200 }
+            })?;
             eprintln!(
                 "fractional buffer {}x{} logical {}x{} scale {preferred}",
                 exact.0, exact.1, logical.0, logical.1
@@ -223,27 +223,84 @@ fn draw_window(
     Ok(())
 }
 
+/// Prints `output scale <n> logical <w>x<h>` from wl_output and xdg-output.
+fn print_output(
+    globals: &GlobalList,
+    queue: &mut wayland_client::EventQueue<Scaled>,
+    state: &mut Scaled,
+) -> Result<(), Error> {
+    let handle = &queue.handle();
+    let output: wl_output::WlOutput = globals.bind(handle, 2..=4, ())?;
+    let outputs: xdg_output_manager::ZxdgOutputManagerV1 = globals.bind(handle, 3..=3, ())?;
+    outputs.get_xdg_output(&output, handle, ());
+    queue.roundtrip(state)?;
+
+    let (width, height) = state.logical_output.ok_or("no xdg-output size")?;
+    eprintln!(
+        "output scale {} logical {width}x{height}",
+        state.output_scale
+    );
+
+    Ok(())
+}
+
+/// Makes `surface` a top layer panel (`scale-layer`) or a toplevel.
+fn assign_role(
+    mode: &str,
+    globals: &GlobalList,
+    handle: &QueueHandle<Scaled>,
+    base: &xdg_wm_base::XdgWmBase,
+    surface: &wl_surface::WlSurface,
+) -> Result<
+    (
+        Option<xdg_surface::XdgSurface>,
+        Option<layer::ZwlrLayerSurfaceV1>,
+    ),
+    Error,
+> {
+    if mode != "scale-layer" {
+        let xdg = base.get_xdg_surface(surface, handle, Role::Window);
+        xdg.get_toplevel(handle, ());
+        return Ok((Some(xdg), None));
+    }
+
+    let shell: shell::ZwlrLayerShellV1 = globals.bind(handle, 1..=4, ())?;
+    let panel = shell.get_layer_surface(
+        surface,
+        None,
+        shell::Layer::Top,
+        "panel".into(),
+        handle,
+        Role::Layer,
+    );
+    panel.set_anchor(layer::Anchor::Top | layer::Anchor::Left | layer::Anchor::Right);
+    panel.set_size(0, 20);
+    panel.set_exclusive_zone(20);
+
+    Ok((None, Some(panel)))
+}
+
 /// A 20x20 popup anchored at 10,10 of the window, drawn on configure.
 fn open_popup(
     compositor: &wl_compositor::WlCompositor,
     viewporter: &wp_viewporter::WpViewporter,
-    fractions: &fractional_manager::WpFractionalScaleManagerV1,
+    fractions: &fractional::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
     base: &xdg_wm_base::XdgWmBase,
     parent: &xdg_surface::XdgSurface,
-    q: &QueueHandle<Scaled>,
+    handle: &QueueHandle<Scaled>,
 ) -> (xdg_surface::XdgSurface, Canvas) {
-    let surface = compositor.create_surface(q, ());
-    fractions.get_fractional_scale(&surface, q, ());
-    let viewport = viewporter.get_viewport(&surface, q, ());
+    let surface = compositor.create_surface(handle, ());
+    fractions.get_fractional_scale(&surface, handle, ());
+    let viewport = viewporter.get_viewport(&surface, handle, ());
 
-    let positioner = base.create_positioner(q, ());
+    let positioner = base.create_positioner(handle, ());
     positioner.set_size(20, 20);
     positioner.set_anchor_rect(10, 10, 1, 1);
     positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
     positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
 
-    let xdg = base.get_xdg_surface(&surface, q, Role::Popup);
-    xdg.get_popup(Some(parent), &positioner, q, ());
+    let xdg = base.get_xdg_surface(&surface, handle, Role::Popup);
+    xdg.get_popup(Some(parent), &positioner, handle, ());
     surface.commit();
 
     let canvas = Canvas {

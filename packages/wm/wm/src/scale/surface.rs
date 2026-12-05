@@ -76,7 +76,10 @@ impl Placement {
 impl Geometry {
     /// Surface-coordinate damage in buffer pixels. Exact for plain buffer
     /// scales; viewports and transforms damage the whole buffer.
-    pub fn surface_damage_to_buffer(&self, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    pub fn surface_damage_to_buffer(
+        &self,
+        (x, y, w, h): (i32, i32, i32, i32),
+    ) -> (i32, i32, i32, i32) {
         if self.source.is_some() || self.destination.is_some() || !self.transform.is_normal() {
             return (0, 0, i32::MAX, i32::MAX);
         }
