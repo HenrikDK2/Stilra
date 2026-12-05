@@ -52,8 +52,7 @@ impl Painter<'_> {
                 crate::drawer::EMPTY_HEIGHT,
             );
 
-            self.ui.label(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label(
                 "No controls available",
                 Style::Caption,
                 note,
@@ -115,8 +114,7 @@ impl Painter<'_> {
 
         let text = Rect::new(pill.x + 34, pill.y, pill.width - 40, pill.height);
 
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             &format!("{level} %"),
             Style::Title,
             text,
@@ -184,10 +182,9 @@ impl Painter<'_> {
         let line = |top: i32, height: i32| Rect::new(text_x, rect.y + top, width, height);
         let theme = &content.config.theme;
 
-        self.ui
-            .label_left(&mut content.text, title, Style::Title, line(8, 19), ink);
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme)
+            .label_left(title, Style::Title, line(8, 19), ink);
+        self.brush(&mut content.text, theme).label_left(
             &subtitle,
             Style::Caption,
             line(27, 16),
@@ -256,15 +253,13 @@ impl Painter<'_> {
             (value, title)
         };
 
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             first,
             Style::Title,
             Rect::new(text_x, middle - 18, width, 19),
             theme.text1,
         );
-        self.ui.label_left(
-            &mut content.text,
+        self.brush(&mut content.text, theme).label_left(
             second,
             Style::Caption,
             Rect::new(text_x, middle + 1, width, 16),

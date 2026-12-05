@@ -28,17 +28,15 @@ impl Painter<'_> {
     pub fn app_icon(&mut self, icons: &mut Icons, app_id: &str, rect: Rect, size: i32) -> bool {
         let scale = self.scale();
         let wanted = scale.physical(size) as u32;
-        let square = rect.place(size, size, 0.5, 0.5).scaled(scale);
+        let x = rect.x + (rect.width - size) / 2;
+        let y = rect.y + (rect.height - size) / 2;
 
-        let Some(raster) = icons.get(app_id, wanted, 1) else {
-            return false;
-        };
-
-        let extent = raster.side as usize;
-
-        self.canvas
-            .draw_premultiplied(&raster.pixels, extent, extent, square.x, square.y);
-
-        true
+        icons.paint(
+            &mut self.canvas,
+            app_id,
+            wanted,
+            1,
+            (scale.physical(x), scale.physical(y)),
+        )
     }
 }

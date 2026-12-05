@@ -99,10 +99,10 @@ libs/                shared libraries
       src/png/       PNG row filtering and sample conversion
       src/thumbnail/ cover tiles and bounded memory LRU; optional `thumbnail-cache` adds a disk LRU
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits with optional masks
-    icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
+    icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, cached canvas paint and queued idle loading
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (controls, menus, modal forms, progress, borrowed list and grid models, breadcrumbs and collapsible sections), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
+    ui/              lib `stilra-ui`: GUI toolkit: `Rect`, `ViewportGrid`, `Damage` (rect list), `Look` (shared theme and font config), `Painter` + `Shapes` cache, `Widgets` and `Brush` for themed region paint, `BoxShadow`, `interact` (`Interact` hover/press, `Focus`, `State`), `widgets` (controls, menus, modal forms, progress, borrowed list and grid models, breadcrumbs and collapsible sections), `Text` label cache (LRU, ellipsis, wrap), glyphs; feature `timed`: `TimedIndicator` via `stilra-wlclient` deadlines; feature `icons`: theme app icons via `stilra-icons`
       src/retained.rs  widget layout diff, in-place row reuse and exposed repaint clips
       src/text_edit.rs  single-line UTF-8 edits and selection
       src/text_edit/field.rs  focused text field and selection painting

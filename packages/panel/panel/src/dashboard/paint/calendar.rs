@@ -15,8 +15,7 @@ impl Painter<'_> {
             week_numbers: calendar.week_numbers,
         };
 
-        self.round(body, 18, theme.popover, 0);
-        self.round(body, 18, theme.border, 1);
+        self.brush(&mut content.text, theme).popover(body, 18, true);
 
         self.calendar_time(content, &geometry);
         let theme = &content.config.theme;
@@ -49,8 +48,8 @@ impl Painter<'_> {
         ] {
             let digits = Rect::new(time.x + offset, time.y, 64, time.height);
 
-            self.ui
-                .label(&mut content.text, text, Style::DrawerTime, digits, color);
+            self.brush(&mut content.text, theme)
+                .label(text, Style::DrawerTime, digits, color);
         }
     }
 
@@ -81,8 +80,7 @@ impl Painter<'_> {
             };
 
             self.round(pill, 14, fill, 0);
-            self.ui.label(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label(
                 "Today",
                 Style::Date,
                 pill,
@@ -115,8 +113,7 @@ impl Painter<'_> {
             .into_iter()
             .enumerate()
         {
-            self.ui.label(
-                &mut content.text,
+            self.brush(&mut content.text, theme).label(
                 name,
                 Style::Date,
                 geometry.column(column),
@@ -129,8 +126,7 @@ impl Painter<'_> {
                 let number = week[0].iso_week().1;
                 let digits = [b'0' + number / 10, b'0' + number % 10];
 
-                self.ui.label(
-                    &mut content.text,
+                self.brush(&mut content.text, theme).label(
                     std::str::from_utf8(&digits).unwrap_or_default(),
                     Style::Date,
                     geometry.week_number(row),
@@ -164,8 +160,8 @@ impl Painter<'_> {
                 let text =
                     std::str::from_utf8(&digits[usize::from(day.day < 10)..]).unwrap_or_default();
 
-                self.ui
-                    .label(&mut content.text, text, Style::Workspace, cell, color);
+                self.brush(&mut content.text, theme)
+                    .label(text, Style::Workspace, cell, color);
             }
         }
     }

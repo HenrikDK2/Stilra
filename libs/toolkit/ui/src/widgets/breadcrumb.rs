@@ -107,10 +107,6 @@ impl<T> Breadcrumb<T> {
 impl Breadcrumb<()> {
     /// Paint the entry background while the caller owns text and cursor painting.
     pub fn paint_entry_frame(brush: &mut Brush, area: Rect, radius: i32, border: Option<Rgba>) {
-        brush.painter.fill(area, radius, brush.theme.card);
-
-        if let Some(border) = border {
-            brush.painter.ring(area, radius, 1, border);
-        }
+        brush.frame(area, radius, brush.theme.card, border);
     }
 }

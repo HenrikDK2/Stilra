@@ -135,15 +135,6 @@ impl Menu {
         self.paint_indexed(brush, area, items.len(), |index| items[index]);
     }
 
-    /// Paint a popover surface, optionally outlined for a standalone popup.
-    pub fn paint_card(brush: &mut Brush, area: Rect, border: bool) {
-        brush.painter.fill(area, 14, brush.theme.popover);
-
-        if border {
-            brush.painter.ring(area, 14, 1, brush.theme.border);
-        }
-    }
-
     /// Paint visible rows directly from a model, with the same focus and scroll as slices.
     pub fn paint_indexed<'a>(
         &mut self,

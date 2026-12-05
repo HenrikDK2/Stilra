@@ -4,7 +4,7 @@
 //! [`Interact`](crate::interact::Interact) and [`Focus`](crate::interact::Focus).
 //!
 //! ```
-//! use stilra_ui::{Brush, Look, Painter, Rect, Shapes, Text, interact::State};
+//! use stilra_ui::{Look, Painter, Rect, Shapes, Text, interact::State};
 //! use stilra_ui::widgets::{Button, Toggle};
 //!
 //! let look = Look::parse("");
@@ -12,7 +12,7 @@
 //! let mut shapes = Shapes::default();
 //! let mut pixels = vec![0; 200 * 100];
 //! let mut painter = Painter::new(&mut pixels, (200, 100), 1, &mut shapes);
-//! let mut brush = Brush::new(&mut painter, &mut text, &look.theme);
+//! let mut brush = painter.widgets(&mut text, &look.theme);
 //!
 //! let hovered = State { hover: true, ..State::default() };
 //! Button::new(Rect::new(8, 8, 96, 32), "Share").primary().paint(&mut brush, hovered);
@@ -41,7 +41,7 @@ mod toggle;
 mod views;
 
 pub use breadcrumb::Breadcrumb;
-pub use brush::Brush;
+pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};
 pub use capacity::{capacity_bar, capacity_outline};
 pub use choice::{Segmented, Tab, segments};

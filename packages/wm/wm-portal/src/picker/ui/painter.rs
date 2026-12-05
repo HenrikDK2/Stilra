@@ -46,7 +46,7 @@ impl<'a> Painter<'a> {
 impl<'a> Painter<'a> {
     /// Bundle for toolkit widgets.
     pub fn brush(&mut self) -> Brush<'_, 'a> {
-        Brush::new(&mut self.ui, &mut *self.text, self.theme)
+        self.ui.widgets(self.text, self.theme)
     }
 
     pub fn clip(&mut self, rect: Rect) {

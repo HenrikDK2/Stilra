@@ -1,6 +1,6 @@
 //! Drawing context for one frame of a surface: canvas, retained shapes, scale.
 
-use crate::{Rect, Rgba, Shapes, Text, Theme, text::Style};
+use crate::{Brush, Rect, Rgba, Shapes, Text, Theme, text::Style};
 use stilra_raster::{Canvas, Color, IconKind};
 use stilra_scale::Scale;
 
@@ -90,6 +90,15 @@ impl<'a> Painter<'a> {
 
     pub fn scale(&self) -> Scale {
         self.scale
+    }
+
+    /// Attach shared text and theme to the current target and clip.
+    pub fn widgets<'b>(&'b mut self, text: &'b mut Text, theme: &'b Theme) -> Brush<'b, 'a> {
+        Brush {
+            painter: self,
+            text,
+            theme,
+        }
     }
 
     /// Rounded rectangle filled with straight RGBA `rgba`.

@@ -43,27 +43,13 @@ impl Painter<'_> {
         text: &mut Text,
         glyph: Rgba,
     ) {
-        let scale = self.scale;
         let icon = icon_size(rect);
-        let x = rect.x + (rect.width - icon) / 2;
-        let y = rect.y + (rect.height - icon) / 2;
-        let wanted = scale.physical(icon) as u32;
 
-        if let Some(raster) = icons.get(app_id, wanted, 1) {
-            // The loader scales every icon to the requested side, so it fits the inner square.
-            let side = raster.side as usize;
-            self.ui.canvas.draw_premultiplied(
-                &raster.pixels,
-                side,
-                side,
-                scale.physical(x),
-                scale.physical(y),
-            );
-
+        if self.ui.app_icon(icons, app_id, rect, icon) {
             return;
         }
 
-        let badge = Rect::new(x, y, icon, icon);
+        let badge = rect.place(icon, icon, 0.5, 0.5);
         let initial: String = app_id
             .chars()
             .next()

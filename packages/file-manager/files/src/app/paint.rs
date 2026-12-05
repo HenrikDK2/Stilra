@@ -1,5 +1,5 @@
 use stilra_app::{
-    ui::{Brush, Rect, Rgba, text::Style},
+    ui::{Brush, Rect, Rgba, Widgets, text::Style},
     wl::Error,
 };
 
@@ -93,7 +93,7 @@ impl App {
             (window.role.surface(), self.view_size),
             (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
-            (text, theme, &mut window.shapes),
+            Widgets::new(text, theme, &mut window.shapes),
             |brush| {
                 let clip = brush.painter.clip();
                 brush.painter.fill(layout.full, 0, background);

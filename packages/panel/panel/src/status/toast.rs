@@ -1,6 +1,6 @@
 use crate::{Result, State, content::Content, scale::ScaleTarget};
 use stilra_app::{NamedView, PixelCanvas};
-use stilra_ui::{Painter, Rect, Shapes, text::Style};
+use stilra_ui::{Rect, Shapes, Widgets, text::Style};
 use stilra_wlclient::{LayerSurface, Size};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -59,31 +59,30 @@ impl Toasts {
         view.paint(shm, queue, |size, memory| {
             self.canvas.paint(size, memory, |pixels| {
                 pixels.fill(0);
-                let mut painter = Painter::new(
+                let area = Rect::new(0, 0, logical.width as i32, logical.height as i32);
+                Widgets::new(&mut content.text, theme, &mut self.shapes).draw(
                     pixels,
-                    (logical.width as i32, logical.height as i32),
+                    area,
                     scale,
-                    &mut self.shapes,
+                    |brush| {
+                        for (index, item) in notifications.toasts().take(ROWS).enumerate() {
+                            let y = index as i32 * (ROW_HEIGHT + ROW_GAP);
+                            brush.popover(Rect::new(0, y, WIDTH, ROW_HEIGHT), 8, false);
+                            brush.label_left(
+                                &item.summary,
+                                Style::new(13, 600),
+                                Rect::new(12, y + 6, WIDTH - 24, 22),
+                                theme.text1,
+                            );
+                            brush.label_left(
+                                &item.body,
+                                Style::new(12, 400),
+                                Rect::new(12, y + 28, WIDTH - 24, 22),
+                                theme.text2,
+                            );
+                        }
+                    },
                 );
-
-                for (index, item) in notifications.toasts().take(ROWS).enumerate() {
-                    let y = index as i32 * (ROW_HEIGHT + ROW_GAP);
-                    painter.fill(Rect::new(0, y, WIDTH, ROW_HEIGHT), 8, theme.popover);
-                    painter.label_left(
-                        &mut content.text,
-                        &item.summary,
-                        Style::new(13, 600),
-                        Rect::new(12, y + 6, WIDTH - 24, 22),
-                        theme.text1,
-                    );
-                    painter.label_left(
-                        &mut content.text,
-                        &item.body,
-                        Style::new(12, 400),
-                        Rect::new(12, y + 28, WIDTH - 24, 22),
-                        theme.text2,
-                    );
-                }
             });
         })?;
         Ok(())

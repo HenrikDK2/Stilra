@@ -1,9 +1,6 @@
 use stilra_app::{
     Size,
-    ui::{
-        Rect, Text,
-        widgets::{Menu, MenuItem},
-    },
+    ui::{Rect, Text, Widgets, widgets::MenuItem},
     wl::Error,
 };
 
@@ -93,10 +90,10 @@ impl PopupMenu {
             (self.role.surface(), size),
             (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
-            (text, &settings.look.theme, &mut self.shapes),
+            Widgets::new(text, &settings.look.theme, &mut self.shapes),
             |brush| {
                 if properties.is_some() || open_with.is_some() {
-                    Menu::paint_card(brush, area, false);
+                    brush.popover(area, 14, false);
                 }
 
                 if let Some(rows) = properties {

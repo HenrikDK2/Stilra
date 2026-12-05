@@ -95,11 +95,7 @@ impl<'a> Menu<'a> {
 
             let bounds = self.bounds.map(|bounds| bounds(window.size()));
             window.draw_region(bounds, |painter, _| {
-                paint(
-                    model,
-                    &mut stilra_ui::Brush::new(painter, &mut text, &look.theme),
-                    &layout,
-                )
+                paint(model, &mut painter.widgets(&mut text, &look.theme), &layout)
             })?;
             Ok(ControlFlow::Continue(None))
         })?;

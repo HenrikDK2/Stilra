@@ -10,7 +10,7 @@ use crate::{
 
 use std::{cell::RefCell, ops::ControlFlow, time::Duration};
 use stilra_sys::time::monotonic_ns;
-use stilra_ui::{Brush, IconKind, Look, Rect, Text, widgets::Indicator as IndicatorCard};
+use stilra_ui::{IconKind, Look, Rect, Text, widgets::Indicator as IndicatorCard};
 
 /// Content of an indicator card.
 ///
@@ -178,7 +178,7 @@ impl<R: Card> Popup<R> {
             }
 
             let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
-            card.paint(&mut Brush::new(painter, text, theme), rect, 0);
+            card.paint(&mut painter.widgets(text, theme), rect, 0);
         })?;
 
         Ok(ControlFlow::Continue(Some(*deadline)))
