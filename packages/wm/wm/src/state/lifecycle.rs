@@ -55,6 +55,7 @@ impl State {
             resize_serial: None,
             prefer_size: false,
             app_id: None,
+            tag: None,
             title: String::new(),
             pass_combos: Vec::new(),
             top: None,
@@ -232,6 +233,7 @@ impl State {
 
                 s.pass_combos.clear();
                 s.app_id = None;
+                s.tag = None;
                 s.title.clear();
                 s.top = None;
                 s.layer = None;

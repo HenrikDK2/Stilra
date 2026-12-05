@@ -164,8 +164,8 @@ requests!(
                 );
                 top.pass_combos.sort_unstable();
                 top.pass_combos.dedup();
-                top.settings = s.window.resolve(&s.apps, Some(&app_id));
                 top.app_id = Some(app_id);
+                top.settings = s.window.resolve(&s.apps, top.window());
                 top.resolve_outline(s.outline, &s.apps);
                 s.foreign.changed();
 

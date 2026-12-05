@@ -113,6 +113,7 @@ requests!(
 
                 if let Some(surf) = s.prepare(surface) {
                     surf.app_id = None;
+                    surf.tag = None;
                     surf.title.clear();
                     surf.pass_combos.clear();
                     surf.top = Some(top)

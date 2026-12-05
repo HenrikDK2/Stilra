@@ -208,7 +208,7 @@ impl State {
                         }
 
                         if !s.mapped {
-                            s.settings = self.window.resolve(&self.apps, s.app_id.as_deref());
+                            s.settings = self.window.resolve(&self.apps, s.window());
                             s.resolve_outline(self.outline, &self.apps);
                             s.map_generation += 1;
                             s.mapped = true;

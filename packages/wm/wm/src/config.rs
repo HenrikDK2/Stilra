@@ -185,7 +185,7 @@ impl State {
         self.apply_apps(config.apps, config.screenshare);
 
         for surface in &mut self.surfaces {
-            surface.settings = self.window.resolve(&self.apps, surface.app_id.as_deref());
+            surface.settings = self.window.resolve(&self.apps, surface.window());
             let shown = surface.border_color;
             surface.resolve_outline(self.outline, &self.apps);
 

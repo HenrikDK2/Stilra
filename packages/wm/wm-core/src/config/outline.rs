@@ -1,6 +1,6 @@
 //! Window border colors shared by the `window` block and `app` blocks.
 
-use super::app::{App, matches};
+use super::app::{App, Window};
 
 /// Straight (non-premultiplied) RGBA border colors of focused and unfocused windows.
 ///
@@ -27,11 +27,11 @@ impl Default for Outline {
 
 impl Outline {
     /// Applies every app rule matching `id` in configuration order; later rules win.
-    pub fn resolve(mut self, apps: &[App], id: Option<&str>) -> Self {
-        if let Some(id) = id {
-            for app in apps.iter().filter(|app| matches(&app.pattern, id)) {
-                app.outline.apply(&mut self);
-            }
+    pub fn resolve<'a>(mut self, apps: &[App], window: impl Into<Window<'a>>) -> Self {
+        let window = window.into();
+
+        for app in apps.iter().filter(|app| window.matches(&app.pattern)) {
+            app.outline.apply(&mut self);
         }
 
         self

@@ -50,6 +50,8 @@ pub struct Surface {
     pub ever_floated: bool,
     pub prefer_size: bool,
     pub app_id: Option<String>,
+    /// `xdg_toplevel_tag_v1` tag; app rules labeled `tag:<name>` match it.
+    pub tag: Option<String>,
     pub title: String,
     pub map_generation: u64,
     pub pass_combos: Vec<wm_core::config::Combo>,

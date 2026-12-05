@@ -90,6 +90,7 @@ mod screencopy_client;
 mod share_client;
 mod single_pixel_client;
 mod subsurface_client;
+mod tag_client;
 mod window_client;
 #[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -161,6 +162,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             top.set_app_id(app_id);
+        }
+
+        if std::env::args().nth(2).as_deref() == Some("--tag") {
+            tag_client::set_tag(&g, &top, q, &std::env::args().nth(3).unwrap_or_default())?;
         }
 
         if small {

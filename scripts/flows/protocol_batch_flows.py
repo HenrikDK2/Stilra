@@ -191,6 +191,26 @@ def system_bell():
         assert len([row for row in s.finish() if row[0] == "bell"]) == 3
 
 
+def toplevel_tag():
+    rule = "app tag:glass {\n opacity = 50%\n}\n"
+
+    # A window tagged `glass` gets the rule, whatever its app id.
+    with session(config=rule) as s:
+        s.client(96, "--tag", "glass")
+        frame = s.frame()
+
+        for got, under in zip(frame.pixel(8, 8), BG):
+            assert abs(got - (96 + under) / 2) <= 1, frame.pixel(8, 8)
+
+        s.finish()
+
+    # The app id `glass` is not the tag `glass`.
+    with session(config=rule) as s:
+        s.client(96, "--app-id", "glass")
+        s.frame((8, 8, 96))
+        s.finish()
+
+
 def named_flows():
     """Protocol batch flows by name, for the session-smoke runner."""
     return {
@@ -200,4 +220,5 @@ def named_flows():
         "content-type": content_type,
         "dialog": dialog,
         "system-bell": system_bell,
+        "toplevel-tag": toplevel_tag,
     }
