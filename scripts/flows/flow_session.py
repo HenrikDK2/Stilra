@@ -187,7 +187,8 @@ class Session:
         assert self.wm.wait() == 0
         assert not (self.path / "wm-test").exists() and not (self.path / "wm-test.lock").exists()
 
-        return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
+        with phase("trace"):
+            return [s.split()[1:] for s in (self.path / "trace").read_text().splitlines()]
 
 
 @contextmanager

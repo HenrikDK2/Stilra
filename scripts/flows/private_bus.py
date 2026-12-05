@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from xml.sax.saxutils import escape
 
 from flow_session import line
+from session_io import phase
 
 
 @contextmanager
@@ -26,15 +27,21 @@ def private_bus(directory, address=None, *, config=None, policy=None, env=None, 
 
     mode = f"--config-file={config}" if config else "--session"
 
-    with subprocess.Popen(
-        ["dbus-daemon", mode, "--nofork", "--print-address=1", f"--address={address}"],
-        stdout=subprocess.PIPE,
-        stderr=stderr,
-        env=env,
-        start_new_session=True,
-    ) as daemon:
+    with phase("bus_startup"):
+        daemon = subprocess.Popen(
+            ["dbus-daemon", mode, "--nofork", "--print-address=1", f"--address={address}"],
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            env=env,
+            start_new_session=True,
+        )
+
+    with daemon:
         try:
-            ready = line(daemon.stdout, b"^unix:")
+            with phase("bus_startup"):
+                ready = line(daemon.stdout, b"^unix:")
             yield ready.strip().decode()
         finally:
-            daemon.kill()
+            with phase("teardown"):
+                daemon.kill()
+                daemon.wait()

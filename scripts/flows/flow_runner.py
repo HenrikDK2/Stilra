@@ -11,6 +11,7 @@ import math
 import multiprocessing
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -65,9 +66,22 @@ def timed_flow(name):
 
 
 def report_phases(name, elapsed, phases):
-    durations = [phases.get(phase, 0) for phase in ("wm_startup", "client_startup", "first_frame")]
+    durations = [
+        phases.get(phase, 0)
+        for phase in ("wm_startup", "client_startup", "first_frame", "bus_startup", "trace")
+    ]
     durations += [elapsed - sum(phases.values()), phases.get("teardown", 0), elapsed]
     print(f"PHASE {name} " + " ".join(f"{value * 1000:.1f}" for value in durations))
+
+
+def first_x11_display():
+    """Find a likely free display without probing the lock prefix in each wm."""
+    lock = re.compile(r"\.X([1-9][0-9]{0,4})-lock").fullmatch
+
+    with os.scandir("/tmp") as entries:
+        occupied = {int(match[1]) for entry in entries if (match := lock(entry.name))}
+
+    return next((number for number in range(1, 65536) if number not in occupied), 1)
 
 
 @contextmanager
@@ -118,7 +132,7 @@ def run(flows, names):
         # Two independent headless sessions overlap frame and protocol waits.
         # Dedicated GPU and pacing flows still use the full mask by themselves.
         logical_cpus = len(os.sched_getaffinity(0))
-        workers = min(cores, max(2, logical_cpus // 6))
+        workers = min(logical_cpus, max(2, min(cores, logical_cpus // 6)))
         # Keep font search roots stable so independent sessions can share the index.
         # Flows that exercise installed desktop entries or cold caches supply their own.
         shared = Path(directory)
@@ -126,6 +140,7 @@ def run(flows, names):
             "XDG_CACHE_HOME": str(shared / "cache"),
             "XDG_DATA_HOME": str(shared / "data"),
             "XDG_DATA_DIRS": str(shared / "share"),
+            "WM_TEST_X11_DISPLAY_START": str(first_x11_display()),
             # Keep Mesa's compiled shader cache across the separate flow suites.
             "MESA_SHADER_CACHE_DIR": os.getenv("MESA_SHADER_CACHE_DIR")
             or os.getenv("XDG_CACHE_HOME")
@@ -151,7 +166,10 @@ def run(flows, names):
     failures = 0
 
     if os.environ.get("WM_FLOW_PHASES") == "1":
-        print("Phases (ms): wm startup, client startup, first frame, wait/work, teardown, total")
+        print(
+            "Phases (ms): wm startup, client startup, first frame, bus startup, trace, "
+            "wait/work, teardown, total"
+        )
 
     for name, elapsed, failure, phases in timings:
         budget = (

@@ -66,11 +66,19 @@ impl Drop for Running {
 }
 
 impl Server {
-    pub fn reserve(dir: &Path, runtime: &Path) -> io::Result<Self> {
+    pub fn reserve(dir: &Path, runtime: &Path, headless: bool) -> io::Result<Self> {
         let sockets = dir.join(".X11-unix");
         fs::create_dir_all(&sockets)?;
 
-        for n in 1..=65535 {
+        // The flow runner shares one directory scan across its fresh sessions.
+        // The hint can go stale, so still try every display under the normal locks.
+        let first = headless
+            .then(|| std::env::var("WM_TEST_X11_DISPLAY_START").ok())
+            .flatten()
+            .and_then(|value| value.parse::<std::num::NonZeroU16>().ok())
+            .map_or(1, std::num::NonZeroU16::get);
+
+        for n in (first..=u16::MAX).chain(1..first) {
             let path = dir.join(format!(".X{n}-lock"));
 
             let mut file = match File::create_new(&path) {
