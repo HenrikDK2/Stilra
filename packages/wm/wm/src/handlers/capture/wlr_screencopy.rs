@@ -1,6 +1,6 @@
 //! `zwlr_screencopy_manager_v1` v3: output and region capture over `capture/`.
 //!
-//! Behavior: `docs/phase1.md` `## Screen sharing`. Each manager owns hidden
+//! Behavior: `docs/behavior.md` `## Screen sharing`. Each manager owns hidden
 //! capture sessions that keep the damage of the client's buffers across
 //! frames, so `copy_with_damage` reports damage per buffer. Frames that
 //! overlap on one manager use separate sessions. `overlay_cursor` is accepted

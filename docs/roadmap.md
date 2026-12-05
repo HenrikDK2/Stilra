@@ -1,6 +1,6 @@
 # Roadmap
 
-Behavior lives in `phase1.md`, history in git. After merge, lead alone clears the slice from **Now** and applies the slice report's `roadmap:` line to **Done**, **Next**, and **Blocked** as applicable.
+Behavior lives in `behavior.md`, history in git. After merge, lead alone clears the slice from **Now** and applies the slice report's `roadmap:` line to **Done**, **Next**, and **Blocked** as applicable.
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Panel on `stilra-app`:** Runtime, LayerViews, adapters; main 324 -> 138 lines.
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
-- **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered; fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
+- **Tests:** flow gaps: 34 of 42 untested `behavior.md` behaviors covered; fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
 - **Stage 2 Vulkan startup:** load only the render node's Vulkan driver (direct driver loading, fallback to stock enumeration): idle startup 190 -> 105 ms, no lavapipe/dzn mappings (+7536 B).
 - **Stage 2 capture (#8, closed at -7.8%):** portal job allocation per frame removed (-5472 B); rotated capture rows measured; narrow Vulkan ring passes rejected (ring +150/+250 µs targets open).
 - **Stage 2 GPU resample (#5, round 1):** scale-1.5 commit p99 -12 to -19% (5120x1440 Vulkan 50.2 -> 40.5 ms), exact frames, -112 B.
@@ -122,7 +122,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts, logical relative pointer, finger-follow swipe, tap-drag/thumb/click areas, tablet pads and tools, `gestures` config.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
 - **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
-- **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)); fingerprint unlock, logind `Inhibit` fd and suspend, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil excluded from captures.
+- **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](behavior.md#idle-and-power)); fingerprint unlock, logind `Inhibit` fd and suspend, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil excluded from captures.
 - **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons, drag icons, keyboard/touch grabs, synced subsurface trees, bell flash, sub-1 % alpha, inline single-pixel buffers.
 
 ## Stage 2: bug fixing and performance

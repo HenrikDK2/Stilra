@@ -1,6 +1,6 @@
 # Screen sharing mockups
 
-Current behavior and settings are in [Phase 1](../../phase1.md#screen-sharing). Mockups include planned UI.
+Current behavior and settings are in [behavior specification](../../behavior.md#screen-sharing). Mockups include planned UI.
 
 Mockup: `mockup.html?state=<s>`. Renders:
 

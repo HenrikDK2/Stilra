@@ -1,7 +1,7 @@
 //! Pointer in share streams: drawn into the slot pixels (`embedded`) or sent as
 //! `cursor` and `cursor_image` events (`metadata`).
 //!
-//! Behavior: `docs/phase1.md` `## Screen sharing`, Cursor. The pointer is placed
+//! Behavior: `docs/behavior.md` `## Screen sharing`, Cursor. The pointer is placed
 //! once per loop pass from the sprite `flush_capture` already computed, so pointer
 //! motion adds no wakeup and no per-event allocation; an image is encoded only when
 //! it changes.

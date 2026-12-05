@@ -104,7 +104,7 @@ while running. Make changes in Nix when using a managed config.
 
 `output`, `outputs`, `keybinds`, `panel`, `wallpaper` and `theme` have
 typed options. Unset fields inherit the Stilra defaults. The freeform settings
-use the names and values from [the config grammar](phase1.md#config).
+use the names and values from [the config grammar](behavior.md#config).
 
 - Attrsets form blocks. Use a header like `"app discord"` for a named block.
   Lists of attrsets repeat a block. Use `_entries` to preserve order or emit

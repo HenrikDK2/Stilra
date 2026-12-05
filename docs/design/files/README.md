@@ -139,7 +139,7 @@ Open with ▸: apps registered for the MIME type, default first, then "Other app
 
 ## Config (`## Config` grammar)
 
-Block, keys and defaults: `phase1.md` `## Files`.
+Block, keys and defaults: `behavior.md` `## Files`.
 
 - Same file, path rules and syntax as the wm config (`## Config`: quoting, comments, nested blocks), read through `stilra-config`. `archiver` is quoted like `start`; `unrar` (fallback for RAR, see Archive extraction) is looked up on `PATH`, no setting. The app reads `files`, `theme`, panel font settings and the top-level `terminal`. Unknown keys or bad values: warning on stderr, default kept (as `panel`). Config change: re-read and redraw, no restart.
 - Colors: shared theme tokens only, see Colors below. No `files`-only color keys.
@@ -148,7 +148,7 @@ Block, keys and defaults: `phase1.md` `## Files`.
 
 ## Colors
 
-Every color is a token of the shared `theme { }` block (see Panel in `docs/phase1.md`). The mockup defines its colors in `:root` with the same token names.
+Every color is a token of the shared `theme { }` block (see Panel in `docs/behavior.md`). The mockup defines its colors in `:root` with the same token names.
 
 | Element | Token |
 | --- | --- |
@@ -286,7 +286,7 @@ Miss timings assume `stilra-image` with 1 worker; re-measure in S9.
 
 ## Spec changes (contract slice)
 
-- `phase1.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
+- `behavior.md`: new `## Files` (process, config block, data sources, idle rule, keyboard summary, trace lines); `## Config` top level lists `files { }` (wm accepts and skips it).
 - `architecture.md`: map entries for `files/*`, `libs/platform/keymap`, `libs/services/config` (planned).
 - wm: `spawn <command>` keybind action; default `Mod+E = spawn files`.
 - `decisions/0005-files-worker-lanes.md`: lanes in the files process.

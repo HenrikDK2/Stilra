@@ -1,6 +1,6 @@
-# Phase 1 spec
+# Desktop behavior specification
 
-Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, GPU composition, KMS backend.
+Expected behavior and configuration for Stilra components.
 
 ## Behavior
 
