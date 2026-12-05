@@ -41,8 +41,10 @@ use protocol::{
     wm_share_v1::{self as manager, WmShareV1},
 };
 
-/// Cursor modes wm produces: hidden only until the embedded cursor lands (capture/cursor.rs, S3).
-const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32;
+/// Cursor modes wm produces: no cursor, drawn into the pixels, or sent as metadata.
+const CURSOR_MODES: u32 = manager::CursorMode::Hidden as u32
+    | manager::CursorMode::Embedded as u32
+    | manager::CursorMode::Metadata as u32;
 
 /// Buffer memory wm allocates: memfd always, udmabuf dma-bufs over it while `/dev/udmabuf` opens.
 pub(crate) fn memory() -> u32 {

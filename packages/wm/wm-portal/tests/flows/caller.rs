@@ -62,7 +62,7 @@ fn portal_properties() {
     let expected = [
         (SCREENCAST, "version", 6),
         (SCREENCAST, "AvailableSourceTypes", 3),
-        (SCREENCAST, "AvailableCursorModes", 3),
+        (SCREENCAST, "AvailableCursorModes", 7),
         (SCREENSHOT, "version", 3),
     ];
 

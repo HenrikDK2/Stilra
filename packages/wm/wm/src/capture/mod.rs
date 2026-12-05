@@ -21,6 +21,7 @@ mod session;
 mod slot_write;
 pub(crate) mod source;
 pub(crate) mod stream;
+pub(crate) mod stream_cursor;
 mod target;
 mod trace;
 mod underlay;

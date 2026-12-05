@@ -11,15 +11,22 @@
 use super::{
     CaptureEvent, StopReason, TOKEN,
     copy::Source,
+    cursor::{self, Draw, Placed},
     damage::FrameDamage,
     jobs::{Finished, Jobs, Outcome, Owner},
     slot_write::{self, Picture},
     source::Desktop,
-    stream::Stream,
+    stream::{Placement, Stream},
+    stream_cursor::{self, Mode},
     target::Target,
 };
 
-use crate::{handlers::share::negotiate, state::PixelStorage, state::State, trace::Event};
+use crate::{
+    handlers::share::{negotiate, protocol::wm_share_session_v1::State as Shown},
+    state::PixelStorage,
+    state::State,
+    trace::Event,
+};
 
 use std::{os::fd::AsFd, sync::Arc};
 use stilra_sys::{dmabuf, event::Poll, time::monotonic_ns};
@@ -29,7 +36,9 @@ const BYTES_PER_PIXEL: usize = 4;
 
 impl State {
     /// Fill armed share slots. Runs from `flush_capture`, once the composed frame is complete.
-    pub(crate) fn flush_streams(&mut self) {
+    ///
+    /// `pointer` is the pointer image on the output, for streams that show it.
+    pub(crate) fn flush_streams(&mut self, pointer: Option<&Placed>) {
         if self.capture.streams.is_empty() {
             return;
         }
@@ -41,9 +50,12 @@ impl State {
         let mut failed = Vec::new();
 
         for stream in &mut self.capture.streams {
+            report_metadata(stream, pointer);
+
             let delivery = Delivery {
                 frame: &self.frame,
                 stride,
+                pointer,
                 composed_ns: self.capture.composed_ns,
                 jobs: &mut self.capture.jobs,
                 poll: &self.dma_poll,
@@ -101,10 +113,37 @@ impl State {
     }
 }
 
+/// The pointer image in slot pixels; none unless the stream shows live content with
+/// the pointer over its source.
+fn slot_pointer(
+    shown: Shown,
+    placement: Option<Placement>,
+    pointer: Option<&Placed>,
+) -> Option<Placed> {
+    if shown != Shown::Live {
+        return None;
+    }
+
+    stream_cursor::in_slot(placement?, pointer?)
+}
+
+/// Metadata streams: tell the portal where the pointer is, once per change.
+fn report_metadata(stream: &mut Stream, pointer: Option<&Placed>) {
+    if stream.cursor.mode != Mode::Metadata {
+        return;
+    }
+
+    let placed = slot_pointer(stream.shown, stream.placement, pointer);
+    let crop = stream.crop();
+
+    stream.cursor.report(&stream.object, placed.as_ref(), crop);
+}
+
 /// What one stream's delivery reads, and the worker queue it hands the write to.
 struct Delivery<'a> {
     frame: &'a PixelStorage,
     stride: usize,
+    pointer: Option<&'a Placed>,
     composed_ns: u64,
     jobs: &'a mut Jobs,
     poll: &'a Poll,
@@ -137,6 +176,28 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
         return Ok(None);
     };
 
+    // Embedded pointer: a move or a new image fills the slot, the sprite rectangles
+    // joining its damage; the sprite itself is drawn over the copied pixels.
+    let draw = (stream.cursor.mode == Mode::Embedded)
+        .then(|| {
+            let placed = slot_pointer(stream.shown, stream.placement, delivery.pointer);
+            let content = stream.placement.map(|placement| placement.content);
+
+            stream_cursor::clipped(placed, content?)
+        })
+        .flatten();
+    let wanted = draw.as_ref().map(Draw::drawn);
+
+    if stream.cursor.mode == Mode::Embedded {
+        if stream.cursor.want(draw.as_ref()) {
+            ring.cursor_changed();
+        }
+
+        let drawn = ring.slots[index].cursor;
+
+        cursor::track(&mut ring.slots[index].damage, drawn, wanted);
+    }
+
     // A slot that missed frames shown through other slots waits for real damage.
     if ring.slots[index].damage.is_empty() || !ring.has_fresh_damage() {
         let first = !std::mem::replace(&mut stream.idle_traced, true);
@@ -157,12 +218,14 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
     let damage = ring.begin_write(index);
     let target = ring.slots[index].target.clone();
     let dmabuf = ring.slots[index].dmabuf.clone();
+    ring.slots[index].cursor = wanted;
 
     let picture = Picture {
         placement: stream.placement,
         card: slot_write::card(stream.shown),
         scaler: stream.scaler.clone(),
         stride: ring.stride,
+        cursor: draw,
     };
 
     let lease = delivery.frame.lend();
@@ -230,6 +293,7 @@ pub(super) fn finish(stream: &mut Stream, done: &Finished) -> Result<Option<Capt
         Outcome::Copied => {}
         Outcome::Revoked => {
             ring.restore(index, &copy.damage);
+            ring.slots[index].cursor = None;
             stream.protect = true;
             return Ok(None);
         }

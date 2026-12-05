@@ -1,0 +1,97 @@
+//! Cursor metadata of a graph buffer (`SPA_META_Cursor`): position, hotspot
+//! and, when the sprite changed, the bitmap.
+
+use stilra_pipewire::abi::meta;
+use stilra_pipewire::meta::{CursorBitmap, CursorMeta, Point, write_cursor};
+use stilra_pipewire::node::VideoFormat;
+use stilra_pipewire::{Error, Result};
+
+use super::link::NodeLink;
+
+const BYTES_PER_PIXEL: usize = 4;
+
+/// The pointer one buffer reports.
+pub(crate) struct CursorFrame<'a> {
+    /// Sprite serial; never 0 (the meta id 0 means "no cursor data").
+    pub id: u32,
+    pub position: (i32, i32),
+    pub hotspot: (i32, i32),
+    /// The sprite is shown; false writes an invisible bitmap.
+    pub visible: bool,
+    /// New sprite: width, height and ARGB8888 premultiplied rows; `None`: unchanged.
+    pub bitmap: Option<(u32, u32, &'a [u8])>,
+}
+
+impl NodeLink {
+    /// Writes `cursor` into graph buffer `buffer_id`; a buffer the consumer
+    /// negotiated no cursor meta for is skipped.
+    pub(crate) fn write_cursor(&mut self, buffer_id: u32, cursor: &CursorFrame<'_>) -> Result<()> {
+        let layout = *self
+            .node
+            .buffer_layout(buffer_id)
+            .ok_or(Error::State("buffer not negotiated"))?;
+
+        let Some(area) = layout.cursor else {
+            return Ok(());
+        };
+
+        let block = self
+            .memory
+            .block(layout.mem_id)
+            .ok_or(Error::State("buffer memory not mapped"))?;
+
+        let format = VideoFormat::Bgra.spa_id();
+        let value = CursorMeta {
+            id: cursor.id.max(1),
+            flags: 0,
+            position: Point {
+                x: cursor.position.0,
+                y: cursor.position.1,
+            },
+            hotspot: Point {
+                x: cursor.hotspot.0,
+                y: cursor.hotspot.1,
+            },
+        };
+
+        let image = cursor.bitmap.filter(|_| cursor.visible);
+
+        let bitmap = match (cursor.visible, image) {
+            (false, _) => CursorBitmap::Hidden { format },
+            (true, Some((width, height, _))) => CursorBitmap::Image {
+                format,
+                width,
+                height,
+                stride: width * BYTES_PER_PIXEL as u32,
+            },
+            (true, None) => CursorBitmap::Unchanged,
+        };
+
+        // Only a changed sprite needs memory beyond the headers.
+        let mut headers = [0u8; meta::CURSOR_SIZE + meta::BITMAP_SIZE];
+        let mut with_pixels;
+
+        let bytes: &mut [u8] = match image {
+            Some((_, _, pixels)) if cursor.visible => {
+                with_pixels = vec![0u8; headers.len() + pixels.len()];
+                &mut with_pixels
+            }
+            _ if cursor.visible => &mut headers[..meta::CURSOR_SIZE],
+            _ => &mut headers,
+        };
+
+        if bytes.len() > area.size {
+            return Err(Error::TooLarge);
+        }
+
+        let pixels = write_cursor(bytes, &value, bitmap)?;
+
+        if let Some((_, _, source)) = image
+            && pixels.len() == source.len()
+        {
+            pixels.copy_from_slice(source);
+        }
+
+        block.write_bytes(area.offset, bytes)
+    }
+}

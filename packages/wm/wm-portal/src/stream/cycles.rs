@@ -58,9 +58,13 @@ impl Stream {
 
             if outcome.published() {
                 self.slots.published(slot, outcome.released());
-                self.last_published = Some(slot);
-                self.last_publish_ns = now_ns;
                 self.retry_at = None;
+
+                // A cursor-only buffer is no picture: keepalive never resends it.
+                if !self.pointer.published(slot) {
+                    self.last_published = Some(slot);
+                    self.last_publish_ns = now_ns;
+                }
             }
         }
     }
@@ -148,8 +152,11 @@ impl Stream {
             && outcome.published()
         {
             self.slots.published(slot, outcome.released());
-            self.last_published = Some(slot);
-            self.last_publish_ns = now_ns;
+
+            if !self.pointer.published(slot) {
+                self.last_published = Some(slot);
+                self.last_publish_ns = now_ns;
+            }
         }
     }
 
@@ -168,6 +175,7 @@ impl Stream {
             self.resend(now_ns);
         }
 
+        self.pointer_moved(now_ns);
         self.arm(now_ns, requests);
     }
 
@@ -178,10 +186,15 @@ impl Stream {
             .then(|| self.pacer.arm_at(now_ns))
             .flatten();
 
-        [pacing, self.retry_at, self.keepalive_at()]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            pacing,
+            self.retry_at,
+            self.keepalive_at(),
+            self.pointer.deadline().filter(|_| live),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// Policy keepalive: when the last frame goes out again if nothing

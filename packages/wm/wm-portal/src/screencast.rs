@@ -24,8 +24,8 @@ pub const SESSION: &str = "org.freedesktop.impl.portal.Session";
 /// Monitor and window; virtual follows multi-output.
 pub const SOURCE_TYPES: u32 = 3;
 
-/// Hidden and embedded; metadata follows slice S15.
-pub const CURSOR_MODES: u32 = 3;
+/// Hidden, embedded and metadata.
+pub const CURSOR_MODES: u32 = 7;
 
 /// `(2, {})`: the request failed for a reason other than the user.
 pub fn response_other(call: &Message) -> Message {

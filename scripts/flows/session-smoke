@@ -123,6 +123,7 @@ from policy_flow import (
 )
 from share_live_flow import share_live_chip, share_live_saved
 from share_shortcuts_flow import share_shortcuts
+from share_cursor_flow import share_cursor_embedded, share_cursor_metadata
 from share_flow import (
     share_actions,
     share_launch,
@@ -272,6 +273,8 @@ if __name__ == "__main__":
             reopen,
             retile,
             share_actions,
+            share_cursor_embedded,
+            share_cursor_metadata,
             share_launch,
             share_live_chip,
             share_live_saved,

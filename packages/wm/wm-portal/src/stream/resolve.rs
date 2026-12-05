@@ -9,6 +9,7 @@ use crate::{
 /// `wm_share_v1.cursor_mode` bits (same as ScreenCast).
 const CURSOR_HIDDEN: u32 = 1;
 const CURSOR_EMBEDDED: u32 = 2;
+pub const CURSOR_METADATA: u32 = 4;
 
 /// `wm_share_v1.size_mode` values.
 const SIZE_MODE_FIT: u32 = 0;
@@ -58,9 +59,9 @@ pub fn resolve(
     let cursor_mode = match options.cursor.as_deref() {
         Some("hidden") => CURSOR_HIDDEN,
         Some("embedded") => CURSOR_EMBEDDED,
-        // Metadata is a later slice: draw the cursor in.
-        Some(_) => CURSOR_EMBEDDED,
+        Some(_) => CURSOR_METADATA,
         None if requested_cursor == CURSOR_HIDDEN => CURSOR_HIDDEN,
+        None if requested_cursor == CURSOR_METADATA => CURSOR_METADATA,
         None => CURSOR_EMBEDDED,
     };
 

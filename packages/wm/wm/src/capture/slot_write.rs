@@ -33,6 +33,8 @@ pub(super) struct Picture {
     pub(super) scaler: Arc<scale::Scaler>,
     /// Row pitch of the slot.
     pub(super) stride: usize,
+    /// The embedded pointer sprite, drawn over the written pixels.
+    pub(super) cursor: Option<super::cursor::Draw>,
 }
 
 /// The card a stream state shows instead of content.
@@ -73,7 +75,10 @@ pub(super) fn write(
         copy_content(&placement, inside, target, picture, source)?;
     }
 
-    Ok(())
+    match &picture.cursor {
+        Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
+        None => Ok(()),
+    }
 }
 
 /// Copy or box-filter the content part `inside` (slot pixels) of a damaged rectangle.

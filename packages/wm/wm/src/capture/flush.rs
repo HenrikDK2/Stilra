@@ -44,7 +44,7 @@ impl State {
         let composed = self.presented.is_none() && self.dirty.is_empty();
 
         if composed {
-            self.flush_streams();
+            self.flush_streams(pointer.as_ref());
         }
 
         let output = Source {

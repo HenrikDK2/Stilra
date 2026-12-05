@@ -3,6 +3,7 @@
 //! `graph`.
 use super::{
     damage::Damage,
+    pointer::Pointer,
     resolve::Resolved,
     slots::{Pacer, Slots},
 };
@@ -112,6 +113,8 @@ pub(super) struct Stream {
     pub slots: Slots,
     pub pacer: Pacer,
     pub damage: Damage,
+    /// Metadata cursor: sprite, position and cursor-only buffers.
+    pub pointer: Pointer,
     /// PipeWire Start received and not paused or suspended since.
     pub running: bool,
     pub buffers: Buffers,
@@ -192,6 +195,7 @@ impl Stream {
             slots: Slots::new(0),
             pacer: Pacer::new(1, 1),
             damage: Damage::default(),
+            pointer: Pointer::default(),
             running: false,
             buffers: Buffers::Cleared,
             cycle_in_flight: false,

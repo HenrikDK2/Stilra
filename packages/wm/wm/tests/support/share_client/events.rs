@@ -179,6 +179,9 @@ impl Dispatch<WmShareSessionV1, String> for Portal {
             session::Event::StopViewer { viewer_id } => {
                 state.events.push(format!("stop-viewer:{name}:{viewer_id}"));
             }
+            event @ (session::Event::Cursor { .. } | session::Event::CursorImage { .. }) => {
+                state.note_cursor(name, &event);
+            }
             _ => {}
         }
     }

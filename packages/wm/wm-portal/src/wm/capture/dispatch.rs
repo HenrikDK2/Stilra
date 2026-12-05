@@ -99,8 +99,26 @@ impl Dispatch<WmShareSessionV1, Key> for State {
                     reason: enum_value(reason),
                 }
             }
-            // Cursor metadata mode is not produced yet; the image fd closes
-            // when the event drops.
+            wm_share_session_v1::Event::Cursor { x, y, image_serial } => CaptureEvent::Cursor {
+                x,
+                y,
+                serial: image_serial,
+            },
+            wm_share_session_v1::Event::CursorImage {
+                fd,
+                width,
+                height,
+                hotspot_x,
+                hotspot_y,
+                serial,
+            } => CaptureEvent::CursorImage {
+                fd,
+                width,
+                height,
+                hotspot_x,
+                hotspot_y,
+                serial,
+            },
             _ => return,
         };
 
