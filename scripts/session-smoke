@@ -35,6 +35,7 @@ from layout_flow import (
     FOCUS,
     layout,
     layouts,
+    retile,
     terminals,
 )
 from config_flow import (
@@ -247,6 +248,7 @@ if __name__ == "__main__":
             panel_icons,
             popup,
             reopen,
+            retile,
             share_actions,
             share_launch,
             share_pacing,
@@ -274,6 +276,9 @@ if __name__ == "__main__":
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
+            "float-border": lambda: pointer_flows.float_border(
+                session, line, BIN, HELPER, BG, FOCUS
+            ),
             "nested": lambda: pointer_flows.nested(session, line, BIN, HELPER, BG),
             "layer-zones": panel_flow.zones,
             "panel-config": panel_config,

@@ -27,7 +27,13 @@ pub(super) fn paint<const EFFECTS: bool>(
     let area = damage.clip(surface.content());
     let damage = content.clip(area);
 
-    if EFFECTS && surface.force_opaque && area != damage {
+    let padded = area != damage
+        && super::pad::active(surface)
+        && (!EFFECTS || surface.effects.opacity == 100);
+
+    if padded {
+        super::pad::paint(frame, stride, surface, area, content);
+    } else if EFFECTS && surface.force_opaque && area != damage {
         clear_around(frame, stride, area, damage, [0, 0, 0, 255]);
     }
 

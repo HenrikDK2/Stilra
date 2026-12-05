@@ -196,7 +196,7 @@ events!(xdg_surface::XdgSurface, |s, o, e| {
         }
     }
 });
-events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
+events!(xdg_toplevel::XdgToplevel, |s, _o, e, _connection, queue| {
     match e {
         xdg_toplevel::Event::Close => s.done = true,
         xdg_toplevel::Event::Configure {
@@ -216,6 +216,8 @@ events!(xdg_toplevel::XdgToplevel, |s, _o, e| {
             if s.fullscreen.as_ref() == Some(_o) {
                 eprintln!("configure {width}x{height} fullscreen={full}");
             }
+
+            s.follow_configure((width, height), full, queue);
         }
         _ => {}
     }

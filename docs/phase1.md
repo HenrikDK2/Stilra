@@ -7,6 +7,7 @@ Minimal tiling Wayland compositor. Deferred: panels, widgets, themes, animations
 - Tiling per workspace using the workspace's current layout (see Config).
 - New window: focused, takes slot 1. Close: focus the next.
 - Border 2 px: distinct color when focused, dim otherwise.
+- Layout never waits for the client: a new window maps on its first buffer (configured for its predicted slot); a retiled window shows its last buffer in its new tile at once, cropped, and until it commits after acking the new size, its edge pixels repeat to fill the tile (never a blank area).
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
@@ -192,6 +193,7 @@ Tooling:
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.
 - `Mod+Arrow` picks floating and tiled windows alike by geometry. For overlapping windows, use center direction; ties prefer the nearer center. `Mod+Shift+Arrow` on a floating window moves it by 5 % of the output. Fullscreen works on floating windows.
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
+- The border hugs the committed buffer, not the configured size: a resize drag asks for a size clamped to the client's min/max, and the border follows once the client commits its answer (size increments may make it smaller).
 - Trace: `float <window id>:<0|1>`.
 
 ## Translucency, blur, frost

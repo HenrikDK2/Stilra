@@ -227,6 +227,7 @@ impl State {
             );
         }
 
+        self.damage_padding(index);
         self.capture_commit(index);
         let s = &mut self.surfaces[index];
         s.commit_feedback(&mut self.trace);
@@ -257,6 +258,16 @@ impl State {
                 self.model.place(id, rect);
                 map_change = true;
             }
+        }
+
+        // A floating window's tile follows the size the client committed.
+        let s = &self.surfaces[index];
+
+        if let (Some(tile), Some(wanted)) = (s.rect, self.model.rect(id))
+            && self.model.floating(id)
+            && s.tile(wanted, true, s.border) != tile
+        {
+            map_change = true;
         }
 
         if effect_change && !map_change {

@@ -81,6 +81,7 @@ impl State {
             alpha: false,
             configured: None,
             next_configure: None,
+            size: SizeSync::default(),
         });
     }
 

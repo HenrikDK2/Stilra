@@ -7,6 +7,8 @@ pub(crate) mod layers;
 mod lifecycle;
 mod pass;
 mod shm;
+mod size_sync;
+pub use size_sync::SizeSync;
 mod window;
 
 use crate::{
@@ -118,6 +120,7 @@ pub struct Surface {
     pub(crate) captured: bool,
     pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
+    pub(crate) size: SizeSync,
 }
 
 impl Surface {

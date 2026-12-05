@@ -26,6 +26,40 @@ impl Surface {
         )
     }
 
+    /// The tile drawn for this window when wm wants it at `rect`. A bordered
+    /// floating toplevel hugs its committed buffer, since the client picks its
+    /// final size (size increments, min and max); the edges a resize drag holds
+    /// still stay put. Other windows fill `rect`.
+    pub fn tile(&self, rect: Rect, floating: bool, border: bool) -> Rect {
+        let hugs = floating
+            && border
+            && self.top.is_some()
+            && self.has_committed_buffer
+            && self.image_w > 0
+            && self.image_h > 0;
+
+        if !hugs {
+            return rect;
+        }
+
+        let width = self.image_w + 2 * wm_core::layout::BORDER;
+        let height = self.image_h + 2 * wm_core::layout::BORDER;
+
+        let x = if self.anchor_buffer.0 {
+            rect.x + rect.w - width
+        } else {
+            rect.x
+        };
+
+        let y = if self.anchor_buffer.1 {
+            rect.y + rect.h - height
+        } else {
+            rect.y
+        };
+
+        Rect::new(x, y, width, height)
+    }
+
     pub fn map_window(
         &mut self,
         model: &mut Desktop,

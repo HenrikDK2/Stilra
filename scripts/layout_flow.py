@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from subprocess import PIPE
 from flow_session import HELPER, line, session
+from frame_pixels import Frame
 
 FOCUS = bytes([68, 164, 218])
 DIM = bytes([54, 62, 68])
@@ -206,6 +207,37 @@ layout master-stack {
     print(
         "weighted columns, empty columns, repeated and omitted columns, overflow and workspace layouts passed"
     )
+
+
+def retile():
+    """Retiled windows keep showing their last buffer until they commit the new size."""
+    with session() as s:
+        # Content rectangles of the left and right half tiles and the whole output.
+        left, right, whole = (2, 2, 156, 236), (162, 2, 156, 236), (2, 2, 316, 236)
+
+        def solid(frame, rect, color):
+            assert frame.crop(*rect) == Frame.solid(*rect[2:], color), (rect, color)
+
+        old = s.client(63)
+        lazy = s.process([HELPER, "resize", "95", "lazy"], stderr=PIPE)
+        line(lazy.stderr, rb"^committed 156x236$")
+        line(lazy.stderr, b"entered")
+        frame = s.frame((0, 0, FOCUS), (160, 0, DIM))
+        solid(frame, left, 95)
+        solid(frame, right, 63)
+
+        # Closing the old window grows the new one before it has a matching buffer.
+        s.send("Super+Right", "Super+d")
+        assert old.wait() == 0
+        line(lazy.stderr, rb"^deferred 316x236$")
+        solid(s.frame((0, 0, FOCUS), (319, 239, FOCUS)), whole, 95)
+
+        s.send("a")
+        line(lazy.stderr, rb"^committed 316x236$")
+        solid(s.frame((0, 0, FOCUS)), whole, 95)
+        s.finish()
+
+    print("retile without blank window frames passed")
 
 
 def terminals():
