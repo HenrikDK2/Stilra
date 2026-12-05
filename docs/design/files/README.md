@@ -38,7 +38,7 @@ Required:
 
 Extras (each small; none adds chrome to the default view):
 - E1 Type-to-filter. Typing in the view turns the path bar into a filter field; Esc restores. Why: fastest way to find a file in a 10k folder without a permanent search box.
-- E2 Trash + Undo (Ctrl+Z for trash, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
+- E2 Trash + Undo (Ctrl+Z for trash, copy, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
 - E3 Background operations in the footer. Copy, move, extract run as one queue shown as a footer pill; the sheet opens only for conflicts or on click. Why: no modal progress windows.
 - E4 Mount, unmount, eject via UDisks2. Why: a Devices list that cannot mount or safely remove a USB stick is half a feature.
 - E5 `org.freedesktop.FileManager1` + single instance. Why: browser "Show in folder" and `files <path>` open a window in the running process (shared caches, near-zero startup).
@@ -299,6 +299,8 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_start_home`: first frame dump shows sidebar + list; `files-ready`.
 - `files_list_10k`: flow creates 10k files, navigates, waits for `files-listed n=10000`, frame dump of the first rows; creates/deletes one file, asserts one update.
 - `files_list_during_copy`: starts a large copy, navigates, asserts `files-listed` arrives before `files-op-done`.
+- `files-cut-paste`, `files-copy-paste`, `files-paste-across-windows`, `files-paste-replace-undo`: internal clipboard, cut cancellation, Keep both, Replace, and copy and move undo/redo.
+- `files-edit-trash-delete`: inline names, Trash records and undo; permanent delete confirmation defaults to Cancel.
 - `files_bookmark_drag`: drags a folder to the sidebar, asserts the GTK bookmarks file; rename and reorder by keyboard.
 - Archive fixtures: small, checked in under `packages/apps/files/files/tests/fixtures/` (built once with `bsdtar -P`, never at test time): zip (stored + deflate entries, one `../` entry, one absolute entry, one symlink to `/etc`, one entry under `foo/` where the destination holds `foo -> outside`), the same tree as tar.gz and tar.xz, a two-top-level 7z, and a RAR5 file from libarchive's BSD-licensed test suite. bsdtar comes from the devshell (`libarchive`); flows that need it print `skip: bsdtar not on PATH (devshell package libarchive)` and pass when it is absent.
 - `files_extract_conflict`: Extract here on the zip; asserts tree, skipped evil entries, nothing written outside, no temp folder left, conflict answer applied to all; repeated for tar.gz, tar.xz, 7z (smart folder), RAR5.

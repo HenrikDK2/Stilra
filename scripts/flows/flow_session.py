@@ -36,7 +36,7 @@ def line(stream, pattern):
         error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
         raise
 
-    raise AssertionError(f"EOF waiting for {pattern!r}")
+    raise AssertionError(f"EOF waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
 
 
 class Session:

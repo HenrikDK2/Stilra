@@ -187,12 +187,14 @@ impl SeatHandler for App {
 
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
             self.queue_space();
+            self.refresh_clipboard();
         }
     }
 
     fn keyboard_leave(&mut self, role: Role) {
         if role == Role::Main {
             self.input.keyboard_active = false;
+            self.hide_operation_sheet();
         }
     }
 }

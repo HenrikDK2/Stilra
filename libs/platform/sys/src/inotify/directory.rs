@@ -21,6 +21,7 @@ use crate::syscall::check;
 // linux/inotify.h event masks for entries leaving a directory.
 const IN_MOVED_FROM: u32 = 0x0000_0040;
 const IN_ATTRIB: u32 = 0x0000_0004;
+const IN_MODIFY: u32 = 0x0000_0002;
 const IN_DELETE: u32 = 0x0000_0200;
 const IN_ONLYDIR: u32 = 0x0100_0000;
 
@@ -88,6 +89,12 @@ impl DirectoryWatch {
             &path,
             self.events | IN_ATTRIB | record::SELF_EVENTS | IN_ONLYDIR,
         )
+    }
+
+    /// Watch writes to a live descriptor, including anonymous files.
+    pub fn watch_writes(&self, file: impl AsFd) -> io::Result<WatchId> {
+        let path = CString::new(format!("/proc/self/fd/{}", file.as_fd().as_raw_fd()))?;
+        self.add_path(&path, IN_MODIFY)
     }
 
     fn add_path(&self, path: &std::ffi::CStr, events: u32) -> io::Result<WatchId> {

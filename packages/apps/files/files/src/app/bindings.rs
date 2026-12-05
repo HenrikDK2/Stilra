@@ -17,6 +17,15 @@ pub(super) enum Action {
     Focus,
     NewWindow,
     Close,
+    Copy,
+    Cut,
+    Paste,
+    Rename,
+    NewFolder,
+    Trash,
+    Delete,
+    Undo,
+    Redo,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,6 +53,9 @@ pub(super) const PAGE_DOWN: u32 = 0xff56;
 pub(super) const END: u32 = 0xff57;
 const F5: u32 = 0xffc2;
 const F6: u32 = 0xffc3;
+const F2: u32 = 0xffbf;
+const DELETE: u32 = 0xffff;
+const CTRL_SHIFT: u8 = CTRL | SHIFT;
 
 impl Action {
     pub fn from_name(name: &str) -> Option<Self> {
@@ -63,6 +75,15 @@ impl Action {
             "focus-next" => Self::Focus,
             "new-window" => Self::NewWindow,
             "close-window" => Self::Close,
+            "copy" => Self::Copy,
+            "cut" => Self::Cut,
+            "paste" => Self::Paste,
+            "rename" => Self::Rename,
+            "new-folder" => Self::NewFolder,
+            "trash" => Self::Trash,
+            "delete" => Self::Delete,
+            "undo" => Self::Undo,
+            "redo" => Self::Redo,
             _ => return None,
         })
     }
@@ -122,6 +143,15 @@ impl Binding {
             (3, 116) => Action::Terminal,
             (CTRL, 110) => Action::NewWindow,
             (CTRL, 119) => Action::Close,
+            (CTRL, 99) => Action::Copy,
+            (CTRL, 120) => Action::Cut,
+            (CTRL, 118) => Action::Paste,
+            (0, F2) => Action::Rename,
+            (CTRL_SHIFT, 110) => Action::NewFolder,
+            (0, DELETE) => Action::Trash,
+            (SHIFT, DELETE) => Action::Delete,
+            (CTRL, 122) => Action::Undo,
+            (CTRL_SHIFT, 122) => Action::Redo,
             (0, F5) => Action::Reload,
             (0, F6 | TAB) => Action::Focus,
             _ => return None,
@@ -143,6 +173,7 @@ fn symbol(name: &str) -> Option<u32> {
         "PageUp" => PAGE_UP,
         "PageDown" => PAGE_DOWN,
         "End" => END,
+        "Delete" | "Del" => DELETE,
         value if value.starts_with('F') && value.len() > 1 => {
             let function = value[1..].parse::<u32>().ok()?;
 

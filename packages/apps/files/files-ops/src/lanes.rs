@@ -4,7 +4,10 @@ use stilra_app::{Completions, Lane, WorkerPool};
 use stilra_desktop::Launch;
 use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
 
-use crate::loader::{Loaded, Task};
+use crate::{
+    fileops::{Engine, Job as Operation, Notice},
+    loader::{Loaded, Task},
+};
 
 const SLOW_NS: u64 = 300_000_000;
 const MAX_LOADERS: usize = 3;
@@ -26,6 +29,12 @@ pub enum Reply {
         result: Loaded,
     },
     Started(io::Result<Child>),
+    Operation(Box<Operation>, Notice),
+}
+
+enum Work {
+    Launch(Launch),
+    Operation(Box<Operation>),
 }
 
 struct Job {
@@ -45,15 +54,20 @@ pub struct Lanes {
     watch: Arc<DirectoryWatch>,
     loaders: [Option<LoadLane>; MAX_LOADERS],
     waiting: [VecDeque<Job>; 3],
-    operations: Lane<Launch>,
+    operations: Lane<Work>,
 }
 
 impl Lanes {
     pub fn new(watch: Arc<DirectoryWatch>) -> io::Result<(Self, Completions<Reply>)> {
         let results = Completions::new(8)?;
         let workers = results.workers();
-        let operations = workers.lane("files-operations", 8, |mut launch: Launch| {
-            Reply::Started(launch.spawn())
+        let mut engine = Engine::default();
+        let operations = workers.lane("files-operations", 8, move |work| match work {
+            Work::Launch(mut launch) => Reply::Started(launch.spawn()),
+            Work::Operation(job) => {
+                let (job, notice) = engine.run(*job);
+                Reply::Operation(Box::new(job), notice)
+            }
         })?;
         let mut lanes = Self {
             workers,
@@ -120,7 +134,11 @@ impl Lanes {
     }
 
     pub fn launch(&self, command: Launch) -> bool {
-        self.operations.submit(command).is_ok()
+        self.operations.submit(Work::Launch(command)).is_ok()
+    }
+
+    pub fn operation(&self, job: Box<Operation>) -> bool {
+        self.operations.submit(Work::Operation(job)).is_ok()
     }
 
     pub fn advance(&mut self, now: u64) -> io::Result<Option<u64>> {

@@ -69,6 +69,7 @@ impl App {
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let zone = &self.zone;
+        let cut = self.ops.cut_names(current);
         let status = &self.status;
         let view = super::viewport::View {
             layout,
@@ -76,7 +77,10 @@ impl App {
             theme,
             background,
             zone,
-            settled: self.navigation.metadata.is_none() && !self.navigation.inflight_metadata,
+            settled: self.navigation.metadata.is_none()
+                && !self.navigation.inflight_metadata
+                && !self.ops.overlays_list()
+                && cut.is_none(),
         };
 
         let viewport = window.paint_list_viewport(view, text, &mut self.damage)?;
@@ -112,6 +116,10 @@ impl App {
 
                 if !viewport {
                     list.paint_rows(&mut brush, layout, (status, query), zone);
+
+                    if let Some(names) = cut {
+                        list.paint_cut(&mut brush, layout, names, background);
+                    }
                 }
 
                 if layout.footer.intersects(clip) {
@@ -119,6 +127,8 @@ impl App {
                         footer_labels(&list.entries, sidebar, current, status, query.is_some());
                     paint_footer(&mut brush, layout, &footer, gauge.as_ref());
                 }
+
+                self.ops.paint(&mut brush, layout, list.scroll);
             },
         )?;
 

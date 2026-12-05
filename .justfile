@@ -144,9 +144,10 @@ bench-help:
     } | sed -n '/^usage:/,/^$/p; /^Examples:/p'
 
 # Measure the standalone file manager on two private headless outputs.
-bench-files:
+[positional-arguments]
+bench-files *args:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release"
+    python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]

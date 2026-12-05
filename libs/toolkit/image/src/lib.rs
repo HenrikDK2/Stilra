@@ -9,11 +9,13 @@ mod inflate;
 mod jpeg;
 mod png;
 mod pnm;
+mod preview;
 mod scale;
 
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
 pub use jpeg::{Exif, JpegScale, decode_jpeg, jpeg_metadata};
+pub use preview::Preview;
 pub use scale::{Mode, render, render_with_workers};
 
 #[cfg(feature = "slideshow")]

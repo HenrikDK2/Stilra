@@ -75,6 +75,19 @@ fn disk(part: OsString) -> OsString {
     parent_disk(part)
 }
 
+pub(crate) fn removable(device: u64) -> bool {
+    let major = ((device >> 8) & 0xfff) | ((device >> 32) & 0xffff_f000);
+    let minor = (device & 0xff) | ((device >> 12) & 0xffff_ff00);
+
+    fs::canonicalize(format!("/sys/dev/block/{major}:{minor}"))
+        .ok()
+        .and_then(|path| path.file_name().map(|name| disk(name.to_owned())))
+        .and_then(|name| {
+            fs::read_to_string(Path::new("/sys/class/block").join(name).join("removable")).ok()
+        })
+        .is_some_and(|value| value.trim() == "1")
+}
+
 fn parent_disk(part: OsString) -> OsString {
     let block = Path::new("/sys/class/block").join(&part);
 

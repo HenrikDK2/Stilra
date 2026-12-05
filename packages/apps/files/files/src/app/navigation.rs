@@ -95,6 +95,7 @@ impl App {
     }
 
     pub fn navigate(&mut self, path: PathBuf, direction: Direction) {
+        self.dismiss_name();
         let next = self.navigation.generation.wrapping_add(1).max(2);
         let device = self.mounts.device(&path);
         self.lanes.cancel(self.navigation.generation);

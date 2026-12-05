@@ -19,12 +19,16 @@ impl App {
             return;
         }
 
+        if self.operation_key(event) {
+            return;
+        }
+
         if event.sym == bindings::ESC {
             if self.pathbar.edit.take().is_some() {
                 self.damage.add(self.layout.path);
             } else if self.filter.close(&mut self.list.entries) {
                 self.query_changed();
-            } else {
+            } else if !self.cancel_cut() {
                 self.list.entries.clear_selection();
                 self.list_changed();
             }
@@ -107,6 +111,7 @@ impl App {
             }
             Action::NewWindow => self.new_window(),
             Action::Close => self.window.closed = true,
+            action => self.operation_action(action),
         }
     }
 

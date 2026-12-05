@@ -1,0 +1,204 @@
+use std::{
+    fs::{self, DirBuilder, OpenOptions},
+    io::{self, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
+
+use super::transfer::checkpoint;
+
+pub(super) struct Stored {
+    source: PathBuf,
+    destination: PathBuf,
+    record: PathBuf,
+    contents: String,
+}
+
+impl Stored {
+    pub fn apply(&self, forward: bool) -> io::Result<()> {
+        use stilra_sys::rename::exclusive;
+
+        if forward {
+            write_record(&self.record, &self.contents)?;
+
+            if let Err(error) = exclusive(&self.source, &self.destination) {
+                fs::remove_file(&self.record)?;
+                return Err(error);
+            }
+        } else {
+            exclusive(&self.destination, &self.source)?;
+
+            if let Err(error) = fs::remove_file(&self.record)
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                exclusive(&self.source, &self.destination)?;
+                return Err(error);
+            }
+        }
+
+        Ok(())
+    }
+}
+
+pub(super) fn put(source: &Path, cancel: &AtomicBool) -> io::Result<Stored> {
+    checkpoint(cancel)?;
+    let uid = effective_uid()?;
+    let (root, original) = location(source, uid)?;
+    let files = root.join("files");
+    let info = root.join("info");
+
+    if source.starts_with(&root) || root.starts_with(source) {
+        return Err(io::Error::other("Cannot move this item to Trash"));
+    }
+
+    for directory in [&root, &files, &info] {
+        private_directory(directory, uid)?;
+    }
+
+    if source.symlink_metadata()?.is_dir()
+        && files.canonicalize()?.starts_with(source.canonicalize()?)
+    {
+        return Err(io::Error::other("Cannot move this folder to Trash"));
+    }
+
+    let name = source
+        .file_name()
+        .ok_or_else(|| io::Error::other("Missing file name"))?;
+    let time = stilra_time::LocalTime::now();
+    let date = format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        time.date.year, time.date.month, time.date.day, time.hour, time.minute, time.second
+    );
+    let contents = files_core::trash_info(&original, &date);
+
+    let name = if name.len() > 230 {
+        std::ffi::OsString::from(stilra_os::random::hex(12)?)
+    } else {
+        name.to_owned()
+    };
+
+    for candidate in files_core::conflict_names(&files.join(name)) {
+        let mut record = candidate.file_name().unwrap_or_default().to_owned();
+        record.push(".trashinfo");
+        let record = info.join(record);
+
+        match write_record(&record, &contents) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+
+        match stilra_sys::rename::exclusive(source, &candidate) {
+            Ok(()) => {
+                return Ok(Stored {
+                    source: source.into(),
+                    destination: candidate,
+                    record,
+                    contents,
+                });
+            }
+            Err(error) => {
+                fs::remove_file(record)?;
+
+                if error.kind() != io::ErrorKind::AlreadyExists {
+                    return Err(error);
+                }
+            }
+        }
+    }
+
+    Err(io::Error::other("No available Trash name"))
+}
+
+fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf)> {
+    let data = stilra_os::xdg::data_home()
+        .ok_or_else(|| io::Error::other("Trash location unavailable"))?;
+    fs::create_dir_all(&data)?;
+
+    let metadata = source.symlink_metadata()?;
+
+    if metadata.dev() == data.metadata()?.dev() {
+        return Ok((data.join("Trash"), source.to_owned()));
+    }
+
+    let absolute = source
+        .parent()
+        .and_then(|parent| source.file_name().map(|name| (parent, name)))
+        .ok_or_else(|| io::Error::other("Missing file name"))?;
+    let absolute = absolute.0.canonicalize()?.join(absolute.1);
+    let mounts = fs::read("/proc/self/mountinfo")?;
+    let mount = stilra_os::mountinfo::parse(&mounts)
+        .filter(|mount| absolute.starts_with(&mount.point))
+        .max_by_key(|mount| mount.point.components().count())
+        .ok_or_else(|| io::Error::other("Cannot find the mount for this item"))?;
+    let original = absolute
+        .strip_prefix(&mount.point)
+        .expect("mount contains path");
+    if original.as_os_str().is_empty() {
+        return Err(io::Error::other("Cannot move a mount point to Trash"));
+    }
+
+    let shared = mount.point.join(".Trash");
+    let fallback = mount.point.join(format!(".Trash-{uid}"));
+    let root = if shared
+        .symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_dir() && metadata.mode() & 0o1000 != 0)
+    {
+        let private = shared.join(uid.to_string());
+
+        if private_directory(&private, uid).is_ok() {
+            private
+        } else {
+            fallback
+        }
+    } else {
+        fallback
+    };
+
+    Ok((root, original.to_owned()))
+}
+
+fn private_directory(path: &Path, uid: u32) -> io::Result<()> {
+    match DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let metadata = path.symlink_metadata()?;
+
+            if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "Unsafe Trash directory",
+                ))
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn effective_uid() -> io::Result<u32> {
+    fs::read_to_string("/proc/self/status")?
+        .lines()
+        .find_map(|line| line.strip_prefix("Uid:"))
+        .and_then(|fields| fields.split_whitespace().nth(1))
+        .and_then(|uid| uid.parse().ok())
+        .ok_or_else(|| io::Error::other("Cannot read effective user ID"))
+}
+
+fn write_record(path: &Path, contents: &str) -> io::Result<()> {
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(path)?;
+    let result = file
+        .write_all(contents.as_bytes())
+        .and_then(|()| file.sync_all());
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+
+    result
+}

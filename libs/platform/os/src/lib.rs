@@ -12,6 +12,7 @@
 //! ```
 
 mod atomic;
+pub mod file_tree;
 pub mod file_uri;
 pub mod filename;
 pub mod mountinfo;

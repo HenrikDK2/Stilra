@@ -22,14 +22,14 @@ pub(super) struct Input {
     at: (i32, i32),
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
-    sidebar_focused: bool,
+    pub(super) sidebar_focused: bool,
     sidebar_cursor: usize,
     scroll_rest: f64,
     pub keyboard_active: bool,
 }
 
 impl App {
-    fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
+    pub(super) fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
         let entries = &self.list.entries;
         let id = *entries.visible().get(index)?;
 
@@ -101,7 +101,19 @@ impl App {
             Some(Command::Terminal(path)) => {
                 self.terminal(path.unwrap_or_else(|| self.current().to_owned()))
             }
-            Some(Command::Open(path)) => self.navigate(path, Direction::Visit),
+            Some(Command::Open(path)) => {
+                if let Some(row) = self.list.cursor
+                    && self
+                        .row_path(row)
+                        .is_some_and(|(candidate, _)| candidate == path)
+                {
+                    self.open_row(row);
+                } else {
+                    self.navigate(path, Direction::Visit);
+                }
+            }
+            Some(Command::Operation(action)) => self.operation_action(action),
+            Some(Command::PasteInto(path)) => self.paste_into(path),
             None => {}
         }
     }
