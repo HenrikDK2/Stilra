@@ -56,7 +56,23 @@ impl Image {
                 {
                     row.as_chunks_mut::<4>().0.fill(color);
                 }
+            }
 
+            // One kernel copy per rectangle: a call per row costs a syscall per row,
+            // 3.5 ms for a 1080p frame.
+            if let Some(map) = &self.map
+                && !self.inverted
+            {
+                let start = self.offset + self.stride * rect.y as usize + rect.x as usize * 4;
+                let dest = &mut surface.pixels[rect.y as usize * stride + rect.x as usize * 4..];
+                let width = rect.w as usize * 4;
+
+                ok &= map.copy_rows(start, self.stride, dest, stride, width, rect.h as usize);
+                continue;
+            }
+
+            for y in rect.y..rect.y + rect.h {
+                let row = &mut surface.pixels[y as usize * stride..(y as usize + 1) * stride];
                 let dest = &mut row[rect.x as usize * 4..(rect.x + rect.w) as usize * 4];
 
                 let source_y = if self.inverted {
