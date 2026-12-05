@@ -1,4 +1,8 @@
-use crate::{EventService, Interest, pulse::Link};
+use crate::{
+    EventService, Interest,
+    pulse::{AudioEvent, LazyClient, Link},
+};
+
 use std::{
     io,
     os::fd::{AsRawFd, BorrowedFd},
@@ -14,6 +18,27 @@ fn sources(link: &Link) -> impl Iterator<Item = (u32, BorrowedFd<'_>, bool)> {
         };
         (key, fd, writable)
     })
+}
+
+impl EventService for LazyClient {
+    type Event = AudioEvent;
+
+    fn interests(&self, visit: &mut dyn FnMut(u32, BorrowedFd<'_>, Interest)) {
+        if let Some(client) = self.client() {
+            visit(
+                self.generation(),
+                client.fd(),
+                Interest {
+                    writable: client.wants_write(),
+                    ..Interest::READ
+                },
+            );
+        }
+    }
+
+    fn ready(&mut self, key: u32) -> io::Result<Option<AudioEvent>> {
+        Ok(self.dispatch(key))
+    }
 }
 
 impl EventService for Link {

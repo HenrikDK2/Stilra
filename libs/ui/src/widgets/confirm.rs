@@ -87,6 +87,26 @@ impl ConfirmDialog {
         changed
     }
 
+    /// Handle a pressed Linux key code. Return a decision on activation or Escape.
+    pub fn key(&mut self, code: u32) -> Option<Decision> {
+        const ESCAPE: u32 = 1;
+        const TAB: u32 = 15;
+        const ENTER: u32 = 28;
+        const SPACE: u32 = 57;
+        const LEFT: u32 = 105;
+        const RIGHT: u32 = 106;
+
+        match code {
+            ESCAPE => Some(Decision::Cancel),
+            ENTER | SPACE => self.activate(),
+            TAB | LEFT | RIGHT => {
+                self.move_focus();
+                None
+            }
+            _ => None,
+        }
+    }
+
     pub fn move_focus(&mut self) {
         self.focus = match self.focus {
             Decision::Cancel => Decision::Accept,

@@ -11,7 +11,7 @@ use stilra_sys::event::Timer;
 
 const LISTENER: u32 = 0;
 const DEADLINE: u32 = 1;
-const MAX_BYTES: usize = 65536;
+pub(super) const MAX_BYTES: usize = 65536;
 const READ_TIMEOUT_NS: u64 = 200_000_000;
 
 /// Reads one UTF-8 command per connection, in accept order.
@@ -20,6 +20,7 @@ const READ_TIMEOUT_NS: u64 = 200_000_000;
 /// runtime.attach(CommandSocket::new(listener)?, |model, line| model.command(line))?;
 /// ```
 pub struct CommandSocket {
+    pub(super) path: Option<std::path::PathBuf>,
     listener: UnixListener,
     deadline: Timer,
     peer: Option<UnixStream>,
@@ -31,6 +32,7 @@ impl CommandSocket {
     pub fn new(listener: UnixListener) -> io::Result<Self> {
         listener.set_nonblocking(true)?;
         Ok(Self {
+            path: None,
             listener,
             deadline: Timer::new()?,
             peer: None,
@@ -45,6 +47,14 @@ impl CommandSocket {
         self.buffer.clear();
 
         Ok(())
+    }
+}
+
+impl Drop for CommandSocket {
+    fn drop(&mut self) {
+        if let Some(path) = self.path.take() {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 

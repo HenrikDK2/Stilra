@@ -25,6 +25,8 @@ mod choice;
 mod confirm;
 mod icon_button;
 mod indicator;
+mod menu;
+pub use menu::{Menu, MenuAction, MenuItem};
 mod password;
 mod row;
 mod slider;

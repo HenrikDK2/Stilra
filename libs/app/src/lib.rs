@@ -4,19 +4,34 @@
 mod command_socket;
 #[cfg(feature = "config")]
 mod config;
+#[cfg(feature = "config")]
+mod schema;
 pub use command_socket::CommandSocket;
+#[cfg(feature = "config")]
+#[doc(hidden)]
+pub use schema::parse_setting;
+#[cfg(feature = "config")]
+#[doc(hidden)]
+pub use stilra_config::uncomment_color_value as config_line;
 #[cfg(feature = "audio")]
 mod audio;
 #[cfg(feature = "audio")]
 pub use stilra_pulse as pulse;
 mod driver;
+#[cfg(feature = "ui")]
+pub use stilra_ui as ui;
+mod deadline;
+mod instance;
 mod layer_dispatch;
 mod layers;
+pub use instance::cli;
 mod lock_views;
+mod named;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
 pub use lock_views::LockViews;
+pub use named::{NamedView, ViewRole};
 mod runtime;
 mod services;
 mod subscription;
@@ -54,10 +69,15 @@ impl PixelCanvas {
     }
 }
 
+/// Write a diagnostic on stderr with the same prefix as CLI failures.
+pub fn log(name: &str, message: impl std::fmt::Display) {
+    eprintln!("{name}: {message}");
+}
+
 /// Report a command failure with the program name and exit with status one.
 pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
     if let Err(error) = run() {
-        eprintln!("{name}: {error}");
+        log(name, error);
         std::process::exit(1);
     }
 }
@@ -75,6 +95,7 @@ pub struct App<'a, S = ()> {
     role: RoleBuilder<'a>,
     size: Size,
     keyboard: bool,
+    animated: bool,
     services: S,
 }
 
@@ -96,6 +117,7 @@ impl<'a> App<'a> {
             role: RoleBuilder::Window(builder),
             size,
             keyboard: false,
+            animated: false,
             services: (),
         }
     }
@@ -106,6 +128,7 @@ impl<'a> App<'a> {
             role: RoleBuilder::Layer(builder),
             size,
             keyboard: false,
+            animated: false,
             services: (),
         }
     }
@@ -117,8 +140,15 @@ impl<'a, S> App<'a, S> {
             role: self.role,
             size: self.size,
             keyboard: self.keyboard,
+            animated: self.animated,
             services: (self.services, service),
         }
+    }
+
+    /// Pace redraws with compositor frame callbacks while the model animates.
+    pub fn animate(mut self) -> Self {
+        self.animated = true;
+        self
     }
 
     pub fn raw_keyboard(mut self) -> Self {
@@ -127,8 +157,14 @@ impl<'a, S> App<'a, S> {
     }
 
     #[doc(hidden)]
-    pub fn into_parts(self) -> (RoleBuilder<'a>, Size, bool, S) {
-        (self.role, self.size, self.keyboard, self.services)
+    pub fn into_parts(self) -> (RoleBuilder<'a>, Size, bool, bool, S) {
+        (
+            self.role,
+            self.size,
+            self.keyboard,
+            self.animated,
+            self.services,
+        )
     }
 }
 
@@ -149,6 +185,11 @@ pub enum Action {
 /// See [`run!`] for a complete layer client.
 pub trait Model {
     fn paint(&mut self, size: Size, memory: &mut OutputMemory);
+
+    /// Called before each paced paint. Return false to stop until the next redraw.
+    fn animate(&mut self) -> bool {
+        true
+    }
 
     fn closed(&mut self) {}
 

@@ -2,7 +2,7 @@
 
 import subprocess as sp
 
-from flow_session import BIN, line, session
+from flow_session import BIN, app_session, line, session
 
 
 def calibrate_fractional():
@@ -14,13 +14,15 @@ def calibrate_integer():
 
 
 def scaled_calibration(scale, units, width, height):
-    with session(config=f"output {{\n scale = {scale}\n}}\n") as s:
-        p = s.process(
-            ["env", "WAYLAND_DEBUG=1", BIN / "wm-calibrate", "--dry-run"],
-            stderr=sp.PIPE,
-        )
-        preferred = rf"wp_fractional_scale_v1.*\.preferred_scale, \({units}\)".encode()
-        line(p.stderr, preferred)
+    preferred = rf"wp_fractional_scale_v1.*\.preferred_scale, \({units}\)".encode()
+
+    with app_session(
+        "wm-calibrate",
+        "--dry-run",
+        ready=preferred,
+        config=f"output {{\n scale = {scale}\n}}\n",
+        client_env={"WAYLAND_DEBUG": "1"},
+    ) as (s, p):
         line(p.stderr, rb"wl_shm_pool.*\.create_buffer\([^,]+, 0, 320, 240, ")
         destination = rf"wp_viewport.*\.set_destination\({width}, {height}\)".encode()
         line(p.stderr, destination)
@@ -29,7 +31,6 @@ def scaled_calibration(scale, units, width, height):
         s.pixels((19, 110, 0), (20, 110, 189))
         s.send("Escape")
         assert p.wait() == 0
-        s.finish()
 
 
 def calibrate():

@@ -6,6 +6,62 @@ use std::{
 
 use stilra_sys::inotify::Watch;
 
+/// Notification from an explicitly connected Pulse client.
+#[derive(Debug)]
+pub enum AudioEvent {
+    Changed,
+    Disconnected(std::io::Error),
+}
+
+/// Opens one Pulse connection on demand. A later command can reconnect after disconnect.
+pub struct LazyClient {
+    path: PathBuf,
+    generation: u32,
+    client: Option<Client>,
+}
+
+impl LazyClient {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            generation: 0,
+            client: None,
+        }
+    }
+
+    /// Reuse the active client or open a socket for this command.
+    pub fn connect(&mut self) -> std::io::Result<&mut Client> {
+        if self.client.is_none() {
+            self.client = Some(Client::connect(&self.path)?);
+            self.generation = self.generation.wrapping_add(1);
+        }
+
+        Ok(self.client.as_mut().expect("connected above"))
+    }
+
+    pub fn client(&self) -> Option<&Client> {
+        self.client.as_ref()
+    }
+
+    pub fn generation(&self) -> u32 {
+        self.generation
+    }
+
+    pub fn dispatch(&mut self, generation: u32) -> Option<AudioEvent> {
+        if generation != self.generation {
+            return None;
+        }
+
+        match self.client.as_mut()?.dispatch() {
+            Ok(changed) => changed.then_some(AudioEvent::Changed),
+            Err(error) => {
+                self.client = None;
+                Some(AudioEvent::Disconnected(error))
+            }
+        }
+    }
+}
+
 /// Pulse connection that survives server restarts.
 ///
 /// A directory watch on the socket path is armed before the first connect, so a socket

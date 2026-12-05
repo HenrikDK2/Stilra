@@ -27,6 +27,8 @@ pub mod interact;
 pub mod look;
 mod painter;
 mod rect;
+mod region_selection;
+pub use region_selection::RegionSelection;
 pub mod retained;
 mod shadow;
 mod shapes;

@@ -84,7 +84,7 @@ macro_rules! shell_client {
                 let compositor = globals.bind(&queue, 1)?;
                 let mut seat = Seat::<()>::builder().raw_keyboard().build();
 
-                let (builder, size, keyboard, mut services) = app.into_parts();
+                let (builder, size, keyboard, animated, mut services) = app.into_parts();
 
                 if keyboard {
                     seat.attach(globals.bind_range(&queue, 3..=4)?);
@@ -130,13 +130,14 @@ macro_rules! shell_client {
                         return Ok(driver.model);
                     }
 
-                    if driver.dirty && driver.configured {
+                    if driver.dirty && driver.configured && target.ready() {
                         if let Some(mut frame) =
                             target.acquire(driver.role.surface(), driver.size, &shm, &queue)?
                         {
+                            let next = animated && driver.model.animate();
                             driver.model.paint(frame.size(), frame.pixels().0);
-                            frame.present(SurfaceDamage::Full);
-                            driver.dirty = false;
+                            frame.present_with(SurfaceDamage::Full, next, |_| {});
+                            driver.dirty = next;
                         }
                     }
                 }

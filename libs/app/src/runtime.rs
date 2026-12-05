@@ -2,6 +2,7 @@
 use std::{
     error::Error,
     io::{Read, Write},
+    ops::ControlFlow,
     os::{fd::AsFd, unix::net::UnixStream},
     sync::mpsc::{self, Sender},
     thread,
@@ -106,14 +107,43 @@ impl<'a, M: 'static> Runtime<'a, M> {
 
     /// Run one idle item only when update requests it and no source is ready.
     pub fn run_with_idle(
-        mut self,
+        self,
         model: &mut M,
         mut update: impl FnMut(&mut M) -> Result<(Option<u64>, bool)>,
+        idle: impl FnMut(&mut M) -> Result<()>,
+    ) -> Result<()> {
+        self.drive(
+            model,
+            |model| Ok(ControlFlow::Continue(update(model)?)),
+            idle,
+        )
+    }
+
+    /// Return `Break(())` from update to finish before the next wait, or
+    /// `Continue(deadline)` to wait for readiness or an absolute monotonic deadline.
+    pub fn run_until(
+        self,
+        model: &mut M,
+        mut update: impl FnMut(&mut M) -> Result<ControlFlow<(), Option<u64>>>,
+    ) -> Result<()> {
+        self.drive(
+            model,
+            |model| Ok(update(model)?.map_continue(|deadline| (deadline, false))),
+            |_| Ok(()),
+        )
+    }
+
+    fn drive(
+        mut self,
+        model: &mut M,
+        mut update: impl FnMut(&mut M) -> Result<ControlFlow<(), (Option<u64>, bool)>>,
         mut idle: impl FnMut(&mut M) -> Result<()>,
     ) -> Result<()> {
         loop {
             self.wait.dispatch_pending(model)?;
-            let (deadline, pending_idle) = update(model)?;
+            let ControlFlow::Continue((deadline, pending_idle)) = update(model)? else {
+                return Ok(());
+            };
 
             match self.wait.next(deadline, pending_idle)? {
                 Wake::Idle => idle(model)?,

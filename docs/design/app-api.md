@@ -40,11 +40,11 @@ The first slice provides `paint!` for stateless views, `run!` for models and `sh
 
 The current facade offers two entry points. Single-role clients use `App`, as in calibrate. Clients with a protocol queue and several outputs use `Runtime::new(source)?`, as in wallpaper. The runtime owns the poll. Use `runtime.after(delay, callback)?` for a resettable or cancellable deadline, `watch_directories` for directory changes and `run_with_idle` for one idle job per readiness check. The worker helper delivers results in order.
 
-With the config feature, `app.config::<Settings, _>(path)?` creates the default file, loads the initial snapshot and watches replacements. Implement `Config` for default contents and parsing, and `ConfigModel` to apply the snapshot. Invalid edits keep the previous state. Schema generation is pending.
+With the config feature, `app.config::<Settings, _>(path)?` creates the default file, loads the initial snapshot and watches replacements. Declare a flat typed file with `config_schema!(Settings { muted: bool = "false" } in Model => settings);` or implement `Config` and `ConfigModel` for a custom format. Invalid edits keep the previous state.
 
-With system-services, `let network = runtime.system::<Network>(on_network)?;` attaches a typed model to a shared system bus. The callback receives the application and a typed handle. Use its `state` method to inspect a snapshot or `command` to send a request. For other sources, `runtime.attach(adapter, on_event)?` returns a typed handle. The adapter implements `EventService`, supplies one stable key per open file description, and publishes readable, writable and priority interest. The runner refreshes registrations after commands and readiness. Pulse, MPRIS and the ordered OSD command socket still need concrete adapters.
+With system-services, `let network = runtime.system::<Network>(on_network)?;` attaches a typed model to a shared system bus. The callback receives the application and a typed handle. Use its `state` method to inspect a snapshot or `command` to send a request. For other sources, `runtime.attach(adapter, on_event)?` returns a typed handle. The adapter implements `EventService`, supplies one stable key per open file description, and publishes readable, writable and priority interest. The runner refreshes registrations after commands and readiness. MPRIS still needs a concrete adapter.
 
-Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewFrame::paint` acquires an available slot and presents the callback's damage. Each slot retains its own history. Wallpaper chooses the transition and prefetch deadline. The optional slideshow feature in stilra-image owns transition rendering and damage calculation. Session-lock roles, named popups and declarative themed views remain open.
+Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewFrame::paint` acquires an available slot and presents the callback's damage. Each slot retains its own history. Wallpaper chooses the transition and prefetch deadline. The optional slideshow feature in stilra-image owns transition rendering and damage calculation. Use `LockViews` and `lock_views!` for session lock surfaces.
 
 Measured physical Rust lines (including blanks and comments), from ab856d92 for the two ported clients:
 
@@ -86,6 +86,12 @@ Cold first paint used client protocol timestamps from xdg configure acknowledgem
 These intervals include first allocation and pattern generation. The 5120×1440 path exceeds one 8.33 ms frame in both versions. Measure `Calibration::paint` and the scratch-to-shm copy before changing the driver.
 
 With the audio feature, pass `pulse::Link::new(&path)` to `Runtime::attach` for Pulse changes and commands. Pass `CommandSocket::new(listener)?` to receive ordered UTF-8 messages on EOF. Each sender has 200 ms to finish and may send up to 64 KiB.
+
+Transient overlays can wrap their configured layer or popup in `NamedView::new(key, role, &scaling, &queue)`. Route pointer surfaces with `hit`, apply logical extents with `configure`, invalidate after scale or content changes, and call `paint` after dispatch. The closure receives writable memory only when a slot is available. The picker can use `stilra_ui::RegionSelection` for drag, resize and arrow-key nudges.
+
+With the ui feature, `ui::widgets::Menu` lays out borrowed row, toggle and slider declarations, handles key and pointer actions, and scrolls the focused row into view. `ConfirmDialog::key` handles keyboard confirmation. Single-surface clients use `app.after(delay, callback)?` for one-shot deadlines or `app.animate()` for compositor-paced paints. Return false from `Model::animate` to stop requesting frames.
+
+`cli` passes OS arguments to a fallible entry point. `log` writes named diagnostics. `CommandSocket::claim(path, command)?` forwards to an existing owner or returns the new listener adapter. In Python flows, `with app_session(program, ready=pattern) as (display, client):` starts the compositor and client, waits for stderr readiness and owns teardown.
 
 ## Migration slices
 

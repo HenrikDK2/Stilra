@@ -1,0 +1,149 @@
+use super::{Brush, Row, Slider, Toggle};
+use crate::{Rect, ViewportGrid, interact::State};
+
+/// One menu control and its current value.
+#[derive(Clone, Copy)]
+pub enum MenuItem<'a> {
+    Row(&'a str),
+    Toggle(&'a str, bool),
+    Slider(&'a str, u8),
+}
+
+/// Result of a key or click. Changes carry the index of the declared item.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuAction {
+    Keep,
+    Redraw,
+    Close,
+    Activate(usize),
+    Toggle(usize, bool),
+    Slide(usize, u8),
+}
+
+/// Focus, scroll, input and layout for a borrowed list of menu items.
+///
+/// ```
+/// use stilra_ui::widgets::{Menu, MenuAction, MenuItem};
+/// let mut menu = Menu::default();
+/// let items = [MenuItem::Toggle("Microphone", false)];
+/// assert_eq!(menu.key(28, &items), MenuAction::Toggle(0, true));
+/// ```
+#[derive(Default)]
+pub struct Menu {
+    focus: usize,
+    scroll: i32,
+}
+
+const ROW_HEIGHT: i32 = 32;
+const KEY_ESCAPE: u32 = 1;
+const KEY_ENTER: u32 = 28;
+const KEY_SPACE: u32 = 57;
+const KEY_HOME: u32 = 102;
+const KEY_UP: u32 = 103;
+const KEY_LEFT: u32 = 105;
+const KEY_RIGHT: u32 = 106;
+const KEY_END: u32 = 107;
+const KEY_DOWN: u32 = 108;
+
+impl Menu {
+    pub fn key(&mut self, code: u32, items: &[MenuItem<'_>]) -> MenuAction {
+        if code == KEY_ESCAPE {
+            return MenuAction::Close;
+        }
+
+        let Some(last) = items.len().checked_sub(1) else {
+            return MenuAction::Keep;
+        };
+
+        self.focus = self.focus.min(last);
+
+        match code {
+            KEY_UP => self.focus = self.focus.saturating_sub(1),
+            KEY_DOWN => self.focus = (self.focus + 1).min(last),
+            KEY_HOME => self.focus = 0,
+            KEY_END => self.focus = last,
+            KEY_ENTER | KEY_SPACE => return self.activate(items[self.focus]),
+            KEY_LEFT | KEY_RIGHT => {
+                if let MenuItem::Slider(_, percent) = items[self.focus] {
+                    let delta = if code == KEY_LEFT { -1 } else { 1 };
+                    return MenuAction::Slide(
+                        self.focus,
+                        percent.min(100).saturating_add_signed(delta).min(100),
+                    );
+                }
+
+                return MenuAction::Keep;
+            }
+            _ => return MenuAction::Keep,
+        }
+
+        MenuAction::Redraw
+    }
+
+    fn activate(&self, item: MenuItem) -> MenuAction {
+        match item {
+            MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
+            MenuItem::Row(_) => MenuAction::Activate(self.focus),
+            MenuItem::Slider(_, _) => MenuAction::Keep,
+        }
+    }
+
+    fn track(row: Rect) -> Rect {
+        row.place((row.width / 2).min(96), 4, 1., 0.5)
+    }
+
+    pub fn click(&mut self, area: Rect, items: &[MenuItem], x: i32, y: i32) -> MenuAction {
+        if !area.contains(x, y) {
+            return MenuAction::Keep;
+        }
+
+        let index = ((y - area.y + self.scroll) / ROW_HEIGHT) as usize;
+        let Some(&item) = items.get(index) else {
+            return MenuAction::Keep;
+        };
+
+        self.focus = index;
+
+        if let MenuItem::Slider(_, _) = item {
+            return MenuAction::Slide(index, Slider::percent_at(Self::track(area), x));
+        }
+
+        self.activate(item)
+    }
+
+    pub fn paint(&mut self, brush: &mut Brush, area: Rect, items: &[MenuItem<'_>]) {
+        let grid = ViewportGrid::in_rect(area).row_height(ROW_HEIGHT);
+        self.focus = self.focus.min(items.len().saturating_sub(1));
+        self.scroll = grid
+            .reveal(self.focus, self.scroll)
+            .clamp(0, grid.max_scroll(items.len()));
+
+        for index in grid.visible(items.len(), self.scroll) {
+            let row = grid.cell(index, self.scroll).intersection(area);
+            let state = State {
+                focus: index == self.focus,
+                ..State::default()
+            };
+
+            let (label, right) = match items[index] {
+                MenuItem::Row(label) => (label, row.right()),
+                MenuItem::Toggle(label, on) => {
+                    let toggle = Toggle::new(row, on);
+                    toggle.paint(brush, state);
+                    (label, toggle.track().x)
+                }
+                MenuItem::Slider(label, percent) => {
+                    let track = Self::track(row);
+                    Slider::new(track, percent)
+                        .knob(10)
+                        .focused(state.focus)
+                        .paint(brush);
+                    (label, track.x)
+                }
+            };
+
+            Row::new(Rect::from_edges(row.x, row.y, right, row.bottom()), label)
+                .paint(brush, state);
+        }
+    }
+}

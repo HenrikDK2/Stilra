@@ -161,6 +161,11 @@ impl<T: Default> BufferedSurface<T> {
         self.clock.as_ref().is_none_or(FrameClock::ready)
     }
 
+    /// Whether an existing slot is released or the ring has room for another.
+    pub fn available(&self) -> bool {
+        self.ring.available()
+    }
+
     pub fn reset(&mut self) {
         self.ring.clear();
 

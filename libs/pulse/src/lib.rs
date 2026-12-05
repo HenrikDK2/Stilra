@@ -5,7 +5,7 @@ mod command;
 mod link;
 mod snapshot;
 mod wire;
-pub use link::Link;
+pub use link::{AudioEvent, LazyClient, Link};
 pub use snapshot::{Audio, Endpoint};
 use std::{
     collections::HashMap,

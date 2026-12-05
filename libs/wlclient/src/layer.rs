@@ -128,6 +128,38 @@ impl<'a> LayerBuilder<'a> {
             + Dispatch<ZwlrLayerSurfaceV1, LayerData<D::Key>>,
     {
         let surface = compositor.create_surface(queue, ());
+        self.finish(compositor, shell, queue, key, surface)
+    }
+
+    /// Store the role key on the wl_surface as well, for keyed surface events.
+    pub fn build_keyed<D>(
+        self,
+        compositor: &WlCompositor,
+        shell: &ZwlrLayerShellV1,
+        queue: &QueueHandle<D>,
+        key: D::Key,
+    ) -> LayerSurface
+    where
+        D: LayerHandler
+            + Dispatch<WlSurface, D::Key>
+            + Dispatch<WlRegion, ()>
+            + Dispatch<ZwlrLayerSurfaceV1, LayerData<D::Key>>,
+    {
+        let surface = compositor.create_surface(queue, key);
+        self.finish(compositor, shell, queue, key, surface)
+    }
+
+    fn finish<D>(
+        self,
+        compositor: &WlCompositor,
+        shell: &ZwlrLayerShellV1,
+        queue: &QueueHandle<D>,
+        key: D::Key,
+        surface: WlSurface,
+    ) -> LayerSurface
+    where
+        D: LayerHandler + Dispatch<WlRegion, ()> + Dispatch<ZwlrLayerSurfaceV1, LayerData<D::Key>>,
+    {
         let role = shell.get_layer_surface(
             &surface,
             self.output,
