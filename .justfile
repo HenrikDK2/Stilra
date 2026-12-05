@@ -4,12 +4,12 @@ build:
 
 # Build for development using mold.
 build-dev:
-    @cargo rustc --quiet --locked -p wm -- -C link-arg=-fuse-ld=mold
+    @cargo dev-build --quiet --locked -p wm
 
 # Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
 test: smoke gpu-flow workspace-tests
 
-workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo test --quiet --locked --profile flow --workspace'
+workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'
 
 [private]
 workspace-tests: flow-tools
@@ -105,11 +105,11 @@ robustness target="" iterations="20000":
         *) echo "unknown target {{target}}" >&2; exit 2 ;;
     esac
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
-        cargo test --quiet --profile flow $packages --test robustness
+        cargo flow-test --quiet $packages --test robustness
 
 [private]
 flow-tools:
-    @cargo build --quiet --locked --profile flow -p wm -p wm-bench -p wm-portal -p wm-wallpaper -p panel -p osd -p wm-calibrate -p lock -p stilra-greeter -p files -p stilra-font --bins --example flow-client --example panel-player --example panel-fixtures --example portal-frontend --example font_scan
+    @python3 scripts/flows/flow_tools.py
 
 # Independent, event-driven compositor flows.
 smoke: flow-tools
@@ -117,8 +117,8 @@ smoke: flow-tools
 
 # Run selected interaction flows.
 [positional-arguments]
-flow +names: flow-tools
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" "$@"
+flow +names:
+    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --build "$@"
 
 # List registered flows and their source modules without building.
 [positional-arguments]

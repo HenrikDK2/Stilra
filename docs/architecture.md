@@ -112,15 +112,19 @@ libs/                shared libraries
   support/
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
-  flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
+  flows/             interaction flows: session-smoke registers them from topic modules (`*_flow.py`, `*_flows.py`); flow_tools.py maps named flows to build targets; policy_portal_flow.py checks consent when a client or portal disconnects; flow_session.py owns headless sessions (spawn, scratch dirs, private dbus env); private_bus.py owns test D-Bus daemons; session_io.py dumps frames; frame_pixels.py parses/builds PPM frames; flow_runner.py enforces flow budgets; flow_tools.py maps named flows to the binaries they build; dmabuf-gpu GPU copier flow; gpu_flow.py Vulkan vs software frames; gpu_lost_flow.py simulated device loss
   bench/             bench entry scripts (`bench`, `bench-*`, `share-real`); bench_stage2.py captures repeat baselines, bench_compare.py gates regressions and reports round gains; bench_stats.py reads procfs and summarizes samples; bench_deadline.py bounds scenarios; bench_paths.py puts lib/, flows/ and wm-bench/src on sys.path (import it first in an entry script)
   lib/               helpers shared by flows and bench: bench_slot.py claims a pinned CPU slot per bench; directory_events.py watches file arrival
   checks/            `just lint` scripts (`check-*.py`, quality_*.py), shaders check, python-format-files, line-limit-exempt, quality-baseline
   hooks/             Claude and Codex shell guards and git hooks (commit-msg, strip-attribution)
-  dev/               check-gate.py schedules gate stages; check_gate_cache.py records passing suite input hashes on clean main; lead-merge merges and checks batches; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
+  dev/               check-gate.py schedules gate stages; check_gate_cache.py records passing suite input hashes on clean main; lead-merge merges and checks batches; mold-linker selects mold for local Cargo aliases; session (private headless wm), desktop (whole desktop nested in a fresh runtime dir; `just desktop`, flake app `nested`), outline, show, section, tty-check, render-design
 ```
 
 ## Packages
+
+For repeated commands, enter `nix develop` once and run `cargo clippy -p <crate>`
+and `just flow <name>` in that shell. This reuses the loaded dev environment.
+Update the dev shell by re-entering it after a change to the flake inputs.
 
 Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p`:
 

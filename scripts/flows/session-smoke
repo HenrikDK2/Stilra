@@ -456,9 +456,10 @@ if __name__ == "__main__":
             )
     for hdr, mode in HDR_SURFACE_CASES:
         flows[f"hdr-surfaces-{hdr}-{mode}"] = lambda h=hdr, m=mode: hdr_surface(h, m)
+    names = sys.argv[2:]
 
-    if sys.argv[2:3] == ["--list"]:
-        hint = sys.argv[3].replace("_", "-").lower() if len(sys.argv) > 3 else ""
+    if names[:1] == ["--list"]:
+        hint = names[1].replace("_", "-").lower() if len(names) > 1 else ""
 
         for name, flow in sorted(flows.items()):
             module = "session-smoke" if flow.__module__ == "__main__" else flow.__module__
@@ -468,4 +469,10 @@ if __name__ == "__main__":
 
         sys.exit(0)
 
-    sys.exit(run(flows, sys.argv[2:]))
+    if names[:1] == ["--build"]:
+        from flow_tools import build_for
+
+        names = names[1:]
+        build_for(flows, names)
+
+    sys.exit(run(flows, names))
