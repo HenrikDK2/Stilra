@@ -1,6 +1,7 @@
 //! Event processing of the host: input to model, feed changes, outcomes.
 use super::{
     PickOutcome,
+    color_ui::ColorUi,
     consent::Decision,
     data::Catalog,
     host::Host,
@@ -72,7 +73,26 @@ impl Host {
                 self.finish(PickOutcome::Cancelled);
                 false
             }
+            Event::Entered(kind) => kind == Kind::Color,
             Event::Released(kind) => self.released(kind),
+            Event::Key(Kind::Color, key) => {
+                let reply = self
+                    .active
+                    .as_mut()
+                    .and_then(|active| active.color.as_mut())
+                    .map(|color| color.key(&key));
+
+                self.color_reply(reply)
+            }
+            Event::Pointer(Kind::Color, input) => {
+                let reply = self
+                    .active
+                    .as_mut()
+                    .and_then(|active| active.color.as_mut())
+                    .map(|color| color.pointer(input));
+
+                self.color_reply(reply)
+            }
             Event::Key(Kind::Consent, key) => {
                 let Some(consent) = &mut self.consent else {
                     return false;
@@ -139,6 +159,10 @@ impl Host {
                 .active
                 .as_mut()
                 .and_then(|active| active.region_surface.as_mut()),
+            Kind::Color => self
+                .active
+                .as_mut()
+                .and_then(|active| active.color_surface.as_mut()),
             Kind::Consent => self.consent.as_mut().map(|consent| &mut consent.surface),
         };
 
@@ -169,6 +193,19 @@ impl Host {
             Kind::Consent => {
                 if let Some(consent) = &mut self.consent {
                     consent.surface.configure(width, height, serial);
+                }
+            }
+            Kind::Color => {
+                let Some(active) = &mut self.active else {
+                    return;
+                };
+
+                if let Some(surface) = &mut active.color_surface {
+                    surface.configure(width, height, serial);
+                }
+
+                if active.color.is_none() {
+                    active.color = Some(ColorUi::new(width, height));
                 }
             }
             Kind::Region => {

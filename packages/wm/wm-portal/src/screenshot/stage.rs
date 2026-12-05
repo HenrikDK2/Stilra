@@ -1,6 +1,10 @@
 //! Capture steps of a screenshot job: topology, still session, pool, frame,
 //! file.
-use super::{Env, Outcome, Screenshots, job::Stage, save};
+use super::{
+    Env, Outcome, Screenshots,
+    job::{Origin, Stage},
+    save,
+};
 
 use crate::{
     capture::{CaptureEvent, CaptureSource, Key, Topology, WmRequest, memory},
@@ -38,11 +42,17 @@ impl Screenshots {
         };
 
         let copy = job.origin.copies();
+        let color = matches!(job.origin, Origin::Color { .. });
         let step = step(job, event, env.requests);
 
         match step {
             Step::Continue => Ok(()),
             Step::Fail => self.finish(key, Outcome::Failed, env),
+            Step::Frame(image) if color => {
+                self.frame_to_picker(key, image, env);
+
+                Ok(())
+            }
             Step::Frame(image) => {
                 job.stage = Stage::Saving;
 
@@ -80,6 +90,8 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
     let key = job.key;
 
     match (&job.stage, event) {
+        // The capture session was stopped; its last events mean nothing.
+        (Stage::Choosing, _) => Step::Continue,
         (Stage::Locating(selection), CaptureEvent::Topology(topology)) => {
             let Some(source) = resolve_source(selection.as_ref(), &topology) else {
                 return Step::Fail;

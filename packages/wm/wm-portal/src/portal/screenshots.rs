@@ -31,6 +31,11 @@ impl Portal {
         self.with_screenshots(|screenshots, env| screenshots.pick_outcome(ticket, outcome, env))
     }
 
+    /// Color overlays that came up: capture the output each one covers.
+    pub(super) fn screenshot_views(&mut self, views: Vec<(u64, String)>) -> io::Result<()> {
+        self.with_screenshots(|screenshots, env| screenshots.views(views, env))
+    }
+
     pub(super) fn screenshot_capture(&mut self, key: Key, event: CaptureEvent) -> io::Result<()> {
         self.with_screenshots(|screenshots, env| screenshots.capture_event(key, event, env))
     }

@@ -85,10 +85,10 @@ impl Screenshots {
     }
 
     fn job_of_handle(&self, handle: &str) -> Option<Key> {
-        self.jobs.iter().find_map(|job| match &job.origin {
-            Origin::Request { handle: own, .. } if own == handle => Some(job.key),
-            _ => None,
-        })
+        self.jobs
+            .iter()
+            .find(|job| job.origin.handle() == Some(handle))
+            .map(|job| job.key)
     }
 
     /// Handles a call [`handles`](Self::handles) accepted.
@@ -101,6 +101,11 @@ impl Screenshots {
                 "Screenshot",
                 [Value::Path(handle), Value::String(app_id), _, options],
             ) => self.screenshot(call, handle, app_id, options, env),
+            (
+                Some(super::INTERFACE),
+                "PickColor",
+                [Value::Path(handle), Value::String(app_id), _, _options],
+            ) => self.pick_color(call, handle, app_id, env),
             (Some(super::INTERFACE), _, _) => env.bus.send(response_other(call)),
             (Some(REQUEST), "Close", []) => {
                 let handle = call.path.as_deref().unwrap_or("");

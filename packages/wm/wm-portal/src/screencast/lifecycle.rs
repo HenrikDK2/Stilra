@@ -111,7 +111,8 @@ impl ScreenCast {
                 return Ok(());
             }
             PickOutcome::Cancelled => RESPONSE_CANCELLED,
-            PickOutcome::Failed => RESPONSE_OTHER,
+            // A color pick never belongs to a ScreenCast session.
+            PickOutcome::Failed | PickOutcome::Color(_) => RESPONSE_OTHER,
         };
 
         session.phase = Phase::Selected;

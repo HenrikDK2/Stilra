@@ -20,7 +20,7 @@ fn region_scrim(look: &Look) -> Rgba {
 
 /// Overlay text cache. A configured font file is used alone: the picker opens
 /// on a key press, so it never pays for a system font scan.
-fn picker_text(look: &Look) -> Text {
+pub(super) fn picker_text(look: &Look) -> Text {
     Text::from_look(look).without_fallback_discovery()
 }
 
@@ -28,10 +28,11 @@ impl Host {
     pub(super) fn paint_all(&mut self) {
         self.paint_picker();
         self.paint_region();
+        self.paint_color();
         self.paint_consent();
     }
 
-    fn look(&mut self) -> Look {
+    pub(super) fn look(&mut self) -> Look {
         self.look.get_or_insert_with(Look::load).clone()
     }
 

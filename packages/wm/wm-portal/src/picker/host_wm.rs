@@ -16,6 +16,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use stilra_image::Image;
+
 pub struct Real(pub Host);
 
 impl Picker for Real {
@@ -29,6 +31,14 @@ impl Picker for Real {
 
     fn take_outcomes(&mut self, outcomes: &mut Vec<(u64, PickOutcome)>) {
         self.0.take_outcomes(outcomes);
+    }
+
+    fn take_views(&mut self, views: &mut Vec<(u64, String)>) {
+        views.append(&mut self.0.views);
+    }
+
+    fn show_frame(&mut self, ticket: u64, frame: Image) {
+        self.0.show_frame(ticket, frame);
     }
 
     fn attach(&mut self, link: &WmLink) {

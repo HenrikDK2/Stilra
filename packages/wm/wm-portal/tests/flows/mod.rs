@@ -2,6 +2,7 @@ mod caller;
 mod ensure;
 mod grants;
 mod lifecycle;
+mod pick_color;
 mod restore;
 mod screencast;
 mod screenshot;
