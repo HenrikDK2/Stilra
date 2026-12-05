@@ -87,6 +87,16 @@ def snapshots(renderer, scenario):
             s.send("2")
             line(client.stderr, rb"^configure 316x236 fullscreen=false$")
             frames.append(s.frame((4, 4, 95)))
+        elif scenario == "yuv":
+            # NV12 udmabuf, BT.709 limited: decoded on the CPU, then drawn by the renderer.
+            client = s.process(
+                [HELPER, "95", "dma-yuv:nv12:bt709:limited"], stdin=sp.PIPE, stderr=sp.PIPE
+            )
+            line(client.stderr, b"dma frame")
+            frames.append(s.frame())
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            assert client.wait() == 0
         elif scenario == "popup":
             client = s.client(95, "popup")
             s.send("Escape")
@@ -292,7 +302,7 @@ def auto_without_device():
 
 
 if __name__ == "__main__":
-    scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct")
+    scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct", "yuv")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     flows["dmabuf-tiled"] = dmabuf_tiled

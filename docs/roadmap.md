@@ -62,7 +62,7 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 In flight: XWayland native scaling + X11 floating hug; multi-output + per-output scales; client cursor leftovers; GlobalShortcuts approval UI; S14 device-lost; YCbCr; S12 GPU HDR + Vulkan output-color stage; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: S13 (after S14), panel brightness/night light hooks (after panel). Added by owner, in flight: session lock + `lock` component, idle notify/inhibit + output power + suspend, OSD + power menu, small protocols batch, explicit sync + DRM lease, touchpad gestures/tablet/touch/keyboard layouts/input config.
 
-- YCbCr surface rendering (`wp_color_representation_v1` with dmabuf).
+- YCbCr surface rendering, remaining: Vulkan `VkSamplerYcbcrConversion` for GPU-allocated NV12/P010 dma-bufs (immutable-sampler pipeline variants, disjoint multi-plane import, copier fallback); KMS overlay planes for YUV (COLOR_ENCODING/COLOR_RANGE, dry-run). Done: CPU decode of udmabuf NV12/P010/YUYV/YU12 with matrix, range and chroma location (`libs/color` `yuv`).
 
 ### Color pipeline
 

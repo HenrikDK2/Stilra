@@ -76,7 +76,9 @@ fn shm_format(alpha: bool, ten_bit: bool) -> Format {
     Format::linear(fourcc)
 }
 
-/// The buffer format, whether it is shown upside down, and whether it is a dma-buf.
+/// The buffer format, whether it is shown as it is (upside down or Y'CbCr buffers
+/// are not), and whether it is a dma-buf. Y'CbCr buffers are decoded to RGB on
+/// import, so they are never planned on a plane as they are.
 fn buffer_format(surface: &Surface) -> (Format, bool, bool) {
     let image = surface
         .dma
@@ -91,7 +93,7 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool) {
                 modifier: image.modifier,
             };
 
-            (format, image.inverted, true)
+            (format, image.inverted || image.yuv.is_some(), true)
         }
         None => (shm_format(surface.alpha, surface.ten_bit), false, false),
     }

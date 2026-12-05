@@ -29,6 +29,7 @@ scripts/checks/check-python.py
 scripts/checks/check-quality.py
 legacy scripts/flows/config_flow.py
 scripts/flows/dmabuf_flow.py
+scripts/flows/yuv_flow.py
 scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
