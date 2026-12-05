@@ -34,6 +34,7 @@ impl Session<'_> {
                         u64::from(e.seconds) * 1_000_000_000 + u64::from(e.microseconds) * 1000;
                     if e.page_flip {
                         self.displayed = s.presented.clone();
+                        self.scanout_flipped(s);
                         s.trace.push(Event::Number("present", e.user_data));
                         s.trace.push(Event::Number("present_kernel_ns", ns));
                     }

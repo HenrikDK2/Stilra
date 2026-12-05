@@ -1,0 +1,248 @@
+//! The device side of scanout: framebuffer import and TEST_ONLY validation, on a real
+//! DRM card or on the fake behind `--kms-fake`.
+use super::{
+    caps::KmsPlane,
+    request::{Assignment, Prop},
+};
+
+use crate::{
+    handlers::linux_dmabuf::Image,
+    render::planes::{Format, PlaneModel, Slot},
+};
+
+use std::io;
+use stilra_sys::drm;
+
+pub(crate) trait Device {
+    /// Imports a client dma-buf as a framebuffer and returns its id.
+    fn add_fb(&mut self, image: &Image) -> io::Result<u32>;
+
+    fn remove_fb(&mut self, fb: u32);
+
+    /// Validates `request` against the current device state without applying it.
+    fn test(&mut self, request: &[Assignment]) -> io::Result<()>;
+}
+
+/// A DRM card whose plane properties were validated once at startup.
+pub(crate) struct CardDevice<'a> {
+    card: &'a drm::Card,
+    properties: Vec<(u32, Prop, drm::ScalarProperty<'a>)>,
+}
+
+impl<'a> CardDevice<'a> {
+    pub(crate) fn new(card: &'a drm::Card, planes: &[KmsPlane]) -> io::Result<Self> {
+        let mut properties = Vec::new();
+
+        for plane in planes {
+            let known = card.properties(plane.id, drm::PLANE)?;
+
+            for prop in Prop::ALL {
+                if let Some(property) = known.get(prop.name()) {
+                    properties.push((plane.id, prop, card.scalar_property(property.id)?));
+                }
+            }
+        }
+
+        Ok(Self { card, properties })
+    }
+
+    /// Copies `request` into `out`, the request the backend commits.
+    pub(crate) fn apply(
+        &self,
+        request: &[Assignment],
+        out: &mut drm::AtomicRequest,
+    ) -> io::Result<()> {
+        for assignment in request {
+            let property = self
+                .properties
+                .iter()
+                .find(|(plane, prop, _)| *plane == assignment.plane && *prop == assignment.prop);
+
+            if let Some((_, _, property)) = property {
+                out.set(assignment.plane, property, assignment.value)?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+impl Device for CardDevice<'_> {
+    fn add_fb(&mut self, image: &Image) -> io::Result<u32> {
+        let mut framebuffer = drm::Framebuffer {
+            width: image.width as u32,
+            height: image.height as u32,
+            pixel_format: u32::from_le_bytes(image.format),
+            ..Default::default()
+        };
+
+        // The framebuffer keeps its own reference; the GEM handles close after AddFB2.
+        let mut handles = Vec::with_capacity(4);
+
+        for (index, (fd, offset, stride)) in image.memory_planes().take(4).enumerate() {
+            let handle = self.card.import_dmabuf(fd)?;
+            framebuffer.handles[index] = handle.id();
+            framebuffer.offsets[index] = offset;
+            framebuffer.pitches[index] = stride;
+            framebuffer.modifier[index] = image.modifier;
+            handles.push(handle);
+        }
+
+        self.card.add_fb2_modifiers(framebuffer)
+    }
+
+    fn remove_fb(&mut self, fb: u32) {
+        let _ = self.card.remove_fb(fb);
+    }
+
+    fn test(&mut self, request: &[Assignment]) -> io::Result<()> {
+        let mut atomic = self.card.atomic_request();
+        self.apply(request, &mut atomic)?;
+
+        atomic.commit(drm::TEST_ONLY, 0)
+    }
+}
+
+/// Plane ids of the fake device: the primary is 31, overlays follow, the cursor is 40.
+pub(crate) fn fake_planes(model: &PlaneModel) -> Vec<KmsPlane> {
+    let plane = |id, slot| KmsPlane {
+        id,
+        slot,
+        fence: true,
+    };
+
+    let mut planes = vec![plane(31, Slot::Primary)];
+
+    for index in 0..model.overlays.len() {
+        planes.push(plane(32 + index as u32, Slot::Overlay(index as u8)));
+    }
+
+    if model.cursor.is_some() {
+        planes.push(plane(40, Slot::Cursor));
+    }
+
+    planes
+}
+
+/// A device that imports everything except `noimport` formats and refuses `reject`
+/// (plane, format) pairs at test time.
+///
+/// Spec: comma-separated `reject=PLANE:FOURCC[:MODIFIER]` and `noimport=FOURCC`, where
+/// PLANE is `primary`, `overlayN` or `cursor` and MODIFIER defaults to LINEAR.
+#[derive(Default)]
+pub(crate) struct FakeDevice {
+    reject: Vec<(Slot, Format)>,
+    noimport: Vec<[u8; 4]>,
+    planes: Vec<KmsPlane>,
+    framebuffers: Vec<(u32, Format)>,
+    next_fb: u32,
+}
+
+fn parse_slot(name: &str) -> Result<Slot, String> {
+    match name {
+        "primary" => Ok(Slot::Primary),
+        "cursor" => Ok(Slot::Cursor),
+        _ => name
+            .strip_prefix("overlay")
+            .and_then(|index| index.parse().ok())
+            .map(Slot::Overlay)
+            .ok_or_else(|| format!("unknown plane {name:?}")),
+    }
+}
+
+fn parse_fourcc(text: &str) -> Result<[u8; 4], String> {
+    text.as_bytes()
+        .try_into()
+        .map_err(|_| format!("expected a four-letter format code, got {text:?}"))
+}
+
+impl std::str::FromStr for FakeDevice {
+    type Err = String;
+
+    fn from_str(spec: &str) -> Result<Self, String> {
+        let mut device = Self {
+            next_fb: 1,
+            ..Self::default()
+        };
+
+        for key in spec
+            .split(',')
+            .filter(|key| !key.is_empty() && *key != "default")
+        {
+            match key.split_once('=') {
+                Some(("reject", value)) => {
+                    let mut fields = value.split(':');
+                    let slot = parse_slot(fields.next().unwrap_or_default())?;
+                    let fourcc = parse_fourcc(fields.next().unwrap_or_default())?;
+                    let modifier = fields.next().map_or(Ok(0), |text| {
+                        u64::from_str_radix(text.trim_start_matches("0x"), 16)
+                            .map_err(|_| format!("bad modifier {text:?}"))
+                    })?;
+
+                    device.reject.push((slot, Format { fourcc, modifier }));
+                }
+                Some(("noimport", fourcc)) => device.noimport.push(parse_fourcc(fourcc)?),
+                _ => return Err(format!("unknown --kms-fake key {key:?}")),
+            }
+        }
+
+        Ok(device)
+    }
+}
+
+impl FakeDevice {
+    pub(crate) fn set_planes(&mut self, planes: &[KmsPlane]) {
+        self.planes = planes.to_vec();
+    }
+}
+
+impl Device for FakeDevice {
+    fn add_fb(&mut self, image: &Image) -> io::Result<u32> {
+        if self.noimport.contains(&image.format) {
+            return Err(io::Error::other("AddFB2 refused"));
+        }
+
+        let fb = self.next_fb;
+        self.next_fb += 1;
+
+        let format = Format {
+            fourcc: image.format,
+            modifier: image.modifier,
+        };
+
+        self.framebuffers.push((fb, format));
+
+        Ok(fb)
+    }
+
+    fn remove_fb(&mut self, fb: u32) {
+        self.framebuffers.retain(|(id, _)| *id != fb);
+    }
+
+    fn test(&mut self, request: &[Assignment]) -> io::Result<()> {
+        for assignment in request {
+            if assignment.prop != Prop::FbId {
+                continue;
+            }
+
+            let format = self
+                .framebuffers
+                .iter()
+                .find(|(fb, _)| u64::from(*fb) == assignment.value)
+                .map(|(_, format)| *format);
+            let slot = self
+                .planes
+                .iter()
+                .find(|plane| plane.id == assignment.plane)
+                .map(|plane| plane.slot);
+
+            if let (Some(format), Some(slot)) = (format, slot)
+                && self.reject.contains(&(slot, format))
+            {
+                return Err(io::Error::other("TEST_ONLY refused"));
+            }
+        }
+
+        Ok(())
+    }
+}

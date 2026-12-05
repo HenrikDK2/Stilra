@@ -149,7 +149,9 @@ impl State {
             && buffer.h == self.h
             && (!buffer.alpha || surface.opaque.covers(self.bounds()))
             && self.matches_output(surface, buffer)
-            && (!surface.mapped || self.top_candidate().is_some_and(|top| top.id == surface.id))
+            && (!surface.mapped
+                || (self.top_candidate().is_some_and(|top| top.id == surface.id)
+                    && self.primary_allows(surface.id)))
             && (self.direct_target)(buffer) != PresentPath::Compose
     }
 
@@ -193,11 +195,9 @@ impl State {
     }
 
     pub(crate) fn prepare_present(&mut self) {
-        let replan = self.planes.is_some()
-            && (!self.dirty.is_empty()
-                || self.surfaces.iter().any(|surface| surface.held.is_some()));
-
-        if replan {
+        // Every scene change adds output damage, including a newly held buffer
+        // (`State::import_shm`), so a clean frame keeps the last plan.
+        if self.planes.is_some() && !self.dirty.is_empty() {
             self.plan_planes();
         }
 

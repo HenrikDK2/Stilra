@@ -1,7 +1,8 @@
 mod buffer;
 mod dispatch;
 mod draw;
-mod plan;
+pub(crate) mod plan;
+pub(crate) mod scanout;
 mod target;
 use crate::state::State;
 use buffer::{Buffer, cursor_image};
@@ -18,6 +19,8 @@ pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 
 struct CursorPlane<'a> {
+    /// Framebuffer of the cursor sprite.
+    image: u32,
     id: u32,
     fb: drm::ScalarProperty<'a>,
     crtc: drm::ScalarProperty<'a>,
@@ -64,6 +67,9 @@ pub struct Session<'a> {
     cursor: Rect,
     cursor_plane: Option<CursorPlane<'a>>,
     cursor_moved: bool,
+    scanout_device: Option<scanout::CardDevice<'a>>,
+    /// A client buffer was on the primary plane last frame.
+    scanned_out: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -74,6 +80,10 @@ enum FlipMode {
 }
 
 impl<'a> Session<'a> {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     pub fn new(
         plan: &'a Plan,
         tty: &'a Console,
@@ -99,7 +109,7 @@ impl<'a> Session<'a> {
         let image = plan.cursor.and_then(|_| cursor_image(card).ok());
         let mut cursor_plane = None;
 
-        if let (Some(id), Some(_)) = (plan.cursor, image) {
+        if let (Some(id), Some(image)) = (plan.cursor, image) {
             let prop = |key: &str| -> Result<_> {
                 let p = plan
                     .props
@@ -110,6 +120,7 @@ impl<'a> Session<'a> {
             };
 
             cursor_plane = Some(CursorPlane {
+                image,
                 id,
                 fb: prop("FB_ID")?,
                 crtc: prop("CRTC_ID")?,
@@ -189,6 +200,8 @@ impl<'a> Session<'a> {
             vblank_cookie: u64::MAX,
             cursor_plane,
             cursor_moved: false,
+            scanout_device: None,
+            scanned_out: false,
             cursor: Rect::new(0, 0, 12, 20),
         })
     }

@@ -34,6 +34,8 @@ const _: () = {
 
 // drm/drm.h `DRM_CAP_*` (device capabilities) and `DRM_CLIENT_CAP_*` (opt-ins).
 const DRM_CAP_TIMESTAMP_MONOTONIC: u64 = 6;
+const DRM_CAP_CURSOR_WIDTH: u64 = 8;
+const DRM_CAP_CURSOR_HEIGHT: u64 = 9;
 const DRM_CLIENT_CAP_UNIVERSAL_PLANES: u64 = 2;
 const DRM_CLIENT_CAP_ATOMIC: u64 = 3;
 const DRM_CLIENT_CAP_PLANE_COLOR_PIPELINE: u64 = 7;
@@ -230,15 +232,27 @@ impl Card {
         self.rw(DRM_IOCTL_WAIT_VBLANK_NR, &mut request)
     }
 
-    pub fn monotonic_timestamps(&self) -> io::Result<bool> {
+    fn capability(&self, capability: u64) -> io::Result<u64> {
         let mut cap = Capability {
-            capability: DRM_CAP_TIMESTAMP_MONOTONIC,
+            capability,
             value: 0,
         };
 
         self.rw(DRM_IOCTL_GET_CAP_NR, &mut cap)?;
 
-        Ok(cap.value != 0)
+        Ok(cap.value)
+    }
+
+    pub fn monotonic_timestamps(&self) -> io::Result<bool> {
+        Ok(self.capability(DRM_CAP_TIMESTAMP_MONOTONIC)? != 0)
+    }
+
+    /// The cursor plane size the driver prefers, in pixels (width, height).
+    pub fn cursor_size(&self) -> io::Result<(u64, u64)> {
+        Ok((
+            self.capability(DRM_CAP_CURSOR_WIDTH)?,
+            self.capability(DRM_CAP_CURSOR_HEIGHT)?,
+        ))
     }
 
     pub fn universal_planes(&self) -> io::Result<()> {

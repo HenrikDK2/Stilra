@@ -1,0 +1,108 @@
+//! Client dma-bufs imported as KMS framebuffers, and their acquire fences.
+use super::{
+    Device,
+    request::{Assignment, Prop},
+};
+
+use crate::handlers::linux_dmabuf::Image;
+use std::{
+    io,
+    os::fd::{AsFd, OwnedFd},
+};
+
+use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
+use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+
+/// Imports kept beyond this are freed oldest first once off screen. A client swapchain
+/// has two to four buffers per surface.
+const MAX_IMPORTS: usize = 16;
+
+/// Framebuffers per `wl_buffer`. A framebuffer lives until its buffer is destroyed (or
+/// evicted) and no queued or displayed request shows it.
+#[derive(Default)]
+pub(super) struct Imports {
+    entries: Vec<(WlBuffer, u32)>,
+    queued: Vec<u32>,
+    displayed: Vec<u32>,
+}
+
+impl Imports {
+    /// The framebuffer of `buffer`, importing `image` on first use.
+    pub(super) fn fb(
+        &mut self,
+        device: &mut dyn Device,
+        buffer: &WlBuffer,
+        image: &Image,
+    ) -> io::Result<u32> {
+        if let Some((_, fb)) = self.entries.iter().find(|(known, _)| known == buffer) {
+            return Ok(*fb);
+        }
+
+        self.sweep(device);
+
+        let fb = device.add_fb(image)?;
+        self.entries.push((buffer.clone(), fb));
+
+        Ok(fb)
+    }
+
+    fn in_use(&self, fb: u32) -> bool {
+        self.queued.contains(&fb) || self.displayed.contains(&fb)
+    }
+
+    /// Frees framebuffers of destroyed buffers, and the oldest beyond [`MAX_IMPORTS`],
+    /// unless a queued or displayed request still shows them.
+    fn sweep(&mut self, device: &mut dyn Device) {
+        let mut excess = self.entries.len().saturating_sub(MAX_IMPORTS - 1);
+        let (queued, displayed) = (&self.queued, &self.displayed);
+
+        self.entries.retain(|(buffer, fb)| {
+            let evict = !buffer.is_alive() || excess > 0;
+            let shown = queued.contains(fb) || displayed.contains(fb);
+
+            if evict && !shown {
+                excess = excess.saturating_sub(1);
+                device.remove_fb(*fb);
+                return false;
+            }
+
+            true
+        });
+    }
+
+    /// Records the framebuffers of a committed request.
+    pub(super) fn queue(&mut self, request: &[Assignment]) {
+        self.queued.clear();
+
+        let shown = request
+            .iter()
+            .filter(|assignment| assignment.prop == Prop::FbId && assignment.value != 0)
+            .map(|assignment| assignment.value as u32);
+        self.queued.extend(shown);
+    }
+
+    /// The queued request is on screen; framebuffers only the old one showed can go.
+    pub(super) fn flip(&mut self, device: &mut dyn Device) {
+        std::mem::swap(&mut self.queued, &mut self.displayed);
+        self.queued.clear();
+
+        if self
+            .entries
+            .iter()
+            .any(|(buffer, fb)| !buffer.is_alive() && !self.in_use(*fb))
+        {
+            self.sweep(device);
+        }
+    }
+}
+
+/// The sync file the kernel must wait on before scanning `image` out, or `None` when the
+/// client's rendering already finished.
+pub(super) fn acquire_fence(image: &Image) -> Option<OwnedFd> {
+    let fence = export_sync_file(image.fd.as_fd(), Access::Read).ok()?;
+
+    match sync_file_ready(fence.as_fd()) {
+        Ok(true) => None,
+        _ => Some(fence),
+    }
+}

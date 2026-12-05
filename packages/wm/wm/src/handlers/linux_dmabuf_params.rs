@@ -52,6 +52,21 @@ pub(crate) struct Image {
     pub inverted: bool,
 }
 
+impl Image {
+    /// Each memory plane as (fd, offset, stride), first plane first.
+    pub(crate) fn memory_planes(
+        &self,
+    ) -> impl Iterator<Item = (std::os::fd::BorrowedFd<'_>, u32, u32)> {
+        let first = (self.fd.as_fd(), self.offset as u32, self.stride as u32);
+        let rest = self
+            .metadata
+            .iter()
+            .map(|plane| (plane.fd.as_fd(), plane.offset, plane.stride));
+
+        std::iter::once(first).chain(rest)
+    }
+}
+
 impl Slots {
     fn add(
         &mut self,

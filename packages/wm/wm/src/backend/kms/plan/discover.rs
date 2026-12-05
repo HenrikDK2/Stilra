@@ -267,6 +267,13 @@ impl Plan {
                 if opts.dry {
                     color.print();
 
+                    if opts.scanout {
+                        use crate::backend::kms::scanout::setup;
+                        let cursor_id = cursor.as_ref().map(|p| p.id);
+                        let device = setup::device_planes(&card, pipe, plane.id, cursor_id, &mode)?;
+                        setup::print(&device);
+                    }
+
                     for (o, k, id, v) in &props {
                         card.scalar_property(*id)?;
 
