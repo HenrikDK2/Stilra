@@ -43,6 +43,7 @@ stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
+stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
 panel-media = { path = "packages/panel/panel-media" }

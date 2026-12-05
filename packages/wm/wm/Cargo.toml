@@ -17,6 +17,7 @@ stilra-desktop = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-input = { workspace = true }
 stilra-time = { workspace = true }
+stilra-trace.workspace = true
 stilra-wlclient = { workspace = true }
 stilra-os = { workspace = true }
 stilra-config = { workspace = true, features = ["watch"] }

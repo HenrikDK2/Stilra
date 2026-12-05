@@ -306,6 +306,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-display"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
@@ -485,6 +489,13 @@ name = "stilra-time"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-trace"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-udisks"
 version = "0.1.0"
 dependencies = [
@@ -524,6 +535,14 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "stilra-x11"
+version = "0.1.0"
+dependencies = [
+ "stilra-os",
+ "stilra-test",
 ]
 
 [[package]]
@@ -654,6 +673,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-display",
  "stilra-input",
  "stilra-keymap",
  "stilra-login",
@@ -664,7 +684,9 @@ dependencies = [
  "stilra-sys",
  "stilra-test",
  "stilra-time",
+ "stilra-trace",
  "stilra-wlclient",
+ "stilra-x11",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -673,8 +695,6 @@ dependencies = [
  "wayland-scanner",
  "wayland-server",
  "wm-core",
- "stilra-display",
- "stilra-x11",
 ]
 
 [[package]]
@@ -684,11 +704,11 @@ dependencies = [
  "stilra-keymap",
  "stilra-sys",
  "stilra-wlclient",
+ "stilra-x11",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
- "stilra-x11",
 ]
 
 [[package]]
@@ -712,10 +732,6 @@ dependencies = [
  "stilra-scale",
  "stilra-test",
 ]
-
-[[package]]
-name = "stilra-display"
-version = "0.1.0"
 
 [[package]]
 name = "wm-portal"
@@ -751,12 +767,4 @@ dependencies = [
  "stilra-image",
  "stilra-sys",
  "stilra-wlclient",
-]
-
-[[package]]
-name = "stilra-x11"
-version = "0.1.0"
-dependencies = [
- "stilra-os",
- "stilra-test",
 ]
