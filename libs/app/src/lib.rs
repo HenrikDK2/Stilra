@@ -1,13 +1,22 @@
 //! Single-surface shell clients with an optional raw keyboard.
 //! The app owns its model and may add protocol dispatch to its local driver.
 
+mod command_socket;
 #[cfg(feature = "config")]
 mod config;
+pub use command_socket::CommandSocket;
+#[cfg(feature = "audio")]
+mod audio;
+#[cfg(feature = "audio")]
+pub use stilra_pulse as pulse;
 mod driver;
+mod layer_dispatch;
 mod layers;
+mod lock_views;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
+pub use lock_views::LockViews;
 mod runtime;
 mod services;
 mod subscription;

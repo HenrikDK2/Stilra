@@ -6,8 +6,13 @@ use layer::{LayerBuilder, ZwlrLayerShellV1, ZwlrLayerSurfaceV1};
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor,
-        wl_output::WlOutput, wl_region::WlRegion, wl_shm::WlShm, wl_shm_pool::WlShmPool,
+        wl_buffer::WlBuffer,
+        wl_callback::WlCallback,
+        wl_compositor::WlCompositor,
+        wl_output::WlOutput,
+        wl_region::WlRegion,
+        wl_shm::{Format, WlShm},
+        wl_shm_pool::WlShmPool,
         wl_surface::WlSurface,
     },
 };
@@ -51,6 +56,7 @@ pub struct LayerViews<V: OutputModel> {
     shell: ZwlrLayerShellV1,
     scaling: Scaling,
     shm: WlShm,
+    format: Format,
     screens: BTreeMap<OutputId, Entry<V>>,
 }
 
@@ -65,7 +71,26 @@ impl<V: OutputModel> LayerViews<V> {
             + Dispatch<WpViewporter, ()>
             + 'static,
     {
+        Self::bind_format(globals, queue, Format::Xrgb8888)
+    }
+
+    /// Select the format of every view, including views added after startup.
+    pub fn bind_format<D>(
+        globals: &Globals,
+        queue: &QueueHandle<D>,
+        format: Format,
+    ) -> Result<Self, Error>
+    where
+        D: Dispatch<WlOutput, OutputId>
+            + Dispatch<WlCompositor, ()>
+            + Dispatch<WlShm, ()>
+            + Dispatch<ZwlrLayerShellV1, ()>
+            + Dispatch<WpFractionalScaleManagerV1, ()>
+            + Dispatch<WpViewporter, ()>
+            + 'static,
+    {
         Ok(Self {
+            format,
             outputs: Outputs::new(globals, queue),
             compositor: globals.bind(queue, 4)?,
             shell: globals.bind(queue, 4)?,
@@ -77,6 +102,11 @@ impl<V: OutputModel> LayerViews<V> {
 
     pub fn get_mut(&mut self, id: OutputId) -> Option<&mut V> {
         self.screens.get_mut(&id).map(|screen| &mut screen.model)
+    }
+
+    /// Borrow each output's model in output ID order.
+    pub fn iter(&self) -> impl Iterator<Item = (OutputId, &V)> {
+        self.screens.iter().map(|(&id, entry)| (id, &entry.model))
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (OutputId, &mut V)> {
@@ -102,12 +132,13 @@ impl<V: OutputModel> LayerViews<V> {
     ) -> Result<(), E>
     where
         D: LayerHandler<Key = OutputId>
-            + ScaleHandler<Key = OutputId>
+            + ScaleHandler
             + Dispatch<WlSurface, ()>
             + Dispatch<WlRegion, ()>
             + Dispatch<ZwlrLayerSurfaceV1, LayerData<OutputId>>
-            + Dispatch<WpFractionalScaleV1, scale::ScaleData<OutputId>>
+            + Dispatch<WpFractionalScaleV1, scale::ScaleData<<D as ScaleHandler>::Key>>
             + Dispatch<WpViewport, ()>,
+        <D as ScaleHandler>::Key: From<OutputId>,
     {
         for (&id, entry) in &mut self.screens {
             let Some(output) = self.outputs.get(id) else {
@@ -121,10 +152,16 @@ impl<V: OutputModel> LayerViews<V> {
                     queue,
                     id,
                 );
-                let scale = SurfaceScale::new(&self.scaling, layer.surface(), queue, id);
+                let scale = SurfaceScale::new(&self.scaling, layer.surface(), queue, id.into());
                 scale.set_fallback(Scale::from_integer(output.scale()));
                 entry.scale = scale.scale();
-                (layer, BufferedSurface::builder().scale(scale).build())
+                (
+                    layer,
+                    BufferedSurface::builder()
+                        .format(self.format)
+                        .scale(scale)
+                        .build(),
+                )
             });
 
             if !entry.logical.is_empty() {
@@ -218,6 +255,17 @@ where
         + Dispatch<WlCallback, FrameTicket>
         + 'static,
 {
+    /// Configured surface extent in logical coordinates.
+    pub fn logical_size(&self) -> Size {
+        self.logical
+    }
+
+    /// Effective scale used to compute this frame's buffer dimensions.
+    pub fn scale(&self) -> Scale {
+        self.target.scale()
+    }
+
+    /// Buffer extent in physical pixels.
     pub fn size(&self) -> Size {
         self.target.physical(self.logical)
     }
@@ -261,44 +309,4 @@ where
     pub fn free_memory(&mut self) {
         self.target.free_memory();
     }
-}
-
-/// Forward output, layer and scale events to one LayerViews field.
-/// For example, `layer_views!(State, screens)` expands to the three handlers
-/// and their core Wayland dispatch implementations.
-#[macro_export]
-macro_rules! layer_views {
-    ($state:ty, $field:ident) => {
-        $crate::wl::delegate_core!($state);
-        $crate::wl::delegate_outputs!($state);
-        $crate::wl::delegate_layer!($state);
-        $crate::wl::delegate_scaling!($state);
-
-        impl $crate::wl::OutputHandler for $state {
-            fn outputs(&mut self) -> &mut $crate::wl::Outputs {
-                self.$field.outputs()
-            }
-            fn output_changed(&mut self, id: u32) {
-                self.$field.changed(id);
-            }
-            fn output_removed(&mut self, id: u32) {
-                self.$field.remove(id);
-            }
-        }
-        impl $crate::wl::LayerHandler for $state {
-            type Key = u32;
-            fn layer_configure(&mut self, id: u32, size: $crate::Size) {
-                self.$field.configure(id, size);
-            }
-            fn layer_closed(&mut self, id: u32) {
-                self.$field.remove(id);
-            }
-        }
-        impl $crate::wl::ScaleHandler for $state {
-            type Key = u32;
-            fn scale_changed(&mut self, id: u32, _: $crate::wl::Scale) {
-                self.$field.scaled(id);
-            }
-        }
-    };
 }

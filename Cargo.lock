@@ -201,6 +201,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-network",
+ "stilra-pulse",
  "stilra-sys",
  "stilra-upower",
  "stilra-wlclient",
