@@ -110,3 +110,49 @@ def share_border_window():
         capture.stop()
         s.frame((180, top + 22, 200))
         s.finish()
+
+
+def share_portal_window():
+    """Picker handle captures a live window on either workspace and tracks buffer size."""
+    from capture_window_flow import Image, SharedWindow
+    from geometry_flow import window_box
+    from share_portal import fields
+
+    with portal_session(config="app shared {\n floating = yes\n}\n") as (s, portal):
+        window = SharedWindow(s, 200, plain=True, size=(80, 80))
+        _, top = window_box(s.frame(), 120, 160, 2, 80)
+        picker = fields(portal.cmd("picker").split())
+        handle, _, app, *_ = picker["toplevels"].split(":")
+        assert app == "shared", picker
+
+        portal.ok(f"source win toplevel {handle}")
+        offer = portal.negotiate("session win win 1 1 0 0")
+        assert offer["stream"] == "80x80", offer
+        portal.cmd("pool win 2")
+        portal.ok("arm win 0")
+        assert portal.frame("win")[1] == window.image.data
+        s.frame((160, top + 2, ROSE))
+
+        s.send("Super+2")
+        assert ROSE not in s.pixels()
+        portal.ok("arm win 1")
+        window.patch(20, 20, 8, 8, 230)
+        assert portal.frame("win")[1] == window.image.data
+        window.frame_done()
+
+        window.process.stdin.write(b"resize 64 64\n")
+        window.process.stdin.flush()
+        line(window.process.stderr, b"patch committed")
+        assert portal.cmd("await done:win:") == "event done:win:2"
+        assert portal.cmd("pool win 2 2 64 64").startswith("pool win 64x64")
+        portal.ok("arm win 0")
+        frame, pixels = portal.frame("win")
+        assert frame["crop"] == "0,0,64,64", frame
+        assert pixels == Image(200, 64, 64).data
+        window.frame_done()
+
+        window.close()
+        assert portal.cmd("await state:win:3") == "event state:win:3"
+        portal.ok("arm win 1")
+        assert portal.frame("win")[1] == bytes([16]) * 64 * 64 * 3
+        s.finish()

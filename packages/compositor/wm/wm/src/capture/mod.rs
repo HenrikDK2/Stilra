@@ -149,7 +149,9 @@ impl Capture {
             }
 
             for stream in &mut self.streams {
-                stream.damage(rect);
+                if stream.window.is_none() {
+                    stream.damage(rect);
+                }
             }
         }
     }

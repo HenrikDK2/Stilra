@@ -12,6 +12,10 @@ use std::os::fd::OwnedFd;
 use stilra_pipewire::meta::Region;
 use stilra_share_protocol::client::wm_share_session_v1::State;
 
+fn clears_live_frames(state: u32) -> bool {
+    state == State::Private as u32 || state == State::SourceGone as u32
+}
+
 impl Stream {
     /// End of wm's offer: the first one connects the node, later ones
     /// refresh the formats the consumer sees.
@@ -127,7 +131,7 @@ impl Stream {
             CaptureEvent::SlotDmabuf {
                 slot, plane: 0, fd, ..
             } => self.slot_dmabuf(slot, fd),
-            CaptureEvent::State { state } if state == State::Private as u32 => {
+            CaptureEvent::State { state } if clears_live_frames(state) => {
                 self.discard_live_frames(now_ns, requests);
             }
             // Extra viewer unlinking needs registry link control.

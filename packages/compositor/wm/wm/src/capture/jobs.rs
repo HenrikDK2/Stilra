@@ -106,14 +106,49 @@ impl State {
                     }
                 }
                 Owner::Stream(id) => {
-                    let Some(stream) = self.capture.stream_mut(id) else {
+                    let Some(stream) = self
+                        .capture
+                        .streams
+                        .iter_mut()
+                        .find(|stream| stream.id == id)
+                    else {
                         continue;
                     };
+
+                    let mut window_root = None;
+
+                    if let Some(copy) = &mut stream.copying
+                        && copy.live
+                        && let Some(window) = &stream.window
+                    {
+                        let root = super::window::find(&self.surfaces, window.key());
+                        copy.masked |= root.is_none_or(|root| {
+                            let surface = &self.surfaces[root];
+                            super::window::buffer_bounds(surface) != window.bounds()
+                                || self.capture.exclude.mode(surface, &self.surfaces)
+                                    != stream.window_exclusion
+                        });
+
+                        if !copy.masked {
+                            window_root = root;
+                        }
+                    }
+
+                    let old_seq = stream.seq;
 
                     match pace::finish(stream, &done) {
                         Ok(Some(event)) => self.trace.push(Event::Capture(event)),
                         Ok(None) => {}
-                        Err(()) => self.stop_stream(id, StopReason::Error),
+                        Err(()) => {
+                            self.stop_stream(id, StopReason::Error);
+                            continue;
+                        }
+                    }
+
+                    if let Some(root) = window_root
+                        && old_seq != stream.seq
+                    {
+                        self.present_hidden(root);
                     }
                 }
             }

@@ -85,7 +85,7 @@ pub(crate) struct Pickers {
 }
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
-fn listed(surface: &Surface) -> bool {
+pub(super) fn listed(surface: &Surface) -> bool {
     surface.mapped && (surface.top.is_some() || surface.xwindow.is_some() && !surface.xoverride)
 }
 
@@ -214,10 +214,16 @@ impl State {
         let monitor = workspace.and_then(|w| self.model.monitor_of_workspace(w));
         let visible = workspace.is_none() || monitor.is_some();
         let output = &self.outputs[monitor.unwrap_or(0)];
-        let rect = surface
-            .rect
-            .filter(|_| visible)
-            .map_or_else(Rect::default, |rect| {
+        let rect = surface.rect.filter(|_| visible).map_or_else(
+            || {
+                Rect::new(
+                    0,
+                    0,
+                    output.scale.to_logical(surface.image_w),
+                    output.scale.to_logical(surface.image_h),
+                )
+            },
+            |rect| {
                 let (x, y, w, h) = output.scale.rect_to_logical((
                     rect.x - output.canvas.x,
                     rect.y - output.canvas.y,
@@ -225,7 +231,8 @@ impl State {
                     rect.h,
                 ));
                 Rect::new(x, y, w, h)
-            });
+            },
+        );
 
         let focus_serial = self
             .share

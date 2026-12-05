@@ -41,6 +41,7 @@ pub(crate) enum ShareSource {
     },
     Toplevel {
         handle: u32,
+        generation: Option<u64>,
     },
     Switchable(Box<ShareSource>),
     Thumbnail {
@@ -58,8 +59,6 @@ pub(crate) enum Resolved {
     Area(Rect),
     /// Output removed or toplevel gone: the closed card.
     Gone,
-    /// A toplevel exists, but window capture is not available yet (capture/window.rs, S2).
-    Unsupported,
 }
 
 /// Facts about the desktop a source resolves against.
@@ -105,6 +104,16 @@ impl ShareSource {
         }
     }
 
+    pub(crate) fn window(&self) -> Option<(u32, u64)> {
+        match self.content() {
+            Self::Toplevel {
+                handle,
+                generation: Some(generation),
+            } => Some((*handle, *generation)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn resolve(&self, desktop: &Desktop<'_>) -> Resolved {
         let area = match self.content() {
             Self::Output { output: name } => desktop.output(name).map(|output| output.canvas),
@@ -135,12 +144,10 @@ impl ShareSource {
             Self::Ultrawide { output: name, part } => desktop
                 .output(name)
                 .map(|output| ultrawide(output.canvas, *part)),
-            Self::Toplevel { handle } => {
-                return match desktop.toplevel(*handle) {
-                    Some(_) => Resolved::Unsupported,
-                    None => Resolved::Gone,
-                };
-            }
+            Self::Toplevel { .. } => self.window().and_then(|key| {
+                super::window::find(desktop.surfaces, key)
+                    .map(|index| super::window::buffer_bounds(&desktop.surfaces[index]))
+            }),
             Self::Switchable(_) | Self::Thumbnail { .. } | Self::Still(_) => None,
         };
 
@@ -154,7 +161,7 @@ impl ShareSource {
     pub(crate) fn label(&self, desktop: &Desktop<'_>) -> Label {
         match (self.content(), self.resolve(desktop)) {
             (Self::Output { output }, _) => Label::Output(output.clone()),
-            (Self::Toplevel { handle }, _) => Label::Toplevel(*handle),
+            (Self::Toplevel { handle, .. }, _) => Label::Toplevel(*handle),
             (_, Resolved::Area(area)) => Label::Region(area),
             (Self::Region { rect, .. }, _) => Label::Region(*rect),
             _ => Label::Region(Rect::default()),

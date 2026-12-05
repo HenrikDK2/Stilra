@@ -40,7 +40,8 @@ impl Host {
             Some(Choice::Window(handle)) => {
                 catalog.toplevel(*handle).map(|toplevel| Source::Toplevel {
                     app_id: toplevel.app_id.clone(),
-                    title_glob: toplevel.title.clone(),
+                    title_glob: crate::grants::source::literal_title(&toplevel.title),
+                    handle: Some(*handle),
                 })
             }
             Some(Choice::Output(name)) => Some(Source::Output { name: name.clone() }),

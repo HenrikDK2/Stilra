@@ -18,6 +18,7 @@ pub struct Session {
     pub handle: String,
     pub app_id: String,
     requests: u32,
+    pub types: u32,
     pub cursor_mode: Option<u32>,
 }
 
@@ -32,6 +33,7 @@ impl Session {
             handle: format!("/org/freedesktop/portal/desktop/session/1_1/{name}"),
             app_id: app_id.into(),
             requests: 0,
+            types: MONITOR,
             cursor_mode: None,
         }
     }
@@ -64,11 +66,11 @@ impl Session {
         response(&self.create_reply(flow))
     }
 
-    /// SelectSources for monitors with `persist_mode` and optional restore_data.
+    /// SelectSources with `persist_mode` and optional restore_data.
     pub fn select(&mut self, flow: &mut Flow, persist_mode: u32, restore: Option<Value>) -> u32 {
         let request = self.next_request();
         let mut choices = vec![
-            ("types", Value::U32(MONITOR)),
+            ("types", Value::U32(self.types)),
             ("persist_mode", Value::U32(persist_mode)),
         ];
 

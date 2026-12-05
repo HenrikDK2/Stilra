@@ -14,26 +14,16 @@ mod intake;
 #[path = "window_tree.rs"]
 mod tree;
 
-use super::{
-    CaptureEvent, Content, FrameObject, Session, StopReason,
-    copy::Source,
-    cursor,
-    damage::FrameDamage,
-    exclude::Layout,
-    flush::{Delivery, deliver},
-    handoff::Lender,
-    lifecycle::send_constraints,
-    overlay::Overlay,
-};
+#[path = "window_direct.rs"]
+mod direct;
 
-use crate::{
-    state::{PixelStorage, State},
-    trace::Event,
-};
+use super::{FrameObject, damage::FrameDamage, exclude::Layout};
+use crate::state::PixelStorage;
 
-use composite::{Canvas, FrameSpan, Image, single_image};
+pub(super) use composite::Image;
+pub(super) use composite::frame_span;
+use composite::{Canvas, FrameSpan, single_image};
 use tree::Members;
-use wayland_protocols::ext::image_copy_capture::v1::server as ext;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
@@ -58,33 +48,27 @@ pub(crate) struct Window {
     exclusion: Layout,
 }
 
-/// What one pass over a window session found.
-enum Pass {
-    Live,
-    Gone,
-    Failed,
+pub(in crate::capture) fn find(
+    surfaces: &[crate::state::Surface],
+    (surface, generation): (u32, u64),
+) -> Option<usize> {
+    surfaces
+        .iter()
+        .position(|s| s.id == surface && s.map_generation == generation && s.mapped)
 }
 
-impl State {
-    /// Start a session on the toplevel `surface` mapped as `generation`; stop it if gone.
-    pub(crate) fn start_window_capture(
-        &mut self,
-        id: u32,
-        object: ext::ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1,
-        (surface, generation): (u32, u64),
-        content: Content,
-    ) {
-        let Some(root) = self.toplevel_index(surface, generation) else {
-            object.stopped();
-            return;
-        };
+pub(in crate::capture) fn buffer_bounds(surface: &crate::state::Surface) -> Rect {
+    Rect::new(0, 0, surface.image_w.max(1), surface.image_h.max(1))
+}
 
-        let toplevel = &self.surfaces[root];
-        let bounds = Rect::new(0, 0, toplevel.image_w.max(1), toplevel.image_h.max(1));
-        send_constraints(&object, (bounds.w, bounds.h), content, false);
+pub(super) struct Tree {
+    members: Members,
+    pub(super) changed: bool,
+}
 
-        let mut session = Session::new(id, Some(object), content);
-        session.window = Some(Box::new(Window {
+impl Window {
+    pub(in crate::capture) fn new((surface, generation): (u32, u64), bounds: Rect) -> Self {
+        Self {
             surface,
             generation,
             bounds,
@@ -94,253 +78,61 @@ impl State {
             staged: false,
             fired: None,
             exclusion: Layout::default(),
-        }));
-
-        self.capture.sessions.push(session);
-        self.trace
-            .push(Event::Capture(CaptureEvent::ToplevelSession {
-                id,
-                surface,
-                generation,
-            }));
-
-        self.mark_captured();
-    }
-
-    /// Deliver armed window frames with damage. Runs once per loop pass.
-    pub(crate) fn flush_window_capture(&mut self) {
-        let mut ended = Vec::new();
-
-        for index in 0..self.capture.sessions.len() {
-            if self.capture.sessions[index].window.is_none() {
-                continue;
-            }
-
-            match self.flush_window(index) {
-                Pass::Live => {}
-                Pass::Gone => ended.push((index, StopReason::SourceGone)),
-                Pass::Failed => ended.push((index, StopReason::Error)),
-            }
-        }
-
-        // Stop newest first so earlier indices stay valid.
-        for (index, reason) in ended.into_iter().rev() {
-            let session = &self.capture.sessions[index];
-
-            if let Some(object) = &session.object {
-                object.stopped();
-            }
-
-            let id = session.id;
-            self.end_capture(id, reason);
         }
     }
 
-    fn flush_window(&mut self, index: usize) -> Pass {
-        let session = &self.capture.sessions[index];
-        let Some(window) = session.window.as_deref() else {
-            return Pass::Live;
-        };
-
-        let Some(root) = self.toplevel_index(window.surface, window.generation) else {
-            return Pass::Gone;
-        };
-
-        // The worker still owns a slot from the current buffer set.
-        if session.copying.is_some() {
-            return Pass::Live;
-        }
-
-        self.resize_window(index, root);
-        let session = &mut self.capture.sessions[index];
-
-        let armed = session
-            .frame
-            .as_ref()
-            .filter(|frame| frame.captured && frame.object.is_alive())
-            .map(|frame| frame.object.clone());
-
-        let Some(armed) = armed else {
-            return Pass::Live;
-        };
-
-        let delivered = match self.deliver_window(index, root) {
-            Ok(delivered) => delivered,
-            Err(()) => return Pass::Failed,
-        };
-
-        // A busy target produced no frame; the fence-ready pass delivers and presents.
-        if self.capture.sessions[index].fence.is_some() {
-            return Pass::Live;
-        }
-
-        self.pace_hidden(index, root, armed, delivered);
-
-        Pass::Live
+    pub(super) fn key(&self) -> (u32, u64) {
+        (self.surface, self.generation)
     }
 
-    /// Re-advertise constraints when the toplevel's buffer size changed.
-    fn resize_window(&mut self, index: usize, root: usize) {
-        let toplevel = &self.surfaces[root];
-        let bounds = Rect::new(0, 0, toplevel.image_w, toplevel.image_h);
-        let session = &mut self.capture.sessions[index];
+    pub(super) fn resize(&mut self, bounds: Rect) -> PixelStorage {
+        self.bounds = bounds;
+        self.fresh = FrameDamage::full(bounds);
 
-        let Some(window) = session.window.as_deref_mut() else {
-            return;
-        };
-
-        if bounds.w <= 0 || bounds.h <= 0 || bounds == window.bounds {
-            return;
-        }
-
-        window.bounds = bounds;
-        window.fresh = FrameDamage::full(bounds);
-        window.staged = false;
-        window.staging = PixelStorage::default();
-
-        if let Some(object) = &session.object {
-            send_constraints(object, (bounds.w, bounds.h), session.content, false);
-        }
-
-        // Old buffers no longer match; the pending frame fails with buffer_constraints.
-        session.slots.clear();
-        session.format = None;
-
-        if let Some(frame) = &mut session.frame {
-            frame.crop = bounds;
-        }
+        self.take_staging()
     }
 
-    /// Composite the tree's new damage and deliver the armed frame. `Ok(true)`: frame sent.
-    fn deliver_window(&mut self, index: usize, root: usize) -> Result<bool, ()> {
-        let members = Members::list(&self.surfaces, root);
-        let layout = members.layout(&self.surfaces);
-        let session = &mut self.capture.sessions[index];
+    pub(super) fn take_staging(&mut self) -> PixelStorage {
+        self.staged = false;
+        std::mem::take(&mut self.staging)
+    }
 
-        let Some(window) = session.window.as_deref_mut() else {
-            return Ok(false);
-        };
+    pub(super) fn members(&mut self, surfaces: &[crate::state::Surface], root: usize) -> Tree {
+        let members = Members::list(surfaces, root);
+        let layout = members.layout(surfaces);
+        let changed = layout != self.layout;
 
-        let bounds = window.bounds;
-
-        if layout != window.layout {
-            window.layout = layout;
-            window.fresh.add(bounds);
-            session.damage(bounds);
+        if changed {
+            self.layout = layout;
+            self.fresh.add(self.bounds);
         }
 
-        // Covering or uncovering the window changes every pixel of every buffer.
-        let mode = self
-            .capture
-            .exclude
-            .mode(&self.surfaces[root], &self.surfaces);
-        // A locked session shows no window content to any capture.
-        let locked = self.session_lock.locked();
+        Tree { members, changed }
+    }
 
-        let mode = if locked {
-            Some(wm_core::config::ExcludeMode::Mask)
-        } else {
-            mode
-        };
-        let window = session.window.as_deref_mut().ok_or(())?;
-
-        if window.exclusion.cover_all(bounds, mode) {
-            session.damage(bounds);
-        }
-
-        let window = session.window.as_deref_mut().ok_or(())?;
-        let toplevel = &self.surfaces[root];
-        let span = self.frame_image.map(|image| FrameSpan {
-            id: image.id,
-            frame: &self.frame,
-            width: self.w as usize,
-            buffer: image.buffer,
-            visible: image.visible,
-        });
-
-        let start = stilra_sys::time::monotonic_ns();
-        let image = single_image(toplevel, members.as_slice().len(), span);
+    pub(super) fn prepare(
+        &mut self,
+        surfaces: &[crate::state::Surface],
+        tree: &Tree,
+        root: usize,
+        span: Option<FrameSpan<'_>>,
+        masked: bool,
+    ) -> Image {
+        let image = single_image(&surfaces[root], tree.members.as_slice().len(), span);
 
         if !matches!(image, Image::Staging) {
-            window.staged = false;
-        } else if !locked {
-            window.composite(&self.surfaces, &members, span);
+            self.staged = false;
+        } else if !masked && (!self.staged || !self.fresh.is_empty()) {
+            self.composite(surfaces, &tree.members, span);
         }
 
-        let prepare_ns = stilra_sys::time::monotonic_ns() - start;
-        let staging = std::mem::take(&mut window.staging);
-        let exclusion = std::mem::take(&mut window.exclusion);
-
-        let window_stride = bounds.w as usize * BYTES_PER_PIXEL;
-
-        // The pixels the copy reads, the byte offset of the window origin, the stride.
-        let (pixels, offset, stride) = match image {
-            Image::Pixels => (&toplevel.pixels, 0, window_stride),
-            Image::Frame(offset) => (&self.frame, offset, self.w as usize * BYTES_PER_PIXEL),
-            Image::Staging => (&staging, 0, window_stride),
-        };
-
-        let frame = if locked { &[] } else { &pixels[offset..] };
-
-        let source = Source {
-            frame,
-            stride,
-            pool: self.pixel_pool.as_ref(),
-            lease: None,
-        };
-
-        let overlay = Overlay {
-            layout: &exclusion,
-            underlay: &[],
-            frame,
-            stride,
-        };
-
-        // The sprite only while the pointer is over the window on screen.
-        let shows_cursor = !locked && session.content == Content::Output { cursor: true };
-        let cursor = shows_cursor
-            .then(|| cursor::window_sprite(self.host.position, toplevel, &self.cursor))
-            .flatten();
-
-        let seq = session.seq;
-
-        let delivery = Delivery {
-            source: &source,
-            bounds,
-            cursor,
-            overlay: (!exclusion.covered.is_empty()).then_some(&overlay),
-            masked: locked,
-            composed_ns: start,
-            prepare_ns,
-            trace: &mut self.trace,
-            poll: &self.dma_poll,
-            hdr: None,
-            lender: Some(Lender {
-                jobs: &mut self.capture.jobs,
-                frame: pixels,
-                offset,
-            }),
-        };
-
-        let result = deliver(session, delivery);
-
-        if let Some(window) = session.window.as_deref_mut() {
-            window.staging = staging;
-            window.exclusion = exclusion;
-        }
-
-        // A copy handed to the worker delivers the frame when it lands.
-        result.map(|()| session.seq != seq || session.copying.is_some())
+        image
     }
 
-    fn toplevel_index(&self, surface: u32, generation: u64) -> Option<usize> {
-        self.surfaces
-            .iter()
-            .position(|s| s.id == surface && s.map_generation == generation && s.mapped)
+    pub(super) fn staging(&self) -> &PixelStorage {
+        &self.staging
     }
-}
 
-impl Window {
     /// The window at the origin: frame crop and client damage bounds of its session.
     pub(crate) fn bounds(&self) -> Rect {
         self.bounds

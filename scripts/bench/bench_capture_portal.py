@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from flow_session import BIN, line
-from share_portal import portal_session
+from share_portal import fields, portal_session
 
 import bench_paths
 from bench_session import sample
@@ -20,7 +20,7 @@ CONTENT = {
 WARMUP = 8
 
 
-def portal_copies(size, content, stream, frames, embedded=False):
+def portal_copies(size, content, stream, frames, embedded=False, window=False):
     """Copy microseconds per wm_share_v1 frame at `stream` size (native or half)."""
     environment = {"WM_BENCH_SIZE": size, **CONTENT[content]}
     width, height = (int(n) for n in size.split("x"))
@@ -42,7 +42,14 @@ def portal_copies(size, content, stream, frames, embedded=False):
                 check=True,
             )
 
-        portal.ok("source out output WM-1")
+        if window:
+            picker = fields(portal.cmd("picker").split())
+            handle = picker["toplevels"].split(":", 1)[0]
+            assert handle.isdecimal(), picker
+            portal.ok(f"source out toplevel {handle}")
+        else:
+            portal.ok("source out output WM-1")
+
         cursor = 2 if embedded else 1
         offer = portal.negotiate(f"session bench out {cursor} 0 {width} {height}")
         assert offer["stream"] == f"{width}x{height}", offer
@@ -56,6 +63,9 @@ def portal_copies(size, content, stream, frames, embedded=False):
 
     delivered = [row for row in events if row[0] == "capture-frame"][WARMUP:]
     assert len(delivered) == frames, len(delivered)
+
+    if window:
+        assert any("src=toplevel:" in " ".join(row) for row in events), events
 
     return (
         [int(row[5].removeprefix("copy-ns=")) / 1000 for row in delivered],

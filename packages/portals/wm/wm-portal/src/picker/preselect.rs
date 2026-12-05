@@ -44,14 +44,18 @@ impl Host {
 impl Model {
     fn preselect(&mut self, source: Source, catalog: &Catalog) {
         let (tab, choice, focus) = match source {
-            Source::Toplevel { app_id, title_glob } => {
+            Source::Toplevel {
+                app_id, title_glob, ..
+            } => {
                 let cards = self.cards(catalog);
                 let Some((index, card)) = cards
                     .iter()
                     .enumerate()
                     .filter(|(_, card)| {
                         let top = card.toplevel;
-                        !top.excluded() && top.app_id == app_id && top.title == title_glob
+                        !top.excluded()
+                            && top.app_id == app_id
+                            && crate::stream::resolve::glob_matches(&title_glob, &top.title)
                     })
                     .max_by_key(|(_, card)| card.toplevel.focus_serial)
                 else {

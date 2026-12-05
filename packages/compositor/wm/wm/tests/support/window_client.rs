@@ -5,7 +5,8 @@
 //! 220 at (8, 8) unless `plain`, and prints
 //! `window ready` once shown. Stdin lines: `x y w h value` paints that patch
 //! of the toplevel, commits it with a frame callback, prints `patch committed`
-//! and then `frame done` when the callback fires; `q` exits.
+//! and then `frame done` when the callback fires. `resize w h` changes the
+//! buffer size within the original allocation; `q` exits.
 use super::*;
 use std::{io::BufRead, os::unix::fs::FileExt};
 
@@ -30,7 +31,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let size = std::env::args().nth(5).unwrap_or_else(|| "320x240".into());
     let (width, height) = size.split_once('x').ok_or("expected <w>x<h>")?;
     let (width, height): (i32, i32) = (width.parse()?, height.parse()?);
-    let stride = width * 4;
+    let mut stride = width * 4;
 
     let image_bytes = (stride * height) as usize;
     let child_bytes = (CHILD_SIZE * CHILD_SIZE * 4) as usize;
@@ -40,7 +41,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = shm.create_pool(file.as_fd(), (image_bytes + child_bytes) as i32, q, ());
     let format = wl_shm::Format::Xrgb8888;
-    let buffer = pool.create_buffer(0, width, height, stride, format, q, ());
+    let mut buffer = pool.create_buffer(0, width, height, stride, format, q, ());
     let child_buffer = pool.create_buffer(
         image_bytes as i32,
         CHILD_SIZE,
@@ -83,6 +84,25 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         if line == "q" {
             break;
+        }
+
+        if let Some(size) = line.strip_prefix("resize ") {
+            let (width, height) = size.split_once(' ').ok_or("expected width and height")?;
+            let (width, height): (i32, i32) = (width.parse()?, height.parse()?);
+            stride = width * 4;
+            let bytes = (stride * height) as usize;
+
+            if width <= 0 || height <= 0 || bytes > image_bytes {
+                return Err("resize exceeds original buffer".into());
+            }
+
+            file.write_all_at(&vec![color; bytes], 0)?;
+            buffer.destroy();
+            buffer = pool.create_buffer(0, width, height, stride, format, q, ());
+            surface.attach(Some(&buffer), 0, 0);
+            surface.damage_buffer(0, 0, width, height);
+            wait_frame(&surface, &mut queue, &mut window)?;
+            continue;
         }
 
         let fields: Vec<i32> = line
