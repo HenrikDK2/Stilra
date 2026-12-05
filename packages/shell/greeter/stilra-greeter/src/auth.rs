@@ -39,7 +39,12 @@ impl Request {
                     Self::Create { user, password } => {
                         let reply = client.create(user)?;
 
-                        if !password.is_empty() && matches!(&reply, Reply::Message { kind: Prompt::Secret, text } if standard_password(text)) {
+                        let asks_for_password = matches!(
+                            &reply,
+                            Reply::Message { kind: Prompt::Secret, text } if standard_password(text)
+                        );
+
+                        if !password.is_empty() && asks_for_password {
                             respond(&mut client, Some(password))
                         } else {
                             Ok(reply)
