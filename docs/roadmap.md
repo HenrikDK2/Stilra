@@ -14,7 +14,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | OSD + power menu | shell |
-| Bluetooth pairing/connect, Sound inputs, slider keyboard focus | panel |
 | Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
 | Shortcut manage UI + dialog search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay buffer-scale fallback | screen sharing |
 | GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
@@ -26,6 +25,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 ## Next (unblocked, not started)
 
 - **Outputs:** per-output capture source and picker (after screen sharing and GPU slices).
+- **Tests:** `bench-panel` stalls in `settle_icons` (dock readiness).
 
 ## Blocked
 
@@ -44,7 +44,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
 - **Tests:** flake fixes: menu press serial, brightness gauge wait, wallpaper frame callback.
 - **Panel fixes:** anchored detail collapse, Ethernet tile toggle, calendar selection clearing, outside-click dismissal.
-- **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text.
+- **Panel:** rail (clicks, installed apps, switcher, menu, tooltips, urgency), dashboard accordion (inline cards, per-app volume with icon and mute), calendar popup, sharp small text, Bluetooth pairing and device controls, microphone controls, slider keyboard focus.
 - **Panel system controls:** external output brightness, Night light toggle with schedule state, clickable keyboard layout indicator.
 - **Screen sharing:** portal screencast/screenshot, LIVE chip, PickColor, GlobalShortcuts with approval dialog, cursor modes, data-control, primary selection.
 - **GPU (decision 0003):** Vulkan renderer, effects, planes, KMS scanout and GPU targets (fake device), Vulkan KMS draw, HDR output stage with XR30/PQ scanout, zero-copy dma-bufs, udmabuf, explicit sync, device-lost fallback, YCbCr sampling.
@@ -72,6 +72,6 @@ Method:
 
 Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over all metrics stay under 10 % ends the area. Rows at a proven hardware floor are excluded.
 
-Areas to optimize: resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint.
+Areas to optimize: resample on GPU, SDR stage speed, night-shift kernel, staging copy, submit floor, panel repaint (slider focus repaint p99 2.3 ms), swipe preview under load.
 
 Known starting points: losing rows vs sway (CPU per callback, PSS with one client, key latency at 1920x1080); bench-overfit audit re-measure (`research/2026-12-04-bench-overfit-audit.md`); game path (newest-ready-buffer latch, repaint just before vblank, direct scanout, VRR); input path (forward each evdev batch at once, cursor plane by its own update); XWayland first start and key delivery; physical key-to-photon rig; p99-capable baselines and a regression gate.
