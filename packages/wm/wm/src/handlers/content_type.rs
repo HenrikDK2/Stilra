@@ -62,23 +62,12 @@ pub fn register(display: &DisplayHandle) {
 
 global!(manager::WpContentTypeManagerV1);
 
-requests!(
+surface_extension!(
     manager::WpContentTypeManagerV1,
-    (),
-    |state, object, req, _data, init| {
-        if let manager::Request::GetSurfaceContentType { id, surface } = req {
-            init.init(id, surface.clone());
-
-            if let Some(surface) = state.surface_mut(&surface)
-                && !surface.content_type.claim()
-            {
-                object.post_error(
-                    manager::Error::AlreadyConstructed,
-                    "surface already has a content type object",
-                );
-            }
-        }
-    }
+    GetSurfaceContentType,
+    |surface| surface.content_type.claim(),
+    manager::Error::AlreadyConstructed,
+    "surface already has a content type object",
 );
 
 requests!(

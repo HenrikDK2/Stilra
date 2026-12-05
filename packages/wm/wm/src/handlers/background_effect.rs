@@ -13,23 +13,12 @@ global!(manager::ExtBackgroundEffectManagerV1, |_state, object| {
     object.capabilities(manager::Capability::Blur);
 });
 
-requests!(
+surface_extension!(
     manager::ExtBackgroundEffectManagerV1,
-    (),
-    |state, manager, req, _data, init| {
-        if let manager::Request::GetBackgroundEffect { id, surface } = req {
-            init.init(id, surface.clone());
-
-            if let Some(surface) = state.surface_mut(&surface)
-                && !surface.blur.claim()
-            {
-                manager.post_error(
-                    manager::Error::BackgroundEffectExists,
-                    "surface already has a background effect object",
-                );
-            }
-        }
-    }
+    GetBackgroundEffect,
+    |surface| surface.blur.claim(),
+    manager::Error::BackgroundEffectExists,
+    "surface already has a background effect object",
 );
 
 requests!(
