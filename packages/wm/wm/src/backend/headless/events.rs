@@ -55,6 +55,12 @@ impl Events {
         Ok(())
     }
 
+    pub(crate) fn seat_events_pending(&self) -> bool {
+        self.clock
+            .as_ref()
+            .is_some_and(fake_clock::Clock::seat_events_pending)
+    }
+
     pub(crate) fn fake_event(
         &mut self,
         token: u64,
