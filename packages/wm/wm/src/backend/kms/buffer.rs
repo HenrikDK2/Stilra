@@ -206,7 +206,7 @@ impl Buffer {
     }
 
     fn shade(&mut self, state: &State) {
-        use crate::state::idle::{shade_rgb, shade_xr30};
+        use crate::session::idle::{shade_rgb, shade_xr30};
 
         for damage in self.damage.iter() {
             for (area, alpha) in state.veil_areas(damage) {

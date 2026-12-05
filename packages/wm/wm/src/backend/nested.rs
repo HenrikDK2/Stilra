@@ -282,7 +282,7 @@ impl Slot {
                     self.shade_row.clear();
                     self.shade_row
                         .extend_from_slice(&state.shown_frame()[start..start + bytes]);
-                    crate::state::idle::shade_rgb(&mut self.shade_row, alpha);
+                    crate::session::idle::shade_rgb(&mut self.shade_row, alpha);
                     self.memory.copy(start, &self.shade_row)?;
                 }
             }

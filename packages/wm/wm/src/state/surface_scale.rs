@@ -2,7 +2,8 @@
 //! overlaps most; subsurfaces and popups follow their root. A change
 //! resamples the shown image, resends the preferred scale and reconfigures.
 
-use super::{State, Surface, outputs};
+use super::{State, Surface};
+use crate::output::outputs;
 use crate::scale::Scale;
 use crate::trace::Event;
 use wayland_server::Resource;

@@ -1,0 +1,115 @@
+use crate::handlers::*;
+use wm_core::layout::Rect;
+global!(wl_compositor::WlCompositor);
+requests!(
+    wl_compositor::WlCompositor,
+    (),
+    |s, _obj, req, _ud, init| {
+        match req {
+            wl_compositor::Request::CreateSurface { id } => {
+                let obj = init.init(id, ());
+                s.new_surface(obj);
+            }
+            wl_compositor::Request::CreateRegion { id } => {
+                init.init(id, std::sync::Mutex::new(crate::effects::Region::default()));
+            }
+            _ => {}
+        }
+    }
+);
+pub(super) type RegionData = std::sync::Mutex<crate::effects::Region>;
+requests!(
+    wl_region::WlRegion,
+    RegionData,
+    |_s, _obj, req, data, _init| {
+        match req {
+            wl_region::Request::Add {
+                x,
+                y,
+                width,
+                height,
+            } => data.lock().unwrap().add(Rect::new(x, y, width, height)),
+            wl_region::Request::Subtract {
+                x,
+                y,
+                width,
+                height,
+            } => data
+                .lock()
+                .unwrap()
+                .subtract(Rect::new(x, y, width, height)),
+            _ => {}
+        }
+    }
+);
+requests!(wl_callback::WlCallback);
+requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
+    use wl_surface::Request::*;
+    let bounds = s.bounds();
+    let Some(surf) = s.surface_mut(obj) else {
+        return;
+    };
+
+    match req {
+        SetOpaqueRegion { region } => {
+            let mut region = region
+                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .unwrap_or_default();
+            region.cache_coverage(bounds);
+            surf.pending_opaque = Some(region);
+        }
+        Attach { buffer, x, y } => {
+            surf.pending = Some(buffer);
+
+            if obj.version() < 5 {
+                surf.pending_drag_offset = Some((x, y));
+            }
+        }
+        Offset { x, y } => surf.pending_drag_offset = Some((x, y)),
+        Damage {
+            x,
+            y,
+            width,
+            height,
+        } => {
+            let damage = surf
+                .scaling
+                .pending
+                .surface_damage_to_buffer((x, y, width, height));
+            surf.damage
+                .add(Rect::new(damage.0, damage.1, damage.2, damage.3));
+        }
+        DamageBuffer {
+            x,
+            y,
+            width,
+            height,
+        } => surf.damage.add(Rect::new(x, y, width, height)),
+        SetBufferScale { scale } => {
+            if scale < 1 {
+                obj.post_error(
+                    wl_surface::Error::InvalidScale,
+                    "buffer scale must be positive",
+                );
+                return;
+            }
+
+            surf.scaling.pending.buffer_scale = scale;
+        }
+        SetBufferTransform { transform } => match transform {
+            WEnum::Value(transform) => {
+                surf.scaling.pending.transform = crate::scale::surface::Transform(transform as u32);
+            }
+            WEnum::Unknown(_) => {
+                obj.post_error(
+                    wl_surface::Error::InvalidTransform,
+                    "unknown buffer transform",
+                );
+            }
+        },
+        Frame { callback } => surf.callbacks.push(init.init(callback, ())),
+        Commit => s.commit(obj),
+        Destroy => s.ime_surface_destroying(obj),
+        _ => {}
+    }
+});

@@ -8,7 +8,7 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 
 ## Model
 
-- Output list `State.outputs: Vec<Output>` (`state/outputs.rs`): name, physical rectangle in the canvas, logical position, logical size, scale, refresh, `wl_output` global id. Never empty while running; index 0 is the primary output.
+- Output list `State.outputs: Vec<Output>` (`output/outputs.rs`): name, physical rectangle in the canvas, logical position, logical size, scale, refresh, `wl_output` global id. Never empty while running; index 0 is the primary output.
 - Canvas: the compositor frame covers all outputs. Outputs are packed left to right in the canvas in order of logical position (x, then y), top aligned; canvas size `State.w/h` = (sum of widths, max height). One output: canvas = output, nothing changes.
 - Canvas coordinates stay the only internal coordinates: window rectangles, damage, surface images, effects. The renderer, damage tracking, effect cache and capture copy need no per-output code; per-output work is a crop of the canvas.
 - Global logical space: what clients see. Each output has a logical position (config `position`, else placed right of the previous output) and logical size = physical / scale. `wl_output.geometry` and `xdg_output.logical_position` report it. Logical <-> canvas mapping is per output (`Output::to_canvas`, `Output::to_logical`).

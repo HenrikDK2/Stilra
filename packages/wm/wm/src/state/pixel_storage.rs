@@ -13,7 +13,7 @@ impl PixelStorage {
         }
     }
 
-    pub(super) fn output(len: usize) -> Self {
+    pub(crate) fn output(len: usize) -> Self {
         Self {
             bytes: stilra_sys::memory::PixelMemory::new(len + 4095),
             region: 0..len,

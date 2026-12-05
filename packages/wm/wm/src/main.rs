@@ -1,27 +1,21 @@
-mod animation;
 mod args;
-mod autostart;
 mod backend;
 mod capture;
-mod commands;
 mod config;
-mod cursor_theme;
 mod drag;
-mod effects;
-mod gpu;
 mod handlers;
 mod input;
-mod input_devices;
-mod notice;
-mod overlay;
-mod pointer;
+mod output;
 mod render;
-mod scale;
-mod socket;
-mod spawn;
+mod session;
 mod state;
 mod trace;
 mod xwayland;
+use config::{notice, overlay};
+use input::{cursor_theme, input_devices, pointer};
+use output::scale;
+use render::{animation, effects, gpu};
+use session::{autostart, socket, spawn};
 use state::State;
 use std::{
     io::{self, Write},
@@ -163,7 +157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.notice.watch(&poll, watch.as_ref())?;
     s.open_fake_input(&poll)?;
     s.watch_timers(&poll)?;
-    let mut screensaver = state::idle::screensaver::ScreenSaver::open(&poll).ok();
+    let mut screensaver = session::idle::screensaver::ScreenSaver::open(&poll).ok();
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -226,10 +220,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 render::night_light::TOKEN => s.night_fired()?,
-                state::idle::TOKEN => s.idle_timer_fired()?,
-                state::idle::SUSPEND_TOKEN => s.suspend_ready(),
-                state::idle::screensaver::TOKEN => {
-                    state::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);
+                session::idle::TOKEN => s.idle_timer_fired()?,
+                session::idle::SUSPEND_TOKEN => s.suspend_ready(),
+                session::idle::screensaver::TOKEN => {
+                    session::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);
                 }
                 spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
                 9 => break,

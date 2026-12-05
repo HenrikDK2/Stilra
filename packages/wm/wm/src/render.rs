@@ -1,3 +1,6 @@
+pub(crate) mod animation;
+pub(crate) mod effects;
+pub(crate) mod gpu;
 pub(crate) mod hdr_surface;
 pub(crate) mod visibility;
 use crate::state::{State, Surface};

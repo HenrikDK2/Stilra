@@ -45,7 +45,7 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
                     );
 
                     if gpu.is_none() && veil != 0 {
-                        crate::state::idle::shade_xr30(std::slice::from_mut(&mut word), veil);
+                        crate::session::idle::shade_xr30(std::slice::from_mut(&mut word), veil);
                     }
 
                     write_codes(out, std::iter::once(word))?;

@@ -1,0 +1,16 @@
+pub(crate) mod alpha_modifier;
+pub(super) mod background_effect;
+pub(crate) mod color_management;
+pub(crate) mod color_representation;
+pub(crate) mod commit_timing;
+pub(super) mod compositor;
+pub(crate) mod content_type;
+pub(crate) mod linux_dmabuf;
+pub(crate) mod linux_drm_syncobj;
+pub(crate) mod presentation;
+pub(super) mod shm;
+pub(crate) mod single_pixel_buffer;
+pub(super) mod subcompositor;
+pub(crate) mod subsurface_commit;
+pub(crate) mod tearing_control;
+pub(crate) mod viewporter;
