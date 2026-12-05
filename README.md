@@ -18,7 +18,7 @@ You can install the desktop as a bundle or install its packages individually.
   usable render device. The nested compositor can display software buffers through
   the host, including when Vulkan is unavailable.
 - Install a terminal and an app launcher if you want to use those shortcuts. The
-  defaults are `foot` and `lookapp`. You can point Stilra at programs you already use.
+  terminal defaults to `alacritty` with `foot` as a fallback. The launcher defaults to `lookapp`.
 
 ## Install with Nix
 
@@ -92,7 +92,7 @@ inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/behavio
 
 | Shortcut | Action |
 | --- | --- |
-| Mod+Return | Open the terminal (`foot` by default) |
+| Mod+Return | Open the terminal (`alacritty`, with `foot` as a fallback) |
 | Mod+Space | Open the launcher (`lookapp` by default) |
 | Mod+E | Open Files |
 | Mod+L | Lock the session |
@@ -129,7 +129,7 @@ adjusts an output, changes two shortcuts, switches the panel to its light
 palette, and sets a wallpaper and accent color.
 
 ```text
-terminal = foot
+terminal = alacritty
 launcher = wofi --show drun
 
 output WM-1 {

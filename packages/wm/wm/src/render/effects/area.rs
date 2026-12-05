@@ -1,6 +1,7 @@
-// Backdrop effects limited to a client-set region (ext_background_effect_v1).
+// Backdrop effects limited to a client-set region.
 use super::Region;
 use crate::state::Surface;
+use wayland_server::backend::ObjectId;
 use wm_core::layout::Rect;
 
 /// Regions with more rectangles blur their bounding box: splitting them into
@@ -11,9 +12,17 @@ const MAX_RECTS: usize = 256;
 /// 28 px is the glass blur of the panel design.
 pub const REGION_RADIUS: u16 = 28;
 
+enum EffectOwner {
+    Ext,
+    Kde {
+        id: ObjectId,
+        staged: Option<Region>,
+    },
+}
+
 #[derive(Default)]
 pub struct BackgroundBlur {
-    active: bool,
+    owner: Option<EffectOwner>,
     pub pending: Option<Region>,
     pub cached: Option<Region>,
     /// Non-overlapping rectangles in buffer coordinates.
@@ -38,12 +47,44 @@ impl BackgroundBlur {
 
     /// False when the surface already has an effect object.
     pub fn claim(&mut self) -> bool {
-        !std::mem::replace(&mut self.active, true)
+        if self.owner.is_some() {
+            return false;
+        }
+
+        self.owner = Some(EffectOwner::Ext);
+
+        true
+    }
+
+    pub fn claim_kde(&mut self, id: ObjectId, initial: impl FnOnce() -> Region) -> bool {
+        if self.owner.is_some() {
+            return false;
+        }
+
+        self.owner = Some(EffectOwner::Kde {
+            id,
+            staged: Some(initial()),
+        });
+
+        true
+    }
+
+    pub fn kde_staged_mut(&mut self, object: &ObjectId) -> Option<&mut Option<Region>> {
+        match &mut self.owner {
+            Some(EffectOwner::Kde { id, staged }) if id == object => Some(staged),
+            _ => None,
+        }
+    }
+
+    pub fn unset_kde(&mut self) {
+        if matches!(self.owner, Some(EffectOwner::Kde { .. })) {
+            self.release();
+        }
     }
 
     /// Removing the object removes the effect on the next commit.
     pub fn release(&mut self) {
-        self.active = false;
+        self.owner = None;
         self.pending = Some(Region::default());
     }
 

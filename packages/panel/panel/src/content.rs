@@ -8,9 +8,10 @@ use stilra_ui::Text;
 const DEFAULT_GROUPS: [&[&str]; 3] = [
     // Terminal.
     &[
+        "Alacritty",
+        "alacritty",
         "foot",
         "kitty",
-        "alacritty",
         "org.wezfurlong.wezterm",
         "wezterm",
     ],

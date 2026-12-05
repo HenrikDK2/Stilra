@@ -414,6 +414,7 @@ if __name__ == "__main__":
             "kms-session-hotplug": kms_session_flow.kms_session_hotplug,
             "kms-cursor-motion": kms_session_flow.kms_cursor_motion,
             "background-blur": background_effect_flow.background_blur,
+            "kde-blur": background_effect_flow.kde_blur,
             "gaps": lambda: gaps_flow.run(session, line, BG, FOCUS, DIM),
             "neighbors": lambda: gaps_flow.neighbors(session, FOCUS),
             "floating": lambda: pointer_flows.floating(session, line, BIN, BG, FOCUS),
@@ -451,6 +452,7 @@ if __name__ == "__main__":
             "files-config": files_flow.files_config,
             "spawn": files_flow.spawn,
             "missing-components": missing_flow.missing_components,
+            "default-terminal": missing_flow.default_terminal,
         }
     )
     flows.update(wallpaper_flow.named_flows(session, BIN, line))

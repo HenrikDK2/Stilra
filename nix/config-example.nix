@@ -18,7 +18,7 @@
     "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
     "HDMI-A-1" = { enabled = false; };
   };
-  panel = { dock = [ "foot" "firefox" "files" ]; enabled = true; };
+  panel = { dock = [ "Alacritty" "firefox" "files" ]; enabled = true; };
   screenshare = {
     border = true;
     "exclude password-managers" = {};
@@ -27,7 +27,7 @@
       { title._quote = "*# draft*"; }
     ];
   };
-  terminal._words = [ "foot" "--title" ''Work "files"\docs'' ];
+  terminal._words = [ "alacritty" "--title" ''Work "files"\docs'' ];
   theme.accent = "#f5a524";
   wallpaper = { color = "#1e1e2e"; mode = "solid"; transition = "none"; };
   window.opacity = "100%";

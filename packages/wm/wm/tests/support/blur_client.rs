@@ -7,6 +7,21 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_manager_v1 as manager, ext_background_effect_surface_v1 as effect,
 };
 
+mod kde {
+    use ::wayland_client;
+    use wayland_client::protocol::*;
+
+    mod __interfaces {
+        use wayland_client::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!("protocols/blur.xml");
+    }
+
+    use __interfaces::*;
+    wayland_scanner::generate_client_code!("protocols/blur.xml");
+}
+
+use kde::{org_kde_kwin_blur::OrgKdeKwinBlur, org_kde_kwin_blur_manager::OrgKdeKwinBlurManager};
+
 const SIZE: usize = 100;
 
 struct Glass {
@@ -20,6 +35,8 @@ delegate_noop!(Glass: ignore wl_buffer::WlBuffer);
 delegate_noop!(Glass: ignore wl_surface::WlSurface);
 delegate_noop!(Glass: ignore wl_region::WlRegion);
 delegate_noop!(Glass: ignore shell::ZwlrLayerShellV1);
+delegate_noop!(Glass: ignore OrgKdeKwinBlur);
+delegate_noop!(Glass: ignore OrgKdeKwinBlurManager);
 delegate_noop!(Glass: ignore effect::ExtBackgroundEffectSurfaceV1);
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Glass {
@@ -96,12 +113,11 @@ fn region(
     region
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = harness::connect::<Glass>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
     let shell = globals.bind::<shell::ZwlrLayerShellV1, _, _>(handle, 1..=4, ())?;
-    let manager = globals.bind::<manager::ExtBackgroundEffectManagerV1, _, _>(handle, 1..=1, ())?;
 
     let surface = compositor.create_surface(handle, ());
     let role = shell.get_layer_surface(
@@ -115,7 +131,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     role.set_size(SIZE as u32, SIZE as u32);
     role.set_anchor(layer::Anchor::Left | layer::Anchor::Top);
     role.set_margin(70, 0, 0, 110);
-    let mut effect = Some(manager.get_background_effect(&surface, handle, ()));
+
     let mut glass = Glass { configured: false };
     surface.commit();
 
@@ -128,6 +144,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let format = wl_shm::Format::Argb8888;
     let size = SIZE as u32;
     let buffer = super::harness::file_buffer(&globals, handle, &file, size, size, format)?;
+
+    if kde {
+        return run_kde(
+            &globals,
+            &mut queue,
+            &mut glass,
+            &compositor,
+            &surface,
+            &buffer,
+        );
+    }
+
+    let manager = globals.bind::<manager::ExtBackgroundEffectManagerV1, _, _>(handle, 1..=1, ())?;
+    let mut effect = Some(manager.get_background_effect(&surface, handle, ()));
     let initial = region(&compositor, &[20, 20, 60, 60], handle);
     effect.as_ref().unwrap().set_blur_region(Some(&initial));
     initial.destroy();
@@ -180,6 +210,47 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         queue.roundtrip(&mut glass)?;
+        eprintln!("blur applied");
+    }
+
+    Ok(())
+}
+
+fn run_kde(
+    globals: &wayland_client::globals::GlobalList,
+    queue: &mut wayland_client::EventQueue<Glass>,
+    glass: &mut Glass,
+    compositor: &wl_compositor::WlCompositor,
+    surface: &wl_surface::WlSurface,
+    buffer: &wl_buffer::WlBuffer,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let handle = queue.handle();
+    let manager = globals.bind::<OrgKdeKwinBlurManager, _, _>(&handle, 1..=1, ())?;
+    let blur = manager.create(surface, &handle, ());
+    let initial = region(compositor, &[20, 20, 60, 60], &handle);
+    blur.set_region(Some(&initial));
+    initial.destroy();
+    blur.commit();
+    surface.attach(Some(buffer), 0, 0);
+    surface.damage(0, 0, SIZE as i32, SIZE as i32);
+    surface.commit();
+    queue.roundtrip(glass)?;
+    eprintln!("blur ready");
+
+    for command in std::io::stdin().lock().lines() {
+        match command?.as_str() {
+            "stage-full" => blur.set_region(None),
+            "blur-commit" => blur.commit(),
+            "surface-commit" => surface.commit(),
+            "unset" => {
+                manager.unset(surface);
+                blur.release();
+                surface.commit();
+            }
+            command => return Err(format!("unknown command {command}").into()),
+        }
+
+        queue.roundtrip(glass)?;
         eprintln!("blur applied");
     }
 
