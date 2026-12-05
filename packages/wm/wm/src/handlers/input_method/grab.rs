@@ -30,7 +30,8 @@ impl State {
         keyboard: New<grab_object::ZwpInputMethodKeyboardGrabV2>,
     ) {
         let grab = init.init(keyboard, ());
-        grab.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
+        let (file, size) = self.active_keymap();
+        grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
 
         if grab.version() >= 2 {
             grab.repeat_info(25, 600);
@@ -39,6 +40,14 @@ impl State {
         // A newer grab replaces the old one.
         self.ime.grab.object = Some(grab);
         self.ime.grab.pressed = [0; 12];
+        self.ime_grab_modifiers();
+    }
+
+    pub(crate) fn ime_grab_keymap(&self) {
+        if let Some(grab) = &self.ime.grab.object {
+            let (file, size) = self.active_keymap();
+            grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
+        }
     }
 
     /// Sends a key to the grab. Returns whether it consumed the event.

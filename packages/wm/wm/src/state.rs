@@ -138,6 +138,9 @@ pub struct State {
     pub focused: Option<WlSurface>,
     pub keymap: File,
     pub keymap_size: u32,
+    pub(crate) keyboard_layouts: Option<crate::input::layouts::Layouts>,
+    /// Last group from the backend or a virtual keyboard.
+    pub(crate) source_keyboard_group: u32,
     pub mods: [u32; 4],
     pub pressed: [bool; 768],
     pub routes: [crate::input::KeyRoute; 768],
@@ -246,6 +249,8 @@ impl State {
             focused: None,
             keymap,
             keymap_size: us.len() as u32 + 1,
+            keyboard_layouts: None,
+            source_keyboard_group: 0,
             mods: [0; 4],
             pressed: [false; 768],
             routes: [crate::input::KeyRoute::Focus; 768],

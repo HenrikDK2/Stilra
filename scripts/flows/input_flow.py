@@ -1,5 +1,7 @@
 """Mouse settings from `input` blocks, applied live."""
 
+from pathlib import Path
+
 from color_tuning_flow import reconfigure
 from flow_session import line
 from multi_output_flow import pointer
@@ -21,9 +23,65 @@ MOUSE = ("mouse", "Test Mouse")
 SCREEN = ("touchscreen", "Test Screen")
 TABLET = ("tablet", "Test Pen")
 TABLET_PAD = ("tablet-pad", "Test Pad")
+KEYBOARD = ("keyboard", "Test Keyboard")
+KEY_Y, KEY_LEFT_SHIFT, KEY_SPACE, KEY_LEFT_META = 21, 42, 57, 125
+KEY_Q, KEY_RIGHT_ALT = 16, 100
 
 ABS_X, ABS_Y, ABS_PRESSURE = 0, 1, 0x18
 BTN_0, BTN_TOOL_PEN, BTN_TOUCH, BTN_STYLUS = 0x100, 0x140, 0x14A, 0x14B
+
+
+def type_y(keyboard):
+    keyboard.send(1_000, (EV_KEY, KEY_Y, 1), (EV_KEY, KEY_Y, 0))
+
+
+def next_layout(keyboard):
+    keys = (KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_SPACE)
+    keyboard.send(
+        2_000,
+        *((EV_KEY, key, 1) for key in keys),
+        *((EV_KEY, key, 0) for key in reversed(keys)),
+    )
+
+
+def input_keyboard_layout():
+    with devices("keyboard-layouts = us,de\n", KEYBOARD, window=False) as (s, _, fakes):
+        client = s.client(31, "keyboard-layout")
+        keyboard = fakes["keyboard"]
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text y$")
+        next_layout(keyboard)
+        line(client.stderr, rb"^layout indicator 1 de$")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text z$")
+        keyboard.send(
+            3_000,
+            (EV_KEY, KEY_RIGHT_ALT, 1),
+            (EV_KEY, KEY_Q, 1),
+            (EV_KEY, KEY_Q, 0),
+            (EV_KEY, KEY_RIGHT_ALT, 0),
+        )
+        line(client.stderr, rb"^layout text @$")
+
+        keymap = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        reconfigure(s, f"keyboard-keymap = {keymap}\nkeyboard-layouts = us,de\n")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text z$")
+        next_layout(keyboard)
+        line(client.stderr, rb"^layout indicator 0 us$")
+        type_y(keyboard)
+        line(client.stderr, rb"^layout text y$")
+        reconfigure(s, "")
+        line(client.stderr, rb"^layout indicator 0 none$")
+        trace = s.finish()
+
+    layouts = [row for row in trace if row[0] == "keyboard-layout"]
+    assert layouts == [
+        ["keyboard-layout", "0", "us"],
+        ["keyboard-layout", "1", "de"],
+        ["keyboard-layout", "0", "us"],
+        ["keyboard-layout", "none"],
+    ], layouts
 
 
 def input_tablet():
@@ -173,4 +231,5 @@ INPUT_FLOWS = (
     input_touchscreen,
     input_touchscreen_output,
     input_tablet,
+    input_keyboard_layout,
 )

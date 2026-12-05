@@ -70,6 +70,25 @@ impl Panel {
 }
 
 impl State {
+    fn send_keyboard_layout(&self, obj: &WmPanelV1) {
+        if obj.version() < 4 {
+            return;
+        }
+
+        let (index, name) = self.keyboard_layouts.as_ref().map_or((0, None), |layout| {
+            let (index, name) = layout.indicator();
+
+            (index, Some(name.to_owned()))
+        });
+        obj.keyboard_layout(index, name);
+    }
+
+    pub(crate) fn broadcast_keyboard_layout(&self) {
+        for obj in &self.panel.clients {
+            self.send_keyboard_layout(obj);
+        }
+    }
+
     pub fn show_panel(&mut self, action: Action) {
         let origin = if action == Action::PanelClock {
             Origin::Clock
@@ -187,7 +206,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(3, ());
+    display.create_global::<State, WmPanelV1, _>(4, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -199,6 +218,7 @@ restricted!(WmPanelV1, |state, obj| {
 
     obj.done();
     state.send_capture_state(&obj);
+    state.send_keyboard_layout(&obj);
     state.panel.clients.push(obj);
 });
 impl Dispatch<WmPanelV1, ()> for State {

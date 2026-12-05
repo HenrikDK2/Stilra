@@ -52,6 +52,7 @@ struct Client {
     done: bool,
     presentation_tag: u8,
     follow: Option<resize_client::Follow>,
+    layout_probe: Option<client_events::LayoutProbe>,
 }
 
 mod activation_client;
@@ -231,6 +232,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         busy: Vec::new(),
         done: false,
         presentation_tag: 0,
+        layout_probe: client_events::LayoutProbe::bind(&g, q)?,
         follow: matches!(
             std::env::args().nth(2).as_deref(),
             Some("float" | "fullscreen-float" | "title")

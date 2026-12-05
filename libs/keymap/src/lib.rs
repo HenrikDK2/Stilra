@@ -24,6 +24,8 @@ use std::fmt;
 
 /// Plain US keymap text (`xkb_v1`), what a compositor sends as `wl_keyboard.keymap`.
 pub const US_XKB: &str = include_str!("us.xkb");
+/// Compiled keymap with US and German groups in that order.
+pub const US_DE_XKB: &str = include_str!("us-de.xkb");
 
 /// Real modifier bit of Lock (Caps Lock) in wl_keyboard modifier masks.
 const LOCK: u32 = 1 << 1;
@@ -119,6 +121,17 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Keymap {
+    /// Highest number of groups defined on any key.
+    pub fn group_count(&self) -> u32 {
+        u32::from(
+            self.keys
+                .iter()
+                .map(|key| key.group_count)
+                .max()
+                .unwrap_or(0),
+        )
+    }
+
     /// Parses keymap text.
     pub fn parse(text: &str) -> Result<Self, Error> {
         let source = parse::parse(text)?;

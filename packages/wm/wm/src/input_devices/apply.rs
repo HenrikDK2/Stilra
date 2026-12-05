@@ -82,6 +82,7 @@ impl State {
 
     pub(crate) fn apply_input(&mut self, time: u32, event: Event) {
         match event {
+            Event::Key { code, down } => self.key(time, u32::from(code), down),
             Event::Motion { dx, dy } => self.pointer_relative(time, dx, dy),
             Event::Button { code, down } => {
                 let state = if down {

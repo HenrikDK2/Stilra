@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure fake evdev FIFO write to absolute motion on a private headless seat."""
+"""Measure fake evdev FIFO write to the client on a private headless seat."""
 
 import argparse
 import sys
@@ -12,7 +12,7 @@ sys.path[:0] = [str(scripts / "flows"), str(scripts / "lib")]
 from bench_slot import claim
 from flow_session import line
 from input_devices import EV_ABS, EV_KEY, devices
-from input_flow import ABS_X, ABS_Y, BTN_TOOL_PEN
+from input_flow import ABS_X, ABS_Y, BTN_TOOL_PEN, KEYBOARD, next_layout
 
 
 def motion(device, size, count):
@@ -47,19 +47,48 @@ def motion(device, size, count):
     return sorted(samples)
 
 
+def layout_switch(size, count):
+    with devices("keyboard-layouts = us,de\n", KEYBOARD, window=False, size=size) as (
+        session,
+        _,
+        fakes,
+    ):
+        client = session.client(31, "keyboard-layout")
+        samples = []
+        patterns = (rb"^layout indicator 1 de$", rb"^layout indicator 0 us$")
+
+        for index in range(count):
+            start = monotonic_ns()
+            next_layout(fakes["keyboard"])
+            line(client.stderr, patterns[index % 2])
+            samples.append(monotonic_ns() - start)
+
+        session.finish()
+
+    return sorted(samples)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bin", help="Directory containing wm and examples/flow-client")
-    parser.add_argument("--device", choices=("touchscreen", "tablet"), default="touchscreen")
+    parser.add_argument(
+        "--device", choices=("touchscreen", "tablet", "keyboard"), default="touchscreen"
+    )
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     claim()
 
     for size in ("1920x1080", "5120x1440"):
-        samples = motion(args.device, size, 3 if args.smoke else 100)
+        count = 3 if args.smoke else 100
+
+        if args.device == "keyboard":
+            samples = layout_switch(size, count)
+        else:
+            samples = motion(args.device, size, count)
+
         p50 = samples[(len(samples) - 1) // 2]
         p99 = samples[(99 * len(samples) + 99) // 100 - 1]
-        print(f"{args.device} motion {size}: p50 {p50 / 1000:.1f} µs, p99 {p99 / 1000:.1f} µs")
+        print(f"{args.device} {size}: p50 {p50 / 1000:.1f} µs, p99 {p99 / 1000:.1f} µs")
 
 
 if __name__ == "__main__":

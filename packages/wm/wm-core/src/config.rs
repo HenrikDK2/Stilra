@@ -135,6 +135,8 @@ pub struct Config {
     pub outline: Outline,
     pub animations: Animations,
     pub input: Vec<InputRule>,
+    pub keyboard_layouts: Vec<String>,
+    pub keyboard_keymap: Option<String>,
     /// `workspace-swipe`: whether three- and four-finger swipes switch workspaces; default yes.
     pub workspace_swipe: Option<bool>,
     pub apps: Vec<App>,
@@ -171,6 +173,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["terminal"] => Action::Terminal,
         ["panel", "clock"] => Action::PanelClock,
         ["panel", "status"] => Action::PanelStatus,
+        ["keyboard-layout", "next"] => Action::NextKeyboardLayout,
         ["launcher"] => Action::Launcher,
         ["float"] => Action::Float,
         ["fullscreen"] => Action::Fullscreen,

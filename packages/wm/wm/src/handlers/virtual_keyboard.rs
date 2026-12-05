@@ -45,7 +45,7 @@ impl Dispatch<zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1, ()> for State {
                 mods_latched,
                 mods_locked,
                 group,
-            } => s.modifiers([mods_depressed, mods_latched, mods_locked, group]),
+            } => s.source_modifiers([mods_depressed, mods_latched, mods_locked, group]),
             _ => {}
         }
 

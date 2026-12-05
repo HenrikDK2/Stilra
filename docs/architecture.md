@@ -72,7 +72,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd); seat input (`Seat`, `SeatHandler`, keymap via `stilra-keymap`, key repeat via `Seat::next_repeat`); `scale.rs` fractional scale + viewport per surface (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles to primaries (`icc.rs`: matrix and LUT, v2/v4); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
-    keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
+    keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state; repeat flags; bundled US and US/German keymaps
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
       generate.py    offline: keysym table + fixtures and expected lookups from libxkbcommon
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
@@ -153,8 +153,8 @@ handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/l
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
-input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
-input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to pointer/clients, source.rs fake devices for flows (`WM_TEST_EVDEV`, FIFOs of input_event records; scripts/flows/input_devices.py); kms/routed.rs feeds mice and touchpads of the KMS session into it
+input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); input/layouts.rs validates configured XKB maps and tracks the selected group; commands.rs applies wm-core actions
+input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to clients, source.rs feeds fake devices from evdev FIFOs, kms/routed.rs feeds KMS pointing and touch devices
 input_devices/touch.rs  wl_touch contact routing and focus, with device coordinates normalized by libs/input/src/touchscreen.rs
 handlers/tablet.rs  tablet seat, pen and pad resources; libs/input/src/tablet.rs decodes pen reports
 handlers/pointer_gestures.rs  zwp_pointer_gestures_v1 (swipe, pinch, hold to the client under the pointer) and the workspace swipe

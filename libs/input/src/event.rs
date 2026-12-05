@@ -84,4 +84,8 @@ pub enum Event {
         button: u32,
         down: bool,
     },
+    Key {
+        code: u16,
+        down: bool,
+    },
 }

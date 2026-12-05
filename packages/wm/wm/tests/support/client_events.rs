@@ -222,85 +222,8 @@ events!(layer::ZwlrLayerSurfaceV1, |s, o, e| {
         _ => {}
     }
 });
-events!(wl_keyboard::WlKeyboard, |s, _o, e, connection, queue| {
-    match e {
-        wl_keyboard::Event::Enter { surface, .. } => {
-            // Announced after a sync: commits made in reply to configures
-            // received so far are handled before a flow reads the line.
-            if s.popup
-                .as_ref()
-                .is_some_and(|(_, child, _)| child == &surface)
-            {
-                Announce::after_sync(connection, queue, "menu entered")
-            } else {
-                Announce::after_sync(connection, queue, "entered")
-            }
-        }
-        wl_keyboard::Event::Modifiers { mods_depressed, .. } => eprintln!("mods {mods_depressed}"),
-        wl_keyboard::Event::Key {
-            key,
-            state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Released),
-            ..
-        } => eprintln!("release {key}"),
-        wl_keyboard::Event::Key {
-            key,
-            serial,
-            state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
-            ..
-        } => {
-            if let Some((top, _)) = &s.title {
-                if key == 19 {
-                    top.set_title("Renamed".into());
-                    top.set_app_id("renamed-app".into());
-                }
-
-                if key == 2 {
-                    top.set_maximized();
-                    connection.display().sync(queue, "maximize");
-                }
-
-                if key == 3 {
-                    top.unset_maximized();
-                    connection.display().sync(queue, "unmaximize");
-                }
-            }
-
-            if let Some(top) = &s.fullscreen {
-                match key {
-                    2 => top.set_fullscreen(None),
-                    3 => top.unset_fullscreen(),
-                    _ => {}
-                }
-            }
-
-            if key == 32
-                && let Some(role) = &s.layer
-            {
-                role.set_size(76, 0);
-                s.surface.commit();
-            }
-
-            if key == 22 && std::env::args().nth(2).as_deref() == Some("rail") {
-                s.surface.attach(None, 0, 0);
-                s.surface.commit();
-            }
-
-            s.primary_key(key, serial);
-
-            if key == 46 {
-                s.data_device.set_selection(Some(&s.source), serial);
-            }
-
-            s.serial = serial;
-            eprintln!("key {key}");
-
-            if key == 1 {
-                s.done = true
-            }
-        }
-        _ => {}
-    }
-});
+mod keyboard;
+pub(super) use keyboard::LayoutProbe;
 
 pub(super) fn point(
     g: &wayland_client::globals::GlobalList,

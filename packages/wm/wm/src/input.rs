@@ -1,4 +1,5 @@
 mod keymap;
+pub(crate) mod layouts;
 mod pass;
 use crate::{state::State, trace::Event};
 use wayland_server::protocol::wl_surface::WlSurface;

@@ -32,7 +32,7 @@ pub(crate) enum Spec {
     Mouse,
     Tablet(TabletAxes),
     TabletPad(u16),
-    /// Only reports typing, for disable-while-typing.
+    /// Fake keyboard; real keyboards have a dedicated backend path.
     Keyboard,
 }
 
@@ -212,8 +212,20 @@ impl Devices {
                 }
             }
             Decoder::Mouse(mouse) => mouse.event(raw, &mut report),
-            Decoder::Keyboard if raw.kind == EV_KEY && raw.value == 1 => {
-                self.typing(raw.time_us);
+            Decoder::Keyboard if raw.kind == EV_KEY && (0..=1).contains(&raw.value) => {
+                let down = raw.value == 1;
+
+                if down {
+                    self.typing(raw.time_us);
+                }
+
+                out(
+                    Event::Key {
+                        code: raw.code,
+                        down,
+                    },
+                    None,
+                );
             }
             Decoder::Keyboard => {}
         }
