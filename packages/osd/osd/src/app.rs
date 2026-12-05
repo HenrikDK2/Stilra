@@ -5,11 +5,11 @@ use std::error::Error;
 
 use stilra_ui::{Painter, Shapes};
 use stilra_wlclient::{
-    KeyEvent, LayerHandler, LayerSurface, OutputHandler, OutputId, Outputs, PointerEvent, Seat,
-    SeatHandler, Size, SlotRing, Source,
+    BufferedSurface, KeyEvent, LayerHandler, LayerSurface, OutputHandler, OutputId, Outputs,
+    PointerEvent, Seat, SeatHandler, Size, Source,
     layer::{Anchor, KeyboardInteractivity, Layer, ZwlrLayerShellV1},
     wayland_client::{
-        Proxy, QueueHandle,
+        QueueHandle,
         protocol::{
             wl_compositor::WlCompositor,
             wl_seat::WlSeat,
@@ -27,8 +27,6 @@ const SHELL_VERSION: u32 = 4;
 const SEAT_VERSION: u32 = 5;
 
 /// Surface versions with `set_buffer_scale` and `damage_buffer`.
-const SURFACE_VERSION_SCALE: u32 = 3;
-const SURFACE_VERSION_DAMAGE_BUFFER: u32 = 4;
 
 /// Input that arrived since the last `take_input`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,7 +55,7 @@ pub struct App {
     pub outputs: Outputs,
     pub seat: Seat<()>,
     layer: Option<LayerSurface>,
-    ring: SlotRing,
+    buffer: BufferedSurface,
     pixels: Vec<u32>,
     shapes: Shapes,
     /// Logical size from the last configure; empty until then.
@@ -126,7 +124,7 @@ impl App {
             outputs: Outputs::new(&globals, &queue),
             seat: Seat::<()>::builder().pointer().keyboard().repeat().build(),
             layer: None,
-            ring: SlotRing::new(Format::Argb8888),
+            buffer: BufferedSurface::builder().format(Format::Argb8888).build(),
             pixels: Vec::new(),
             shapes: Shapes::default(),
             size: Size::default(),
@@ -194,10 +192,14 @@ impl App {
         };
 
         let scale = self.scale();
-        let buffer_size = self.size.scaled(scale as u32);
-        let Some(slot) = self.ring.acquire(&self.shm, queue, buffer_size)? else {
+        self.buffer.set_integer_scale(scale);
+        let Some(mut frame) = self
+            .buffer
+            .acquire(layer.surface(), self.size, &self.shm, queue)?
+        else {
             return Ok(false);
         };
+        let buffer_size = frame.size();
 
         self.pixels.clear();
         self.pixels.resize(buffer_size.area(), 0);
@@ -205,23 +207,8 @@ impl App {
         let logical = (self.size.width as i32, self.size.height as i32);
         let mut painter = Painter::new(&mut self.pixels, logical, scale, &mut self.shapes);
         paint(&mut painter, self.size);
-        slot.memory().copy_pixels(0, &self.pixels);
-
-        let surface = layer.surface();
-
-        if surface.version() >= SURFACE_VERSION_SCALE {
-            surface.set_buffer_scale(scale);
-        }
-
-        slot.attach(surface);
-
-        if surface.version() >= SURFACE_VERSION_DAMAGE_BUFFER {
-            surface.damage_buffer(0, 0, buffer_size.width as i32, buffer_size.height as i32);
-        } else {
-            surface.damage(0, 0, self.size.width as i32, self.size.height as i32);
-        }
-
-        surface.commit();
+        frame.write_pixels(&self.pixels);
+        frame.present_full_buffer();
 
         Ok(true)
     }

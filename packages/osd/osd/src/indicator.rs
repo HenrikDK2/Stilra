@@ -22,12 +22,11 @@ use stilra_ui::{
 };
 
 use stilra_wlclient::{
-    Size,
+    ClientWait, Size, Wake,
     layer::{Anchor, KeyboardInteractivity},
     wayland_client::QueueHandle,
 };
 
-const TOKEN_WAYLAND: u64 = 1;
 const TOKEN_TERMINATION: u64 = 2;
 const TOKEN_HIDE: u64 = 3;
 const TOKEN_COMMANDS: u64 = 4;
@@ -44,7 +43,6 @@ const LED_ROOT_VARIABLE: &str = "OSD_LED_ROOT";
 const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
 
 struct Indicator {
-    poll: Poll,
     popup: TimedIndicator<Reading>,
     look: Look,
     text: Text,
@@ -76,7 +74,6 @@ impl Indicator {
         let visible = VISIBLE / stilra_os::time::scale();
 
         Ok(Self {
-            poll: Poll::new()?,
             popup: TimedIndicator::new(visible)?,
             text: Text::from_look(&look),
             look,
@@ -159,11 +156,9 @@ impl Indicator {
     }
 
     /// Keeps the Pulse socket's write interest current.
-    fn watch_audio(&self) {
+    fn watch_audio(&self, poll: &Poll) {
         if let Some(audio) = &self.audio {
-            let _ =
-                self.poll
-                    .watch_service(audio.fd(), TOKEN_AUDIO, true, audio.wants_write(), false);
+            let _ = poll.watch_service(audio.fd(), TOKEN_AUDIO, true, audio.wants_write(), false);
         }
     }
 
@@ -201,8 +196,9 @@ impl Indicator {
 
 pub fn run(first: Command, server: Server) -> Result<()> {
     let signals = Signals::new()?;
-    let (mut source, mut app) = App::connect(false)?;
+    let (source, mut app) = App::connect(false)?;
     let queue = source.handle();
+    let mut wait = ClientWait::new(source, Poll::new()?)?;
     let mut indicator = Indicator::new()?;
     let (width, height) = IndicatorCard::SIZE;
 
@@ -218,54 +214,35 @@ pub fn run(first: Command, server: Server) -> Result<()> {
         },
     );
 
-    source.watch(&indicator.poll, TOKEN_WAYLAND)?;
-    indicator
-        .poll
+    wait.poll()
         .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    indicator.popup.watch(&indicator.poll, TOKEN_HIDE)?;
-    indicator
-        .poll
-        .watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
+    indicator.popup.watch(wait.poll(), TOKEN_HIDE)?;
+    wait.poll().watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
     indicator.handle(first);
 
     loop {
-        source.dispatch(&mut app)?;
+        wait.dispatch_pending(&mut app)?;
 
         if app.closed || indicator.idle() {
             break;
         }
 
         indicator.draw(&mut app, &queue)?;
-        indicator.watch_audio();
+        indicator.watch_audio(wait.poll());
 
-        let Ok(armed) = source.prepare(&indicator.poll) else {
-            break;
-        };
-
-        if !armed {
-            continue;
-        }
-
-        let token = indicator.poll.wait()?;
-
-        match source.ready(token) {
-            Ok(true) => continue,
-            Ok(false) => (),
-            Err(_) => break,
-        }
-
-        match token {
-            TOKEN_TERMINATION => break,
-            TOKEN_HIDE => {
+        match wait.wait(false)? {
+            Wake::Dispatch => continue,
+            Wake::External(TOKEN_TERMINATION) | Wake::Disconnected(_) => break,
+            Wake::External(TOKEN_HIDE) => {
                 indicator.popup.expire()?;
                 break;
             }
-            TOKEN_COMMANDS => {
+            Wake::External(TOKEN_COMMANDS) => {
                 for command in server.commands() {
                     indicator.handle(command);
                 }
             }
-            TOKEN_AUDIO => indicator.audio_ready(),
+            Wake::External(TOKEN_AUDIO) => indicator.audio_ready(),
             _ => unreachable!(),
         }
     }

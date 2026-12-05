@@ -53,19 +53,17 @@ pub enum Wake {
 pub struct ClientWait<D> {
     source: Source<D>,
     poll: Poll,
-    deadline: Deadline,
+    deadline: Option<Deadline>,
 }
 
 impl<D: 'static> ClientWait<D> {
     pub fn new(mut source: Source<D>, poll: Poll) -> Result<Self, Error> {
-        let deadline = Deadline::new()?;
         source.watch(&poll, WAYLAND)?;
-        deadline.watch(&poll, TIMER)?;
 
         Ok(Self {
             source,
             poll,
-            deadline,
+            deadline: None,
         })
     }
 
@@ -84,7 +82,17 @@ impl<D: 'static> ClientWait<D> {
 
     /// Arm an absolute deadline, or disarm with `None`.
     pub fn set_deadline(&mut self, at: Option<u64>) -> Result<(), Error> {
-        self.deadline.set(at)
+        if self.deadline.is_none() && at.is_some() {
+            let deadline = Deadline::new()?;
+            deadline.watch(&self.poll, TIMER)?;
+            self.deadline = Some(deadline);
+        }
+
+        if let Some(deadline) = &mut self.deadline {
+            deadline.set(at)?;
+        }
+
+        Ok(())
     }
 
     pub fn next(&mut self, at: Option<u64>, idle_work: bool) -> Result<Wake, Error> {
@@ -120,7 +128,10 @@ impl<D: 'static> ClientWait<D> {
             Err(error) => Ok(Wake::Disconnected(error)),
             Ok(true) => Ok(Wake::Dispatch),
             Ok(false) if token == TIMER => {
-                self.deadline.fire()?;
+                self.deadline
+                    .as_mut()
+                    .expect("registered deadline")
+                    .fire()?;
 
                 Ok(Wake::Deadline)
             }
