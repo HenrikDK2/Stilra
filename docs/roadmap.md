@@ -6,7 +6,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- | --- |
 | 1 | WM and panel features | done |
 | 2 | Bug fixing and performance | now |
-| - | File manager | on hold, owner starts it |
+| - | File manager | now, low priority |
 | - | Hardware verification | owner, anytime |
 
 ## Now
@@ -18,6 +18,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage 2: Vulkan vs software every row, then `--renderer auto` default | wm render |
 | Stage 2: software ICC full-damage frame (10.2 ms at 1080p, 2 threads) | wm color |
 | Stage 2: software underlay repaint under layer scrims | wm compose |
+| File manager (low priority): S1-S6 audit, S7 app skeleton (`design/files/`) | files |
 | Stage 2: bench overfit re-measure, competitor rows, cost re-ranking | benchmarks |
 
 ## Next (unblocked, not started)
@@ -35,7 +36,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Live KMS acceptance (`tty-check`; agents gated by `--dry-run`) | owner hardware run |
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
-| File manager (`design/files/`, S3 onward) | owner |
 
 ## Done
 
