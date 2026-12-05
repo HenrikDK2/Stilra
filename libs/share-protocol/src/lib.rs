@@ -7,6 +7,10 @@
 //! use stilra_share_protocol::client::wm_share_v1::WmShareV1;
 //! ```
 
+// The scanner macros do not register the XML as a build input; including it
+// makes cargo rebuild the bindings when the protocol changes.
+const _: &[u8] = include_bytes!("../protocols/wm-share-v1.xml");
+
 #[cfg(feature = "client")]
 pub mod client {
     use ::wayland_client;

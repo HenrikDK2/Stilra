@@ -1,4 +1,9 @@
 //! Client bindings for the compositor's private panel protocol.
+
+// The scanner macros do not register the XML as a build input; including it
+// makes cargo rebuild the bindings when the protocol changes.
+const _: &[u8] = include_bytes!("../protocols/wm-panel-v1.xml");
+
 pub mod panel {
     use ::wayland_client;
     mod __interfaces {

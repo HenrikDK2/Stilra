@@ -3,6 +3,9 @@ use super::*;
 use ::wayland_server;
 use wm_core::action::Action;
 
+// Rebuild the bindings when the XML changes (the scanner does not track it).
+const _: &[u8] = include_bytes!("../../../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
+
 mod __interfaces {
     wayland_scanner::generate_interfaces!("../../../libs/panel-protocol/protocols/wm-panel-v1.xml");
 }

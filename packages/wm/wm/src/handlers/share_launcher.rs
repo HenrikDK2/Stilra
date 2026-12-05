@@ -1,6 +1,9 @@
 use super::*;
 use ::wayland_server;
 
+// Rebuild the bindings when the XML changes (the scanner does not track it).
+const _: &[u8] = include_bytes!("../../protocols/wm-share-launcher-v1.xml");
+
 mod __interfaces {
     wayland_scanner::generate_interfaces!("protocols/wm-share-launcher-v1.xml");
 }
