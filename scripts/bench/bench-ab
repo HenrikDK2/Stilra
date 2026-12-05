@@ -48,6 +48,7 @@ def resolve(spec):
         ["git", "-C", ROOT, "rev-parse", "--verify", "--end-of-options", spec + "^{commit}"],
         text=True,
     ).strip()
+
     return None, rev, rev
 
 

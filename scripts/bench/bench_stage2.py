@@ -172,8 +172,10 @@ def measure_gpu(config, count, repeats):
             for operation, options in operations:
                 print(f"{run}/{repeats} {size} {operation}", file=sys.stderr, flush=True)
                 window = ResourceWindow()
+
                 with phase("row"):
                     samples, fences = window.workload(lambda n: gpu_steps(n, **options), count)
+
                 yield dict(
                     operation=operation,
                     size=size,
