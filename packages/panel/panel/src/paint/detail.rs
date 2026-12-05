@@ -61,13 +61,18 @@ impl Painter<'_> {
         {
             let rect = crate::details::Options::row_rect(area, index - options.first());
 
+            let masked;
             let text = if index == options.selected
-                && let Some((_, entry)) = &options.reply
+                && let Some((prompt, entry)) = &options.reply
             {
-                if entry.is_empty() {
-                    "Type reply…"
-                } else {
-                    entry
+                match (prompt, entry.is_empty()) {
+                    (crate::details::Prompt::Reply(_), true) => "Type reply…",
+                    (crate::details::Prompt::Password(_), true) => "Password…",
+                    (crate::details::Prompt::Reply(_), false) => entry,
+                    (crate::details::Prompt::Password(_), false) => {
+                        masked = "•".repeat(entry.chars().count());
+                        &masked
+                    }
                 }
             } else {
                 &row.label

@@ -10,6 +10,8 @@ pub use tiles::{SLIDERS, Tiles};
 pub enum Command {
     Choose(crate::details::Action),
     Reply(u32, String),
+    /// Connect to a secured Wi-Fi access point with this password.
+    Connect(String, String),
     Activate(Control),
     Level(Control, u8),
     /// Right click on a rail icon.

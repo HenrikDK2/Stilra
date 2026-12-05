@@ -8,6 +8,15 @@ use crate::{
 
 use stilra_ui::Rect;
 
+/// What the open text entry of a detail list is for.
+#[derive(Clone, PartialEq)]
+pub enum Prompt {
+    /// Inline reply to notification `id`.
+    Reply(u32),
+    /// Password for the Wi-Fi access point at this path.
+    Password(String),
+}
+
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
     pub options: &'a Options,
@@ -22,6 +31,8 @@ pub enum Action {
     Vpn(String),
     Dismiss(u32),
     Reply(u32),
+    /// A secured Wi-Fi network without a saved profile: asks for its password.
+    Secure(String),
     Notify(u32, String),
     Dnd(bool),
     /// Mark every open notification read.
@@ -40,7 +51,8 @@ pub struct Options {
     pub control: Option<Control>,
     pub rows: Vec<Row>,
     pub selected: usize,
-    pub reply: Option<(u32, String)>,
+    /// Text entry open in the list, and what it is for.
+    pub reply: Option<(Prompt, String)>,
 }
 
 impl Options {
@@ -111,7 +123,10 @@ impl Screen {
             .and_then(|row| row.action.clone())
         {
             match action {
-                Action::Reply(id) => self.options.reply = Some((id, String::new())),
+                Action::Reply(id) => self.options.reply = Some((Prompt::Reply(id), String::new())),
+                Action::Secure(path) => {
+                    self.options.reply = Some((Prompt::Password(path), String::new()));
+                }
                 action => self.commands.push(crate::drawer::Command::Choose(action)),
             }
 

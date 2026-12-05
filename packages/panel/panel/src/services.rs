@@ -45,10 +45,11 @@ impl Services {
                     Action::Notify(id, key) => self.media.invoke(id, &key)?,
                     Action::Dnd(enabled) => self.media.set_dnd(enabled),
                     Action::ClearAll => self.clear_notifications()?,
-                    Action::Reply(_) => {}
+                    Action::Reply(_) | Action::Secure(_) => {}
                 }
             }
             Command::Reply(id, text) => self.media.reply(id, &text)?,
+            Command::Connect(path, password) => self.system.connect_secured(&path, &password)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,
             Command::Activate(Control::Dnd) => {
                 self.media.set_dnd(!self.media.notifications().dnd())

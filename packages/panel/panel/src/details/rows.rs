@@ -53,10 +53,16 @@ fn wifi(rows: &mut Rows, services: &Services) {
 
     let active = network.active_wifi();
 
-    for ap in network.access_points() {
+    let mut points: Vec<_> = network.access_points().collect();
+
+    // Strongest first.
+    points.sort_by_key(|ap| std::cmp::Reverse(ap.strength));
+
+    for ap in points {
         let ssid: Vec<_> = ap.ssid().collect();
         let action = (ap.open || network.saved_profile(&ap).is_some())
-            .then(|| Action::Network(ap.path.to_owned()));
+            .then(|| Action::Network(ap.path.to_owned()))
+            .or_else(|| Some(Action::Secure(ap.path.to_owned())));
 
         rows.add(
             String::from_utf8_lossy(&ssid).into_owned(),
