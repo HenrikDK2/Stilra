@@ -11,9 +11,11 @@ mod audio;
 pub use stilra_pulse as pulse;
 mod driver;
 mod layers;
+mod lock_views;
 #[cfg(feature = "config")]
 pub use config::{Config, ConfigModel};
 pub use layers::{LayerViews, OutputModel, ViewFrame};
+pub use lock_views::LockViews;
 mod runtime;
 mod services;
 mod subscription;

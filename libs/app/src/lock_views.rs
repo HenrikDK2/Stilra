@@ -1,0 +1,213 @@
+//! Per-output session lock roles and retained paint targets.
+use crate::{OutputMemory, wl::*};
+use lock::{ExtSessionLockManagerV1, ExtSessionLockSurfaceV1, ExtSessionLockV1, LockSurfaceData};
+use std::{collections::BTreeMap, sync::Arc};
+use wayland_client::{
+    Dispatch, QueueHandle,
+    protocol::{
+        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_compositor::WlCompositor,
+        wl_output::WlOutput, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
+    },
+};
+
+/// Wire lock and output events to the view owner and notify the application
+/// when the compositor grants or finishes its lock.
+#[macro_export]
+macro_rules! lock_views {
+    ($state:ty, $field:ident, $locked:ident, $finished:ident) => {
+        $crate::wl::delegate_core!($state);
+        $crate::wl::delegate_outputs!($state);
+        $crate::wl::delegate_session_lock!($state);
+        impl $crate::wl::OutputHandler for $state {
+            fn outputs(&mut self) -> &mut $crate::wl::Outputs {
+                self.$field.outputs()
+            }
+            fn output_changed(&mut self, id: u32) {
+                self.$field.changed(id);
+            }
+            fn output_removed(&mut self, id: u32) {
+                self.$field.remove(id);
+            }
+        }
+        impl $crate::wl::LockHandler for $state {
+            type Key = u32;
+            fn lock_locked(&mut self) {
+                self.$field.locked();
+                self.$locked();
+            }
+            fn lock_finished(&mut self) {
+                self.$field.finished();
+                self.$finished();
+            }
+            fn lock_configure(&mut self, id: u32, size: $crate::Size) {
+                self.$field.configure(id, size);
+            }
+        }
+    };
+}
+
+struct Screen<V> {
+    role: LockSurface,
+    target: BufferedSurface,
+    model: V,
+    size: Size,
+    dirty: bool,
+}
+
+/// Request the lock and maintain one screen and paint target per output.
+///
+/// ```no_run
+/// use stilra_app::{LockViews, lock_views, wl};
+/// struct State { screens: LockViews<State, ()> }
+/// impl State {
+///     fn granted(&mut self) {}
+///     fn finished(&mut self) {}
+/// }
+/// lock_views!(State, screens, granted, finished);
+/// let (source, globals) = wl::Source::<State>::connect()?;
+/// let state = State { screens: LockViews::request(&globals, &source.handle())? };
+/// # Ok::<(), wl::Error>(())
+/// ```
+pub struct LockViews<D, V> {
+    screens: BTreeMap<OutputId, Screen<V>>,
+    lock: Option<SessionLock>,
+    outputs: Outputs,
+    compositor: WlCompositor,
+    shm: WlShm,
+    queue: QueueHandle<D>,
+    locked: bool,
+}
+
+impl<D, V: Default> LockViews<D, V>
+where
+    D: LockHandler<Key = OutputId>
+        + Dispatch<WlSurface, ()>
+        + Dispatch<ExtSessionLockSurfaceV1, LockSurfaceData<OutputId>>,
+{
+    pub fn request(globals: &Globals, queue: &QueueHandle<D>) -> Result<Self, Error>
+    where
+        D: Dispatch<ExtSessionLockManagerV1, ()>
+            + Dispatch<ExtSessionLockV1, ()>
+            + Dispatch<WlOutput, OutputId>
+            + Dispatch<WlShm, ()>
+            + Dispatch<WlCompositor, ()>,
+    {
+        let manager = globals.bind(queue, 1)?;
+        let compositor = globals.bind(queue, 4)?;
+        let shm = globals.bind(queue, 1)?;
+        let outputs = Outputs::new(globals, queue);
+        let lock = SessionLock::request(&manager, queue);
+        let mut views = Self {
+            screens: BTreeMap::new(),
+            lock: Some(lock),
+            outputs,
+            compositor,
+            shm,
+            queue: queue.clone(),
+            locked: false,
+        };
+
+        for id in views.outputs.iter().map(Output::id).collect::<Vec<_>>() {
+            views.changed(id);
+        }
+
+        Ok(views)
+    }
+
+    pub fn changed(&mut self, id: OutputId) {
+        if let (Some(lock), Some(output)) = (&self.lock, self.outputs.get(id)) {
+            self.screens.entry(id).or_insert_with(|| Screen {
+                role: lock.surface(&self.compositor, output.wl_output(), &self.queue, id),
+                target: BufferedSurface::builder().build(),
+                model: V::default(),
+                size: Size::default(),
+                dirty: true,
+            });
+        }
+    }
+}
+
+impl<D, V> LockViews<D, V> {
+    pub fn outputs(&mut self) -> &mut Outputs {
+        &mut self.outputs
+    }
+
+    pub fn remove(&mut self, id: OutputId) {
+        self.screens.remove(&id);
+    }
+
+    pub fn configure(&mut self, id: OutputId, size: Size) {
+        if let Some(screen) = self.screens.get_mut(&id)
+            && screen.size != size
+        {
+            screen.size = size;
+            screen.dirty = true;
+        }
+    }
+
+    pub fn invalidate(&mut self) {
+        for screen in self.screens.values_mut() {
+            screen.dirty = true;
+        }
+    }
+
+    pub fn locked(&mut self) {
+        self.locked = true;
+    }
+
+    pub fn finished(&mut self) {
+        self.locked = false;
+        self.screens.clear();
+        self.lock.take();
+    }
+
+    /// Call after authorization. The caller flushes the request before exiting.
+    pub fn unlock(&mut self) -> bool {
+        if self.locked
+            && let Some(lock) = self.lock.take()
+        {
+            lock.unlock();
+            self.locked = false;
+            return true;
+        }
+
+        false
+    }
+
+    pub fn surface(&self, id: OutputId) -> Option<&WlSurface> {
+        self.screens.get(&id).map(|screen| screen.role.surface())
+    }
+
+    /// Paint configured dirty outputs with available slots. Return the number committed.
+    pub fn paint(
+        &mut self,
+        mut draw: impl FnMut(OutputId, &mut V, Size, &mut OutputMemory),
+    ) -> Result<usize, Error>
+    where
+        D: Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlShmPool, ()>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
+        let mut count = 0;
+
+        for (&id, screen) in &mut self.screens {
+            if !screen.dirty || screen.size.is_empty() {
+                continue;
+            }
+
+            if let Some(mut slot) =
+                screen
+                    .target
+                    .acquire(screen.role.surface(), screen.size, &self.shm, &self.queue)?
+            {
+                draw(id, &mut screen.model, screen.size, slot.pixels().0);
+                slot.present(SurfaceDamage::Full);
+                screen.dirty = false;
+                count += 1;
+            }
+        }
+
+        Ok(count)
+    }
+}
