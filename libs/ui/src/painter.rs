@@ -1,6 +1,7 @@
 //! Drawing context for one frame of a surface: canvas, retained shapes, scale.
 
 use crate::{Rect, Rgba, Shapes, Text, Theme, text::Style};
+use stilra_scale::Scale;
 use stilra_raster::{Canvas, Color, IconKind};
 
 /// Draws in logical pixels into a premultiplied ARGB buffer of `width * scale`
@@ -26,27 +27,27 @@ pub struct Painter<'a> {
     /// Underlying canvas in buffer pixels, for drawing the toolkit lacks.
     pub canvas: Canvas<'a>,
     shapes: &'a mut Shapes,
-    scale: i32,
+    scale: Scale,
     clip: Rect,
 }
 
 mod gauge;
 
 impl<'a> Painter<'a> {
-    /// `pixels` holds `(width * scale) * (height * scale)` rows of tightly
+    /// `pixels` holds `scale.physical(width)` x `scale.physical(height)` of tightly
     /// packed pixels; `size` is the surface in logical pixels.
     pub fn new(
         pixels: &'a mut [u32],
         (width, height): (i32, i32),
-        scale: i32,
+        scale: impl Into<Scale>,
         shapes: &'a mut Shapes,
     ) -> Self {
-        let scale = scale.max(1);
-        let stride = (width.max(0) * scale) as usize;
+        let scale = scale.into();
+        let stride = scale.physical(width.max(0)) as usize;
         let canvas = Canvas::new(
             pixels,
             stride as u32,
-            (height.max(0) * scale) as u32,
+            scale.physical(height.max(0)) as u32,
             stride,
         );
 
@@ -74,7 +75,7 @@ impl<'a> Painter<'a> {
         self.clip
     }
 
-    pub fn scale(&self) -> i32 {
+    pub fn scale(&self) -> Scale {
         self.scale
     }
 
@@ -87,7 +88,7 @@ impl<'a> Painter<'a> {
         let rect = rect.scaled(self.scale);
         let mask = self
             .shapes
-            .rounded(rect.width, rect.height, radius * self.scale, 0);
+            .rounded(rect.width, rect.height, self.scale.physical(radius), 0);
 
         self.canvas
             .composite(mask, rect.x, rect.y, Color::from(rgba));
@@ -103,16 +104,16 @@ impl<'a> Painter<'a> {
         let mask = self.shapes.rounded(
             rect.width,
             rect.height,
-            radius * self.scale,
-            width * self.scale,
+            self.scale.physical(radius),
+            self.scale.physical(width),
         );
         let color = Color::from(rgba);
 
         // Coverage exists only in the four corner squares and along the edges
         // between them; blend those disjoint parts so the empty interior is
         // never scanned. Rects too small for that are blended whole.
-        let corner = radius.max(width) * self.scale + 1;
-        let edge = width * self.scale + 1;
+        let corner = self.scale.physical(radius.max(width)) + 1;
+        let edge = self.scale.physical(width) + 1;
         let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
         let clip = self.clip.scaled(self.scale);
         let whole = [rect];
@@ -167,7 +168,7 @@ impl<'a> Painter<'a> {
     pub fn dashed(&mut self, rect: Rect, rgba: Rgba) {
         let rect = rect.scaled(self.scale);
         let color = Color::from(rgba);
-        let (dash, gap) = (5 * self.scale, 3 * self.scale);
+        let (dash, gap) = (self.scale.physical(5), self.scale.physical(3));
 
         for at in (0..rect.width.max(0)).step_by((dash + gap) as usize) {
             let length = dash.min(rect.width - at) as u32;
@@ -192,7 +193,7 @@ impl<'a> Painter<'a> {
     pub fn hatch(&mut self, rect: Rect, rgba: Rgba) {
         let rect = rect.scaled(self.scale);
         let color = Color::from(rgba);
-        let step = 8 * self.scale;
+        let step = self.scale.physical(8);
 
         for y in 0..rect.height {
             let first = (step - y % step) % step;
@@ -257,7 +258,7 @@ impl<'a> Painter<'a> {
         let scale = self.scale;
 
         if let Some(label) = text.ellipsized(value, style, rect, scale) {
-            let width = (label.width() + scale - 1) / scale;
+            let width = scale.logical_ceil(label.width());
             let hugging = Rect::new(rect.x, rect.y, width, rect.height);
 
             label.draw(&mut self.canvas, hugging, rgba, scale);
@@ -287,7 +288,7 @@ impl<'a> Painter<'a> {
         let top = rect.y + (rect.height - style.line()) / 2;
 
         if let Some(label) = text.label(value, style, style.px, scale) {
-            let at = (center_x * scale - label.advance() / 2, top * scale);
+            let at = (scale.physical(center_x) - label.advance() / 2, scale.physical(top));
 
             label.draw_at(&mut self.canvas, at, rgba);
         }

@@ -27,9 +27,10 @@ impl Painter<'_> {
     /// ```
     pub fn app_icon(&mut self, icons: &mut Icons, app_id: &str, rect: Rect, size: i32) -> bool {
         let scale = self.scale();
+        let side = scale.physical(size) as u32;
         let square = rect.place(size, size, 0.5, 0.5).scaled(scale);
 
-        let Some(raster) = icons.get(app_id, size as u32, scale as u32) else {
+        let Some(raster) = icons.get(app_id, side, 1) else {
             return false;
         };
 

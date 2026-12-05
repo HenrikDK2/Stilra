@@ -36,6 +36,13 @@ impl Default for Scale {
     }
 }
 
+/// An integer buffer scale, so call sites may pass `2` for 2.0.
+impl From<i32> for Scale {
+    fn from(scale: i32) -> Self {
+        Self::from_integer(scale)
+    }
+}
+
 impl Scale {
     /// No scaling.
     pub const ONE: Self = Self(UNITS_PER_ONE);
