@@ -136,8 +136,8 @@ def restored(scenario):
     assert "gpu-compose-ns" in names[after:], names
 
 
-def dmabuf_frame(renderer, point, lose):
-    """Last frame and trace of a GPU dma-buf client; None when no GPU buffer exists."""
+def dmabuf_loss(renderer, point):
+    """Exercise a GPU dma-buf client and return its trace when tiled buffers are supported."""
     # Lavapipe composes, but the dma-buf copier opens the hardware render node.
     selection = "VK_LOADER_DRIVERS_SELECT"
     env = {selection: os.environ.get(selection, "*")}
@@ -150,9 +150,10 @@ def dmabuf_frame(renderer, point, lose):
             s.finish()
             return None
 
-        # Armed before the first buffer: its import (or copy) fails.
-        if lose:
-            trigger.touch()
+        # The client has presented a LINEAR buffer with the same pixels as
+        # its first and last tiled buffers. Capture it before arming the loss.
+        reference = s.frame((10, 10, bytes((18, 8, 8)))) if point == "import" else None
+        trigger.touch()
 
         for index in range(3):
             if index:
@@ -162,15 +163,20 @@ def dmabuf_frame(renderer, point, lose):
             client.stdin.flush()
             line(client.stderr, b"gpu frame")
 
-        if lose and renderer == "vulkan":
-            line(s.wm.stderr, LOST)
+            if reference is not None and index == 0:
+                line(s.wm.stderr, rb"gpu: device lost \(dma-buf import\)")
+                assert s.frame() == reference
 
         frame = s.frame()
+
+        if reference is not None:
+            assert frame == reference
+
         client.stdin.write(b"x")
         client.stdin.flush()
         assert client.wait() == 0
 
-        return frame, s.finish()
+        return s.finish()
 
 
 def dmabuf_import():
@@ -178,14 +184,10 @@ def dmabuf_import():
     if not Path("/dev/dri/renderD128").exists():
         return
 
-    reference = dmabuf_frame("software", "import", False)
+    rows = dmabuf_loss("vulkan", "import")
 
-    if reference is None:
-        return
-
-    frame, rows = dmabuf_frame("vulkan", "import", True)
-    assert frame.max_difference(reference[0]) == 0
-    assert [row for row in rows if row[0] == "gpu-device-lost"], rows
+    if rows is not None:
+        assert any(row[0] == "gpu-device-lost" for row in rows), rows
 
 
 def dmabuf_copy():
@@ -193,10 +195,10 @@ def dmabuf_copy():
     if not Path("/dev/dri/renderD128").exists():
         return
 
-    result = dmabuf_frame("software", "copy", True)
+    rows = dmabuf_loss("software", "copy")
 
-    if result is not None:
-        assert [row for row in result[1] if row[0] == "dmabuf-copy-failed"], result[1]
+    if rows is not None:
+        assert any(row[0] == "dmabuf-copy-failed" for row in rows), rows
 
 
 if __name__ == "__main__":
