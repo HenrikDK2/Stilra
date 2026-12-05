@@ -19,7 +19,6 @@ pub struct Value {
     indicator: Option<crate::providers::Indicator>,
     description: String,
     body: String,
-    pub reply_id: Option<u32>,
 }
 
 /// Part of a dashboard row under the pointer.
@@ -110,21 +109,8 @@ impl crate::Screen {
                 None
             };
             let body = entry.map_or("", |entry| entry.body.as_str());
-            let reply_id = entry
-                .filter(|entry| {
-                    entry
-                        .actions
-                        .iter()
-                        .any(|action| action.key == "inline-reply")
-                })
-                .map(|entry| entry.id);
 
-            if old.indicator != indicator
-                || old.description != description
-                || old.body != body
-                || old.reply_id != reply_id
-            {
-                old.reply_id = reply_id;
+            if old.indicator != indicator || old.description != description || old.body != body {
                 old.indicator = indicator;
                 old.description.clear();
                 old.description.push_str(description);

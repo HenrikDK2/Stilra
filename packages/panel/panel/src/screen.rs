@@ -27,7 +27,6 @@ pub struct Screen {
     pub option_hover: Option<usize>,
     pub options: crate::details::Options,
     pub drawer_click: Option<crate::drawer::Hit>,
-    pub pending_reply: Option<u32>,
     pub commands: Vec<crate::drawer::Command>,
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
@@ -67,7 +66,6 @@ impl Screen {
             option_hover: None,
             options: Default::default(),
             drawer_click: None,
-            pending_reply: None,
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
