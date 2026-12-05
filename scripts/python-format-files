@@ -76,6 +76,9 @@ shared/keymap/generate.py
 scripts/screencopy_flow.py
 scripts/share_flow.py
 scripts/share_portal.py
+scripts/share-real
+scripts/share_real_portal.py
+scripts/share_real_sandbox.py
 scripts/background_effect_flow.py
 scripts/bench-panel-blur
 scripts/panel_drawer_flow.py

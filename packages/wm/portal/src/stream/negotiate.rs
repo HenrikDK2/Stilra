@@ -43,6 +43,10 @@ impl Stream {
             node_name: &node_name,
             node_description: &description,
             formats: &formats,
+            stream_size: Rectangle {
+                width: self.offer.stream.0,
+                height: self.offer.stream.1,
+            },
             max_size: Rectangle {
                 width: self.offer.max.0,
                 height: self.offer.max.1,

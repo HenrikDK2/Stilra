@@ -56,11 +56,18 @@ impl ClientNode {
         let message = protocol::decode(frame, interface)?;
 
         match message.event {
-            DaemonEvent::Core(event) => self.on_core(event, outbox),
-            DaemonEvent::Client(_) => Ok(()),
-            DaemonEvent::Registry(_) => Err(Error::Malformed("registry event without registry")),
-            DaemonEvent::ClientNode(event) => self.on_node(event, frame.header.seq, memory, outbox),
+            DaemonEvent::Core(event) => self.on_core(event, outbox)?,
+            DaemonEvent::Client(_) => {}
+            DaemonEvent::Registry(_) => {
+                return Err(Error::Malformed("registry event without registry"));
+            }
+            DaemonEvent::ClientNode(event) => {
+                self.on_node(event, frame.header.seq, memory, outbox)?;
+            }
         }
+
+        // A buffer clear may have dropped the outstanding request.
+        self.release_pongs(outbox)
     }
 
     /// Objects this client created; anything else fails closed.

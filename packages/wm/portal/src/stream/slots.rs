@@ -96,6 +96,18 @@ impl Slots {
         true
     }
 
+    /// wm filled armed `slot` with a frame already delivered: it is free
+    /// and up to date. Returns false when it was not armed.
+    pub fn refreshed(&mut self, slot: u32) -> bool {
+        if self.state(slot) != Some(SlotState::Armed) {
+            return false;
+        }
+
+        self.states[slot as usize] = SlotState::Free;
+
+        true
+    }
+
     /// wm will not fill `slot` (capture_failed).
     pub fn capture_failed(&mut self, slot: u32) {
         if self.state(slot) == Some(SlotState::Armed) {

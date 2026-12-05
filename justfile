@@ -104,3 +104,9 @@ bench-panel: build
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build
     flock /tmp/wm-bench.lock ./scripts/bench-panel-blur "${CARGO_TARGET_DIR:-target}/release"
+
+# Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
+# in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
+share-real *args:
+    cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
+    ./scripts/share-real "${CARGO_TARGET_DIR:-target}/release" {{args}}

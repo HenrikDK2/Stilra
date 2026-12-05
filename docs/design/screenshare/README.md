@@ -213,13 +213,13 @@ Spec in decision 0004; each step has a fake-daemon test.
 - Core `AddMem` registers memory blocks. Client-node `Transport` supplies read/write fds and an activation range in a block. `SetActivation` supplies a peer id, signal eventfd and range in an `AddMem` block; fd -1 removes the peer.
 - `PortUpdate` sets `SPA_PORT_FLAG_CAN_ALLOC_BUFFERS` and `LIVE`. On `PortUseBuffers` with `SPA_NODE_BUFFERS_FLAG_ALLOC`, reply with `PortBuffers` carrying wm slot fds. Missing ALLOC is a stream error.
 - EnumFormat (formats BGRx first; BGRA only when the copy forces alpha 0xFF; no RGBx/RGBA; xRGB_210LE later for PQ):
-  - MemFd pod (always): video/raw, size range 1x1..max, framerate 0/1, maxFramerate 1..output Hz.
+  - MemFd pod (always): video/raw, fixed stream size (a range lets OBS-style consumers fixate their own default), framerate 0/1, maxFramerate 1..output Hz.
   - DmaBuf pod (only `share-dmabuf = yes` apps, `/dev/udmabuf` usable): same plus modifier Long `MANDATORY|DONT_FIXATE` {LINEAR}.
 - Modifier fixation: Format arrives with unfixed modifier → choose, check allocation → re-announce EnumFormat (fixed-modifier pod first, then fallback pods) → final Format → Buffers. Modifier failure from consumer → drop that pod, re-announce.
 - Buffers, one param per format: DmaBuf format → dataType `1<<DmaBuf`, blocks = planes; MemFd format → `1<<MemFd`, blocks 1. 4 buffers (min 2, max 8), size/stride of max size.
 - Meta: Header (pts, seq, CORRUPTED on drop), VideoCrop (content rect each frame), VideoDamage (<= 16 rects; more → bbox), Cursor (Metadata mode, S15; size = `spa_meta_cursor` + `spa_meta_bitmap` + 256x256x4). Cursor-only motion in Metadata mode: header + cursor meta, chunk size 0, no pixel copy.
 - Driver cycle (activation `driver_id` equals own node id): set each target to NOT_TRIGGERED and `pending = required`. Fill the position clock, set own status TRIGGERED and `signal_time`, publish the slot with HAVE_DATA. Atomically decrement each target’s `pending`; at zero, CAS NOT_TRIGGERED to TRIGGERED, then stamp and signal on success.
-- Transport readfd ends the driver cycle. Keep the newest queued slot, release the older one. A follower publishes on readfd wakeup and triggers targets without self-triggering.
+- Transport readfd ends the driver cycle; writefd is never needed (libpipewire writes it only for the profiler). Pong after PortUseBuffers waits for PortBuffers. Keep the newest queued slot, release the older one; a fill repeating the delivered pts is dropped. A follower publishes on readfd wakeup and triggers targets without self-triggering.
 - Mixes: one allowed mix (first link, the portal-restricted consumer). Extra mixes get no buffers and show in the popover as "Other viewer" with Stop.
 - Pause/Suspend: buffers cleared in the graph; portal keeps wm slots and re-sends them on the next negotiation, no wm realloc.
 - Send `refresh` on PipeWire Start. New pools, retargets and state changes also fully damage every slot.

@@ -11,7 +11,7 @@ use crate::pod::ids::{
     buffers, format, io, media_subtype, media_type, object_type, param, prop_flag,
 };
 
-use crate::pod::{self, Builder, Fraction, Id, Pod, Rectangle};
+use crate::pod::{self, Builder, Fraction, Id, Pod};
 
 /// Buffers the node asks for: default, minimum, maximum.
 pub(super) const BUFFERS_DEFAULT: i32 = 4;
@@ -29,11 +29,6 @@ pub(super) const CURSOR_MAX_SIDE: usize = 256;
 /// Planes of every supported format: packed RGB, one plane for MemFd and
 /// for the LINEAR modifier.
 pub(super) const PLANES: u32 = 1;
-
-const ANY_SIZE: Rectangle = Rectangle {
-    width: 1,
-    height: 1,
-};
 
 const VARIABLE_FRAMERATE: Fraction = Fraction { num: 0, denom: 1 };
 
@@ -106,7 +101,8 @@ fn begin_video(builder: &mut Builder<'_>, param_id: u32) -> pod::Frame {
     frame
 }
 
-/// Size, framerate and maxFramerate ranges shared by all EnumFormat pods.
+/// Fixed stream size, framerate and maxFramerate range shared by all
+/// EnumFormat pods.
 fn write_ranges(builder: &mut Builder<'_>, settings: &Settings) {
     let max_rate = Fraction {
         num: settings.max_framerate,
@@ -114,7 +110,7 @@ fn write_ranges(builder: &mut Builder<'_>, settings: &Settings) {
     };
 
     builder.prop(format::VIDEO_SIZE, 0);
-    builder.choice_range(settings.max_size, ANY_SIZE, settings.max_size);
+    builder.rectangle(settings.stream_size);
     builder.prop(format::VIDEO_FRAMERATE, 0);
     builder.fraction(VARIABLE_FRAMERATE);
     builder.prop(format::VIDEO_MAX_FRAMERATE, 0);

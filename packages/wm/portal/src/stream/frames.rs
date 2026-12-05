@@ -26,6 +26,17 @@ impl Stream {
             seq,
         } = ready;
 
+        // A newly armed slot that missed earlier frames is filled at once
+        // from the compose that is already queued or published. The slot is
+        // current now; the consumer gets no second copy of that picture.
+        if self.last_pts == Some(pts) && self.slots.refreshed(slot) {
+            self.damage.clear();
+            self.arm(now_ns, requests);
+            return;
+        }
+
+        self.last_pts = Some(pts);
+
         // wm's damage covers changes since this slot was last written, not
         // since the last delivered frame: a frame replacing an unpublished
         // one reports its whole crop.
