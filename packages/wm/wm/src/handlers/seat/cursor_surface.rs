@@ -258,6 +258,11 @@ impl State {
                     image,
                     buffer_scale,
                 });
+
+                // Only the copied pixels can outlive a role-less commit.
+                if buffer.data::<dmabuf::Image>().is_some() {
+                    self.dma_release.retire(Some(buffer.clone()));
+                }
             }
             Some(None) => surface.cursor_pixels = None,
             None => {
