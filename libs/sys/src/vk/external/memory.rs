@@ -63,12 +63,30 @@ impl Work {
         modifier: u64,
         planes: &[Plane<'p>],
     ) -> Result<ImportedSource<'p>> {
-        let format = format.raw();
-        self.check_import_support(width, height, format, modifier, planes)?;
+        let size = ImageSize { width, height };
+        let usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        self.import_image(&size, format.raw(), modifier, planes, usage)?;
 
         let fd = planes[0].fd;
         let wait = export_sync_file(fd, Access::Read)?;
-        let file = File::from(fd.try_clone_to_owned()?);
+
+        Ok((fd, wait))
+    }
+
+    /// Create `image` with `usage` over `planes` of one packed RGB dma-buf and
+    /// bind its memory. Fails for combinations the device cannot import.
+    pub(super) fn import_image(
+        &mut self,
+        size: &ImageSize,
+        format: u32,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        usage: u32,
+    ) -> Result<()> {
+        let ImageSize { width, height } = *size;
+        self.check_import_support(size, format, modifier, planes, usage)?;
+
+        let file = File::from(planes[0].fd.try_clone_to_owned()?);
         let meta = file.metadata()?;
         let layouts = plane_layouts(planes, &meta)?;
 
@@ -83,38 +101,29 @@ impl Work {
             ..Default::default()
         };
 
-        self.create_image(
-            width,
-            height,
-            format,
-            VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-            from_ref(&explicit).cast(),
-        )?;
+        self.create_image(width, height, format, usage, from_ref(&explicit).cast())?;
 
-        self.bind_dmabuf_memory(file, meta.len())?;
-        Ok((fd, wait))
+        self.bind_dmabuf_memory(file, meta.len())
     }
 
-    /// Reject sizes, modifiers and plane counts the device cannot import.
+    /// Reject sizes, modifiers and plane counts the device cannot import with `usage`.
     fn check_import_support(
         &self,
-        width: u32,
-        height: u32,
+        size: &ImageSize,
         format: u32,
         modifier: u64,
         planes: &[Plane<'_>],
+        usage: u32,
     ) -> Result<()> {
-        let (features, max) =
-            self.dev
-                .image_support(format, modifier, VK_IMAGE_USAGE_TRANSFER_SRC_BIT)?;
+        let (features, max) = self.dev.image_support(format, modifier, usage)?;
         let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
             properties.drm_format_modifier == modifier
                 && properties.drm_format_modifier_plane_count as usize == planes.len()
         };
 
         // Evaluated in order: the modifier list query runs only for plausible requests.
-        if width > max.width
-            || height > max.height
+        if size.width > max.width
+            || size.height > max.height
             || planes.is_empty()
             || planes.len() > MAX_MODIFIER_PLANES
             || !self.dev.modifier_properties(format).iter().any(advertised)

@@ -94,26 +94,7 @@ impl Work {
             )?;
         }
 
-        let import = ImportSemaphoreFdInfoKHR {
-            semaphore: self.incoming,
-            flags: VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,
-            handle_type: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
-            fd: fd.as_raw_fd(),
-            ..Default::default()
-        };
-
-        // SAFETY: `incoming` is a fresh semaphore and `fd` a live sync_file. Vulkan
-        // takes ownership of the fd only on success, so release it just then.
-        unsafe {
-            check(
-                (self.functions.import)(dev.device, &import),
-                "vkImportSemaphoreFdKHR",
-            )?;
-        }
-
-        let _ = fd.into_raw_fd();
-
-        Ok(())
+        import_wait(dev, &self.functions, self.incoming, fd)
     }
 
     /// Create the exportable `outgoing` semaphore and the submission `fence`.
@@ -174,6 +155,37 @@ impl Work {
         // SAFETY: a successful export transfers ownership of a new, valid fd.
         Ok(unsafe { OwnedFd::from_raw_fd(fd) })
     }
+}
+
+/// Move `fd`, a sync_file, into `semaphore` as a temporary payload, so the next
+/// queue submission waiting on `semaphore` waits for it.
+pub(in crate::vk) fn import_wait(
+    dev: &Device,
+    functions: &CopyFns,
+    semaphore: Handle,
+    fd: OwnedFd,
+) -> Result<()> {
+    let import = ImportSemaphoreFdInfoKHR {
+        semaphore,
+        flags: VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,
+        handle_type: VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+        fd: fd.as_raw_fd(),
+        ..Default::default()
+    };
+
+    // SAFETY: `semaphore` belongs to `dev` and no pending operation uses it, and
+    // `fd` is a live sync_file. Vulkan takes ownership of the fd only on
+    // success, so release it just then.
+    unsafe {
+        check(
+            (functions.import)(dev.device, &import),
+            "vkImportSemaphoreFdKHR",
+        )?;
+    }
+
+    let _ = fd.into_raw_fd();
+
+    Ok(())
 }
 
 impl Drop for Work {
