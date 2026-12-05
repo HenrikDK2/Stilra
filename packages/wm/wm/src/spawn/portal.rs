@@ -2,11 +2,12 @@ use std::{
     ffi::OsString,
     io,
     os::{fd::AsFd, unix::net::UnixStream},
-    process::{Child, Command},
+    process::Child,
     sync::Arc,
     time::Duration,
 };
 
+use stilra_desktop::Launch;
 use stilra_sys::{
     event::{Poll, Timer},
     inherit::descriptor,
@@ -73,12 +74,12 @@ impl Portal {
         self.backoff = FIRST_BACKOFF;
     }
 
-    /// Spawns `cmd` on a fresh private connection.
+    /// Spawns `launch` on a fresh private connection.
     /// Failures other than a missing binary retry on backoff.
-    pub fn spawn(&mut self, mut cmd: Command, handle: &mut DisplayHandle) -> io::Result<()> {
+    pub fn spawn(&mut self, mut launch: Launch, handle: &mut DisplayHandle) -> io::Result<()> {
         // Descriptor exhaustion is transient: retry on backoff like a failed exec.
         let connection = UnixStream::pair()
-            .and_then(|(server, client)| Ok((server, descriptor(&mut cmd, client)?)));
+            .and_then(|(server, client)| Ok((server, descriptor(launch.command_mut(), client)?)));
 
         let (server, number) = match connection {
             Ok(connection) => connection,
@@ -88,9 +89,11 @@ impl Portal {
             }
         };
 
-        cmd.env("WAYLAND_SOCKET", number.to_string());
+        launch
+            .command_mut()
+            .env("WAYLAND_SOCKET", number.to_string());
 
-        let child = match cmd.spawn() {
+        let child = match launch.spawn() {
             Ok(child) => child,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 self.words = None;

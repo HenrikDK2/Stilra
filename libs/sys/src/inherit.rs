@@ -8,7 +8,7 @@ use std::{
     process::Command,
 };
 
-use crate::syscall::{F_GETFL, F_SETFD, F_SETFL, O_NONBLOCK, check, fcntl};
+use crate::syscall::{F_GETFL, F_SETFD, F_SETFL, O_NONBLOCK, check, fcntl, setsid};
 
 /// Keep an owned duplicate alive through fork and pass its number to the child.
 pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
@@ -25,6 +25,14 @@ pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
     }
 
     Ok(number)
+}
+
+/// Make the child leader of a new session, so it outlives the parent's terminal and process group.
+pub fn new_session(command: &mut Command) {
+    // SAFETY: the closure calls only setsid, which is async-signal-safe, between fork and exec.
+    unsafe {
+        command.pre_exec(|| check(setsid()).map(drop));
+    }
 }
 
 /// Configure a received clipboard destination for event-driven writes.

@@ -9,6 +9,7 @@ mod encode;
 mod introspect;
 mod message;
 mod names;
+mod owner;
 mod server;
 mod types;
 
@@ -17,6 +18,9 @@ pub mod testing;
 
 pub use connection::Connection;
 pub use message::{Kind, Message};
+pub use owner::DO_NOT_QUEUE;
+pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
+pub use owner::{own_name, owner_changed_rule};
 pub use server::{Interface, MethodError, ObjectServer};
 pub use types::{Type, Value};
 

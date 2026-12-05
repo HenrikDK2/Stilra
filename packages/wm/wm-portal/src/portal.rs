@@ -16,6 +16,7 @@ use crate::{
 };
 
 use std::{io, os::fd::AsFd};
+use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
 
@@ -25,8 +26,6 @@ mod screenshots;
 pub const NAME: &str = "org.freedesktop.impl.portal.desktop.wm";
 pub const OBJECT_PATH: &str = "/org/freedesktop/portal/desktop";
 
-const NAME_FLAG_DO_NOT_QUEUE: u32 = 4;
-const NAME_PRIMARY_OWNER: u32 = 1;
 const BUS_TOKEN: u64 = 1;
 const WM_TOKEN: u64 = 2;
 const PICKER_TOKEN: u64 = 3;
@@ -34,6 +33,8 @@ const SAVED_TOKEN: u64 = 4;
 
 pub struct Portal {
     bus: Bus,
+    /// Our well-known name; owning it makes the portal ready.
+    name: OwnedName,
     frontend: Frontend,
     /// Properties and introspection of the portal object.
     objects: ObjectServer,
@@ -56,25 +57,18 @@ pub struct Portal {
 /// Runs until the bus connection fails. Exit 1 when the name is taken.
 pub fn serve() -> io::Result<()> {
     let mut bus = Bus::session()?;
-    let request_name = Message::bus(
-        "RequestName",
-        vec![
-            Value::String(NAME.into()),
-            Value::U32(NAME_FLAG_DO_NOT_QUEUE),
-        ],
-    );
-
     // The bus answers one connection's calls in order: the frontend owner is
     // known before the name appears, so the first frontend call passes.
-    Frontend::watch(&mut bus)?;
-    bus.call(request_name, Awaiting::NameRequest)?;
+    let frontend = Frontend::watch(&mut bus)?;
+    let name = own_name(bus.connection_mut(), NAME, DO_NOT_QUEUE)?;
 
     let wm = WmLink::connect();
     let streams = streams::from_environment(wm.is_some());
 
     let mut portal = Portal {
         bus,
-        frontend: Frontend::default(),
+        name,
+        frontend,
         objects: portal_objects(),
         screencast: ScreenCast::default(),
         grants: Grants::load(),
@@ -182,9 +176,17 @@ impl Portal {
 
     fn bus_ready(&mut self) -> io::Result<()> {
         for message in self.bus.read()? {
+            if let Some(ownership) = self.name.handle(&message) {
+                self.ownership(ownership)?;
+            }
+
+            if message.kind != Kind::Call {
+                self.frontend_message(&message)?;
+            }
+
             match message.kind {
                 Kind::Call => self.method_call(&message)?,
-                Kind::Signal => self.signal(&message),
+                Kind::Signal => {}
                 Kind::Return | Kind::Error => self.method_reply(&message)?,
             }
         }
@@ -219,21 +221,19 @@ impl Portal {
         screencast.call(call, &mut services)
     }
 
-    fn signal(&mut self, signal: &Message) {
-        if let OwnerChange::Replaced = self.frontend.owner_signal(signal) {
+    /// A new frontend owner ends the sessions of the old one.
+    fn frontend_message(&mut self, message: &Message) -> io::Result<()> {
+        if let OwnerChange::Replaced = self.frontend.handle(&mut self.bus, message)? {
             let (mut services, screencast) = self.services();
 
             screencast.close_all(&mut services);
         }
+
+        Ok(())
     }
 
     fn method_reply(&mut self, reply: &Message) -> io::Result<()> {
         match self.bus.take_awaiting(reply) {
-            Some(Awaiting::NameRequest) => self.name_reply(reply),
-            Some(Awaiting::FrontendOwner) => {
-                self.frontend.owner_reply(reply);
-                Ok(())
-            }
             Some(Awaiting::Environment(step)) => environment::reply(&mut self.bus, step, reply),
             Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
             Some(Awaiting::Scope { unit }) => {
@@ -248,14 +248,16 @@ impl Portal {
     }
 
     /// Owning the name makes the portal ready: environment push, wm ready.
-    fn name_reply(&mut self, reply: &Message) -> io::Result<()> {
-        let primary = reply.kind == Kind::Return && reply.body == [Value::U32(NAME_PRIMARY_OWNER)];
-
-        if !primary {
-            return Err(io::Error::new(
-                io::ErrorKind::AddrInUse,
-                format!("{NAME} already has an owner"),
-            ));
+    fn ownership(&mut self, ownership: Ownership) -> io::Result<()> {
+        match ownership {
+            Ownership::Acquired => {}
+            Ownership::Lost => return Ok(()),
+            Ownership::Denied => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AddrInUse,
+                    format!("{NAME} already has an owner"),
+                ));
+            }
         }
 
         environment::push(&mut self.bus)?;

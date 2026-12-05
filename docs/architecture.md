@@ -53,12 +53,12 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
       src/png/       PNG row filtering and sample conversion
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
-    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2)
+    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, reaping)
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server
+    dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: config lexer (`Line`, `Word`, `uncomment`, `block_header`), `Diagnostic`, value parsers (`Color`, `DurationRule`, `Word::flag/choice/int`), layout-preserving edits (`set_block_settings`, `edit_file`)
@@ -107,7 +107,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 
 - `wm` -> `wm-core`, `stilra-sys`, `stilra-color`, `wm-display`, `wm-x11`; `wm-bench` -> `stilra-sys`, `wm-x11`. Libraries depend on nothing.
 - `wm-portal` -> `stilra-sys`, `stilra-dbus`, `stilra-image`, `stilra-os`, `stilra-raster`, `stilra-font`, `stilra-keymap`, `stilra-pipewire`. `stilra-pipewire` depends on nothing and forbids unsafe.
-- `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-icons` (themes are installed at runtime, never vendored).
+- `stilra-svg` -> `stilra-raster`; `stilra-desktop` -> `stilra-os`, `stilra-sys`; `stilra-icons` -> `stilra-image`, `stilra-svg`, `stilra-raster`, `stilra-os`, `stilra-desktop`; `panel` -> `stilra-icons` (themes are installed at runtime, never vendored).
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
@@ -182,7 +182,7 @@ floating.rs    preferred geometry, size constraints and drag anchors
 main.rs        `wm-portal [--ensure]`
 portal.rs      epoll loop, bus name, caller routing; portal/events.rs handles wm requests and seam completions
 bus.rs         session bus connection with reply bookkeeping
-frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop
+frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop (via stilra-dbus `NameWatch`)
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
 screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver); slot.rs memfd slot pixel reads
 grants.rs      grant ids and restore_data; grants/ owns the grants file and source/option syntax

@@ -1,9 +1,6 @@
-use std::{
-    ffi::OsString,
-    path::PathBuf,
-    process::{Child, Command, Stdio},
-};
+use std::{ffi::OsString, path::PathBuf, process::Child};
 
+use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
 
 pub struct Companion {
@@ -38,14 +35,13 @@ impl Companion {
         } else {
             PathBuf::from(self.name)
         };
-        let mut cmd = Command::new(binary);
-        cmd.args(self.args.as_ref().unwrap())
+        let mut launch = Launch::new(binary)
+            .args(self.args.as_ref().unwrap())
             .envs(super::SESSION_ENV)
-            .env("WAYLAND_DISPLAY", socket)
-            .env_remove("WAYLAND_SOCKET")
-            .stdin(Stdio::null());
-        signals.restore_in_child(&mut cmd);
-        self.child = Some(cmd.spawn()?);
+            .env("WAYLAND_DISPLAY", socket);
+
+        signals.restore_in_child(launch.command_mut());
+        self.child = Some(launch.spawn()?);
 
         Ok(())
     }

@@ -15,6 +15,7 @@ unsafe extern "C" {
         offset: i64,
     ) -> *mut c_void;
     pub(crate) fn munmap(address: *mut c_void, len: usize) -> i32;
+    pub(crate) fn setsid() -> i32;
 }
 
 /// One `struct iovec` for vectored reads and cross-process copies.

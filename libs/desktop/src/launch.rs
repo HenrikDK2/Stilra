@@ -1,0 +1,167 @@
+//! Starting programs the way a desktop session does: clean environment, optional new session,
+//! activation token, and reaping of finished children.
+
+use std::{
+    ffi::OsStr,
+    io,
+    process::{Child, Command, Stdio},
+};
+
+use stilra_sys::inherit::new_session;
+
+use super::DesktopEntry;
+
+/// Variables that belong to the launching process and must never leak into a child.
+const PRIVATE_ENV: [&str; 3] = [
+    "WAYLAND_SOCKET",
+    "XDG_ACTIVATION_TOKEN",
+    "DESKTOP_STARTUP_ID",
+];
+
+/// A program ready to start: stdin closed, the launcher's private variables removed.
+///
+/// `spawn` takes `&mut self`, so a stored `Launch` starts again on every shortcut.
+///
+/// ```no_run
+/// use stilra_desktop::Launch;
+///
+/// let mut editor = Launch::new("editor")
+///     .arg("notes.md")
+///     .env("WAYLAND_DISPLAY", "wayland-1")
+///     .detached()
+///     .activation_token("token-from-the-compositor");
+///
+/// let child = editor.spawn().unwrap();
+/// ```
+pub struct Launch {
+    command: Command,
+}
+
+impl Launch {
+    /// A program with no arguments, resolved through `PATH` at spawn.
+    pub fn new(program: impl AsRef<OsStr>) -> Self {
+        let mut command = Command::new(program);
+
+        command.stdin(Stdio::null());
+
+        for name in PRIVATE_ENV {
+            command.env_remove(name);
+        }
+
+        Self { command }
+    }
+
+    /// The program is `argv[0]`; `None` for an empty vector.
+    pub fn from_argv(argv: &[impl AsRef<OsStr>]) -> Option<Self> {
+        let (program, rest) = argv.split_first()?;
+
+        Some(Self::new(program).args(rest))
+    }
+
+    pub fn arg(mut self, arg: impl AsRef<OsStr>) -> Self {
+        self.command.arg(arg);
+
+        self
+    }
+
+    pub fn args(mut self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Self {
+        self.command.args(args);
+
+        self
+    }
+
+    /// Sets a variable, overriding the inherited value.
+    pub fn env(mut self, name: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Self {
+        self.command.env(name, value);
+
+        self
+    }
+
+    pub fn envs(
+        mut self,
+        variables: impl IntoIterator<Item = (impl AsRef<OsStr>, impl AsRef<OsStr>)>,
+    ) -> Self {
+        self.command.envs(variables);
+
+        self
+    }
+
+    pub fn env_remove(mut self, name: impl AsRef<OsStr>) -> Self {
+        self.command.env_remove(name);
+
+        self
+    }
+
+    /// Starts the child as leader of its own session, detached from the launcher's terminal and
+    /// process group.
+    pub fn detached(mut self) -> Self {
+        new_session(&mut self.command);
+
+        self
+    }
+
+    /// Hands the child an `xdg-activation` token so its first window can take focus.
+    pub fn activation_token(self, token: &str) -> Self {
+        self.env("XDG_ACTIVATION_TOKEN", token)
+            .env("DESKTOP_STARTUP_ID", token)
+    }
+
+    /// The underlying command, for what a launcher cannot know: stdio, signal masks, inherited
+    /// descriptors.
+    pub fn command_mut(&mut self) -> &mut Command {
+        &mut self.command
+    }
+
+    pub fn spawn(&mut self) -> io::Result<Child> {
+        self.command.spawn()
+    }
+}
+
+impl DesktopEntry {
+    /// A launch of the entry with `targets` filling its file codes. `None` without an `Exec`.
+    pub fn launch(&self, targets: &[&str]) -> Option<Launch> {
+        Launch::from_argv(&self.command(targets)?)
+    }
+}
+
+/// Children started by a launcher, reaped when they exit so none stays a zombie.
+///
+/// ```no_run
+/// use stilra_desktop::{Children, Launch};
+///
+/// let mut children = Children::default();
+/// let pid = children.spawn(&mut Launch::new("true")).unwrap();
+///
+/// // Each time the launcher's SIGCHLD descriptor fires:
+/// children.reap();
+/// ```
+#[derive(Default)]
+pub struct Children {
+    running: Vec<Child>,
+}
+
+impl Children {
+    /// Starts `launch` and keeps the child; returns its process ID.
+    pub fn spawn(&mut self, launch: &mut Launch) -> io::Result<u32> {
+        let child = launch.spawn()?;
+        let pid = child.id();
+
+        self.running.push(child);
+
+        Ok(pid)
+    }
+
+    /// Collects every child that has exited.
+    pub fn reap(&mut self) {
+        self.running
+            .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+    }
+
+    pub fn len(&self) -> usize {
+        self.running.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.running.is_empty()
+    }
+}
