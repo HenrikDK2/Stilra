@@ -7,6 +7,7 @@ import subprocess as sp
 
 from flow_session import BIN, HELPER, line, scratch, session
 from panel_app_flow import config as panel_config
+from policy_flow import Client, deliver
 
 FOCUS = bytes([68, 164, 218])
 BG = bytes([21, 24, 30])
@@ -90,9 +91,15 @@ def outputs_hotplug():
         pointer(s, "move", *RIGHT)
         s.client(63)
         config = s.path / "config/stilra/config"
+        capture = Client(s, "policy-ext", env={"WM_TEST_CAPTURE_OUTPUT": "1"})
+        deliver(capture)
 
         config.write_text("output WM-2 {\n enabled = no\n}\n")
         line(s.wm.stderr, b"config ok$")
+        capture.send("p")
+        observed = capture.expect("session 0 stopped|synced")
+        assert observed.strip() == b"session 0 stopped", observed
+        capture.exit()
         frame = s.frame((*LEFT, 31))
         assert frame.width == 320, frame
 

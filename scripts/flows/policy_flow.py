@@ -20,8 +20,8 @@ TOPLEVELS = f"consent:{EXE}::1:"
 class Client:
     """A policy client: stdin commands, one stderr line per observation."""
 
-    def __init__(self, s, mode, helper=HELPER):
-        self.process = s.process([helper, mode], stdin=sp.PIPE, stderr=sp.PIPE)
+    def __init__(self, s, mode, helper=HELPER, **options):
+        self.process = s.process([helper, mode], stdin=sp.PIPE, stderr=sp.PIPE, **options)
 
     def send(self, text):
         self.process.stdin.write(f"{text}\n".encode())
