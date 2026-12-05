@@ -24,6 +24,8 @@ pub struct Renderer {
     software: bool,
     completed_callbacks: bool,
     propagation: effects::Propagation,
+    /// Start of the measured frame in flight, for its GPU-inclusive compose time.
+    measured_ns: Option<u64>,
 }
 
 impl Renderer {
@@ -35,6 +37,7 @@ impl Renderer {
             software: true,
             completed_callbacks: false,
             propagation: effects::Propagation::default(),
+            measured_ns: None,
         }
     }
 
@@ -62,7 +65,8 @@ impl Renderer {
         }
     }
 
-    fn draw(&mut self, state: &State) -> Result<OwnedFd> {
+    /// Records and submits a frame; returns its fence and how many backdrops it filtered.
+    fn draw(&mut self, state: &State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
         let mapped = |id| {
             state
@@ -108,7 +112,7 @@ impl Renderer {
         let mut paint = uploads.paint();
         scene::paint(state, &mut paint, &backdrops)?;
 
-        paint.submit()
+        Ok((paint.submit()?, backdrops.len()))
     }
 }
 
@@ -122,7 +126,15 @@ impl State {
             poll.unwatch(fd.as_fd())?;
             self.finish_dma_release();
             let ready = callbacks::complete(self, refresh);
-            self.gpu.as_mut().unwrap().completed_callbacks = ready;
+            let gpu = self.gpu.as_mut().unwrap();
+            gpu.completed_callbacks = ready;
+
+            if let Some(start) = gpu.measured_ns.take() {
+                // Recording, submission and GPU execution until the fence wakes the loop.
+                let elapsed = stilra_sys::time::monotonic_ns() - start;
+                self.trace.push(Event::Number("gpu-compose-ns", elapsed));
+            }
+
             self.seq += 1;
             self.trace.push(Event::Number("frame", self.seq));
         }
@@ -164,7 +176,12 @@ impl State {
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 gpu.propagation.apply(self);
-                let fd = gpu.draw(self)?;
+                let (fd, backdrops) = gpu.draw(self)?;
+
+                if backdrops != 0 {
+                    self.trace.push(Event::Number("gpu-blur", backdrops as u64));
+                }
+
                 poll.watch(fd.as_fd(), COMPLETE)?;
                 callbacks::submit(self);
                 self.dma_release.submit();
@@ -177,6 +194,8 @@ impl State {
                         stilra_sys::time::monotonic_ns() - start,
                     ));
                 }
+
+                gpu.measured_ns = start;
             }
         }
 

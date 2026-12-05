@@ -113,9 +113,10 @@ def snapshots(renderer, scenario):
             assert paths == ["path=compose", "path=direct", "path=compose"], (renderer, paths)
 
         if scenario in EFFECT_SCENARIOS:
-            # Software builds blur tiles; Vulkan filters without them.
+            # Software builds blur tiles; Vulkan filters backdrops on the GPU.
             built = any(row[0] == "blur-tiles" for row in rows)
-            assert built == (renderer == "software"), (renderer, scenario)
+            filtered = any(row[0] == "gpu-blur" for row in rows)
+            assert (built, filtered) == (renderer == "software", renderer == "vulkan"), renderer
 
         return frames
 

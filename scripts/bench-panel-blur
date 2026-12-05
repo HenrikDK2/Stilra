@@ -46,18 +46,21 @@ def compose_frames(events):
     tiles = build_ns = 0
     mapped = False
     frames = []
+    vulkan = options.renderer == "vulkan"
+    tiles_event = "gpu-blur" if vulkan else "blur-tiles"
+    compose_event = "gpu-compose-ns" if vulkan else "compose-ns"
 
     for event, value, *_ in events:
         if event == "map":
             mapped = True
-        elif event == "blur-tiles":
+        elif event == tiles_event:
             tiles += int(value)
         elif event == "blur-ns":
             build_ns += int(value)
-        elif event == "compose-ns":
+        elif event == compose_event:
             frames.append((int(value), tiles, build_ns, mapped))
 
-        if event in ("compose-ns", "compose-idle-ns"):
+        if event in (compose_event, "compose-idle-ns"):
             tiles = build_ns = 0
 
     return frames
@@ -95,7 +98,7 @@ def hover(current, count):
 def static_background(size, smoke):
     env = {"WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
 
-    with session("--size", size, env=env) as current:
+    with session("--size", size, "--renderer", options.renderer, env=env) as current:
         start_wallpaper(size, current, current.path / "slides", [("a.ppm", 29)], [])
         panel = start_panel(current)
         hover(current, 2 if smoke else HOVERS)
@@ -129,7 +132,7 @@ def animated_background(size, smoke):
     env = {"WM_BENCH_CONTENT": "terminal", "WM_BENCH_SIZE": size, "WM_BENCH_COMPOSE": "1"}
     count = 12 if smoke else ANIMATED_FRAMES
 
-    with session("--size", size, env=env) as current:
+    with session("--size", size, "--renderer", options.renderer, env=env) as current:
         slides = [("a.ppm", 29), ("b.ppm", 30)]
         start_wallpaper(size, current, current.path / "slides", slides, FADE_OPTIONS)
         start_panel(current)
@@ -167,7 +170,7 @@ def window_beside_panel(size, smoke):
     }
     count = 12 if smoke else ANIMATED_FRAMES
 
-    with session("--size", size, env=env) as current:
+    with session("--size", size, "--renderer", options.renderer, env=env) as current:
         start_wallpaper(size, current, current.path / "slides", [("a.ppm", 29)], [])
         start_panel(current)
         hover(current, 2)
@@ -200,6 +203,12 @@ arguments.add_argument("binaries", type=Path)
 arguments.add_argument("--smoke", action="store_true", help="few samples; check synchronization")
 arguments.add_argument("--size", help="run a single output size")
 arguments.add_argument("--scenario", help="run one scenario by function name")
+arguments.add_argument(
+    "--renderer",
+    choices=("software", "vulkan"),
+    default="software",
+    help="vulkan compose time includes GPU execution; tiles count filtered backdrops",
+)
 options = arguments.parse_args()
 signal.signal(signal.SIGALRM, stalled)
 
