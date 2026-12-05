@@ -239,6 +239,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     queue.roundtrip(&mut probe)?;
     let managed = manager.get_surface(&wl, q, ());
     managed.set_image_description(&image, manager::RenderIntent::Perceptual);
+    wl.commit();
     managed.unset_image_description();
     wl.commit();
     managed.set_image_description(&image, manager::RenderIntent::Perceptual);

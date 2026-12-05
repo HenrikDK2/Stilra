@@ -194,17 +194,26 @@ def toplevel_drag():
 
 def touch_popup():
     with devices("", ("touchscreen", "touchscreen"), window=False) as (s, _, fakes):
+        other = s.client(40)
         client = s.process([HELPER, "95", "touch-popup"], stderr=sp.PIPE)
         line(client.stderr, b"entered")
+        pointer = pointer_stream(s)
+        s.frame((80, 120, 95), (240, 120, 40))
         touch = fakes["touchscreen"]
         touch.down(1000, (0, 125, 167))
         touch.up(2000, 0)
         line(client.stderr, b"menu entered")
         s.frame((14, 14, 200))
+        pointer("move", 240, 120)
+        s.send("z")
+        line(client.stderr, rb"key 44")
         touch.down(3000, (0, 125, 167))
         line(client.stderr, b"dismissed")
         touch.up(4000, 0)
         s.frame((14, 14, 95))
+        pointer("move", 242, 120)
+        s.send("z")
+        line(other.stderr, rb"key 44")
         s.finish()
 
 

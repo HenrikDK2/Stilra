@@ -84,15 +84,17 @@ def outputs_wallpaper():
             stderr=sp.PIPE,
         )
         enter = rb"wl_surface@(\d+)\.enter, \(wl_output@(\d+)\)"
+        name = rb'wl_output@(\d+)\.name, \(Some\("WM-2"\)\)'
         request = rb"wl_surface@(\d+)\.frame\(wl_callback@(\d+)\)"
         done = rb"wl_callback@(\d+)\.done,"
-        events = re.compile(b"|".join((enter, request, done)))
+        events = re.compile(b"|".join((enter, request, done, name)))
         outputs, callbacks, painted = {}, {}, set()
+        moved_output = None
 
         # Enter reports output membership. Wait for a buffer frame callback
         # from each surface before sampling the composed pixels.
-        while len(outputs) < 2 or not outputs.keys() <= painted:
-            surface, output, owner, callback, completed = events.search(
+        while moved_output is None or len(outputs) < 2 or not outputs.keys() <= painted:
+            surface, output, owner, callback, completed, named = events.search(
                 line(wallpaper.stderr, events)
             ).groups()
 
@@ -103,9 +105,19 @@ def outputs_wallpaper():
                 callbacks[callback] = owner
             elif completed in callbacks:
                 painted.add(callbacks.pop(completed))
+            elif named is not None:
+                moved_output = named
 
         color = bytes.fromhex("010203")
         s.frame((0, 0, color), (319, 239, color), (320, 0, color), (639, 239, color))
+
+        config = s.path / "config/stilra/config"
+        config.write_text(SCALE_2.replace("scale = 2", "scale = 2\n position = 500,40"))
+        prefix = rb"wl_output@" + moved_output + rb"\."
+        line(wallpaper.stderr, prefix + rb"geometry, \(500, 40, ")
+        line(wallpaper.stderr, prefix + rb"mode, \([^,]+, 320, 240, ")
+        line(wallpaper.stderr, prefix + rb"scale, \(2\)")
+        line(wallpaper.stderr, prefix + rb"done")
         s.finish()
 
     # No surface entered a second output.

@@ -70,6 +70,12 @@ pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
                 cursors.push(manager.create_pointer_cursor_session(&source, &pointer, handle, ()));
                 queue.roundtrip(&mut state)?;
             }
+            ["d", number] => {
+                let number: usize = number.parse()?;
+                sessions[number].destroy();
+                queue.roundtrip(&mut state)?;
+                eprintln!("session {number} destroyed");
+            }
             ["p"] => {
                 queue.roundtrip(&mut state)?;
                 eprintln!("synced");

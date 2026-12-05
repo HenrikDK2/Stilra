@@ -231,14 +231,14 @@ def color_management():
             assert s.process([HELPER, mode]).wait() == 0, mode
 
         events = [row for row in s.finish() if row[0] == "color"]
-        assert len(events) == 6, events
-        assert events[0][1] != events[3][1], events
+        assert len(events) == 10, events
+        assert events[0][1] != events[5][1], events
 
-        for group in (events[:3], events[3:]):
+        for group in (events[:5], events[5:]):
             surface = group[0][1]
             hdr = ["color", surface, "primaries=bt2020", "tf=pq", "max=10000"]
             sdr = ["color", surface, "primaries=srgb", "tf=gamma22", "max=203"]
-            assert group == [hdr, sdr, hdr], group
+            assert group == [hdr, sdr, hdr, sdr, hdr], group
 
     with session(
         "--hdr", "on", config="output {\n peak = 600\n min = 0.01\n reference-white = 150\n}\n"

@@ -31,8 +31,8 @@ def assert_neutral(codes):
     assert all(abs(code - WHITE) <= 2 for code in codes), codes
 
 
-def timed(at, text, scale="1"):
-    env = {"TZ": "UTC", "WM_TEST_CLOCK": at, "WM_TEST_TIME_SCALE": scale}
+def timed(at, text, scale="1", timezone="UTC"):
+    env = {"TZ": timezone, "WM_TEST_CLOCK": at, "WM_TEST_TIME_SCALE": scale}
 
     return session("--hdr", "on", env=env, config=text + "}\n")
 
@@ -54,14 +54,14 @@ def color_night_light():
 
 
 def color_night_schedule():
-    for at, text, warm in (
-        (clock(22), ON + SCHEDULE, True),
-        (clock(12), ON + SCHEDULE, False),
-        (clock(2), ON + SCHEDULE, True),
-        (clock(22), ON + SUN, True),
-        (clock(12), ON + SUN, False),
+    for at, text, warm, timezone in (
+        (clock(22), ON + SCHEDULE, True, "UTC"),
+        (clock(12), ON + SCHEDULE, False, "UTC"),
+        (clock(2), ON + SCHEDULE, True, "/dev/null/missing-timezone"),
+        (clock(22), ON + SUN, True, "UTC"),
+        (clock(12), ON + SUN, False, "UTC"),
     ):
-        with timed(at, text) as s:
+        with timed(at, text, timezone=timezone) as s:
             (assert_warm if warm else assert_neutral)(white(s))
             s.finish()
 
