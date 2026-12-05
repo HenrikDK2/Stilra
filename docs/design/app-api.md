@@ -104,6 +104,15 @@ With the ui feature, `ui::widgets::Menu` lays out borrowed row, toggle and slide
 
 ## Migration slices
 
+Files uses `Seat::builder().pointer().repeat().bind(&globals, &queue)?` and
+`DesktopShell` on its existing queue. Build a scaled toplevel with
+`shell.window(builder, key)`, or pass a popup builder to `shell.popup(builder, key)`.
+`shell.point_popup` supplies context-menu placement and accepts an optional grab.
+Files still chooses input serials, damage surfaces and buffer policies.
+`SessionInstance` claims the session bus name and forwards a launch call when
+needed. Files exports its FileManager1 methods and turns local URIs into window
+requests. `TextEdit::paint_field` draws a focused single-line editor.
+
 1. Calibrate proves configure, raw keyboard, fullscreen, scale and color feedback. Keep blocking dispatch for a Wayland-only client. Acquire on dirty configured surfaces, retain damage when slots are busy and present once. Keep existing pixel storage and copy count.
 2. Port the OSD after its BufferedSurface migration. Introduce typed service adapters that register sources once with ClientWait, dispatch readiness inline and update the earliest absolute deadline. Keep one poll and zero idle wakes. Give each attached source its own token range and remove registrations before dropping fds. Put Pulse Link and D-Bus name watching behind features. Share a bus between MPRIS, network and power when their connection semantics allow.
 3. Port panel and its transient popups after the service crates merge. Route focus by surface key, keep parent serials and role lifetimes together, release per-output resources on removal. Put desktop application discovery, icon lookup and local time formatting in the corresponding views. Keep OS file and clock helpers below the facade.

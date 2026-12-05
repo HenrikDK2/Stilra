@@ -63,12 +63,10 @@ pub(super) fn window(
     let settings = Settings::load(config);
     let (source, globals) = Source::<App>::connect()?;
     let queue = source.handle();
-    let mut seat = Seat::<window::Role>::builder()
+    let seat = Seat::<window::Role>::builder()
         .pointer()
-        .keyboard()
         .repeat()
-        .build();
-    seat.attach(globals.bind_range(&queue, 3..=4)?);
+        .bind(&globals, &queue)?;
     let wayland_clipboard = super::ops_ui::WaylandClipboard::bind(&globals, &queue, &seat)?;
     let window = window::Window::new(&globals, queue)?;
     let watch = Arc::new(DirectoryWatch::with_attributes(&[])?);

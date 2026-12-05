@@ -1,17 +1,16 @@
 use stilra_app::{
-    CroppedSurface, DamageSurface, Size,
+    CroppedSurface, DamageSurface, DesktopShell, Size,
     ui::Shapes,
     wl::{
         self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
-        Scaling, Seat, SeatHandler, SurfaceScale, XdgHandler,
+        Seat, SeatHandler, XdgHandler,
         wayland_client::{
             QueueHandle, delegate_noop,
             protocol::{
-                wl_compositor::WlCompositor, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
-                wl_subsurface::WlSubsurface, wl_surface::WlSurface,
+                wl_subcompositor::WlSubcompositor, wl_subsurface::WlSubsurface,
+                wl_surface::WlSurface,
             },
         },
-        wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase,
     },
 };
 
@@ -35,11 +34,7 @@ pub(super) enum FirstFrame {
 
 pub(super) struct Window {
     pub role: wl::Window,
-    pub shm: WlShm,
-    pub queue: QueueHandle<App>,
-    pub compositor: WlCompositor,
-    pub wm_base: XdgWmBase,
-    pub scaling: Scaling,
+    pub shell: DesktopShell<App>,
     pub target: DamageSurface,
     pub viewport: Option<super::viewport::ListViewport>,
     pub shapes: Shapes,
@@ -51,24 +46,20 @@ pub(super) struct Window {
 
 impl Window {
     pub fn new(globals: &Globals, queue: QueueHandle<App>) -> Result<Self, Error> {
-        let compositor = globals.bind(&queue, 4)?;
-        let wm_base = globals.bind(&queue, 1)?;
-        let shm = globals.bind(&queue, 1)?;
-        let scaling = Scaling::bind(globals, &queue);
-        let role = wl::Window::builder()
+        let shell = DesktopShell::bind(globals, queue)?;
+        let builder = wl::Window::builder()
             .app_id("files")
             .title("Files")
-            .min_size(Size::new(640, 420))
-            .build(&compositor, &wm_base, &queue, Role::Main);
-        let scale = SurfaceScale::new(&scaling, role.surface(), &queue, Role::Main);
+            .min_size(Size::new(640, 420));
+        let (role, scale) = shell.window(builder, Role::Main);
         let mode = std::env::var_os("WM_FILES_SCROLL");
         let viewport = mode
             .as_ref()
             .is_none_or(|mode| mode == "viewport")
             .then(|| {
                 Some(super::viewport::ListViewport::new(
-                    CroppedSurface::new(globals, &compositor, role.surface(), &queue)?,
-                    CroppedSurface::new(globals, &compositor, role.surface(), &queue)?,
+                    CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
+                    CroppedSurface::new(globals, &shell.compositor, role.surface(), &shell.queue)?,
                 ))
             })
             .flatten();
@@ -80,11 +71,7 @@ impl Window {
 
         Ok(Self {
             role,
-            shm,
-            queue,
-            compositor,
-            wm_base,
-            scaling,
+            shell,
             target,
             viewport,
             shapes: Shapes::default(),

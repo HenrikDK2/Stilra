@@ -161,7 +161,7 @@ impl App {
         let source = self
             .wayland_clipboard
             .as_ref()
-            .map(|clipboard| clipboard.source(&self.window.queue, &selection.paths, cut));
+            .map(|clipboard| clipboard.source(&self.window.shell.queue, &selection.paths, cut));
 
         if self.clipboard_request(Request::Set(selection)) {
             if let Some((clipboard, source)) = self.wayland_clipboard.as_mut().zip(source) {

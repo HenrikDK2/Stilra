@@ -2,6 +2,8 @@
 //! The app owns its model and may add protocol dispatch to its local driver.
 
 mod command_socket;
+mod desktop_shell;
+pub use desktop_shell::DesktopShell;
 #[cfg(feature = "ui")]
 mod cropped_surface;
 #[cfg(feature = "ui")]

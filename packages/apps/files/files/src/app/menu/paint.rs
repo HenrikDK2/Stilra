@@ -94,7 +94,7 @@ impl PopupMenu {
         let shapes = &mut self.shapes;
         self.buffer.paint(
             (self.role.surface(), size),
-            (&window.shm, &window.queue),
+            (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
             |pixels, clip| {
                 pixels.fill(0);

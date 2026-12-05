@@ -92,7 +92,7 @@ impl App {
 
         let result = window.target.paint(
             (window.role.surface(), self.view_size),
-            (&window.shm, &window.queue),
+            (&window.shell.shm, &window.shell.queue),
             &mut self.damage,
             |pixels, clip| {
                 pixels.fill(0);

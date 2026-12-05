@@ -43,7 +43,7 @@ impl Window {
 
         viewport.paint(
             view,
-            (&self.shm, &self.queue),
+            (&self.shell.shm, &self.shell.queue),
             (text, &mut self.shapes),
             damage,
             self.target.scale(),

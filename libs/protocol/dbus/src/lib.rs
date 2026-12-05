@@ -13,6 +13,7 @@ mod names;
 pub mod object_manager;
 mod owner;
 mod server;
+mod session_instance;
 mod source;
 mod types;
 
@@ -25,6 +26,7 @@ pub use owner::DO_NOT_QUEUE;
 pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
 pub use owner::{own_name, owner_changed_rule};
 pub use server::{Interface, MethodError, ObjectServer};
+pub use session_instance::{SessionInstance, SessionLaunch};
 pub use source::BusSource;
 pub use types::{Type, Value};
 

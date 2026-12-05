@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
-    ui::{Brush, Rect, TextEdit, text::Style},
+    ui::{Brush, TextEdit, text::Style},
     wl::KeyEvent,
 };
 
@@ -28,31 +28,8 @@ impl NameEdit {
             return;
         }
 
-        let field = layout.name_edit(row);
-        let style = Style::new(13, 500);
-        let value = self.edit.value();
-        let selection = self.edit.selection();
-        let left = brush
-            .text
-            .measure(&value[..selection.start], style)
-            .min(field.width - 12);
-        let right = brush
-            .text
-            .measure(&value[..selection.end], style)
-            .min(field.width - 12);
-        brush.painter.fill(field, 6, brush.theme.focus);
-        brush.painter.fill(field.inset(1), 5, brush.theme.popover);
-        brush.painter.fill(
-            Rect::new(
-                field.x + 6 + left,
-                field.y + 4,
-                (right - left).max(1),
-                field.height - 8,
-            ),
-            0,
-            brush.theme.soft,
-        );
-        brush.label_left(value, style, field.inset(6), brush.theme.text1);
+        self.edit
+            .paint_field(brush, layout.name_edit(row), Style::new(13, 500));
     }
 }
 
