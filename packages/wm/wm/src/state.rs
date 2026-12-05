@@ -8,6 +8,8 @@ pub(crate) mod layers;
 mod lifecycle;
 mod output_scale;
 mod output_size;
+pub(crate) mod outputs;
+pub use outputs::Output;
 mod pass;
 mod scaled;
 mod shm;
@@ -114,7 +116,9 @@ pub struct State {
     pub next_id: u32,
     pub keyboards: Vec<crate::input::Keyboard>,
     pub pointers: Vec<WlPointer>,
-    pub outputs: Vec<WlOutput>,
+    /// Never empty; index 0 is the primary output.
+    pub outputs: Vec<Output>,
+    pub wl_outputs: Vec<WlOutput>,
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
@@ -213,7 +217,8 @@ impl State {
             keyboards: vec![],
             pointers: vec![],
             foreign: Default::default(),
-            outputs: vec![],
+            outputs: vec![Output::new(1, w, h)],
+            wl_outputs: vec![],
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,
             demand_focus: None,

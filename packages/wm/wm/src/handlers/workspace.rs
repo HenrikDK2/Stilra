@@ -81,7 +81,7 @@ impl GlobalDispatch<Manager, ()> for State {
         manager.workspace_group(&group);
         group.capabilities(group::GroupCapabilities::empty());
 
-        for out in &state.outputs {
+        for out in &state.wl_outputs {
             if out.is_alive() && manager.id().same_client_as(&out.id()) {
                 group.output_enter(out);
             }

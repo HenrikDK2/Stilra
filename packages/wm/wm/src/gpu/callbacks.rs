@@ -16,7 +16,7 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
     let mut callbacks = false;
 
     for surface in &mut state.surfaces {
-        frame.complete(surface, &state.outputs, &mut state.trace);
+        frame.complete(surface, &state.wl_outputs, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.completed_callbacks = surface.completed_callbacks.max(count);
         callbacks |= surface.rect.is_some() && surface.completed_callbacks != 0;

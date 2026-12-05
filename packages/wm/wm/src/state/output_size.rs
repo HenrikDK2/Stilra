@@ -2,6 +2,7 @@
 
 use super::{PixelStorage, State};
 use crate::render::Damage;
+use wm_core::layout::Rect;
 
 impl State {
     /// Moves the output to `w` x `h` pixels: reallocates the frame, damages
@@ -22,6 +23,9 @@ impl State {
 
         self.w = w;
         self.h = h;
+
+        // Only single-output backends resize at runtime.
+        self.outputs[0].canvas = Rect::new(0, 0, w, h);
         self.frame = PixelStorage::output(w as usize * h as usize * 4);
         self.presented = None;
         self.dirty = Damage::new(w, h);

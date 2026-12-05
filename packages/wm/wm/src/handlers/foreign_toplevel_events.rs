@@ -125,7 +125,7 @@ impl Entry {
             });
 
             if surface.rect.is_some() {
-                for output in &state.outputs {
+                for output in &state.wl_outputs {
                     if output.is_alive()
                         && output.id().same_client_as(&handle.id())
                         && !self.outputs.contains(output)

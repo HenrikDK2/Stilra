@@ -129,7 +129,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None => 60_000,
     };
 
-    handlers::output::register(&handle, refresh_mhz);
     let scale = args::time_scale(&backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
@@ -161,6 +160,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
+    s.outputs[0].refresh_mhz = refresh_mhz;
+    handlers::output::register(&handle, &mut s);
     renderer.open_into(&mut s, gpu_retry, &backend, size, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;

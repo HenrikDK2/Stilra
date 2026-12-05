@@ -164,7 +164,7 @@ impl State {
         self.cursor_cleanup();
         self.activation_cleanup();
         self.keyboards.retain(|k| k.object.is_alive());
-        self.outputs.retain(Resource::is_alive);
+        self.wl_outputs.retain(Resource::is_alive);
         self.pointers.retain(Resource::is_alive);
         let mut changed = false;
         let mut has_alpha = false;
@@ -276,7 +276,7 @@ impl State {
         }
 
         for s in &mut self.surfaces {
-            frame.complete(s, &self.outputs, &mut self.trace);
+            frame.complete(s, &self.wl_outputs, &mut self.trace);
 
             if s.rect.is_some() {
                 for cb in s

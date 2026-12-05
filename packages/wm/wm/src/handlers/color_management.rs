@@ -129,7 +129,7 @@ impl State {
             output.image_description_changed();
         }
 
-        for out in &self.outputs {
+        for out in &self.wl_outputs {
             if out.is_alive() && out.version() >= 2 {
                 out.done();
             }
