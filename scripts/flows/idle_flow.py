@@ -184,6 +184,33 @@ def screensaver_inhibit():
     assert idled == ["20000", "5000"], idled
 
 
+def screensaver_disconnect():
+    name = "org.freedesktop.ScreenSaver"
+    endpoint = DBusAddress("/ScreenSaver", bus_name=name, interface=name)
+
+    with bus() as address, open_dbus_connection(address) as observer:
+        rule = f"type='signal',member='NameOwnerChanged',arg0='{name}'"
+        observer.send_and_get_reply(message_bus.AddMatch(rule))
+        env = dict(IDLE_ENV, DBUS_SESSION_BUS_ADDRESS=address)
+
+        with session(env=env, config=NO_STAGES) as s:
+            assert observer.receive(timeout=2).body[0] == name
+
+            with open_dbus_connection(address) as owner:
+                inhibit = new_method_call(endpoint, "Inhibit", "ss", ("test", "watching video"))
+                reply = owner.send_and_get_reply(inhibit)
+                assert reply.header.message_type == MessageType.method_return, reply
+                respecting = notifier(s, 5000)
+                input_idle = notifier(s, 20000, "input")
+                line(input_idle.stderr, b"idle idled")
+
+            line(respecting.stderr, b"idle idled")
+            rows = s.finish()
+
+    idled = [row[2] for row in rows if row[:2] == ["idle", "notify"] and row[3] == "idled"]
+    assert idled == ["20000", "5000"], idled
+
+
 def portal_idle_inhibit():
     name = "org.freedesktop.impl.portal.desktop.wm"
     endpoint = DBusAddress(

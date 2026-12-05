@@ -22,7 +22,7 @@ struct Ext {
 pub(super) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = crate::harness::connect::<Ext>()?;
     let handle = &queue.handle();
-    let output: wl_output::WlOutput = globals.bind(handle, 1..=4, ())?;
+    let output = crate::harness::capture_output(&globals, handle)?;
     let sources: sources::ExtOutputImageCaptureSourceManagerV1 = globals.bind(handle, 1..=1, ())?;
     let manager: manager::ExtImageCopyCaptureManagerV1 = globals.bind(handle, 1..=1, ())?;
     let source = sources.create_source(&output, handle, ());
