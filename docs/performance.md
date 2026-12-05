@@ -88,7 +88,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Full-frame kernels: SIMD with scalar tail and identical output first; check asm for leftover calls (1820b42 16.6 -> 1.35 ms).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
-- Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a `libs/sys` AVX2 kernel or a build flag.
+- Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
 - Re-time readability refactors of inner loops; hoist invariant fields (bbf277e).
 
 ## Measure honestly
