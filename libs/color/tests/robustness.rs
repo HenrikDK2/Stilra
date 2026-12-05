@@ -1,7 +1,10 @@
 //! Damaged ICC profiles fail cleanly: no panic, hang or huge allocation.
 
 use stilra_color::IccProfile;
-use stilra_test::robustness;
+use stilra_test::{AllocationProbe, robustness};
+
+#[global_allocator]
+static ALLOCATOR: AllocationProbe = AllocationProbe;
 
 fn fixed(value: f32) -> [u8; 4] {
     ((value * 65536.).round() as i32).to_be_bytes()
