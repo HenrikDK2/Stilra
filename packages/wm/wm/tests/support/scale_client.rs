@@ -136,7 +136,10 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
     let mut popup = None;
 
     loop {
-        queue.blocking_dispatch(&mut state)?;
+        // A roundtrip below may already have delivered the next configure.
+        if state.configure.is_none() {
+            queue.blocking_dispatch(&mut state)?;
+        }
 
         let Some((role, serial, width, height)) = state.configure.take() else {
             continue;
@@ -145,15 +148,19 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
         let logical = (width.max(1), height.max(1));
         let exact = physical(logical, state.preferred);
 
+        // Printed after a roundtrip: the compositor has handled the commit
+        // before a flow reads the line.
+        let announce: String;
+
         match role {
             Role::Layer => {
                 panel.as_ref().ok_or("no layer")?.ack_configure(serial);
                 canvas.draw(&globals, handle, exact, logical, |_, _| 255)?;
-                eprintln!("layer buffer {}x{}", exact.0, exact.1);
+                announce = format!("layer buffer {}x{}", exact.0, exact.1);
             }
             Role::Window => {
                 window.as_ref().ok_or("no window")?.ack_configure(serial);
-                draw_window(
+                announce = draw_window(
                     mode,
                     &mut canvas,
                     &globals,
@@ -186,8 +193,14 @@ pub(super) fn run(mode: &str) -> Result<(), Error> {
                     (w, h),
                     |_, _| 200,
                 )?;
-                eprintln!("popup drawn");
+                announce = "popup drawn".into();
             }
+        }
+
+        queue.roundtrip(&mut state)?;
+
+        if !announce.is_empty() {
+            eprintln!("{announce}");
         }
     }
 }
@@ -199,38 +212,43 @@ fn draw_window(
     handle: &QueueHandle<Scaled>,
     logical: (i32, i32),
     preferred: u32,
-) -> Result<(), Error> {
+) -> Result<String, Error> {
     let exact = physical(logical, preferred);
 
-    match mode {
+    // The caller prints this after a roundtrip, so the compositor has
+    // handled the commit before a flow reads the line.
+    let announce = match mode {
         "scale-legacy" => {
             let half = logical.0 / 2;
             canvas.draw(globals, handle, logical, logical, |x, _| {
                 if x < half { 50 } else { 200 }
             })?;
-            eprintln!("legacy buffer {}x{}", logical.0, logical.1);
+            format!("legacy buffer {}x{}", logical.0, logical.1)
         }
-        "scale-popup" => canvas.draw(globals, handle, exact, logical, |_, _| 95)?,
+        "scale-popup" => {
+            canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
+            String::new()
+        }
         "scale-game" => {
             canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
-            eprintln!("game buffer {}x{}", exact.0, exact.1);
+            format!("game buffer {}x{}", exact.0, exact.1)
         }
         "scale-game-legacy" => {
             canvas.draw(globals, handle, logical, logical, |_, _| 95)?;
-            eprintln!("game buffer {}x{}", logical.0, logical.1);
+            format!("game buffer {}x{}", logical.0, logical.1)
         }
         _ => {
             canvas.draw(globals, handle, exact, logical, |x, _| {
                 if x % 2 == 0 { 40 } else { 200 }
             })?;
-            eprintln!(
+            format!(
                 "fractional buffer {}x{} logical {}x{} scale {preferred}",
                 exact.0, exact.1, logical.0, logical.1
-            );
+            )
         }
-    }
+    };
 
-    Ok(())
+    Ok(announce)
 }
 
 /// Prints `output scale <n> logical <w>x<h>` from wl_output and xdg-output.
