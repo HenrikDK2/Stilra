@@ -15,7 +15,6 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | --- | --- |
 | App ports onto `stilra-app` (OSD, panel, lock, picker) after API ergonomics | libs |
 | API ergonomics: minimal boilerplate across all apps (config 1 line, service 1 line, declarative surfaces/widgets), calibrate + wallpaper ports | libs |
-| Flows: rotated touch, nested rotated presentation | outputs |
 
 ## Next (unblocked, not started)
 
@@ -41,7 +40,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Tests:** flake fixes (lock outputs, swipe, ethernet collapse, rail geometry). Default flow budgets pass under agent load (optimized test builds, shared fonts, capped workers); `bench-panel` icon readiness.
 - **Shell:** dashboard Lock and Power buttons, OSD layout-change popup, initial Caps Lock state.
 - **Screen sharing (outputs):** per-output capture sources at output scale, picker with output previews.
-- **Outputs:** all eight transforms (render, input, capture upright, KMS rotation dry run).
+- **Outputs:** all eight transforms (render, input, touch, capture upright, nested presentation, KMS rotation dry run).
 - **Tests:** stock resize bench waits for resized frames (`bench-resize-frames` flow).
 - **Color:** KMS `CTM` + `DEGAMMA_LUT` (dry run), cached A2B/B2A ICC LUTs (Vulkan), 10-bit PQ portal streams.
 - **Qt compatibility:** xdg-output v3 startup metadata and text-input v3 focus pairs on window close.
