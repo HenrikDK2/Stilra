@@ -1,6 +1,7 @@
 """Simulated Vulkan device loss: frames go on in software with the same pixels."""
 
 import os
+import socket
 import subprocess as sp
 import sys
 import tempfile
@@ -13,22 +14,35 @@ from flow_runner import run
 from flow_session import HELPER, line, session
 
 BASE_ENV = {"WM_VK_RENDER_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
-LOST = b"gpu: device lost"
-RESTORED = b"gpu: Vulkan restored"
+
+
+@contextmanager
+def device_loss(point, env):
+    """Provide an injection trigger and socket for renderer transitions."""
+    with (
+        tempfile.TemporaryDirectory() as directory,
+        socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as events,
+    ):
+        trigger = Path(directory) / "lose"
+        address = str(Path(directory) / "events")
+        events.bind(address)
+        fixture_env = {
+            **env,
+            "WM_TEST_DEVICE_LOST": f"{point}:{trigger}",
+            "WM_TEST_DEVICE_LOST_EVENTS": address,
+        }
+        yield fixture_env, trigger, events
 
 
 @contextmanager
 def lost_session(renderer, point, *extra, env=None):
     """A session whose `point` fails once the returned trigger file exists."""
-    with tempfile.TemporaryDirectory() as directory:
-        trigger = Path(directory) / "lose"
-        env = {**BASE_ENV, "WM_TEST_DEVICE_LOST": f"{point}:{trigger}", **(env or {})}
-
+    with device_loss(point, {**BASE_ENV, **(env or {})}) as (env, trigger, events):
         with session("--renderer", renderer, *extra, env=env, config="") as s:
-            yield s, trigger
+            yield s, trigger, events
 
 
-def window_steps(s, trigger, lose):
+def window_steps(s, trigger=None, events=None):
     """A window patched across the loss; returns frames and the capture."""
     window = SharedWindow(s, 60)
     capture = WindowCapture(s)
@@ -37,14 +51,14 @@ def window_steps(s, trigger, lose):
     capture.request()
     capture.frame()
 
-    if lose:
+    if trigger is not None:
         trigger.touch()
 
     capture.request()
     window.patch(280, 200, 30, 20, 30)
 
-    if lose:
-        line(s.wm.stderr, LOST)
+    if events is not None:
+        assert events.recv(64) == b"gpu-device-lost"
 
     rects, pixels = capture.frame()
     assert pixels == bytes(window.image.data)
@@ -63,12 +77,12 @@ def window_steps(s, trigger, lose):
 
 def loss(point):
     """Frames across a loss at `point` match a software session; window and output capture go on."""
-    with lost_session("software", point) as (s, trigger):
-        reference, _ = window_steps(s, trigger, False)
+    with lost_session("software", point) as (s, _, _):
+        reference, _ = window_steps(s)
         s.finish()
 
-    with lost_session("vulkan", point, "--gpu-retry", "0") as (s, trigger):
-        frames, window = window_steps(s, trigger, True)
+    with lost_session("vulkan", point, "--gpu-retry", "0") as (s, trigger, events):
+        frames, window = window_steps(s, trigger, events)
 
         # Output capture needs software composition: the fallback serves it.
         output = Capture(s)
@@ -91,7 +105,7 @@ def restore_frames(renderer, scenario):
     lose = renderer == "vulkan"
     env = {"WM_TEST_TIME_SCALE": "100", "WM_BENCH_COMPOSE": "1"}
 
-    with lost_session(renderer, "submit", "--gpu-retry", "1:5", env=env) as (s, trigger):
+    with lost_session(renderer, "submit", "--gpu-retry", "1:5", env=env) as (s, trigger, events):
         window = SharedWindow(s, 60)
         frames = [s.frame()]
 
@@ -101,14 +115,14 @@ def restore_frames(renderer, scenario):
         window.patch(280, 200, 30, 20, 30)
 
         if lose:
-            line(s.wm.stderr, LOST)
+            assert events.recv(64) == b"gpu-device-lost"
 
         if scenario == "clients":
             # Maps while software composes, then again once Vulkan is back.
             s.client(120, "float", "tool")
 
         if lose:
-            line(s.wm.stderr, RESTORED)
+            assert events.recv(64) == b"gpu-restored"
 
         window.patch(270, 10, 30, 20, 200)
         frames.append(s.frame())
@@ -142,7 +156,7 @@ def dmabuf_loss(renderer, point):
     selection = "VK_LOADER_DRIVERS_SELECT"
     env = {selection: os.environ.get(selection, "*")}
 
-    with lost_session(renderer, point, "--gpu-retry", "0", env=env) as (s, trigger):
+    with lost_session(renderer, point, "--gpu-retry", "0", env=env) as (s, trigger, events):
         client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
 
         if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
@@ -164,7 +178,7 @@ def dmabuf_loss(renderer, point):
             line(client.stderr, b"gpu frame")
 
             if reference is not None and index == 0:
-                line(s.wm.stderr, rb"gpu: device lost \(dma-buf import\)")
+                assert events.recv(64) == b"gpu-device-lost"
                 assert s.frame() == reference
 
         frame = s.frame()

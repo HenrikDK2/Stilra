@@ -100,6 +100,8 @@ PANEL_MODULES = set(
 )
 NAME_EXTRAS = {
     "session-wrapper": SESSION,
+    "log-unmapped-toplevel": FILES,
+    "log-file-delete-failure": FILES,
     "gaps": (),
     "neighbors": (),
     "floating": (),

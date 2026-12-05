@@ -88,6 +88,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let restricted = greeter_binary.is_some();
     let (socket, name) = socket::open(name, &runtime, restricted)?;
     let name = name.as_str();
+    diagnostics::session(name, &backend);
     let mut d = Display::new()?;
     let mut handle = d.handle();
     handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
@@ -214,6 +215,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         match token {
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
             handlers::commit_timing::TOKEN => s.timing_wake()?,
+            diagnostics::MAP_TIMEOUT => s.map_timeout()?,
             capture::TOKEN => s.capture_fence_ready(),
             effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
             token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
@@ -307,6 +309,8 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             headless.draw(&mut s, &poll, measure_compose)?;
         }
 
+        s.schedule_diagnostics();
+
         if kms.as_ref().is_some_and(|active| active.presented()) {
             startup.take();
         }
@@ -322,11 +326,5 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     drop(greeter);
     drop(kms);
 
-    if restricted && let Some(devices) = devices {
-        devices.into_inner().release()?;
-    }
-
-    s.trace.write()?;
-
-    Ok(())
+    session::finish(&mut s, devices, restricted)
 }

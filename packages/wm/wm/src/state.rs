@@ -3,6 +3,7 @@ pub use pixel_storage::PixelStorage;
 
 mod arrange;
 mod commit;
+mod commit_damage;
 mod frame_callbacks;
 mod geometry;
 pub(crate) mod layers;
@@ -28,10 +29,7 @@ use crate::{
     trace::{Event, Trace},
 };
 
-use std::{
-    fs::File,
-    io::{self, Write},
-};
+use std::{fs::File, io};
 
 use wayland_protocols::xdg::shell::server::{
     xdg_surface::XdgSurface,
@@ -57,6 +55,9 @@ use wm_core::{
     reason = "quality backlog: surface state"
 )]
 pub struct State {
+    pub(crate) mapping_log: crate::diagnostics::Mapping,
+    pub(crate) frame_log: crate::diagnostics::Frames,
+    pub(crate) diagnostic_time_scale: u32,
     pub(crate) shm_retirement: crate::handlers::ShmRetirement,
     pub(crate) capture: crate::capture::Capture,
     pub(crate) share: crate::handlers::share::Share,
@@ -187,8 +188,11 @@ impl State {
         binding_mod: u32,
         layouts: Vec<Layout>,
     ) -> io::Result<Self> {
-        let (keymap, keymap_size) = sealed_us_keymap()?;
+        let (keymap, keymap_size) = crate::input::sealed_us_keymap()?;
         Ok(Self {
+            mapping_log: Default::default(),
+            frame_log: Default::default(),
+            diagnostic_time_scale: 1,
             shm_retirement: Default::default(),
             capture: Default::default(),
             share: Default::default(),
@@ -306,16 +310,4 @@ impl State {
     pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
         self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
-}
-
-/// The US keymap in a sealed anonymous file, and its size with the trailing NUL
-/// that `wl_keyboard.keymap` expects.
-fn sealed_us_keymap() -> io::Result<(File, u32)> {
-    let mut keymap = stilra_sys::memory::anonymous_file()?;
-    let us = stilra_keymap::US_XKB;
-    keymap.write_all(us.as_bytes())?;
-    keymap.write_all(&[0])?;
-    stilra_sys::memory::seal(&keymap)?;
-
-    Ok((keymap, us.len() as u32 + 1))
 }

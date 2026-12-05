@@ -3,7 +3,38 @@
 import signal
 import subprocess as sp
 
-from flow_session import BIN, HELPER, line, scratch, session
+from files_app_flow import files_session
+from flow_session import BIN, HELPER, line, lines_with_log, scratch, session
+
+
+def files_delete_failure():
+    def prepare(home):
+        (home / "destination").mkdir()
+        (home / "item.txt").write_text("cannot delete")
+
+    with files_session(prepare=prepare) as (display, app, home, _):
+        source = home / "item.txt"
+        line(app.stderr, rb"files-listed n=2\b")
+        line(app.stderr, b"files-ready")
+        home.chmod(0o555)
+
+        try:
+            display.send("Down", "Down", "Shift+code111", "Tab", "Return")
+            lines_with_log(
+                app.stderr,
+                rb'level=Warn .*category=action operation="delete" .*item\.txt".*errno=Some\(13\)',
+                rb"files-op-error .*Permission denied",
+            )
+            assert source.exists()
+        finally:
+            home.chmod(0o755)
+
+        display.finish()
+        logs = (display.path / "state/stilra/logs/wm.log").read_text()
+        assert any(
+            "msg=first map" in record and 'role="toplevel"' in record
+            for record in logs.splitlines()
+        )
 
 
 def _logs(root):
@@ -106,6 +137,7 @@ def app_exit():
 
 
 def protocol():
+    # A synthetic client intentionally violates the surface role rules.
     with session() as current:
         client = current.process([HELPER, "proto-lock-role"])
         assert client.wait(timeout=2) == 0
@@ -116,3 +148,29 @@ def protocol():
             "category=protocol client=" in line and "msg=surface already has a role" in line
             for line in lines
         )
+
+
+def bad_dmabuf():
+    with session() as current:
+        # A normal client does not pass a shared-memory fd as a dma-buf.
+        bad = current.process([HELPER, "95", "dma-bad-descriptor"])
+        assert bad.wait(timeout=2) == 0
+        current.finish()
+        records = (_logs(current.path) / "wm.log").read_text()
+        assert "msg=dma-buf import failed: descriptor is not an importable dma-buf" in records
+
+
+def unmapped_toplevel():
+    env = {"WM_TEST_TIME_SCALE": "100", "WM_TEST_WITHHOLD_CONFIGURE": "1"}
+
+    with files_session(wm_env=env) as (current, _, _, _):
+        # Withhold the first configure so Files stays unmapped during startup.
+        line(current.wm.stderr, rb"msg=toplevel still unmapped after first commit")
+        current.finish()
+        records = (_logs(current.path) / "wm.log").read_text()
+        assert any(
+            'app_id=Some("files")' in record
+            and "msg=toplevel still unmapped after first commit" in record
+            for record in records.splitlines()
+        )
+        assert "msg=first commit" in records

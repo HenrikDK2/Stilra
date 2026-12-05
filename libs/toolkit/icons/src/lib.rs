@@ -150,6 +150,11 @@ impl Icons {
         let raster = resolver.advance(load, &mut budget)?;
         let (key, _) = self.loading.take()?;
         let loaded = raster.is_some().then(|| key.app_id.clone());
+
+        if raster.is_none() {
+            stilra_log::debug!("icon", app_id = key.app_id, "using fallback icon");
+        }
+
         self.cache.insert(key, raster);
 
         Some(loaded)

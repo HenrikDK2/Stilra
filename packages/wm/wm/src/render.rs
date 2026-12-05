@@ -35,6 +35,15 @@ use tile_preview::paint_tile_preview;
 
 impl State {
     pub fn compose(&mut self) -> bool {
+        let start = crate::diagnostics::Frames::start();
+        let changed = self.compose_pixels();
+
+        self.log_compose(start);
+
+        changed
+    }
+
+    fn compose_pixels(&mut self) -> bool {
         if self.presented.is_some() {
             if self.first_buffer.is_some() {
                 self.import_first_buffer(false);
@@ -217,6 +226,8 @@ impl State {
                     if area.w == 0 || area.h == 0 {
                         continue;
                     }
+
+                    let _paint_time = self.frame_log.time_surface(s.id);
 
                     if let Some(visual) = s.visual {
                         let opacity = if EFFECTS { s.effects.opacity } else { 100 };

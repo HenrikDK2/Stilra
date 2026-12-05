@@ -264,43 +264,6 @@ impl Editor {
             .map(|(_, view)| view.bounds)
     }
 
-    fn apply_pending(&mut self) {
-        let Some(command) = self.pending.take() else {
-            return;
-        };
-
-        let result = match command {
-            Command::Window(output, rect, id, border) => self.capture.window(&id).map(|still| {
-                if let Some(bounds) = self.bounds(output) {
-                    let mut selection = Selection::new(output, bounds);
-                    selection.crop.set(rect);
-                    selection.window = selection
-                        .crop
-                        .rect()
-                        .map(|area| (area, border.surround(still)));
-                    selection.confirmed = true;
-                    self.selection = Some(selection);
-                }
-            }),
-            Command::Copy => self.png().and_then(|png| {
-                self.clipboard = Some(export::copy(png)?);
-                self.notice = Some("PNG copied".into());
-                Ok(())
-            }),
-            Command::Save(folder) => self.png().and_then(|png| {
-                export::write(&png, &folder)?;
-                self.closed = true;
-                Ok(())
-            }),
-        };
-
-        if let Err(error) = result {
-            self.notice = Some(error.to_string());
-        }
-
-        self.change();
-    }
-
     fn png(&mut self) -> Result<Vec<u8>> {
         let selection = self.selection.as_ref().ok_or("no selection")?;
         let crop = selection

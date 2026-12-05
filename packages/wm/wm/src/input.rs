@@ -3,6 +3,7 @@ mod commands;
 pub(crate) mod cursor_theme;
 pub(crate) mod input_devices;
 mod keymap;
+pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
 mod pass;
 pub(crate) mod pointer;

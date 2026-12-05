@@ -2,6 +2,20 @@ use super::*;
 use std::{fs::File, os::fd::AsFd};
 use wayland_server::protocol::wl_keyboard::KeymapFormat;
 
+/// The US keymap in a sealed anonymous file, and its size with the trailing NUL
+/// that `wl_keyboard.keymap` expects.
+pub(crate) fn sealed_us_keymap() -> std::io::Result<(File, u32)> {
+    use std::io::Write;
+
+    let mut keymap = stilra_sys::memory::anonymous_file()?;
+    let us = stilra_keymap::US_XKB;
+    keymap.write_all(us.as_bytes())?;
+    keymap.write_all(&[0])?;
+    stilra_sys::memory::seal(&keymap)?;
+
+    Ok((keymap, us.len() as u32 + 1))
+}
+
 const KEY_LEFT_ALT: usize = 56;
 pub(super) const KEY_RIGHT_ALT: u32 = 100;
 

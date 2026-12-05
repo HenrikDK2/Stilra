@@ -25,6 +25,8 @@ impl State {
             return false;
         };
 
+        self.log_first_commit(i);
+
         if self.defer_dma(i, callbacks, tree) {
             return false;
         }

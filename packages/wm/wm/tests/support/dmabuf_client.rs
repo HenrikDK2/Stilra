@@ -133,6 +133,16 @@ pub(super) fn exercise(
 
     let size = 320 * 240 * 4;
     let (mut backing, mem) = OutputMemory::wayland_pool(size)?;
+
+    if mode == "dma-bad-descriptor" {
+        let params = manager.create_params(q, ());
+        params.add(mem.as_fd(), 0, 0, 1280, 0, 0);
+        params.create_immed(320, 240, XR24, params::Flags::empty(), q, ());
+        assert!(queue.roundtrip(s).is_err());
+        assert_eq!(conn.protocol_error().unwrap().code, 7);
+        return Ok(());
+    }
+
     let fd = Udmabuf::open()?.create(mem.as_fd(), 0, size as u64)?;
     let p = manager.create_params(q, ());
     let add = |idx, offset, stride, modifier| p.add(fd.as_fd(), idx, offset, stride, 0, modifier);

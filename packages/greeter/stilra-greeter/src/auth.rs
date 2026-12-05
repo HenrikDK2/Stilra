@@ -61,19 +61,34 @@ impl Request {
                         }
                     }
                     Self::Answer(answer) => respond(&mut client, answer.as_ref()),
-                    Self::Start { command, desktop } => client.start(command, desktop),
+                    Self::Start { command, desktop } => {
+                        client.start(command, desktop).inspect_err(|error| {
+                            stilra_log::warn!(
+                                "session",
+                                errno = error.raw_os_error(),
+                                "greetd start failed: {error}"
+                            );
+                        })
+                    }
                     Self::Cancel => client.cancel(),
                 }?;
                 log_reply(&response);
 
                 let outcome = match response {
                     Reply::Success => match self {
-                        Self::Start { .. } => Outcome::Started,
+                        Self::Start { .. } => {
+                            stilra_log::info!("session", "greetd accepted session start");
+                            Outcome::Started
+                        }
                         Self::Cancel => Outcome::Cancelled,
                         _ => Outcome::Ready,
                     },
                     Reply::Message { kind, text } => Outcome::Prompt(kind, text),
                     Reply::Error { denied, text } => {
+                        if matches!(self, Self::Start { .. }) {
+                            stilra_log::warn!("session", denied = denied, "start refused");
+                        }
+
                         if !matches!(self, Self::Cancel) {
                             let _ = client.cancel();
                         }

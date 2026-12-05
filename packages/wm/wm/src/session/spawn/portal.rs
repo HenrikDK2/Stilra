@@ -21,11 +21,26 @@ const MAX_BACKOFF: Duration = Duration::from_secs(30);
 pub(crate) struct PortalPeer;
 
 impl wayland_server::backend::ClientData for PortalPeer {
+    fn initialized(&self, client: wayland_server::backend::ClientId) {
+        stilra_log::info!(
+            "client",
+            client = client,
+            app_id = "wm-portal",
+            "client connected"
+        );
+    }
+
     fn disconnected(
         &self,
         client: wayland_server::backend::ClientId,
         reason: wayland_server::backend::DisconnectReason,
     ) {
+        stilra_log::info!(
+            "client",
+            client = client,
+            app_id = "wm-portal",
+            "client disconnected"
+        );
         crate::diagnostics::disconnected(client, reason);
     }
 }

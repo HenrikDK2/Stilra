@@ -13,6 +13,21 @@ use wayland_server::{Display, DisplayHandle, ListeningSocket};
 use crate::State;
 use idle::screensaver::ScreenSaver;
 
+pub(crate) fn finish(
+    state: &mut State,
+    devices: Option<std::cell::RefCell<crate::backend::kms::devices::Devices>>,
+    restricted: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    state.frame_log.report();
+
+    if restricted && let Some(devices) = devices {
+        devices.into_inner().release()?;
+    }
+
+    state.trace.write()?;
+    Ok(())
+}
+
 pub(crate) fn signal(
     state: &mut State,
     poll: &Poll,

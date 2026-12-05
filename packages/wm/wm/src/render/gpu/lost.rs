@@ -5,6 +5,7 @@ use crate::{state::State, trace::Event};
 use std::cell::RefCell;
 use std::io::{self, Error, ErrorKind, Result};
 use std::os::fd::AsFd;
+use std::os::unix::net::UnixDatagram;
 use std::path::PathBuf;
 use stilra_sys::event::{Poll, Timer};
 
@@ -74,6 +75,19 @@ pub(crate) fn check(point: Point) -> Result<()> {
             "simulated VK_ERROR_DEVICE_LOST",
         ))
     })
+}
+
+/// Notify the private device-loss fixture after a renderer transition.
+fn notify_fixture(event: &[u8]) -> Result<()> {
+    let Some(path) = std::env::var_os("WM_TEST_DEVICE_LOST_EVENTS") else {
+        return Ok(());
+    };
+
+    let socket = UnixDatagram::unbound()?;
+    socket.set_nonblocking(true)?;
+    socket.send_to(event, PathBuf::from(path))?;
+
+    Ok(())
 }
 
 /// How often and how soon Vulkan is retried after a loss
@@ -163,7 +177,11 @@ impl State {
     /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
     /// compose.
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
-        stilra_log::warn!("app", "gpu: device lost ({cause}); software rendering");
+        stilra_log::warn!(
+            "renderer",
+            renderer = "software",
+            "Vulkan device lost: {cause}"
+        );
         self.trace.push(Event::Number("gpu-device-lost", self.seq));
 
         if let Some(fence) = gpu.pending.take() {
@@ -192,6 +210,8 @@ impl State {
         {
             stilra_log::warn!("app", "gpu: retry timer: {e}");
         }
+
+        let _ = notify_fixture(b"gpu-device-lost");
     }
 
     /// `gpu_lost`, then the frame that was owed, drawn in software at once.
@@ -240,6 +260,7 @@ impl State {
                 self.copier.reset();
                 self.copier.prepare();
                 self.dirty.add(self.bounds());
+                let _ = notify_fixture(b"gpu-restored");
             }
             Ok(None) => {}
             Err(e) => {

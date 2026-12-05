@@ -6,22 +6,20 @@ requests; frame dumps read the image rendered last, so they show buffer-age dama
 
 import subprocess as sp
 import sys
-import tempfile
-from pathlib import Path
 
 from flow_runner import run
 from dmabuf_flow import available
 from flow_session import BIN, HELPER, line, session
 from gpu_flow import patches
+from gpu_lost_flow import device_loss
 from kms_scanout_flow import requests
 from nested_flows import start_nested
 
 ENV = {"WM_VK_RENDER_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
 KMS = ("--planes", "default", "--kms-fake")
-LOST = b"gpu: device lost"
 
 
-def patched_frames(s, trigger=None):
+def patched_frames(s, trigger=None, events=None):
     """Frames after patches that each damage a small part of the output. With
     `trigger`, the device is lost before the third patch."""
     patch = patches(s)
@@ -36,7 +34,7 @@ def patched_frames(s, trigger=None):
         patch(x, y, 30, 20, value)
 
         if trigger and index == 2:
-            line(s.wm.stderr, LOST)
+            assert events.recv(64) == b"gpu-device-lost"
 
         frames.append(s.frame())
 
@@ -156,13 +154,11 @@ def lost():
     with the same pixels."""
     expected = reference()
 
-    with tempfile.TemporaryDirectory() as directory:
-        trigger = Path(directory) / "lose"
-        env = {**ENV, "WM_TEST_DEVICE_LOST": f"submit:{trigger}"}
+    with device_loss("submit", ENV) as (env, trigger, events):
         args = ("--renderer", "vulkan", "--gpu-retry", "0", *KMS, "default")
 
         with session(*args, env=env, config="") as s:
-            frames = patched_frames(s, trigger)
+            frames = patched_frames(s, trigger, events)
             rows = s.finish()
 
     assert_frames(frames, expected)

@@ -41,6 +41,17 @@ impl Selection {
     pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Option<Renderer>> {
         // ADR 0003 keeps automatic selection on software until every benchmark wins.
         if *self != Self::Vulkan {
+            let reason = match self {
+                Self::Auto => "auto policy requires Vulkan to win all benchmark rows",
+                _ => "software selected",
+            };
+
+            stilra_log::info!(
+                "renderer",
+                renderer = "software",
+                backend = backend,
+                "{reason}"
+            );
             return Ok(None);
         }
 
@@ -55,6 +66,14 @@ impl Selection {
         };
 
         let device = Rc::new(Device::open(node)?);
+        stilra_log::info!(
+            "renderer",
+            renderer = "vulkan",
+            backend = backend,
+            device = device.name(),
+            driver = device.driver(),
+            "Vulkan device selected"
+        );
         let graphics = Rc::new(QuadPipelines::new(device)?);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
 

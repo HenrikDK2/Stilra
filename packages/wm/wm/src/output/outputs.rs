@@ -206,6 +206,8 @@ impl crate::state::State {
 
     /// One trace line per output: canvas and logical rectangles and scale.
     pub(super) fn trace_outputs(&mut self) {
+        crate::diagnostics::outputs(self);
+
         for output in &self.outputs {
             let canvas = output.canvas;
             let (x, y) = output.position;

@@ -39,6 +39,7 @@ pub(crate) enum Verdict {
 
 /// Client data of every public client: its executable and what the user answered.
 pub(crate) struct Origin {
+    pub(crate) pid: Option<u32>,
     /// `/proc/<pid>/exe` at connect time; empty when it cannot be read.
     pub(crate) exe: String,
     /// The list global is not advertised: `deny` applied when the client connected.
@@ -68,13 +69,16 @@ impl Origin {
     }
 
     pub(crate) fn new(stream: &UnixStream, policy: &Policy) -> Self {
-        let exe = stilra_sys::peercred::peer_credentials(stream)
+        let pid = stilra_sys::peercred::peer_credentials(stream)
             .ok()
-            .and_then(|credentials| fs::read_link(format!("/proc/{}/exe", credentials.pid)).ok())
+            .map(|peer| peer.pid);
+        let exe = pid
+            .and_then(|pid| fs::read_link(format!("/proc/{pid}/exe")).ok())
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_default();
 
         Self {
+            pid,
             list_hidden: policy.mode(&exe) == Direct::Deny,
             trusted: false,
             exe,
@@ -108,8 +112,25 @@ impl Origin {
 }
 
 impl ClientData for Origin {
+    fn initialized(&self, client: ClientId) {
+        stilra_log::info!(
+            "client",
+            client = client,
+            peer_pid = self.pid,
+            exe = self.exe,
+            "client connected"
+        );
+    }
+
     fn disconnected(&self, client: ClientId, reason: DisconnectReason) {
         self.gone.store(true, Ordering::Relaxed);
+        stilra_log::info!(
+            "client",
+            client = client,
+            peer_pid = self.pid,
+            exe = self.exe,
+            "client disconnected"
+        );
         crate::diagnostics::disconnected(client, reason);
     }
 }

@@ -49,6 +49,25 @@ pub enum Command {
     Transport(panel_media::Transport),
 }
 
+impl Command {
+    pub(crate) fn operation(&self) -> &'static str {
+        match self {
+            Self::Session(_) => "session",
+            Self::Choose(_) => "device-action",
+            Self::Reply(..) => "reply",
+            Self::Connect(..) => "connect-wifi",
+            Self::Pairing(..) => "pair-device",
+            Self::Activate(_) => "activate-control",
+            Self::Level(..) | Self::AdjustSlider(..) => "set-level",
+            Self::Secondary(_) => "secondary-control",
+            Self::Step(..) => "adjust-level",
+            Self::CardLevel(..) => "set-device-level",
+            Self::CardMute(..) => "mute-device",
+            Self::Transport(_) => "media-transport",
+        }
+    }
+}
+
 /// What a dashboard row showed when it was last painted.
 #[derive(Default)]
 pub struct Value {

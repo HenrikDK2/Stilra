@@ -231,6 +231,7 @@ name = "screenshot"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
+ "stilra-log",
  "stilra-os",
 ]
 
@@ -543,6 +544,7 @@ dependencies = [
  "stilra-config",
  "stilra-font",
  "stilra-icons",
+ "stilra-log",
  "stilra-raster",
  "stilra-scale",
  "stilra-wlclient",

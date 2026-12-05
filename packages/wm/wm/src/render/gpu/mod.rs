@@ -10,6 +10,7 @@ mod hdr;
 mod kms;
 pub mod lost;
 mod nested;
+mod offscreen;
 mod options;
 mod propagation;
 mod scene;
@@ -83,6 +84,14 @@ impl Renderer {
 
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
+        let start = crate::diagnostics::Frames::start();
+        let result = self.draw_scene(state);
+        state.log_compose(start);
+
+        result
+    }
+
+    fn draw_scene(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
         let mut uploads = self.canvas.uploads()?;
         let capture = state.capture.reads_frame();
         uploads.capture_output(capture)?;
@@ -192,19 +201,6 @@ impl Renderer {
         lost::check(lost::Point::Submit)?;
 
         Ok((hdr::submit(state, paint)?, refiltered))
-    }
-
-    fn resize_headless(&mut self, state: &mut State) -> Result<()> {
-        if self
-            .canvas
-            .resize_offscreen(state.w as u32, state.h as u32)?
-        {
-            self.propagation.clear();
-            self.caches.clear();
-            state.dirty.add(state.bounds());
-        }
-
-        Ok(())
     }
 }
 

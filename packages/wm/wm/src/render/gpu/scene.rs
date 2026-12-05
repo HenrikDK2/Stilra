@@ -91,6 +91,7 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
             }
 
             for surface in scene.paint_stage(layer, split) {
+                let _paint_time = state.frame_log.time_surface(surface.id);
                 draw(state, frame, surface, damage, backdrops, true)?;
             }
 

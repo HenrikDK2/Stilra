@@ -1,6 +1,18 @@
 #![forbid(unsafe_code)]
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> std::process::ExitCode {
+    let _logs = stilra_log::init("screenshot");
+
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            stilra_log::error!("action", operation = "capture", "{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let folder = stilra_os::xdg::pictures_dir()
         .ok_or("no pictures directory")?
         .join("Screenshots");
