@@ -1,3 +1,4 @@
+use stilra_color::Rgba;
 use stilra_raster::{Canvas, Color, FillRule, Mask, Path, Shadow};
 
 /// Retained coverage outside the rounded glass. Keep the glass interior transparent
@@ -9,8 +10,8 @@ pub struct RailShadow {
 }
 
 impl RailShadow {
-    pub fn draw(&mut self, canvas: &mut Canvas<'_>, height: i32, scale: i32, color: u32) {
-        if color & 255 == 0 {
+    pub fn draw(&mut self, canvas: &mut Canvas<'_>, height: i32, scale: i32, color: Rgba) {
+        if color.alpha == 0 {
             return;
         }
 
@@ -51,6 +52,6 @@ impl RailShadow {
 
             cutout
         });
-        canvas.composite(coverage, 0, 0, Color::from_rgba(color));
+        canvas.composite(coverage, 0, 0, Color::from(color));
     }
 }

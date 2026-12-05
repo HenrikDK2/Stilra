@@ -16,7 +16,8 @@ use std::fmt;
 /// let middle = Rgba::BLACK.lerp(Rgba::opaque(200, 100, 0), 0.5);
 /// assert_eq!(middle, Rgba::opaque(100, 50, 0));
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Default is fully transparent black.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rgba {
     pub red: u8,
     pub green: u8,

@@ -10,6 +10,7 @@ use crate::{
 };
 
 use std::collections::BTreeMap;
+use stilra_color::Rgba;
 use stilra_raster::{Canvas, Color, FillRule, Icon, IconKind, Mask, Path, Rect as Clip};
 
 #[derive(Default)]
@@ -54,8 +55,8 @@ impl<'a> Painter<'a> {
         }
     }
 
-    fn round(&mut self, rect: Rect, radius: i32, rgba: u32, stroke: i32) {
-        if rgba & 255 == 0 || rect.w <= 0 || rect.h <= 0 {
+    fn round(&mut self, rect: Rect, radius: i32, rgba: Rgba, stroke: i32) {
+        if rgba.alpha == 0 || rect.w <= 0 || rect.h <= 0 {
             return;
         }
 
@@ -89,11 +90,11 @@ impl<'a> Painter<'a> {
             mask,
             rect.x * self.scale,
             rect.y * self.scale,
-            Color::from_rgba(rgba),
+            Color::from(rgba),
         );
     }
 
-    fn icon(&mut self, index: usize, kind: IconKind, rect: Rect, size: i32, color: u32) {
+    fn icon(&mut self, index: usize, kind: IconKind, rect: Rect, size: i32, color: Rgba) {
         let size = size.min(rect.w).min(rect.h);
         let x = rect.x + (rect.w - size) / 2;
         let y = rect.y + (rect.h - size) / 2;
@@ -115,7 +116,7 @@ impl<'a> Painter<'a> {
                 &mut self.canvas,
                 kind,
                 Clip::new(x * self.scale, y * self.scale, extent, extent),
-                Color::from_rgba(color),
+                Color::from(color),
             );
     }
 

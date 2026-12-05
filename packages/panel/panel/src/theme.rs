@@ -1,19 +1,21 @@
 // Token values use straight RGBA in config order. Premultiply when painting.
+use stilra_color::Rgba;
+
 macro_rules! palette {
     ($( $field:ident = $key:literal, $dark:literal, $light:literal; )*) => {
         #[derive(Clone, PartialEq)]
         pub struct Theme {
-            $(pub $field: u32,)*
+            $(pub $field: Rgba,)*
         }
 
         impl Theme {
             pub fn base(light: bool) -> Self {
                 Self {
-                    $($field: if light { $light } else { $dark },)*
+                    $($field: Rgba::from_u32(if light { $light } else { $dark }),)*
                 }
             }
 
-            pub fn set(&mut self, key: &str, value: u32) -> bool {
+            pub fn set(&mut self, key: &str, value: Rgba) -> bool {
                 match key {
                     $($key => self.$field = value,)*
                     _ => return false,

@@ -1,4 +1,5 @@
 use crate::{config::Config, dock::AppIcon, providers::*, theme::Theme};
+use stilra_color::Rgba;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -244,11 +245,11 @@ impl Rail {
 
 #[derive(Default, PartialEq)]
 pub struct Colors {
-    pub fill: u32,
-    pub text: u32,
-    pub icon: u32,
-    pub detail: u32,
-    pub outline: u32,
+    pub fill: Rgba,
+    pub text: Rgba,
+    pub icon: Rgba,
+    pub detail: Rgba,
+    pub outline: Rgba,
 }
 
 impl Widget {
