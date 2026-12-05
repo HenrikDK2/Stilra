@@ -29,11 +29,16 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
       src/screen.rs  per-output slideshow; `libs/image/src/transition/` draws and tracks damage
   panel/             the panel package
-    panel/           bin `panel`: layer-shell panel; desktop.rs tracks Wayland snapshots (desktop/actions.rs: workspace switch, window activate), dock.rs plans the app section from installed `.desktop` files and launches apps, rail_actions.rs runs rail clicks, wheel steps and menu rows (pin.rs rewrites the `dock` config line), app_menu.rs + app_tip.rs + paint/app_menu.rs are the app tile menu and tooltip (tooltip timer in main.rs), icon_idle.rs advances icon loads on idle turns, input/rail.rs routes right click, wheel and menu pointer input, protocol.rs binds views and shell globals, sync.rs paints LayerViews, popup.rs paints child roles through BufferedSurface, content.rs holds shared paint data, desktop/panel_events.rs handles wm_panel_v1 (sketches, urgency), widgets.rs lays out the rail from a Plan (switcher pills, app tiles), main.rs runs the stilra-app Runtime for config reloads, deadlines, service events and idle icons, services.rs adapts service readiness, services/status.rs builds indicators; blur.rs sets the glass blur region; live.rs + live/ hold capture state from wm_panel_v1 (LIVE chip rail widget, Sharing popover layout, saved permissions), painted by paint/live.rs
-                      popup.rs owns layer-parented detail surfaces; popup/events.rs dispatches their protocol
-                      popup/control.rs maps service controls to icons and descriptions; paint/cards.rs draws notification cards
-                      details.rs selects service actions; input/keyboard.rs handles focus and replies; drawer/header.rs maps wm_panel_v1 session actions to widgets
-                      screen/reflow.rs declares rail widgets for retained repaint; screen/paint.rs submits damaged buffers; drawer.rs + drawer/ lay out the dashboard (layout.rs rows, card.rs inline detail card, expand.rs its height animation, actions.rs card and rail-icon input, slider_keys.rs keyboard slider controls); paint/drawer.rs and paint/card.rs paint them
+    panel/           bin `panel`: layer-shell panel
+      src/main.rs    stilra-app Runtime wiring for reloads, deadlines, service events and idle icons
+      src/input/     rail and dashboard input routing, keyboard focus and replies
+      src/content.rs  shared paint data
+      src/rail/      workspace pills, app tiles and launches, pinning, menus, tooltips, idle icon loading, rail actions and paint
+      src/dashboard/  drawer layout and controls, service details, calendar, capture status and Sharing popover; popup surfaces and dashboard paint
+      src/render/    shared painter, blur, scale, text, damage, per-output layout and LayerView buffer submission
+      src/session/   Wayland snapshots, desktop actions, wm_panel_v1 events, view and global bindings
+      src/status/    clock, service readiness, indicators and status paint
+      src/config/    panel config and embedded defaults
     panel-media/     lib `panel-media`: notification history, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`; re-exports `stilra-time`
   osd/               the osd package
@@ -241,23 +246,23 @@ floating.rs    preferred geometry, size constraints and drag anchors
 
 ```
 main.rs        `wm-portal [--ensure]`
-portal.rs      epoll loop, bus name, caller routing; portal/events.rs handles wm requests and seam completions
-bus.rs         session bus connection with reply bookkeeping
-frontend.rs    caller check: unique owner of org.freedesktop.portal.Desktop (via stilra-dbus `NameWatch`)
+lib.rs         portal library entry and public module paths
+dbus/portal.rs  epoll loop, bus name, caller routing; dbus/portal/events.rs handles wm requests and seam completions
+dbus/bus.rs    session bus connection with reply bookkeeping
+dbus/frontend.rs  caller check: unique owner of org.freedesktop.portal.Desktop (via stilra-dbus `NameWatch`)
 screencast.rs  impl ScreenCast v6 with Request and Session objects; screencast/ holds session state and Start completion
-screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver); slot.rs memfd slot pixel reads
+screenshot.rs  impl Screenshot v3, Print: picker pick -> wm still -> PNG on worker thread -> `<pictures>/Screenshots` (screenshot/: job, request, stage, save, saver)
 shortcuts.rs   impl GlobalShortcuts v1: sessions, Activated signals (shortcuts/: request.rs call parsing; bind.rs tentative bind, approval dialog seam and answer; manage.rs `org.stilra.PortalShortcuts` Revoke/SetTrigger + ShortcutsChanged; trigger parsing; remembered triggers file)
-grants.rs      grant ids and restore_data; grants/ owns the grants file and source/option syntax
-revoke.rs      PermissionStore cleanup after Revoke or Forget
-environment.rs session environment push and frontend restart
-scope.rs       app scope unit names and StartTransientUnit
-wm.rs          wm_share_v1 control: ready, scopes, grant mirror, revoke, config; wm/shortcuts.rs shortcut requests; wm/capture.rs applies capture requests (sources, sessions, pools), wm/topology.rs short-lived picker feed
-capture.rs     messages between the stream producer and wm (WmRequest, CaptureEvent)
-stream/        stream producer: selection -> wm session -> client node (session.rs, resolve.rs), wm session events (wm_events.rs), negotiation against the wm pool (negotiate.rs), node events (graph.rs), metas and capture pacing (frames.rs, slots.rs, damage.rs), graph cycles: publication, buffer returns, retries, keepalive (cycles.rs), metadata cursor and cursor-only buffers (pointer.rs; pipewire/cursor_meta.rs writes SPA_META_Cursor)
-pipewire/      PipeWire socket I/O for one client node: framing, fd passing, mapped blocks over SharedMapping atomics, eventfds, metas
-ensure.rs      `--ensure` activation helper over wm_share_launcher_v1
-picker.rs      seam to the picker UI; streams.rs seam to the stream producer (and the flow fake)
-protocol.rs    client bindings for the share protocols
+picker.rs      seam to the picker UI
+permissions/  grant ids, restore_data, grants file and source syntax; PermissionStore cleanup after Revoke or Forget
+session/      environment push and frontend restart, app scopes, systemd calls, `--ensure` activation helper
+compositor/   share protocol bindings and wm_share_v1 control: ready, scopes, grants, config, shortcuts, capture requests and picker topology feed
+capture/messages.rs  messages between the stream producer and wm (WmRequest, CaptureEvent)
+capture/streams.rs   seam to the stream producer and flow fake
+capture/slot.rs      memfd slot pixel reads
+capture/stream/      stream producer: selection, wm session, buffer negotiation, node events, damage, pacing and cursor metadata
+capture/pipewire/    PipeWire socket I/O for one client node: framing, fd passing, mapped blocks, eventfds and metas
+config/              embedded screenshare defaults
 ```
 
 ## Where a feature goes
