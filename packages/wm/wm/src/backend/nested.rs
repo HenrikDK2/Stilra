@@ -1,11 +1,12 @@
 use crate::{render::Damage, state::State, trace::Event};
 use std::{io, os::fd::AsFd};
+use stilra_wlclient::Globals;
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop,
-    globals::{GlobalListContents, registry_queue_init},
+    globals::registry_queue_init,
     protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat,
-        wl_shm, wl_shm_pool, wl_surface,
+        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_seat, wl_shm,
+        wl_shm_pool, wl_surface,
     },
 };
 
@@ -23,8 +24,10 @@ pub struct HostEvents {
     color: color::Capabilities,
     pub position: (f64, f64),
     configured: bool,
+    pending_size: Option<(i32, i32)>,
     /// Size the host window asked for, applied at the next dispatch.
     requested: Option<(i32, i32)>,
+    scaling: scale::HostScale,
     /// Bumped when the host buffers are rebuilt; release events of older ones are stale.
     generation: usize,
     paced: bool,
@@ -32,6 +35,7 @@ pub struct HostEvents {
     busy: [bool; 2],
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
+    pointer_inside: bool,
     pub(crate) over: Option<WlSurface>,
     pub(crate) cursor: cursor::HostCursor,
     pub(crate) capture: capture::Capture,
@@ -58,24 +62,28 @@ mod cursor;
 mod overlay;
 pub mod probe;
 mod resize;
+mod scale;
 mod shared;
 use shared::shared_buffer;
 impl Nested {
     pub fn connect(s: &mut State) -> Result<Self> {
         s.direct_target = shared::present_path;
         let conn = Connection::connect_to_env()?;
-        let (g, mut queue) = registry_queue_init::<State>(&conn)?;
+        let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+        let globals = Globals::new(globals);
+        let g = globals.list();
         let q = &queue.handle();
-        let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
+        let comp = g.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=6, ())?;
         let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=3, ())?;
         let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
-        s.host.cursor.bind(&g, q);
+        s.host.cursor.bind(g, q);
         let surface = comp.create_surface(q, ());
+        s.host.scaling.bind(&globals, &surface, q, (s.w, s.h));
         let xdg = base.get_xdg_surface(&surface, q, ());
         let top = xdg.get_toplevel(q, ());
         top.set_app_id("wm".into());
-        s.host.capture.bind(&g, q, &surface, &top, &seat);
+        s.host.capture.bind(g, q, &surface, &top, &seat);
         resize::limit_host_size(&top, s);
         surface.commit();
 
@@ -83,17 +91,14 @@ impl Nested {
             queue.blocking_dispatch(s)?;
         }
 
-        // The host picks the first size; the output starts at it.
-        if let Some((w, h)) = s.host.requested.take() {
-            s.resize_output(w, h);
-        }
-
-        let slots = resize::create_slots(&shm, q, s)?;
-        let scanout = scanout::Scanout::new(&g, &surface, &mut queue, s)?;
+        let scanout = scanout::Scanout::new(g, &surface, &mut queue, s)?;
 
         if scanout.is_none() && s.output_color.take().is_some() {
             s.set_output_color(Default::default());
         }
+
+        s.update_host_geometry();
+        let slots = resize::create_slots(&shm, q, s)?;
 
         Ok(Self {
             conn,
@@ -154,7 +159,7 @@ impl Nested {
             s.nested_software();
 
             for r in s.dirty.iter() {
-                self.surface.damage(r.x, r.y, r.w, r.h);
+                damage_host_buffer(&self.surface, r);
 
                 for slot in &mut self.slots {
                     slot.dirty.add(r);
@@ -176,6 +181,13 @@ impl Nested {
 
         if !gpu {
             self.attach_software(s, i)?;
+        }
+
+        s.host.scaling.place(&self.surface);
+
+        if self.surface.version() < 4 {
+            let (width, height) = s.host.scaling.logical;
+            self.surface.damage(0, 0, width, height);
         }
 
         s.seq += 1;
@@ -222,7 +234,13 @@ impl Nested {
         Ok(())
     }
 }
-delegate_noop!(State: ignore wl_surface::WlSurface);
+
+fn damage_host_buffer(surface: &wl_surface::WlSurface, rect: wm_core::layout::Rect) {
+    if surface.version() >= 4 {
+        surface.damage_buffer(rect.x, rect.y, rect.w, rect.h);
+    }
+}
+
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm::WlShm);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
@@ -230,11 +248,6 @@ macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:
 mod color;
 mod input;
 mod scanout;
-events!(
-    wl_registry::WlRegistry,
-    GlobalListContents,
-    |_s, _o, _e, _d, _q| {}
-);
 events!(xdg_wm_base::XdgWmBase, (), |_s, o, e, _d, _q| {
     if let xdg_wm_base::Event::Ping { serial } = e {
         o.pong(serial)
@@ -243,7 +256,11 @@ events!(xdg_wm_base::XdgWmBase, (), |_s, o, e, _d, _q| {
 events!(xdg_surface::XdgSurface, (), |s, o, e, _d, _q| {
     if let xdg_surface::Event::Configure { serial } = e {
         o.ack_configure(serial);
-        s.host.configured = true
+        s.host.configured = true;
+
+        if let Some(size) = s.host.pending_size.take() {
+            s.host.requested = Some(size);
+        }
     }
 });
 events!(xdg_toplevel::XdgToplevel, (), |s, _o, e, _d, _q| {

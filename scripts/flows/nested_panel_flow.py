@@ -13,7 +13,7 @@ from flow_session import BIN, line, scratch, session
 from frame_pixels import Frame
 from panel_drawer_flow import click
 from pointer_flows import NESTED_FLOAT
-from session_io import recorded_frames
+from session_io import dump_frame, recorded_frames
 
 FONT = Path(__file__).resolve().parents[2] / "libs/font/tests/fixtures/NotoSans.ttf"
 CONFIG = f"panel {{\n    font = {FONT}\n    mono = {FONT}\n}}\n"
@@ -160,3 +160,100 @@ def children(pid):
 
 def command(pid):
     return Path(f"/proc/{pid}/comm").read_text().strip()
+
+
+def scaled_panel(scale, integer_fallback=False):
+    """A scaled host receives native pixels, including the panel's workspace labels."""
+    host_config = NESTED_FLOAT + f"output {{\n    scale = {scale}\n}}\n"
+    host_size = (960, 640)
+
+    with scratch("wm-frames-") as directory:
+        env = {"WM_TEST_ANIMATION_FRAMES": str(directory), "WM_BENCH_SIZE": "960x640"}
+
+        if integer_fallback:
+            env["WM_TEST_NO_FRACTIONAL_SCALE"] = "1"
+
+        with session("--size", "960x640", env=env, config=host_config) as host:
+            session_bus(host)
+            config = host.path / "inner.config"
+            config.write_text(CONFIG)
+            dump = host.path / "inner.ppm"
+            protocol = host.path / "host-protocol"
+            frames = recorded_frames(directory)
+
+            with protocol.open("wb") as log:
+                child = host.process(
+                    [
+                        BIN / "wm",
+                        "--backend",
+                        "nested",
+                        "--socket",
+                        "inner",
+                        "--size",
+                        "400x220",
+                        "--config",
+                        config,
+                        "--dump",
+                        dump,
+                    ],
+                    env={
+                        "WM_TEST_COMPANIONS": None,
+                        "WM_TEST_ANIMATION_FRAMES": None,
+                        "WM_TEST_NO_FRACTIONAL_SCALE": None,
+                        "WAYLAND_DEBUG": "client",
+                    },
+                    stdout=sp.PIPE,
+                    stderr=log,
+                )
+
+            assert child.stdout.readline() == b"inner\n"
+            expected = (round(400 * scale), round(220 * scale))
+            origin = tuple((outer - inner) // 2 for outer, inner in zip(host_size, expected))
+            x, y = origin
+
+            for ppm in frames:
+                outer = Frame.parse(ppm)
+
+                rail = outer.pixel(x + round(44 * scale), y + round(150 * scale))
+                window = outer.pixel(x + round(100 * scale), y + round(150 * scale))
+
+                if rail not in (window, outer.pixel(0, 0)):
+                    break
+
+            fd = os.pidfd_open(child.pid)
+
+            try:
+                inner = Frame.parse(dump_frame(fd, dump))
+            finally:
+                os.close(fd)
+
+            assert (inner.width, inner.height) == expected
+            # The first workspace number has antialiased edges against its accent fill.
+            label = tuple(round(value * scale) for value in (38, 21, 12, 14))
+            lx, ly, lw, lh = label
+            stem = inner.crop(lx, ly, lw, lh)
+            assert len(set(zip(stem.data[::3], stem.data[1::3], stem.data[2::3]))) > 2
+            assert outer.crop(x + lx, y + ly, lw, lh) == stem
+
+            pill_x = x + round((PILL[0] - ORIGIN[0]) * scale)
+            pill_y = y + round((PILL[1] - ORIGIN[1]) * scale)
+            assert not is_accent(outer.pixel(pill_x, pill_y))
+            click(host, str(pill_x + round(14 * scale)), str(pill_y))
+
+            for ppm in frames:
+                if is_accent(Frame.parse(ppm).pixel(pill_x, pill_y)):
+                    break
+
+            frames.close()
+            child.terminate()
+            assert child.wait() == 0
+            host.finish()
+
+            wire = protocol.read_text()
+
+            if integer_fallback:
+                assert f".set_buffer_scale({scale})" in wire
+            else:
+                assert ".set_destination(400, 220)" in wire
+
+            assert f", 0, {expected[0]}, {expected[1]}, {expected[0] * 4}, 1)" in wire

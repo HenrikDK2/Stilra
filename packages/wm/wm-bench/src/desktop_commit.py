@@ -51,6 +51,53 @@ def client_frames_scaled(n):
     return {"Client commit/frame (scale 1.5)": commit_frames(n)[0]}
 
 
+@scenario
+def client_frames_nested_scaled(n):
+    """Commit to the outer frame through a nested surface at host scale 1.5."""
+    config = Path(os.environ["WM_BENCH_CONFIG"])
+    inner_config = config.read_text()
+    config.write_text(inner_config + "output {\n scale = 1.5\n}\n")
+
+    with session(trace=n + WARMUP, wallpaper=False) as host:
+        nested_config = host.path / "inner.config"
+        nested_config.write_text(inner_config)
+        nested_trace = host.path / "nested.trace"
+        child = host.process(
+            [
+                host.wm.args[0],
+                "--backend",
+                "nested",
+                "--socket",
+                "inner",
+                "--config",
+                nested_config,
+                "--trace",
+                nested_trace,
+            ],
+            stdout=sp.PIPE,
+        )
+        receive(child, "inner")
+        client = host.process(
+            [host.bench, "surface", "commits"],
+            env=dict(host.env, WAYLAND_DISPLAY="inner"),
+            stdout=sp.PIPE,
+        )
+        starts = []
+
+        while len(starts) < n + WARMUP + 1:
+            stamp = receive(client)
+
+            if stamp.startswith("commit "):
+                starts.append(int(stamp.split()[1]))
+
+        child.terminate()
+        assert child.wait(timeout=bench.TIMEOUT) == 0
+        assert " output-scale 1.5@" in nested_trace.read_text()
+        trace = list(events(host))
+
+    return {"Client commit/host frame (nested scale 1.5)": frames(trace, starts[:-1], starts[-1])}
+
+
 @hdr_scenario
 def client_frames_hdr_sdr(n):
     return {"Client commit/frame": commit_frames(n, hdr=True)[0]}

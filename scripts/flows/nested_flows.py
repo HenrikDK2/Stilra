@@ -224,3 +224,36 @@ def resize(session, line, BIN, HELPER):
         nested = (host.path / "nested.trace").read_text()
 
     assert f"output-size {half}x" in nested
+
+
+def rescale(session, line, BIN, HELPER):
+    """Follow a live host scale change and retain an explicit inner scale on reload."""
+    host_output = "output {\n scale = {}\n}\n"
+
+    with session("--size", "960x640", config=FLOAT + host_output.replace("{}", "1.5")) as host:
+        config = host.path / "inner.config"
+        config.write_text("")
+        child, _ = start_nested(host, line, BIN, HELPER, "--size", "400x220", "--config", config)
+        client = host.process(
+            ["env", "WAYLAND_DISPLAY=inner", HELPER, "scale-fractional"], stderr=sp.PIPE
+        )
+        line(client.stderr, rb"^fractional buffer .* scale 180$")
+        (host.path / "config/stilra/config").write_text(FLOAT + host_output.replace("{}", "2"))
+        line(client.stderr, rb"^fractional buffer .* scale 240$")
+        config.write_text(host_output.replace("{}", "1.25"))
+        line(client.stderr, rb"^fractional buffer .* scale 150$")
+        child.terminate()
+        assert child.wait() == 0
+        trace = [
+            row.split(maxsplit=1)[1]
+            for row in (host.path / "nested.trace").read_text().splitlines()
+            if " output-" in row
+        ]
+        assert "output-size 600x330 logical 400x220" in trace, trace
+        # Host reload also reconfigures its float. Use that new logical size.
+        last_size = next(row for row in reversed(trace) if row.startswith("output-size "))
+        _, physical, _, logical = last_size.split()
+        width, height = map(int, logical.split("x"))
+        assert physical == f"{width * 2}x{height * 2}", trace
+        assert f"output-scale 1.25@{round(width * 2 / 1.25)}x{round(height * 2 / 1.25)}" in trace
+        host.finish()

@@ -167,7 +167,7 @@ impl Scanout {
 
             if state.nested_gpu_draw(index, target.image.fd.as_fd()) {
                 for rect in state.dirty.iter() {
-                    wl.damage(rect.x, rect.y, rect.w, rect.h);
+                    damage_host_buffer(wl, rect);
                 }
 
                 wl.attach(state.host.imports.buffers[index].as_ref(), 0, 0);

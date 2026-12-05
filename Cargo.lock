@@ -454,6 +454,7 @@ dependencies = [
  "stilra-share-protocol",
  "stilra-sys",
  "stilra-time",
+ "stilra-wlclient",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",

@@ -10,7 +10,7 @@ impl State {
         if self.xnative { Scale::ONE } else { self.scale }
     }
 
-    /// Sets the output scale from `output { scale }` (120ths, `None` is 1).
+    /// Sets the override from `output { scale }` (120ths).
     /// A change after startup resends output state, resamples shown images
     /// and reconfigures every surface at its new logical size.
     pub fn set_output_scale(
@@ -19,11 +19,34 @@ impl State {
         xwayland: wm_core::config::XwaylandScale,
         startup: bool,
     ) {
-        let scale = Scale::from_120(units_120.unwrap_or(120));
+        self.configured_scale = units_120;
         let native = xwayland == wm_core::config::XwaylandScale::Native;
+
+        self.apply_output_scale(native, startup, false);
+    }
+
+    /// Apply host size and scale together before announcing the output geometry.
+    pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
+        let primary = &mut self.outputs[0].canvas;
+        let resized = (width, height) != (primary.w, primary.h);
+        primary.w = width;
+        primary.h = height;
+        self.apply_output_scale(self.xnative, false, resized);
+    }
+
+    fn apply_output_scale(&mut self, native: bool, startup: bool, resized: bool) {
+        let scale = self
+            .configured_scale
+            .map_or(self.host.output_scale(), Scale::from_120);
         let changed = scale != self.scale || native != self.xnative;
 
         if !changed && !startup {
+            if resized {
+                self.repack_outputs();
+                self.trace_output_size();
+                self.outputs_changed();
+            }
+
             return;
         }
 
@@ -58,8 +81,6 @@ impl State {
             return;
         }
 
-        self.announce_scale();
-
         for index in 0..self.surfaces.len() {
             self.rescale_image(index);
             self.surfaces[index].refresh_geometry(scale);
@@ -67,6 +88,14 @@ impl State {
             // Sizes sent before were in the old logical units.
             self.surfaces[index].configured = None;
         }
+
+        if resized {
+            self.trace_output_size();
+            self.outputs_changed();
+            return;
+        }
+
+        self.announce_scale();
 
         // Every image changed size: drop blur tiles built from the old ones.
         let bounds = self.bounds();
