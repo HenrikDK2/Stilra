@@ -84,9 +84,10 @@ impl Client {
             .collect::<Vec<_>>()
             .join(",");
         let desktop = json::quote(&format!("XDG_CURRENT_DESKTOP={desktop}"));
+        let session_type = r#""XDG_SESSION_TYPE=wayland""#;
 
         self.exchange(format!(
-            r#"{{"type":"start_session","cmd":[{words}],"env":["XDG_SESSION_TYPE=wayland",{desktop}]}}"#
+            r#"{{"type":"start_session","cmd":[{words}],"env":[{session_type},{desktop}]}}"#
         ))
     }
 

@@ -118,9 +118,12 @@ def prompt(peer, frames, message=PROMPT, previous=None):
 
     # Disabled choices are drawn during IO. The answer focus or acknowledgment
     # focus is drawn only once the next authentication message can be answered.
-    control = ANSWER_FOCUS if message["auth_message_type"] in ("visible", "secret") else SUBMIT_FOCUS
+    needs_answer = message["auth_message_type"] in ("visible", "secret")
+    control = ANSWER_FOCUS if needs_answer else SUBMIT_FOCUS
 
-    return frame_matching(frames, lambda frame: focused(frame, control) and text_area(frame) != previous)
+    return frame_matching(
+        frames, lambda frame: focused(frame, control) and text_area(frame) != previous
+    )
 
 
 def success():
@@ -146,7 +149,8 @@ def success():
             )
             reply(peer, SUCCESS)
             assert s.wm.wait(timeout=2) == 0
-            assert subprocess.check_output(["sh", "-c", " ".join(start["cmd"])], timeout=2) == b"signed-in"
+            command = " ".join(start["cmd"])
+            assert subprocess.check_output(["sh", "-c", command], timeout=2) == b"signed-in"
 
 
 def wrong():
@@ -158,7 +162,9 @@ def wrong():
             prompt(peer, frames)
             keys(fake, 30, ENTER)
             request(stream, "post_auth_message_response", response="a")
-            reply(peer, {"type": "error", "error_type": "auth_error", "description": "Wrong password"})
+            reply(peer, {
+                "type": "error", "error_type": "auth_error", "description": "Wrong password",
+            })
             request(stream, "cancel_session")
             reply(peer, SUCCESS)
             error = frame_matching(frames, danger)
@@ -204,9 +210,11 @@ def conversation():
 def timers(pid):
     for path in Path(f"/proc/{pid}/fdinfo").iterdir():
         try:
-            fields = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
+            lines = path.read_text().splitlines()
         except FileNotFoundError:
             continue
+
+        fields = dict(line.split(":", 1) for line in lines if ":" in line)
 
         if "clockid" in fields:
             yield fields["it_value"].strip(), fields["it_interval"].strip()
@@ -214,7 +222,8 @@ def timers(pid):
 
 def power_idle():
     with bus() as address, open_dbus_connection(address) as logind:
-        assert logind.send_and_get_reply(message_bus.RequestName("org.freedesktop.login1", 4)).body == (1,)
+        claimed = logind.send_and_get_reply(message_bus.RequestName("org.freedesktop.login1", 4))
+        assert claimed.body == (1,)
 
         with greeter(system_bus=address) as (s, fake, _, frames):
             children = Path(f"/proc/{s.wm.pid}/task/{s.wm.pid}/children")

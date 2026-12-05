@@ -5,6 +5,15 @@ use crate::{args::Options, backend::nested::probe::Host, input::layouts::Prepare
 use std::path::{Path, PathBuf};
 use stilra_config::WatchedConfig;
 
+const GREETER_CONFIG: &str = "workspace-swipe = no
+idle {
+    dim = off
+    lock = off
+    screen-off = off
+    suspend = off
+}
+";
+
 pub(crate) struct Startup {
     pub path: Option<PathBuf>,
     pub watch: Option<WatchedConfig>,
@@ -14,10 +23,8 @@ pub(crate) struct Startup {
 
 pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std::error::Error>> {
     if options.greeter.is_some() {
-        let config = Config::parse(
-            "workspace-swipe = no\nidle {\n dim = off\n lock = off\n screen-off = off\n suspend = off\n}\n",
-            options.modifier,
-        ).expect("embedded greeter configuration");
+        let config = Config::parse(GREETER_CONFIG, options.modifier)
+            .expect("embedded greeter configuration");
 
         return Ok(Some(Startup {
             path: None,
