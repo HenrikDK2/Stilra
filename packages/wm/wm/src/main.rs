@@ -25,7 +25,6 @@ use state::State;
 use std::{
     io::{self, Write},
     os::fd::AsFd,
-    sync::Arc,
 };
 
 use wayland_server::Display;
@@ -276,12 +275,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
                 5 => headless.tick(&mut s, refresh)?,
-                1 => {
-                    while let Some(client) = socket.accept()? {
-                        let origin = capture::policy::Origin::new(&client, &s.policy);
-                        handle.insert_client(client, Arc::new(origin))?;
-                    }
-                }
+                1 => socket::accept_clients(&socket, &s.policy, &mut handle)?,
                 2 => {
                     d.dispatch_clients(&mut s)?;
                     s.cleanup();

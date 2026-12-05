@@ -1,9 +1,8 @@
 //! A client buffer may back both a committed surface and an outstanding frame.
 use super::{State, Surface, direct_source::BufferInfo, image_rect, visibility};
-use crate::{
-    handlers::{Buffer, content_type::Kind},
-    trace::Event,
-};
+use crate::handlers::Buffer;
+use crate::handlers::content_type::Kind;
+use crate::trace::Event;
 use std::sync::atomic::Ordering;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 

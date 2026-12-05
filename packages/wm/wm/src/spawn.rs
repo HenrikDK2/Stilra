@@ -115,6 +115,7 @@ impl Programs {
         }
 
         self.last_bell = Some(now);
+
         self.children.spawn(launch).map(drop)
     }
 

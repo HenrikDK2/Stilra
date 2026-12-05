@@ -25,6 +25,7 @@ requests!(
         let manager::Request::GetXdgDialog { id, toplevel } = req else {
             return;
         };
+
         init.init(id, toplevel.clone());
 
         let already = toplevel

@@ -8,7 +8,9 @@ use std::io::BufRead;
 use wayland_protocols::wp::alpha_modifier::v1::client::{
     wp_alpha_modifier_surface_v1 as modifier, wp_alpha_modifier_v1 as alpha_manager,
 };
-use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1 as manager;
+
+use single_pixel::wp_single_pixel_buffer_manager_v1 as manager;
+use wayland_protocols::wp::single_pixel_buffer::v1::client as single_pixel;
 use wayland_protocols::wp::viewporter::client::{wp_viewport, wp_viewporter};
 
 const SIZE: i32 = 100;

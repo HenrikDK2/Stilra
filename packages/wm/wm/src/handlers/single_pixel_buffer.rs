@@ -4,10 +4,11 @@
 //! damage, release and the viewport resample (a solid fill when the client
 //! sets a destination size) need no special cases anywhere else.
 use super::*;
+use single_pixel::wp_single_pixel_buffer_manager_v1 as manager;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 use stilra_sys::memory::{Mapping, anonymous_file};
-use wayland_protocols::wp::single_pixel_buffer::v1::server::wp_single_pixel_buffer_manager_v1 as manager;
+use wayland_protocols::wp::single_pixel_buffer::v1::server as single_pixel;
 
 const PAGE: usize = 4096;
 
