@@ -49,13 +49,16 @@ pub fn address_list(items: &[(&str, Option<u32>)]) -> Value {
     Value::Array(item_type, entries)
 }
 
-pub fn object(object_path: &str, interface: &str, properties: Vec<(&str, Value)>) -> (Value, Value) {
+pub fn object(
+    object_path: &str,
+    interface: &str,
+    properties: Vec<(&str, Value)>,
+) -> (Value, Value) {
     (
         path(object_path),
         dictionary("a{sa{sv}}", vec![(string(interface), props(properties))]),
     )
 }
-
 
 pub fn changed(path: &str, interface: &str, properties: Vec<(&str, Value)>) -> Message {
     Message::signal(
@@ -81,7 +84,10 @@ pub fn added((path, interfaces): (Value, Value)) -> Message {
 
 /// An `as` array.
 pub fn strings(items: &[&str]) -> Value {
-    Value::Array(Type::Basic('s'), items.iter().map(|item| string(item)).collect())
+    Value::Array(
+        Type::Basic('s'),
+        items.iter().map(|item| string(item)).collect(),
+    )
 }
 
 /// An `ObjectManager.InterfacesRemoved` signal for `object_path`.

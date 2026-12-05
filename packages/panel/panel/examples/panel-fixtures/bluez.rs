@@ -101,13 +101,21 @@ impl Bluez {
 
     fn objects(&self) -> Value {
         let mut items = vec![object(ADAPTER_PATH, ADAPTER, self.adapter_properties())];
-        items.extend(self.devices.iter().filter(|d| d.shown).map(Self::device_object));
+        items.extend(
+            self.devices
+                .iter()
+                .filter(|d| d.shown)
+                .map(Self::device_object),
+        );
 
         dictionary("a{oa{sa{sv}}}", items)
     }
 
     fn set_discovery(&mut self, bus: &mut Connection, on: bool) {
-        log("bluez", format_args!("discovery {}", if on { "on" } else { "off" }));
+        log(
+            "bluez",
+            format_args!("discovery {}", if on { "on" } else { "off" }),
+        );
         self.discovering = on;
         bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
             .unwrap();
@@ -139,10 +147,15 @@ impl Bluez {
         };
 
         let device_path = path(&self.devices[index].path);
+
         let (member, body) = match self.devices[index].pairing {
-            Pairing::Confirm => ("RequestConfirmation", vec![device_path, Value::U32(PASSKEY)]),
+            Pairing::Confirm => (
+                "RequestConfirmation",
+                vec![device_path, Value::U32(PASSKEY)],
+            ),
             Pairing::Pin => ("RequestPinCode", vec![device_path]),
         };
+
         let ask = Message::call(&owner, &agent_path, AGENT, member, body);
         let agent_serial = bus.send(ask).unwrap();
 
@@ -185,8 +198,13 @@ impl Bluez {
         match (member, target) {
             ("GetManagedObjects", _) => Ok(vec![self.objects()]),
             ("Set", _) => {
-                self.powered = matches!(msg.body.get(2), Some(Value::Variant(v)) if **v == Value::Bool(true));
-                log("bluez", format_args!("power {}", if self.powered { "on" } else { "off" }));
+                let requested = msg.body.get(2);
+                self.powered =
+                    matches!(requested, Some(Value::Variant(v)) if **v == Value::Bool(true));
+                log(
+                    "bluez",
+                    format_args!("power {}", if self.powered { "on" } else { "off" }),
+                );
                 bus.send(changed(ADAPTER_PATH, ADAPTER, self.adapter_properties()))
                     .unwrap();
                 Ok(vec![])
@@ -216,7 +234,10 @@ impl Bluez {
             ("Connect" | "Disconnect", Some(index)) => {
                 let connect = member == "Connect";
                 let device = &mut self.devices[index];
-                log("bluez", format_args!("{} {}", member.to_lowercase(), device.alias));
+                log(
+                    "bluez",
+                    format_args!("{} {}", member.to_lowercase(), device.alias),
+                );
                 device.connected = connect;
                 self.update(bus, index);
                 Ok(vec![])

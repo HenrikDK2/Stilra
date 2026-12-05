@@ -110,7 +110,9 @@ impl System {
     pub fn new() -> io::Result<Self> {
         // Flows point the panel at a private backlight directory.
         let root = std::env::var_os("WM_PANEL_BACKLIGHT_ROOT");
-        let root = root.as_deref().map_or(Path::new(DEFAULT_BACKLIGHT_ROOT), Path::new);
+        let root = root
+            .as_deref()
+            .map_or(Path::new(DEFAULT_BACKLIGHT_ROOT), Path::new);
 
         Self::with_bus(Connection::system().ok(), root)
     }

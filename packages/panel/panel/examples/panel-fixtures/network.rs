@@ -44,7 +44,10 @@ fn point(index: usize, ssid: &'static str, strength: u8, secured: bool) -> Point
 }
 
 fn paths(items: &[&str]) -> Value {
-    Value::Array(Type::Basic('o'), items.iter().map(|item| path(item)).collect())
+    Value::Array(
+        Type::Basic('o'),
+        items.iter().map(|item| path(item)).collect(),
+    )
 }
 
 fn ssid_bytes(ssid: &str) -> Value {
@@ -118,7 +121,11 @@ impl Network {
 
     fn objects(&self) -> Value {
         let mut items = vec![
-            object(ROOT, NM, vec![("WirelessEnabled", Value::Bool(self.enabled))]),
+            object(
+                ROOT,
+                NM,
+                vec![("WirelessEnabled", Value::Bool(self.enabled))],
+            ),
             object("/wifi", WIFI, self.wifi_properties()),
             object(SAVED_PROFILE, PROFILE, vec![]),
             object(VPN_PROFILE, PROFILE, vec![]),
@@ -164,7 +171,10 @@ impl Network {
         let (section, fields) = if profile == SAVED_PROFILE {
             ("802-11-wireless", vec![("ssid", ssid_bytes("Home"))])
         } else {
-            ("connection", vec![("type", string("vpn")), ("id", string("office"))])
+            (
+                "connection",
+                vec![("type", string("vpn")), ("id", string("office"))],
+            )
         };
 
         dictionary("a{sa{sv}}", vec![(string(section), props(fields))])
@@ -172,10 +182,18 @@ impl Network {
 
     fn set_wifi(&mut self, bus: &mut Connection, enabled: bool) {
         self.enabled = enabled;
-        log("nm", format_args!("wifi {}", if enabled { "on" } else { "off" }));
-        bus.send(changed(ROOT, NM, vec![("WirelessEnabled", Value::Bool(enabled))]))
+        log(
+            "nm",
+            format_args!("wifi {}", if enabled { "on" } else { "off" }),
+        );
+        bus.send(changed(
+            ROOT,
+            NM,
+            vec![("WirelessEnabled", Value::Bool(enabled))],
+        ))
+        .unwrap();
+        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
             .unwrap();
-        bus.send(changed("/wifi", WIFI, self.wifi_properties())).unwrap();
     }
 
     /// The first scan reveals one more access point.
@@ -190,7 +208,8 @@ impl Network {
         self.points.push(point(4, "Fresh", 72, true));
         bus.send(added(Self::point_object(self.points.last().unwrap())))
             .unwrap();
-        bus.send(changed("/wifi", WIFI, self.wifi_properties())).unwrap();
+        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
+            .unwrap();
     }
 
     fn connect(&mut self, bus: &mut Connection, access_point: &str, how: &str) {
@@ -202,7 +221,8 @@ impl Network {
 
         log("nm", format_args!("connect {ssid} {how}"));
         self.active = Some(access_point.into());
-        bus.send(changed("/wifi", WIFI, self.wifi_properties())).unwrap();
+        bus.send(changed("/wifi", WIFI, self.wifi_properties()))
+            .unwrap();
     }
 
     fn call(&mut self, bus: &mut Connection, msg: &Message) -> Result<Vec<Value>, String> {

@@ -34,6 +34,7 @@ def named_flows():
             panel_config,
         )
     }
+
     for flow in (
         panel_toggle_flow.panel_right_click_network,
         panel_toggle_flow.panel_right_click_bluetooth,

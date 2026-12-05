@@ -58,7 +58,8 @@ def panel_detail_shot():
 
         fixture.key("Escape")
         fixture.pointer.click(layout.row_center("notifications"))
-        fixture.until(lambda frame: fixture.has_icon(frame, (500, layout.row_center("notifications")[1])))
+        row_y = layout.row_center("notifications")[1]
+        fixture.until(lambda frame: fixture.has_icon(frame, (500, row_y)))
         fixture.shot("detail-notifications")
 
 

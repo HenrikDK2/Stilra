@@ -1,7 +1,7 @@
-#[path = "services/wire.rs"]
-mod wire;
 #[path = "services/fake.rs"]
 mod fake;
+#[path = "services/wire.rs"]
+mod wire;
 use panel_system::{System, brightness::Brightness};
 use std::{
     fs,

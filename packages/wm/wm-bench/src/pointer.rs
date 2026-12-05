@@ -9,7 +9,10 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
 delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
-const COMMAND_USAGE: &str = "pointer move X Y | button left|middle|right down|up | drag left|right X Y | scroll DY | scroll up|down [NOTCHES]";
+const COMMAND_USAGE: &str = concat!(
+    "pointer move X Y | button left|middle|right down|up | drag left|right X Y",
+    " | scroll DY | scroll up|down [NOTCHES]",
+);
 
 const BTN_LEFT: u32 = 272;
 const BTN_RIGHT: u32 = 273;
@@ -96,6 +99,7 @@ impl Injector {
             }
             ["scroll", direction, notches @ ..] => {
                 let notches: i32 = notches.first().map_or(Ok(1), |count| count.parse())?;
+
                 let sign = match *direction {
                     "up" => -1,
                     "down" => 1,

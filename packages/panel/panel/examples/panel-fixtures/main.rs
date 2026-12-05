@@ -1,8 +1,9 @@
 //! Private service fixtures for panel flows: NetworkManager, BlueZ, an MPRIS player and a
 //! notification sender, each on its own bus connection.
 //!
-//! `panel-fixtures [nm] [bluez] [mpris] [notify] [power[:percent]]` runs the named fixtures (all when none is
-//! named) on the buses named by `DBUS_SYSTEM_BUS_ADDRESS` and `DBUS_SESSION_BUS_ADDRESS`.
+//! `panel-fixtures [nm] [bluez] [mpris] [notify] [power[:percent]]` runs the named
+//! fixtures (all when none is named) on the buses named by `DBUS_SYSTEM_BUS_ADDRESS`
+//! and `DBUS_SESSION_BUS_ADDRESS`.
 //! Stdout gets one line per event, so a flow blocks on what the panel did:
 //! `ready <fixture>` once the fixture serves, then `nm ...`, `bluez ...`, `mpris ...`,
 //! `notify ...` lines for every command and signal the panel causes.

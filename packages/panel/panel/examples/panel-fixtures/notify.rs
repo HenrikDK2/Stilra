@@ -17,7 +17,13 @@ pub struct Notifier {
 
 /// (application, summary, body, actions, critical)
 const MESSAGES: [(&str, &str, &str, &[&str], bool); 3] = [
-    ("Mail", "New message", "From Ada: lunch at noon?", &[], false),
+    (
+        "Mail",
+        "New message",
+        "From Ada: lunch at noon?",
+        &[],
+        false,
+    ),
     (
         "Updates",
         "Updates available",
@@ -25,7 +31,13 @@ const MESSAGES: [(&str, &str, &str, &[&str], bool); 3] = [
         &["default", "Open", "inline-reply", "Reply"],
         false,
     ),
-    ("Backup", "Backup failed", "The target disk is full.", &[], true),
+    (
+        "Backup",
+        "Backup failed",
+        "The target disk is full.",
+        &[],
+        true,
+    ),
 ];
 
 impl Notifier {
@@ -64,7 +76,6 @@ impl Notifier {
 
             self.unanswered.push(bus.send(call).unwrap());
         }
-
     }
 }
 
@@ -82,7 +93,8 @@ impl Service for Notifier {
     }
 
     fn start(&mut self, bus: &mut Connection) {
-        bus.add_match(&format!("type='signal',interface='{NAME}'")).unwrap();
+        bus.add_match(&format!("type='signal',interface='{NAME}'"))
+            .unwrap();
         bus.add_match(&format!(
             "type='signal',member='NameOwnerChanged',arg0='{NAME}'"
         ))
@@ -102,15 +114,20 @@ impl Service for Notifier {
             {
                 self.send_all(bus)
             }
+
             (Kind::Return, _, _)
-                if msg.reply_serial.is_some_and(|serial| self.unanswered.contains(&serial)) =>
+                if msg
+                    .reply_serial
+                    .is_some_and(|serial| self.unanswered.contains(&serial)) =>
             {
-                self.unanswered.retain(|serial| Some(*serial) != msg.reply_serial);
+                self.unanswered
+                    .retain(|serial| Some(*serial) != msg.reply_serial);
 
                 if self.unanswered.is_empty() {
                     log("notify", "sent");
                 }
             }
+
             (Kind::Signal, Some("NotificationClosed"), [Value::U32(id), Value::U32(reason)]) => {
                 log("notify", format_args!("closed {id} reason={reason}"))
             }

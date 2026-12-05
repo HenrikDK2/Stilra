@@ -90,7 +90,8 @@ impl Service for Player {
         } else if self.command(member) {
             log("mpris", member.to_lowercase());
             bus.send(msg.reply(vec![])).unwrap();
-            bus.send(changed(OBJECT, PLAYER, self.properties())).unwrap();
+            bus.send(changed(OBJECT, PLAYER, self.properties()))
+                .unwrap();
         } else {
             bus.send(msg.error("org.freedesktop.DBus.Error.UnknownMethod", member))
                 .unwrap();
