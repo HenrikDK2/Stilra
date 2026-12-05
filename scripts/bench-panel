@@ -3,6 +3,7 @@
 
 import argparse
 import math
+import os
 import signal
 import subprocess
 import sys
@@ -185,6 +186,13 @@ def measure(size, smoke, services, profile):
 
     with session("--size", size, env=env) as current, ExitStack() as stack:
         current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
+        # The first panel starts without a font index cache and leaves one behind.
+        start = time.perf_counter_ns()
+        cold_panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
+        line(cold_panel.stderr, b"panel-frame-ready")
+        cold_startup = time.perf_counter_ns() - start
+        os.killpg(cold_panel.pid, signal.SIGKILL)
+        cold_panel.wait()
         listener = stack.enter_context(endpoint(current)) if services else None
         start = time.perf_counter_ns()
         panel = current.process([BIN / "panel"], stderr=subprocess.PIPE)
@@ -247,7 +255,7 @@ def measure(size, smoke, services, profile):
         _, after = schedstat(panel.pid)
         wakes = after - before
         print(
-            f"{size}: startup={startup / 1e6:.3f}ms "
+            f"{size}: startup={startup / 1e6:.3f}ms cold_startup={cold_startup / 1e6:.3f}ms "
             f"p50={samples[math.ceil(0.50 * len(samples)) - 1] / 1000:.2f}us "
             f"p99={samples[math.ceil(0.99 * len(samples)) - 1] / 1000:.2f}us "
             f"cpu={cpu_us:.2f}us/event pss={pss}KiB peak_rss={peak_rss}KiB "
