@@ -14,6 +14,7 @@ use stilra_sys::inotify::Watch;
 pub struct Link {
     path: PathBuf,
     watch: Option<Watch>,
+    generation: u32,
     pub client: Option<Client>,
 }
 
@@ -25,6 +26,7 @@ impl Link {
         Self {
             path: path.to_owned(),
             watch,
+            generation: 1,
             client,
         }
     }
@@ -38,6 +40,11 @@ impl Link {
         let watch = self.watch.iter().map(|watch| (watch.as_fd(), false));
 
         client.chain(watch)
+    }
+
+    /// Stable source key for the current client. Zero is reserved for the watch.
+    pub fn generation(&self) -> u32 {
+        self.generation
     }
 
     /// Handles a ready descriptor. Returns whether the audio snapshot changed.
@@ -74,5 +81,9 @@ impl Link {
     /// A fresh client reports its snapshot once its initial queries are answered.
     fn reconnect(&mut self) {
         self.client = Client::connect(&self.path).ok();
+
+        if self.client.is_some() {
+            self.generation = self.generation.wrapping_add(1).max(1);
+        }
     }
 }
