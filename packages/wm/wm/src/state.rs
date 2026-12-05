@@ -3,6 +3,7 @@ pub use pixel_storage::PixelStorage;
 
 mod arrange;
 mod commit;
+mod geometry;
 pub(crate) mod layers;
 mod lifecycle;
 mod pass;
