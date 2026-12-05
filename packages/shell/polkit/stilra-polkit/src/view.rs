@@ -1,4 +1,4 @@
-use super::dialog::Dialog;
+use super::dialog::{Dialog, NoticeKind};
 use stilra_app::Size;
 use stilra_ui::{Brush, Rect, interact::State, text::Style, widgets::PasswordField};
 
@@ -110,7 +110,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     paint_answer(dialog, brush, answer);
 
     if !notice.is_empty() {
-        let color = if dialog.retry || dialog.notice_error {
+        let color = if dialog.retry || dialog.notice_kind == NoticeKind::Error {
             theme.danger
         } else {
             theme.text2

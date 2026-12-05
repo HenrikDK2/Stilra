@@ -17,6 +17,12 @@ pub enum Outcome {
     Cancelled,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NoticeKind {
+    Info,
+    Error,
+}
+
 pub struct Dialog {
     pub request: Request,
     pub user: usize,
@@ -24,7 +30,7 @@ pub struct Dialog {
     pub details: bool,
     pub prompt: Option<(String, bool)>,
     pub notice: String,
-    pub notice_error: bool,
+    pub notice_kind: NoticeKind,
     pub retry: bool,
     pub answer: SecretInput,
     pub dirty: bool,
@@ -43,7 +49,7 @@ impl Dialog {
             details: false,
             prompt: None,
             notice: String::new(),
-            notice_error: false,
+            notice_kind: NoticeKind::Info,
             retry: false,
             answer: SecretInput::new(2048),
             dirty: true,
@@ -112,7 +118,7 @@ impl Dialog {
                 }
                 Event::Error(text) => {
                     self.answer.clear();
-                    self.notice_error = true;
+                    self.notice_kind = NoticeKind::Error;
                     self.notice = text;
                 }
                 Event::Notice(text) => {
@@ -121,7 +127,7 @@ impl Dialog {
                         .trim_end_matches('.')
                         .eq_ignore_ascii_case("Authorize this change")
                     {
-                        self.notice_error = false;
+                        self.notice_kind = NoticeKind::Info;
                         self.notice = text;
                     }
                 }
