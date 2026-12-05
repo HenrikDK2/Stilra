@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed empty worktree profiles from the primary checkout's Cargo build cache."""
+"""Seed empty worktree profiles from other local Cargo build caches."""
 
 import fcntl
 import functools
@@ -143,7 +143,7 @@ def rebase_fingerprints(build, primary, worktree, donor_packages, local_packages
 
             rebase_dep_info(info, primary, worktree, package)
         except (OSError, ValueError, struct.error):
-            info.unlink()
+            shutil.rmtree(unit)
 
 
 def check_units(build, workspace_packages):
@@ -188,22 +188,18 @@ def check_units(build, workspace_packages):
     return keep
 
 
-def seed(primary, worktree, profile, donor_packages, local_packages, source_roots):
+def copy_donor(primary, worktree, profile, staged, local_packages, source_roots):
     donor = primary / ".target" / profile
-    target = worktree / ".target"
-    destination = target / profile
+    build = donor / "build"
 
-    if destination.exists() or not (donor / "build").is_dir():
-        return
-
-    if donor.resolve() != donor or target.resolve() != target:
+    if not build.is_dir() or build.resolve() != build:
         return
 
     # Cargo holds this lock while it updates build units. Open read-only so seeding
     # cannot create a lock file or write into the donor, even on older Cargo layouts.
     with (donor / ".cargo-build-lock").open("rb") as donor_lock:
         fcntl.flock(donor_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        build = donor / "build"
+        donor_packages = packages(primary)
         # A dev build can occupy gigabytes without providing Clippy metadata.
         # Follow Cargo's stored dependency hashes so host tools stay available.
         keep = check_units(build, donor_packages) if profile == "debug" else {}
@@ -212,30 +208,90 @@ def seed(primary, worktree, profile, donor_packages, local_packages, source_root
             return
 
         def ignore(directory, names):
-            included = keep.get(Path(directory))
-            return set(names) - included if included is not None else []
+            path = Path(directory)
+            return set(names) - keep[path] if path in keep else ()
 
-        with tempfile.TemporaryDirectory(prefix=".seed-", dir=target) as staging:
-            staged_profile = Path(staging) / profile
-            shutil.copytree(
-                build,
-                staged_profile / "build",
-                ignore=ignore,
-                symlinks=True,
-            )
+        shutil.copytree(build, staged, ignore=ignore, symlinks=True)
 
-            if any(path.is_symlink() for path in staged_profile.rglob("*")):
-                return
+        if any(path.is_symlink() for path in staged.rglob("*")):
+            shutil.rmtree(staged)
+            return
 
-            rebase_fingerprints(
-                staged_profile / "build",
-                primary,
-                worktree,
-                donor_packages,
-                local_packages,
-                source_roots,
-            )
-            staged_profile.rename(destination)
+        rebase_fingerprints(staged, primary, worktree, donor_packages, local_packages, source_roots)
+
+
+def seed(donors, worktree, profile, local_packages, source_roots, existing=None):
+    target = worktree / ".target"
+    destination = target / profile
+
+    with tempfile.TemporaryDirectory(prefix=".seed-", dir=target) as staging:
+        staged_profile = Path(staging) / profile
+        build = staged_profile / "build"
+
+        for root in donors:
+            try:
+                copy_donor(root, worktree, profile, build, local_packages, source_roots)
+            except BlockingIOError:
+                continue
+            except FileNotFoundError:
+                # The donor may be cleaned while the worktree is opening.
+                shutil.rmtree(build, ignore_errors=True)
+                continue
+
+            if not build.exists():
+                continue
+
+            if existing is None:
+                staged_profile.rename(destination)
+            else:
+                previous = Path(staging) / "previous"
+                existing.rename(previous)
+
+                try:
+                    build.rename(existing)
+                except OSError:
+                    previous.rename(existing)
+                    raise
+
+            return
+
+
+def refresh_flow(donor, worktree, local_packages, source_roots):
+    profile = worktree / ".target/flow"
+    build = profile / "build"
+    lock_path = profile / ".cargo-build-lock"
+
+    if not lock_path.is_file() or not build.is_dir() or build.resolve() != build:
+        return
+
+    with lock_path.open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        seed([donor], worktree, "flow", local_packages, source_roots, existing=build)
+
+
+def sibling_donor(primary, worktree, worktrees):
+    """Prefer a same-commit flow cache to main's broader gate graphs."""
+    head = git(worktree, "rev-parse", "HEAD").strip()
+    siblings = []
+    root = None
+
+    for entry in worktrees:
+        if entry.startswith(b"worktree "):
+            root = Path(os.fsdecode(entry.removeprefix(b"worktree ")))
+        elif entry == b"HEAD " + head and root not in (None, primary, worktree):
+            profile = root / ".target/flow"
+
+            if not (profile / ".cargo-build-lock").is_file():
+                continue
+
+            try:
+                stamp = (profile / "build").stat().st_mtime_ns
+            except OSError:
+                continue
+
+            siblings.append((stamp, root))
+
+    return max(siblings)[1] if siblings else None
 
 
 def main():
@@ -275,10 +331,19 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
 
-        if any(target.iterdir()):
+        stamp = target / ".seed-head"
+        head_path = git(worktree, "rev-parse", "--path-format=absolute", "--git-path", "HEAD")
+        head = Path(os.fsdecode(head_path.rstrip(b"\n")))
+        head_time = head.stat().st_mtime_ns
+        populated = any(target.iterdir())
+
+        if populated and (not stamp.exists() or stamp.stat().st_mtime_ns >= head_time):
+            if not stamp.exists():
+                stamp.touch()
+                os.utime(stamp, ns=(head_time, head_time))
+
             return
 
-        donor_packages = packages(primary)
         local_packages = packages(worktree)
         worktrees = git(worktree, "worktree", "list", "--porcelain", "-z").split(b"\0")
         local = b"worktree " + os.fsencode(worktree)
@@ -288,11 +353,19 @@ def main():
             if entry.startswith(b"worktree ") and entry != local
         ]
 
-        for profile in ("flow", "debug"):
-            try:
-                seed(primary, worktree, profile, donor_packages, local_packages, source_roots)
-            except BlockingIOError:
-                continue
+        sibling = sibling_donor(primary, worktree, worktrees)
+
+        if populated:
+            if sibling is not None:
+                refresh_flow(sibling, worktree, local_packages, source_roots)
+        else:
+            donors = [sibling, primary] if sibling is not None else [primary]
+            seed(donors, worktree, "flow", local_packages, source_roots)
+            seed([primary], worktree, "debug", local_packages, source_roots)
+
+        if any(target.iterdir()):
+            stamp.touch()
+            os.utime(stamp, ns=(head_time, head_time))
     finally:
         os.close(lock)
 
@@ -300,5 +373,7 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except BlockingIOError:
+        pass
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Cargo cache seed skipped: {error}", file=sys.stderr)
