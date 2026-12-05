@@ -33,6 +33,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reconcile only changed objects; build tables and indexes once, keep them across unchanged reloads (73074b9).
 - Specialize exact ratios and unscaled cases: own loop, blend straight from source, no per-row gather (software retile 4365 -> 1987 µs).
 - Mostly-empty masks (rings, outlines): blend the edge and corner parts only, never scan the interior (ring 912x80 px 24 -> 6.5 µs).
+- Cull clipped shape parts before looking up masks (5120x1440 panel geometry best-of-eight p99 133.75 -> 113.28 µs).
 - Key files read by many consumers: keep only the group and keys used, drop other-locale keys unallocated (182 `.desktop` full scan 4.2 -> 2.75 ms).
 
 ## Caches and lazy resources
