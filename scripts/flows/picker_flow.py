@@ -90,11 +90,13 @@ def released(s):
 
 
 def first_release_of_new_buffer(s):
-    """Block until wm consumed the next buffer the portal creates (a new overlay's first paint)."""
+    """Return the ID of the next new buffer after wm consumes it."""
     created = line(s.portal_log, rb"-> wl_shm_pool@\d+\.create_buffer\(wl_buffer@(\d+)")
     buffer = re.search(rb"create_buffer\(wl_buffer@(\d+)", created).group(1)
 
     line(s.portal_log, rb"<- wl_buffer@" + buffer + rb"\.release")
+
+    return buffer
 
 
 def frame(s, name=None):
@@ -154,6 +156,23 @@ def picker_open_close():
         s.send("Escape")
         line(s.wm.stderr, rb"<- zwlr_layer_surface_v1@\d+\.destroy")
         assert pixel(frame(s), 4, 4) == pixel(before, 4, 4), "overlay left behind"
+        s.finish()
+
+
+def picker_buffer_expiry():
+    with picker_session(size=(1280, 1024), env={"WM_TEST_TIME_SCALE": "200"}) as s:
+        s.send("Print")
+        buffer = first_release_of_new_buffer(s)
+        s.send("Escape")
+        line(s.portal_log, rb"zwlr_layer_surface_v1@\d+\.destroy")
+
+        s.send("Print")
+        release_or_expiry = rb"wl_buffer@" + buffer + rb"\.(release|destroy)"
+        first = line(s.portal_log, release_or_expiry)
+        assert b".release" in first, "quick reopen did not reuse the buffer"
+
+        s.send("Escape")
+        line(s.portal_log, rb"<- wl_display@1\.delete_id, \(" + buffer + rb"\)")
         s.finish()
 
 

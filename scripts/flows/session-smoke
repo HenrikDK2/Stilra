@@ -155,6 +155,7 @@ from share_flow import (
     share_thumbnail,
 )
 from picker_flow import (
+    picker_buffer_expiry,
     picker_consent,
     picker_open_close,
     picker_region,
@@ -308,6 +309,7 @@ if __name__ == "__main__":
             portal_idle_inhibit,
             screensaver_disconnect,
             screensaver_inhibit,
+            picker_buffer_expiry,
             picker_consent,
             picker_open_close,
             picker_region,
