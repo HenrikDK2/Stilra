@@ -297,6 +297,7 @@ config/              embedded screenshare defaults
 | Test | interaction flow against headless `wm` |
 | Idle stage or protocol | `wm` `session/idle/` and `handlers/session/`; settings in `wm-core` `config/idle.rs` |
 | Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer |
+| Swipe preview measurement | `scripts/bench/bench_swipe.py` drives the fake touchpad with a committing `wm-bench` client |
 | Architectural change | record in `docs/decisions/`, with measurements |
 
 No empty placeholder directories.

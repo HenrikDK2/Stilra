@@ -109,6 +109,7 @@ scripts/flows/background_effect_flow.py
 scripts/bench/bench-panel-blur
 scripts/flows/panel_drawer_flow.py
 scripts/bench/bench_stats.py
+scripts/bench/bench_swipe.py
 scripts/flows/frame_pixels.py
 scripts/flows/panel_icons_flow.py
 scripts/flows/picker_flow.py
