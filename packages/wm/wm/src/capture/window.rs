@@ -146,6 +146,11 @@ impl State {
             return Pass::Gone;
         };
 
+        // The worker still owns a slot from the current buffer set.
+        if session.copying.is_some() {
+            return Pass::Live;
+        }
+
         self.resize_window(index, root);
         let session = &mut self.capture.sessions[index];
 
@@ -158,11 +163,6 @@ impl State {
         let Some(armed) = armed else {
             return Pass::Live;
         };
-
-        // A copy still running on the worker already counted as this frame's delivery.
-        if session.copying.is_some() {
-            return Pass::Live;
-        }
 
         let delivered = match self.deliver_window(index, root) {
             Ok(delivered) => delivered,
@@ -235,7 +235,9 @@ impl State {
             .exclude
             .mode(&self.surfaces[root], &self.surfaces);
         // A locked session shows no window content to any capture.
-        let mode = if self.session_lock.locked() {
+        let locked = self.session_lock.locked();
+
+        let mode = if locked {
             Some(wm_core::config::ExcludeMode::Mask)
         } else {
             mode
@@ -259,10 +261,10 @@ impl State {
         let start = stilra_sys::time::monotonic_ns();
         let image = single_image(toplevel, members.as_slice().len(), span);
 
-        if matches!(image, Image::Staging) {
-            window.composite(&self.surfaces, &members, span);
-        } else {
+        if !matches!(image, Image::Staging) {
             window.staged = false;
+        } else if !locked {
+            window.composite(&self.surfaces, &members, span);
         }
 
         let prepare_ns = stilra_sys::time::monotonic_ns() - start;
@@ -278,7 +280,7 @@ impl State {
             Image::Staging => (&staging, 0, window_stride),
         };
 
-        let frame = &pixels[offset..];
+        let frame = if locked { &[] } else { &pixels[offset..] };
 
         let source = Source {
             frame,
@@ -295,7 +297,7 @@ impl State {
         };
 
         // The sprite only while the pointer is over the window on screen.
-        let shows_cursor = session.content == Content::Output { cursor: true };
+        let shows_cursor = !locked && session.content == Content::Output { cursor: true };
         let cursor = shows_cursor
             .then(|| cursor::window_sprite(self.host.position, toplevel, &self.cursor))
             .flatten();
@@ -307,6 +309,7 @@ impl State {
             bounds,
             cursor,
             overlay: (!exclusion.covered.is_empty()).then_some(&overlay),
+            masked: locked,
             composed_ns: start,
             prepare_ns,
             trace: &mut self.trace,

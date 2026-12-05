@@ -15,7 +15,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | --- | --- |
 | Multi-output phase 2: per-output scale, `output NAME { scale, position, mode, hdr }`, panel/wallpaper per output, per-output capture and damage | outputs |
 | Idle notify/inhibit, output power, suspend, `lock --idle`, wm-supervised `lock --watch` | session |
-| Lock leftovers: lock surface per output, captures blank while locked, lock uses XKB layouts | session |
 | OSD + power menu | shell |
 | Nested window at host scale (no host resample, sharp text) | nested |
 | Panel: brightness on external monitors, night light tile, keyboard layout indicator | panel |
@@ -53,6 +52,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Color:** vividness, brightness, night light, ICC on HDR and SDR outputs; HDR capture offer; panel color IPC.
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
 - **Session:** session lock + `lock` component.
+- **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
 - **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons.
 
 ## Stage 2: bug fixing and performance

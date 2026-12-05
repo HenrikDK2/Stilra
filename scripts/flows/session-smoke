@@ -100,7 +100,14 @@ from dmabuf_flow import FLOWS as DMABUF_FLOWS
 from syncobj_flow import FLOWS as SYNCOBJ_FLOWS
 from yuv_flow import FLOWS as YUV_FLOWS
 from calibrate_flow import calibrate
-from lock_flow import session_lock, session_lock_crash, session_lock_password
+from lock_flow import (
+    session_lock,
+    session_lock_capture,
+    session_lock_crash,
+    session_lock_layout,
+    session_lock_outputs,
+    session_lock_password,
+)
 from planes_flow import planes_compose, planes_overlay, planes_scanout
 from data_control_flow import data_control_ext, data_control_wlr
 from primary_flow import PRIMARY_FLOWS
@@ -188,7 +195,10 @@ if __name__ == "__main__":
             bench,
             calibrate,
             session_lock,
+            session_lock_capture,
             session_lock_crash,
+            session_lock_layout,
+            session_lock_outputs,
             session_lock_password,
             capture_busy,
             capture_constraints,

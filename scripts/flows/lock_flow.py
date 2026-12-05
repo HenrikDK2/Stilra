@@ -4,8 +4,13 @@ import os
 import signal
 import stat
 import subprocess as sp
+from pathlib import Path
 
+from capture_flow import Capture
+from capture_window_flow import SharedWindow, WindowCapture
 from flow_session import BIN, line, scratch, session
+from screencopy_flow import Screencopy
+from share_portal import portal_session
 
 CLIENT = 200
 
@@ -137,6 +142,97 @@ def session_lock_password():
         s.send("z")
         assert key_events(client) == []
         s.finish()
+
+
+def session_lock_outputs():
+    disabled = "output WM-2 {\n enabled = no\n}\n"
+
+    with (
+        scratch() as directory,
+        session("--outputs", "2", env=lock_env(directory), config=disabled) as s,
+    ):
+        lock = s.process([BIN / "lock"], env={"WAYLAND_DEBUG": "1"}, stdout=sp.PIPE, stderr=sp.PIPE)
+        wait_drawn(lock)
+        line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
+        first = s.frame()
+        config = s.path / "config/stilra/config"
+
+        for settings in ("", disabled, ""):
+            config.write_text(settings)
+            line(s.wm.stderr, b"config ok$")
+
+            if settings:
+                assert s.frame().width == 320
+            else:
+                line(lock.stderr, rb"<- ext_session_lock_surface_v1@.*\.configure,")
+                line(lock.stderr, rb"<- wl_buffer@.*\.release,")
+                both = s.frame()
+                assert both.width == 640
+                assert both.pixel(325, 5) == first.pixel(5, 5)
+
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert lock.wait() == 0
+        s.finish()
+
+
+def session_lock_capture():
+    with scratch() as directory, portal_session(env=lock_env(directory)) as (s, portal):
+        SharedWindow(s, CLIENT, plain=True)
+        captures = (Capture(s), Screencopy(s, "screencopy-shm"), WindowCapture(s))
+        window_pixels = bytes((CLIENT,)) * (32 * 3)
+
+        for capture in captures:
+            capture.request()
+            assert window_pixels in capture.frame()[1]
+
+        portal.ok("source out output WM-1")
+        portal.negotiate("session main out 1 0 0 0")
+        portal.cmd("pool main 2")
+        portal.ok("arm main 0")
+        assert window_pixels in portal.frame("main")[1]
+
+        lock = lock_client(s)
+        wait_drawn(lock)
+        screen = s.pixels()
+        assert window_pixels not in screen
+
+        for capture in captures:
+            capture.request()
+            _, pixels = capture.frame()
+            expected = bytes(len(screen)) if isinstance(capture, WindowCapture) else screen
+            assert pixels == expected
+
+        portal.ok("arm main 0")
+        assert portal.frame("main")[1] == bytes(len(screen))
+        s.send("s", "e", "c", "r", "e", "t", "Return")
+        assert lock.wait() == 0
+
+        portal.ok("arm main 0")
+        assert window_pixels in portal.frame("main")[1]
+        s.finish()
+
+
+def session_lock_layout():
+    with scratch() as directory:
+        keymap = directory / "lock.xkb"
+        source = Path(__file__).resolve().parents[2] / "libs/keymap/src/us-de.xkb"
+        # A compiled keymap need not assign a symbol to the Escape position.
+        lines = source.read_text().splitlines(keepends=True)
+        keymap.write_text("".join(line for line in lines if "key <ESC>" not in line))
+        helper = FAKE_HELPER.replace('b"secret"', 'b"z"')
+        env = lock_env(directory)
+        executable(directory / "chkpwd", helper)
+        config = f"keyboard-layouts = us,de\nkeyboard-keymap = {keymap}\n"
+
+        with session(env=env, config=config) as s:
+            client = s.client(CLIENT, "keyboard-layout")
+            s.send("Super+Shift+Space")
+            line(client.stderr, rb"^layout indicator 1 de$")
+            lock = lock_client(s)
+            wait_drawn(lock)
+            s.send("y", "Return")
+            assert lock.wait(timeout=1) == 0
+            s.finish()
 
 
 def session_lock_crash():

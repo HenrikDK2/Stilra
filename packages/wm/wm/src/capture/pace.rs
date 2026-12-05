@@ -56,6 +56,7 @@ impl State {
                 frame: &self.frame,
                 stride,
                 pointer,
+                locked: self.session_lock.locked(),
                 composed_ns: self.capture.composed_ns,
                 jobs: &mut self.capture.jobs,
                 poll: &self.dma_poll,
@@ -99,7 +100,7 @@ impl State {
 
     /// Send `state` where the effective state changed; the next frame shows it.
     pub(crate) fn sync_stream_states(&mut self) {
-        let private = self.capture.private;
+        let private = self.capture.private || self.session_lock.locked();
 
         for stream in &mut self.capture.streams {
             let effective = stream.effective(private);
@@ -144,6 +145,7 @@ struct Delivery<'a> {
     frame: &'a PixelStorage,
     stride: usize,
     pointer: Option<&'a Placed>,
+    locked: bool,
     composed_ns: u64,
     jobs: &'a mut Jobs,
     poll: &'a Poll,
@@ -151,6 +153,8 @@ struct Delivery<'a> {
 
 /// A slot write running on the worker, and what `ready` reports once it lands.
 pub(crate) struct StreamCopy {
+    /// The lock began while this slot was being written.
+    pub(super) masked: bool,
     index: usize,
     /// The slot's target; a replaced pool makes the result stale.
     target: Arc<Target>,
@@ -222,7 +226,11 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
 
     let picture = Picture {
         placement: stream.placement,
-        card: slot_write::card(stream.shown),
+        card: if delivery.locked {
+            Some([0, 0, 0, 255])
+        } else {
+            slot_write::card(stream.shown)
+        },
         scaler: stream.scaler.clone(),
         stride: ring.stride,
         cursor: draw,
@@ -260,6 +268,7 @@ fn deliver(stream: &mut Stream, delivery: Delivery<'_>) -> Result<Option<Capture
         .map_err(|_| ())?;
 
     stream.copying = Some(StreamCopy {
+        masked: false,
         index,
         target,
         damage,
@@ -288,6 +297,12 @@ pub(super) fn finish(stream: &mut Stream, done: &Finished) -> Result<Option<Capt
     }) else {
         return Ok(None);
     };
+
+    if copy.masked && matches!(done.outcome, Outcome::Copied) {
+        ring.restore(index, &copy.damage);
+        ring.slots[index].cursor = None;
+        return Ok(None);
+    }
 
     match done.outcome {
         Outcome::Copied => {}

@@ -321,7 +321,7 @@ impl State {
                 fill(&mut self.frame, stride, r, BACKGROUND);
             }
 
-            if let Some(banner) = &self.banner {
+            if let Some(banner) = self.banner.as_ref().filter(|_| !self.session_lock.locked()) {
                 let area = banner.rect.clip(r);
                 self.capture
                     .stash(crate::capture::BANNER, area, &self.frame, self.w, false);

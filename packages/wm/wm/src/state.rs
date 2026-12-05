@@ -38,7 +38,6 @@ use wayland_protocols::xdg::shell::server::{
     xdg_toplevel::{self, XdgToplevel},
 };
 
-use wayland_protocols::ext::session_lock::v1::server::ext_session_lock_surface_v1;
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrLayerSurfaceV1;
 use wayland_server::{
     Resource,

@@ -38,6 +38,8 @@ pub(super) struct Lender<'a> {
 pub(super) struct Job {
     pub(super) index: usize,
     pub(super) damage: FrameDamage,
+    /// Write black without borrowing the window pixels.
+    pub(super) masked: bool,
     /// Cursor image and the part of it inside the buffer.
     pub(super) draw: Option<cursor::Draw>,
     pub(super) stride: usize,
@@ -88,12 +90,13 @@ pub(super) fn submit(
     }
 
     let target = slot.target.clone();
-    let lease = lender.frame.lend();
+    let lease = (!job.masked).then(|| lender.frame.lend());
     let offset = lender.offset;
     let protected = std::mem::take(&mut session.protect);
     let Job {
         index,
         damage,
+        masked: _,
         draw,
         stride,
         composed_ns,
@@ -107,6 +110,10 @@ pub(super) fn submit(
     slot.resident = true;
 
     let copy = move || {
+        let Some(lease) = lease else {
+            return target.guarded(|| super::overlay::black(&target, damage.rects()));
+        };
+
         let source = Source {
             frame: &lease.bytes()[offset..],
             stride,
@@ -130,6 +137,7 @@ pub(super) fn submit(
         .map_err(|_| ())?;
 
     session.copying = Some(InFlight {
+        masked: false,
         index,
         damage,
         cursor: drawn,
@@ -150,6 +158,14 @@ pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) 
     let start = monotonic_ns();
     let index = copy.index;
     let ended = session.slots[index].target.end();
+
+    if copy.masked && ended.is_ok() && matches!(done.outcome, Outcome::Copied) {
+        for rect in copy.damage.rects() {
+            session.slots[index].damage.add(*rect);
+        }
+
+        return Ok(());
+    }
 
     match done.outcome {
         Outcome::Copied if ended.is_ok() => {}

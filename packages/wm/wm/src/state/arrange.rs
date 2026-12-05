@@ -40,11 +40,16 @@ impl State {
                 .filter(|&id| self.model.fullscreen(id))
                 .map(|id| (id, self.outputs.get(monitor).map_or(bounds, |o| o.canvas)));
 
+            let lock_output = s
+                .lock
+                .as_mut()
+                .and_then(|lock| lock.arrange(&self.session_lock, &self.outputs, &mut self.serial));
+
             let rect = if !s.mapped {
                 None
             } else if locked || s.lock.is_some() {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
-                (locked && s.lock.is_some()).then_some(bounds)
+                lock_output
             } else if s.layer.is_some() {
                 Some(s.layer_layout.to_physical(self.scale).rect(s.layer_bounds))
             } else if let Some((id, area)) = full {
@@ -86,18 +91,14 @@ impl State {
                 }
             }
 
-            if let Some(r) = rect {
-                crate::handlers::session_lock::configure(s, r, self.scale, &mut self.serial);
-            }
-
             let floating = self.model.floating(s.id);
 
-            if let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
+            if !locked && let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
                 self.trace.push(Event::Animation(kind, s.id, true));
                 animated = true;
             }
 
-            if self.anim.focus(s, active, &change) {
+            if !locked && self.anim.focus(s, active, &change) {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 

@@ -64,7 +64,7 @@ pub struct Surface {
     pub top: Option<XdgToplevel>,
     pub layer: Option<ZwlrLayerSurfaceV1>,
     /// `ext_session_lock_surface_v1` role: covers the output while the session is locked.
-    pub lock: Option<ext_session_lock_surface_v1::ExtSessionLockSurfaceV1>,
+    pub(crate) lock: Option<crate::handlers::session_lock::LockSurface>,
     /// Layer-shell namespace; empty for other roles.
     pub layer_namespace: String,
     pub initial_layer: i8,

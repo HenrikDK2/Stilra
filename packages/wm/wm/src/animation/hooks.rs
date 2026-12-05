@@ -140,9 +140,21 @@ impl Animations {
 }
 
 impl State {
+    /// Drop all desktop visuals before drawing the first locked frame.
+    pub(crate) fn cancel_animations_for_lock(&mut self) {
+        self.anim.tracks.clear();
+        self.anim.ghosts.clear();
+        self.anim.fades.clear();
+
+        for surface in &mut self.surfaces {
+            surface.visual = None;
+            surface.border_color = surface.outline_color(false);
+        }
+    }
+
     /// Starts the open animation at a window's first buffer.
     pub(crate) fn animate_open(&mut self, id: u32) {
-        if self.model.fullscreen(id) {
+        if self.session_lock.locked() || self.model.fullscreen(id) {
             return;
         }
 
