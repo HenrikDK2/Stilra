@@ -7,7 +7,7 @@ use crate::{
     invalid,
 };
 
-use std::io::Result;
+use std::{io::Result, os::fd::OwnedFd, sync::Arc};
 
 mod header;
 
@@ -62,6 +62,8 @@ pub struct Message {
     pub destination: Option<String>,
     pub sender: Option<String>,
     pub body: Vec<Value>,
+    /// Descriptors indexed by `Value::Fd` in the body.
+    pub fds: Vec<Arc<OwnedFd>>,
 }
 
 /// Byte layout of one framed message, read from its fixed header.
@@ -86,6 +88,7 @@ impl Message {
             destination: None,
             sender: None,
             body,
+            fds: Vec::new(),
         }
     }
 
@@ -164,7 +167,7 @@ impl Message {
             && self.destination.as_deref().is_none_or(bus)
     }
 
-    /// Encode as a little-endian message. File descriptors are rejected.
+    /// Encode the wire bytes. Send the attached descriptors via SCM_RIGHTS.
     pub fn encode(&self) -> Result<Vec<u8>> {
         self.validate()?;
 
@@ -186,7 +189,7 @@ impl Message {
         let body_start = out.len();
 
         for value in &self.body {
-            reject_file_descriptors(value)?;
+            validate_fd_indices(value, self.fds.len())?;
             put(&mut out, value, 0)?
         }
 
@@ -202,6 +205,10 @@ impl Message {
 
     /// Decode exactly one complete message in either byte order.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
+        Self::decode_with_fds(bytes, Vec::new())
+    }
+
+    pub(crate) fn decode_with_fds(bytes: &[u8], fds: Vec<OwnedFd>) -> Result<Self> {
         let layout = frame(bytes)?;
 
         if layout.total_size != bytes.len() {
@@ -222,14 +229,20 @@ impl Message {
         let fields_end = FIXED_HEADER_SIZE + reader.word(4)? as usize;
 
         reader.bytes = &bytes[..fields_end];
-        let signature_text = message.read_header_fields(&mut reader, fields_end)?;
+        let (signature_text, fd_count) = message.read_header_fields(&mut reader, fields_end)?;
+
+        if fd_count != fds.len() {
+            return Err(invalid());
+        }
+
+        message.fds = fds.into_iter().map(Arc::new).collect();
         reader.bytes = bytes;
         reader.align(HEADER_ALIGNMENT)?;
         debug_assert_eq!(reader.pos, layout.body_start);
 
         for body_type in Type::parse(&signature_text)? {
             let value = reader.value(&body_type, 0)?;
-            reject_file_descriptors(&value)?;
+            validate_fd_indices(&value, fd_count)?;
             message.body.push(value)
         }
 
@@ -253,18 +266,17 @@ pub(crate) fn signature(body: &[Value]) -> String {
     body.iter().map(|value| value.ty().signature()).collect()
 }
 
-/// File descriptor passing (`SCM_RIGHTS`) is not supported.
-fn reject_file_descriptors(value: &Value) -> Result<()> {
+fn validate_fd_indices(value: &Value, count: usize) -> Result<()> {
     match value {
-        Value::Fd(_) => Err(std::io::Error::other("SCM_RIGHTS unavailable")),
-        Value::Array(_, items) | Value::Struct(items) => {
-            items.iter().try_for_each(reject_file_descriptors)
-        }
+        Value::Fd(index) if *index as usize >= count => Err(invalid()),
+        Value::Array(_, items) | Value::Struct(items) => items
+            .iter()
+            .try_for_each(|item| validate_fd_indices(item, count)),
         Value::Entry(key, entry_value) => {
-            reject_file_descriptors(key)?;
-            reject_file_descriptors(entry_value)
+            validate_fd_indices(key, count)?;
+            validate_fd_indices(entry_value, count)
         }
-        Value::Variant(inner) => reject_file_descriptors(inner),
+        Value::Variant(inner) => validate_fd_indices(inner, count),
         _ => Ok(()),
     }
 }

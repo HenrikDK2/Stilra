@@ -12,18 +12,21 @@ import subprocess as sp
 import sys
 import tempfile
 import threading
+import time
 
 sys.dont_write_bytecode = True
 import bench_paths
-from bench_session import stats
+from bench_session import cpu_time, sample, stats
 from bench_slot import claim
 from flow_session import line, session
+from idle_flow import IDLE_ENV, notifier
 from wallpaper_flow import launch
 
 OUTPUT_SIZES = ("1920x1080", "5120x1440")
 MODE_OFF = "off"
 MODE_REDRAW = "redraw"
 MODE_ANIMATE = "animate"
+MODE_VEIL = "veil"
 RANKING_MODES = (MODE_REDRAW, MODE_ANIMATE)
 FIXED_EFFECTS_CONFIG = "window {\n opacity = 75%\n blur = 24\n frost = 20%\n}\n"
 FIXED_EFFECTS_LABEL = "75%/24/20%"
@@ -77,9 +80,15 @@ def parse_args():
     )
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--animate", action="store_true", help="run transitions only")
+    parser.add_argument("--veil", action="store_true", help="compare clear and dimmed presentation")
+    parser.add_argument("--smoke", action="store_true", help="verify the selected benchmark rows")
     parser.add_argument("--size", help="run a single output size")
     parser.add_argument("--frames", type=int, default=512)
     args = parser.parse_args()
+
+    if args.smoke:
+        args.frames = WARMUP_FRAMES + 3
+        args.size = args.size or "640x480"
 
     if args.frames <= WARMUP_FRAMES:
         parser.error("need more than five frames")
@@ -144,6 +153,9 @@ def focus_latency_us(binary, size, config):
 
 
 def effects_config(args, mode):
+    if mode == MODE_VEIL:
+        return "idle {\n dim = 1s\n lock = off\n screen-off = off\n}\n"
+
     if args.ranking:
         return FIXED_EFFECTS_CONFIG
 
@@ -156,7 +168,7 @@ def effects_config(args, mode):
 def run_frames(args, binary, size, mode, config):
     """Drive the gated terminal client for the requested frames.
 
-    Returns the compositor VmRSS in KiB and the session trace events.
+    Returns the compositor resource counters and the session trace events.
     """
     env = {
         "WM_BENCH_CONTENT": os.environ.get("WM_BENCH_CONTENT", "terminal"),
@@ -166,22 +178,42 @@ def run_frames(args, binary, size, mode, config):
 
     renderer = ["--renderer", args.renderer]
 
+    if mode == MODE_VEIL:
+        env.update(IDLE_ENV)
+
     with session("--size", size, *renderer, config=config, env=env) as current:
         start_wallpaper(binary, current, mode == MODE_ANIMATE, size)
+
+        if mode == MODE_VEIL:
+            clock = notifier(current, 2000, "input")
+            line(clock.stderr, b"idle idled")
+
         terminal = current.process(
             [binary / "wm-bench", "surface", "gated", str(args.frames)],
             stdin=sp.PIPE,
             stdout=sp.PIPE,
         )
         line(terminal.stdout, b"enter")
+        before = cpu_time(current.wm.pid)
         terminal.stdin.write(b"start\n")
         terminal.stdin.flush()
         line(terminal.stdout, f"{args.frames} frames".encode())
-        status = Path(f"/proc/{current.wm.pid}/status").read_text().splitlines()
-        rss_kib = next(int(text.split()[1]) for text in status if text.startswith("VmRSS:"))
+        cpu_us = (cpu_time(current.wm.pid) - before) / (1000 * args.frames)
+        counters = sample(current.wm.pid)
+        resources = dict(rss_KiB=counters["rss_kib"])
+
+        if args.veil:
+            resources.update(cpu_us_per_frame=round(cpu_us, 2), pss_KiB=counters["pss_kib"])
+
+        if args.veil and not args.smoke:
+            time.sleep(1)
+            resources["idle_wakeups_1s"] = (
+                sample(current.wm.pid)["voluntary"] - counters["voluntary"]
+            )
+
         events = current.finish()
 
-    return rss_kib, events
+    return resources, events
 
 
 def collect_samples(events, mode, ranking, renderer):
@@ -233,7 +265,7 @@ def print_ranking_row(size, mode, run, compose_ns):
     print(json.dumps(row), flush=True)
 
 
-def print_summary_row(size, mode, focus_us, rss_kib, samples):
+def print_summary_row(size, mode, focus_us, resources, samples):
     times = sorted(ns / 1e6 for ns in samples.compose_ns[WARMUP_FRAMES:])
     width, height = map(int, size.split("x"))
     result = dict(
@@ -241,9 +273,10 @@ def print_summary_row(size, mode, focus_us, rss_kib, samples):
         mode=mode,
         p50_ms=round(statistics.median(times), 3),
         p95_ms=round(times[int(len(times) * 0.95)], 3),
+        p99_ms=round(times[int(len(times) * 0.99)], 3),
         focus_us=focus_us,
-        rss_KiB=rss_kib,
         blur_events=samples.blur_events,
+        **resources,
     )
 
     if samples.idle_compose_ns:
@@ -263,16 +296,19 @@ def measure(args, size, mode, run):
     # wm-bench latency starts its own software compositor.
     measure_focus = mode != MODE_ANIMATE and not args.ranking and args.renderer == "software"
     focus_us = focus_latency_us(binary, size, config) if measure_focus else None
-    rss_kib, events = run_frames(args, binary, size, mode, config)
+    resources, events = run_frames(args, binary, size, mode, config)
     samples = collect_samples(events, mode, args.ranking, args.renderer)
 
     if args.ranking:
         print_ranking_row(size, mode, run, samples.compose_ns)
     else:
-        print_summary_row(size, mode, focus_us, rss_kib, samples)
+        print_summary_row(size, mode, focus_us, resources, samples)
 
 
 def modes_to_run(args):
+    if args.veil:
+        return [MODE_OFF, MODE_VEIL]
+
     if args.ranking:
         return RANKING_MODES
 

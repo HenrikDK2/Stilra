@@ -7,10 +7,13 @@ use std::{
     collections::VecDeque,
     io::{self, Read, Result, Write},
     os::{
-        fd::{AsFd, BorrowedFd},
+        fd::{AsFd, BorrowedFd, OwnedFd},
         unix::{fs::MetadataExt, net::UnixStream},
     },
+    sync::Arc,
 };
+
+use stilra_sys::ancillary;
 
 const SESSION_BUS_VARIABLE: &str = "DBUS_SESSION_BUS_ADDRESS";
 const SYSTEM_BUS_VARIABLE: &str = "DBUS_SYSTEM_BUS_ADDRESS";
@@ -36,7 +39,23 @@ const FIRST_SERIAL: u32 = 1;
 enum Authentication {
     Writing,
     AwaitingReply,
+    WritingNegotiation,
+    AwaitingNegotiation,
     Complete,
+}
+
+struct Outgoing {
+    bytes: Vec<u8>,
+    fds: Vec<Arc<OwnedFd>>,
+}
+
+impl From<Vec<u8>> for Outgoing {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            fds: Vec::new(),
+        }
+    }
 }
 
 /// Socket connect is synchronous. Authentication and Hello advance on readiness.
@@ -47,7 +66,10 @@ pub struct Connection {
     /// Received bytes not yet parsed into SASL lines or messages.
     input: Vec<u8>,
     /// Encoded messages waiting to be written, oldest first.
-    output: VecDeque<Vec<u8>>,
+    output: VecDeque<Outgoing>,
+    negotiate_fds: bool,
+    fd_enabled: bool,
+    input_fds: Vec<OwnedFd>,
     /// Bytes of `output.front()` already written.
     offset: usize,
     /// Serial for the next sent message. Never zero; wraps from `u32::MAX` to 1.
@@ -67,13 +89,31 @@ impl Connection {
     }
 
     pub fn system() -> Result<Self> {
+        Self::open_system(false)
+    }
+
+    /// Connect to the system bus and negotiate Unix descriptor passing.
+    pub fn system_with_fds() -> Result<Self> {
+        Self::open_system(true)
+    }
+
+    fn open_system(negotiate_fds: bool) -> Result<Self> {
         let address = std::env::var(SYSTEM_BUS_VARIABLE)
             .unwrap_or_else(|_| DEFAULT_SYSTEM_BUS_ADDRESS.into());
-        Self::connect(&address)
+        Self::open(&address, negotiate_fds)
     }
 
     /// Connect, queue `AUTH EXTERNAL` with the process uid, and queue Hello.
     pub fn connect(address: &str) -> Result<Self> {
+        Self::open(address, false)
+    }
+
+    /// Connect to a Unix bus and negotiate Unix descriptor passing.
+    pub fn connect_with_fds(address: &str) -> Result<Self> {
+        Self::open(address, true)
+    }
+
+    fn open(address: &str, negotiate_fds: bool) -> Result<Self> {
         let socket = address::connect(address)?;
         socket.set_nonblocking(true)?;
 
@@ -85,7 +125,10 @@ impl Connection {
             socket,
             authentication: Authentication::Writing,
             input: Vec::new(),
-            output: VecDeque::from([auth_request]),
+            output: VecDeque::from([auth_request.into()]),
+            negotiate_fds,
+            fd_enabled: false,
+            input_fds: Vec::new(),
             offset: 0,
             next_serial: FIRST_SERIAL,
         };
@@ -99,7 +142,16 @@ impl Connection {
     pub fn send(&mut self, mut message: Message) -> Result<u32> {
         let serial = self.next_serial;
         message.serial = serial;
-        self.output.push_back(message.encode()?);
+
+        if message.fds.len() > ancillary::MAX_FDS || !message.fds.is_empty() && !self.negotiate_fds
+        {
+            return Err(invalid());
+        }
+
+        self.output.push_back(Outgoing {
+            bytes: message.encode()?,
+            fds: message.fds,
+        });
         self.next_serial = serial.wrapping_add(1).max(1);
         self.flush()?;
 
@@ -119,7 +171,11 @@ impl Connection {
 
     /// Output is pending and not blocked waiting for the SASL reply.
     pub fn wants_write(&self) -> bool {
-        !self.output.is_empty() && self.authentication != Authentication::AwaitingReply
+        !self.output.is_empty()
+            && !matches!(
+                self.authentication,
+                Authentication::AwaitingReply | Authentication::AwaitingNegotiation
+            )
     }
 
     /// Call on writable readiness while wants_write() is true.
@@ -127,7 +183,18 @@ impl Connection {
         while self.wants_write() {
             let front = self.output.front().unwrap();
 
-            match self.socket.write(&front[self.offset..]) {
+            let bytes = &front.bytes[self.offset..];
+
+            let written = if front.fds.is_empty() || self.offset != 0 {
+                self.socket.write(bytes)
+            } else if self.fd_enabled {
+                let fds: Vec<_> = front.fds.iter().map(|fd| fd.as_fd()).collect();
+                ancillary::send(&self.socket, bytes, &fds)
+            } else {
+                return Err(io::Error::other("D-Bus Unix FD negotiation rejected"));
+            };
+
+            match written {
                 Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
                 Ok(written) => self.advance_output(written),
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
@@ -143,7 +210,7 @@ impl Connection {
     fn advance_output(&mut self, written: usize) {
         self.offset += written;
 
-        let front_length = self.output.front().map_or(0, Vec::len);
+        let front_length = self.output.front().map_or(0, |front| front.bytes.len());
 
         if self.offset != front_length {
             return;
@@ -151,9 +218,11 @@ impl Connection {
 
         self.output.pop_front();
 
-        if self.authentication == Authentication::Writing {
-            self.authentication = Authentication::AwaitingReply;
-        }
+        self.authentication = match self.authentication {
+            Authentication::Writing => Authentication::AwaitingReply,
+            Authentication::WritingNegotiation => Authentication::AwaitingNegotiation,
+            state => state,
+        };
 
         self.offset = 0
     }
@@ -174,7 +243,10 @@ impl Connection {
                 break;
             }
 
-            messages.push(Message::decode(&bytes[..message_size])?);
+            messages.push(Message::decode_with_fds(
+                &bytes[..message_size],
+                std::mem::take(&mut self.input_fds),
+            )?);
             consumed += message_size
         }
 
@@ -200,26 +272,41 @@ impl Connection {
 
         let line = &self.input[..line_end];
 
-        if self.authentication != Authentication::AwaitingReply || !line.starts_with(SASL_OK_PREFIX)
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "D-Bus EXTERNAL rejected",
-            ));
-        }
+        let command = match self.authentication {
+            Authentication::AwaitingReply if valid_guid(line) && self.negotiate_fds => {
+                self.authentication = Authentication::WritingNegotiation;
+                b"NEGOTIATE_UNIX_FD\r\n".as_slice()
+            }
+            Authentication::AwaitingReply if valid_guid(line) => SASL_BEGIN,
+            Authentication::AwaitingNegotiation if line == b"AGREE_UNIX_FD" => {
+                self.fd_enabled = true;
+                SASL_BEGIN
+            }
+            Authentication::AwaitingNegotiation
+                if line == b"ERROR" || line.starts_with(b"ERROR ") =>
+            {
+                SASL_BEGIN
+            }
 
-        let guid = &line[SASL_OK_PREFIX.len()..];
-
-        if guid.len() != SERVER_GUID_LENGTH || !guid.iter().all(u8::is_ascii_hexdigit) {
-            return Err(invalid());
-        }
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "D-Bus authentication rejected",
+                ));
+            }
+        };
 
         self.input.drain(..line_end + SASL_LINE_END.len());
-        self.authentication = Authentication::Complete;
-        self.output.push_front(SASL_BEGIN.to_vec());
+        let complete = command == SASL_BEGIN;
+
+        if complete {
+            self.authentication = Authentication::Complete;
+        }
+
+        self.output.push_front(command.to_vec().into());
         self.flush()?;
 
-        Ok(true)
+        Ok(complete)
     }
 
     /// Drain readable frames. Discard the connection after an error.
@@ -228,7 +315,7 @@ impl Connection {
         let mut chunk = [0; READ_CHUNK_SIZE];
 
         loop {
-            match self.socket.read(&mut chunk) {
+            match self.read_chunk(&mut chunk) {
                 Ok(0) if !messages.is_empty() && self.input.is_empty() => break,
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(received) => {
@@ -243,4 +330,34 @@ impl Connection {
 
         Ok(messages)
     }
+
+    fn read_chunk(&mut self, chunk: &mut [u8]) -> Result<usize> {
+        if !self.fd_enabled {
+            return self.socket.read(chunk);
+        }
+
+        // Never read across a frame boundary: rights belong to one message.
+        let target = if self.input.len() < FIXED_HEADER_SIZE {
+            FIXED_HEADER_SIZE
+        } else {
+            frame(&self.input)?.total_size
+        };
+        let limit = (target - self.input.len()).min(chunk.len());
+        let received = ancillary::recv(&self.socket, &mut chunk[..limit], &mut self.input_fds)?;
+
+        if received.fds_truncated
+            || received.data_truncated
+            || self.input_fds.len() > ancillary::MAX_FDS
+        {
+            return Err(invalid());
+        }
+
+        Ok(received.bytes)
+    }
+}
+
+fn valid_guid(line: &[u8]) -> bool {
+    line.strip_prefix(SASL_OK_PREFIX).is_some_and(|guid| {
+        guid.len() == SERVER_GUID_LENGTH && guid.iter().all(u8::is_ascii_hexdigit)
+    })
 }

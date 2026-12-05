@@ -222,3 +222,14 @@ fn connector_name(c: &Connector) -> String {
         c.index
     )
 }
+
+fn print_dpms(active: Option<&stilra_sys::drm::Property>) {
+    if let Some(active) = active {
+        println!(
+            "DPMS dry-run: ACTIVE id={} off=0 on=1 restore={}",
+            active.id, active.value
+        );
+    } else {
+        println!("DPMS dry-run: ACTIVE unavailable");
+    }
+}

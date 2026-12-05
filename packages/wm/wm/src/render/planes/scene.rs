@@ -182,8 +182,8 @@ impl State {
             }
         }
 
-        // The banner is composed above every window.
-        if self.banner.is_some() {
+        // The banner and veil are composed above every window.
+        if self.banner.is_some() || self.veil_active() {
             planner.layers.push(Layer {
                 id: 0,
                 rect: bounds,

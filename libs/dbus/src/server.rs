@@ -107,6 +107,17 @@ pub struct ObjectServer {
 }
 
 impl ObjectServer {
+    /// Remove one interface and forget its object path when it was the last.
+    pub fn remove(&mut self, path: &str, name: &str) {
+        if let Some(interfaces) = self.objects.get_mut(path) {
+            interfaces.remove(name);
+
+            if interfaces.is_empty() {
+                self.objects.remove(path);
+            }
+        }
+    }
+
     pub fn export(&mut self, path: &str, name: &str, interface: Interface) {
         self.objects
             .entry(path.into())

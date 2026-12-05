@@ -266,6 +266,7 @@ impl Plan {
 
                 if opts.dry {
                     color.print();
+                    super::print_dpms(cp.get("ACTIVE"));
 
                     if opts.scanout {
                         use crate::backend::kms::scanout::setup;

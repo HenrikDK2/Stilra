@@ -1,6 +1,7 @@
 //! Screen veil: darkens the composed frame for the dim stage and blanks it while the output
 //! is powered off.
 
+use crate::state::State;
 use wm_core::layout::Rect;
 
 /// Darkness of the dim stage out of 255.
@@ -11,8 +12,6 @@ pub(super) const BLANK_ALPHA: u8 = 255;
 
 /// Duration of the dim fade at normal speed.
 pub(super) const DIM_FADE_NS: u64 = 600_000_000;
-
-const OPAQUE: u32 = 255;
 
 /// A darkness change running on the frame clock.
 #[derive(Clone, Copy)]
@@ -83,24 +82,43 @@ impl Veil {
 
         std::mem::replace(&mut self.alpha, shown) != shown
     }
+}
 
-    /// Darkens the pixels of `area` in a frame of `width` pixels per row.
-    pub(crate) fn paint(&self, frame: &mut [u8], width: i32, area: Rect) {
-        if self.alpha == 0 {
-            return;
+impl State {
+    pub(crate) fn veil_active(&self) -> bool {
+        self.idle.veil.active() || !self.idle.outputs_off.is_empty()
+    }
+
+    /// Display-only shading over the part of each output covered by damage.
+    pub(crate) fn veil_areas(&self, damage: Rect) -> impl Iterator<Item = (Rect, u8)> {
+        self.outputs.iter().filter_map(move |output| {
+            let alpha = if self.idle.outputs_off.contains(&output.id) {
+                BLANK_ALPHA
+            } else {
+                self.idle.veil.alpha
+            };
+            let area = output.canvas.clip(damage);
+
+            (alpha != 0 && area.w > 0 && area.h > 0).then_some((area, alpha))
+        })
+    }
+}
+
+pub(crate) fn shade_rgb(pixels: &mut [u8], alpha: u8) {
+    let keep = 255 - u32::from(alpha);
+
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        for channel in &mut pixel[..3] {
+            *channel = ((u32::from(*channel) * keep + 127) / 255) as u8;
         }
+    }
+}
 
-        let keep = OPAQUE - u32::from(self.alpha);
+pub(crate) fn shade_xr30(pixels: &mut [u32], alpha: u8) {
+    let keep = 255 - u32::from(alpha);
 
-        for y in area.y..area.y + area.h {
-            let start = ((y * width + area.x) * 4) as usize;
-            let end = start + area.w as usize * 4;
-
-            for pixel in frame[start..end].as_chunks_mut::<4>().0 {
-                for channel in &mut pixel[..3] {
-                    *channel = ((u32::from(*channel) * keep + OPAQUE / 2) / OPAQUE) as u8;
-                }
-            }
-        }
+    for pixel in pixels {
+        let dim = |shift: u32| (((*pixel >> shift) & 1023) * keep + 127) / 255;
+        *pixel = dim(20) << 20 | dim(10) << 10 | dim(0);
     }
 }

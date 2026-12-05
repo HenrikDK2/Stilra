@@ -4,6 +4,7 @@ mod seat;
 
 use crate::{
     auth::{Auth, Verdict},
+    fingerprint::{Fingerprint, Status},
     identity::Identity,
     paint::{Painting, View},
     screen::Screen,
@@ -36,6 +37,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 const TOKEN_WAYLAND: u64 = 1;
 const TOKEN_TIMER: u64 = 2;
 const TOKEN_AUTH: u64 = 3;
+const TOKEN_FINGERPRINT: u64 = 4;
 
 /// Evdev codes of the editing keys.
 const KEY_ESCAPE: u32 = 1;
@@ -302,6 +304,7 @@ pub fn run() -> Result<i32> {
     source.watch(&poll, TOKEN_WAYLAND)?;
     deadline.watch(&poll, TOKEN_TIMER)?;
     poll.watch(wake_reader.as_fd(), TOKEN_AUTH)?;
+    let mut fingerprint = None;
 
     loop {
         source.dispatch(&mut app)?;
@@ -320,6 +323,7 @@ pub fn run() -> Result<i32> {
             source.roundtrip(&mut app)?;
             println!("drawn");
             app.announced = true;
+            fingerprint = Fingerprint::open(app.auth.user(), &poll, TOKEN_FINGERPRINT).ok();
         }
 
         // A failed flush means the compositor is gone: the session stays locked there.
@@ -341,6 +345,15 @@ pub fn run() -> Result<i32> {
 
         match token {
             TOKEN_TIMER => deadline.fire()?,
+            TOKEN_FINGERPRINT => {
+                if let Some(reader) = &mut fingerprint {
+                    match reader.ready(&poll, token) {
+                        Ok(Status::Matched) => app.verdict(Verdict::Granted),
+                        Ok(Status::Pending) => {}
+                        Ok(Status::Unavailable) | Err(_) => fingerprint = None,
+                    }
+                }
+            }
             TOKEN_AUTH => {
                 wake_reader.read_exact(&mut [0])?;
 

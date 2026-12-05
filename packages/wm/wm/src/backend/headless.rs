@@ -58,12 +58,28 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
             let words = bytes.as_chunks::<4>().0.iter();
             write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
         } else if let Some(color) = &s.output_color {
-            write_codes(&mut out, (&color.pixels).into_iter().copied())?;
+            if s.veil_active() {
+                let mut pixels: Vec<_> = (&color.pixels).into_iter().copied().collect();
+
+                for (area, alpha) in s.veil_areas(s.bounds()) {
+                    for y in area.y..area.y + area.h {
+                        let start = (y * w + area.x) as usize;
+                        crate::state::idle::shade_xr30(
+                            &mut pixels[start..start + area.w as usize],
+                            alpha,
+                        );
+                    }
+                }
+
+                write_codes(&mut out, pixels.into_iter())?;
+            } else {
+                write_codes(&mut out, (&color.pixels).into_iter().copied())?;
+            }
         }
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
-        let gpu = s.dump_gpu()?;
-        let pixels = gpu.as_deref().unwrap_or(s.shown_frame());
+        let displayed = s.dump_gpu()?.or_else(|| shaded_dump(s));
+        let pixels = displayed.as_deref().unwrap_or(s.shown_frame());
 
         for p in pixels.as_chunks::<4>().0 {
             out.write_all(&[p[2], p[1], p[0]])?
@@ -73,6 +89,23 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     out.flush()?;
 
     std::fs::rename(tmp, path)
+}
+
+fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
+    if !state.veil_active() {
+        return None;
+    }
+
+    let mut pixels = state.shown_frame().to_vec();
+
+    for (area, alpha) in state.veil_areas(state.bounds()) {
+        for y in area.y..area.y + area.h {
+            let start = ((y * state.w + area.x) * 4) as usize;
+            crate::state::idle::shade_rgb(&mut pixels[start..start + area.w as usize * 4], alpha);
+        }
+    }
+
+    Some(pixels)
 }
 
 /// Writes XRGB2101010 words as big-endian 16-bit PPM samples.

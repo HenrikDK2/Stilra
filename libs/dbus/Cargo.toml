@@ -8,6 +8,7 @@ edition.workspace = true
 test-support = ["dep:stilra-test"]
 
 [dependencies]
+stilra-sys.workspace = true
 stilra-test = { workspace = true, optional = true }
 
 [dev-dependencies]

@@ -37,7 +37,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     panel-media/     lib `panel-media`: notification history, MPRIS players, Pulse native audio controls with inotify reconnect
     panel-system/    lib `panel-system`: service state and controls; re-exports `stilra-time`
   lock/              the lock screen package
-    lock/            bin `lock`: ext-session-lock client (app.rs loop, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, watch.rs `--watch` logind watcher (Lock, PrepareForSleep)
+    lock/            bin `lock`: ext-session-lock client (app.rs loop, app/seat.rs input, screen.rs per output, paint.rs frame, background.rs blurred wallpaper, identity.rs name and avatar), auth.rs `unix_chkpwd` helper, fingerprint.rs fprintd verification, watch.rs logind watcher and sleep delay inhibitor
   files/             the file manager package (planned, design/files/README.md)
     files/           bin `files`: Wayland client, event loop, views, menus, dialogs, FileManager1 server
     files-core/      lib `files-core`: pure model, no I/O (entries, sort, filter, selection, undo, bookmarks/trash/user-dirs/mountinfo formats)
@@ -62,7 +62,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
+    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion
@@ -153,7 +153,7 @@ drag.rs        floating transitions and interactive move/resize; floating tiles 
 handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
-handlers/idle_notify.rs, idle_inhibit.rs, output_power.rs  idle protocols; state/idle/ owns deadline, policy and veil state
+handlers/idle_notify.rs, idle_inhibit.rs, output_power.rs  idle protocols; state/idle/ owns policy, veil and per-output power state, ScreenSaver cookies, logind suspend requests
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/gamma.rs plans the SDR GAMMA_LUT for the dry run, kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host

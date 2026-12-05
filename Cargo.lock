@@ -193,6 +193,7 @@ name = "stilra-dbus"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-sys",
  "stilra-test",
 ]
 
@@ -448,6 +449,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-config",
+ "stilra-dbus",
  "stilra-desktop",
  "stilra-input",
  "stilra-keymap",

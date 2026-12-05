@@ -80,6 +80,20 @@ pub struct WmLink {
 }
 
 impl WmLink {
+    pub fn idle_inhibit(&mut self, handle: &str, enabled: bool) -> bool {
+        if self.state.share_version < 3 {
+            return false;
+        }
+
+        if let Some(share) = &self.state.share {
+            share.set_idle_inhibit(handle.to_owned(), u32::from(enabled));
+            self.flush();
+            return true;
+        }
+
+        false
+    }
+
     /// `None` when no compositor is reachable or it offers no `wm_share_v1`.
     pub fn connect() -> Option<Self> {
         let connection = Connection::connect_to_env().ok()?;
@@ -197,7 +211,7 @@ impl Dispatch<WlRegistry, ()> for State {
             && interface == "wm_share_v1"
         {
             // An older wm offers version 1: everything but shortcuts works.
-            let version = version.min(shortcuts::SHORTCUTS_VERSION);
+            let version = version.min(3);
 
             state.share = Some(registry.bind(name, version, queue, ()));
             state.share_version = version;

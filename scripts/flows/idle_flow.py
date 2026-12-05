@@ -4,7 +4,13 @@ import os
 import stat
 import subprocess as sp
 
+from jeepney import DBusAddress, MessageType, new_method_call
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import open_dbus_connection
+
 from flow_session import HELPER, line, scratch, session
+from picker_flow import bus, picker_session
+from screencopy_flow import Screencopy
 
 # 1000x: a 5000 ms client timeout is 5 ms; a 60 s stage is 60 ms.
 IDLE_ENV = {"WM_TEST_IDLE": None, "WM_TEST_TIME_SCALE": "1000"}
@@ -70,10 +76,10 @@ def idle_inhibit():
     assert idled == ["20000", "5000"], idled
 
 
-def idle_dim():
+def idle_dim(start_session=session):
     config = "idle {\n dim = 60s\n lock = off\n screen-off = off\n}\n"
 
-    with session(env=IDLE_ENV, config=config) as s:
+    with start_session(env=IDLE_ENV, config=config) as s:
         clock = notifier(s, 61000, "input")
         line(clock.stderr, b"idle idled")
         s.frame((10, 10, DIMMED))
@@ -126,10 +132,16 @@ def idle_battery():
 
 
 def output_power():
-    with session() as s:
+    with session("--outputs", "2") as s:
         first = start(s, "proto-output-power", "off")
         line(first.stderr, b"power off")
-        s.frame((10, 10, BLACK), (160, 120, BLACK))
+        s.frame((10, 10, BLACK), (160, 120, BLACK), (330, 10, BACKGROUND))
+
+        capture = Screencopy(s, "screencopy-shm", size="640 240")
+        capture.request()
+        _, pixels = capture.frame()
+        assert pixels[:3] == BACKGROUND, pixels[:3]
+        capture.stop()
 
         second = start(s, "proto-output-power", "on")
         line(second.stderr, b"power on")
@@ -139,3 +151,70 @@ def output_power():
 
     off, on = order(rows, "output-power off", "output-power on")
     assert off < on, rows
+
+
+def screensaver_inhibit():
+    name = "org.freedesktop.ScreenSaver"
+    endpoint = DBusAddress("/ScreenSaver", bus_name=name, interface=name)
+
+    with bus() as address, open_dbus_connection(address) as owner:
+        # Install the match before wm starts so RequestName cannot race the test.
+        rule = f"type='signal',member='NameOwnerChanged',arg0='{name}'"
+        owner.send_and_get_reply(message_bus.AddMatch(rule))
+        env = dict(IDLE_ENV, DBUS_SESSION_BUS_ADDRESS=address)
+
+        with session(env=env, config=NO_STAGES) as s:
+            assert owner.receive(timeout=2).body[0] == name
+            call = new_method_call(endpoint, "Inhibit", "ss", ("test", "watching video"))
+            (cookie,) = owner.send_and_get_reply(call).body
+            release = new_method_call(endpoint, "UnInhibit", "u", (cookie,))
+
+            with open_dbus_connection(address) as other:
+                reply = other.send_and_get_reply(release)
+                assert reply.header.message_type == MessageType.error
+
+            respecting = notifier(s, 5000)
+            input_idle = notifier(s, 20000, "input")
+            line(input_idle.stderr, b"idle idled")
+            owner.send_and_get_reply(release)
+            line(respecting.stderr, b"idle idled")
+            rows = s.finish()
+
+    idled = [row[2] for row in rows if row[:2] == ["idle", "notify"] and row[3] == "idled"]
+    assert idled == ["20000", "5000"], idled
+
+
+def portal_idle_inhibit():
+    name = "org.freedesktop.impl.portal.desktop.wm"
+    endpoint = DBusAddress(
+        "/org/freedesktop/portal/desktop",
+        bus_name=name,
+        interface="org.freedesktop.impl.portal.Inhibit",
+    )
+    handle = "/org/freedesktop/portal/desktop/request/test/watch"
+    request = DBusAddress(handle, bus_name=name, interface="org.freedesktop.impl.portal.Request")
+
+    with bus() as address, open_dbus_connection(address) as frontend:
+        assert frontend.send_and_get_reply(
+            message_bus.RequestName("org.freedesktop.portal.Desktop", 4)
+        ).body == (1,)
+
+        env = dict(IDLE_ENV, DBUS_SESSION_BUS_ADDRESS=address)
+
+        with picker_session(config=NO_STAGES, env=env) as s:
+            inhibit = new_method_call(
+                endpoint, "Inhibit", "ossua{sv}", (handle, "test.app", "", 8, {})
+            )
+            reply = frontend.send_and_get_reply(inhibit)
+            assert reply.header.message_type == MessageType.method_return, reply
+
+            respecting = notifier(s, 5000)
+            input_idle = notifier(s, 20000, "input")
+            line(input_idle.stderr, b"idle idled")
+            reply = frontend.send_and_get_reply(new_method_call(request, "Close"))
+            assert reply.header.message_type == MessageType.method_return, reply
+            line(respecting.stderr, b"idle idled")
+            rows = s.finish()
+
+    idled = [row[2] for row in rows if row[:2] == ["idle", "notify"] and row[3] == "idled"]
+    assert idled == ["20000", "5000"], idled

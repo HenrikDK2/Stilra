@@ -1,14 +1,21 @@
 """Session lock flows: lock client, input isolation, auth and crash behavior."""
 
 import os
+import select
 import signal
 import stat
 import subprocess as sp
 from pathlib import Path
 
+from jeepney import DBusAddress, HeaderFields, new_method_return, new_signal
+from jeepney.bus_messages import message_bus
+from jeepney.fds import FileDescriptor
+from jeepney.io.blocking import open_dbus_connection
+
 from capture_flow import Capture
 from capture_window_flow import SharedWindow, WindowCapture
 from flow_session import BIN, line, scratch, session
+from picker_flow import bus
 from screencopy_flow import Screencopy
 from share_portal import portal_session
 
@@ -54,6 +61,78 @@ def lock_client(s):
 def wait_drawn(p):
     line(p.stdout, rb"^locked$")
     line(p.stdout, rb"^drawn$")
+
+
+def lock_suspend_fingerprint():
+    login = DBusAddress("/org/freedesktop/login1", interface="org.freedesktop.login1.Manager")
+    device = DBusAddress(
+        "/net/reactivated/Fprint/Device/0", interface="net.reactivated.Fprint.Device"
+    )
+
+    with (
+        scratch() as directory,
+        bus() as address,
+        open_dbus_connection(address, enable_fds=True) as peer,
+    ):
+        for name in ("org.freedesktop.login1", "net.reactivated.Fprint"):
+            assert peer.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
+
+        def receive(member):
+            call = peer.receive(timeout=2)
+            assert call.header.fields.get(HeaderFields.member) == member, call
+
+            return call
+
+        env = dict(
+            lock_env(directory),
+            DBUS_SYSTEM_BUS_ADDRESS=address,
+            WM_TEST_LOGIND="1",
+            WM_TEST_IDLE=None,
+            WM_TEST_COMPANIONS=None,
+            WM_TEST_TIME_SCALE="1000",
+        )
+        config = (
+            "panel = off\nwallpaper = off\n"
+            "idle {\n dim = off\n lock = off\n screen-off = off\n suspend = 100s\n}\n"
+        )
+
+        with session(env=env, config=config) as s:
+            peer.send(new_method_return(receive("GetSessionByPID"), "o", ("/test/session",)))
+            call = receive("Inhibit")
+            assert call.body[0] == "sleep" and call.body[-1] == "delay", call.body
+            read_fd, write_fd = os.pipe()
+
+            with os.fdopen(read_fd, "rb") as inhibitor, FileDescriptor(write_fd) as fd:
+                peer.send(new_method_return(call, "h", (fd,)))
+                fd.close()
+                suspend = receive("Suspend")
+                assert suspend.body == (False,), suspend.body
+                assert not select.select([inhibitor], [], [], 0)[0]
+                peer.send(new_signal(login, "PrepareForSleep", "b", (True,)))
+
+                for member, signature, body in (
+                    ("GetDefaultDevice", "o", (device.object_path,)),
+                    ("Claim", None, ()),
+                    ("VerifyStart", None, ()),
+                ):
+                    peer.send(new_method_return(receive(member), signature, body))
+
+                assert select.select([inhibitor], [], [], 2)[0]
+                assert inhibitor.read(1) == b""
+                peer.send(new_method_return(suspend))
+
+            peer.send(new_signal(login, "PrepareForSleep", "b", (False,)))
+            call = receive("Inhibit")
+            read_fd, write_fd = os.pipe()
+
+            with os.fdopen(read_fd, "rb"), FileDescriptor(write_fd) as fd:
+                peer.send(new_method_return(call, "h", (fd,)))
+                peer.send(new_signal(device, "VerifyStatus", "sb", ("verify-match", True)))
+                peer.send(new_method_return(receive("VerifyStop")))
+                peer.send(new_method_return(receive("Release")))
+                rows = s.finish()
+
+    assert ["session-lock", "1"] in rows and ["session-lock", "0"] in rows, rows
 
 
 def dark_corners(s):

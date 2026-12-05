@@ -11,6 +11,7 @@
 mod app;
 mod auth;
 mod background;
+mod fingerprint;
 mod identity;
 mod paint;
 mod screen;

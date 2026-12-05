@@ -327,8 +327,6 @@ impl State {
                     .stash(crate::capture::BANNER, area, &self.frame, self.w, false);
                 banner.paint(&mut self.frame, self.w, r);
             }
-
-            self.idle.veil.paint(&mut self.frame, self.w, r);
         }
         output_color::convert(self);
         self.capture.record(&self.dirty);

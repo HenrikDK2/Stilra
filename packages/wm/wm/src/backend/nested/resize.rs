@@ -40,6 +40,7 @@ impl Slot {
             buffer,
             memory,
             dirty,
+            shade_row: Vec::new(),
         })
     }
 }

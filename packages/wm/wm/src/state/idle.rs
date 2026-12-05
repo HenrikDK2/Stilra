@@ -7,6 +7,8 @@
 
 mod battery;
 mod evaluate;
+mod logind;
+pub(crate) mod screensaver;
 mod stages;
 mod veil;
 
@@ -22,9 +24,10 @@ use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_powe
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::config::Idle as IdleConfig;
 
-pub(crate) use veil::Veil;
+pub(crate) use veil::{Veil, shade_rgb, shade_xr30};
 
 pub(crate) const TOKEN: u64 = 1 << 59;
+pub(crate) use logind::SUSPEND_TOKEN;
 
 const NANOS_PER_MILLISECOND: u64 = 1_000_000;
 
@@ -65,12 +68,16 @@ pub(crate) struct Idle {
     /// Stages that already ran since the last input.
     fired: [bool; stages::COUNT],
     pub(crate) inhibitors: Vec<Inhibitor>,
-    /// Inhibits held over D-Bus through the portal.
-    pub(crate) external_inhibits: u32,
+    /// Portal handles are owned by the private Wayland bind.
+    pub(crate) portal_inhibits:
+        std::collections::HashSet<(wayland_server::backend::ObjectId, String)>,
+    pub(crate) screensaver_inhibited: bool,
+    suspend: Option<logind::Suspend>,
+    pub(crate) suspend_enabled: bool,
     pub(crate) watches: Vec<Watch>,
     pub(crate) veil: Veil,
-    /// The output is on; `false` between a screen-off stage or client request and the next input.
-    pub(crate) powered: bool,
+    /// Output IDs blanked by screen-off or a client request.
+    pub(crate) outputs_off: Vec<u32>,
     pub(crate) power_objects: Vec<power::ZwlrOutputPowerV1>,
 }
 
@@ -87,10 +94,13 @@ impl Idle {
             armed: false,
             fired: [false; stages::COUNT],
             inhibitors: Vec::new(),
-            external_inhibits: 0,
+            portal_inhibits: Default::default(),
+            screensaver_inhibited: false,
+            suspend: None,
+            suspend_enabled: false,
             watches: Vec::new(),
             veil: Veil::default(),
-            powered: true,
+            outputs_off: Vec::new(),
             power_objects: Vec::new(),
         })
     }
@@ -111,6 +121,8 @@ impl Idle {
 
     /// Whether any stage, notification or client power request left the awake state.
     fn away(&self) -> bool {
-        self.fired.contains(&true) || !self.powered || self.watches.iter().any(|w| w.idled)
+        self.fired.contains(&true)
+            || !self.outputs_off.is_empty()
+            || self.watches.iter().any(|w| w.idled)
     }
 }

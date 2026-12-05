@@ -27,12 +27,9 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// Captures, the config banner, the SDR output stage and the idle veil need the CPU frame.
+/// Captures, the config banner and the SDR output stage need the CPU frame.
 pub(super) fn software(state: &State) -> bool {
-    state.capture.reads_frame()
-        || state.banner.is_some()
-        || state.sdr_output.is_some()
-        || state.idle.veil.active()
+    state.capture.reads_frame() || state.banner.is_some() || state.sdr_output.is_some()
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
@@ -77,6 +74,12 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
                 for ghost in &state.anim.ghosts {
                     draw_ghost(frame, ghost, damage)?;
                 }
+            }
+        }
+
+        if state.veil_active() {
+            for (shade, alpha) in state.veil_areas(damage) {
+                frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
             }
         }
     }

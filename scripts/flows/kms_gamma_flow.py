@@ -8,7 +8,7 @@ from color_icc_flow import P3, matrix_profile
 from color_sdr_flow import SRGB_D50, gamma_profile
 from kms_hdr_flow import edid
 
-PROPS = "formats XR24\nGAMMA_LUT 51 7\nGAMMA_LUT_SIZE 52 0 256\n"
+PROPS = "formats XR24\nGAMMA_LUT 51 7\nGAMMA_LUT_SIZE 52 0 256\nACTIVE 53 1\n"
 ENTRIES = 256
 
 
@@ -44,6 +44,7 @@ def run(wm):
         lines = plan(wm, root, "")
         assert "GAMMA_LUT unused: software stage or neutral" in lines, lines
         assert "restore: GAMMA_LUT id=51 value=7" in lines, lines
+        assert "DPMS dry-run: ACTIVE id=53 off=0 on=1 restore=1" in lines, lines
 
         # Brightness 50% scales light: the top entry is 0.5^(1/2.2) of full drive.
         top = round(65535 * 0.5 ** (1 / 2.2))
@@ -72,3 +73,4 @@ def run(wm):
         (root / "properties").write_text("formats XR24\n")
         lines = plan(wm, root, "output {\n brightness = 50\n}\n")
         assert not any("GAMMA_LUT" in line for line in lines), lines
+        assert "DPMS dry-run: ACTIVE unavailable" in lines, lines

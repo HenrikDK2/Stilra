@@ -597,7 +597,8 @@ Password text follows the compositor's XKB keymap and active group.
 
 - `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), password field (`stilra_ui::widgets::PasswordField`): one dot per character, Caps Lock hint, red ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
 - Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
-- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm starts the watcher as a companion.
+- Fingerprint verification through fprintd runs alongside the password field when the user's default reader is available. The lock claims the reader, starts verification for any enrolled finger, retries failed matches and releases the reader when it exits. An unavailable reader leaves password entry available.
+- `lock --watch [--sleep on|off]`: wm starts this system-bus watcher as a companion. The user's logind `Session.Lock` signal starts `lock`. By default the watcher holds a logind `Inhibit("sleep", …, "delay")` file descriptor. On `PrepareForSleep(true)` it starts the lock and releases the descriptor after the client reports `drawn`. On `PrepareForSleep(false)` it reacquires the inhibitor. If the watcher cannot confirm the lock frame, logind's own delay timeout applies.
 
 ## Input methods
 
@@ -652,18 +653,18 @@ idle {
     dim = 4m                   # duration (ms s m h) or off
     lock = 5m                  # runs the `lock` program; a missing program is silent
     screen-off = 10m           # output power off
-    suspend = off              # runs `systemctl suspend`
+    suspend = off              # calls logind Suspend(false)
     on-battery = 100%          # 10% to 100%: multiplies every timeout on battery
     inhibit-fullscreen = no    # a visible fullscreen window inhibits idle
 }
 ```
 
-- Stages run in order dim, lock, screen-off, suspend; each runs once per idle period. Input ends the period: the veil clears, output power returns, `ext_idle_notification_v1` resumes. `WM_TEST_TIME_SCALE` divides every timeout; `WM_TEST_IDLE=off` turns the four stages off (flow harness default); `WM_TEST_ON_BATTERY=1|0` replaces the sysfs battery reading.
-- Dim fades the frame to 63 % darkness over 600 ms; screen-off blanks it at once. Both are a software veil painted last in composition (like the notice banner, a veil forces software composition and ends direct presentation). Captures see the veiled frame. KMS display power (DPMS) is not driven: a KMS session blanks the frame but keeps scanning out.
+- Stages run in order dim, lock, screen-off, suspend; each runs once per idle period. Suspend requires a running lock watcher. Input ends the period: the veil clears, output power returns, `ext_idle_notification_v1` resumes. `WM_TEST_TIME_SCALE` divides every timeout; `WM_TEST_IDLE=off` turns the four stages off (flow harness default); `WM_TEST_ON_BATTERY=1|0` replaces the sysfs battery reading.
+- Dim fades the display to 63% darkness over 600 ms. Screen-off blanks it at once. The veil is applied during presentation, with a Vulkan overlay on the GPU path, and forces composition while active. Captures contain the scene before the veil. KMS dry-run reports the selected output's CRTC `ACTIVE` transitions and restore value when that property is available. Running KMS still scans out the blank frame.
 - `ext_idle_notifier_v1` v2: `get_idle_notification` idles only while no inhibitor is active; `get_input_idle_notification` ignores inhibitors. The timeout is in ms, 0 idles at once. After an inhibitor ends, respecting notifications count from that moment. A new inhibitor resumes respecting notifications.
 - Inhibit: `zwp_idle_inhibitor_v1` counts while its surface is visible (current workspace, mapped). Built-in stages respect it too. `inhibit-fullscreen = yes` adds any visible fullscreen window.
-- `zwlr_output_power_manager_v1`: `set_mode` on or off acts on all outputs together and sends `mode` to every output power object; input while off turns it on. New objects get the current mode.
-- Not yet: D-Bus `org.freedesktop.ScreenSaver` and portal Inhibit.
+- `zwlr_output_power_manager_v1`: changing a power object's mode affects its output and sends that output's current mode to its other power objects. New objects get the current mode. Idle screen-off blanks every output. Input wakes powered-off outputs.
+- D-Bus `org.freedesktop.ScreenSaver` exposes `Inhibit` and `UnInhibit` on the session bus. Cookies belong to the calling peer and expire on disconnect. The portal Inhibit interface forwards the idle flag through `wm_share_v1` v3. Closing the request or disconnecting releases the inhibitor.
 - Trace: `idle dim|lock|screen-off|suspend|resume`, `idle notify <ms> idled|resumed`, `output-power on|off`, `idle-spawn <pid>`.
 
 ## Trace contract

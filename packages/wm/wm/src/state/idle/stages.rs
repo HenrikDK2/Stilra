@@ -6,7 +6,7 @@ use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_powe
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use super::veil::{BLANK_ALPHA, DIM_ALPHA, DIM_FADE_NS};
+use super::veil::{DIM_ALPHA, DIM_FADE_NS};
 use crate::{state::State, trace::Event};
 
 pub(super) const COUNT: usize = 4;
@@ -54,18 +54,16 @@ impl State {
         match stage {
             Stage::Dim => self.dim_screen(now),
             Stage::Lock => self.run_idle_program(&["lock"]),
-            Stage::ScreenOff => self.set_output_power(false),
-            Stage::Suspend => self.run_idle_program(&["systemctl", "suspend"]),
+            Stage::ScreenOff => self.set_all_output_power(false),
+            Stage::Suspend => self.request_suspend(),
         }
     }
 
     fn dim_screen(&mut self, now: u64) {
         let duration_ns = DIM_FADE_NS / u64::from(self.idle.scale);
 
-        if self.idle.powered {
-            self.idle.veil.fade_to(DIM_ALPHA, now, duration_ns);
-            self.dirty.add(self.bounds());
-        }
+        self.idle.veil.fade_to(DIM_ALPHA, now, duration_ns);
+        self.dirty.add(self.bounds());
     }
 
     /// Starts a helper program; a missing one switches its stage off without a message.
@@ -77,20 +75,36 @@ impl State {
         }
     }
 
-    /// Turns the output on or off: a blank veil stands in for display power. Real KMS power
-    /// (`DPMS`) is not driven yet.
-    pub(crate) fn set_output_power(&mut self, on: bool) {
-        if self.idle.powered == on {
+    pub(super) fn set_all_output_power(&mut self, on: bool) {
+        for index in 0..self.outputs.len() {
+            self.set_output_power(self.outputs[index].id, on);
+        }
+    }
+
+    /// Updates the selected output and its protocol objects.
+    pub(crate) fn set_output_power(&mut self, id: u32, on: bool) {
+        let Some(output) = self.output_by_id(id) else {
             return;
+        };
+
+        let canvas = output.canvas;
+        let off = self.idle.outputs_off.iter().position(|held| *held == id);
+
+        match (on, off) {
+            (true, Some(index)) => {
+                self.idle.outputs_off.swap_remove(index);
+            }
+            (false, None) => self.idle.outputs_off.push(id),
+            _ => return,
         }
 
-        self.idle.powered = on;
-        self.idle.veil.set(if on { 0 } else { BLANK_ALPHA });
-        self.dirty.add(self.bounds());
+        self.dirty.add(canvas);
         self.idle.power_objects.retain(|object| object.is_alive());
 
         for object in &self.idle.power_objects {
-            object.mode(if on { Mode::On } else { Mode::Off });
+            if object.data::<u32>() == Some(&id) {
+                object.mode(if on { Mode::On } else { Mode::Off });
+            }
         }
 
         self.trace.push(Event::Text(
