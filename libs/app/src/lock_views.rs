@@ -178,6 +178,13 @@ impl<D, V> LockViews<D, V> {
         self.screens.get(&id).map(|screen| screen.role.surface())
     }
 
+    /// Resolve a seat focus surface to its lock output.
+    pub fn hit(&self, surface: &WlSurface) -> Option<OutputId> {
+        self.screens
+            .iter()
+            .find_map(|(&id, screen)| (screen.role.surface() == surface).then_some(id))
+    }
+
     /// Paint configured dirty outputs with available slots. Return the number committed.
     pub fn paint(
         &mut self,
