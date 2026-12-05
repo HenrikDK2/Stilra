@@ -15,6 +15,8 @@ CONTENT_WIDTH = 304
 TRANSPORT_WIDTH = 28
 TRACK_LEFT = 46
 TRACK_RIGHT_MARGIN = 82
+# Gap between the glass bottom and the output edge.
+BOTTOM_MARGIN = 8
 
 
 class Dashboard:
@@ -34,7 +36,7 @@ class Dashboard:
             cursor += row_height + GAP
 
         self.content = cursor - GAP + PAD
-        self.top = height - self.content
+        self.top = height - BOTTOM_MARGIN - self.content
 
     def tile(self, rank):
         """Center of toggle tile `rank` (Wi-Fi, Ethernet, VPN, Bluetooth, DND order)."""

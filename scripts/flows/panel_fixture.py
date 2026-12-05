@@ -1,12 +1,14 @@
 """Panel with private system and session buses, `panel-fixtures` services and a pointer driver."""
 
 import os
+import queue
+import re
 import subprocess
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
 from flow_session import BIN, line, session
-
 from session_io import dump_frame
 
 SIZE = "800x720"
@@ -56,22 +58,47 @@ class Pointer:
         )
 
 
+class Lines:
+    """Lines of a process stream, read on a thread so that old lines can be dropped."""
+
+    def __init__(self, stream):
+        self.queue = queue.Queue()
+        threading.Thread(target=self.pump, args=(stream,), daemon=True).start()
+
+    def pump(self, stream):
+        for raw in stream:
+            self.queue.put(raw)
+
+    def drop_old(self):
+        """Forgets every line that arrived so far."""
+        while not self.queue.empty():
+            self.queue.get_nowait()
+
+    def wait(self, pattern):
+        """Blocks until a line matches `pattern`; returns it."""
+        while True:
+            raw = self.queue.get()
+
+            if re.search(pattern, raw):
+                return raw
+
+
 class Fixture:
     """A started panel session: `bus` services print events, `panel` logs its Wayland traffic."""
 
     def __init__(self, current, services, panel, width):
         self.width = width
         self.current = current
-        self.services = services
-        self.panel = panel
+        self.services = Lines(services.stdout) if services else None
+        self.panel = Lines(panel.stderr)
         self.pointer = Pointer(current)
 
     def event(self, pattern):
         """Blocks until a fixture prints a line matching `pattern`."""
-        return line(self.services.stdout, pattern)
+        return self.services.wait(pattern)
 
     def frame_ready(self):
-        line(self.panel.stderr, FRAME_READY)
+        self.panel.wait(FRAME_READY)
 
     def frame(self):
         return dump_frame(self.current.fd, self.current.path / "frame").split(b"\n255\n", 1)[1]
@@ -79,6 +106,7 @@ class Fixture:
     def until(self, predicate):
         """Blocks on panel frames until `predicate(frame)` holds; returns that frame."""
         while True:
+            self.panel.drop_old()
             frame = self.frame()
 
             if predicate(frame):

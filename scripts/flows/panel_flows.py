@@ -2,6 +2,7 @@
 
 import nested_panel_flow
 import panel_layout_flow
+import panel_dashboard_flow
 import panel_rail_flow
 import panel_toggle_flow
 from companion_flow import default_companions, panel_config
@@ -37,6 +38,10 @@ def named_flows():
         panel_toggle_flow.panel_right_click_bluetooth,
         panel_toggle_flow.panel_right_click_dnd,
         panel_toggle_flow.panel_scroll_brightness,
+        panel_dashboard_flow.panel_dashboard_shot,
+        panel_dashboard_flow.panel_dashboard_media,
+        panel_dashboard_flow.panel_dashboard_tiles,
+        panel_dashboard_flow.panel_dashboard_slider,
     ):
         flows[flow.__name__.replace("_", "-")] = flow
 
