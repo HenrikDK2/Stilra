@@ -1,6 +1,6 @@
 //! Cover-cropped, premultiplied thumbnails.
 
-use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg};
+use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 
 mod memory;
 pub use memory::TileCache;
@@ -28,8 +28,15 @@ impl Tile {
     /// Decode on one worker, checking the source size before allocating pixels.
     pub fn decode(bytes: &[u8], size: (usize, usize), limit: usize) -> Result<Self, Error> {
         let is_jpeg = bytes.starts_with(JPEG_SOI);
+        let webp = webp::matches(bytes)
+            .then(|| webp::Frame::parse(bytes))
+            .transpose()?;
 
-        let (width, height) = crate::source_size(bytes)?;
+        let (width, height) = if let Some(frame) = &webp {
+            frame.size
+        } else {
+            crate::source_size(bytes)?
+        };
 
         let source_pixels = crate::dimensions(width, height)?;
 
@@ -41,6 +48,8 @@ impl Tile {
 
         let image = if is_jpeg {
             decode_jpeg(bytes, (width, height), size, limit)?
+        } else if let Some(frame) = webp {
+            frame.decode()?
         } else {
             crate::decode(bytes)?
         };

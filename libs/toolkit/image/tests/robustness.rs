@@ -72,3 +72,19 @@ fn legacy_decoders_survive_damaged_files() {
         let _ = stilra_image::thumbnail::Tile::decode(bytes, (4, 4), 1024);
     });
 }
+
+#[test]
+fn webp_survives_damaged_files() {
+    let samples: [&[u8]; 6] = [
+        include_bytes!("images/webp-green.webp"),
+        include_bytes!("images/webp-palette.webp"),
+        include_bytes!("images/webp-lossless.webp"),
+        include_bytes!("images/webp-lossy.webp"),
+        include_bytes!("images/webp-alpha.webp"),
+        include_bytes!("images/webp-raw-alpha.webp"),
+    ];
+
+    robustness_capped("webp", &samples, IMAGE_CAP, |bytes| {
+        let _ = decode(bytes);
+    });
+}

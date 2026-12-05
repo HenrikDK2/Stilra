@@ -199,27 +199,13 @@ impl Decoder {
     /// Index in the output image of source pixel (`x`, `y`) after applying the EXIF orientation.
     #[inline]
     fn oriented_index(&self, x: usize, y: usize, output_width: usize) -> usize {
-        let (width, height) = (self.width, self.height);
-
-        let (column, row) = match self.orientation {
-            // Mirrored horizontally.
-            2 => (width - 1 - x, y),
-            // Rotated 180 degrees.
-            3 => (width - 1 - x, height - 1 - y),
-            // Mirrored vertically.
-            4 => (x, height - 1 - y),
-            // Transposed.
-            5 => (y, x),
-            // Rotated 90 degrees clockwise.
-            6 => (height - 1 - y, x),
-            // Transversed.
-            7 => (height - 1 - y, width - 1 - x),
-            // Rotated 90 degrees counterclockwise.
-            8 => (y, width - 1 - x),
-            _ => (x, y),
-        };
-
-        row * output_width + column
+        crate::orientation::index(
+            self.orientation,
+            (self.width, self.height),
+            x,
+            y,
+            output_width,
+        )
     }
 }
 

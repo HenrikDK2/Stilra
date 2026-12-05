@@ -332,7 +332,7 @@ fn image_name(name: &OsStr) -> bool {
     };
 
     [
-        "png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "gif", "bmp", "ico",
+        "png", "jpg", "jpeg", "jfif", "ppm", "pgm", "pnm", "gif", "bmp", "ico", "webp",
     ]
     .iter()
     .any(|format| {

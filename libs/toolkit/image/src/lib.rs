@@ -10,11 +10,13 @@ mod gif;
 mod ico;
 mod inflate;
 mod jpeg;
+mod orientation;
 mod png;
 mod pnm;
 mod preview;
 mod scale;
 pub mod thumbnail;
+mod webp;
 
 pub use backdrop_blur::BackdropBlur;
 pub use encode::{Level, Png};
@@ -62,7 +64,7 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
         .ok_or("unsupported image dimensions")
 }
 
-/// Decodes a PNG, JPEG, GIF, BMP, ICO or PNM file, chosen by its leading bytes.
+/// Decodes a PNG, JPEG, GIF, BMP, ICO, WebP or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
     if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         png::decode(chunks)
@@ -74,6 +76,8 @@ pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
         bmp::decode(bytes)
     } else if bytes.starts_with(ico::SIGNATURE) {
         ico::decode(bytes)
+    } else if webp::matches(bytes) {
+        webp::Frame::parse(bytes)?.decode()
     } else {
         pnm::decode(bytes)
     }
