@@ -58,7 +58,7 @@ Prefix `nix develop -c`.
 
 - Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.
 - Every bug, from any source, adds a real interaction step to the journey that fails before the fix. Never a function test as the regression test; no new standalone flows.
-- Unit tests minimal: only pure parsers, codecs and math hard to reach by interaction.
+- Unit tests minimal: only pure parsers, codecs and math hard to reach by interaction; for those, cover edge cases (empty, max, malformed, boundary, odd encodings) to catch weird bugs.
 - Synthetic clients only for protocol paths no real app reaches; say why. Assert order/exact traces only if specified.
 - No sleeps, fixed waits, polling or retries. Block on socket readiness, protocol event or exit; timeout only to fail hangs. Scale product timeouts with `WM_TEST_TIME_SCALE`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output. Real Mesa EGL/Vulkan (llvmpipe/lavapipe) for GPU clients; both renderers; include fractional scale.
