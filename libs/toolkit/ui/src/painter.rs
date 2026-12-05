@@ -32,6 +32,7 @@ pub struct Painter<'a> {
 }
 
 mod gauge;
+mod image;
 
 impl<'a> Painter<'a> {
     /// `pixels` holds `scale.physical(width)` x `scale.physical(height)` of tightly

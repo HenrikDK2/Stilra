@@ -8,10 +8,14 @@ use stilra_app::ui::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
 
-use super::bindings::{Action, Binding};
+use super::{
+    bindings::{Action, Binding},
+    grid::Grid,
+};
 
 pub(super) struct Settings {
     pub look: Look,
+    pub grid: Grid,
     pub sort: Sort,
     pub hidden: bool,
     pub single_click: bool,
@@ -30,6 +34,7 @@ impl Settings {
     pub fn parse(source: &str) -> Self {
         let mut settings = Self {
             look: Look::parse(source),
+            grid: Grid::default(),
             sort: Sort::default(),
             hidden: false,
             single_click: false,
@@ -163,7 +168,8 @@ impl Settings {
                 return true;
             }
             "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
-            | "thumbnail-cache" | "extract-here" | "compress-format" | "archiver" => return true,
+            | "thumbnail-cache" => return self.grid.setting(key, value),
+            "extract-here" | "compress-format" | "archiver" => return true,
             _ => return false,
         };
 

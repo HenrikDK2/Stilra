@@ -2,7 +2,7 @@ use std::{
     ffi::OsString,
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
 };
 
 use files_core::Entries;
@@ -20,7 +20,7 @@ use crate::{
     fileops::clipboard::{Clipboard, Request, Updated},
     listing::{self, Metadata},
     places::{self, Place},
-    statvfs,
+    statvfs, thumb,
 };
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
@@ -67,6 +67,8 @@ pub enum Task {
     Places(Option<PathBuf>),
     Devices(Vec<Mount>, Vec<String>),
     Space(PathBuf),
+    Thumbnail(thumb::Request),
+    FlushThumbnails,
 }
 
 pub enum Loaded {
@@ -80,14 +82,25 @@ pub enum Loaded {
     Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
     Devices(Vec<Drive>),
     Space(PathBuf, Option<Space>),
+    Thumbnail(thumb::Result),
+    ThumbnailsFlushed,
 }
 
 impl Task {
-    pub fn run(self, watch: &Arc<DirectoryWatch>) -> Loaded {
+    pub(crate) fn run(
+        self,
+        watch: &Arc<DirectoryWatch>,
+        thumbnails: &Mutex<thumb::Loader>,
+    ) -> Loaded {
         match self {
             Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
+            Self::Thumbnail(request) => Loaded::Thumbnail(thumbnails.lock().unwrap().load(request)),
+            Self::FlushThumbnails => {
+                thumbnails.lock().unwrap().flush();
+                Loaded::ThumbnailsFlushed
+            }
             Self::List(path) => {
                 let id = watch.add(&path).ok();
                 Loaded::Listed(listing::list(&path), id)

@@ -28,7 +28,7 @@ impl NameEdit {
             return;
         }
 
-        let field = layout.fields(row)[0].inset(3);
+        let field = layout.name_edit(row);
         let style = Style::new(13, 500);
         let value = self.edit.value();
         let selection = self.edit.selection();

@@ -1,7 +1,7 @@
 use std::{io, path::PathBuf};
 
 use files_ops::{lanes::Priority, loader::Task};
-use stilra_app::wl::KeyEvent;
+use stilra_app::{ui::grid::Step, wl::KeyEvent};
 
 use super::super::{
     App,
@@ -117,13 +117,27 @@ impl App {
             }
             Action::NewWindow => self.new_window(),
             Action::Close => self.window.closed = true,
+            Action::ViewList => self.set_grid(false),
+            Action::ViewGrid => self.set_grid(true),
+            Action::ZoomIn => self.zoom_grid(1),
+            Action::ZoomOut => self.zoom_grid(-1),
             action => self.operation_action(action),
         }
     }
 
     fn move_cursor(&mut self, event: KeyEvent) -> bool {
         let count = self.list.entries.visible().len();
-        let page = (self.layout.list.area().height / ROW).max(1) as isize;
+        let grid = self.settings.grid.active && !self.input.sidebar_focused;
+
+        let page = if grid {
+            self.layout
+                .list
+                .visible(count, self.list.scroll)
+                .len()
+                .max(1) as isize
+        } else {
+            (self.layout.list.area().height / ROW).max(1) as isize
+        };
 
         let shift = match event.sym {
             bindings::UP => -1,
@@ -132,6 +146,7 @@ impl App {
             bindings::PAGE_DOWN => page,
             bindings::HOME => isize::MIN,
             bindings::END => isize::MAX,
+            bindings::LEFT | bindings::RIGHT if grid => 0,
             _ => return false,
         };
 
@@ -149,7 +164,21 @@ impl App {
             let index = self
                 .list
                 .cursor
-                .map_or(0, |index| index.saturating_add_signed(shift))
+                .map_or(0, |index| {
+                    let step = match event.sym {
+                        bindings::UP => Some(Step::Up),
+                        bindings::DOWN => Some(Step::Down),
+                        bindings::LEFT => Some(Step::Left),
+                        bindings::RIGHT => Some(Step::Right),
+                        _ => None,
+                    };
+
+                    if grid && let Some(step) = step {
+                        self.layout.list.step(index, count, step)
+                    } else {
+                        index.saturating_add_signed(shift)
+                    }
+                })
                 .min(count - 1);
             self.list
                 .choose(index, self.layout, false, event.mods.shift());

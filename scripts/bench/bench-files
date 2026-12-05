@@ -196,6 +196,14 @@ def measure_copy(size, floating, payload):
 if __name__ == "__main__":
     signal.signal(signal.SIGALRM, lambda *args: sys.exit("files benchmark stalled"))
     os.environ.setdefault("WM_TEST_ANIMATIONS", "off")
+
+    if "--thumbnails" in sys.argv:
+        from bench_files_thumbnails import thumbnail_bench
+
+        signal.alarm(120)
+        thumbnail_bench()
+        sys.exit(0)
+
     if "--during-copy" in sys.argv:
         with tempfile.TemporaryDirectory(prefix="files-copy-bench-") as directory:
             payload = Path(directory) / "payload"
