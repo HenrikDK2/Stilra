@@ -11,6 +11,7 @@ Rules (AGENTS.md "Modular"):
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
 """
 
+import argparse
 import json
 import re
 import subprocess
@@ -30,11 +31,19 @@ INCLUDE = re.compile(
 SCANNER = re.compile(r'generate_(?:interfaces|client_code|server_code)!\(\s*"([^"]+)"')
 
 root = Path(__file__).resolve().parents[2]
-meta = json.loads(
-    subprocess.check_output(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=root
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--metadata-stdin", action="store_true", help=argparse.SUPPRESS)
+args = parser.parse_args()
+
+if args.metadata_stdin:
+    meta = json.load(sys.stdin)
+else:
+    meta = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"], cwd=root
+        )
     )
-)
+
 packages = {p["name"]: p for p in meta["packages"]}
 
 

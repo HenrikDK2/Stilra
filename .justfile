@@ -15,16 +15,31 @@ workspace-tests: flow-tools
     cargo test --quiet --locked --workspace
 
 # Check formatting, the dependency policy and lint all targets.
-lint:
+[parallel]
+lint: lint-shaders lint-quality lint-docs lint-policy lint-rust
+
+[private]
+lint-shaders:
     ./scripts/checks/shaders
-    ./scripts/checks/check-deps.py
-    ./scripts/checks/check-crates.py
-    ./scripts/checks/check-lines.py
+
+[private]
+lint-quality:
     python3 scripts/checks/check-quality.py
+
+[private]
+lint-docs:
+    python3 scripts/checks/check-docs.py
+
+[private]
+lint-policy:
+    ./scripts/checks/check-deps.py --crate-graph
+    ./scripts/checks/check-lines.py
     python3 scripts/checks/check-perf-doc.py
     python3 scripts/checks/check-attribution.py
-    python3 scripts/checks/check-docs.py
     python3 scripts/checks/check-python.py
+
+[private]
+lint-rust:
     cargo fmt --all -- --check
     cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
 

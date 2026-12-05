@@ -83,6 +83,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 ## Compute faster
 
+- Run independent verification steps in parallel and share expensive inputs (3f91b76e, 10.96 -> 3.41 s).
 - Complexity first (2aa4c4a 228 -> 58 µs); precompute per row, span or table, not per element per frame (2b2c9e3).
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
 - Full-frame kernels: SIMD with scalar tail and identical output first; check asm for leftover calls (1820b42 16.6 -> 1.35 ms).
