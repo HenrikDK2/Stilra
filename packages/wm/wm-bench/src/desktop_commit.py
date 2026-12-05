@@ -2,6 +2,7 @@
 
 import os
 import subprocess as sp
+from pathlib import Path
 
 import bench_session as bench
 from bench_session import WARMUP, receive, session
@@ -39,6 +40,15 @@ def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
 @scenario
 def client_frames(n):
     return {"Client commit/frame": commit_frames(n)[0]}
+
+
+@scenario
+def client_frames_scaled(n):
+    """Scale-1 client on a 1.5 output: every commit is resampled to physical size."""
+    config = Path(os.environ["WM_BENCH_CONFIG"])
+    config.write_text(config.read_text() + "output {\n scale = 1.5\n}\n")
+
+    return {"Client commit/frame (scale 1.5)": commit_frames(n)[0]}
 
 
 @hdr_scenario
