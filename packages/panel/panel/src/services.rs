@@ -48,7 +48,6 @@ impl Services {
                     Action::Reply(_) | Action::Secure(_) => {}
                 }
             }
-            Command::Scan => self.system.request_scan()?,
             Command::Reply(id, text) => self.media.reply(id, &text)?,
             Command::Connect(path, password) => self.system.connect_secured(&path, &password)?,
             Command::Activate(Control::Wifi) => self.system.toggle_wifi()?,

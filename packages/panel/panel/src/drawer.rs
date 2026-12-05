@@ -18,8 +18,6 @@ pub enum Command {
     Secondary(Control),
     /// Scroll over a slider: one step up (1) or down (-1).
     Step(Control, i8),
-    /// Ask NetworkManager to rescan access points (the Wi-Fi detail opened).
-    Scan,
     /// Media card button.
     Transport(panel_media::Transport),
 }

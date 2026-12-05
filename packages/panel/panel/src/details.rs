@@ -96,10 +96,6 @@ impl Screen {
 
             if switched {
                 self.options.reply = None;
-
-                if control == Some(Control::Wifi) {
-                    self.commands.push(crate::drawer::Command::Scan);
-                }
             }
 
             self.options.rows = rows;
