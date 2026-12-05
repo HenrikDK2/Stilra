@@ -39,6 +39,22 @@ def glass_top(opened, closed, width, height):
     raise AssertionError("no drawer glass")
 
 
+def glass_until(current, panel, closed, width, height, reached):
+    """Blocks on panel frames until the glass top satisfies `reached`; returns frame and top.
+
+    One damage line can come with several frames (row, then card), so the first frame
+    after it is not always the one that shows the change.
+    """
+    while True:
+        shot = frame(current)
+        top = glass_top(shot, closed, width, height)
+
+        if reached(top):
+            return shot, top
+
+        line(panel.stderr, b"panel-frame-ready")
+
+
 def band(shot, top, width):
     """Pixels sampled over the first dashboard row (14 px below the glass top, 44 px tall)."""
     return [pixel(shot, x, y, width) for y in range(top + 14, top + 58) for x in range(94, 398, 6)]
@@ -87,18 +103,20 @@ def panel_drawer_tiles():
             click(current, "378", str(row_top + 34))
             line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")
-            shot = frame(current)
-            detail_top = glass_top(shot, closed, width, height)
 
             # The card opens under the row: the glass grows by the card height.
-            assert detail_top < row_top - 60, (detail_top, row_top)
+            shot, detail_top = glass_until(
+                current, panel, closed, width, height, lambda top: top < row_top - 60
+            )
             current.send("Escape")
             line(panel.stderr, rb"wl_surface.*damage\((94|0),")
             line(panel.stderr, b"panel-frame-ready")
             pulse.update(16384)
 
-        line(panel.stderr, b"panel-frame-ready")
-        assert band(frame(current), top, width) == bare
+        # The card folds and the row goes: the frame that shows both is not the first.
+        while band(frame(current), top, width) != bare:
+            line(panel.stderr, b"panel-frame-ready")
+
         current.send("Escape")
         current.finish()
 
