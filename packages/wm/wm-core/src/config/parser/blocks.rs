@@ -22,6 +22,7 @@ pub(super) enum BlockKind {
     Wallpaper,
     Window,
     Animations,
+    Idle,
     Output,
     Input,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
@@ -45,6 +46,7 @@ impl BlockKind {
             "wallpaper" => Self::Wallpaper,
             "window" => Self::Window,
             "animations" => Self::Animations,
+            "idle" => Self::Idle,
             "output" => Self::Output,
             "input" => Self::Input,
             "files" => Self::Files,
@@ -65,6 +67,7 @@ impl BlockKind {
             Self::Wallpaper => "wallpaper",
             Self::Window => "window",
             Self::Animations => "animations",
+            Self::Idle => "idle",
             Self::Output => "output",
             Self::Input => "input",
             Self::Files => "files",
@@ -210,6 +213,7 @@ impl<'a> Block<'a> {
                 }
             }
             BlockKind::Animations => config.animations = self.animations(config.animations, errors),
+            BlockKind::Idle => config.idle = self.idle(config.idle, errors),
             BlockKind::App => {
                 let effects = self.effects(errors);
                 self.finish_app(effects, config, errors);
@@ -265,6 +269,9 @@ impl<'a> Block<'a> {
             }
             BlockKind::Input if !INPUT.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, INPUT));
+            }
+            BlockKind::Idle if !IDLE.contains(&key.text) => {
+                errors.push(key.unknown(SETTING, IDLE));
             }
             BlockKind::Exclude if !EXCLUDE.contains(&key.text) => {
                 errors.push(key.unknown(SETTING, EXCLUDE));

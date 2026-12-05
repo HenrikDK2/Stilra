@@ -1,0 +1,106 @@
+//! Screen veil: darkens the composed frame for the dim stage and blanks it while the output
+//! is powered off.
+
+use wm_core::layout::Rect;
+
+/// Darkness of the dim stage out of 255.
+pub(super) const DIM_ALPHA: u8 = 160;
+
+/// Darkness of a blank screen.
+pub(super) const BLANK_ALPHA: u8 = 255;
+
+/// Duration of the dim fade at normal speed.
+pub(super) const DIM_FADE_NS: u64 = 600_000_000;
+
+const OPAQUE: u32 = 255;
+
+/// A darkness change running on the frame clock.
+#[derive(Clone, Copy)]
+struct Fade {
+    from: u8,
+    start_ns: u64,
+    duration_ns: u64,
+}
+
+#[derive(Default)]
+pub(crate) struct Veil {
+    /// Darkness shown now, 0 (clear) to 255 (black).
+    alpha: u8,
+    target: u8,
+    fade: Option<Fade>,
+}
+
+impl Veil {
+    /// The veil covers pixels now or is about to; compose paths that cannot darken must step aside.
+    pub(crate) fn active(&self) -> bool {
+        self.alpha > 0 || self.target > 0
+    }
+
+    /// A fade is running and needs the frame clock.
+    pub(crate) fn fading(&self) -> bool {
+        self.fade.is_some()
+    }
+
+    /// Jumps to `alpha`; returns whether the shown darkness changed.
+    pub(super) fn set(&mut self, alpha: u8) -> bool {
+        self.fade = None;
+        self.target = alpha;
+
+        std::mem::replace(&mut self.alpha, alpha) != alpha
+    }
+
+    /// Starts a fade to `alpha` at frame time `now`.
+    pub(super) fn fade_to(&mut self, alpha: u8, now: u64, duration_ns: u64) {
+        self.target = alpha;
+
+        if duration_ns == 0 {
+            self.set(alpha);
+            return;
+        }
+
+        self.fade = Some(Fade {
+            from: self.alpha,
+            start_ns: now,
+            duration_ns,
+        });
+    }
+
+    /// Moves a running fade to the frame time `now`; returns whether the darkness changed.
+    pub(super) fn advance(&mut self, now: u64) -> bool {
+        let Some(fade) = self.fade else {
+            return false;
+        };
+
+        let progress = now.saturating_sub(fade.start_ns) as f32 / fade.duration_ns as f32;
+
+        if progress >= 1. {
+            return self.set(self.target);
+        }
+
+        let from = f32::from(fade.from);
+        let mixed = from + (f32::from(self.target) - from) * progress;
+        let shown = mixed.round() as u8;
+
+        std::mem::replace(&mut self.alpha, shown) != shown
+    }
+
+    /// Darkens the pixels of `area` in a frame of `width` pixels per row.
+    pub(crate) fn paint(&self, frame: &mut [u8], width: i32, area: Rect) {
+        if self.alpha == 0 {
+            return;
+        }
+
+        let keep = OPAQUE - u32::from(self.alpha);
+
+        for y in area.y..area.y + area.h {
+            let start = ((y * width + area.x) * 4) as usize;
+            let end = start + area.w as usize * 4;
+
+            for pixel in frame[start..end].as_chunks_mut::<4>().0 {
+                for channel in &mut pixel[..3] {
+                    *channel = ((u32::from(*channel) * keep + OPAQUE / 2) / OPAQUE) as u8;
+                }
+            }
+        }
+    }
+}

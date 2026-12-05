@@ -69,6 +69,7 @@ Top level:
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
 - `screenshare { }`: one block; see `screenshare` below and Screen sharing.
 - `animations { }`, `animations = on|off`: see Animations.
+- `idle { }`: one block; see Idle and power.
 
 `layout`:
 - `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
@@ -186,6 +187,7 @@ Tooling:
 - Portal started but not ready yet: scope requests wait for `ready` (at most 64). No portal running (crashed, respawn pending): dropped.
 - Portal command: `WM_PORTAL` (command words); unset: sibling `wm-portal`, else `wm-portal` in `PATH`, else none: one stderr line, screen sharing and `screenshot` stay off, no retries; empty: no portal (flows).
 - `wallpaper` and `panel` companions: sibling binary, else `PATH`. Both start with built-in defaults even without a config file; `panel = off` and `wallpaper = off` disable them (`panel { enabled = no }` too). Absent: one stderr line, feature off, no notice, no retry, wm keeps running.
+- `lock --watch` companion (lock screen service): same rules; started with the panel, off under `WM_TEST_COMPANIONS=off`. The idle `lock` stage runs plain `lock`. `lock --idle` needs no wm support: the stage covers it.
 
 ## Floating
 
@@ -581,8 +583,7 @@ Password text follows the compositor's XKB keymap and active group.
 
 - `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), password field (`stilra_ui::widgets::PasswordField`): one dot per character, Caps Lock hint, red ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
 - Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
-- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm does not start it yet: run it from autostart or a systemd user unit.
-- Idle: `--idle <seconds>` is accepted as the hook point; no idle source exists yet (needs `ext-idle-notify-v1` in wm).
+- `lock --watch [--sleep on|off]`: resident watcher on the system bus: logind `Session.Lock` signal (`loginctl lock-session`) and `Manager.PrepareForSleep(true)` start `lock`; before suspend it holds a delay inhibitor (`systemd-inhibit`, since `stilra-dbus` cannot receive the `Inhibit` fd) and releases it once `lock` printed `locked`. wm starts the watcher as a companion.
 
 ## Input methods
 
@@ -628,6 +629,29 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 - `xdg_toplevel_tag_manager_v1`: `set_toplevel_tag` stores the tag and re-resolves the window's rules at once (`app tag:<name>` blocks, see Config); the description is dropped.
 - `xdg_system_bell_v1`: `ring` (with or without a surface) starts the `bell` config command, at most once per 100 ms; no command means no sound or flash. Trace: `bell surface=<id|->` per ring.
 
+## Idle and power
+
+Idle time counts from the last key, button, motion, scroll, gesture, touch or tablet action. One timerfd serves every deadline and is re-armed lazily: input only sets a flag (no clock read or syscall per event); the timer fires at its old deadline, re-checks the last input time and re-arms. A pass that saw input while a stage or notification had fired ends it (wake).
+
+```
+idle {
+    dim = 4m                   # duration (ms s m h) or off
+    lock = 5m                  # runs the `lock` program; a missing program is silent
+    screen-off = 10m           # output power off
+    suspend = off              # runs `systemctl suspend`
+    on-battery = 100%          # 10% to 100%: multiplies every timeout on battery
+    inhibit-fullscreen = no    # a visible fullscreen window inhibits idle
+}
+```
+
+- Stages run in order dim, lock, screen-off, suspend; each runs once per idle period. Input ends the period: the veil clears, output power returns, `ext_idle_notification_v1` resumes. `WM_TEST_TIME_SCALE` divides every timeout; `WM_TEST_IDLE=off` turns the four stages off (flow harness default); `WM_TEST_ON_BATTERY=1|0` replaces the sysfs battery reading.
+- Dim fades the frame to 63 % darkness over 600 ms; screen-off blanks it at once. Both are a software veil painted last in composition (like the notice banner, a veil forces software composition and ends direct presentation). Captures see the veiled frame. KMS display power (DPMS) is not driven: a KMS session blanks the frame but keeps scanning out.
+- `ext_idle_notifier_v1` v2: `get_idle_notification` idles only while no inhibitor is active; `get_input_idle_notification` ignores inhibitors. The timeout is in ms, 0 idles at once. After an inhibitor ends, respecting notifications count from that moment. A new inhibitor resumes respecting notifications.
+- Inhibit: `zwp_idle_inhibitor_v1` counts while its surface is visible (current workspace, mapped). Built-in stages respect it too. `inhibit-fullscreen = yes` adds any visible fullscreen window.
+- `zwlr_output_power_manager_v1`: `set_mode` on or off acts on all outputs together and sends `mode` to every output power object; input while off turns it on. New objects get the current mode.
+- Not yet: D-Bus `org.freedesktop.ScreenSaver` and portal Inhibit.
+- Trace: `idle dim|lock|screen-off|suspend|resume`, `idle notify <ms> idled|resumed`, `output-power on|off`, `idle-spawn <pid>`.
+
 ## Trace contract
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
@@ -644,6 +668,8 @@ Exception: surfaces in a captured toplevel's tree that are hidden (covered, othe
 | `security-context` | `app=<id> engine=<name> instance=<id> listen\|close` | sandbox listener started on commit, or stopped on close fd hangup |
 | `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
 | `content-type` | `surface=<id> none\|photo\|video\|game` | `wp_content_type_v1` hint changes on commit |
+| `idle` | `dim\|lock\|screen-off\|suspend\|resume`, `notify <ms> idled\|resumed` | idle stage ran, input or an inhibitor ended idle, a client notification changed state |
+| `output-power` | `on\|off` | output power changed (stage, client request or wake) |
 | `toplevel-icon` | `surface=<id> name=<name\|-> sizes=<list\|->` | `xdg_toplevel_icon_manager_v1.set_icon` on a toplevel |
 | `planes` | `primary=scanout:<id>\|compose overlays=-\|<plane>:<id>,… cursor=plane\|compose\|hidden composed=<n>` | `--planes` plan changes; overlays topmost first |
 | `kms` | `primary=client\|gpu\|composed <plane>#<id>:<PROP>=<value>,…` | `--kms-fake` request changes; `IN_FENCE_FD=fence\|-1` |

@@ -8,6 +8,7 @@ use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
+        self.note_input();
         let down = value == server_pointer::ButtonState::Pressed;
 
         if down {
@@ -80,6 +81,8 @@ impl State {
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
+        self.note_input();
+
         let Motion::To(x, y) = self.constrain_motion(time, x, y) else {
             return;
         };

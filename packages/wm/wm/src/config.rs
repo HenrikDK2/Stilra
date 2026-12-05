@@ -152,10 +152,16 @@ impl State {
         }
     }
 
-    /// Tearing and focus policy, at startup and on reload.
-    pub(crate) fn apply_policies(&mut self, disable_tearing: bool, click_to_focus: bool) {
+    /// Tearing, focus and idle policy, at startup and on reload.
+    pub(crate) fn apply_policies(
+        &mut self,
+        disable_tearing: bool,
+        click_to_focus: bool,
+        idle: wm_core::config::Idle,
+    ) {
         self.allow_tearing = !disable_tearing;
         self.pointer_focus.follows_mouse = !click_to_focus;
+        self.idle_configure(idle);
     }
 
     /// Window appearance and animation settings, at startup and on reload.
@@ -239,7 +245,7 @@ impl State {
             }
         }
 
-        self.apply_policies(config.disable_tearing, config.click_to_focus);
+        self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
         self.keys = config.keys;
 
         if !self.keys.pass.is_empty() {
@@ -306,13 +312,18 @@ impl State {
         }
     }
 
-    /// Starts the panel unless the config turns it off. `WM_TEST_COMPANIONS=off`
+    /// Starts the panel and the lock watcher unless the config turns them off.
+    /// `WM_TEST_COMPANIONS=off`
     /// changes only the default, so flows with a `panel` setting still get one.
     pub fn configure_panel(&mut self, setting: Option<bool>, path: Option<&Path>) {
         let enabled = setting.unwrap_or(!companions_off());
 
         if let Err(e) = self.programs.panel(enabled.then_some(path)) {
             self.companion_error("Panel", e);
+        }
+
+        if let Err(e) = self.programs.lock_watch(!companions_off()) {
+            eprintln!("lock watcher failed: {e}");
         }
     }
 

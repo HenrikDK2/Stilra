@@ -153,6 +153,7 @@ drag.rs        floating transitions and interactive move/resize; floating tiles 
 handlers/session_lock.rs  ext-session-lock-v1: lock state, lock surfaces; arrange (state/arrange.rs) hides everything else, `shortcuts_inhibited` and `execute` gate input while locked
 handlers/input_lock.rs  keyboard shortcut inhibit, pointer constraints and relative pointer (input_lock/)
 handlers/input_method.rs  text-input v3 and input-method v2 relay: focus enter/leave, activation, serials; input_method/ owns text_input.rs (fields, commit), method.rs (seat input method, preedit/commit relay), popup.rs (candidate surface by the cursor rectangle), grab.rs (keyboard grab)
+handlers/idle_notify.rs, idle_inhibit.rs, output_power.rs  idle protocols; state/idle/ owns deadline, policy and veil state
 handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (cursor image state), xdg_activation_v1 (tokens, urgency), xdg_toplevel_icon_v1; protocol_trace.rs their trace records
 handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/plan/gamma.rs plans the SDR GAMMA_LUT for the dry run, kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
@@ -249,6 +250,7 @@ protocol.rs    client bindings for the share protocols
 | Code shared across components | `libs/<part>/` |
 | GUI widget, popup, menu, dialog | `libs/<part>/`; apps only compose |
 | Test | interaction flow against headless `wm` |
+| Idle stage or protocol | `wm` `state/idle/` and `handlers/`; settings in `wm-core` `config/idle.rs` |
 | Measurement | `wm-bench`, via `just bench`; `wm-bench xwayland` for mixed-client latency, map time and event CPU; `scripts/bench/bench-zero-copy` for udmabuf and GPU clients (`WM_BENCH_BUFFER=udmabuf|gpu|yuv`), output-write and fullscreen game rows per renderer |
 | Architectural change | record in `docs/decisions/`, with measurements |
 

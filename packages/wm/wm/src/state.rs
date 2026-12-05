@@ -5,6 +5,7 @@ mod arrange;
 mod commit;
 mod geometry;
 mod hotplug;
+pub(crate) mod idle;
 pub(crate) mod layers;
 mod lifecycle;
 mod output_scale;
@@ -92,6 +93,7 @@ pub struct State {
     pub(crate) devices: crate::input_devices::Devices,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
     pub(crate) fake_input: Option<crate::input_devices::source::FakeDevices>,
+    pub(crate) idle: crate::state::idle::Idle,
     pub gpu: Option<crate::gpu::Renderer>,
     pub(crate) gpu_recovery: Option<crate::gpu::lost::Recovery>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
@@ -238,6 +240,7 @@ impl State {
             devices: Default::default(),
             gestures: Default::default(),
             fake_input: None,
+            idle: crate::state::idle::Idle::new()?,
             banner: None,
             consumed_buttons: 0,
             drag: None,

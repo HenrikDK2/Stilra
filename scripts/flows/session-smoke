@@ -164,6 +164,14 @@ from color_sdr_flow import (
     color_sdr_response,
 )
 from color_tuning_flow import color_brightness, color_vividness
+from idle_flow import (
+    idle_battery,
+    idle_dim,
+    idle_inhibit,
+    idle_notify,
+    idle_policy,
+    output_power,
+)
 from portal_overlay_flow import (
     portal_pick_color,
     portal_shortcuts_allow,
@@ -267,7 +275,13 @@ if __name__ == "__main__":
             color_sdr_response,
             color_vividness,
             hdr_blur,
+            idle_battery,
+            idle_dim,
+            idle_inhibit,
+            idle_notify,
+            idle_policy,
             output_color,
+            output_power,
             picker_consent,
             picker_open_close,
             picker_region,

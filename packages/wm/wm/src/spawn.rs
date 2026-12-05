@@ -53,6 +53,7 @@ pub struct Programs {
     socket: String,
     wallpaper: Companion,
     panel: Companion,
+    lock: Companion,
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
     portal: portal::Portal,
@@ -79,6 +80,7 @@ impl Programs {
             socket: socket.clone(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
+            lock: Companion::new("lock"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
             portal: portal::Portal::new(scale)?,
@@ -183,6 +185,14 @@ impl Programs {
         self.children.spawn(&mut launch)
     }
 
+    /// Starts a helper program with the session environment, such as the idle lock.
+    pub fn run_session(&mut self, words: &[&str]) -> std::io::Result<u32> {
+        let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
+        let socket = self.socket.clone();
+
+        self.start(&words, &socket)
+    }
+
     pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
         let launch = if terminal {
             &mut self.terminal
@@ -208,6 +218,15 @@ impl Programs {
     pub fn wallpaper(&mut self, args: Option<Vec<String>>) -> std::io::Result<()> {
         self.wallpaper.configure(
             args.map(|words| words.into_iter().map(Into::into).collect()),
+            &self.socket,
+            &self.signals,
+        )
+    }
+
+    /// Runs the `lock --watch` service, which locks on logind requests; absent binary: off.
+    pub fn lock_watch(&mut self, run: bool) -> std::io::Result<()> {
+        self.lock.configure(
+            run.then(|| vec!["--watch".into()]),
             &self.socket,
             &self.signals,
         )
@@ -275,7 +294,7 @@ impl Programs {
         }
     }
 
-    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 2] {
+    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
         self.children.reap();
         [
             (
@@ -283,6 +302,7 @@ impl Programs {
                 self.wallpaper.reap(&self.socket, &self.signals),
             ),
             ("Panel", self.panel.reap(&self.socket, &self.signals)),
+            ("Lock", self.lock.reap(&self.socket, &self.signals)),
         ]
     }
 }
@@ -290,8 +310,11 @@ impl Programs {
 impl crate::state::State {
     pub fn reap_programs(&mut self) {
         for (name, result) in self.programs.reap() {
-            if let Err(e) = result {
-                self.companion_error(name, e);
+            match result {
+                // The lock watcher is optional: a failure keeps its feature off without a banner.
+                Err(e) if name == "Lock" => eprintln!("lock watcher failed: {e}"),
+                Err(e) => self.companion_error(name, e),
+                Ok(()) => {}
             }
         }
 

@@ -285,6 +285,7 @@ impl State {
             // Running animations advance on the frame clock.
             || self.anim.active()
             || self.night.fading()
+            || self.idle.veil.fading()
             || self
                 .surfaces
                 .iter()

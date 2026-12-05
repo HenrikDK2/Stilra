@@ -14,7 +14,6 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 | Work | Area |
 | --- | --- |
 | Multi-output phase 2: per-output scale, `output NAME { scale, position, mode, hdr }`, panel/wallpaper per output, per-output capture and damage | outputs |
-| Idle notify/inhibit, output power, suspend, `lock --idle`, wm-supervised `lock --watch` | session |
 | OSD + power menu | shell |
 | Panel bugs: detail card collapse jump, Ethernet disconnect, calendar focus, outside click closes popups | panel |
 | Qt clients: outputs at startup, text-input enter/leave order | wm |
@@ -32,6 +31,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Input:** workspace swipe that follows the fingers; tap-and-drag, thumb detection, click areas; tablet rings, strips, more tools; per-device options for keyboards with a pointer; gesture config.
 - **Protocols:** drag icons; non-pointer grabs; atomic timed updates of synced subsurface trees; visual bell flash; alpha-modifier below 1 %; single-pixel-buffer without a memfd page.
 - **Session:** fingerprint auth; delay inhibitor via a real `Inhibit` fd (`SCM_RIGHTS` in `stilra-dbus`).
+- **Idle and power:** ScreenSaver and portal inhibit, KMS DPMS, per-output power control, Vulkan veil, exclude veil from captures, logind suspend.
 
 ## Blocked
 
@@ -57,6 +57,7 @@ Behavior lives in `phase1.md`, history in git. Slice done: remove it from **Now*
 - **Window management and input:** Shift-drag tiling preview (`window { tile-drag-key }`), animations, focus follows mouse, IME, nested desktop, input blocks, touchpad, gestures, workspace swipe, touchscreen, tablet basics, XKB layouts.
 - **Session:** session lock + `lock` component, lock surface per output, captures blank while locked, lock follows XKB layouts.
 - **Session:** per-output lock surfaces and hotplug, masked captures, configured XKB layouts on the lock screen.
+- **Idle and power:** ext-idle-notify v2, idle-inhibit, output power, dim/lock/screen-off/suspend policy, and supervised `lock --watch` ([spec](phase1.md#idle-and-power)).
 - **Protocols:** decoration, single-pixel, alpha-modifier, content-type, dialog, bell, toplevel-tag, foreign, security-context, toplevel-drag, fifo, commit-timing, DRM lease (fake), activation, cursor-shape, toplevel icons.
 
 ## Stage 2: bug fixing and performance

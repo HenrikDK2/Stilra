@@ -41,6 +41,7 @@ impl State {
         for &raw in records {
             devices.feed(id, raw, &mut |event, devices_output| match event {
                 Event::TouchDown { .. } | Event::TouchMotion { .. } | Event::Tablet(_) => {
+                    self.note_input();
                     let index = *output_index.get_or_insert_with(|| {
                         self.outputs
                             .iter()
@@ -58,6 +59,7 @@ impl State {
                     self.touch_event(id, time, 0, event);
                 }
                 Event::TabletPadButton { button, down } => {
+                    self.note_input();
                     self.tablets.pad_button(id, time, button, down)
                 }
                 _ => self.apply_input(time, event),
@@ -96,7 +98,10 @@ impl State {
             Event::Scroll { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Finger),
             Event::Wheel { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Wheel),
             Event::ScrollEnd => self.pointer_scroll_end(time),
-            gesture => self.gesture_event(time, gesture),
+            gesture => {
+                self.note_input();
+                self.gesture_event(time, gesture);
+            }
         }
     }
 
@@ -110,6 +115,8 @@ impl State {
     }
 
     fn pointer_scroll(&mut self, time: u32, dx: f64, dy: f64, source: AxisSource) {
+        self.note_input();
+
         for pointer in self.pointer_targets() {
             if pointer.version() >= 5 {
                 pointer.axis_source(source);

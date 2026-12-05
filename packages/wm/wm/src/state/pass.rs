@@ -6,6 +6,9 @@ use wayland_server::DisplayHandle;
 impl State {
     /// Send batched protocol updates, then prepare captures for the coming draw.
     pub(crate) fn before_draw(&mut self, display: &DisplayHandle) {
+        // Input and inhibitor changes of this pass end idle before the frame is drawn.
+        self.idle_after_dispatch();
+
         // First: the frame shows animations at the time it is drawn.
         self.animate(stilra_sys::time::monotonic_ns());
         self.sync_output_globals(display);

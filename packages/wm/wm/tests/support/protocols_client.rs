@@ -13,7 +13,7 @@ use wayland_protocols::wp::cursor_shape::v1::client::{
 
 use super::{
     activation_client, cursor_surface_client, decoration_client, dialog_client, geometry_client,
-    icon_client, ime_client,
+    icon_client, idle_client, ime_client,
 };
 
 #[derive(Default)]
@@ -86,6 +86,9 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-export" => foreign_export_client::run(&globals, &mut queue, &mut probe),
         "proto-activate-env" => activation_client::env(&globals, &mut queue, &mut probe),
         "proto-icon" => icon_client::run(&conn, &globals, &mut queue, &mut probe),
+        "proto-idle-notify" => idle_client::notify(&globals, &mut queue, &mut probe),
+        "proto-idle-inhibit" => idle_client::inhibit(&globals, &mut queue, &mut probe),
+        "proto-output-power" => idle_client::output_power(&globals, &mut queue, &mut probe),
         "proto-text-input" => ime_client::text_input(&globals, &mut queue, &mut probe),
         "proto-input-method" => ime_client::input_method(&globals, &mut queue, &mut probe),
         "proto-input-method-second" => ime_client::second_method(&globals, &mut queue, &mut probe),

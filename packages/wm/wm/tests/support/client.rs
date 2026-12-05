@@ -77,6 +77,7 @@ mod foreign_export_client;
 mod geometry_client;
 mod harness;
 mod icon_client;
+mod idle_client;
 mod ime_client;
 mod input_client;
 mod modes;
