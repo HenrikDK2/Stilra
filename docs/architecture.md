@@ -171,7 +171,7 @@ and completion live in `capture/pace_copy.rs`.
 ## Docs
 
 - [Structure moves](design/structure-moves.md): component folders, source paths and commit order
-- [Codex optimization PR](prompts/codex-perf-pr.md): Codex cloud task prompt for a solo optimization phase delivered as a PR
+- [Codex optimization PR](prompts/codex-perf-pr.md): Codex cloud task prompt: lead plus Sol subagents per area, delivered as one PR
 - [Shell client API](design/app-api.md): facade design, package counts and migration slices
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
