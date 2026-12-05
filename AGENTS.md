@@ -24,7 +24,7 @@ Prefix `nix develop -c`.
 
 ## Rules
 
-- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Branch must pass `just check` alone.
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Branch must pass `just check` alone (Markdown-only: `just check-docs`).
 - One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
@@ -57,7 +57,7 @@ Prefix `nix develop -c`.
 - No network, builds or `nix` in tests. Parallel, private socket/state per flow. Small output, lightest client, real terminal only if under test.
 - Runner allows 0.5 s/flow × `WM_FLOW_BUDGET_SCALE` (default 1). Only for budget overrun, retry once at higher scale. Investigate if repeated at scale 4 or own flow.
 - Prefer extending flows; bug fix must have flow failing before and passing after. Reuse existing flow if it can hit regression.
-- Iterate with `just flow <name>` or `cargo clippy -p <crate>`. Lint/test required. Full `just check` at slice end after final rebase; never twice unchanged or immediately after standalone lint.
+- Iterate with `just flow <name>` or `cargo clippy -p <crate>`. Lint/test required. Full `just check` at slice end after final rebase; never twice unchanged or immediately after standalone lint. Markdown-only change: `just check-docs` only, no tests or builds.
 
 ## Tokens
 

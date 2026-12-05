@@ -17,6 +17,9 @@ workspace-tests: flow-tools
 [parallel]
 lint: lint-shaders lint-quality lint-docs lint-policy lint-rust
 
+# Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
+check-docs: lint-docs lint-policy
+
 [private]
 lint-shaders:
     ./scripts/checks/shaders

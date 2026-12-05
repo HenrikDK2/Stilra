@@ -68,12 +68,19 @@ sha=$(git rev-parse HEAD)
 python3 scripts/checks/check-lines.py >"$lines_log" 2>&1 ||
     fail "check-lines.py" "$?" "$lines_log"
 
-WM_FLOW_BUDGET_SCALE="$scale" nix develop -c just check >"$log" 2>&1
+# A merge that changes only Markdown files cannot affect builds or flows,
+# so it runs the doc and policy checks instead of the full gate.
+check_recipe=check
+if ! git diff --name-only "$sha^1" "$sha" | grep -qv '\.md$'; then
+    check_recipe=check-docs
+fi
+
+WM_FLOW_BUDGET_SCALE="$scale" nix develop -c just "$check_recipe" >"$log" 2>&1
 status=$?
 echo "EXIT=$status" >>"$log"
 
 if [ "$status" -ne 0 ]; then
-    fail "just check" "$status" "$log"
+    fail "just $check_recipe" "$status" "$log"
 fi
 
 git worktree prune >>"$log" 2>&1
@@ -85,4 +92,4 @@ for candidate in "${branch%-a}" "${branch%-a}-a"; do
     fi
 done
 
-printf '%s check ok %s\n' "$sha" "$log"
+printf '%s %s ok %s\n' "$sha" "$check_recipe" "$log"
