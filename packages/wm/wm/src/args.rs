@@ -12,6 +12,8 @@ pub struct Options {
     pub size: (i32, i32),
     /// `--size` was given; otherwise nested picks a size from the host output.
     pub size_given: bool,
+    /// `--outputs N`: headless outputs, each `size`, side by side.
+    pub outputs: usize,
     pub path: Option<PathBuf>,
     pub dump: Option<PathBuf>,
     pub backend: String,
@@ -77,6 +79,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut config = None;
     let mut size = (1920, 1080);
     let mut size_given = false;
+    let mut outputs = 1;
     let mut path = None;
     let mut dump = None;
     let mut backend = "headless".to_string();
@@ -162,6 +165,13 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
                     return Err("invalid size".into());
                 }
             }
+            "--outputs" => {
+                outputs = v.parse()?;
+
+                if !(1..=8).contains(&outputs) {
+                    return Err("--outputs takes 1 to 8".into());
+                }
+            }
             "--trace" => path = Some(PathBuf::from(v)),
             "--dump" => dump = Some(PathBuf::from(v)),
             "--terminal" => terminal = Some(v),
@@ -180,6 +190,10 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
 
     if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
         return Err("backend unavailable".into());
+    }
+
+    if outputs > 1 && backend != "headless" {
+        return Err("--outputs needs the headless backend".into());
     }
 
     if planes.is_some() && backend != "headless" {
@@ -203,6 +217,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         config,
         size,
         size_given,
+        outputs,
         path,
         dump,
         backend,

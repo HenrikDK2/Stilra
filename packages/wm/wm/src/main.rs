@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config,
         mut size,
         size_given,
+        outputs,
         path,
         dump,
         backend,
@@ -161,8 +162,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         config.layouts,
     )?;
     s.outputs[0].refresh_mhz = refresh_mhz;
+    s.add_outputs(outputs - 1);
     handlers::output::register(&handle, &mut s);
-    renderer.open_into(&mut s, gpu_retry, &backend, size, scale)?;
+    renderer.open_into(&mut s, gpu_retry, &backend, (s.w, s.h), scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";

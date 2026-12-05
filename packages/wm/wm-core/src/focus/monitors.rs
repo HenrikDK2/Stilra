@@ -1,0 +1,240 @@
+//! Monitors: each output shows one workspace (sway-like). Focus, workspace
+//! switches and window moves across outputs, and output add/remove.
+
+use super::area::relocate;
+use super::{Desktop, Monitor, WORKSPACES};
+use crate::action::Direction;
+use crate::layout::Rect;
+
+impl Desktop {
+    pub fn monitor_count(&self) -> usize {
+        self.monitors.len()
+    }
+
+    pub fn focused_monitor(&self) -> usize {
+        self.focused
+    }
+
+    /// Workspace shown on `monitor`.
+    pub fn workspace_on(&self, monitor: usize) -> Option<usize> {
+        Some(self.monitors.get(monitor)?.workspace)
+    }
+
+    /// Monitor showing `workspace`, if any.
+    pub fn monitor_of_workspace(&self, workspace: usize) -> Option<usize> {
+        self.monitors.iter().position(|m| m.workspace == workspace)
+    }
+
+    pub(super) fn shown(&self, workspace: usize) -> bool {
+        self.monitor_of_workspace(workspace).is_some()
+    }
+
+    /// Monitor showing the window `id`, if its workspace is shown.
+    pub fn window_monitor(&self, id: u32) -> Option<usize> {
+        self.monitor_of_workspace(self.workspace_of(id)?)
+    }
+
+    /// Focused window on `monitor`'s workspace.
+    pub fn current_on(&self, monitor: usize) -> Option<u32> {
+        let space = &self.spaces[self.monitors.get(monitor)?.workspace];
+        Some(space.windows.get(space.index)?.id)
+    }
+
+    /// Moves keyboard focus to another monitor; out-of-range is ignored.
+    pub fn focus_monitor(&mut self, monitor: usize) {
+        if monitor < self.monitors.len() {
+            self.focused = monitor;
+        }
+    }
+
+    /// Window rectangle while its workspace is shown on any monitor.
+    pub fn rect(&self, id: u32) -> Option<Rect> {
+        self.monitors
+            .iter()
+            .flat_map(|m| &self.spaces[m.workspace].windows)
+            .find(|w| w.id == id)
+            .map(|w| w.rect)
+    }
+
+    /// Focuses a window on a shown workspace and its monitor; floating
+    /// windows rise to the top of the stack.
+    pub fn focus(&mut self, id: u32) {
+        let Some(monitor) = self.window_monitor(id) else {
+            return;
+        };
+
+        self.focused = monitor;
+        let space = &mut self.spaces[self.monitors[monitor].workspace];
+        let Some(i) = space.windows.iter().position(|w| w.id == id) else {
+            return;
+        };
+
+        if space.windows[i].floating {
+            space.windows[i..].rotate_left(1);
+            space.index = space.windows.len() - 1;
+        } else {
+            space.index = i;
+        }
+    }
+
+    /// Activates a workspace: focuses the monitor already showing it, else
+    /// shows it on the focused monitor. Out-of-range indices are ignored.
+    pub fn switch(&mut self, workspace: usize) {
+        if workspace >= WORKSPACES {
+            return;
+        }
+
+        if let Some(monitor) = self.monitor_of_workspace(workspace) {
+            self.focused = monitor;
+        } else {
+            let area = self.monitors[self.focused].area;
+            self.monitors[self.focused].workspace = workspace;
+            self.fit(workspace, area);
+        }
+
+        let destination = &mut self.spaces[workspace];
+
+        if destination.index >= destination.windows.len() {
+            destination.index = 0;
+        }
+    }
+
+    /// Moves the focused window to another workspace without following it.
+    /// It lands on top of the floating stack if it floats there, else in the
+    /// first tiled slot; floating windows move along when the destination
+    /// is tiled for another area.
+    pub fn send(&mut self, workspace: usize) {
+        let active = self.active();
+
+        if workspace >= WORKSPACES || workspace == active {
+            return;
+        }
+
+        let Some(id) = self.current() else {
+            return;
+        };
+
+        let mut window = self.spaces[active]
+            .remove(id)
+            .expect("focused window is on the active workspace");
+        let old = self.spaces[active].area;
+        let destination = &mut self.spaces[workspace];
+        window.floating |= destination.floating_mode;
+
+        if window.floating && destination.area != old {
+            window.rect = relocate(window.rect, old, destination.area);
+        }
+
+        destination.index = if window.floating {
+            destination.windows.len()
+        } else {
+            0
+        };
+        destination.windows.insert(destination.index, window);
+
+        self.retile(workspace);
+
+        self.retile(active)
+    }
+
+    /// Moves the focused window to the workspace shown on `monitor` and
+    /// follows it there.
+    pub fn move_to_monitor(&mut self, monitor: usize) {
+        let (Some(workspace), Some(id)) = (self.workspace_on(monitor), self.current()) else {
+            return;
+        };
+
+        self.send(workspace);
+        self.focus(id);
+    }
+
+    /// Moves floating window `id` onto the workspace shown on `monitor`,
+    /// keeping its rectangle, and focuses it there (a window dropped on
+    /// another output). Tiled windows and unknown ids are ignored.
+    pub fn adopt(&mut self, id: u32, monitor: usize) {
+        let (Some(from), Some(to)) = (self.workspace_of(id), self.workspace_on(monitor)) else {
+            return;
+        };
+
+        if from == to || !self.floating(id) {
+            return;
+        }
+
+        let window = self.spaces[from]
+            .remove(id)
+            .expect("workspace_of found the window");
+        self.spaces[to].windows.push(window);
+        self.retile(from);
+        self.focus(id);
+    }
+
+    /// Focuses the neighbour monitor toward `direction`, or with `swap`
+    /// moves the focused window there. No neighbour: nothing happens.
+    pub(super) fn cross(&mut self, direction: Direction, swap: bool) {
+        let Some(monitor) = self.neighbor(direction) else {
+            return;
+        };
+
+        if swap {
+            self.move_to_monitor(monitor);
+        } else {
+            self.focused = monitor;
+        }
+    }
+
+    /// Nearest monitor whose center lies past the focused monitor's edge
+    /// toward `direction`.
+    fn neighbor(&self, direction: Direction) -> Option<usize> {
+        let from = self.monitors[self.focused].area;
+        let center = |r: Rect| (2 * r.x + r.w, 2 * r.y + r.h);
+        let (fx, fy) = center(from);
+
+        self.monitors
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != self.focused)
+            .filter_map(|(i, monitor)| {
+                let (x, y) = center(monitor.area);
+
+                let ahead = match direction {
+                    Direction::Left => fx - x,
+                    Direction::Right => x - fx,
+                    Direction::Up => fy - y,
+                    Direction::Down => y - fy,
+                };
+
+                let across = match direction {
+                    Direction::Left | Direction::Right => (fy - y).abs(),
+                    Direction::Up | Direction::Down => (fx - x).abs(),
+                };
+
+                (ahead > 0).then_some(((across, ahead), i))
+            })
+            .min()
+            .map(|(_, i)| i)
+    }
+
+    /// Sets one usable area per output after outputs were added or removed.
+    ///
+    /// A new monitor shows the lowest workspace no monitor shows. Workspaces
+    /// of removed monitors stay, hidden, with their windows; they fit the
+    /// focused monitor when shown again.
+    pub fn set_monitors(&mut self, areas: &[Rect]) {
+        assert!(!areas.is_empty());
+        self.monitors.truncate(areas.len());
+
+        while self.monitors.len() < areas.len() {
+            let workspace = (0..WORKSPACES)
+                .find(|&w| !self.shown(w))
+                .expect("more workspaces than monitors");
+            let area = areas[self.monitors.len()];
+            self.monitors.push(Monitor { area, workspace });
+        }
+
+        self.focused = self.focused.min(self.monitors.len() - 1);
+
+        for (monitor, &area) in areas.iter().enumerate() {
+            self.set_monitor_area(monitor, area);
+        }
+    }
+}

@@ -19,10 +19,15 @@ requests!(
             surface,
             layer: WEnum::Value(layer),
             namespace,
-            ..
+            output,
         } = req
         {
             let role = init.init(id, surface.clone());
+            // A null output means the focused one.
+            let output_id = output
+                .as_ref()
+                .map(super::output::output_id)
+                .unwrap_or_else(|| s.outputs[s.model.focused_monitor()].id);
 
             if let Some(surf) = s.prepare(&surface) {
                 surf.initial_layer = stack(layer);
@@ -31,7 +36,8 @@ requests!(
                 surf.layer_layout = surf.pending_layer;
                 surf.stack = stack(layer);
                 surf.layer = Some(role);
-                surf.layer_namespace = namespace
+                surf.layer_namespace = namespace;
+                surf.layer_output = output_id
             } else {
                 role.post_error(0u32, "missing surface")
             }

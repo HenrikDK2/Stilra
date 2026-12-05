@@ -7,11 +7,11 @@ use wayland_protocols::xdg::xdg_output::zv1::server::{
 pub(crate) type XdgOutput = xdg_output::ZxdgOutputV1;
 
 /// Registers the xdg-output manager and one `wl_output` global per output.
-pub fn register(d: &DisplayHandle, state: &mut State) {
-    d.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
+pub fn register(display: &DisplayHandle, state: &mut State) {
+    display.create_global::<State, xdg_output_manager::ZxdgOutputManagerV1, _>(3, ());
 
     for index in 0..state.outputs.len() {
-        state.register_output(d, index);
+        state.register_output(display, index);
     }
 }
 
@@ -139,9 +139,9 @@ fn send_xdg_output(state: &State, object: &xdg_output::ZxdgOutputV1) {
 
 impl State {
     /// Creates the `wl_output` global of output `index`.
-    pub fn register_output(&mut self, d: &DisplayHandle, index: usize) {
+    pub fn register_output(&mut self, display: &DisplayHandle, index: usize) {
         let id = self.outputs[index].id;
-        let global = d.create_global::<State, wl_output::WlOutput, _>(4, id);
+        let global = display.create_global::<State, wl_output::WlOutput, _>(4, id);
         self.outputs[index].global = Some(global);
     }
 

@@ -52,6 +52,25 @@ impl State {
         self.arrange();
     }
 
+    /// Moves keyboard focus to the output under the pointer once it crossed
+    /// onto another one. A single output returns at once.
+    pub(super) fn follow_output(&mut self, position: (f64, f64)) {
+        if self.outputs.len() < 2 {
+            return;
+        }
+
+        let index = self.output_at(position);
+
+        if index == self.model.focused_monitor() || self.focus_locked() {
+            return;
+        }
+
+        self.model.focus_monitor(index);
+        let text = format!("output-focus {}", self.outputs[index].name);
+        self.trace.push(crate::trace::Event::Text(text.into()));
+        self.arrange();
+    }
+
     /// Focus must stay put during drags and held buttons, under a popup grab
     /// and while an exclusive-keyboard layer surface (launcher, lock) is up.
     fn focus_locked(&self) -> bool {

@@ -38,10 +38,23 @@ impl Desktop {
         self.retile(workspace);
     }
 
-    /// Floating windows on the active workspace, bottom to top.
+    /// Floating windows on shown workspaces, bottom to top; the focused
+    /// monitor's come last.
     pub fn stack(&self) -> impl Iterator<Item = u32> + '_ {
-        let space = &self.spaces[self.active];
-        space.windows[space.tiled()..].iter().map(|w| w.id)
+        let focused = self.focused;
+        let others = self
+            .monitors
+            .iter()
+            .enumerate()
+            .filter(move |&(i, _)| i != focused)
+            .map(|(_, monitor)| monitor);
+
+        others
+            .chain(std::iter::once(&self.monitors[focused]))
+            .flat_map(|monitor| {
+                let space = &self.spaces[monitor.workspace];
+                space.windows[space.tiled()..].iter().map(|w| w.id)
+            })
     }
 
     pub fn floating(&self, id: u32) -> bool {
@@ -54,7 +67,7 @@ impl Desktop {
     /// A newly floating window uses its last floating rectangle, else
     /// `initial`; a newly tiled window returns to its previous slot.
     pub fn set_float(&mut self, id: u32, floating: bool, initial: Rect) -> bool {
-        let space = &mut self.spaces[self.active];
+        let space = &mut self.spaces[self.active()];
         let Some(i) = space
             .windows
             .iter()
@@ -76,20 +89,19 @@ impl Desktop {
         }
 
         space.windows.insert(space.index, window);
-        self.retile(self.active);
+        self.retile(self.active());
 
         true
     }
 
     /// Moves a floating window on the active workspace, kept reachable.
     pub fn place(&mut self, id: u32, rect: Rect) {
-        let Some(window) = self.spaces[self.active]
-            .windows
-            .iter_mut()
-            .find(|w| w.id == id && w.floating)
-        else {
+        let space = &mut self.spaces[self.active()];
+        let area = space.area;
+        let Some(window) = space.windows.iter_mut().find(|w| w.id == id && w.floating) else {
             return;
         };
-        window.rect = bounded(rect, self.area);
+
+        window.rect = bounded(rect, area);
     }
 }

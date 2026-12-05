@@ -59,6 +59,7 @@ impl State {
             layer_layout: Default::default(),
             pending_layer: Default::default(),
             layer_bounds: Rect::default(),
+            layer_output: 0,
             stack: 0,
             mapped: false,
             commit_generation: 0,

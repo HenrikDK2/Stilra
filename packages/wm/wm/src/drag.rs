@@ -114,6 +114,10 @@ impl State {
             if self.drag.is_some_and(|d| d.button == button) {
                 let d = self.drag.take().unwrap();
 
+                if !d.resize {
+                    self.drop_on_output(d.id);
+                }
+
                 if d.consumed {
                     self.repoint(0, self.host.position.0, self.host.position.1);
                 }

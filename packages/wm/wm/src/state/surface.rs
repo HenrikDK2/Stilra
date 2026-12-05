@@ -57,6 +57,8 @@ pub struct Surface {
     pub layer_layout: layers::LayerLayout,
     pub pending_layer: layers::LayerLayout,
     pub layer_bounds: Rect,
+    /// Output id a layer surface sits on; 0 for other roles.
+    pub layer_output: u32,
     pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
     pub mapped: bool,
     pub commit_generation: u64,
