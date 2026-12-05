@@ -8,6 +8,19 @@ use chunks::be_u32;
 
 const IHDR_LEN: usize = 13;
 
+pub(super) fn icon_depth(chunks: &[u8]) -> Result<u16, Error> {
+    let prefix = chunks.get(..8).ok_or("truncated PNG header")?;
+
+    if be_u32(&prefix[..4])? as usize != IHDR_LEN || &prefix[4..] != b"IHDR" {
+        return Err("missing PNG header");
+    }
+
+    let data = chunks.get(8..8 + IHDR_LEN).ok_or("truncated PNG header")?;
+    let header = Header::parse(data)?;
+
+    Ok((header.channels * header.depth) as u16)
+}
+
 /// Color type field of IHDR.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ColorType {
