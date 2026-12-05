@@ -66,6 +66,24 @@ impl Activation {
         self.lifetime_ns = LIFETIME_NS / u64::from(scale.max(1));
     }
 
+    /// Whether toplevel surface `id` waits for attention.
+    pub fn is_urgent(&self, id: u32) -> bool {
+        self.urgent.contains(&id)
+    }
+
+    /// Marks or unmarks toplevel surface `id`; true when that changed anything.
+    pub fn set_urgent(&mut self, id: u32, urgent: bool) -> bool {
+        let known = self.urgent.contains(&id);
+
+        match (urgent, known) {
+            (true, false) => self.urgent.push(id),
+            (false, true) => self.urgent.retain(|marked| *marked != id),
+            _ => return false,
+        }
+
+        true
+    }
+
     /// A new unguessable token name.
     pub fn issue(&mut self, valid: bool) -> String {
         self.count += 1;
@@ -181,11 +199,13 @@ impl State {
         let focus = self.activation.redeem(name);
 
         if focus {
-            self.activation.urgent.retain(|urgent| *urgent != id);
+            self.activation.set_urgent(id, false);
             self.activate_toplevel(id);
-        } else if !self.activation.urgent.contains(&id) {
-            self.activation.urgent.push(id);
+        } else {
+            self.activation.set_urgent(id, true);
         }
+
+        self.panel.dirty = true;
 
         let event = ProtocolEvent::Activation { surface: id, focus };
         self.trace.push(Event::Protocol(event));
@@ -205,6 +225,7 @@ impl State {
 
         let focused = self.focused.as_ref();
         let surfaces = &self.surfaces;
+        let before = self.activation.urgent.len();
 
         self.activation.urgent.retain(|id| {
             surfaces
@@ -212,5 +233,7 @@ impl State {
                 .find(|s| s.id == *id)
                 .is_some_and(|s| s.obj.is_alive() && Some(&s.obj) != focused)
         });
+
+        self.panel.dirty |= self.activation.urgent.len() != before;
     }
 }

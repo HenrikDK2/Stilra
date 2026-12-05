@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="2">
+  <interface name="wm_panel_v1" version="3">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -40,6 +40,13 @@
       <arg name="height" type="uint"/>
       <arg name="app_id" type="string"/>
       <arg name="focused" type="uint" summary="1 for keyboard focus, otherwise 0"/>
+    </event>
+    <event name="urgent" since="3">
+      <description summary="the window announced just before wants attention">
+        Sent right after the window event of a window that asked for attention
+        (xdg-activation without a valid token, or an X11 urgency hint) and has
+        not got focus since. Windows without this event are not urgent.
+      </description>
     </event>
     <event name="done"/>
     <enum name="capture_kind">

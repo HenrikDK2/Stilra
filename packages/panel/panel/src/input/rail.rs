@@ -1,0 +1,129 @@
+//! Rail pointer input that runs before the generic handling: the app menu, tooltips,
+//! right click on app tiles and the scroll wheel over pills and tiles.
+
+use super::SurfaceKey;
+use crate::{State, rail_actions::RailAction, widgets::Kind};
+use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
+
+/// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
+const SCROLL_STEP: f64 = 10.;
+
+impl State {
+    /// Handles `event` when it belongs to the rail's app tiles or switcher, or to the
+    /// open app menu. `true` when consumed.
+    pub(super) fn rail_pointer(&mut self, key: SurfaceKey, event: PointerEvent) -> bool {
+        let (x, y) = self.seat.position();
+        let Some(screen) = self.screens.get_mut(&key.output) else {
+            return false;
+        };
+
+        if let PointerEvent::Button { pressed: true, .. } = event {
+            screen.close_tip();
+        }
+
+        if screen.app_menu.is_some() {
+            return menu_event(screen, key.popup, event);
+        }
+
+        if key.popup {
+            return false;
+        }
+
+        let Some(rail) = &screen.rail else {
+            return false;
+        };
+
+        // A workspace switch clears hover until the pointer moves; the wheel still works.
+        let Some(index) = rail
+            .pointer
+            .hovered()
+            .or_else(|| rail.hit(x.floor() as i32, y.floor() as i32))
+        else {
+            return false;
+        };
+        let kind = rail.widgets[index].kind;
+
+        match event {
+            PointerEvent::Button {
+                button: BUTTON_RIGHT,
+                pressed,
+                ..
+            } if matches!(kind, Kind::Dock(_)) => {
+                if pressed {
+                    screen.rail_actions.push(RailAction::OpenMenu(index));
+                }
+
+                true
+            }
+            PointerEvent::Scroll { vertical } if matches!(kind, Kind::Cell(_) | Kind::Dock(_)) => {
+                scroll(screen, index, vertical);
+
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Pointer events while the app menu is open: rows react in the popup, a click anywhere
+/// else closes the menu and is not passed on.
+fn menu_event(screen: &mut crate::Screen, popup: bool, event: PointerEvent) -> bool {
+    match event {
+        PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } if popup => {
+            screen.hover_app_menu(Some((x, y)));
+            true
+        }
+        PointerEvent::Leave if popup => {
+            screen.hover_app_menu(None);
+            true
+        }
+        PointerEvent::Button {
+            button, pressed, ..
+        } => {
+            if !pressed {
+                return true;
+            }
+
+            let row = screen.app_menu.as_ref().and_then(|menu| menu.hover);
+
+            match (popup, row) {
+                (true, Some(row)) if button == BUTTON_LEFT => screen.run_menu_row(row),
+                (true, _) => {}
+                (false, _) => screen.close_app_menu(),
+            }
+
+            true
+        }
+        PointerEvent::Scroll { .. } => popup,
+        _ => false,
+    }
+}
+
+/// Wheel over a switcher pill or an app tile: next or previous workspace or window.
+fn scroll(screen: &mut crate::Screen, index: usize, vertical: f64) {
+    if screen.scroll_total.signum() != vertical.signum() {
+        screen.scroll_total = 0.;
+    }
+
+    screen.scroll_total += vertical;
+
+    if screen.scroll_total.abs() < SCROLL_STEP {
+        return;
+    }
+
+    let forward = screen.scroll_total > 0.;
+    screen.scroll_total = 0.;
+
+    let Some(rail) = &screen.rail else { return };
+
+    let action = match rail.widgets[index].kind {
+        Kind::Cell(_) => RailAction::StepWorkspace(forward),
+        Kind::Dock(_) => match rail.app_at(index) {
+            Some(app) => RailAction::Cycle(app.ids.clone(), forward),
+            None => return,
+        },
+        _ => return,
+    };
+
+    screen.rail_actions.push(action);
+}

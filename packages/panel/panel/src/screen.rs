@@ -39,6 +39,15 @@ pub struct Screen {
     clock_open: bool,
     /// Dashboard glass painted last; a change repaints the surface.
     glass: stilra_ui::Rect,
+    /// Context menu of an app tile while its popup is open.
+    pub app_menu: Option<crate::app_menu::AppMenu>,
+    /// App tile under the pointer, waiting for the tooltip delay.
+    pub tip_hover: Option<usize>,
+    /// The tooltip timer must be restarted or cancelled.
+    pub tip_arm: bool,
+    /// Scroll distance gathered towards the next step.
+    pub scroll_total: f64,
+    pub tip: Option<crate::app_tip::Tip>,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
@@ -80,6 +89,11 @@ impl Screen {
             }),
             clock_open: false,
             glass: Default::default(),
+            app_menu: None,
+            tip_hover: None,
+            tip_arm: false,
+            scroll_total: 0.,
+            tip: None,
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),

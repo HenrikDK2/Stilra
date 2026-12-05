@@ -52,7 +52,7 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 wallpaper WxH SEED PATH\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
     \x20 stream\n\
-    \x20 pointer [move X Y | button left|right down|up | drag left|right X Y]\n\
+    \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
     \x20 surface [still|animate|progress [FRAMES]|gated [FRAMES]|commits|step|keys|ready-keys]\n\
     \x20 xsurface PID keys|properties COUNT\n\
     \x20 busy\n\

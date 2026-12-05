@@ -1,4 +1,6 @@
 mod actions;
+mod panel_events;
+pub use actions::WindowInfo;
 
 use crate::{
     State,
@@ -19,9 +21,13 @@ use wayland_protocols_wlr::foreign_toplevel::v1::client::{
     zwlr_foreign_toplevel_manager_v1::ZwlrForeignToplevelManagerV1 as WindowManager,
 };
 
+/// A window handle of the foreign-toplevel protocol.
+pub type WindowHandle = Window;
+
 #[derive(Default)]
 struct Toplevel {
     app: String,
+    title: String,
     active: bool,
     handle: Option<Window>,
     /// Order the window appeared in; app tiles list apps by it.
@@ -51,13 +57,21 @@ pub struct Desktop {
     pending_workspace: usize,
     pending_sketch: [Vec<stilra_ui::Rect>; 10],
     pub sketch: [Vec<stilra_ui::Rect>; 10],
+    /// App ID of the window announced last, which an urgent event refers to.
+    last_app: String,
+    pending_urgent: [Vec<String>; 10],
+    /// Per workspace: app IDs of windows that asked for attention.
+    urgent: [Vec<String>; 10],
     changed_sketch: [bool; 10],
     pub changed: bool,
 }
 
 impl Workspaces for Desktop {
     fn workspace(&self, index: usize) -> Workspace {
-        self.committed[index].unwrap_or(Workspace::Empty)
+        match self.committed[index].unwrap_or(Workspace::Empty) {
+            Workspace::Occupied if !self.urgent[index].is_empty() => Workspace::Urgent,
+            state => state,
+        }
     }
 }
 
@@ -187,6 +201,13 @@ impl Dispatch<Window, ()> for State {
 
                 pending.app = app_id
             }
+            window::Event::Title { title } => {
+                desktop
+                    .pending_windows
+                    .entry(handle.id())
+                    .or_default()
+                    .title = title;
+            }
             window::Event::State { state } => {
                 desktop
                     .pending_windows
@@ -202,6 +223,7 @@ impl Dispatch<Window, ()> for State {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
                 let committed = desktop.windows.entry(handle.id()).or_default();
                 committed.app.clone_from(&pending.app);
+                committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
                 committed.handle.clone_from(&pending.handle);
                 committed.seq = pending.seq;
@@ -214,75 +236,6 @@ impl Dispatch<Window, ()> for State {
                 handle.destroy();
             }
             _ => {}
-        }
-    }
-}
-
-impl Dispatch<WmPanelV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        object: &WmPanelV1,
-        event: panel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        match event {
-            panel::Event::Show {
-                origin: wayland_client::WEnum::Value(origin),
-            } => {
-                let output = state
-                    .seat
-                    .keyboard_focus()
-                    .or(state.seat.pointer_focus())
-                    .map(|key| key.output)
-                    .or_else(|| state.screens.keys().next().copied());
-                if let Some(screen) = output.and_then(|id| state.screens.get_mut(&id)) {
-                    screen.show(origin);
-                }
-            }
-            panel::Event::Workspace { workspace, mode } if (1..=10).contains(&workspace) => {
-                let index = workspace as usize - 1;
-                state.desktop.pending_workspace = index;
-                state.desktop.pending_sketch[index].clear();
-                state.desktop.changed_sketch[index] = true;
-                state.desktop.pending_modes[workspace as usize - 1] =
-                    mode == wayland_client::WEnum::Value(panel::Mode::Floating)
-            }
-            panel::Event::Window {
-                x,
-                y,
-                width,
-                height,
-                ..
-            } => {
-                state.desktop.pending_sketch[state.desktop.pending_workspace].push(
-                    stilra_ui::Rect::new(x as i32, y as i32, width as i32, height as i32),
-                );
-            }
-            panel::Event::Done => {
-                let desktop = &mut state.desktop;
-
-                for (i, changed) in desktop.changed_sketch.iter_mut().enumerate() {
-                    if !std::mem::take(changed) {
-                        continue;
-                    }
-
-                    std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
-
-                    for screen in state.screens.values_mut() {
-                        if let Some(popup) = &mut screen.popup
-                            && popup.detail == crate::popup::Detail::Workspace(i + 1)
-                        {
-                            popup.dirty = true;
-                        }
-                    }
-                }
-
-                state.desktop.modes = state.desktop.pending_modes;
-                state.desktop.changed = true;
-            }
-            event => state.live.handle(object, event),
         }
     }
 }
@@ -303,7 +256,7 @@ pub fn bind(
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());
         }
         "wm_panel_v1" => {
-            registry.bind::<WmPanelV1, _, _>(name, version.min(2), queue, ());
+            registry.bind::<WmPanelV1, _, _>(name, version.min(3), queue, ());
         }
         _ => {}
     }

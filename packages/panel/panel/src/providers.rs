@@ -4,6 +4,8 @@ use stilra_raster::IconKind;
 pub enum Workspace {
     Empty,
     Occupied,
+    /// Occupied, with a window that asked for attention.
+    Urgent,
     Active,
 }
 
@@ -15,6 +17,8 @@ pub trait Workspaces {
 pub struct AppWindows {
     pub focused: bool,
     pub count: usize,
+    /// A window of the app asked for attention.
+    pub urgent: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]

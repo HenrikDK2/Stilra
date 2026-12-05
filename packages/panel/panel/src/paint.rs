@@ -1,3 +1,4 @@
+mod app_menu;
 mod calendar;
 mod detail;
 mod dock_icon;
@@ -95,7 +96,7 @@ impl<'a> Painter<'a> {
         let rect = widget.rect;
 
         match widget.kind {
-            Kind::Cell(Workspace::Occupied) => self.round(
+            Kind::Cell(Workspace::Occupied | Workspace::Urgent) => self.round(
                 Rect::new(rect.x + rect.width - 10, rect.y + 6, 4, 4),
                 2,
                 colors.detail,

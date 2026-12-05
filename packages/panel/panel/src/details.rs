@@ -20,6 +20,8 @@ pub enum Prompt {
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
     pub options: &'a Options,
+    pub menu: Option<&'a crate::app_menu::AppMenu>,
+    pub tip: Option<&'a crate::app_tip::Tip>,
     pub calendar: &'a crate::calendar::Calendar,
     pub live: &'a mut crate::live::Capture,
 }

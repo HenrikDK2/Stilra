@@ -10,6 +10,7 @@ workspace = true
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 stilra-sys = { workspace = true }
+stilra-os = { workspace = true }
 stilra-config = { workspace = true }
 stilra-color = { workspace = true }
 stilra-raster = { workspace = true }

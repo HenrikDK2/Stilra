@@ -1,6 +1,7 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
-use crate::{State, dock::Dock, widgets::Kind};
+use crate::{State, app_menu::MenuAction, dock::Dock, widgets::Kind};
+use std::path::Path;
 
 pub enum RailAction {
     /// Go to workspace 1..=10.
@@ -9,6 +10,13 @@ pub enum RailAction {
     Launch(String),
     /// Focus an app's window (the next one when it already has focus).
     Activate(Vec<String>),
+    /// Focus the next (`true`) or previous window of an app, wrapping.
+    Cycle(Vec<String>, bool),
+    /// Go to the next (`true`) or previous shown workspace.
+    StepWorkspace(bool),
+    /// Open the context menu of the app tile at this widget index.
+    OpenMenu(usize),
+    Menu(MenuAction),
 }
 
 /// The action of a primary click (or Enter) on rail widget `index`; `None` for controls
@@ -37,20 +45,57 @@ pub fn middle(rail: &crate::widgets::Rail, index: usize) -> Option<RailAction> {
 }
 
 impl State {
-    /// Runs the queued rail actions of every screen.
-    pub fn apply_rail_actions(&mut self, dock: &mut Dock) {
-        for screen in self.screens.values_mut() {
-            for action in screen.rail_actions.drain(..) {
-                match action {
-                    RailAction::Workspace(number) => self.desktop.switch_workspace(number),
-                    RailAction::Launch(key) => {
-                        dock.launch(&key);
-                    }
-                    RailAction::Activate(ids) => {
-                        self.desktop.activate_app(&ids);
-                    }
+    /// Runs the queued rail actions of every screen. `config` is the config file that
+    /// pinning rewrites.
+    pub fn apply_rail_actions(&mut self, dock: &mut Dock, config: Option<&Path>) {
+        let queued: Vec<(u32, RailAction)> = self
+            .screens
+            .iter_mut()
+            .flat_map(|(&output, screen)| {
+                screen
+                    .rail_actions
+                    .drain(..)
+                    .map(move |action| (output, action))
+            })
+            .collect();
+
+        for (output, action) in queued {
+            match action {
+                RailAction::Workspace(number) => self.desktop.switch_workspace(number),
+                RailAction::Launch(key) => {
+                    dock.launch(&key);
+                }
+                RailAction::Activate(ids) => {
+                    self.desktop.activate_app(&ids);
+                }
+                RailAction::Cycle(ids, forward) => {
+                    self.desktop.cycle_app(&ids, forward);
+                }
+                RailAction::StepWorkspace(forward) => self.desktop.step_workspace(forward),
+                RailAction::OpenMenu(index) => self.open_app_menu(output, index),
+                RailAction::Menu(action) => self.run_menu_action(action, dock, config),
+            }
+        }
+    }
+
+    fn run_menu_action(&mut self, action: MenuAction, dock: &mut Dock, config: Option<&Path>) {
+        match action {
+            MenuAction::NewWindow(key) => {
+                dock.launch(&key);
+            }
+            MenuAction::Window(handle) => self.desktop.activate_window(&handle),
+            MenuAction::SetBookmarks(keys) => {
+                let Some(path) = config else {
+                    eprintln!("panel: no config file to pin in");
+                    return;
+                };
+
+                if let Err(error) = crate::pin::set_dock(path, &keys) {
+                    eprintln!("panel: pin: {}: {error}", path.display());
                 }
             }
+            MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
+            MenuAction::QuitAll(ids) => self.desktop.close_app(&ids),
         }
     }
 }

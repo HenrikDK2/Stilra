@@ -71,6 +71,7 @@ dependencies = [
  "stilra-font",
  "stilra-icons",
  "stilra-image",
+ "stilra-os",
  "stilra-panel-protocol",
  "stilra-raster",
  "stilra-sys",

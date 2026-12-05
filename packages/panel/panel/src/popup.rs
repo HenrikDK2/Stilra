@@ -4,6 +4,7 @@ use crate::{
     paint::{Painter, Shapes},
 };
 
+use crate::app_menu::AppMenu;
 use stilra_ui::Rect;
 
 use wayland_client::{
@@ -21,6 +22,10 @@ pub enum Detail {
     Calendar,
     /// The Sharing popover of the LIVE chip.
     Live,
+    /// Name and window count of the app tile at this rail widget index.
+    AppTip(usize),
+    /// Context menu of the app tile at this rail widget index.
+    AppMenu(usize),
 }
 
 mod control;
@@ -75,6 +80,7 @@ impl Screen {
                 .widgets
                 .iter()
                 .find(|widget| matches!(widget.kind, crate::widgets::Kind::Clock)),
+            Detail::AppTip(index) | Detail::AppMenu(index) => rail.widgets.get(index),
             Detail::Live => rail
                 .widgets
                 .iter()
@@ -97,9 +103,15 @@ impl Screen {
             return;
         }
 
+        if !matches!(self.detail, Some(Detail::AppMenu(_))) {
+            self.app_menu = None;
+        }
+
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
 
         let (width, height) = match self.detail {
+            Some(Detail::AppMenu(_)) => self.app_menu.as_ref().map_or((0, 0), AppMenu::size),
+            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), crate::app_tip::Tip::size),
             Some(Detail::Live) => (
                 crate::live::popover::WIDTH + 12,
                 live.popover().height.min(self.logical.1 as i32),
@@ -108,6 +120,11 @@ impl Screen {
             Some(Detail::Calendar) => crate::calendar::SIZE,
             _ => (316, 104),
         };
+
+        if width == 0 {
+            self.popup.take();
+            return;
+        }
 
         if self
             .popup
@@ -148,6 +165,13 @@ impl Screen {
         let xdg = shell.get_xdg_surface(&surface, queue, id);
         let role = xdg.get_popup(None, &position, queue, id);
         layer.get_popup(&role);
+
+        if let Some((seat, serial)) = self.app_menu.as_ref().and_then(|menu| menu.grab.as_ref())
+            && matches!(detail, Detail::AppMenu(_))
+        {
+            role.grab(seat, *serial);
+        }
+
         position.destroy();
         surface.commit();
         self.popup = Some(Popup {
@@ -191,6 +215,8 @@ impl Screen {
         let data = crate::details::DetailData {
             desktop,
             options: &self.options,
+            menu: self.app_menu.as_ref(),
+            tip: self.tip.as_ref(),
             calendar: &self.calendar,
             live,
         };
@@ -276,6 +302,10 @@ impl Popup {
             let page = data.live.popover();
             let theme = &content.config.theme;
             painter.live_popover(&mut content.text, theme, body, page, &hover);
+        } else if let (Detail::AppMenu(_), Some(menu)) = (self.detail, data.menu) {
+            painter.app_menu(body, menu, content);
+        } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
+            painter.app_tip(body, tip, content);
         } else if self.detail == Detail::Calendar {
             painter.calendar_popup(content, data.calendar, body);
         } else if self.detail == Detail::Status(Control::Media) {

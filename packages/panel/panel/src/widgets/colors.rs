@@ -32,6 +32,11 @@ impl Widget {
                     colors.text = theme.text1;
                     colors.detail = theme.text2;
                 }
+                Workspace::Urgent => {
+                    colors.fill = theme.occupied;
+                    colors.text = theme.danger;
+                    colors.detail = theme.danger;
+                }
                 Workspace::Active => {
                     colors.fill = theme.active;
                     colors.text = theme.ink;
@@ -43,12 +48,18 @@ impl Widget {
                 } else {
                     theme.card
                 };
-                colors.icon = if windows.focused {
+                colors.icon = if windows.urgent {
+                    theme.danger
+                } else if windows.focused {
                     theme.accent
                 } else {
                     theme.text2
                 };
-                colors.detail = theme.text2;
+                colors.detail = if windows.urgent {
+                    theme.danger
+                } else {
+                    theme.text2
+                };
             }
             Kind::Live(_) => {
                 colors.fill = theme.rec;

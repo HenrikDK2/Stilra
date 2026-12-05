@@ -14,6 +14,9 @@ use wm_x11::{
 };
 
 pub const WIRE: u64 = super::LISTENER + 2;
+
+/// `UrgencyHint` bit of the WM_HINTS flags.
+const URGENCY_HINT: u32 = 1 << 8;
 enum Reply {
     Atom(usize),
     Composite,
@@ -47,6 +50,9 @@ struct Window {
     titles: crate::handlers::foreign_toplevel::XTitles,
     class: Vec<u8>,
     class_changed: bool,
+    /// WM_HINTS asks for attention.
+    urgent: bool,
+    urgent_changed: bool,
 }
 
 pub struct Manager {
@@ -259,7 +265,11 @@ impl Manager {
                                         list.iter().any(|id| id == a.dialog || id == a.utility)
                                 }
                                 Some(Metadata::Hints { flags, input, .. }) => {
-                                    window.accepts_focus = (flags & 1 != 0).then_some(input)
+                                    window.accepts_focus = (flags & 1 != 0).then_some(input);
+                                    let urgent = flags & URGENCY_HINT != 0;
+                                    window.urgent_changed |= urgent != window.urgent;
+                                    window.urgent = urgent;
+                                    s.xwindows_changed |= window.urgent_changed;
                                 }
                                 Some(Metadata::States(list)) => {
                                     window.states = list.iter().collect();
@@ -281,7 +291,12 @@ impl Manager {
                                     window.class_changed = true;
                                     s.xwindows_changed = true;
                                 }
-                                None if atom == a.hints => window.accepts_focus = None,
+                                None if atom == a.hints => {
+                                    window.accepts_focus = None;
+                                    window.urgent_changed |= window.urgent;
+                                    window.urgent = false;
+                                    s.xwindows_changed |= window.urgent_changed;
+                                }
                                 None if atom == a.state => window.states.clear(),
                                 _ => {}
                             }

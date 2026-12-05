@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+mod app_menu;
+mod app_tip;
 mod blur;
 mod buffer;
 mod calendar;
@@ -12,12 +14,14 @@ mod drawer;
 mod input;
 mod live;
 mod paint;
+mod pin;
 mod popup;
 mod protocol;
 mod providers;
 mod rail_actions;
 mod screen;
 mod services;
+mod sync;
 mod text;
 mod widgets;
 
@@ -33,7 +37,7 @@ use wayland_client::{
 
 use stilra_sys::{
     event::{Poll, Signals, Timer},
-    inotify::Watch,
+    inotify::{DirectoryWatch, Watch},
 };
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
@@ -68,6 +72,8 @@ const WAYLAND: u64 = 1;
 const TERMINATE: u64 = 2;
 const CONFIG: u64 = 3;
 const MINUTE: u64 = 4;
+const TOOLTIP: u64 = 5;
+const APPLICATIONS: u64 = 6;
 
 impl Content {
     fn timed<T>(&mut self, stage: &str, operation: impl FnOnce(&mut Self) -> T) -> T {
@@ -125,26 +131,15 @@ impl State {
         content.config = next;
     }
 
-    /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
-    /// app tiles came or went.
-    fn sync_desktop(&mut self, content: &mut Content) {
-        if !self.desktop.changed {
-            return;
-        }
-
-        let plan = content.plan(&self.desktop);
-
+    /// The clock moved to a new minute: clock widgets, live timers, finished launches.
+    fn minute_tick(&mut self, content: &mut Content) {
         for screen in self.screens.values_mut() {
-            let Some(rail) = &mut screen.rail else {
-                continue;
-            };
-
-            if rail.plan == plan {
-                rail.update_desktop(&self.desktop, &mut screen.dirty);
-            } else {
-                screen.reset();
-            }
+            screen.calendar.today = content.clock.local_date;
+            screen.invalidate_clock();
         }
+
+        self.live.tick();
+        content.dock.reap();
     }
 
     fn apply_commands(&mut self, services: &mut services::Services, poll: &Poll) {
@@ -251,7 +246,11 @@ fn run() -> Result<()> {
     let compositor = state.compositor.clone().ok_or("missing wl_compositor")?;
     let shell = state.shell.clone().ok_or("missing layer shell")?;
     let shm = state.shm.clone().ok_or("missing wl_shm")?;
+    let mut tooltip = Timer::new()?;
     poll.watch(timer.as_fd(), MINUTE)?;
+    poll.watch(tooltip.as_fd(), TOOLTIP)?;
+    let mut installed = DirectoryWatch::new(&stilra_desktop::application_dirs())?;
+    poll.watch(installed.as_fd(), APPLICATIONS)?;
     poll.watch(connection.as_fd(), WAYLAND)?;
     poll.watch(signals.termination.as_fd(), TERMINATE)?;
 
@@ -262,25 +261,11 @@ fn run() -> Result<()> {
     loop {
         queue.dispatch_pending(&mut state)?;
         state.apply_commands(&mut content.services, &poll);
-        state.apply_rail_actions(&mut content.dock);
+        state.apply_rail_actions(&mut content.dock, path.as_deref());
+        state.arm_tooltip(&tooltip)?;
         state.sync_desktop(&mut content);
 
-        for (&id, screen) in &mut state.screens {
-            screen.refresh_details(&content.services, false);
-
-            if screen.surface.is_none() {
-                screen.create(id, &compositor, &shell, &handle)
-            }
-
-            screen.sync_live(&state.live);
-
-            screen.sync_blur(&state.blur, &compositor, &handle);
-            screen.paint(id, &shm, &handle, &mut content, &state.desktop)?;
-            screen.update_popup(id, &state.xdg, &compositor, &handle, &mut state.live);
-
-            screen.paint_popup(&shm, &handle, &mut content, &state.desktop, &mut state.live)?;
-        }
-
+        state.sync_screens(&mut content, (&compositor, &shell, &shm, &handle))?;
         state.desktop.changed = false;
         state.live.changed = false;
         connection.flush()?;
@@ -314,18 +299,24 @@ fn run() -> Result<()> {
                     state.apply_config(&mut content, config::load(path.as_deref()));
                 }
             }
+            Some(APPLICATIONS) => {
+                drop(guard);
+
+                if installed.changed()? {
+                    content.dock.reload();
+                    state.desktop.changed = true;
+                }
+            }
+            Some(TOOLTIP) => {
+                drop(guard);
+                tooltip.consume()?;
+                state.show_tooltips();
+            }
             Some(MINUTE) => {
                 drop(guard);
                 timer.consume()?;
                 content.clock = content.services.system.clock.arm_minute(&timer)?;
-
-                for screen in state.screens.values_mut() {
-                    screen.calendar.today = content.clock.local_date;
-                    screen.invalidate_clock();
-                }
-
-                state.live.tick();
-                content.dock.reap();
+                state.minute_tick(&mut content);
             }
             Some(token) => {
                 drop(guard);

@@ -10,7 +10,7 @@ delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str =
-    "pointer move X Y | button left|middle|right down|up | drag left|right X Y";
+    "pointer move X Y | button left|middle|right down|up | scroll DY | drag left|right X Y";
 
 const BTN_LEFT: u32 = 272;
 const BTN_RIGHT: u32 = 273;
@@ -79,6 +79,10 @@ impl Injector {
             ["button", name, edge] => {
                 let button = button_code(name)?;
                 self.pointer.button(time_ms, button, button_state(edge)?);
+            }
+            ["scroll", amount] => {
+                let axis = wayland_client::protocol::wl_pointer::Axis::VerticalScroll;
+                self.pointer.axis(time_ms, axis, amount.parse()?);
             }
             ["drag", name, x, y] => {
                 let button = button_code(name)?;
