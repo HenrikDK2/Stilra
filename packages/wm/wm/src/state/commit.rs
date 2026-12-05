@@ -27,11 +27,6 @@ impl State {
         let reconvert =
             s.apply_representation(&mut self.trace) && !matches!(s.pending, Some(Some(_)));
 
-        // A new representation alone converts the shown Y'CbCr buffer again.
-        if reconvert {
-            self.reconvert_yuv(index);
-        }
-
         self.commit_cursor_surface(index);
 
         let s = &mut self.surfaces[index];
@@ -79,8 +74,14 @@ impl State {
         let resample = self.surfaces[index].scaling.resample;
         let retain = !resample && self.retain_candidate(index);
         let direct = self.prepare_import(index, retain).filter(|_| !resample);
+        crate::render::hdr_surface::begin(&mut self.surfaces[index]);
+
+        // P010 reconversion writes native words after the SDR mirror is swapped out.
+        if reconvert {
+            self.reconvert_yuv(index);
+        }
+
         let s = &mut self.surfaces[index];
-        crate::render::hdr_surface::begin(s);
         s.commit_generation = s.commit_generation.wrapping_add(1);
 
         if let Some(serial) = s.xpending.take() {

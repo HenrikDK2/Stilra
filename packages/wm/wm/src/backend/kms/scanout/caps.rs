@@ -1,4 +1,6 @@
 //! Turns KMS plane properties into the planner's [`PlaneModel`].
+use crate::handlers::color_representation::{Coefficients, Range};
+use crate::render::planes::VideoColor;
 use crate::render::planes::{Format, LINEAR, MAX_OVERLAYS, PlaneCaps, PlaneModel, Slot};
 use stilra_sys::drm;
 
@@ -37,6 +39,33 @@ fn zpos(plane: &drm::Plane) -> u64 {
         .properties
         .get("zpos")
         .map_or(0, |property| property.value)
+}
+
+/// Use the encoding and range already active on this plane.
+fn video_color(plane: &drm::Plane) -> Option<VideoColor> {
+    let active = |name| {
+        let property = plane.properties.get(name)?;
+        property
+            .enums
+            .iter()
+            .find(|(value, _)| *value == property.value)
+            .map(|(_, name)| name.as_str())
+    };
+
+    let matrix = match active(drm::COLOR_ENCODING)? {
+        "ITU-R BT.601 YCbCr" => Coefficients::Bt601,
+        "ITU-R BT.709 YCbCr" => Coefficients::Bt709,
+        "ITU-R BT.2020 YCbCr" => Coefficients::Bt2020,
+        _ => return None,
+    };
+
+    let range = match active(drm::COLOR_RANGE)? {
+        "YCbCr limited range" => Range::Limited,
+        "YCbCr full range" => Range::Full,
+        _ => return None,
+    };
+
+    Some((matrix, range))
 }
 
 /// Formats from `IN_FORMATS`, or the legacy list as LINEAR when the blob is missing.
@@ -107,6 +136,7 @@ pub(crate) fn model(
     }];
 
     let primary_caps = PlaneCaps {
+        yuv: None,
         formats: formats(primary_plane, Slot::Primary, &mut refused),
         scale: false,
         max_size,
@@ -124,6 +154,7 @@ pub(crate) fn model(
             fence: fence(plane),
         });
         overlay_caps.push(PlaneCaps {
+            yuv: video_color(plane),
             formats: formats(plane, slot, &mut refused),
             scale: true,
             max_size,
@@ -143,6 +174,7 @@ pub(crate) fn model(
         });
 
         PlaneCaps {
+            yuv: None,
             formats: formats(plane, Slot::Cursor, &mut refused),
             scale: false,
             max_size: (cursor_size.0 as i32, cursor_size.1 as i32),

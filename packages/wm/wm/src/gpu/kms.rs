@@ -41,6 +41,11 @@ impl State {
                     self.gpu_scanned_out(fence.as_fd(), false);
 
                     if self.has_gpu_target() {
+                        if let Err(error) = gpu.capture.watch(fence, &self.dma_poll) {
+                            self.gpu_lost(gpu, error, &self.dma_poll.clone());
+                            return (false, true);
+                        }
+
                         gpu.software = false;
                         self.dirty.clear();
                         self.gpu = Some(gpu);

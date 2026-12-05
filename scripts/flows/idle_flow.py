@@ -131,8 +131,8 @@ def idle_battery():
     assert screen_off < idled, rows
 
 
-def output_power():
-    with session("--outputs", "2") as s:
+def output_power(start_session=session):
+    with start_session("--outputs", "2") as s:
         first = start(s, "proto-output-power", "off")
         line(first.stderr, b"power off")
         s.frame((10, 10, BLACK), (160, 120, BLACK), (330, 10, BACKGROUND))

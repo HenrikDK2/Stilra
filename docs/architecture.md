@@ -186,6 +186,8 @@ trace.rs       preallocated event recording
 
 `libs/sys/src/vk/` owns graphics pipelines, exportable attachments, persistent upload staging and command submission; layers.rs pools effect images, blur.rs records backdrop layers, blur passes and frost reconstruction; dmabuf_texture.rs wraps imported client dma-bufs, ycbcr.rs caches Y'CbCr sampler conversions with their immutable-sampler pipelines, pipeline_build.rs creates quad pipelines, dmabuf_frame.rs waits on their write fences, acquires/releases them and publishes the frame as read fence.; output_stage.rs (pipelines in hdr_pipelines.rs) converts the frame to output light and PQ codes.
 
+`libs/sys/src/vk/sdr.rs` applies output tuning and per-channel response curves. `readback.rs` records scene and PQ transfers. The compositor's `gpu/capture.rs` publishes completed pixels to capture readers.
+
 `libs/sys/src/vk/scanout.rs`: scanout swapchain on the canvas (exported images, modifier and plane layout for ADDFB2, foreign queue release per frame).
 
 `libs/sys/src/syscall.rs` (private): shared libc declarations, ioctl encoders, fcntl/seal/mman constants.

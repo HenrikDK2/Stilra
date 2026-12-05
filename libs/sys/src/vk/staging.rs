@@ -108,7 +108,7 @@ impl Staging {
 
     /// Whole mapped buffer, read after a completed readback.
     pub fn dump_bytes(&self) -> &[u8] {
-        // SAFETY: only dump calls this after its full image transfer and host barrier complete.
+        // SAFETY: callers wait for the full image transfer and host barrier before reading.
         unsafe { std::slice::from_raw_parts(self.address, self.size) }
     }
 }

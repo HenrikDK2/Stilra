@@ -157,9 +157,9 @@ def color_panel_control():
         s.finish()
 
 
-def color_sdr_response():
+def color_sdr_response(open_session=session):
     # A display with gamma 2.4 needs a brighter code for the same light.
-    with session(config="") as s:
+    with open_session(config="") as s:
         write_profile(s, "gamma24.icc", gamma_profile(2.4))
         mid = patch_pixel(s, "128 128 128")[0]
         light = (128 / 255) ** GAMMA

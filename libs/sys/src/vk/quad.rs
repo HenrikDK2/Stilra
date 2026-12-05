@@ -47,10 +47,15 @@ impl Paint<'_> {
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
         let canvas = &self.canvas;
-        let (set, ycbcr) = canvas
+        let (set, ycbcr, height) = canvas
             .dmabufs
             .binding(id)
-            .or_else(|| canvas.textures.get(&id).map(|texture| (texture.set, None)))
+            .or_else(|| {
+                canvas
+                    .textures
+                    .get(&id)
+                    .map(|texture| (texture.set, None, 0))
+            })
             .ok_or_else(|| Error::other("unknown texture"))?;
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
@@ -90,6 +95,12 @@ impl Paint<'_> {
                 null(),
             );
             (functions.push)(cmd, layout, STAGE_FRAGMENT, 0, len as u32, ptr);
+
+            if let Some([kr, kb]) = ycbcr.and_then(|pipeline| pipeline.bottom) {
+                let phase = [kr, kb, 1.0 / height as f32, f32::from(style.is_some())];
+                (functions.push)(cmd, layout, STAGE_FRAGMENT, 48, 16, phase.as_ptr().cast());
+            }
+
             (functions.draw)(cmd, QUAD_VERTICES, 1, 0, 0);
         }
 

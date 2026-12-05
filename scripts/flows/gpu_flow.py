@@ -1,6 +1,9 @@
 """Full-frame comparisons against software, including committed partial damage."""
 
 import animation_flow
+import capture_flow
+import capture_hdr_flow
+import color_sdr_flow
 import yuv_flow
 import gpu_hdr_flow
 from contextlib import contextmanager
@@ -8,7 +11,7 @@ import subprocess as sp
 from pathlib import Path
 from flow_session import HELPER, line, session
 from flow_runner import run
-from idle_flow import idle_dim
+from idle_flow import idle_dim, output_power
 from layout_flow import BG, DIM, FOCUS
 import sys
 
@@ -174,7 +177,7 @@ def feedback():
 
 
 @contextmanager
-def vulkan_only(*args, env=None, **options):
+def vulkan_only(*args, env=None, since=None, **options):
     """A Vulkan session whose trace must hold no software-composed frame: every
     measured compose but one still in flight at exit has a GPU completion
     before the next compose."""
@@ -186,8 +189,9 @@ def vulkan_only(*args, env=None, **options):
         def checked():
             rows = finish()
             in_flight = False
+            start = next(i for i, row in enumerate(rows) if row[0] == since) if since else 0
 
-            for index, row in enumerate(rows):
+            for index, row in enumerate(rows[start:], start):
                 if row[0] == "compose-ns":
                     assert not in_flight, f"software frame before trace row {index}"
                     in_flight = True
@@ -315,6 +319,34 @@ def yuv_sampled():
     assert [row[0] for row in textures] == ["dmabuf-gpu-texture"] * 4, textures
 
 
+def yuv_bottom():
+    if not yuv_flow.available():
+        return
+
+    env = {"WM_VK_RENDER_NODE": "0", "WM_COPY_FLOW_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session("--renderer", "vulkan", env=env) as s:
+        yuv_flow.show(s, "nv12:bt709:limited:t4", "bt709", False, 2)
+        yuv_flow.show(s, "p010:bt2020:limited:t5", "bt2020", False, 3)
+        rows = s.finish()
+
+    assert sum(row[0] == "dmabuf-gpu-texture" for row in rows) == 2, rows
+
+
+def sdr_capture():
+    with vulkan_only(config="output {\n brightness = 50%\n}\n") as s:
+        color = color_sdr_flow
+        color.assert_near(color.patch_pixel(s, "255 255 255"), (color.code(0.5),) * 3)
+        capture = capture_flow.Capture(s)
+        capture.request()
+        _, pixels = capture.frame()
+        x, y = color.PATCH
+        offset = (y * 320 + x) * 3
+        assert pixels[offset : offset + 3] == bytes([255] * 3)
+        capture.stop()
+        s.finish()
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -327,9 +359,19 @@ if __name__ == "__main__":
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     flows["idle-dim"] = lambda: idle_dim(vulkan_only)
+    flows["output-power-capture"] = lambda: output_power(
+        lambda *args: session("--renderer", "vulkan", *args, env={"WM_VK_RENDER_NODE": "0"})
+    )
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled
+    flows["yuv-bottom"] = yuv_bottom
+    flows["capture"] = lambda: capture_flow.frames(
+        "capture-shm", lambda: vulkan_only(since="capture-session")
+    )
+    flows["capture-pq"] = lambda: capture_hdr_flow.capture_hdr_negotiated(vulkan_only)
+    flows["sdr-capture"] = sdr_capture
+    flows["sdr-response"] = lambda: color_sdr_flow.color_sdr_response(vulkan_only)
 
     for name in gpu_hdr_flow.SCENARIOS:
         flows[name] = lambda name=name: gpu_hdr_flow.compare(name, vulkan_only)

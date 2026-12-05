@@ -45,6 +45,8 @@ pub(super) enum Stage {
 pub(super) enum Kind {
     /// BGRA8 backdrop layers, drawn with the quad pipelines.
     Layer,
+    /// Persistent untuned BGRA8 scene, also readable by capture transfers.
+    Sdr,
     /// RGBA16F blur intermediates.
     Float,
     /// Ten-bit PQ output codes, readable by transfers for frame dumps.
@@ -54,7 +56,7 @@ pub(super) enum Kind {
 impl Kind {
     fn format(self) -> u32 {
         match self {
-            Self::Layer => super::pipelines::VK_FORMAT_B8G8R8A8_UNORM,
+            Self::Layer | Self::Sdr => super::pipelines::VK_FORMAT_B8G8R8A8_UNORM,
             Self::Float => VK_FORMAT_R16G16B16A16_SFLOAT,
             Self::Pq => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
         }
@@ -62,7 +64,7 @@ impl Kind {
 
     fn bytes_per_pixel(self) -> usize {
         match self {
-            Self::Layer => 4,
+            Self::Layer | Self::Sdr => 4,
             Self::Float => 8,
             Self::Pq => 4,
         }
@@ -73,13 +75,13 @@ impl Kind {
 
         match self {
             Self::Layer | Self::Float => drawn,
-            Self::Pq => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            Self::Pq | Self::Sdr => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         }
     }
 
     pub(super) fn pass(self, graphics: &QuadPipelines) -> Handle {
         match self {
-            Self::Layer => graphics.layer_pass,
+            Self::Layer | Self::Sdr => graphics.layer_pass,
             Self::Float => graphics.float_pass,
             Self::Pq => graphics.hdr.pass,
         }

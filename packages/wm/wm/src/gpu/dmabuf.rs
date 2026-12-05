@@ -141,6 +141,11 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
     };
 
     let format = copier::format(image.format);
+
+    if let Some(key) = key.filter(|key| key.siting().y == stilra_color::ChromaOffset::End) {
+        return canvas.import_bottom_sited(size, format, image.modifier, &planes, key.vulkan());
+    }
+
     let ycbcr = key.map(Key::vulkan);
 
     canvas.import_dmabuf(size, format, image.modifier, &planes, ycbcr)
@@ -158,6 +163,11 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface) -> bool 
     let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
         return false;
     };
+
+    // Role-less cursor candidates keep a sprite after the client buffer releases.
+    if crate::handlers::cursor_surface::candidate(surface, image) {
+        return true;
+    }
 
     // Color-managed images convert from their pixels (render/hdr_surface).
     let Some(gpu) = gpu

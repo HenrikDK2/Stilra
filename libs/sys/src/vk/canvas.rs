@@ -24,7 +24,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::rc::Rc;
 
 /// Format, modifier and conversion of cached Y'CbCr pipelines.
-type YcbcrKey = (Format, u64, Ycbcr);
+type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
 /// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
 const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
@@ -70,6 +70,11 @@ pub struct Canvas {
     pub(super) ycbcr: std::cell::RefCell<Vec<(YcbcrKey, Rc<YcbcrPipelines>)>>,
     /// Light and PQ images of the HDR output stage, made by its first frame.
     pub(super) hdr: Option<OutputStage>,
+    pub(super) sdr: Option<super::layers::EffectImage>,
+    pub(super) capture: Option<Staging>,
+    pub(super) capture_ready: bool,
+    pub(super) capture_codes: Option<Staging>,
+    pub(super) codes_recorded: bool,
 }
 
 impl Canvas {
@@ -88,6 +93,11 @@ impl Canvas {
             created: Vec::new(),
             ycbcr: Default::default(),
             hdr: None,
+            sdr: None,
+            capture: None,
+            capture_ready: false,
+            capture_codes: None,
+            codes_recorded: false,
         })
     }
 
@@ -104,6 +114,8 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+        self.capture_ready = false;
+        self.codes_recorded = false;
 
         for id in self.created.drain(..) {
             self.textures.remove(&id);
@@ -221,7 +233,7 @@ impl Canvas {
 
     /// Records a copy of the whole attachment into `staging`, tightly packed.
     /// The attachment must be in `TRANSFER_SRC_OPTIMAL` layout.
-    fn record_download(&self, staging: &Staging) {
+    pub(super) fn record_download(&self, staging: &Staging) {
         let extent = self.target.extent;
         let copy = BufferImageCopy {
             image_subresource: ImageSubresourceLayers {
@@ -361,12 +373,14 @@ impl Canvas {
     /// Submits the recorded frame outside any pass; it waits for and then
     /// releases the client dma-bufs it samples.
     pub(super) fn submit_frame(&mut self) -> Result<OwnedFd> {
+        self.record_capture();
         self.leave_attachment();
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);
 
         let (waits, stages) = self.dmabufs.waits();
         let fd = self.slot.submit_waiting(waits, stages)?;
+        self.capture_ready = self.capture.is_some();
         self.dmabufs.publish(fd.as_fd());
         self.created.clear();
 

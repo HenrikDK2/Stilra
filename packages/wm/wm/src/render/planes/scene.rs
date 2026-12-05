@@ -76,10 +76,8 @@ fn shm_format(alpha: bool, ten_bit: bool) -> Format {
     Format::linear(fourcc)
 }
 
-/// The buffer format, whether it is shown as it is (upside down or Y'CbCr buffers
-/// are not), and whether it is a dma-buf. Y'CbCr buffers are decoded to RGB on
-/// import, so they are never planned on a plane as they are.
-fn buffer_format(surface: &Surface) -> (Format, bool, bool) {
+/// The buffer layout and conversion the plane must preserve.
+fn buffer_format(surface: &Surface) -> (Format, bool, bool, Option<super::VideoColor>) {
     let image = surface
         .dma
         .current
@@ -93,9 +91,27 @@ fn buffer_format(surface: &Surface) -> (Format, bool, bool) {
                 modifier: image.modifier,
             };
 
-            (format, image.inverted || image.yuv.is_some(), true)
+            let video = image
+                .current_key(surface)
+                .filter(|key| {
+                    matches!(&image.format, b"NV12" | b"P010")
+                        && matches!(
+                            key.location,
+                            None | Some(
+                                crate::handlers::color_representation::ChromaLocation::Type0
+                            )
+                        )
+                })
+                .map(|key| (key.coefficients, key.range));
+            let convert = image.inverted || image.yuv.is_some() && video.is_none();
+            (format, convert, true, video)
         }
-        None => (shm_format(surface.alpha, surface.ten_bit), false, false),
+        None => (
+            shm_format(surface.alpha, surface.ten_bit),
+            false,
+            false,
+            None,
+        ),
     }
 }
 
@@ -103,7 +119,7 @@ impl State {
     fn plane_layer(&self, surface: &Surface, bounds: Rect) -> Layer {
         let image = super::super::image_rect(surface);
         let rect = image.clip(bounds);
-        let (format, inverted, dmabuf) = buffer_format(surface);
+        let (format, convert, dmabuf, yuv) = buffer_format(surface);
 
         let output_ten_bit = self.output_color.is_some();
         let output_description = self
@@ -112,21 +128,22 @@ impl State {
             .map(|output| output.description)
             .unwrap_or_default();
         let color_matches = self.sdr_output.is_none()
-            && surface.ten_bit == output_ten_bit
+            && (yuv.is_some() || surface.ten_bit == output_ten_bit)
             && *self.surface_color(surface) == output_description;
 
         Layer {
+            yuv,
             id: surface.id,
             rect,
             source: (rect.w, rect.h),
             format,
             opaque: super::super::visibility::opaque_image(surface, image),
             plain: color_matches
-                && !inverted
+                && !convert
                 && surface.scaling.placement.is_none()
                 && surface.full_opacity()
                 && surface.effects == Default::default()
-                && surface.representation.is_none(),
+                && (yuv.is_some() || surface.representation.is_none()),
             dmabuf,
         }
     }
@@ -156,6 +173,7 @@ impl State {
                 && let Some(highlight) = highlight
             {
                 planner.layers.push(Layer {
+                    yuv: None,
                     id: 0,
                     rect: highlight.rect,
                     source: (highlight.rect.w, highlight.rect.h),
@@ -186,6 +204,7 @@ impl State {
         // The banner, bell flash, and veil are composed above every window.
         if self.banner.is_some() || self.bell_flash_rect().is_some() || self.veil_active() {
             planner.layers.push(Layer {
+                yuv: None,
                 id: 0,
                 rect: bounds,
                 source: (bounds.w, bounds.h),

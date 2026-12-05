@@ -296,6 +296,7 @@ impl Uploads<'_> {
 impl<'a> Uploads<'a> {
     /// Ends the upload phase and begins the draw pass.
     pub fn paint(self) -> Paint<'a> {
+        self.canvas.sdr = None;
         self.canvas.begin_pass()
     }
 }

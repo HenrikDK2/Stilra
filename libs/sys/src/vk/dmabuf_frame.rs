@@ -59,11 +59,11 @@ impl DmabufFrame {
 
     /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
     /// Y'CbCr pipelines it is drawn with.
-    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>)> {
+    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>, u32)> {
         self.entries
             .iter()
             .find(|(entry, _, _)| *entry == id)
-            .map(|(_, texture, set)| (*set, texture.0.ycbcr()))
+            .map(|(_, texture, set)| (*set, texture.0.ycbcr(), texture.0.height))
     }
 
     /// Semaphores and stage masks the frame's submission waits on.

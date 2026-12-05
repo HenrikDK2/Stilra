@@ -187,6 +187,10 @@ impl QuadPipelines {
     /// Creates a pipeline layout of `set_layout` plus one fragment push range
     /// sized for the largest push payload.
     pub(super) fn pipeline_layout(&self, set_layout: Handle) -> Result<Handle> {
+        self.pipeline_layout_sets(&[set_layout])
+    }
+
+    pub(super) fn pipeline_layout_sets(&self, sets: &[Handle]) -> Result<Handle> {
         let range = PushConstantRange {
             stage_flags: VK_SHADER_STAGE_FRAGMENT_BIT,
             offset: 0,
@@ -194,8 +198,8 @@ impl QuadPipelines {
         };
 
         let info = PipelineLayoutCreateInfo {
-            set_layout_count: 1,
-            p_set_layouts: &set_layout,
+            set_layout_count: sets.len() as u32,
+            p_set_layouts: sets.as_ptr(),
             push_constant_range_count: 1,
             p_push_constant_ranges: &range,
             ..Default::default()

@@ -117,12 +117,12 @@ def kms_cursor_plane():
     assert sent[-2]["FB_ID"] == "0" and shown[-1] == shown[0], sent
 
 
-def dmabuf_cursor():
+def dmabuf_cursor(env=None):
     """A linear dma-buf cursor surface shows its pixels."""
     if not available():
         return
 
-    with session() as s:
+    with session(env=env) as s:
         cursor = shown_cursor(s)
         step(cursor, "dma")
         cursor.stdin.close()
@@ -138,4 +138,7 @@ def named_flows():
         "capture-cursor-client-session": capture_cursor_client_session,
         "kms-cursor-plane": kms_cursor_plane,
         "cursor-dmabuf": dmabuf_cursor,
+        "cursor-gpu-dmabuf": lambda: dmabuf_cursor(
+            {"WM_COPY_FLOW_NODE": "0", "VK_LOADER_LAYERS_DISABLE": "*"}
+        ),
     }

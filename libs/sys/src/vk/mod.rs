@@ -32,6 +32,7 @@ mod pipelines;
 mod quad;
 mod readback;
 mod scanout;
+mod sdr;
 pub use scanout::ScanoutImage;
 mod target;
 mod ycbcr;

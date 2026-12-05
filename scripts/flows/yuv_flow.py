@@ -41,7 +41,14 @@ def show(s, spec, matrix, full, tolerance=1, replace=None, reconvert=None):
     p = s.process([HELPER, "95", f"dma-yuv:{spec}"], stdin=sp.PIPE, stderr=sp.PIPE)
     line(p.stderr, b"dma commit")
     line(p.stderr, b"dma frame")
-    expect(s.frame(), matrix, full, tolerance)
+    frame = s.frame()
+    expect(frame, matrix, full, tolerance)
+
+    if spec.endswith((":t4", ":t5")):
+        # First luma row in the lower half lies midway between the two chroma rows.
+        want = reference(matrix, full, (16, 114, 144))
+        got = frame.pixel(82, 122)
+        assert all(abs(a - b) <= tolerance for a, b in zip(got, want)), (got, want)
 
     if replace:
         p.stdin.write(b"r")
@@ -131,4 +138,30 @@ def yuv_gpu_memory():
     assert imports and all("path=gpu-needed" in row for row in imports), imports[:5]
 
 
-FLOWS = (yuv_matrix_range, yuv_formats, yuv_gpu_memory)
+def yuv_overlays():
+    """Scan both semiplanar formats, then compose when the range changes."""
+    if not available():
+        return
+
+    from kms_scanout_flow import requests
+
+    for fmt in ("nv12", "p010"):
+        with session("--planes", "default", "--kms-fake", "default") as s:
+            client = s.process(
+                [HELPER, "95", f"dma-yuv:{fmt}:bt601:limited"], stdin=sp.PIPE, stderr=sp.PIPE
+            )
+            line(client.stderr, b"dma frame")
+            client.stdin.write(b"c")
+            client.stdin.flush()
+            line(client.stderr, b"dma reconverted")
+            expect(s.frame(), "bt601", True, 2)
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            assert client.wait() == 0
+            sent = requests(s.finish())
+
+        assert any(p["overlay0"]["FB_ID"] != "0" for _, p in sent), sent
+        assert sent[-1][1]["overlay0"]["FB_ID"] == "0", sent
+
+
+FLOWS = (yuv_matrix_range, yuv_formats, yuv_gpu_memory, yuv_overlays)

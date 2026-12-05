@@ -61,7 +61,8 @@ impl State {
             Err(lost::import_error())
         } else {
             gpu.draw(self).and_then(|(fence, _)| {
-                dmabuf::import_sync_file(image, dmabuf::Access::Write, fence.as_fd())
+                dmabuf::import_sync_file(image, dmabuf::Access::Write, fence.as_fd())?;
+                gpu.capture.watch(fence, &self.dma_poll)
             })
         };
 

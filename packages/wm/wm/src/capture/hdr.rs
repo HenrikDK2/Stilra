@@ -24,6 +24,10 @@ impl State {
     ///
     /// `false` when the output no longer has readable PQ pixels.
     pub(crate) fn fill_hdr_bytes(&mut self) -> bool {
+        if self.gpu_captured_hdr() {
+            return self.capture.hdr_bytes.len() == self.frame.len();
+        }
+
         let Some(output) = &self.output_color else {
             return false;
         };

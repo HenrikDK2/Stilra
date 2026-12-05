@@ -11,6 +11,7 @@ use std::io::BufRead;
 use std::os::fd::AsFd;
 use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::OutputMemory;
+use wayland_client::Proxy;
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_v1 as dmabuf,
 };
@@ -20,6 +21,19 @@ delegate_noop!(Probe: ignore params::ZwpLinuxBufferParamsV1);
 
 type Queue = wayland_client::EventQueue<Probe>;
 type Error = Box<dyn std::error::Error>;
+
+impl Dispatch<wl_buffer::WlBuffer, std::sync::atomic::AtomicBool> for Probe {
+    fn event(
+        _: &mut Self,
+        _: &wl_buffer::WlBuffer,
+        _: wl_buffer::Event,
+        released: &std::sync::atomic::AtomicBool,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        released.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 const RED: u32 = 0xffff_0000;
 const BLUE: u32 = 0xff00_00ff;
@@ -84,6 +98,15 @@ pub(super) fn run(
                     cursor.attach(Some(&buffer), 0, 0);
                     cursor.damage_buffer(0, 0, DMA_SIDE as i32, DMA_SIDE as i32);
                     cursor.commit();
+                    // Dropping the attachment releases it after the queued copy.
+                    cursor.attach(None, 0, 0);
+                    cursor.commit();
+                    let released = buffer.data::<std::sync::atomic::AtomicBool>().unwrap();
+
+                    while !released.load(std::sync::atomic::Ordering::Relaxed) {
+                        queue.blocking_dispatch(probe)?;
+                    }
+
                     held.push((buffer, memory));
                 }
                 None => eprintln!("cursor dma skipped"),
@@ -129,7 +152,7 @@ fn dma_buffer(
         u32::from_le_bytes(*b"AR24"),
         params::Flags::empty(),
         handle,
-        (),
+        std::sync::atomic::AtomicBool::new(false),
     );
 
     Ok(Some((buffer, Box::new((backing, memory, fd)))))
