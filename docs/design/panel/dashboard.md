@@ -26,13 +26,13 @@ One icon per present service, vertical, 28 px hit height. Order: Wi-Fi, Ethernet
 
 | Element | Hover | Left click | Right click | Scroll | Status |
 |---|---|---|---|---|---|
-| Wi-Fi icon | Hover tint; tooltip later | Detail popup: network list | Toggle Wi-Fi on/off | none | now (click), later (right click) |
+| Wi-Fi icon | Hover tint; tooltip later | Detail popup: network list | Toggle Wi-Fi on/off | none | now |
 | Ethernet icon | tint | Detail popup: link info | none | none | now |
-| VPN icon | tint | Detail popup: VPN list | Toggle the first VPN profile | none | now (click), later (right) |
-| Bluetooth icon | tint | Detail popup: device list | Toggle adapter power | none | now (click), later (right) |
-| Volume icon | tint | Detail popup: output list | Mute toggle | Up/down: volume ±5 % per notch, clamp 0..100 | now (click), later (right, scroll) |
-| Brightness icon | tint | Detail popup: level | none | Up/down: ±5 % | now (click), later (scroll) |
-| Notifications icon | tint | Detail popup: notification list | Toggle Do not disturb | none | now (click), later (right) |
+| VPN icon | tint | Detail popup: VPN list | Toggle the first VPN profile | none | now |
+| Bluetooth icon | tint | Detail popup: device list | Toggle adapter power | none | now |
+| Volume icon | tint | Detail popup: output list | Mute toggle | Up/down: volume ±5 % per notch, clamp 0..100 | now |
+| Brightness icon | tint | Detail popup: level | none | Up/down: ±5 % | now |
+| Notifications icon | tint | Detail popup: notification list | Toggle Do not disturb | none | now |
 | Battery icon | tint | Detail popup: percent, state, time left | none | none | now |
 | Chevron | tint | Opens or closes the dashboard | none | none | now |
 | Rail clock | tint | Opens or closes the calendar popup | none | none | now |
@@ -119,7 +119,7 @@ Volume and brightness, 44 px rows: icon button, 6 px track with 14 px knob, perc
 |---|---|---|
 | Icon | Click | Volume: mute toggle. Brightness: none |
 | Track | Click or drag | Set level to pointer position, live while dragging, clamp 0..100 |
-| Track | Scroll | ±5 % per notch (later) |
+| Track | Scroll | ±5 % per notch |
 | Track | Left/Right keys when focused | ±5 % (later: now only via pointer; focus is per row, Enter toggles mute) |
 | Volume chevron | Click | Output list detail |
 | Percent text | none | |
@@ -132,7 +132,7 @@ Shown while an MPRIS player exists. 64 px card: 40 px art square (generic note i
 |---|---|---|
 | Card body, art, title | Open full title detail (paged long titles) | existing detail |
 | Play/pause | Toggle playback | |
-| Previous, next | Skip | later: needs MPRIS `Previous`/`Next` calls |
+| Previous, next | Skip | |
 
 ### Notifications row
 
@@ -149,13 +149,13 @@ Placement: popup right of the anchoring dashboard tile when the output has room 
 
 | View | Content | Row click | Extra | Status |
 |---|---|---|---|---|
-| Wi-Fi | Title + switch; networks sorted by strength, signal icon, lock icon on secured; active one with a check | Connect (open or saved profile) | Secured and unsaved: password prompt row (typed text, Enter connects, Esc cancels) | now (list), later (prompt) |
+| Wi-Fi | Title + switch; networks sorted by strength, signal icon, lock icon on secured; active one with a check | Connect (open or saved profile) | Secured and unsaved: password prompt row (typed text, Enter connects, Esc cancels) | now |
 | Ethernet | Rows: Interface, State, IPv4 address, Gateway, DNS, Speed, MAC where NetworkManager reports them | none | Rows copy nothing | now |
 | VPN | Profiles; active one checked | Toggle that profile | | now |
 | Bluetooth | Switch + connected devices | none | Pair new device: later (needs BlueZ discovery calls) | now (list), later (pair) |
 | Sound | Outputs, active one checked | Make default | Inputs, per-app volume: later (needs PipeWire sources and streams) | now (outputs) |
 | Brightness | Level text | none | | now |
-| Notifications | Open entries: summary, body, actions (Reply, custom, Mark read), Do not disturb switch row | Action runs; Reply opens inline entry | Clear all: later | now |
+| Notifications | Open entries: summary, body, actions (Reply, custom, Mark read), Do not disturb switch row | Action runs; Reply opens inline entry | Clear all (two or more open) | now |
 | Media | Full title text, paged with Up/Down | none | | now |
 
 ## Keyboard (dashboard)
@@ -173,4 +173,4 @@ Super+S dashboard, Super+N calendar. Details: Up/Down moves the selected row, En
 
 - `Origin::Clock` from wm (Super+N) opens the calendar popup, not the dashboard. Protocol unchanged.
 - Calendar state (shown month, selected day) lives in the panel screen state, reset on close.
-- Right click and scroll on rail icons, media skip, Wi-Fi password, pairing and per-app volume are `later`; each needs a service API listed in the table above.
+- Still `later`: Bluetooth pairing (BlueZ discovery calls) and per-app volume (PipeWire streams).
