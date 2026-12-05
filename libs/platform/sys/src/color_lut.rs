@@ -4,8 +4,10 @@ use core::arch::x86_64::*;
 /// Packed vertices and coordinates for the SIMD row kernels.
 pub struct Grid {
     vertices: Vec<[f32; 4]>,
-    axes: [Vec<(usize, f32)>; 3],
+    axis: Vec<(usize, f32)>,
     side: usize,
+    /// SDR samples after blue interpolation, indexed by blue code then red and green.
+    blue_samples: Vec<[f32; 4]>,
 }
 
 impl Grid {
@@ -14,29 +16,50 @@ impl Grid {
         (self.side as u32, &self.vertices)
     }
 
-    /// Validates prepared vertex offsets before they are used by SIMD.
-    pub fn new(side: usize, vertices: Vec<[f32; 4]>, axes: [Vec<(usize, f32)>; 3]) -> Self {
+    /// Prepares grid coordinates for each input code.
+    pub fn new(side: usize, vertices: Vec<[f32; 4]>, signals: &[f32]) -> Self {
         assert!(side >= 2 && side.checked_pow(3) == Some(vertices.len()));
-        assert!(matches!(axes[0].len(), 256 | 1024));
+        assert!(matches!(signals.len(), 256 | 1024));
+        let axis = signals
+            .iter()
+            .map(|&signal| {
+                let position = signal.clamp(0., 1.) * (side - 1) as f32;
+                let lower = (position as usize).min(side - 2);
+                (lower, position - lower as f32)
+            })
+            .collect::<Vec<_>>();
 
-        for (axis, stride) in axes.iter().zip([side * side, side, 1]) {
-            assert_eq!(axis.len(), axes[0].len());
-            assert!(
-                axis.iter()
-                    .all(|&(vertex, _)| vertex <= (side - 2) * stride)
-            );
+        let mut blue_samples = Vec::new();
+
+        if signals.len() == 256 {
+            blue_samples.reserve_exact(256 * side * side);
+
+            for &(offset, fraction) in &axis {
+                for row in vertices.chunks_exact(side) {
+                    // SAFETY: SSE is required by the x86-64 ABI. Each load and
+                    // store covers one complete RGBA vertex.
+                    unsafe {
+                        let low = _mm_loadu_ps(row[offset].as_ptr());
+                        let high = _mm_loadu_ps(row[offset + 1].as_ptr());
+                        let mut sample = [0.; 4];
+                        _mm_storeu_ps(sample.as_mut_ptr(), lerp(low, high, _mm_set1_ps(fraction)));
+                        blue_samples.push(sample);
+                    }
+                }
+            }
         }
 
         Self {
             vertices,
-            axes,
+            axis,
             side,
+            blue_samples,
         }
     }
 
     /// Maps opaque SDR rows, including their linear-light calibration.
     pub fn sdr(&self, source: &[u8], target: &mut [u8], matrix: &SdrMatrix) {
-        assert_eq!(self.axes[0].len(), 256);
+        assert_eq!(self.axis.len(), 256);
         assert_eq!(source.len(), target.len());
         assert!(source.len().is_multiple_of(4));
         let mut previous = u32::MAX;
@@ -56,7 +79,7 @@ impl Grid {
                 let codes = matrix.codes([r as usize, g as usize, b as usize]);
                 // SAFETY: SSE2 is required by the x86-64 ABI.
                 result = unsafe {
-                    let codes = quantize::<255>(self.sample(codes));
+                    let codes = quantize::<255>(self.sample_sdr(codes));
                     let bgr = _mm_shuffle_epi32::<0xc6>(codes);
                     let words = _mm_packs_epi32(bgr, bgr);
                     let bytes = _mm_packus_epi16(words, words);
@@ -70,7 +93,7 @@ impl Grid {
 
     /// Corrects PQ words in place, keeping the top two packed bits.
     pub fn pq(&self, pixels: &mut [u32], encode: &[u16; 16384]) {
-        assert_eq!(self.axes[0].len(), 1024);
+        assert_eq!(self.axis.len(), 1024);
         let mut previous = u32::MAX;
         let mut corrected = 0;
 
@@ -100,16 +123,36 @@ impl Grid {
     }
 
     #[inline]
+    fn sample_sdr(&self, [red, green, blue]: [u8; 3]) -> __m128 {
+        // SAFETY: SDR callers pass 8-bit codes. The table stores one complete
+        // red-green plane for each blue code. Grid construction bounds the
+        // coordinate offsets so the four neighboring vertices fit.
+        unsafe {
+            let (r_base, r) = *self.axis.get_unchecked(usize::from(red));
+            let (g_base, g) = *self.axis.get_unchecked(usize::from(green));
+            let base = (usize::from(blue) * self.side + r_base) * self.side + g_base;
+            let load = |i: usize| _mm_loadu_ps(self.blue_samples.get_unchecked(i).as_ptr());
+            let g = _mm_set1_ps(g);
+            let along_green = |i| lerp(load(i), load(i + 1), g);
+            lerp(
+                along_green(base),
+                along_green(base + self.side),
+                _mm_set1_ps(r),
+            )
+        }
+    }
+
+    #[inline]
     fn sample(&self, [red, green, blue]: [usize; 3]) -> __m128 {
         // SAFETY: callers derive indices from 8- or 10-bit fields and verify
         // that the grid has the corresponding number of code coordinates. Grid
         // construction bounds each offset so the eight neighboring vertices fit.
         // SSE is required by the x86-64 ABI.
         unsafe {
-            let (r_base, r) = *self.axes[0].get_unchecked(red);
-            let (g_base, g) = *self.axes[1].get_unchecked(green);
-            let (b_base, b) = *self.axes[2].get_unchecked(blue);
-            let base = r_base + g_base + b_base;
+            let (r_base, r) = *self.axis.get_unchecked(red);
+            let (g_base, g) = *self.axis.get_unchecked(green);
+            let (b_base, b) = *self.axis.get_unchecked(blue);
+            let base = (r_base * self.side + g_base) * self.side + b_base;
             let plane = self.side * self.side;
             let load = |i: usize| _mm_loadu_ps(self.vertices.get_unchecked(i).as_ptr());
             let b = _mm_set1_ps(b);
@@ -142,7 +185,7 @@ fn lerp(low: __m128, high: __m128, fraction: __m128) -> __m128 {
 /// Lookup tables for an SDR matrix and gamma encoding.
 pub struct SdrMatrix {
     contributions: Box<[[[f32; 4]; 256]; 3]>,
-    encode: Vec<(u16, u8)>,
+    encode: Vec<u32>,
     weights: [f32; 3],
     peak: f32,
 }
@@ -150,13 +193,13 @@ pub struct SdrMatrix {
 impl SdrMatrix {
     /// Number of low float bits used to locate the transition within a bin.
     pub const CODE_SHIFT: u32 = 15;
-    /// First bin stored in the SDR code table.
-    pub const CODE_BASE: u32 = (127 - 32) << (23 - Self::CODE_SHIFT);
+    /// First bin stored in the SDR code table, including the zero sentinel.
+    pub const CODE_BASE: u32 = ((127 - 32) << (23 - Self::CODE_SHIFT)) - 1;
 
     /// Prepares the SIMD kernel with precomputed contributions and code thresholds.
     pub fn new(
         contributions: Box<[[[f32; 4]; 256]; 3]>,
-        encode: Vec<(u16, u8)>,
+        encode: Vec<u32>,
         weights: [f32; 3],
         peak: f32,
     ) -> Self {
@@ -169,7 +212,7 @@ impl SdrMatrix {
     }
 
     #[inline]
-    fn codes(&self, [r, g, b]: [usize; 3]) -> [usize; 3] {
+    fn codes(&self, [r, g, b]: [usize; 3]) -> [u8; 3] {
         // SAFETY: all indices are 8-bit channel codes. Each load and store is
         // within one four-float array. SSE is required by the x86-64 ABI.
         let (mut light, outside) = unsafe {
@@ -187,33 +230,34 @@ impl SdrMatrix {
         };
 
         if outside {
-            let [r, g, b] = self.weights;
-            let luminance = r * light[0] + g * light[1] + b * light[2];
-            let neutral = luminance.clamp(0., self.peak);
-            let mut scale = 1_f32;
-
-            for value in &light[..3] {
-                if *value < 0. {
-                    scale = scale.min(neutral / (luminance - *value));
-                } else if *value > self.peak {
-                    scale = scale.min((self.peak - neutral) / (*value - luminance));
-                }
-            }
-
-            light = light.map(|value| (neutral + scale * (value - neutral)).clamp(0., self.peak));
+            light = self.compress(light);
         }
 
         [light[0], light[1], light[2]].map(|value| {
             let bits = value.to_bits() & 0x7fff_ffff;
-            let bin = bits >> Self::CODE_SHIFT;
-
-            if bin < Self::CODE_BASE {
-                return 0;
-            }
-
-            let (threshold, low) = self.encode[(bin - Self::CODE_BASE) as usize];
+            let bin = (bits >> Self::CODE_SHIFT).saturating_sub(Self::CODE_BASE);
+            let carry_offset = self.encode[bin as usize];
             let mask = (1 << Self::CODE_SHIFT) - 1;
-            (usize::from(low) + usize::from((bits & mask) >= u32::from(threshold))).min(255)
+            ((carry_offset + (bits & mask)) >> Self::CODE_SHIFT) as u8
         })
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn compress(&self, light: [f32; 4]) -> [f32; 4] {
+        let [r, g, b] = self.weights;
+        let luminance = r * light[0] + g * light[1] + b * light[2];
+        let neutral = luminance.clamp(0., self.peak);
+        let mut scale = 1_f32;
+
+        for value in &light[..3] {
+            if *value < 0. {
+                scale = scale.min(neutral / (luminance - *value));
+            } else if *value > self.peak {
+                scale = scale.min((self.peak - neutral) / (*value - luminance));
+            }
+        }
+
+        light.map(|value| (neutral + scale * (value - neutral)).clamp(0., self.peak))
     }
 }
