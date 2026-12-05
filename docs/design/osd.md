@@ -4,7 +4,7 @@ Package `osd` (crate `osd`, bin `osd`, flake package `osd`). wm starts it from k
 
 ## Commands
 
-`osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`, `osd caps [on|off]`, `osd layout <name>`, `osd power`. Default wm bindings: `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86MonBrightnessUp`, `XF86MonBrightnessDown`, `Mod+Escape` (power menu). wm starts `osd caps on|off` on each Caps Lock press (tracked from key presses, starts off, key still reaches the client; silent without `osd`). No layout hook yet: wm does not know layout names.
+`osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down`, `osd caps [on|off]`, `osd layout <name>`, `osd power`. Default wm bindings: `XF86AudioRaiseVolume`, `XF86AudioLowerVolume`, `XF86AudioMute`, `XF86AudioMicMute`, `XF86MonBrightnessUp`, `XF86MonBrightnessDown`, `Mod+Escape` (power menu). wm starts `osd caps on|off` on Caps Lock presses with the seat's new locked modifier state. The key still reaches the client. A configured layout switch starts `osd layout <name>`. Both indicators are silent without `osd`.
 
 ## Indicator popup
 

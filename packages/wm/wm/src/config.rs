@@ -29,7 +29,8 @@ pub fn saved(
                 let panel = c.panel;
                 let (term, launch) = commands(&c);
                 s.programs.configure(&term, &launch, name);
-                s.programs.configure_spawns(&c.keys.commands);
+                s.programs
+                    .configure_spawns(&c.keys.commands, &c.keyboard_layouts);
                 s.programs.configure_bell(c.bell.as_deref());
                 s.configure_bell_flash(c.bell_flash.unwrap_or_default());
                 s.notice.configure(term, launch, path);

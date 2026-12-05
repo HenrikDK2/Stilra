@@ -57,31 +57,6 @@ impl Tiles {
     pub fn slots(&self) -> impl Iterator<Item = usize> + '_ {
         (0..CONTROLS.len()).filter(|&slot| self.shown[slot])
     }
-
-    /// Next visible slot after `from`, wrapping; the first when nothing has focus.
-    pub fn next(&self, from: Option<usize>) -> Option<usize> {
-        let first = self.slots().next()?;
-
-        match from {
-            None => Some(first),
-            Some(at) => Some(self.slots().find(|&slot| slot > at).unwrap_or(first)),
-        }
-    }
-
-    /// Previous visible slot before `from`, stopping at the first.
-    pub fn previous(&self, from: Option<usize>) -> Option<usize> {
-        let first = self.slots().next()?;
-
-        match from {
-            None => Some(first),
-            Some(at) => Some(
-                self.slots()
-                    .take_while(|&slot| slot < at)
-                    .last()
-                    .unwrap_or(first),
-            ),
-        }
-    }
 }
 
 impl crate::Screen {

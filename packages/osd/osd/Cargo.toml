@@ -11,5 +11,5 @@ stilra-dbus = { workspace = true }
 stilra-os = { workspace = true }
 stilra-pulse = { workspace = true }
 stilra-sys = { workspace = true }
-stilra-ui = { workspace = true }
+stilra-ui = { workspace = true, features = ["timed"] }
 stilra-wlclient = { workspace = true }

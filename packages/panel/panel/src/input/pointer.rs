@@ -21,7 +21,11 @@ impl State {
         }
 
         if let Some(hit) = screen.drawer_click {
-            if has_chevron(crate::drawer::CONTROLS[hit.index]) {
+            if crate::drawer::CONTROLS
+                .get(hit.index)
+                .copied()
+                .is_some_and(has_chevron)
+            {
                 screen.drawer_detail(hit.index);
             }
 

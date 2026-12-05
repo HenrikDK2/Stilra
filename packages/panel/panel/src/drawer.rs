@@ -4,12 +4,14 @@ use stilra_ui::interact::Change;
 mod actions;
 mod card;
 mod expand;
+mod header;
 mod layout;
 mod slider_keys;
 mod tiles;
 
 pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
 pub use expand::Expand;
+pub use header::Header;
 pub use layout::{
     CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
 };
@@ -19,6 +21,7 @@ pub use slider_keys::SliderKey;
 pub use tiles::{SLIDERS, Tiles};
 
 pub enum Command {
+    Session(stilra_panel_protocol::panel::wm_panel_v1::SessionAction),
     Choose(crate::details::Action),
     Reply(u32, String),
     /// Connect to a secured Wi-Fi access point with this password.
@@ -170,6 +173,15 @@ impl crate::Screen {
 
     /// Acts on a click in `zone` of control `index`; `None` is the keyboard.
     pub fn activate_control(&mut self, index: usize, zone: Option<Zone>) {
+        if index >= CONTROLS.len() {
+            if let Some(action) = self.session_actions.action(index) {
+                self.commands.push(Command::Session(action));
+                self.close_drawer();
+            }
+
+            return;
+        }
+
         let control = CONTROLS[index];
 
         match zone {
@@ -211,14 +223,17 @@ impl crate::Screen {
         let Some(rail) = &self.rail else { return };
 
         for index in change.into_iter().flat_map(Change::ids) {
-            self.dirty[rail.widgets.len() + 4 + index] = true;
+            let slot = if index < CONTROLS.len() { 4 + index } else { 2 };
+            self.dirty[rail.widgets.len() + slot] = true;
         }
     }
 
     /// Opens the detail card under control `index`, or closes it when it is open. One
     /// card at a time: opening another closes the current one.
     pub fn drawer_detail(&mut self, index: usize) {
-        let control = CONTROLS[index];
+        let Some(&control) = CONTROLS.get(index) else {
+            return;
+        };
 
         if !has_chevron(control) {
             return;
@@ -250,6 +265,30 @@ impl crate::Screen {
         Some((slot, Card::height(&self.options)))
     }
 
+    /// Finds the header button or row under the pointer.
+    pub fn drawer_hit(&self, x: i32, y: i32) -> Option<Hit> {
+        self.drawer?;
+        let layout = self.drawer_layout();
+
+        if let Some((index, _)) = self
+            .session_actions
+            .buttons(layout.header)
+            .find(|(_, button)| button.bounds().contains(x, y))
+        {
+            return Some(Hit {
+                index,
+                zone: Zone::Body,
+            });
+        }
+
+        let index = layout.hit(x, y)?;
+
+        Some(Hit {
+            index,
+            zone: layout.zone(index, x),
+        })
+    }
+
     /// Dashboard geometry for the current output and card animation.
     pub fn drawer_layout(&self) -> Layout {
         let opened = self.expand.slot.map(|slot| Opened {
@@ -261,7 +300,7 @@ impl crate::Screen {
         Layout::new(
             self.logical.1 as i32,
             &self.tiles,
-            self.battery.is_some(),
+            self.battery.is_some() || self.session_actions.shown(),
             opened,
         )
     }
@@ -282,7 +321,7 @@ impl crate::Screen {
             return;
         }
 
-        let moved = self.battery.is_some() != battery.is_some();
+        let moved = !self.session_actions.shown() && self.battery.is_some() != battery.is_some();
         self.battery = battery;
 
         let Some(rail) = &self.rail else { return };

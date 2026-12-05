@@ -205,6 +205,7 @@ impl State {
             let mut mods = self.mods;
             mods[2] ^= LOCK_MODIFIER;
             self.modifiers(mods);
+            self.show_caps_lock();
         }
     }
 
@@ -231,7 +232,6 @@ impl State {
         }
 
         self.pressed[i] = down;
-        self.track_caps_lock(key, down);
         self.update_modifiers(key);
 
         if self.dnd_key(key, down) {

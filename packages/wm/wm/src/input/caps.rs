@@ -1,24 +1,24 @@
 //! Caps Lock feedback: each press of the key shows the new state through `osd caps`.
 
-use crate::state::State;
+use super::{LOCK_MODIFIER, State};
 use wm_core::keymap::{CAPS_OFF_COMMAND, CAPS_ON_COMMAND};
 
-/// Evdev `KEY_CAPSLOCK`.
-const KEY_CAPS_LOCK: u32 = 58;
-
 impl State {
-    /// A Caps Lock press toggles the tracked state and starts `osd caps on|off`.
-    ///
-    /// The key itself still reaches the focused client. A missing `osd` is silent: the
-    /// indicator is optional.
-    pub(super) fn track_caps_lock(&mut self, key: u32, down: bool) {
-        if key != KEY_CAPS_LOCK || !down {
+    /// Seeds the locked modifier from the backend without opening a popup.
+    pub(crate) fn init_caps_lock(&mut self, read_led: impl FnOnce() -> Option<bool>) {
+        if std::mem::replace(&mut self.caps_initialized, true) {
             return;
         }
 
-        self.caps_lock = !self.caps_lock;
+        let Some(enabled) = read_led() else { return };
+        let mut mods = self.mods;
+        mods[2] = (mods[2] & !LOCK_MODIFIER) | (u32::from(enabled) * LOCK_MODIFIER);
+        self.modifiers(mods);
+    }
 
-        let command = if self.caps_lock {
+    /// Reports the same state sent to the focused client.
+    pub(super) fn show_caps_lock(&mut self) {
+        let command = if self.mods[2] & LOCK_MODIFIER != 0 {
             CAPS_ON_COMMAND
         } else {
             CAPS_OFF_COMMAND

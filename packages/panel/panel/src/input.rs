@@ -177,6 +177,7 @@ impl State {
             }
 
             if screen.hover_card(position) {
+                screen.drawer_click = None;
                 screen.hover_drawer(None);
                 return;
             }
@@ -198,15 +199,7 @@ impl State {
                 return;
             }
 
-            screen.drawer_click = position.and_then(|(x, y)| {
-                screen.drawer?;
-                let layout = screen.drawer_layout();
-                let index = layout.hit(x as i32, y as i32)?;
-                Some(crate::drawer::Hit {
-                    index,
-                    zone: layout.zone(index, x as i32),
-                })
-            });
+            screen.drawer_click = position.and_then(|(x, y)| screen.drawer_hit(x as i32, y as i32));
             screen.hover_drawer(screen.drawer_click.map(|hit| hit.index));
             let index = position.and_then(|(x, y)| {
                 screen

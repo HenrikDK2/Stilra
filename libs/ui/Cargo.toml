@@ -9,6 +9,7 @@ workspace = true
 [features]
 # Freedesktop theme icons through `stilra-icons` (PNG/SVG decoding, theme lookup).
 icons = ["dep:stilra-icons"]
+timed = ["dep:stilra-wlclient"]
 
 [dependencies]
 stilra-color = { workspace = true }
@@ -17,3 +18,4 @@ stilra-font = { workspace = true }
 stilra-raster = { workspace = true }
 stilra-scale = { workspace = true }
 stilra-icons = { workspace = true, optional = true }
+stilra-wlclient = { workspace = true, optional = true }

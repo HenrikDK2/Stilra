@@ -86,6 +86,7 @@ impl State {
         ),
     ) -> Result<()> {
         for (&id, screen) in &mut self.screens {
+            screen.set_session_actions(self.session_actions);
             screen.refresh_details(&content.services, false);
             screen.check_app_menu();
 

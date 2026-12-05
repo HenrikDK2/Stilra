@@ -3,8 +3,6 @@
 //! The first `osd <command>` becomes the indicator and serves a socket; later commands
 //! update it. It exits when the popup hides.
 
-mod paint;
-
 use crate::{
     app::{App, Result, Window},
     audio::Audio,
@@ -17,11 +15,15 @@ use crate::{
 use std::{os::fd::AsFd, time::Duration};
 
 use stilra_sys::event::{Poll, Signals};
-use stilra_ui::{Look, Text};
+use stilra_ui::{
+    Brush, Look, Rect, Text,
+    widgets::{Indicator as IndicatorCard, TimedIndicator},
+};
+
 use stilra_wlclient::{
-    Deadline, Size,
+    Size,
     layer::{Anchor, KeyboardInteractivity},
-    monotonic_ns,
+    wayland_client::QueueHandle,
 };
 
 const TOKEN_WAYLAND: u64 = 1;
@@ -42,10 +44,9 @@ const DEFAULT_LED_ROOT: &str = "/sys/class/leds";
 
 struct Indicator {
     poll: Poll,
-    hide: Deadline,
+    popup: TimedIndicator<Reading>,
     look: Look,
     text: Text,
-    reading: Option<Reading>,
     dirty: bool,
     audio: Option<Audio>,
     /// Audio commands waiting for the Pulse snapshot.
@@ -71,13 +72,13 @@ fn caps_led() -> bool {
 impl Indicator {
     fn new() -> Result<Self> {
         let look = Look::load();
+        let visible = VISIBLE / stilra_os::time::scale();
 
         Ok(Self {
             poll: Poll::new()?,
-            hide: Deadline::new()?,
+            popup: TimedIndicator::new(visible)?,
             text: Text::from_look(&look),
             look,
-            reading: None,
             dirty: false,
             audio: None,
             waiting: Vec::new(),
@@ -86,11 +87,10 @@ impl Indicator {
     }
 
     fn show(&mut self, reading: Reading) {
-        let visible = VISIBLE.as_nanos() as u64 / u64::from(stilra_os::time::scale());
-
-        self.reading = Some(reading);
-        self.dirty = true;
-        let _ = self.hide.set(Some(monotonic_ns() + visible));
+        match self.popup.show(reading) {
+            Ok(()) => self.dirty = true,
+            Err(error) => eprintln!("osd: could not show indicator: {error}"),
+        }
     }
 
     /// Runs one command, or queues it until Pulse answers.
@@ -168,7 +168,33 @@ impl Indicator {
 
     /// Nothing is shown and nothing can still produce something.
     fn idle(&self) -> bool {
-        self.reading.is_none() && self.waiting.is_empty()
+        self.popup.visible().is_none() && self.waiting.is_empty()
+    }
+
+    fn draw(&mut self, app: &mut App, queue: &QueueHandle<App>) -> Result<()> {
+        let Some(reading) = self.popup.visible().filter(|_| self.dirty) else {
+            return Ok(());
+        };
+
+        let caption = reading.caption();
+        let mut card = IndicatorCard::new(&caption);
+
+        if let Some(icon) = reading.icon() {
+            card = card.icon(icon);
+        }
+
+        if let Some(level) = reading.level() {
+            card = card.level(level);
+        }
+
+        let (text, theme) = (&mut self.text, &self.look.theme);
+        let drawn = app.draw(queue, |painter, size| {
+            let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
+            card.paint(&mut Brush::new(painter, text, theme), rect, 0);
+        })?;
+        self.dirty = !drawn;
+
+        Ok(())
     }
 }
 
@@ -177,14 +203,14 @@ pub fn run(first: Command, server: Server) -> Result<()> {
     let (mut source, mut app) = App::connect(false)?;
     let queue = source.handle();
     let mut indicator = Indicator::new()?;
-    let size = Size::new(paint::WIDTH, paint::HEIGHT);
+    let (width, height) = IndicatorCard::SIZE;
 
     app.open(
         &queue,
         &Window {
             namespace: "osd",
             anchor: Anchor::Bottom,
-            size,
+            size: Size::new(width, height),
             bottom_margin: BOTTOM_MARGIN,
             keyboard: KeyboardInteractivity::None,
             passthrough: true,
@@ -195,7 +221,7 @@ pub fn run(first: Command, server: Server) -> Result<()> {
     indicator
         .poll
         .watch(signals.termination.as_fd(), TOKEN_TERMINATION)?;
-    indicator.hide.watch(&indicator.poll, TOKEN_HIDE)?;
+    indicator.popup.watch(&indicator.poll, TOKEN_HIDE)?;
     indicator
         .poll
         .watch(server.listener.as_fd(), TOKEN_COMMANDS)?;
@@ -208,16 +234,7 @@ pub fn run(first: Command, server: Server) -> Result<()> {
             break;
         }
 
-        if indicator.dirty
-            && let Some(reading) = indicator.reading.clone()
-        {
-            let (text, theme) = (&mut indicator.text, &indicator.look.theme);
-            let drawn = app.draw(&queue, |painter, size| {
-                paint::paint(painter, size, text, theme, &reading)
-            })?;
-            indicator.dirty = !drawn;
-        }
-
+        indicator.draw(&mut app, &queue)?;
         indicator.watch_audio();
 
         let Ok(armed) = source.prepare(&indicator.poll) else {
@@ -237,7 +254,11 @@ pub fn run(first: Command, server: Server) -> Result<()> {
         }
 
         match token {
-            TOKEN_TERMINATION | TOKEN_HIDE => break,
+            TOKEN_TERMINATION => break,
+            TOKEN_HIDE => {
+                indicator.popup.expire()?;
+                break;
+            }
             TOKEN_COMMANDS => {
                 for command in server.commands() {
                     indicator.handle(command);

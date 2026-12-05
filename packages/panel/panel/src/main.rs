@@ -50,6 +50,7 @@ struct State {
     live: live::Capture,
     panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
     color: services::Color,
+    session_actions: drawer::Header,
     compositor: Option<WlCompositor>,
     shell: Option<ZwlrLayerShellV1>,
     xdg: Option<wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase>,

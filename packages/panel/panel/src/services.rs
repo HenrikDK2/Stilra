@@ -47,6 +47,15 @@ impl Services {
         use panel_media::AudioCommand;
 
         let command = match command {
+            Command::Session(action) => {
+                use wayland_client::Proxy;
+
+                if let Some(panel) = panel.filter(|panel| panel.version() >= 6) {
+                    panel.run_session_action(action);
+                }
+
+                return Ok(false);
+            }
             Command::AdjustSlider(control, key) => {
                 let Some(level) = self.slider_level(control) else {
                     return Ok(false);

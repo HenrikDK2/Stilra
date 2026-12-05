@@ -9,6 +9,8 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{interact::State, widgets::Slider};
 
+mod header;
+
 const GLYPH: i32 = 18;
 /// Round icon and chevron buttons of the slider rows.
 const BUTTON: i32 = 32;
@@ -22,6 +24,7 @@ pub struct Marks {
     pub open: Option<usize>,
     /// Battery level and charging state for the header pill.
     pub battery: Option<(u8, bool)>,
+    pub actions: crate::drawer::Header,
 }
 
 impl Painter<'_> {
@@ -35,10 +38,8 @@ impl Painter<'_> {
         self.round(layout.glass, 22, theme.glass, 0);
         self.round(layout.glass, 22, theme.border, 1);
 
-        if let Some(battery) = marks.battery
-            && self.clip.intersects(layout.header)
-        {
-            self.battery_pill(content, layout.header, battery);
+        if self.clip.intersects(layout.header) {
+            self.drawer_header(content, layout.header, marks);
         }
 
         if layout.tiles.slots().next().is_none() && layout.header.height == 0 {

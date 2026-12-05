@@ -62,6 +62,7 @@ pub struct Screen {
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
+    pub session_actions: crate::drawer::Header,
     /// The detail card under its dashboard row and its height animation.
     pub expand: crate::drawer::Expand,
     /// Battery level and charging state shown in the dashboard header.
@@ -116,6 +117,7 @@ impl Screen {
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
+            session_actions: crate::drawer::Header::default(),
             expand: Default::default(),
             battery: None,
             detail: None,

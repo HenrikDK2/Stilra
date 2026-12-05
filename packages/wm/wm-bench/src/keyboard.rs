@@ -5,6 +5,7 @@ use super::*;
 const KEYMAP_FORMAT_XKB_V1: u32 = 1;
 
 const MASK_SHIFT: u32 = 1;
+const MASK_CAPS: u32 = 1 << 1;
 const MASK_CTRL: u32 = 4;
 const MASK_ALT: u32 = 8;
 const MASK_SUPER: u32 = 64;
@@ -67,6 +68,7 @@ fn modifier_mask(name: &str) -> Result<u32> {
         "ctrl" => Ok(MASK_CTRL),
         "shift" => Ok(MASK_SHIFT),
         "num" => Ok(MASK_NUM),
+        "caps" => Ok(MASK_CAPS),
         _ => Err(format!("unknown modifier {name}").into()),
     }
 }
@@ -145,7 +147,8 @@ fn send_command(
     let edge = Edge::parse(edge)?;
     let (key, mask) = combo(combo_text)?;
 
-    virtual_keyboard.modifiers(mask & !MASK_NUM, 0, mask & MASK_NUM, 0);
+    let locked = MASK_NUM | MASK_CAPS;
+    virtual_keyboard.modifiers(mask & !locked, 0, mask & locked, 0);
     let sent_at_nanos = monotonic_ns();
     let protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
 

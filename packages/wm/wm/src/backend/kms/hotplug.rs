@@ -91,6 +91,15 @@ impl Session<'_> {
             state.set_num_lock(enabled);
         }
 
+        state.init_caps_lock(|| {
+            self.inputs
+                .iter()
+                .flatten()
+                .filter(|input| input.is_keyboard)
+                .find_map(|input| input.device.caps_lock_led().ok().flatten())
+                .or_else(|| self.tty.caps_lock_led().ok())
+        });
+
         Ok(())
     }
 

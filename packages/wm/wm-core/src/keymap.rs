@@ -28,7 +28,8 @@ pub const FILES_COMMAND: usize = 0;
 /// Started by wm itself when Caps Lock is pressed, not bound to a key.
 pub const CAPS_ON_COMMAND: usize = 8;
 pub const CAPS_OFF_COMMAND: usize = 9;
-const POWER_COMMAND: usize = 1;
+/// Index of the built-in power menu command in `Keys::commands`.
+pub const POWER_COMMAND: usize = 1;
 
 /// Hardware media keys without modifiers: evdev code and index in `DEFAULT_COMMANDS`.
 const MEDIA_COMMANDS: [(u32, usize); 6] =

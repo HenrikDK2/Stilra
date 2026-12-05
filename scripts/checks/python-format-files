@@ -133,6 +133,7 @@ scripts/flows/nested_panel_flow.py
 scripts/flows/panel_layout_flow.py
 scripts/flows/panel_flows.py
 scripts/flows/panel_geometry.py
+scripts/flows/panel_header_flow.py
 scripts/hooks/reload-instructions.py
 scripts/hooks/strip-attribution
 scripts/hooks/token-guard.py
