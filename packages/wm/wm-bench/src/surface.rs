@@ -34,7 +34,7 @@ pub(crate) struct Surface {
     surface: wl_surface::WlSurface,
     buffers: crate::buffers::Buffers,
     shm: wl_shm::WlShm,
-    /// Bound when `WM_BENCH_BUFFER=udmabuf`: buffers go through linux-dmabuf.
+    /// Bound when `WM_BENCH_BUFFER=udmabuf|gpu`: buffers go through linux-dmabuf.
     dmabuf: Option<ZwpLinuxDmabufV1>,
     mode: Mode,
     first_callback: FirstCallback,
@@ -305,7 +305,11 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let size = requested_size()?;
     let mode = Mode::parse(args.first().map(String::as_str));
 
-    let dmabuf = if crate::udmabuf::requested() {
+    if crate::gpu::requested() {
+        crate::gpu::advertise(&conn, &globals)?;
+    }
+
+    let dmabuf = if crate::udmabuf::requested() || crate::gpu::requested() {
         Some(globals.bind::<ZwpLinuxDmabufV1, _, _>(queue_handle, 2..=4, ())?)
     } else {
         None

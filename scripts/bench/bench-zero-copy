@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-copy rows per renderer: udmabuf import, output write, fullscreen game latency.
+"""Zero-copy rows per renderer: udmabuf and GPU imports, output write, game latency.
 
 Prints one JSON row per metric, output size, renderer and run; the numbers decide when
 `--renderer auto` may become the default (it must win every row).
@@ -32,8 +32,13 @@ def rows(count):
         yield f"{buffer}/compose", lambda b=buffer: game_latency(count, False, b)
         yield f"{buffer}", lambda b=buffer: output_write(count, b)
 
+    # Tiled device images, the game path. Without KMS a GPU buffer has no direct path.
+    yield "gpu/compose", lambda: game_latency(count, False, "gpu")
+    yield "gpu", lambda: output_write(count, "gpu")
+
     # The KMS game path: a fullscreen dma-buf on the primary plane of the fake device.
-    yield "udmabuf/kms-plane", lambda: game_latency(count, True, "udmabuf", kms=True)
+    for buffer in ("udmabuf", "gpu"):
+        yield f"{buffer}/kms-plane", lambda b=buffer: game_latency(count, True, b, kms=True)
 
 
 def report(binary, count, runs):

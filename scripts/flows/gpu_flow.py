@@ -242,6 +242,48 @@ def dmabuf_tiled():
         assert a.max_difference(b) == 0, (index, a.max_difference(b))
 
 
+def dmabuf_fallback():
+    """A sampled dma-buf keeps its pixels when composition falls back to software."""
+    if not Path("/dev/dri/renderD128").exists():
+        return
+
+    env = {"VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session("--renderer", "vulkan", env=env, config="") as s:
+        client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
+
+        if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
+            assert client.wait() == 0
+            s.finish()
+            return
+
+        for index in range(3):
+            if index:
+                line(client.stderr, b"gpu ready")
+
+            client.stdin.write(b"x")
+            client.stdin.flush()
+            line(client.stderr, b"gpu frame")
+
+        sampled = s.frame()
+
+        # A config error banner composes on the CPU, which reads surface pixels.
+        (s.path / "config/stilra/config").write_text("not a config line\n")
+        line(s.wm.stderr, b"config error")
+        fallback = s.frame()
+
+        # The centered banner leaves side strips of the client untouched.
+        for x in (0, sampled.width - 40):
+            strip = (x, 0, 40, sampled.height)
+            assert sampled.crop(*strip) == fallback.crop(*strip), x
+
+        client.stdin.write(b"x")
+        client.stdin.flush()
+        assert client.wait() == 0
+        rows = s.finish()
+        assert any(row[0] == "dmabuf-lease-import" for row in rows), rows
+
+
 def auto_without_device():
     with session("--renderer", "auto", env={"WM_VK_RENDER_NODE": "/no-render-device"}) as s:
         s.client(95)
@@ -254,4 +296,5 @@ if __name__ == "__main__":
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
     flows["dmabuf-tiled"] = dmabuf_tiled
+    flows["dmabuf-fallback"] = dmabuf_fallback
     sys.exit(run(flows, sys.argv[2:]))

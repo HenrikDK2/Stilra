@@ -139,7 +139,7 @@ impl State {
 
         if retain {
             self.hold_dma(index, buffer, new_image);
-        } else if !retain_pixels && !crate::gpu::dmabuf::sampled(&self.gpu, surface, buffer) {
+        } else if !retain_pixels && !crate::gpu::dmabuf::sampled(&mut self.gpu, surface, buffer) {
             if !image.import(surface, w, h, new_image) {
                 surface.obj.post_error(0u32, "unreadable dma-buffer");
                 return false;

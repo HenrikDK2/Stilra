@@ -3,7 +3,8 @@
 //! A surface on an overlay plane keeps its buffer as a lease (`Surface::held`) instead
 //! of copying it each commit; composition neither draws it nor anything an opaque
 //! overlay hides. Leaving the plane copies the lease back into surface pixels: on the
-//! CPU for readable buffers, through the asynchronous Vulkan copier for GPU dma-bufs.
+//! CPU for readable buffers; a GPU dma-buf the Vulkan renderer samples in place, else
+//! through the asynchronous Vulkan copier.
 use super::direct::DirectPresent;
 use crate::state::State;
 
@@ -50,9 +51,20 @@ impl State {
             return surface.restore_direct();
         }
 
-        if let Some(lease) = surface.held.take() {
-            self.import_lease(index, lease.buffer());
+        let Some(lease) = surface.held.take() else {
+            return false;
+        };
+
+        // The Vulkan renderer samples the buffer in place: no import, no stale frame.
+        if crate::gpu::dmabuf::adopt(self, index, lease.buffer()) {
+            if let Some(rect) = self.surfaces[index].rect {
+                self.dirty.add(rect);
+            }
+
+            return false;
         }
+
+        self.import_lease(index, lease.buffer());
 
         false
     }

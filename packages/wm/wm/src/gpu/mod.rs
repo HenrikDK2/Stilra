@@ -53,6 +53,7 @@ impl Renderer {
 
     pub fn forget(&mut self, id: u32) {
         self.damage.remove(&id);
+        self.imports.forget(id);
     }
 
     pub fn damage(&mut self, surface: &Surface) {
@@ -207,6 +208,12 @@ impl State {
             if software {
                 gpu.propagation.clear();
                 gpu.caches.clear();
+
+                // Direct present skips composition; nothing reads surface pixels.
+                if self.presented.is_none() {
+                    gpu.imports.restore_pixels(self);
+                }
+
                 crate::backend::headless::compose(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);

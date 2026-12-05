@@ -3,13 +3,10 @@ use crate::damage::{
     BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
 };
 
+use crate::slot_buffers::SlotBuffers;
 use crate::surface::Surface;
 use crate::{MAX_DIMENSION, Result, content, udmabuf};
-use std::{
-    env, fs,
-    os::{fd::AsFd, unix::fs::FileExt},
-    rc::Rc,
-};
+use std::{env, fs, os::unix::fs::FileExt, rc::Rc};
 
 use wayland_client::{
     QueueHandle,
@@ -141,22 +138,14 @@ impl Buffers {
         let kind = env::var("WM_BENCH_CONTENT")
             .unwrap_or_else(|_| if animate { "video" } else { "terminal" }.into());
         let kind = content::canonical(&kind);
-        let offsets = content::offsets(kind, animate);
+        let mut offsets = content::offsets(kind, animate);
         let scroll = offsets.iter().copied().max().unwrap_or(0);
         let atlas = Atlas::fit(previous, kind, width as usize, height as usize, scroll)?;
         let stride = atlas.width * 4;
         let damage_mode = DamageMode::from_env()?;
 
         let buffer_bytes = stride as i32 * height;
-        file.set_len((buffer_bytes * 2) as u64)?;
-        let pool = shm.create_pool(file.as_fd(), buffer_bytes * 2, queue_handle, ());
         let shadow = env::var("WM_BENCH_SHADOW").as_deref() == Ok("1");
-
-        let format = if shadow {
-            wl_shm::Format::Argb8888
-        } else {
-            wl_shm::Format::Xrgb8888
-        };
 
         // Newly extended SHM is zero-filled, which already represents black XRGB.
         let mut initial = if kind == "synthetic-solid" && !shadow {
@@ -173,11 +162,6 @@ impl Buffers {
             draw_shadow(&mut initial, atlas.width, size);
         }
 
-        let exporter = match dmabuf {
-            Some(_) => Some(udmabuf::Exporter::new(&file, buffer_bytes)?),
-            None => None,
-        };
-
         let layout = udmabuf::Layout {
             width,
             height,
@@ -185,37 +169,24 @@ impl Buffers {
             alpha: shadow,
         };
 
+        let factory = SlotBuffers::new(shm, &file, layout, 2, dmabuf, queue_handle)?;
         let mut slots = Vec::new();
 
         for slot_index in 0..2 {
             file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
 
-            let buffer = match (&exporter, dmabuf) {
-                (Some(exporter), Some(manager)) => exporter.buffer(
-                    manager,
-                    &file,
-                    slot_index * buffer_bytes,
-                    layout,
-                    queue_handle,
-                )?,
-                _ => pool.create_buffer(
-                    slot_index * buffer_bytes,
-                    width,
-                    height,
-                    stride as i32,
-                    format,
-                    queue_handle,
-                    (),
-                ),
-            };
-
             slots.push(Slot {
-                buffer,
+                buffer: factory.buffer(slot_index, &initial)?,
                 busy: false,
             });
         }
 
-        pool.destroy();
+        // Fixed slots never scroll: frames reattach them unchanged.
+        if factory.fixed() {
+            offsets.truncate(1);
+        }
+
+        drop(factory);
 
         Ok(Self {
             file,

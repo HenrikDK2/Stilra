@@ -2,8 +2,10 @@
 mod buffers;
 mod content;
 mod damage;
+mod gpu;
 mod keyboard;
 mod pointer;
+mod slot_buffers;
 mod surface;
 mod surface_mode;
 mod udmabuf;
