@@ -66,7 +66,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
     wlclient/        lib `stilra-wlclient`: Wayland client parts; app owns the loop (Source fd + prepare/dispatch, Deadline timerfd)
-      src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros
+      src/           globals (version caps), output tracker, shm SlotRing, layer and xdg window/popup surfaces, frame clock, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
     keymap/          lib `stilra-keymap`: XKB v1 text keymap (wl_keyboard.keymap; `US_XKB` is the keymap wm sends) -> keysym + char per evdev key and modifier state; repeat flags
       src/parse/     sections -> definitions; src/compile/ -> flat tables; src/keysyms.txt name/Unicode table
@@ -112,7 +112,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `files` -> `files-core`, `files-ops`, `stilra-config`, `stilra-keymap`, `stilra-raster`, `stilra-font`, `stilra-image`, `stilra-dbus`, `stilra-sys`; `files-ops` -> `files-core`, `stilra-image`, `stilra-sys`; `files-core` depends on nothing. Archives through the external `bsdtar` program. `panel`, `wm-wallpaper`, `wm-calibrate`, `wm-core` -> `stilra-config`; `stilra-config` -> `stilra-os`.
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
-- `stilra-wlclient` -> `stilra-sys` (unsafe stays there); `wm-wallpaper`, `wm-calibrate` -> `stilra-wlclient`.
+- `stilra-wlclient` -> `stilra-sys` (unsafe stays there); `wm-wallpaper`, `wm-calibrate`, `wm-portal` -> `stilra-wlclient`.
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
@@ -144,6 +144,7 @@ notice.rs      shortcut launches and the program-not-found banner
 xwayland.rs    X display reservation and server lifetime
 xwayland/      window-manager connection, surface arrangement, key routing and text selection
 handlers/xwayland_shell.rs  privileged Xwayland surface role
+handlers/data_device.rs, data_control.rs, ext_data_control.rs, wlr_data_control.rs  selection state; shared data-control logic (traits, owner, macro) and the two protocol files
 handlers/foreign_toplevel*.rs  window lists, handle requests, batched updates and X11 titles
 handlers/image_capture_source.rs, image_copy_capture.rs  ext-image-copy-capture over capture/; foreign_toplevel_list.rs toplevel capture sources
 handlers/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed, share actions, direct-capture consent; share_launcher.rs wm_share_launcher_v1

@@ -1,0 +1,245 @@
+//! Selection side shared by `ext_data_control_v1` and `zwlr_data_control_v1`.
+//!
+//! Both protocols are the same requests on different interfaces, so one macro implements them
+//! (`ext_data_control.rs`, `wlr_data_control.rs` invoke it). Data-control clients are unfocused:
+//! they see every selection change and may set the selection at any time. wm has no primary
+//! selection, so primary requests are ignored and no primary event is sent.
+use super::*;
+use std::{
+    os::fd::{AsFd, OwnedFd},
+    sync::{Arc, Mutex},
+};
+
+use wayland_server::backend::ObjectId;
+
+/// The mime types a data-control source announced before it was set.
+#[derive(Default)]
+pub(super) struct SourceMimes(Mutex<Vec<String>>);
+
+impl SourceMimes {
+    pub(super) fn add(&self, mime: String) {
+        lock(&self.0).push(mime);
+    }
+
+    pub(super) fn list(&self) -> Vec<String> {
+        lock(&self.0).clone()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// A data-control source of either protocol.
+pub(crate) trait ControlSource: Send + Sync {
+    fn id(&self) -> ObjectId;
+    fn is_alive(&self) -> bool;
+    fn mimes(&self) -> Vec<String>;
+    fn send(&self, mime: &str, fd: OwnedFd);
+    fn cancel(&self);
+}
+
+/// A data-control device of either protocol.
+pub(crate) trait ControlDevice: Send + Sync {
+    fn is_alive(&self) -> bool;
+
+    /// Offers the current selection, or announces that there is none.
+    fn announce(&self, owner: Option<&Owner>);
+}
+
+/// Who holds the selection; offers keep the owner they were made for.
+#[derive(Clone)]
+pub(crate) enum Owner {
+    Wl(wl_data_source::WlDataSource),
+    Control(Arc<dyn ControlSource>),
+    /// Text copied in an X11 client.
+    XText(Arc<[u8]>),
+}
+
+const TEXT_MIMES: [&str; 2] = ["text/plain;charset=utf-8", "text/plain"];
+
+impl Owner {
+    pub(crate) fn mimes(&self) -> Vec<String> {
+        match self {
+            Self::Wl(source) => source
+                .data::<Mutex<Vec<String>>>()
+                .map(|mimes| lock(mimes).clone())
+                .unwrap_or_default(),
+            Self::Control(source) => source.mimes(),
+            Self::XText(_) => TEXT_MIMES.map(str::to_owned).to_vec(),
+        }
+    }
+
+    /// Asks the owner to write `mime` into `fd`; ignored when it does not offer `mime`.
+    pub(crate) fn send(
+        &self,
+        mime: &str,
+        fd: OwnedFd,
+        writes: &mut Vec<(std::fs::File, Arc<[u8]>)>,
+    ) {
+        if !self.mimes().iter().any(|offered| offered == mime) {
+            return;
+        }
+
+        match self {
+            Self::Wl(source) if source.is_alive() => source.send(mime.to_owned(), fd.as_fd()),
+            Self::Control(source) if source.is_alive() => source.send(mime, fd),
+            Self::XText(text) => writes.push((fd.into(), text.clone())),
+            _ => {}
+        }
+    }
+}
+
+impl State {
+    /// Tells every data-control device the selection changed.
+    pub(crate) fn announce_controls(&mut self) {
+        self.clipboard.controls.retain(|device| device.is_alive());
+
+        let owner = self.clipboard.owner();
+
+        for device in &self.clipboard.controls {
+            device.announce(owner.as_ref());
+        }
+    }
+
+    /// A data-control client set (or, with `None`, cleared) the selection.
+    pub(crate) fn control_select(&mut self, source: Option<Arc<dyn ControlSource>>) {
+        let current = self.clipboard.control.as_ref().map(|c| c.id());
+
+        if source.is_some() && source.as_ref().map(|c| c.id()) == current {
+            return;
+        }
+
+        if source.is_none() && self.clipboard.owner().is_none() {
+            return;
+        }
+
+        if let Some(old) = self.clipboard.take_wl_source()
+            && old.is_alive()
+        {
+            old.cancelled();
+        }
+
+        if let Some(old) = self.clipboard.control.take() {
+            old.cancel();
+        }
+
+        self.clipboard.x_text = None;
+        self.clipboard.native_changed = true;
+        self.clipboard.control = source;
+        self.clipboard_focus();
+        self.announce_controls();
+    }
+}
+
+/// Implements one data-control protocol: globals, requests, and the two traits.
+/// Arguments: manager, device, source and offer modules, then their interface types.
+macro_rules! control_protocol {
+    ($manager:ident::$Manager:ident, $device:ident::$Device:ident,
+     $source:ident::$Source:ident, $offer:ident::$Offer:ident) => {
+        global!($manager::$Manager);
+
+        requests!($manager::$Manager, (), |s, _obj, req, _ud, init| {
+            match req {
+                $manager::Request::CreateDataSource { id } => {
+                    init.init(id, SourceMimes::default());
+                }
+                $manager::Request::GetDataDevice { id, .. } => {
+                    let device = init.init(id, ());
+                    device.announce(s.clipboard.owner().as_ref());
+                    s.clipboard.controls.push(Box::new(device));
+                }
+                _ => {}
+            }
+        });
+
+        requests!(
+            $source::$Source,
+            SourceMimes,
+            |_s, _obj, req, mimes, _init| {
+                if let $source::Request::Offer { mime_type } = req {
+                    mimes.add(mime_type);
+                }
+            }
+        );
+
+        requests!($device::$Device, (), |s, _obj, req, _ud, _init| {
+            if let $device::Request::SetSelection { source } = req {
+                s.control_select(source.map(|source| Arc::new(source) as Arc<dyn ControlSource>));
+            }
+        });
+
+        requests!(
+            $offer::$Offer,
+            Option<Owner>,
+            |s, _obj, req, owner, _init| {
+                if let $offer::Request::Receive { mime_type, fd } = req
+                    && let Some(owner) = owner
+                {
+                    owner.send(&mime_type, fd, &mut s.clipboard.writes);
+                }
+            }
+        );
+
+        impl ControlSource for $source::$Source {
+            fn id(&self) -> ObjectId {
+                Resource::id(self)
+            }
+
+            fn is_alive(&self) -> bool {
+                Resource::is_alive(self)
+            }
+
+            fn mimes(&self) -> Vec<String> {
+                self.data::<SourceMimes>()
+                    .map(SourceMimes::list)
+                    .unwrap_or_default()
+            }
+
+            fn send(&self, mime: &str, fd: std::os::fd::OwnedFd) {
+                $source::$Source::send(self, mime.to_owned(), std::os::fd::AsFd::as_fd(&fd));
+            }
+
+            fn cancel(&self) {
+                self.cancelled();
+            }
+        }
+
+        impl ControlDevice for $device::$Device {
+            fn is_alive(&self) -> bool {
+                Resource::is_alive(self)
+            }
+
+            fn announce(&self, owner: Option<&Owner>) {
+                let Some(owner) = owner else {
+                    self.selection(None);
+                    return;
+                };
+
+                let (Some(client), Some(handle)) = (self.client(), self.handle().upgrade()) else {
+                    return;
+                };
+
+                let data = Some(owner.clone());
+
+                if let Ok(offer) = client.create_resource::<$offer::$Offer, _, State>(
+                    &handle.into(),
+                    self.version(),
+                    data,
+                ) {
+                    self.data_offer(&offer);
+
+                    for mime in owner.mimes() {
+                        offer.offer(mime);
+                    }
+
+                    self.selection(Some(&offer));
+                }
+            }
+        }
+    };
+}
+
+pub(super) use control_protocol;

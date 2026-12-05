@@ -24,6 +24,8 @@ struct Options {
     interactive: bool,
     /// `target` mask the app prefers; 0: none.
     target: u32,
+    /// `clipboard` (wm extension): also copy the PNG to the clipboard.
+    clipboard: bool,
 }
 
 impl Options {
@@ -43,9 +45,16 @@ impl Options {
             Some(_) => return None,
         };
 
+        let clipboard = match options.get("clipboard") {
+            None => false,
+            Some(Value::Bool(clipboard)) => *clipboard,
+            Some(_) => return None,
+        };
+
         Some(Self {
             interactive,
             target,
+            clipboard,
         })
     }
 }
@@ -127,6 +136,7 @@ impl Screenshots {
         let origin = Origin::Request {
             call: Box::new(call.clone()),
             handle: handle.into(),
+            copy: options.clipboard,
         };
 
         let key = self.new_job(origin, app_id.into(), Stage::Picking);

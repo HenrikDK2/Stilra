@@ -1,11 +1,16 @@
+use super::data_control::{ControlDevice, ControlSource, Owner};
 use super::*;
-use std::{os::fd::AsFd, sync::Mutex};
+use std::sync::{Arc, Mutex};
 use wl_data_device::WlDataDevice;
 use wl_data_source::WlDataSource;
 #[derive(Default)]
 pub struct Clipboard {
     devices: Vec<WlDataDevice>,
     source: Option<WlDataSource>,
+    /// Selection owned by a data-control client; at most one of this, `source` and `x_text`.
+    pub(super) control: Option<Arc<dyn ControlSource>>,
+    /// Data-control devices, told about every selection change.
+    pub(super) controls: Vec<Box<dyn ControlDevice>>,
     generation: u64,
     pub native_changed: bool,
     pub x_text: Option<std::sync::Arc<[u8]>>,
@@ -13,7 +18,7 @@ pub struct Clipboard {
 }
 
 struct Offer {
-    source: Option<WlDataSource>,
+    owner: Option<Owner>,
     generation: u64,
 }
 global!(wl_data_device_manager::WlDataDeviceManager);
@@ -72,10 +77,15 @@ requests!(
                 old.cancelled()
             }
 
+            if let Some(old) = s.clipboard.control.take() {
+                old.cancel()
+            }
+
             s.clipboard.x_text = None;
             s.clipboard.native_changed = true;
             s.clipboard.source = source;
             s.clipboard_focus();
+            s.announce_controls();
         }
     }
 );
@@ -88,24 +98,9 @@ requests!(
             && s.focused
                 .as_ref()
                 .is_some_and(|f| f.id().same_client_as(&obj.id()))
+            && let Some(owner) = &offer.owner
         {
-            if let Some(source) = offer.source.as_ref().filter(|o| o.is_alive())
-                && source.data::<Mutex<Vec<String>>>().is_some_and(|m| {
-                    m.lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .contains(&mime_type)
-                })
-            {
-                source.send(mime_type, fd.as_fd())
-            } else if offer.source.is_none()
-                && matches!(
-                    mime_type.as_str(),
-                    "text/plain" | "text/plain;charset=utf-8"
-                )
-                && let Some(text) = &s.clipboard.x_text
-            {
-                s.clipboard.writes.push((fd.into(), text.clone()));
-            }
+            owner.send(&mime_type, fd, &mut s.clipboard.writes)
         }
     }
 );
@@ -120,13 +115,29 @@ impl Clipboard {
         Some((source, mime.to_owned()))
     }
 
-    fn offer(&self, dev: &WlDataDevice) {
-        let source = self.source.as_ref().filter(|s| s.is_alive());
+    pub(super) fn take_wl_source(&mut self) -> Option<WlDataSource> {
+        self.source.take()
+    }
 
-        if source.is_none() && self.x_text.is_none() {
+    /// Who owns the selection now, if anyone.
+    pub(super) fn owner(&self) -> Option<Owner> {
+        if let Some(control) = self.control.as_ref().filter(|c| c.is_alive()) {
+            return Some(Owner::Control(control.clone()));
+        }
+
+        if let Some(source) = self.source.as_ref().filter(|s| s.is_alive()) {
+            return Some(Owner::Wl(source.clone()));
+        }
+
+        self.x_text.clone().map(Owner::XText)
+    }
+
+    fn offer(&self, dev: &WlDataDevice) {
+        let Some(owner) = self.owner() else {
             dev.selection(None);
             return;
         };
+
         let (Some(client), Some(handle)) = (dev.client(), dev.handle().upgrade()) else {
             return;
         };
@@ -135,25 +146,14 @@ impl Clipboard {
             &handle.into(),
             dev.version(),
             Offer {
-                source: source.cloned(),
+                owner: Some(owner.clone()),
                 generation: self.generation,
             },
         ) {
             dev.data_offer(&offer);
 
-            if let Some(mimes) = source.and_then(|s| s.data::<Mutex<Vec<String>>>()) {
-                for mime in mimes
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .iter()
-                {
-                    offer.offer(mime.clone())
-                }
-            }
-
-            if self.x_text.is_some() {
-                offer.offer("text/plain;charset=utf-8".into());
-                offer.offer("text/plain".into());
+            for mime in owner.mimes() {
+                offer.offer(mime)
             }
 
             dev.selection(Some(&offer))
@@ -169,8 +169,13 @@ impl State {
             old.cancelled();
         }
 
+        if let Some(old) = self.clipboard.control.take() {
+            old.cancel();
+        }
+
         self.clipboard.x_text = text;
         self.clipboard_focus();
+        self.announce_controls();
     }
 
     pub fn clipboard_focus(&mut self) {
@@ -199,7 +204,20 @@ impl State {
         {
             self.clipboard.native_changed = true;
             self.clipboard.source = None;
-            self.clipboard_focus()
+            self.clipboard_focus();
+            self.announce_controls();
+        }
+
+        if self
+            .clipboard
+            .control
+            .as_ref()
+            .is_some_and(|c| !c.is_alive())
+        {
+            self.clipboard.native_changed = true;
+            self.clipboard.control = None;
+            self.clipboard_focus();
+            self.announce_controls();
         }
     }
 }

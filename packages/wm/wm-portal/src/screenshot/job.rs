@@ -4,10 +4,25 @@ use stilra_dbus::Message;
 
 /// Who gets the result.
 pub(super) enum Origin {
-    /// A Screenshot call; `handle` is its Request object path.
-    Request { call: Box<Message>, handle: String },
-    /// The Print key: the file is the only result.
+    /// A Screenshot call; `handle` is its Request object path. `copy`: the call's
+    /// `clipboard` option, the PNG also goes to the clipboard.
+    Request {
+        call: Box<Message>,
+        handle: String,
+        copy: bool,
+    },
+    /// The Print key: the file is the only result; the PNG also goes to the clipboard.
     Print,
+}
+
+impl Origin {
+    /// Whether the PNG is also put on the clipboard.
+    pub(super) fn copies(&self) -> bool {
+        match self {
+            Self::Request { copy, .. } => *copy,
+            Self::Print => true,
+        }
+    }
 }
 
 pub(super) enum Stage {
