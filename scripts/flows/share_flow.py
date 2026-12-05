@@ -341,7 +341,7 @@ def share_pacing():
 
 def share_launch():
     """Portal environment, private global, scope requests, respawn after exit."""
-    with portal_session(env={"WM_TEST_TIME_SCALE": "1000"}, config="") as (s, portal):
+    with portal_session(env={"WM_TEST_TIME_SCALE": "5"}, config="") as (s, portal):
         assert portal.env == {
             "XDG_SESSION_TYPE": "wayland",
             "XDG_CURRENT_DESKTOP": "wm",
@@ -360,13 +360,30 @@ def share_launch():
         config = s.path / "config/stilra/config"
         config.write_text(f'app foo-bar {{\n start = "{HELPER}" 31 --app-id foo\n}}\n')
         pid = line(s.wm.stderr, rb"^app \d+ foo$").split()[1].decode()
+        entries = "".join(
+            f'app scope-{index} {{\n start = /bin/sh -c "echo scope-started {index} >&2"\n}}\n'
+            for index in range(64)
+        )
+        config.write_text(config.read_text() + entries)
+
+        for _ in range(64):
+            line(s.wm.stderr, rb"^scope-started \d+$")
+
         assert not [token for token in portal.poll() if token.startswith("scope:")]
         portal.ok("ready")
-        assert f"scope:{pid}:foo\\x2dbar" in portal.poll()
+        scopes = [token for token in portal.poll() if token.startswith("scope:")]
+        assert len(scopes) == 64, scopes
+        assert f"scope:{pid}:foo\\x2dbar" in scopes
 
         # A portal that exits is respawned after the scaled 1 s backoff.
         portal.exit()
+        config.write_text(
+            config.read_text() + 'app downtime {\n start = /bin/sh -c "echo downtime-started >&2"\n}\n'
+        )
+        line(s.wm.stderr, rb"^downtime-started$")
         portal.connect()
         assert portal.env["XDG_CURRENT_DESKTOP"] == "wm", portal.env
         assert portal.bound.startswith("portal bound "), portal.bound
+        portal.ok("ready")
+        assert not [token for token in portal.poll() if token.startswith("scope:")]
         s.finish()

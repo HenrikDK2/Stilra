@@ -7,14 +7,14 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Behavior | 12 → Popup grab keeps keyboard focus fixed while the real pointer moves over a different toplevel. | `focus_flows`, `touch-popup` | Closed by `touch-popup` |
 | Config | 20 → Standalone component startup creates its own default block and preserves other blocks. | `default-config-file`, `companion_flow` | Closed by `default-config-file` |
 | Config | 100 → Unmapping a client releases its held pass keys. | `config_flow`, XWayland key rules tests | Closed by `global-keys` |
-| Config | 145 → Banner switches glyph scale above 2560 px and wraps within 70% of the output. | `config_flow.banner` | Open |
+| Config | 145 → Banner switches glyph scale above 2560 px and wraps within 70% of the output. | `config_flow.banner` | Closed by `invalid` |
 | Keybindings | 170–171 → Super+0 selects workspace 10 and Super+Shift+0 sends a window there while retaining the current workspace. | `layout_flow`, `outputs-workspaces` | Closed by `layout` |
 | XWayland | 187 → Killing the primary selection owner clears the selection. | `primary-select`, `primary-independent`, `primary-control-ext` (explicit clear) | Closed by `primary-select` |
-| Session environment | 195 → Scope requests are held until ready, capped at 64; starts during portal downtime leave no deferred scopes. | `wm-portal/tests/flows/wm.rs` tests portal-side scope translation | Open |
-| Floating | 214 → Withheld resize ack prevents a second resize configure while pointer motion continues. | `layout_flow`, `pointer_flows` | Open |
+| Session environment | 195 → Scope requests are held until ready, capped at 64; starts during portal downtime leave no deferred scopes. | `wm-portal/tests/flows/wm.rs` tests portal-side scope translation | Closed by `share-launch` |
+| Floating | 214 → Withheld resize ack prevents a second resize configure while pointer motion continues. | `layout_flow`, `pointer_flows` | Closed by `floating` |
 | Translucency | 243 → Duplicate background effect object is rejected without disturbing other clients. | `background_effect_flow` covers region updates and destruction | Closed by `background-blur` |
 | Wallpaper | 264 → Random selection avoids consecutive repeats and an exhausted directory falls back to solid color. | `wallpaper_flow.slideshow` | Closed — fixed the final prepared frame losing its paint deadline |
-| Animations | 290 → Close during drag or direct presentation removes the frame without a closing snapshot. | `animation_flow`, `kms_scanout_flow` | Open |
+| Animations | 290 → Close during drag or direct presentation removes the frame without a closing snapshot. | `animation_flow`, `kms_scanout_flow` | Closed by `animations` |
 | Panel | 346 → Panel stays usable when a peer owns the notification name and takes over when that peer exits. | `panel_flow`, `panel_devices_flow`, `companion_flow` | Open |
 | Panel | 357 → Track change resets playback title pagination to page one. | `panel_rail_flow`, `panel_dashboard_flow` | Open |
 | OSD | 366 → Initial locked Caps Lock state sync opens no popup. | `osd-caps-key` | Open |
@@ -36,13 +36,13 @@ Baseline `e1dabf7a`. References are line numbers in `docs/phase1.md` at that rev
 | Tearing control | 582 → Turning allow-tearing off on reload reinstates vsync for an already-fullscreen async client. | `planes_flow`, `content-type` | Closed by `content-type` |
 | Cursor shape | 586 → An unknown shape raises `invalid_shape` and the client's teardown resets to the default arrow. | `cursor-shape`, `cursor_leftovers_flow` | Closed by `cursor-shape` |
 | Input devices | 602 → Touchscreen disconnect cancels that device's live contacts. | `input-touchscreen` checks cancellation on a dropped report | Open |
-| Input lock | 612 → A second live pointer constraint on the same surface raises `already_constrained`. | `pointer_flows` | Open |
-| Session lock | 616 → Reject duplicate output or role misuse and leave the session locked after the resulting disconnect. | `session-lock-crash`, `session-lock-outputs` | Open |
-| Session lock | 623 → Missing password helper displays the error and keeps the session locked. | `session-lock-password` uses a fake helper | Open |
+| Input lock | 612 → A second live pointer constraint on the same surface raises `already_constrained`. | `pointer_flows` | Closed by `pointer-constraint` |
+| Session lock | 616 → Reject duplicate output or role misuse and leave the session locked after the resulting disconnect. | `session-lock-crash`, `session-lock-outputs` | Closed by `session-lock-crash` |
+| Session lock | 623 → Missing password helper displays the error and keeps the session locked. | `session-lock-password` uses a fake helper | Closed by `session-lock-password` |
 | Input methods | 633 → A real IM client disconnect frees the seat so a different process can bind and receive activation. | `input-method`, `text-input-focus` | Closed by `input-method-disconnect` |
-| Activation | 641 → A token older than the scaled ten-second deadline marks the toplevel urgent without moving focus. | `activation` checks valid, invalid and reused tokens | Open |
+| Activation | 641 → A token older than the scaled ten-second deadline marks the toplevel urgent without moving focus. | `activation` checks valid, invalid and reused tokens | Closed by `activation` |
 | Toplevel icons | 645 → Toplevel teardown drops the stored icon with the window. | `toplevel-icon` checks setting and replacing icons | Closed — fixed stale icons surviving toplevel teardown |
-| Presentation feedback | 651 → A synchronized child's FIFO wait is ignored. | `timed-tree`, `fifo` | Open |
+| Presentation feedback | 651 → A synchronized child's FIFO wait is ignored. | `timed-tree`, `fifo` | Closed by `timed-tree` |
 | Small protocols | 659 → Disconnecting a DRM lease client restores the connector to a separate live client. | `drm-lease` | Closed by `drm-lease` |
 | Idle and power | 694 → ScreenSaver owner disconnect releases its inhibitor and respecting notifications resume counting. | `screensaver-inhibit` (explicit UnInhibit), `portal-idle-inhibit` (Request.Close) | Closed by `screensaver-disconnect` |
 | Trace contract | 699 → Graceful exit writes buffered events with monotonic nanosecond timestamps. | Flow harness consumes event names and payloads, timing flows check selected timestamps | Closed by `default-config-file` |

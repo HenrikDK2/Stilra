@@ -364,6 +364,8 @@ def timed_tree(size="320x240"):
             next(row.split()[1] for row in output.splitlines() if row.startswith(b"deadline "))
         )
         rows = [row.split() for row in output.splitlines() if row.startswith(b"presented ")]
+        assert b"discarded 4" in output.splitlines(), output
+        assert rows.pop()[1] == b"5", output
         assert sorted(int(row[1]) for row in rows) == [1, 2], output
         assert all(int(row[2]) >= deadline for row in rows), (deadline, rows)
         assert rows[0][4] == rows[1][4], rows

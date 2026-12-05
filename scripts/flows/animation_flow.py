@@ -7,6 +7,7 @@ import subprocess as sp
 
 from flow_session import BIN, HELPER, line, scratch
 from frame_pixels import Frame
+from pointer_flows import pointer_stream
 
 LEFT, RIGHT = 90, 200
 
@@ -82,9 +83,24 @@ def run(session, bg, focus, dim):
             s.send("Super+1")
             s.frame((160, 120, LEFT), (0, 0, focus))
             sane(recorded(directory), bg, (LEFT,))
-            # Left stays mapped: no event marks the end of a last snapshot
-            # before exit, so a close here would race the exit key.
+
+            pointer = pointer_stream(s, line, BIN)
+            pointer("drag", "left", 160, 120)
+            pointer("move", 180, 130)
+            left.kill()
+            left.wait()
+            s.frame((160, 120, bg))
+            pointer("button", "left", "up")
+
+            fullscreen = s.client(95, "fullscreen-initial")
+            s.frame((160, 120, 95))
+            fullscreen.kill()
+            fullscreen.wait()
+            s.frame((160, 120, bg))
             trace = s.finish()
+
+    assert ["present", "path=direct"] in trace, trace
+    assert len(events(trace, "close")) == 2, trace
 
     for kind in ("open", "retile", "close", "workspace"):
         started = [e for e in events(trace, kind) if e.endswith(":start")]

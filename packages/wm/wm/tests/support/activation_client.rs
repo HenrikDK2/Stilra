@@ -59,6 +59,52 @@ pub(super) fn run(
     Ok(())
 }
 
+pub(super) fn expired(
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+) -> Result<(), Error> {
+    let q = &queue.handle();
+    let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
+    seat.get_keyboard(q, ());
+    let manager: activation::XdgActivationV1 = globals.bind(q, 1..=1, ())?;
+    let (target, _target_role, _target_file) = map_window(globals, queue, probe)?;
+    probe.configured = false;
+    let (focused, _focused_role, _focused_file) = map_window(globals, queue, probe)?;
+    wait_focus(queue, probe, &focused)?;
+    let token = request_token(&manager, queue, probe, Some(&focused))?;
+
+    // The test scales token life to 10 ms. Two refreshes at 60 Hz exceed it.
+    while probe.activation_frames < 2 {
+        let next = probe.activation_frames + 1;
+        focused.frame(q, ());
+        focused.commit();
+
+        while probe.activation_frames < next {
+            queue.blocking_dispatch(probe)?;
+        }
+    }
+
+    manager.activate(token, &target);
+    queue.roundtrip(probe)?;
+    assert_eq!(probe.keyboard.as_ref(), Some(&focused));
+
+    Ok(())
+}
+
+impl Dispatch<wl_callback::WlCallback, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        probe.activation_frames += 1;
+    }
+}
+
 pub(super) fn env(globals: &GlobalList, queue: &mut Queue, probe: &mut Probe) -> Result<(), Error> {
     let name = std::env::var("XDG_ACTIVATION_TOKEN")?;
     eprintln!("activation env {name}");

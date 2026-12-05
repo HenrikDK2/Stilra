@@ -172,7 +172,7 @@ def invalid():
         assert "termnal = foot\n^^^^^^^" in result.stderr
         sample = "audit = " + "".join(chr(i) for i in range(32, 127))
 
-        with session("--size", "1920x1080", config=sample) as s:
+        with session("--size", "1920x240", config=sample) as s:
             frame = dump_frame(s.fd, s.path / "frame").split(b"\n255\n", 1)[1]
             colors = [bytes(rgb) for rgb in [(30,33,40), (240,237,231), (170,174,177), (255,191,90)]]
             bg, bright, dim, accent = colors
@@ -192,6 +192,21 @@ def invalid():
                 at = ((92 + 2 * 7) * 1920 + x) * 3
                 assert dim in frame[at:at+10*3], f"missing descender on {ch}"
 
+            s.finish()
+
+        with session("--size", "2561x240", config="audit = " + "x" * 170) as s:
+            frame = s.frame()
+            dark = bytes([30, 33, 40])
+            bright = bytes([240, 237, 231])
+            top = frame.data[24 * 2561 * 3 : 25 * 2561 * 3]
+            left = top.index(dark) // 3
+            width = top.count(dark)
+            assert left == (2561 - width) // 2 and width <= 2561 * 0.7
+            start = (48 * 2561 + left + 24) * 3
+            headline = [frame.data[start + y * 2561 * 3 : start + y * 2561 * 3 + 54]
+                        for y in range(4)]
+            assert bright in headline[0]
+            assert headline[0] == headline[1] == headline[2] != headline[3]
             s.finish()
 
         defaults = sp.check_output([BIN / "wm", "--default-config"], text=True, env=env)

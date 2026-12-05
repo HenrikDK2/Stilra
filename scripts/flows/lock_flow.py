@@ -14,9 +14,11 @@ from jeepney.io.blocking import open_dbus_connection
 
 from capture_flow import Capture
 from capture_window_flow import SharedWindow, WindowCapture
-from flow_session import BIN, line, scratch, session
+from flow_session import BIN, HELPER, line, scratch, session
+from frame_pixels import Frame
 from picker_flow import bus
 from screencopy_flow import Screencopy
+from session_io import recorded_frames
 from share_portal import portal_session
 
 CLIENT = 200
@@ -222,6 +224,34 @@ def session_lock_password():
         assert key_events(client) == []
         s.finish()
 
+    with scratch() as directory:
+        env = lock_env(directory)
+        env["LOCK_HELPER"] = str(directory / "missing-helper")
+        frames_dir = directory / "frames"
+        frames_dir.mkdir()
+        env["WM_TEST_ANIMATION_FRAMES"] = str(frames_dir)
+
+        with session("--size", "480x480", env=env) as s:
+            s.client(CLIENT)
+            lock = lock_client(s)
+            wait_drawn(lock)
+            before = s.frame()
+            frames = recorded_frames(frames_dir)
+            s.send("a", "Return")
+
+            # The error extends left of the shorter "Checking…" hint.
+            area = slice((430 * 480 + 120) * 3, (430 * 480 + 180) * 3)
+            for data in frames:
+                frame = Frame.parse(data)
+                if any(frame.data[area.start + row * 1440 : area.stop + row * 1440]
+                       != before.data[area.start + row * 1440 : area.stop + row * 1440]
+                       for row in range(20)):
+                    break
+
+            frames.close()
+            assert lock.poll() is None
+            assert max(frame.pixel(5, 5)) < 40
+
 
 def lock_wallpaper_env(directory):
     env = lock_env(directory)
@@ -353,3 +383,14 @@ def session_lock_crash():
         assert again.wait() == 0
         s.pixels(*((x, y, CLIENT) for x, y in CORNERS))
         s.finish()
+
+    for mode in ("proto-lock-duplicate", "proto-lock-role"):
+        with session() as s:
+            client = s.client(CLIENT)
+            invalid = s.process([HELPER, mode])
+            assert invalid.wait() == 0
+            frame = s.frame()
+            first = frame.pixel(5, 5)
+            assert max(first) < 40
+            assert all(frame.pixel(x, y) == first for x, y in CORNERS + ((160, 120),))
+            assert client.poll() is None

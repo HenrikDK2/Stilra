@@ -80,6 +80,13 @@ def cursor_shape():
     ], shapes
 
 
+def pointer_constraint():
+    with session() as s:
+        client = s.process([HELPER, "proto-pointer-constraint"])
+        assert client.wait() == 0
+        s.finish()
+
+
 def activation():
     with session() as s:
         client = s.process([HELPER, "proto-activate"], stderr=sp.PIPE)
@@ -103,6 +110,12 @@ def activation():
 
     # A process the wm started may take focus with its inherited token.
     assert [state for _, state in events] == ["focus"], events
+
+    with session("--refresh", "60", env={"WM_TEST_TIME_SCALE": "1000"}) as s:
+        client = s.process([HELPER, "proto-activate-expired"])
+        assert client.wait() == 0
+        events = [row[2] for row in s.finish() if row[0] == "activation"]
+        assert events == ["urgent"], events
 
 
 def toplevel_icon():
@@ -301,6 +314,7 @@ def named_flows():
         "input-method-disconnect": input_method_disconnect,
         "text-input-focus": text_input_focus,
         "cursor-shape": cursor_shape,
+        "pointer-constraint": pointer_constraint,
         "activation": activation,
         "toplevel-icon": toplevel_icon,
     }

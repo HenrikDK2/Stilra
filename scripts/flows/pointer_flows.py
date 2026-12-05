@@ -156,6 +156,24 @@ def float_border(session, line, BIN, HELPER, BG, FOCUS):
 
 
 def floating(session, line, BIN, BG, FOCUS):
+    with session(config="app resize-held {\n floating = yes\n}\n") as s:
+        pointer = pointer_stream(s, line, BIN)
+        client = s.process(
+            [BIN / "examples/flow-client", "proto-resize-held"], stdin=sp.PIPE, stderr=sp.PIPE
+        )
+        line(client.stderr, b"resize ready")
+        s.frame((160, 120, 80))
+        pointer("drag", "right", 180, 140)
+        pointer("move", 205, 160)
+        line(client.stderr, b"resize offered")
+        pointer("move", 220, 180)
+        pointer("move", 240, 200)
+        client.stdin.write(b"check\n")
+        client.stdin.flush()
+        assert client.wait() == 0, client.stderr.read()
+        pointer("button", "right", "up")
+        s.finish()
+
     with session(config="app tool* {\n floating = yes\n}") as s:
         pointer = pointer_stream(s, line, BIN)
         s.client(31)
