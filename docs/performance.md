@@ -86,7 +86,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Reuse scratch while active; shrink when the consumer leaves (fb40dde 28.13 -> 0.02 MiB).
 - Bound every cache by entries and bytes; report retained bytes (33b57b7 31.5 -> 4.0 MB).
 - One loaded copy per font file, shared by every family that falls back to it (panel PSS 11150 -> 8884 KiB, startup min 13.6 -> 12.8 ms).
-- Free large data after its last consumer; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB).
+- Free large data after its last consumer or its idle deadline; dedicated mappings return pages, heap may not (44933b5 29 -> 0.8 MiB; idle portal PSS 10,800 -> 6,444 KiB).
 - Prepare large data just in time; drop cold source pages after import (a5e8134 57 -> 1 MiB).
 - Retain only what output does not already preserve; reclaim only storage the next update will not rewrite (f201ce90 2463 -> 713 µs).
 - Release pages a side consumer wrote once when its stream idles (PSS 87.5 -> 59.4 MiB).

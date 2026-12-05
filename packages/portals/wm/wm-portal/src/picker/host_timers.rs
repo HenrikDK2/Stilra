@@ -2,6 +2,7 @@
 //! and releasing idle overlay buffers.
 use super::{host::Host, images::Subject, model::Tab, thumbs};
 use std::time::{Duration, Instant};
+use stilra_app::PixelCanvas;
 
 impl Host {
     /// Subjects whose thumbnails the current tab shows.
@@ -81,13 +82,18 @@ impl Host {
         }
     }
 
-    fn buffer_deadline(&self, now: Instant) -> Option<Instant> {
+    fn buffer_deadline(&mut self, now: Instant) -> Option<Instant> {
         let link = self.link.as_ref()?;
         let solid = &link.state.globals.solid;
         let at = solid.retained_buffer_deadline()?;
 
         if at <= now {
             solid.release_retained_buffer();
+
+            if self.active.is_none() && self.consent.is_none() && self.bind.is_none() {
+                self.canvas = PixelCanvas::default();
+            }
+
             let _ = link.connection.flush();
             return None;
         }
