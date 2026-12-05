@@ -71,9 +71,10 @@ impl Drop for DirectPresent {
 }
 
 impl Surface {
-    pub(crate) fn restore_direct(&mut self) {
+    /// Copies the held buffer into surface pixels; true when it was a dma-buf.
+    pub(crate) fn restore_direct(&mut self) -> bool {
         let Some(frame) = self.held.take() else {
-            return;
+            return false;
         };
 
         let source = frame.source();
@@ -97,7 +98,15 @@ impl Surface {
         }
 
         self.solid_rows.fill(None);
+
+        !frame.is_shm()
     }
+}
+
+/// Counts copies of client dma-buf pixels into surface pixels; flows assert none while
+/// the buffer is scanned out.
+pub(crate) fn trace_import(trace: &mut crate::trace::Trace, id: u32) {
+    trace.push(Event::Number("dmabuf-import", id.into()));
 }
 
 impl State {
@@ -177,8 +186,8 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if surface.pending.is_some() {
-            surface.restore_direct();
+        if surface.pending.is_some() && surface.restore_direct() {
+            trace_import(&mut self.trace, surface.id);
         }
 
         if self.presented.is_some() || surface.held.is_some() {
@@ -259,7 +268,10 @@ impl State {
                     continue;
                 }
 
-                surface.restore_direct();
+                if surface.restore_direct() {
+                    trace_import(&mut self.trace, surface.id);
+                }
+
                 self.surfaces[index].damage.add(bounds);
                 super::hdr_surface::import(self, index);
                 self.surfaces[index].damage.clear();

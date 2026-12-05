@@ -203,7 +203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if matches!(
             std::env::args().nth(2).as_deref(),
-            Some("fullscreen-initial" | "dma-fullscreen")
+            Some("fullscreen-initial" | "dma-fullscreen" | "dma-fullscreen-fence")
         ) {
             let output = g.bind::<wl_output::WlOutput, _, _>(q, 1..=1, ())?;
             top.set_fullscreen(Some(&output));

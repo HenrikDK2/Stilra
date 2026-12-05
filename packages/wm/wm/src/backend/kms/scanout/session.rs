@@ -53,7 +53,12 @@ impl Session<'_> {
         let client = state.scan_out(device, cursor).is_some();
 
         if client {
+            // The composed buffers are hidden; leaving scanout repaints them in full.
             state.dirty.clear();
+
+            for buffer in &mut self.buffers {
+                buffer.damage.clear();
+            }
         } else if self.scanned_out {
             state.dirty.add(state.bounds());
 

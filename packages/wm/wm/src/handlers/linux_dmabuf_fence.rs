@@ -115,6 +115,10 @@ impl Commit {
 
 impl State {
     pub(crate) fn defer_dma(&mut self, index: usize, callbacks: Option<usize>) -> bool {
+        if self.latch_for_scanout(index) {
+            return false;
+        }
+
         let surface = &mut self.surfaces[index];
         let image = surface
             .pending
@@ -206,6 +210,36 @@ impl State {
         surface.dma.queue.push_back(commit);
 
         true
+    }
+
+    /// A dma-buf bound for the primary plane latches at once: KMS waits on its acquire
+    /// fence (`IN_FENCE_FD`, `Scanout::show`) instead of the compositor. Composed buffers
+    /// keep the CPU wait until the renderer can wait on fences. Explicit sync
+    /// (`linux-drm-syncobj-v1`) adds its acquire point here.
+    ///
+    /// Only a mapped surface already on the primary plane qualifies: a buffer that ends
+    /// up composed would wait for its fence when its pixels are read.
+    fn latch_for_scanout(&mut self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let dmabuf = surface
+            .pending
+            .as_ref()
+            .and_then(Option::as_ref)
+            .is_some_and(|buffer| buffer.data::<Image>().is_some());
+
+        let latch = dmabuf
+            && surface.mapped
+            && self.scanout.is_some()
+            && surface.dma.queue.is_empty()
+            && self.retain_candidate(index);
+
+        if latch {
+            let id = surface.id.into();
+            self.trace
+                .push(crate::trace::Event::Number("dmabuf-scanout-latch", id));
+        }
+
+        latch
     }
 
     pub(crate) fn ready_dma(&mut self) {

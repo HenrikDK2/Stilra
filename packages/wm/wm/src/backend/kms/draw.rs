@@ -94,6 +94,10 @@ impl Session<'_> {
         } else {
             |_| PresentPath::Compose
         };
+
+        // A dma-buf presents directly only on the primary plane; a refused plane falls
+        // back to copying it into the scanout buffer, which needs the same target.
+        s.direct_dmabuf = allow && s.scanout.is_some();
         s.prepare_present();
         self.scan_out(s)?;
 
