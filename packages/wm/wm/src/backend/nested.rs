@@ -45,6 +45,7 @@ struct Slot {
     buffer: wl_buffer::WlBuffer,
     memory: stilra_sys::memory::OutputMemory,
     dirty: Damage,
+    shade_row: Vec<u8>,
 }
 
 pub struct Nested {
@@ -225,10 +226,35 @@ impl Nested {
                 }
             }
 
+            if state.veil_active() {
+                slot.shade(state)?;
+            }
+
             slot.dirty.clear();
             self.overlay.paint(state, &mut slot.memory);
             self.surface.attach(Some(&slot.buffer), 0, 0);
             state.host.busy[index] = true;
+        }
+
+        Ok(())
+    }
+}
+
+impl Slot {
+    fn shade(&mut self, state: &State) -> Result<()> {
+        for damage in self.dirty.iter() {
+            for (shade, alpha) in state.veil_areas(damage) {
+                let bytes = shade.w as usize * 4;
+
+                for y in shade.y..shade.y + shade.h {
+                    let start = ((y * state.w + shade.x) * 4) as usize;
+                    self.shade_row.clear();
+                    self.shade_row
+                        .extend_from_slice(&state.shown_frame()[start..start + bytes]);
+                    crate::state::idle::shade_rgb(&mut self.shade_row, alpha);
+                    self.memory.copy(start, &self.shade_row)?;
+                }
+            }
         }
 
         Ok(())

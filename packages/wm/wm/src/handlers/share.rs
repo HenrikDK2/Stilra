@@ -79,7 +79,7 @@ pub(crate) struct Bind {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmShareV1, _>(2, ());
+    display.create_global::<State, WmShareV1, _>(3, ());
 }
 
 impl GlobalDispatch<WmShareV1, ()> for State {
@@ -201,6 +201,15 @@ impl Dispatch<WmShareV1, Bind> for State {
                 trigger,
             } => state.bind_shortcut(bind, session, id, &trigger),
             manager::Request::UnbindShortcuts { session } => state.unbind_shortcuts(bind, &session),
+            manager::Request::SetIdleInhibit { handle, enabled } => {
+                let key = (bind.id(), handle);
+
+                if enabled != 0 {
+                    state.idle.portal_inhibits.insert(key);
+                } else {
+                    state.idle.portal_inhibits.remove(&key);
+                }
+            }
             _ => {}
         }
     }
@@ -213,6 +222,10 @@ impl Dispatch<WmShareV1, Bind> for State {
     ) {
         state.share.binds.retain(|held| held != bind);
         state.share.shortcuts.drop_bind(bind);
+        state
+            .idle
+            .portal_inhibits
+            .retain(|(owner, _)| *owner != bind.id());
 
         if state.share.binds.is_empty() {
             state.panel_grants_clear();

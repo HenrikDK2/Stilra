@@ -245,6 +245,10 @@ impl Programs {
         )
     }
 
+    pub fn lock_watcher_running(&self) -> bool {
+        self.lock.running()
+    }
+
     /// `None` stops the panel; `Some(path)` runs it, with `--config` when a file exists.
     pub fn panel(&mut self, run: Option<Option<&std::path::Path>>) -> std::io::Result<()> {
         self.panel.configure(

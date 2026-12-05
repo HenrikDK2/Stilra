@@ -12,6 +12,7 @@
       "org.freedesktop.impl.portal.ScreenCast" = [ "wm" ];
       "org.freedesktop.impl.portal.Screenshot" = [ "wm" ];
       "org.freedesktop.impl.portal.GlobalShortcuts" = [ "wm" ];
+      "org.freedesktop.impl.portal.Inhibit" = [ "wm" ];
     };
   };
 }

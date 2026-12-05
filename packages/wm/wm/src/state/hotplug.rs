@@ -37,6 +37,7 @@ impl State {
             };
 
             let output = self.outputs.remove(index);
+            self.forget_output_power(output.id);
             self.model.remove_monitor(index);
 
             let text = format!("output-removed {}", output.name);

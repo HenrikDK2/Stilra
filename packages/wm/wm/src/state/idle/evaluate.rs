@@ -69,6 +69,8 @@ impl State {
         }
 
         if !self.idle.inhibitors.is_empty()
+            || !self.idle.portal_inhibits.is_empty()
+            || self.idle.screensaver_inhibited
             || self.idle.was_inhibited
             || self.idle.config.inhibit_fullscreen
         {
@@ -95,7 +97,8 @@ impl State {
                 .any(|s| s.obj == *surface && s.rect.is_some())
         };
 
-        self.idle.external_inhibits > 0
+        !self.idle.portal_inhibits.is_empty()
+            || self.idle.screensaver_inhibited
             || self
                 .idle
                 .inhibitors
@@ -112,11 +115,11 @@ impl State {
     /// a new inhibitor resumes only those that respect inhibitors.
     fn idle_wake(&mut self, input: bool) {
         let dimmed = self.idle.veil.active();
-        let mut resumed = dimmed || !self.idle.powered;
+        let mut resumed = dimmed || !self.idle.outputs_off.is_empty();
 
-        if !self.idle.powered {
-            self.set_output_power(true);
-        } else if dimmed {
+        self.set_all_output_power(true);
+
+        if dimmed {
             self.idle.veil.set(0);
             self.dirty.add(self.bounds());
         }

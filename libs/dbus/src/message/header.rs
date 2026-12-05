@@ -45,6 +45,10 @@ impl Message {
             ),
             (field::SENDER, self.sender.clone().map(Value::String)),
             (
+                field::UNIX_FDS,
+                (!self.fds.is_empty()).then_some(Value::U32(self.fds.len() as u32)),
+            ),
+            (
                 field::SIGNATURE,
                 (!signature_text.is_empty()).then_some(Value::Signature(signature_text)),
             ),
@@ -63,16 +67,17 @@ impl Message {
         Ok(())
     }
 
-    /// Read header fields up to `fields_end` and return the body signature.
+    /// Read header fields up to `fields_end` and return the body signature and fd count.
     /// Known fields must appear once with the specified type; unknown codes
     /// are skipped.
     pub(super) fn read_header_fields(
         &mut self,
         reader: &mut Reader,
         fields_end: usize,
-    ) -> Result<String> {
+    ) -> Result<(String, usize)> {
         let mut seen = [false; 256];
         let mut signature_text = String::new();
+        let mut fd_count = 0;
 
         while reader.pos < fields_end {
             reader.align(HEADER_ALIGNMENT)?;
@@ -96,12 +101,12 @@ impl Message {
                 (field::DESTINATION, Value::String(text)) => self.destination = Some(text),
                 (field::SENDER, Value::String(text)) => self.sender = Some(text),
                 (field::SIGNATURE, Value::Signature(text)) => signature_text = text,
-                (field::UNIX_FDS, Value::U32(0)) => {}
+                (field::UNIX_FDS, Value::U32(count)) => fd_count = count as usize,
                 (field::PATH..=field::UNIX_FDS, _) => return Err(invalid()),
                 _ => {}
             }
         }
 
-        Ok(signature_text)
+        Ok((signature_text, fd_count))
     }
 }

@@ -8,6 +8,7 @@ import subprocess as sp
 from pathlib import Path
 from flow_session import HELPER, line, session
 from flow_runner import run
+from idle_flow import idle_dim
 from layout_flow import BG, DIM, FOCUS
 import sys
 
@@ -325,6 +326,7 @@ if __name__ == "__main__":
     scenarios = ("tiles", "popup", "subsurface", "effects", "nested", "region", "direct", "yuv")
     flows = {name: lambda name=name: compare(name) for name in scenarios}
     flows.update(hdr=hdr, auto=auto_without_device, feedback=feedback, animations=animations)
+    flows["idle-dim"] = lambda: idle_dim(vulkan_only)
     flows["dmabuf-tiled"] = dmabuf_tiled
     flows["dmabuf-fallback"] = dmabuf_fallback
     flows["yuv-sampled"] = yuv_sampled

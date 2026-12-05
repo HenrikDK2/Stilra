@@ -148,6 +148,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.pixel_pool = args::pixel_pool(render_threads)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
+    s.idle.suspend_enabled = backend != "headless"
+        || std::env::var_os("WM_TEST_LOGIND").is_some()
+            && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some();
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, &config.color);
@@ -165,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.notice.watch(&poll, watch.as_ref())?;
     s.open_fake_input(&poll)?;
     s.watch_timers(&poll)?;
+    let mut screensaver = state::idle::screensaver::ScreenSaver::open(&poll).ok();
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -229,6 +233,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 autostart::TOKEN => starts.fired(&mut s, name)?,
                 render::night_light::TOKEN => s.night_fired()?,
                 state::idle::TOKEN => s.idle_timer_fired()?,
+                state::idle::SUSPEND_TOKEN => s.suspend_ready(),
+                state::idle::screensaver::TOKEN => {
+                    state::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);
+                }
                 spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
                 9 => break,
                 8 => {

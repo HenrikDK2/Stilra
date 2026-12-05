@@ -22,6 +22,7 @@ use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
 
 mod events;
+mod inhibit;
 mod screenshots;
 mod shortcut_calls;
 
@@ -46,6 +47,7 @@ pub struct Portal {
     streams: Box<dyn Streams>,
     screenshots: Screenshots,
     shortcuts: GlobalShortcuts,
+    inhibits: std::collections::HashSet<String>,
     wm: Option<WmLink>,
     /// Grant changes from the last ScreenCast step, mirrored to wm.
     notices: Vec<GrantNotice>,
@@ -81,6 +83,7 @@ pub fn serve() -> io::Result<()> {
         streams,
         screenshots: Screenshots::new()?,
         shortcuts: GlobalShortcuts::new(),
+        inhibits: Default::default(),
         wm,
         notices: Vec::new(),
         remember,
@@ -144,6 +147,7 @@ fn portal_objects() -> ObjectServer {
     objects.export(OBJECT_PATH, screencast::INTERFACE, screencast);
     objects.export(OBJECT_PATH, screenshot::INTERFACE, screenshot::interface());
     objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
+    objects.export(OBJECT_PATH, inhibit::NAME, inhibit::interface());
 
     objects
 }
@@ -262,6 +266,10 @@ impl Portal {
             return self.shortcuts_call(call);
         }
 
+        if self.handles_inhibit(call) {
+            return self.inhibit_call(call);
+        }
+
         let (mut services, screencast) = self.services();
 
         screencast.call(call, &mut services)
@@ -274,6 +282,7 @@ impl Portal {
 
             screencast.close_all(&mut services);
             self.shortcuts_close_all()?;
+            self.clear_inhibits();
         }
 
         Ok(())

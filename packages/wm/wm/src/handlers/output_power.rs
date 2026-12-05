@@ -15,9 +15,16 @@ requests!(
     manager::ZwlrOutputPowerManagerV1,
     (),
     |state, _manager, request, _data, init| {
-        if let manager::Request::GetOutputPower { id, .. } = request {
-            let object = init.init(id, ());
-            object.mode(if state.idle.powered {
+        if let manager::Request::GetOutputPower { id, output } = request {
+            let output = super::output::output_id(&output);
+            let object = init.init(id, output);
+
+            if state.output_by_id(output).is_none() {
+                object.failed();
+                return;
+            }
+
+            object.mode(if !state.idle.outputs_off.contains(&output) {
                 power::Mode::On
             } else {
                 power::Mode::Off
@@ -29,14 +36,30 @@ requests!(
 
 requests!(
     power::ZwlrOutputPowerV1,
-    (),
-    |state, object, request, _data, _init| {
-        if let power::Request::SetMode { mode } = request {
+    u32,
+    |state, object, request, data, _init| {
+        if let power::Request::SetMode { mode } = request
+            && state.idle.power_objects.contains(object)
+        {
             match mode {
-                WEnum::Value(power::Mode::On) => state.set_output_power(true),
-                WEnum::Value(power::Mode::Off) => state.set_output_power(false),
+                WEnum::Value(power::Mode::On) => state.set_output_power(*data, true),
+                WEnum::Value(power::Mode::Off) => state.set_output_power(*data, false),
                 _ => object.post_error(power::Error::InvalidMode, "unknown power mode"),
             }
         }
     }
 );
+
+impl State {
+    pub(crate) fn forget_output_power(&mut self, id: u32) {
+        self.idle.outputs_off.retain(|held| *held != id);
+        self.idle.power_objects.retain(|object| {
+            if object.data::<u32>() == Some(&id) {
+                object.failed();
+                return false;
+            }
+
+            object.is_alive()
+        });
+    }
+}

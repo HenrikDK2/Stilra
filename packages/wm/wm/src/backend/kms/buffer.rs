@@ -148,7 +148,16 @@ impl Buffer {
             }
         }
 
+        if s.veil_active() {
+            self.shade(s);
+        }
+
         self.damage.clear();
+        let cursor = cursor.filter(|pointer| {
+            !s.veil_active()
+                || s.veil_areas(Rect::new(pointer.x, pointer.y, 1, 1))
+                    .all(|(_, alpha)| alpha != 255)
+        });
         let Some(pointer) = cursor else { return Ok(()) };
 
         if s.output_color.is_none() && self.format != drm::XR30 {
@@ -194,5 +203,26 @@ impl Buffer {
         self.damage.add(cursor);
 
         Ok(())
+    }
+
+    fn shade(&mut self, state: &State) {
+        use crate::state::idle::{shade_rgb, shade_xr30};
+
+        for damage in self.damage.iter() {
+            for (area, alpha) in state.veil_areas(damage) {
+                for y in area.y..area.y + area.h {
+                    if self.format == drm::XR30 {
+                        let start = (y * state.w + area.x) as usize;
+                        shade_xr30(&mut self.target[start..start + area.w as usize], alpha);
+                    } else if let Pixels::Scanout { map, .. } = &mut self.target {
+                        let start = y as usize * self.pitch + area.x as usize * 4;
+                        shade_rgb(
+                            &mut map.bytes_mut()[start..start + area.w as usize * 4],
+                            alpha,
+                        );
+                    }
+                }
+            }
+        }
     }
 }

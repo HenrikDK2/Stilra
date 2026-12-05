@@ -11,6 +11,10 @@ pub struct Companion {
 }
 
 impl Companion {
+    pub fn running(&self) -> bool {
+        self.child.is_some()
+    }
+
     pub fn new(name: &'static str) -> Self {
         Self {
             name,

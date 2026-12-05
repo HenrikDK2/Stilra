@@ -5,7 +5,7 @@
     design: docs/design/screenshare/README.md.
   </copyright>
 
-  <interface name="wm_share_v1" version="2">
+  <interface name="wm_share_v1" version="3">
     <description summary="screen sharing between wm and wm-portal">
       Advertised only on the private connection wm hands to the wm-portal process
       it spawns (WAYLAND_SOCKET). Any other client never sees this global.
@@ -341,6 +341,14 @@
       <arg name="time" type="uint"/>
       <arg name="pressed" type="uint"/>
     </event>
+
+    <request name="set_idle_inhibit" since="3">
+      <description summary="hold or release an idle inhibitor">
+        Each handle belongs to this private connection. All handles are released on disconnect.
+      </description>
+      <arg name="handle" type="string"/>
+      <arg name="enabled" type="uint"/>
+    </request>
   </interface>
 
   <interface name="wm_share_source_v1" version="1">

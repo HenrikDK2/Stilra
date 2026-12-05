@@ -42,6 +42,7 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
                 drm::MAX_BPC
             }
             ("GAMMA_LUT", []) => "GAMMA_LUT",
+            ("ACTIVE", []) => "ACTIVE",
             ("GAMMA_LUT_SIZE", [size]) => {
                 p.values = vec![size.parse()?];
                 "GAMMA_LUT_SIZE"
@@ -54,6 +55,7 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
 
     let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
     color.print();
+    super::print_dpms(props.get("ACTIVE"));
     print_gamma(&props, opts);
     color.print_restore();
     print_gamma_restore(&props);

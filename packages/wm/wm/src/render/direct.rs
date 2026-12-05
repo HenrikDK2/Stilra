@@ -121,7 +121,7 @@ impl State {
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
-        if self.banner.is_some() || self.idle.veil.active() || self.anim.moving() {
+        if self.banner.is_some() || self.veil_active() || self.anim.moving() {
             return None;
         }
 
