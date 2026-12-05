@@ -212,7 +212,10 @@ def animations():
 
 def tiled_frames(renderer):
     """Frames of a client committing tiled dma-bufs, and the trace; None without a modifier."""
-    with session("--renderer", renderer, env={"VK_LOADER_LAYERS_DISABLE": "*"}) as s:
+    # Each commit waits for presentation. This comparison checks pixels and imports.
+    env = {"VK_LOADER_LAYERS_DISABLE": "*"}
+
+    with session("--renderer", renderer, "--refresh", "120", env=env) as s:
         client = s.process([HELPER, "95", "dma-gpu-sampled"], stdin=sp.PIPE, stderr=sp.PIPE)
 
         if line(client.stderr, rb"^gpu (ready|skip)").startswith(b"gpu skip"):
