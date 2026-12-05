@@ -66,7 +66,7 @@ Spec `phase1.md#session-lock`. Done: `ext-session-lock-v1` in wm (hidden content
 
 ### Other missing features
 
-In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI; SDR output stage, ICC curves, HDR capture negotiation, brightness/night light IPC. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2); toplevel-drag, fifo, commit-timing, DRM lease (protocols-batch-2).
+In flight: XWayland native scaling + X11 floating hug; multi-output phase 2; GlobalShortcuts approval UI. Queued: panel brightness/night light hooks (after panel). Added by owner, in flight: idle notify/inhibit + output power + suspend, OSD + power menu, touch, tablet, keyboard layouts (input-devices-2); toplevel-drag, fifo, commit-timing, DRM lease (protocols-batch-2).
 
 - YCbCr surface rendering, remaining: KMS overlay planes for YUV (planner `render/planes/scene.rs`, COLOR_ENCODING/COLOR_RANGE, fake device / dry-run); disjoint-plane import verified on lavapipe only as refused (it sizes each plane like the whole image), untested on hardware. Done: CPU decode of udmabuf NV12/P010/YUYV/YU12 (`libs/color` `yuv`); Vulkan `VkSamplerYcbcrConversion` sampling of GPU Y'CbCr buffers, pipelines cached per conversion; copier plane readback for everything else, so no advertised buffer is refused; reconversion on representation change without attach.
 
