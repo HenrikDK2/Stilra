@@ -75,7 +75,7 @@ def run(case):
         if case == "legacy":
             env["STILRA_POLKIT_COOKIE_MODE"] = "argv"
 
-        size = os.getenv("STILRA_POLKIT_SIZE", "640x480")
+        size = os.getenv("STILRA_POLKIT_SIZE", "640x480") if case == "success" else "640x480"
 
         with (
             closing(recorded_frames(frames)) as stream,
@@ -104,13 +104,17 @@ def run(case):
                     max(frame.crop(frame.width // 2, frame.height // 2 + 25, 30, 32).data) > 85
                 ),
             )
-            reference("STILRA_POLKIT_SCREENSHOT", initial)
+
+            if case == "success":
+                reference("STILRA_POLKIT_SCREENSHOT", initial)
+
+            keys(fake, 28)
 
             if case == "queue":
                 second = begin(peer, agent, "queued")
 
             if case == "identity":
-                keys(fake, 15, 15, 15, 15, 28)
+                keys(fake, 15, 15, 15, 28, 108, 28)
                 line(proc.stdout, b"^prompt$")
 
             if case in ("retry", "failure"):

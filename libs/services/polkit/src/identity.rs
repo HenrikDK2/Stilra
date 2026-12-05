@@ -1,8 +1,14 @@
 use std::{collections::BTreeSet, fs};
 use stilra_dbus::Value;
 
+/// Account names passed to the helper and shown in the identity picker.
+pub struct Account {
+    pub login: String,
+    pub display: String,
+}
+
 /// Expand local passwd identities, including primary and supplementary groups.
-pub fn resolve(identities: &[Value]) -> Option<Vec<String>> {
+pub fn resolve(identities: &[Value]) -> Option<Vec<Account>> {
     let mut uids = BTreeSet::new();
     let mut gids = BTreeSet::new();
 
@@ -62,9 +68,13 @@ pub fn resolve(identities: &[Value]) -> Option<Vec<String>> {
             fields.next()?;
             let uid: u32 = fields.next()?.parse().ok()?;
             let gid: u32 = fields.next()?.parse().ok()?;
+            let display = fields.next()?.split(',').next()?.trim();
             (!name.is_empty()
                 && (uids.contains(&uid) || gids.contains(&gid) || members.contains(name)))
-            .then(|| name.to_owned())
+            .then(|| Account {
+                login: name.to_owned(),
+                display: if display.is_empty() { name } else { display }.to_owned(),
+            })
         })
         .collect();
 

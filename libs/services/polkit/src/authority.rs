@@ -34,7 +34,7 @@ pub struct Challenge {
     pub action: String,
     pub details: Vec<String>,
     pub cookie: String,
-    pub users: Vec<String>,
+    pub users: Vec<super::identity::Account>,
 }
 
 impl Challenge {

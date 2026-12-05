@@ -20,6 +20,7 @@ pub enum Outcome {
 pub struct Dialog {
     pub request: Request,
     pub user: usize,
+    pub picker: Option<usize>,
     pub details: bool,
     pub prompt: Option<(String, bool)>,
     pub notice: String,
@@ -37,6 +38,7 @@ impl Dialog {
         Self {
             request,
             user: 0,
+            picker: None,
             details: false,
             prompt: None,
             notice: String::new(),
@@ -72,7 +74,11 @@ impl Dialog {
         self.dirty = true;
         let challenge = &self.request.challenge;
 
-        match Helper::start(&challenge.users[self.user], &challenge.cookie, signals) {
+        match Helper::start(
+            &challenge.users[self.user].login,
+            &challenge.cookie,
+            signals,
+        ) {
             Ok(helper) if poll.watch(helper.as_fd(), HELPER).is_ok() => self.helper = Some(helper),
             _ => self.finish(Outcome::Failed),
         }
@@ -127,15 +133,13 @@ impl Dialog {
         }
     }
 
-    fn activate(&mut self, control: usize, signals: &SignalWatch, poll: &Poll) {
+    fn activate(&mut self, control: usize) {
         match control {
             0 => self.details = !self.details,
             1 if self.request.challenge.users.len() > 1 => {
-                self.user = (self.user + 1) % self.request.challenge.users.len();
-                self.notice.clear();
-                self.start(signals, poll);
+                self.picker = Some(self.user);
             }
-            2 | 4 if self.prompt.is_some() => {
+            2 | 4 if self.can_submit() => {
                 self.prompt = None;
 
                 if self
@@ -155,15 +159,82 @@ impl Dialog {
         self.dirty = true;
     }
 
+    pub fn can_submit(&self) -> bool {
+        self.prompt.is_some() && !self.answer.text().is_empty()
+    }
+
+    fn enabled(&self, control: usize) -> bool {
+        match control {
+            1 => self.request.challenge.users.len() > 1,
+            4 => self.can_submit(),
+            _ => true,
+        }
+    }
+
+    fn pick(&mut self, index: usize, signals: &SignalWatch, poll: &Poll) {
+        self.picker = None;
+        self.focus = 2;
+
+        if self.user != index {
+            self.user = index;
+            self.notice.clear();
+            self.start(signals, poll);
+        }
+    }
+
     pub fn input(&mut self, event: Input, layout: &Layout, signals: &SignalWatch, poll: &Poll) {
+        if let Some(selected) = self.picker {
+            let count = self.request.challenge.users.len();
+
+            match event {
+                Input::Key(key) => match key.key {
+                    1 => self.picker = None,
+                    103 => self.picker = Some((selected + count - 1) % count),
+                    108 | 15 => self.picker = Some((selected + 1) % count),
+                    28 | 96 if !key.repeated => self.pick(selected, signals, poll),
+                    _ => {}
+                },
+                Input::Pointer(PointerEvent::Button {
+                    button: BUTTON_LEFT,
+                    pressed: true,
+                    x,
+                    y,
+                }) => {
+                    let row = layout.controls[1];
+
+                    if row.contains(x as i32, y as i32) {
+                        self.picker = Some((selected + 1) % count);
+                    } else if let Some((index, _)) = layout
+                        .options(selected, count)
+                        .find(|(_, rect)| rect.contains(x as i32, y as i32))
+                    {
+                        self.pick(index, signals, poll);
+                    } else {
+                        self.picker = None;
+                    }
+                }
+                _ => {}
+            }
+
+            self.dirty = true;
+            return;
+        }
+
         match event {
             Input::Key(key) => match key.key {
                 1 => self.finish(Outcome::Cancelled),
                 15 => {
-                    self.focus = (self.focus + if key.mods.shift() { 4 } else { 1 }) % 5;
+                    loop {
+                        self.focus = (self.focus + if key.mods.shift() { 4 } else { 1 }) % 5;
+
+                        if self.enabled(self.focus) {
+                            break;
+                        }
+                    }
+
                     self.dirty = true;
                 }
-                28 | 96 if !key.repeated => self.activate(self.focus, signals, poll),
+                28 | 96 if !key.repeated => self.activate(self.focus),
                 14 if self.focus == 2 => {
                     self.answer.pop();
                     self.dirty = true;
@@ -186,10 +257,14 @@ impl Dialog {
                     .iter()
                     .position(|rect| rect.contains(x as i32, y as i32))
                 {
+                    if !self.enabled(control) {
+                        return;
+                    }
+
                     self.focus = control;
 
                     if control != 2 {
-                        self.activate(control, signals, poll);
+                        self.activate(control);
                     }
 
                     self.dirty = true;

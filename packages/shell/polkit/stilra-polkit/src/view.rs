@@ -20,6 +20,13 @@ pub struct Layout {
 }
 
 impl Layout {
+    pub fn options(&self, selected: usize, count: usize) -> impl Iterator<Item = (usize, Rect)> {
+        let first = selected / 4 * 4;
+        (first..count.min(first + 4))
+            .enumerate()
+            .map(|(slot, index)| (index, self.controls[1].offset(0, 34 * (slot as i32 + 1))))
+    }
+
     pub fn new(size: Size) -> Self {
         let card = bounds(size);
         let x = card.x + 24;
@@ -55,24 +62,33 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, layout: &Layout) {
         theme.text1,
     );
     let [details, identity, answer, cancel, submit] = layout.controls;
-    let identity_label = &challenge.users[dialog.user];
 
     let detail_label = if dialog.details {
         &challenge.action
     } else {
-        "Show action details"
+        "›  Show action details"
     };
-    let buttons = [
-        (details, detail_label),
-        (identity, identity_label.as_str()),
-        (cancel, "Cancel"),
-        (submit, "Authenticate"),
-    ];
+    brush.painter.label_left(
+        brush.text,
+        detail_label,
+        Style::new(14, 500),
+        details,
+        theme.text2,
+    );
+    paint_identity(dialog, brush, identity);
+    let buttons = [(cancel, "Cancel"), (submit, "Authenticate")];
 
-    for (index, (rect, label)) in buttons.into_iter().enumerate() {
-        let selected = index == 3;
-        let color = if selected { theme.accent } else { theme.card };
-        let ink = if selected { theme.ink } else { theme.text1 };
+    for (rect, label) in buttons {
+        let active = rect == submit && dialog.can_submit();
+        let color = if active { theme.accent } else { theme.card };
+
+        let ink = if active {
+            theme.ink
+        } else if rect == cancel {
+            theme.text1
+        } else {
+            theme.text3
+        };
         brush.painter.fill(rect, 10, color);
         brush
             .painter
@@ -110,22 +126,74 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, layout: &Layout) {
         );
     }
 
+    paint_picker(dialog, brush, layout);
+
     brush
         .painter
         .ring(layout.controls[dialog.focus], 10, 1, theme.focus);
+}
+
+fn paint_identity(dialog: &Dialog, brush: &mut Brush, row: Rect) {
+    let accounts = &dialog.request.challenge.users;
+    let account = &accounts[dialog.user];
+    let theme = brush.theme;
+    let avatar = Rect::new(row.x, row.y, row.height, row.height);
+    brush.painter.fill(avatar, row.height / 2, theme.card);
+    let initial: String = account
+        .display
+        .chars()
+        .take(1)
+        .flat_map(char::to_uppercase)
+        .collect();
+    brush.painter.label_ellipsized(
+        brush.text,
+        &initial,
+        Style::new(16, 600),
+        avatar,
+        theme.accent_text,
+    );
+    let name = Rect::new(row.x + 44, row.y, row.width - 80, row.height);
+    brush.painter.label_left(
+        brush.text,
+        &account.display,
+        Style::new(16, 550),
+        name,
+        theme.text1,
+    );
+
+    if accounts.len() > 1 {
+        let arrow = Rect::new(row.right() - 32, row.y, 32, row.height);
+
+        let glyph = if dialog.picker.is_some() {
+            "›"
+        } else {
+            "⌄"
+        };
+        brush
+            .painter
+            .label_ellipsized(brush.text, glyph, Style::new(16, 550), arrow, theme.text2);
+    }
 }
 
 fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
     let theme = brush.theme;
 
     if let Some((prompt, visible)) = &dialog.prompt {
-        brush.painter.label_ellipsized(
-            brush.text,
-            prompt,
-            Style::new(14, 500),
-            answer.offset(0, -34),
-            theme.text1,
-        );
+        if *visible
+            || !prompt
+                .trim()
+                .trim_end_matches(':')
+                .trim_end()
+                .eq_ignore_ascii_case("password")
+        {
+            brush.painter.label_ellipsized(
+                brush.text,
+                prompt,
+                Style::new(14, 500),
+                answer.offset(0, -34),
+                theme.text1,
+            );
+        }
 
         if *visible {
             brush.painter.fill(answer, 10, theme.card);
@@ -157,6 +225,30 @@ fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
                         ..Default::default()
                     },
                 );
+        }
+    }
+}
+
+fn paint_picker(dialog: &Dialog, brush: &mut Brush, layout: &Layout) {
+    let theme = brush.theme;
+    let challenge = &dialog.request.challenge;
+
+    if let Some(selected) = dialog.picker {
+        for (index, option) in layout.options(selected, challenge.users.len()) {
+            let name = &challenge.users[index].display;
+            brush.painter.fill(option, 8, theme.card);
+
+            if selected == index {
+                brush.painter.ring(option, 8, 1, theme.focus);
+            }
+
+            brush.painter.label_left(
+                brush.text,
+                name,
+                Style::new(15, 550),
+                option.offset(8, 0),
+                theme.text1,
+            );
         }
     }
 }

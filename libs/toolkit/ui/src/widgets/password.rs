@@ -160,7 +160,7 @@ impl PasswordField {
         brush.painter.ring(rect, radius, 1, ring);
 
         if self.dots == 0 {
-            let hint = rect.inset(14);
+            let hint = Rect::new(rect.x + 14, rect.y, (rect.width - 28).max(0), rect.height);
 
             let (placeholder, size, ink) = if self.scaled {
                 (
@@ -169,7 +169,7 @@ impl PasswordField {
                     theme.text2,
                 )
             } else {
-                ("Password", 14, theme.text3)
+                ("Password", 16, theme.text3)
             };
 
             brush.label_left(placeholder, Style::new(size, 400), hint, ink);
