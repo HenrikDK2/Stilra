@@ -1,6 +1,6 @@
 //! A bounded SHM image surrounded by synchronized single-pixel subsurfaces.
 use crate::{OutputMemory, named::RegionBackdrop, wl::*};
-use pixel_manager::WpSinglePixelBufferManagerV1;
+use pixel::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 use std::sync::Arc;
 use stilra_ui::Rect;
 use wayland_client::{
@@ -17,7 +17,7 @@ use wayland_client::{
         wl_surface::WlSurface,
     },
 };
-use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1 as pixel_manager;
+use wayland_protocols::wp::single_pixel_buffer::v1::client as pixel;
 use wayland_protocols::wp::viewporter::client::{
     wp_viewport::WpViewport, wp_viewporter::WpViewporter,
 };

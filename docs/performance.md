@@ -50,6 +50,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Data flow is source -> destination with one copy of large data; write into the final destination, no staging (5396d0d 19.8 -> 5.7 ms).
 - Limit scratch allocation and upload to the area content can touch; fill uniform surroundings directly (bd9338e3 5120x1440 menu first commit p99 30.647 -> 19.630 ms).
+- Preserve solid surfaces through import and draw. Use bounded content buffers with solid surroundings (925d581f at 5120x1440, first commit p99: power menu 19.813 -> 2.281 ms, picker 23.336 -> 8.502 ms; thumbnail refresh 9.279 -> 5.856 ms).
 - Leave fresh zeroed pixels untouched where content never writes (cd7511c0 5120x1440 calibration first commit p99 18.097 -> 7.261 ms).
 - Reuse matching input storage as output, for every buffer type (d707a86 482 -> 26 µs).
 - Stream large inputs in rows or chunks (f523004); align bulk-copy destinations like the source (4d0bdd4 10.11 -> 1.70 ms).
