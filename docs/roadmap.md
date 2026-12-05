@@ -4,8 +4,8 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Stage | Outcome | Status |
 | --- | --- | --- |
-| 1 | WM and panel features | now |
-| 2 | Bug fixing and performance | after stage 1 |
+| 1 | WM and panel features | done |
+| 2 | Bug fixing and performance | now |
 | - | File manager | on hold, owner starts it |
 | - | Hardware verification | owner, anytime |
 
@@ -13,11 +13,15 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 
 | Work | Area |
 | --- | --- |
-| Screen share: portal window (toplevel) source, ring on portal window shares | portal, wm |
+| Stage 2 #1: fixed-refresh game path | wm present, KMS, input |
+| Stage 2 #2: float resize at 5120x1440 | wm resize, compose |
+| Stage 2 #3, #6: software ICC LUT, SDR stage, night-shift | color |
+| Stage 2 #7: panel geometry, slider and volume repaint | panel |
+| Stage 2: app first frames (calibrate, OSD power menu, picker) | libs/facade/app |
 
 ## Next (unblocked, not started)
 
-- None.
+- Stage 2 ranking rows 4, 5, 8-10 (swipe preview, GPU resample, rotated capture, losing sway rows, XWayland), capture ring cost, portal window worker job allocation, bench-overfit re-measure.
 
 ## Blocked
 
@@ -42,7 +46,7 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 - **Apps on `stilra-app`:** OSD (setup 240 -> 30 lines; `Overlay::menu`, `TimedOverlay`, typed `CommandSocket`, `Runtime::mailbox`), lock (1352 -> 716 lines; `Runtime::run_lock`, lock painting and watching; session-lock first frame p99 8.4 -> 6.5 ms), portal picker (6088 -> 5542, NamedView + RegionSelection, reopen 8 -> 1 call).
 - **Tests:** parser allocation cap (`AllocationProbe`, `AllocationCap`), PipeWire shm readers; `outputs-wallpaper` flake (private config, per-surface paint wait); `lost-import` one session, 330 -> 193 ms.
 - **Tests:** flow gaps: 34 of 42 untested `phase1.md` behaviors covered ([audit](research/2026-12-05-flow-coverage-gaps.md)); fixed portal streams stopping on output hotplug, wallpaper solid fallback after playlist end, toplevel icons kept after teardown.
-- **Screen sharing:** `hide-notifications` holds panel toasts until the last share ends (`wm_panel_v1` v7), per-app picker preselect, input regions honored for click-through; capture ring (`border = yes`) on output, crop and direct window shares.
+- **Screen sharing:** `hide-notifications` holds panel toasts until the last share ends (`wm_panel_v1` v7), per-app picker preselect, input regions honored for click-through; capture ring (`border = yes`) on output, crop and direct window shares; portal window (toplevel) source with restore.
 - **Structure:** panel (58 files) and portal (45 files) src grouped by concern; package crates grouped by role with component owner lookup (785 files), shared crates in six library layers (578 files).
 - **Stage 2 prep:** baselines at 1080p and 5120x1440 (`docs/benchmarks/`) including headless GPU DMA-BUF import, update and plane planner rows, cost ranking, `just bench-stage2`, `bench-gate`, `bench-round`.
 - **Tests:** parser robustness (`stilra_test::robustness`, `just robustness`) on config, D-Bus, PipeWire, keymap, ICC, image, SVG: no failures. Teardown flows: screensaver and input-method disconnect, primary-select owner death, capture teardown on hotplug.
