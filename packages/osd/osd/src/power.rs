@@ -69,6 +69,11 @@ fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
             menu.handle(input, &layout);
         }
 
+        // An ended menu must not wait for another event.
+        if menu.outcome != Outcome::Open {
+            break;
+        }
+
         if menu.dirty && menu.outcome == Outcome::Open {
             let theme = &look.theme;
             let drawn = app.draw(&queue, |painter, _| {

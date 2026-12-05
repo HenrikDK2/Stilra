@@ -19,7 +19,7 @@ from osd_fixture import (
     osd,
     pulse,
 )
-from panel_drawer_flow import click
+from panel_drawer_flow import click, hover
 
 # Colors painted by osd (stilra-ui dark theme).
 ACCENT = (245, 165, 36)
@@ -30,8 +30,11 @@ FILL_PROBE = (100, 144)
 
 # Power menu on a 640x480 output: the 320 px card is centered; rows are 52 px apart.
 SIZE = ("--size", "640x480")
+# The pointer injector maps coordinates onto this extent.
+POINTER_SPACE = {"WM_BENCH_SIZE": "640x480"}
 MENU_DRAWN = rb"damage_buffer\(0, 0, 640, 480\)"
 KEYBOARD_ENTERED = rb"wl_keyboard.*enter"
+POINTER_SEEN = rb"wl_pointer.*(enter|motion)"
 ROW_CENTER_X = 320
 FIRST_ROW_CENTER_Y = 140
 ROW_STEP = 52
@@ -143,6 +146,13 @@ def power_menu(s, env=None):
     return menu
 
 
+def click_menu(s, menu, x, y):
+    """Move onto the menu, wait until it saw the pointer, then click there."""
+    hover(s, str(x), str(y))
+    line(menu.stderr, POINTER_SEEN)
+    click(s, str(x), str(y))
+
+
 def row_y(index):
     return FIRST_ROW_CENTER_Y + index * ROW_STEP
 
@@ -166,25 +176,33 @@ def osd_power_confirm():
 
 def osd_power_click():
     """A click on Suspend runs it without asking."""
-    with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env=bus_env) as s:
+    with logind() as (bus_env, call), session(*SIZE, config=FONT_CONFIG, env={**bus_env, **POINTER_SPACE}) as s:
         menu = power_menu(s)
-        click(s, ROW_CENTER_X, row_y(2))
+        click_menu(s, menu, ROW_CENTER_X, row_y(2))
         call("Suspend", ["boolean true"])
         assert menu.wait() == 0
 
 
-def osd_power_close():
-    """Escape and a click outside the card each close the menu."""
-    with session(*SIZE, config=FONT_CONFIG) as s:
+def closes_menu(close):
+    """The menu covers the screen, `close(s, menu)` ends it with exit 0 and the screen returns."""
+    with session(*SIZE, config=FONT_CONFIG, env=POINTER_SPACE) as s:
         before = bytes(s.frame().data)
         menu = power_menu(s)
-        s.send("Escape")
+        assert bytes(s.frame().data) != before
+
+        close(s, menu)
         assert menu.wait() == 0
         assert bytes(s.frame().data) == before
 
-        menu = power_menu(s)
-        click(s, 10, 10)
-        assert menu.wait() == 0
+
+def osd_power_escape():
+    """Escape closes the menu."""
+    closes_menu(lambda s, menu: s.send("Escape"))
+
+
+def osd_power_outside():
+    """A click outside the card closes the menu."""
+    closes_menu(lambda s, menu: click_menu(s, menu, 10, 10))
 
 
 def osd_power_lock():
@@ -231,7 +249,8 @@ def named_flows():
         osd_caps_layout,
         osd_power_confirm,
         osd_power_click,
-        osd_power_close,
+        osd_power_escape,
+        osd_power_outside,
         osd_power_lock,
         osd_power_logout,
     )

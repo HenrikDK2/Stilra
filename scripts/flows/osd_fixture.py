@@ -21,13 +21,16 @@ from panel_audio_fixture import (
     number,
     string,
 )
-from picker_flow import FONT_CONFIG, bus
+from picker_flow import FONT_CONFIG as PANEL_FONT_CONFIG, bus
 
 SOURCES = 24
 SET_SINK_VOLUME = 36
 SET_SINK_MUTE = 39
 SET_SOURCE_MUTE = 40
 LOGIND = "org.freedesktop.login1"
+
+# The shared font settings, with the panel off: it would take the fake Pulse connection.
+FONT_CONFIG = "panel = off\n" + PANEL_FONT_CONFIG
 
 __all__ = ["FONT_CONFIG", "connected", "endpoint", "bus"]
 
