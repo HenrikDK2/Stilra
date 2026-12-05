@@ -152,7 +152,10 @@ impl State {
             return false;
         };
 
-        source.width == self.w
+        // A capture forces composition; a retained buffer would drop the
+        // surface's converted image on every commit.
+        !self.capture.blocks_direct()
+            && source.width == self.w
             && source.height == self.h
             && (!source.alpha || surface.opaque.covers(self.bounds()))
             && self.matches_output(surface, source.ten_bit)
