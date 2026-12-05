@@ -4,7 +4,11 @@
 //! tiled, and have no CPU mapping. The bench fills each image once on the render node;
 //! later frames only reattach them, as a game would after rendering on the GPU.
 use crate::{Result, surface::Surface, udmabuf::Layout};
-use std::{os::fd::AsFd, rc::Rc, sync::OnceLock};
+use std::{
+    os::fd::{AsFd, OwnedFd},
+    rc::Rc,
+    sync::OnceLock,
+};
 
 use stilra_sys::vk::{
     Device, Format, Modifier,
@@ -87,6 +91,14 @@ pub(crate) struct Exporter {
     modifier: Modifier,
 }
 
+/// Device storage that can be presented as a fresh Wayland buffer after release.
+pub(crate) struct Image {
+    fd: OwnedFd,
+    planes: Vec<(u64, u32)>,
+    modifier: u64,
+    layout: Layout,
+}
+
 impl Exporter {
     pub(crate) fn new() -> Result<Self> {
         use std::os::unix::fs::MetadataExt;
@@ -108,25 +120,33 @@ impl Exporter {
     }
 
     /// One compositor-visible buffer holding `pixels`, tightly packed AR24 rows.
-    pub(crate) fn buffer(
-        &self,
-        manager: &ZwpLinuxDmabufV1,
-        pixels: &[u8],
-        layout: Layout,
-        queue_handle: &QueueHandle<Surface>,
-    ) -> Result<wl_buffer::WlBuffer> {
+    pub(crate) fn image(&self, pixels: &[u8], layout: Layout) -> Result<Image> {
         let (width, height) = (layout.width as u32, layout.height as u32);
         let content = Content::Pixels(pixels);
         let (fd, planes) = export_image(&self.device, self.modifier, width, height, content)?;
-        let request = manager.create_params(queue_handle, ());
-        let (high, low) = (
-            (self.modifier.value >> 32) as u32,
-            self.modifier.value as u32,
-        );
 
-        for (index, (offset, stride)) in planes.into_iter().enumerate() {
+        Ok(Image {
+            fd,
+            planes,
+            modifier: self.modifier.value,
+            layout,
+        })
+    }
+}
+
+impl Image {
+    pub(crate) fn buffer(
+        &self,
+        manager: &ZwpLinuxDmabufV1,
+        queue_handle: &QueueHandle<Surface>,
+    ) -> Result<wl_buffer::WlBuffer> {
+        let request = manager.create_params(queue_handle, ());
+        let (high, low) = ((self.modifier >> 32) as u32, self.modifier as u32);
+        let layout = self.layout;
+
+        for (index, &(offset, stride)) in self.planes.iter().enumerate() {
             request.add(
-                fd.as_fd(),
+                self.fd.as_fd(),
                 index as u32,
                 offset.try_into()?,
                 stride,

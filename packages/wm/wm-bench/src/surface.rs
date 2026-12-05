@@ -47,7 +47,7 @@ pub(crate) struct Surface {
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        self.waiting_for_release = !self.buffers.attach(&self.surface);
+        self.waiting_for_release = !self.buffers.attach(&self.surface, queue_handle);
 
         if self.waiting_for_release {
             return;

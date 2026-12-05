@@ -14,7 +14,7 @@ should be repeated on the same slot before tuning.
 | 3 | Software ICC LUT composition | Historical cost 22 ms at 1920x1080. Separate composition, LUT application and staged output. |
 | 4 | Swipe preview under load | Measure frame gaps with an active client. Frequency and missed-frame count pending. |
 | 5 | GPU resample | Use scale-1.5 client commits and compare existing GPU/CPU paths at both sizes. |
-| 6 | SDR stage speed, night-shift kernel, staging copy, submit floor | Start with the [GPU renderer](2026-12-04-s10-gpu-renderer.md) and [GPU effects](2026-12-05-s11-gpu-effects.md) measurements. Isolate SDR and night-shift time, host copy and fence latency. Exclude any verified hardware floor from the round score. |
+| 6 | SDR stage speed, night-shift kernel, staging copy, submit floor | Start with the [GPU renderer](2026-12-04-s10-gpu-renderer.md) and [GPU effects](2026-12-05-s11-gpu-effects.md) measurements. Use the DMA-BUF supplement to track import and cached update tails. Exclude any verified hardware floor from the round score. |
 | 7 | Panel geometry repaint and panel repaint | Geometry target 250 µs. Slider focus repaint historical p99 2.3 ms. Measure panel CPU and wakeups with the real panel. |
 | 8 | Rotated wlr capture at 5120x1440 | Historical p99 1.1 ms. Repeat per buffer kind with capture enabled and compare compose with and without capture. |
 | 9 | Losing sway rows | Repeat CPU per callback, PSS with one client, and key latency at 1920x1080 on matched workloads. |
@@ -56,6 +56,33 @@ alternative configuration. Costs overlap and cannot be summed.
 | Client commit/frame | 1920x1080 | software / off | 0.824 | 1.310 (1.138–4.141) | — | 88.979 |
 | Key press | 1920x1080 | software / off | 0.021 | 0.028 (0.026–0.089) | — | 0.128 |
 | Key press | 5120x1440 | software / off | 0.018 | 0.029 (0.028–0.029) | — | 0.109 |
+
+## Stage 2 GPU DMA-BUF supplement
+
+The [render-node run](stage2-6ed332bc-gpu-dmabuf.json) used a Navi 31 GPU with CPUs
+2, 3, 10 and 11. GPU load from other users of the device was uncontrolled.
+Each percentile is the median across three 1,000-sample sessions. Max is the
+largest sample across sessions. CPU and DRM engine time are median session
+totals divided by 1,000. All values are in µs.
+
+| Workload | Output | p50 | p95 | p99 | Max | CPU/frame | GPU/frame |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fresh texture step to callback | 1920x1080 | 8331.91 | 8343.80 | 8353.60 | 9539.87 | 273.30 | 85.48 |
+| Cached texture 25% update step to callback | 1920x1080 | 8331.75 | 8355.32 | 8701.99 | 14237.16 | 117.67 | 136.15 |
+| Primary plane planner | 1920x1080 | 0.68 | 0.93 | 0.99 | 3.29 | 107.64 | 205.33 |
+| Overlay plane planner | 1920x1080 | 0.99 | 1.14 | 1.30 | 10.10 | 106.24 | 153.48 |
+| Fresh texture step to callback | 5120x1440 | 8332.08 | 8342.89 | 8350.54 | 9560.21 | 277.15 | 299.47 |
+| Cached texture 25% update step to callback | 5120x1440 | 8332.03 | 8344.34 | 8354.81 | 13068.54 | 133.87 | 196.00 |
+| Primary plane planner | 5120x1440 | 0.71 | 0.83 | 0.97 | 3.61 | 111.82 | 376.91 |
+| Overlay plane planner | 5120x1440 | 0.91 | 1.10 | 1.28 | 6.16 | 101.78 | 274.14 |
+
+Planner p99 stays at or below 1.30 µs across both sizes and paths.
+The callback rows include 120 Hz pacing. GPU recording-to-fence percentiles
+in the report help distinguish compositor work from callback wait. Plane
+rows time planning only, with CPU and GPU columns covering the whole frame.
+Keep these out of the usage-weighted desktop totals until the workloads
+have measured frequencies. Physical scanout and input-to-photon remain
+owner hardware measurements.
 
 ## Historical desktop matrix
 

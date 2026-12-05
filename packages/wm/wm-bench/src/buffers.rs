@@ -3,7 +3,7 @@ use crate::damage::{
     BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
 };
 
-use crate::slot_buffers::SlotBuffers;
+use crate::slot_buffers::{Slot, SlotBuffers};
 use crate::surface::Surface;
 use crate::{MAX_DIMENSION, Result, content, udmabuf};
 use std::{env, fs, os::unix::fs::FileExt, rc::Rc};
@@ -89,13 +89,6 @@ fn draw_shadow(frame: &mut [u8], stride_pixels: usize, (width, height): (i32, i3
     }
 }
 
-/// One of the two shared-memory buffers.
-struct Slot {
-    buffer: wl_buffer::WlBuffer,
-    /// Committed and not yet released by the compositor.
-    busy: bool,
-}
-
 /// Two release-paced buffers plus the atlas that scrolls through them.
 pub struct Buffers {
     file: fs::File,
@@ -174,11 +167,12 @@ impl Buffers {
 
         for slot_index in 0..2 {
             file.write_all_at(&initial, (slot_index * buffer_bytes) as u64)?;
+            slots.push(factory.buffer(slot_index, &initial)?);
 
-            slots.push(Slot {
-                buffer: factory.buffer(slot_index, &initial)?,
-                busy: false,
-            });
+            if slot_index == 0 && crate::gpu::requested() && damage_mode == DamageMode::Quarter {
+                initial.resize(buffer_bytes as usize, 0);
+                tint_quarter(&mut initial, stride, size);
+            }
         }
 
         // Fixed slots never scroll: frames reattach them unchanged.
@@ -211,7 +205,11 @@ impl Buffers {
     }
 
     /// Update and attach the next free slot. Returns false when both are busy.
-    pub fn attach(&mut self, surface: &wl_surface::WlSurface) -> bool {
+    pub fn attach(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+        queue: &QueueHandle<Surface>,
+    ) -> bool {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
@@ -228,6 +226,7 @@ impl Buffers {
             self.write_patch(slot_index, &patch);
         }
 
+        self.slots[slot_index].refresh(queue);
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
         self.damage(surface, &patch);
         self.frame = self.frame.wrapping_add(1);
@@ -312,6 +311,16 @@ impl Buffers {
                 (patch.right - patch.left).max(0),
                 (patch.bottom - patch.top).max(0),
             );
+        }
+    }
+}
+
+fn tint_quarter(pixels: &mut [u8], stride: usize, size: (i32, i32)) {
+    let (width, height) = DamageMode::Quarter.extent(size);
+
+    for row in pixels.chunks_exact_mut(stride).take(height as usize) {
+        for pixel in row[..width as usize * 4].as_chunks_mut::<4>().0 {
+            pixel[2] ^= 0x80;
         }
     }
 }
