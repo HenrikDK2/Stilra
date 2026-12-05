@@ -1,10 +1,16 @@
-use std::{ffi::OsString, io, path::PathBuf, sync::Arc};
+use std::{
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use files_core::Entries;
+use files_core::bookmarks::Bookmark;
 use stilra_os::mountinfo::Mount;
 use stilra_sys::{
     fs::Space,
-    inotify::{DirectoryWatch, WatchId},
+    inotify::{DirectoryEvent, DirectoryWatch, WatchId},
 };
 
 use stilra_time::TimeZone;
@@ -17,7 +23,41 @@ use crate::{
     statvfs,
 };
 
+pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
+
+pub struct PlaceWatch {
+    pub id: WatchId,
+    name: Option<OsString>,
+}
+
+impl PlaceWatch {
+    pub fn sees(&self, event: &DirectoryEvent<'_>) -> bool {
+        event.watch == Some(self.id)
+            && (event.directory_changed()
+                || self.name.is_none()
+                || self.name.as_deref() == event.name)
+    }
+
+    fn bookmark(watch: &DirectoryWatch, file: &Path) -> Option<Self> {
+        let mut child = file;
+
+        for parent in file.ancestors().skip(1) {
+            if let Ok(id) = watch.add(parent) {
+                return Some(Self {
+                    id,
+                    name: child.file_name().map(OsString::from),
+                });
+            }
+
+            child = parent;
+        }
+
+        None
+    }
+}
+
 pub enum Task {
+    BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Clipboard(Clipboard, Request),
     TimeZone,
     List(PathBuf),
@@ -30,13 +70,14 @@ pub enum Task {
 }
 
 pub enum Loaded {
+    BookmarkEdited(BookmarkResult),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     Listed(io::Result<Entries>, Option<WatchId>),
     Completed(io::Result<Option<PathBuf>>),
     LinkTarget(PathBuf, bool),
     Metadata(Vec<(OsString, Option<Metadata>)>),
-    Places(Vec<Place>, Vec<Place>, Vec<WatchId>),
+    Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
     Devices(Vec<Drive>),
     Space(PathBuf, Option<Space>),
 }
@@ -44,6 +85,7 @@ pub enum Loaded {
 impl Task {
     pub fn run(self, watch: &Arc<DirectoryWatch>) -> Loaded {
         match self {
+            Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
             Self::List(path) => {
@@ -57,14 +99,18 @@ impl Task {
             }
             Self::Metadata(path, names) => Loaded::Metadata(listing::metadata(path, names)),
             Self::Places(bookmark_file) => {
-                let (places, bookmarks) = places::places(bookmark_file.clone());
                 let watched = bookmark_file
                     .as_deref()
-                    .and_then(std::path::Path::parent)
-                    .and_then(|parent| watch.add(parent).ok())
+                    .and_then(|file| PlaceWatch::bookmark(watch, file))
                     .into_iter()
-                    .chain(places::trash_files().and_then(|trash| watch.add(&trash).ok()))
+                    .chain(places::trash_files().and_then(|trash| {
+                        watch
+                            .add(&trash)
+                            .ok()
+                            .map(|id| PlaceWatch { id, name: None })
+                    }))
                     .collect();
+                let (places, bookmarks) = places::places(bookmark_file);
                 Loaded::Places(places, bookmarks, watched)
             }
             Self::Devices(mounts, hidden) => Loaded::Devices(devices::group(mounts, &hidden)),

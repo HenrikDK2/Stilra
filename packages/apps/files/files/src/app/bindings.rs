@@ -26,6 +26,9 @@ pub(super) enum Action {
     Delete,
     Undo,
     Redo,
+    Bookmark,
+    BookmarkUp,
+    BookmarkDown,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -84,6 +87,9 @@ impl Action {
             "delete" => Self::Delete,
             "undo" => Self::Undo,
             "redo" => Self::Redo,
+            "bookmark" => Self::Bookmark,
+            "bookmark-up" => Self::BookmarkUp,
+            "bookmark-down" => Self::BookmarkDown,
             _ => return None,
         })
     }
@@ -134,6 +140,7 @@ impl Binding {
             (0, BACKSPACE) | (ALT, LEFT) => Action::Back,
             (ALT, RIGHT) => Action::Forward,
             (ALT, UP) => Action::Parent,
+            (ALT, DOWN) => Action::BookmarkDown,
             (ALT, HOME) => Action::Home,
             (CTRL, 108) => Action::EditPath,
             (CTRL, 102) => Action::Filter,
@@ -144,6 +151,7 @@ impl Binding {
             (CTRL, 110) => Action::NewWindow,
             (CTRL, 119) => Action::Close,
             (CTRL, 99) => Action::Copy,
+            (CTRL, 100) => Action::Bookmark,
             (CTRL, 120) => Action::Cut,
             (CTRL, 118) => Action::Paste,
             (0, F2) => Action::Rename,

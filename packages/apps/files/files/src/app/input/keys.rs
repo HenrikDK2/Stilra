@@ -23,6 +23,10 @@ impl App {
             return;
         }
 
+        if self.bookmark_edit_key(event) {
+            return;
+        }
+
         if event.sym == bindings::ESC {
             if self.pathbar.edit.take().is_some() {
                 self.damage.add(self.layout.path);
@@ -53,7 +57,9 @@ impl App {
             .find(|(custom, _)| *custom == binding)
             .map_or_else(|| binding.default_action(), |&(_, action)| action);
         if let Some(action) = action {
-            self.perform(action);
+            if !self.bookmark_action(action, binding) {
+                self.perform(action);
+            }
         } else if !self.move_cursor(event)
             && let Some(text) = typed(event)
         {

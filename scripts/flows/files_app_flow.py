@@ -116,6 +116,53 @@ def files_path_sidebar():
         line(app.stderr, rb"files-listed n=1\b.*marked")
 
 
+def files_bookmark_drag():
+    remote = "smb://server/share Remote bookmark"
+
+    def prepare(home):
+        (home / "added").mkdir()
+        (home / "saved").mkdir()
+
+    with files_session(prepare=prepare) as (display, app, home, _):
+        line(app.stderr, b"files-ready")
+        bookmarks = home.parent / "app-config/gtk-3.0/bookmarks"
+        added = (home / "added").as_uri()
+        saved = f"{(home / 'saved').as_uri()} Saved"
+        bookmarks.parent.mkdir(parents=True)
+        bookmarks.write_text(f"{remote}\n{saved}\n")
+        line(app.stderr, rb"files-bookmarks n=1\b")
+        pointer = Pointer(display)
+
+        def verify(*rows):
+            line(app.stderr, b"files-bookmark-saved")
+            assert bookmarks.read_text().splitlines() == [remote, *rows]
+
+        pointer.drag((300, 103), (95, 155))
+        verify(added, saved)
+        line(app.stderr, rb"files-bookmarks n=2\b")
+        pointer.drag((95, 168), (95, 210))
+        verify(saved, added)
+        line(app.stderr, rb"files-bookmarks n=2\b")
+        display.send("Alt+Up")
+        verify(added, saved)
+        line(app.stderr, rb"files-bookmarks n=2\b")
+        display.send("F2", "r", "Return")
+        verify(f"{added} r", saved)
+        display.send("code111")  # KEY_DELETE
+        verify(saved)
+        line(app.stderr, rb"files-bookmarks n=1\b")
+        display.send("Ctrl+z")
+        verify(f"{added} r", saved)
+        line(app.stderr, rb"files-bookmarks n=2\b")
+
+        replacement = bookmarks.with_suffix(".new")
+        replacement.write_text(f"{(home / 'saved').as_uri()} External\n")
+        replacement.replace(bookmarks)
+        line(app.stderr, rb"files-bookmarks n=1\b")
+        pointer.click((95, 168))
+        line(app.stderr, rb"files-listed n=0\b.*saved")
+
+
 def files_large_listing():
     def prepare(home):
         listing = home / "large"
@@ -173,6 +220,7 @@ def named_flows():
         "files-navigate": files_navigate,
         "files-theme-terminal": files_theme_terminal,
         "files-path-sidebar": files_path_sidebar,
+        "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
     }

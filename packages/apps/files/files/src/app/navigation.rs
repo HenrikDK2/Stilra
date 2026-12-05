@@ -169,7 +169,9 @@ impl App {
     fn release_directory_watches(&mut self) {
         if self.navigation.pending.is_none() {
             for watch in self.navigation.retired.drain() {
-                if Some(watch) != self.navigation.watch && !self.sidebar.watched.contains(&watch) {
+                if Some(watch) != self.navigation.watch
+                    && !self.sidebar.watched.iter().any(|entry| entry.id == watch)
+                {
                     let _ = self.watch.remove(watch);
                 }
             }
@@ -206,10 +208,7 @@ impl App {
             return;
         }
 
-        if event
-            .watch
-            .is_some_and(|watch| self.sidebar.watched.contains(&watch))
-        {
+        if self.sidebar.watched.iter().any(|watch| watch.sees(&event)) {
             self.queue_places();
         }
 

@@ -74,7 +74,7 @@ States follow the panel: hover 8–9 % overlay; keyboard focus 2 px `focus` outl
 - Filter: with no filter active, a printable key starts it. While active, every printable key including Space goes into the query and Backspace deletes the last character; Backspace on an empty query closes the filter like Esc (never navigates). Matches are case- and accent-insensitive substrings, marked in `accent-soft`. Up/Down move within matches, Enter opens, Esc clears and restores the selection. Navigation clears the filter.
 - Rename (F2): inline field; stem selected, extension not. Enter commits, Esc cancels, Tab renames the next item.
 - Path bar: Ctrl+L or click empty area; Tab completes; Enter goes; `~` expands; unknown path shakes and stays.
-- Bookmarks: drag a bookmark to reorder; F2 renames (label only, target unchanged); Del or menu removes (Undo restores).
+- Bookmarks: drag a bookmark to reorder; F2 renames the label. An empty label restores the folder name. Del or menu removes; Undo in the sidebar restores the last removed bookmark. Local edits preserve GTK entries for remote folders.
 - Devices: click opens the drive's main filesystem (largest mounted; mounts first if needed). Eject button unmounts all filesystems of the drive and powers it off. Busy: inline error under the row names the blocking process (`/proc/*/fd`, `cwd` scan on the loader) and offers Open in terminal.
 
 ### Keyboard
