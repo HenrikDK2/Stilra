@@ -214,6 +214,20 @@ impl Desktop {
             .map(|(_, i)| i)
     }
 
+    /// Drops `monitor` (its output was unplugged). Its workspace stays,
+    /// hidden, with its windows. The last monitor is never removed.
+    pub fn remove_monitor(&mut self, monitor: usize) {
+        if self.monitors.len() < 2 || monitor >= self.monitors.len() {
+            return;
+        }
+
+        self.monitors.remove(monitor);
+
+        if self.focused > monitor || self.focused == self.monitors.len() {
+            self.focused -= 1;
+        }
+    }
+
     /// Sets one usable area per output after outputs were added or removed.
     ///
     /// A new monitor shows the lowest workspace no monitor shows. Workspaces

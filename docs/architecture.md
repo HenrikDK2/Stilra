@@ -130,7 +130,7 @@ One concern per file, named after what it handles. `handlers/tearing_control.rs`
 args.rs        option parsing
 main.rs        startup and event dispatch; socket.rs binds the listening socket
 config.rs      startup validation and applying saved configuration
-state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/surface.rs the Surface struct; state/geometry.rs window geometry, content and buffer rectangles; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes; state/scaled.rs resamples buffers that are not 1:1 at commit; state/output_scale.rs applies the configured output scale; state/output_size.rs resizes the output at runtime (nested host window)
+state.rs       shared state; state/ owns lifecycle, arrangement, the pre-draw pass (pass.rs), window placement and surface commits; state/surface.rs the Surface struct; state/geometry.rs window geometry, content and buffer rectangles; state/layers.rs positions layer surfaces and reserves usable space; state/size_sync.rs tracks a size the client still owes; state/scaled.rs resamples buffers that are not 1:1 at commit; state/output_scale.rs applies the configured output scale; state/outputs.rs the output list (canvas and logical rectangles, packing); state/output_size.rs resizes the output and canvas at runtime (nested host window, added outputs); state/hotplug.rs turns outputs off and on, output globals
 scale.rs       output scale: the only logical <-> physical conversion; scale/surface.rs buffer scale, transform and viewport placement; scale/border.rs border width (2 logical px) at the output scale; scale/resample.rs bilinear resampling
 backend/       backend entry points; nested/ shares client shm with the host, probe.rs reads host globals and output size before config, capture.rs holds VirtualBox-style input capture, resize.rs follows host window size changes (rebuilds host buffers), overlay.rs the software cursor while captured (sprite helpers shared with kms in backend/sprite.rs); kms/ owns buffers, pitch-aware PQ scanout targets, dispatch, drawing, output planning (including device-free HDR snapshots) and direct plane scanout (kms/scanout/: device caps to plane model, framebuffer imports, request building, TEST_ONLY blacklist, fake device)
 handlers/      protocol entry points; color_management/ owns parametric descriptions and surface color state; color_representation.rs owns surface buffer metadata; presentation.rs owns commit feedback; linux_dmabuf* owns feedback, params, deferred commits, acquire fences, Vulkan copies, plane-lease imports (lease) and software imports
@@ -188,7 +188,7 @@ config/        output color tuning and night light schedule (color.rs, color/nig
 action.rs      everything a binding can trigger
 keymap.rs      default bindings: (modifiers, key) -> action
 layout.rs      layout definitions and window tiles; layout/rect.rs owns Rect geometry
-focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions; focus/stack.rs the floating stack; focus/area.rs owns the usable area
+focus.rs       per-workspace focus, slots, stack and fullscreen; focus/navigation.rs handles directional actions; focus/stack.rs the floating stack; focus/area.rs owns usable areas; focus/monitors.rs one monitor per output (shown workspace, crossing, add/remove)
 floating.rs    preferred geometry, size constraints and drag anchors
 ```
 

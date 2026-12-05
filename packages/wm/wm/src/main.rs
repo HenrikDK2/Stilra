@@ -124,11 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())
     }
 
-    let refresh_mhz = match &plan {
-        Some(plan) => plan.refresh_mhz(),
-        None if backend == "headless" => (refresh * 1000) as i32,
-        None => 60_000,
-    };
+    let refresh_mhz = args::refresh_mhz(plan.as_ref(), &backend, refresh);
 
     let scale = args::time_scale(&backend);
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
@@ -161,10 +157,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         modifier,
         config.layouts,
     )?;
-    s.outputs[0].refresh_mhz = refresh_mhz;
-    s.add_outputs(outputs - 1);
-    handlers::output::register(&handle, &mut s);
-    renderer.open_into(&mut s, gpu_retry, &backend, (s.w, s.h), scale)?;
+    s.start_outputs(&handle, refresh_mhz, outputs, &config.disabled_outputs);
+    let canvas = (s.w, s.h);
+    renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";

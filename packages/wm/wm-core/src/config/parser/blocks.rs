@@ -80,6 +80,7 @@ impl BlockKind {
     pub(super) fn accepts_name(self, named: bool) -> bool {
         match self {
             Self::Layout | Self::App => named,
+            Self::Output => true,
             Self::Exclude => true,
             _ => !named,
         }
@@ -230,6 +231,9 @@ impl<'a> Block<'a> {
 
         match self.kind {
             BlockKind::Gaps => self.gaps_entry(key, value, errors),
+            BlockKind::Output if self.named => {
+                super::output_named(self.label.text, key, value, config, errors);
+            }
             BlockKind::Output => super::output(key, value, config, errors),
             BlockKind::Wallpaper => super::wallpaper::setting(key, errors),
             BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),

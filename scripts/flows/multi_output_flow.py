@@ -3,7 +3,7 @@ on each output, workspace per output, pointer crossing, moving windows across.""
 
 import subprocess as sp
 
-from flow_session import BIN, session
+from flow_session import BIN, line, session
 
 FOCUS = bytes([68, 164, 218])
 BG = bytes([21, 24, 30])
@@ -80,4 +80,31 @@ def outputs_move_window():
         s.finish()
 
 
-MULTI_OUTPUT_FLOWS = (outputs_windows, outputs_workspaces, outputs_move_window)
+def outputs_hotplug():
+    """Turning an output off keeps its windows on their workspace; turning it on again shows one."""
+    with session("--outputs", "2", config="") as s:
+        s.client(31)
+        pointer(s, "move", *RIGHT)
+        s.client(63)
+        config = s.path / "config/stilra/config"
+
+        config.write_text("output WM-2 {\n enabled = no\n}\n")
+        line(s.wm.stderr, b"config ok$")
+        frame = s.frame((*LEFT, 31))
+        assert frame.width == 320, frame
+
+        # Workspace 2 left with WM-2 and is reachable on WM-1.
+        s.send("Super+2")
+        s.frame((*LEFT, 63))
+
+        # Back on: WM-2 shows the lowest workspace no output shows.
+        config.write_text("")
+        line(s.wm.stderr, b"config ok$")
+        s.frame((*LEFT, 63), (*RIGHT, 31))
+        trace = s.finish()
+
+    assert ["output-removed", "WM-2"] in trace, trace
+    assert ["output-added", "WM-2"] in trace, trace
+
+
+MULTI_OUTPUT_FLOWS = (outputs_windows, outputs_workspaces, outputs_move_window, outputs_hotplug)

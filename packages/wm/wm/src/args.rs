@@ -232,3 +232,12 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         check,
     }))
 }
+
+/// Output refresh in mHz: the KMS mode, headless `--refresh`, else 60 Hz.
+pub fn refresh_mhz(plan: Option<&backend::kms::Plan>, backend: &str, refresh: u32) -> i32 {
+    match plan {
+        Some(plan) => plan.refresh_mhz(),
+        None if backend == "headless" => (refresh * 1000) as i32,
+        None => 60_000,
+    }
+}

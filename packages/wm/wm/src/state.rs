@@ -4,6 +4,7 @@ pub use pixel_storage::PixelStorage;
 mod arrange;
 mod commit;
 mod geometry;
+mod hotplug;
 pub(crate) mod layers;
 mod lifecycle;
 mod output_scale;
@@ -118,6 +119,8 @@ pub struct State {
     pub pointers: Vec<WlPointer>,
     /// Never empty; index 0 is the primary output.
     pub outputs: Vec<Output>,
+    /// Outputs turned off or unplugged, kept to come back with their id.
+    pub(crate) unplugged: Vec<Output>,
     pub wl_outputs: Vec<WlOutput>,
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
@@ -218,6 +221,7 @@ impl State {
             pointers: vec![],
             foreign: Default::default(),
             outputs: vec![Output::new(1, w, h)],
+            unplugged: Vec::new(),
             wl_outputs: vec![],
             xdg_outputs: vec![],
             scale: crate::scale::Scale::ONE,

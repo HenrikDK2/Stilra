@@ -1,6 +1,6 @@
 # Multiple outputs
 
-Status: phases below; `docs/roadmap.md` lists what is done.
+Status: phases 1-3 and hotplug off/on done; `roadmap.md` (Multiple outputs) lists the rest.
 
 ## Starting point
 
@@ -18,7 +18,7 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 ## Workspaces and focus
 
 - Sway-like: each output shows one workspace; `Desktop` holds one `Monitor { area, workspace }` per output and a focused monitor.
-- Startup: output `i` shows workspace `i`.
+- Startup: output `i` shows workspace `i + 1`.
 - Switch to workspace `n`: shown on another output -> focus that output; else show it on the focused output.
 - Send window: as today, target workspace keeps its output; visible target retiles there.
 - Move window across: `Mod+Shift+Left/Right` at the edge of an output and dragging a floating window across sends it to the neighbour output's workspace.
@@ -47,7 +47,7 @@ One output: `State.w/h` (physical size), `State.scale`, one `frame`, one `dirty`
 ## Hotplug
 
 - Add: new `Output`, canvas re-packed, frame reallocated, every output damaged, new global, monitor gets the lowest hidden empty workspace.
-- Remove: global removed, its workspace (and hidden workspaces bound to it) move to the primary output, hidden; windows keep their workspace. Layer surfaces on it are closed (`closed` event). Pointer moves inside the remaining union.
+- Remove: global removed, its workspace (and hidden workspaces bound to it) move to the primary output, hidden; windows keep their workspace. Its layer surfaces move to the primary output (companions without per-output handling keep working). Pointer moves inside the remaining union.
 - Headless test path: config `output NAME { enabled = no }` on reload runs the same remove path.
 
 ## Config

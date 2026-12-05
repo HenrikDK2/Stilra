@@ -8,6 +8,7 @@ impl State {
     pub(crate) fn before_draw(&mut self, display: &DisplayHandle) {
         // First: the frame shows animations at the time it is drawn.
         self.animate(stilra_sys::time::monotonic_ns());
+        self.sync_output_globals(display);
         self.flush_configures();
         self.flush_foreign(display);
         self.flush_panel();
