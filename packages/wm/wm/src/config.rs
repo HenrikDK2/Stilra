@@ -1,7 +1,16 @@
 use crate::{input::KeyRoute, state::State};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use wm_core::config::{Config, Diagnostic};
+
+/// The `--config` path, else `$XDG_CONFIG_HOME/wm/config` when that variable is set.
+pub fn path(explicit: Option<PathBuf>) -> Option<PathBuf> {
+    explicit.or_else(|| {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|p| !p.is_empty())
+            .map(|d| PathBuf::from(d).join("wm/config"))
+    })
+}
 
 pub fn watch(path: Option<&Path>, enabled: bool) -> io::Result<Option<stilra_sys::inotify::Watch>> {
     path.filter(|_| enabled)

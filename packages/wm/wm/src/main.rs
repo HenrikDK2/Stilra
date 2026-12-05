@@ -58,11 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     renderer.prepare()?;
     let required = check && config.is_some();
-    let config_path = config.or_else(|| {
-        std::env::var_os("XDG_CONFIG_HOME")
-            .filter(|p| !p.is_empty())
-            .map(|d| PathBuf::from(d).join("wm/config"))
-    });
+    let config_path = config::path(config);
     let mut watch = config::watch(config_path.as_deref(), !check && !kms_options.dry)?;
     let loaded = read_config(config_path.as_deref(), modifier, required);
 
