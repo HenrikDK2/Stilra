@@ -14,23 +14,19 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | OSD + power menu | shell |
-| Qt clients: outputs at startup, text-input enter/leave order | wm |
-| Tooling speed round 2 (optimization rounds) | tooling |
+| Bluetooth pairing/connect, Sound inputs, slider keyboard focus | panel |
+| Panel flows (calendar scroll, cards, app icon, muted glyph, wheel cycling, X11 urgency), incremental workspace repaint, rail/right-click budgets | panel, tests |
+| Shortcut manage UI + dialog search, Num Lock LED, stream-scaled cursor, metadata cursor slot, portal overlay buffer-scale fallback | screen sharing |
+| GPU captures, YUV overlay planes, bottom-sited chroma, Vulkan SDR tuning, GPU-only dma-buf cursors | GPU |
+| XSETTINGS + X cursor size, X resize frame extents, `wm-calibrate` at scale | scale |
+| Relative pointer logical deltas, finger-follow swipe, tap-and-drag/thumb/click areas, tablet rings/strips/tools, keyboard-pointer options, gesture config | input |
+| `CTM` + `DEGAMMA_LUT` (dry run), ICC LUT pipelines, HDR portal capture | color |
+| Drag icons, non-pointer grabs, synced subsurface atomic updates, bell flash, alpha below 1 %, single-pixel without memfd | protocols |
+| Fingerprint auth, `Inhibit` fd, ScreenSaver/portal inhibit, DPMS (dry run), per-output power, Vulkan veil, logind suspend | session, idle |
 
 ## Next (unblocked, not started)
 
 - **Outputs:** ext-workspace group per output; per-output capture source, picker, damage and frame callbacks; KMS multi-connector planning (`mode`); nested host window per output; per-output HDR/color (`hdr`); panel-per-output flow.
-- **Tests:** Rail menu and right-click flows exceed the 0.5 s budget under CPU contention.
-- **Panel:** Bluetooth pairing and connect; Sound inputs; calendar month scroll flow; card flows for notification inline reply and media title paging; flows for app icon and muted glyph; slider keyboard focus; incremental repaint on workspace switch; flows for wheel window cycling and X11 urgency.
-- **Screen sharing:** shortcut manage UI (D-Bus entry exists); Num Lock from keyboard LED; shortcut dialog search/scroll; embedded cursor scaled with the stream; free slot for metadata cursor moves.
-- **GPU renderer:** GPU captures (captures fall back to software); KMS overlay planes for YUV; bottom-sited chroma on the GPU path; Vulkan SDR tuning (tuned SDR uses the CPU stage).
-- **Scale:** XSETTINGS and X cursor size; X-initiated resize ignores frame extents; `preferred_buffer_scale` fallback for portal overlays; `wm-calibrate` at scale; GPU-only dma-buf cursors.
-- **Input:** send relative pointer deltas in logical units from scaled outputs.
-- **Color:** `CTM` + `DEGAMMA_LUT` (dry run); full ICC LUT pipelines; HDR capture through portal streams.
-- **Input:** workspace swipe that follows the fingers; tap-and-drag, thumb detection, click areas; tablet rings, strips, more tools; per-device options for keyboards with a pointer; gesture config.
-- **Protocols:** drag icons; non-pointer grabs; atomic timed updates of synced subsurface trees; visual bell flash; alpha-modifier below 1 %; single-pixel-buffer without a memfd page.
-- **Session:** fingerprint auth; delay inhibitor via a real `Inhibit` fd (`SCM_RIGHTS` in `stilra-dbus`).
-- **Idle and power:** ScreenSaver and portal inhibit, KMS DPMS, per-output power control, Vulkan veil, exclude veil from captures, logind suspend.
 
 ## Blocked
 
