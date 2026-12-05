@@ -76,7 +76,6 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
     pipewire/        lib `stilra-pipewire`: pure PipeWire native protocol codec and client-node state machine; no fds, no syscalls
       src/node/      client-node v6 video-source state machine and driver cycle
-<<<<<<< HEAD
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`); seat input (`Seat`, `SeatHandler`, raw keys or keymap via `stilra-keymap`, optional repeat); fractional scale and viewport (`SurfaceScale`, `Scaling`, `ScaleHandler`)
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR); color temperature gains (`temperature.rs`), ICC display profiles (`icc.rs`: matrix and LUT, v2/v4; `icc/pipeline.rs`: SDR and HDR correction grids); `Rgba` straight 8-bit color (hex, premultiply, lerp) shared by raster, svg, config
