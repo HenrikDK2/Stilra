@@ -38,7 +38,8 @@ impl State {
         k.keymap(KeymapFormat::XkbV1, self.keymap.as_fd(), self.keymap_size);
 
         if k.version() >= 4 {
-            k.repeat_info(25, 600)
+            let (rate, delay) = self.devices.repeat();
+            k.repeat_info(rate as i32, delay as i32)
         }
 
         if let Some(obj) = &self.focused

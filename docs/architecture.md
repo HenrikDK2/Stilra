@@ -59,6 +59,7 @@ packages/<package>/<crate>/   folder = cargo crate name; libs/<part>/: crate `st
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
+    input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     dbus/            lib `stilra-dbus`: in-house D-Bus wire client and object server; owner.rs: `own_name` (claim a name), `NameWatch` (follow NameOwnerChanged for a name or namespace)
       src/testing.rs feature `test-support`: TestBus (private dbus-daemon), ScriptedPeer
@@ -123,6 +124,7 @@ Every file under `docs/` must stay linked from here or `AGENTS.md`; `just lint` 
 - `stilra-os`, `stilra-time` depend on nothing. `stilra-os` users: `stilra-config`, `wm-wallpaper`, `panel-media`, `stilra-font`, `wm-x11` (dev). `stilra-time` users: `panel-system`, `wm-portal`.
 - `stilra-test` -> `stilra-sys`; dev-dependency of tests, plus optional dependency of `stilra-dbus` behind `test-support`.
 - `stilra-wlclient` -> `stilra-sys` (unsafe stays there), `stilra-keymap`; `wm-wallpaper`, `wm-calibrate`, `panel`, `wm-portal` -> `stilra-wlclient`.
+- `stilra-input` depends on nothing; users: `wm-core` (config types), `wm`.
 - `stilra-keymap` depends on nothing; tests compare against libxkbcommon output checked in as fixtures.
 - Tools and components talk to `wm` over protocols, never by linking it.
 
@@ -150,6 +152,7 @@ handlers/cursor_shape.rs, activation.rs, toplevel_icon.rs  wp_cursor_shape_v1 (c
 handlers/cursor_surface.rs  `wl_pointer.set_cursor` surfaces: pixels of role-less shm or linear dma-buf surfaces, shown through the shared cursor image
 cursor_theme.rs  Xcursor theme lookup and image loading (no wm state); kms/cursor.rs cursor plane buffers (device cap size, software fallback for larger images) and software blend, nested/cursor.rs forwards the shape to the host
 input.rs       keyboard routing (input/pass.rs: `global-keys`/`exclusive-keys`); commands.rs applies wm-core actions
+input_devices.rs  device registry (`Devices`: decoders, per-device `Settings` from `input` blocks, live reload, key repeat); input_devices/apply.rs delivers events to pointer/clients, source.rs fake devices for flows (`WM_TEST_EVDEV`, FIFOs of input_event records; scripts/flows/input_devices.py); kms/routed.rs feeds mice and touchpads of the KMS session into it
 pointer.rs     pointer focus and button delivery
 overlay.rs     config error panel and embedded overlay/font.rs glyphs
 gpu/           headless Vulkan selection, texture damage, scene batches and sync_file completion; effects.rs records blur/frost backdrops before the paint pass and propagates damage through blur halos; dmabuf.rs imports client GPU dma-bufs per wl_buffer and binds them instead of uploads; lost.rs owns the device-lost fallback to software, the retry timer and the `WM_TEST_DEVICE_LOST` test hook

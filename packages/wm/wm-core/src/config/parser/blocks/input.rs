@@ -1,0 +1,86 @@
+//! Input blocks: pointer, touchpad and keyboard settings for matching devices.
+
+use super::*;
+use crate::config::InputRule;
+use stilra_input::{Profile, ScrollMethod};
+
+const SPEED: std::ops::RangeInclusive<f64> = -1.0..=1.0;
+const REPEAT_RATE: std::ops::RangeInclusive<u32> = 1..=200;
+const REPEAT_DELAY: std::ops::RangeInclusive<u32> = 50..=5000;
+
+impl Block<'_> {
+    pub(super) fn finish_input(self, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+        let mut rule = InputRule {
+            pattern: self.label.text.to_ascii_lowercase(),
+            ..Default::default()
+        };
+
+        for (key, value) in self.fields {
+            apply_input_setting(&mut rule, key, value, errors);
+        }
+
+        config.input.push(rule);
+    }
+}
+
+fn yes_no(value: Word, kind: &str, errors: &mut Vec<Diagnostic>) -> Option<bool> {
+    value
+        .flag(kind, "yes", "no")
+        .map_err(|problem| errors.push(problem))
+        .ok()
+}
+
+fn number<T: std::str::FromStr + PartialOrd>(
+    value: Word,
+    range: &std::ops::RangeInclusive<T>,
+    expected: &str,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<T> {
+    let parsed = value.text.parse::<T>().ok().filter(|n| range.contains(n));
+
+    if parsed.is_none() {
+        errors.push(value.error("Invalid number.", expected));
+    }
+
+    parsed
+}
+
+fn apply_input_setting(rule: &mut InputRule, key: &str, value: Word, errors: &mut Vec<Diagnostic>) {
+    match key {
+        "accel" => {
+            let profiles = [("flat", Profile::Flat), ("adaptive", Profile::Adaptive)];
+
+            rule.profile = value
+                .choice("an acceleration profile", &profiles)
+                .map_err(|problem| errors.push(problem))
+                .ok();
+        }
+        "speed" => rule.speed = number(value, &SPEED, "-1 to 1", errors),
+        "natural-scroll" => rule.natural_scroll = yes_no(value, "a scroll setting", errors),
+        "tap" => rule.tap = yes_no(value, "a tap setting", errors),
+        "left-handed" => rule.left_handed = yes_no(value, "a handedness setting", errors),
+        "disable-while-typing" => {
+            rule.disable_while_typing = yes_no(value, "a typing setting", errors);
+        }
+        "scroll-method" => {
+            let methods = [
+                ("two-finger", ScrollMethod::TwoFinger),
+                ("edge", ScrollMethod::Edge),
+                ("on-button-down", ScrollMethod::OnButtonDown),
+                ("none", ScrollMethod::None),
+            ];
+
+            rule.scroll_method = value
+                .choice("a scroll method", &methods)
+                .map_err(|problem| errors.push(problem))
+                .ok();
+        }
+        "repeat-rate" => {
+            rule.repeat_rate = number(value, &REPEAT_RATE, "1 to 200 keys per second", errors)
+        }
+        "repeat-delay" => {
+            rule.repeat_delay = number(value, &REPEAT_DELAY, "50 to 5000 milliseconds", errors)
+        }
+        _ => {}
+    }
+}

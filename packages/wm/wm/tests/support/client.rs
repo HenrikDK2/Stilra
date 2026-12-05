@@ -71,6 +71,7 @@ mod geometry_client;
 mod harness;
 mod icon_client;
 mod ime_client;
+mod input_client;
 mod modes;
 mod open_client;
 mod panel_client;

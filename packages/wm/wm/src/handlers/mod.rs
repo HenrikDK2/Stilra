@@ -78,7 +78,11 @@ mod wlr_data_control;
 mod wlr_screencopy;
 mod workspace;
 mod xwayland_shell;
-pub fn register(d: &DisplayHandle) -> std::io::Result<()> {
+pub fn register(d: &DisplayHandle, headless: bool) -> std::io::Result<()> {
+    if headless {
+        virtual_pointer::register(d);
+    }
+
     activation::register(d);
     background_effect::register(d);
     color_management::register(d);

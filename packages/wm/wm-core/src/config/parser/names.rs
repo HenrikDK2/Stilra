@@ -18,6 +18,7 @@ pub(super) const TOP: &[&str] = &[
     "files",
     "screenshare",
     "animations",
+    "input",
 ];
 pub(super) const BLOCK_NAMES: &[&str] = &[
     "layout",
@@ -32,8 +33,20 @@ pub(super) const BLOCK_NAMES: &[&str] = &[
     "files",
     "screenshare",
     "animations",
+    "input",
 ];
 pub(super) const LAYOUT: &[&str] = &["columns", "fill", "extra", "empty"];
+pub(super) const INPUT: &[&str] = &[
+    "accel",
+    "speed",
+    "natural-scroll",
+    "tap",
+    "left-handed",
+    "disable-while-typing",
+    "scroll-method",
+    "repeat-rate",
+    "repeat-delay",
+];
 pub(super) const SCREENSHARE_DIRECT: &[&str] = &["ask", "allow", "deny"];
 pub(super) const EXCLUDE: &[&str] = &["app-id", "title", "layer", "mode"];
 pub(super) const WINDOW: &[&str] = &[

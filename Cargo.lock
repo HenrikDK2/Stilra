@@ -229,6 +229,10 @@ name = "stilra-image"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-input"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-keymap"
 version = "0.1.0"
 
@@ -437,6 +441,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-color",
  "stilra-desktop",
+ "stilra-input",
  "stilra-keymap",
  "stilra-os",
  "stilra-panel-protocol",
@@ -484,6 +489,7 @@ name = "wm-core"
 version = "0.1.0"
 dependencies = [
  "stilra-config",
+ "stilra-input",
 ]
 
 [[package]]

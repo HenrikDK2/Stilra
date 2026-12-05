@@ -11,6 +11,7 @@ mod effects;
 mod gpu;
 mod handlers;
 mod input;
+mod input_devices;
 mod notice;
 mod overlay;
 mod pointer;
@@ -105,11 +106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = socket.socket_name().unwrap().to_str().unwrap();
     let mut d = Display::new()?;
     let mut handle = d.handle();
-    handlers::register(&handle)?;
-
-    if backend == "headless" {
-        handlers::virtual_pointer::register(&handle);
-    }
+    handlers::register(&handle, backend == "headless")?;
 
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
@@ -173,6 +170,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.host.capture.host_key = config.nested_host_key;
     s.apply_window_settings(config.window, config.outline, config.animations);
     s.apply_apps(config.apps, config.screenshare);
+    s.configure_input(config.input);
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
@@ -181,6 +179,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     s.configure_panel(config.panel, config_path.as_deref());
     s.notice.watch(&poll, watch.as_ref())?;
     s.night.watch(&poll)?;
+    s.open_fake_input(&poll)?;
     poll.watch(socket.as_fd(), 1)?;
     poll.watch(d.as_fd(), 2)?;
     poll.watch(s.programs.signals.as_fd(), 3)?;
@@ -298,6 +297,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => {}
                 },
+                token if input_devices::source::owns(token) => s.read_fake_input(token)?,
                 token if kms.is_some() => kms.as_mut().unwrap().dispatch(token, &mut s)?,
                 _ => unreachable!(),
             }
