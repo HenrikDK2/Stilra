@@ -2,6 +2,7 @@
 use crate::{effects::Region, state::Surface};
 
 use std::os::fd::OwnedFd;
+use wayland_protocols::wp::presentation_time::server::wp_presentation_feedback;
 use wayland_server::protocol::{wl_buffer::WlBuffer, wl_callback::WlCallback};
 
 #[derive(Default)]
@@ -14,7 +15,7 @@ pub(super) struct Color {
 pub(super) struct Commit {
     // Keep any shm attachment busy while an earlier dma-buf fence is pending.
     pub(super) shm_lease: Option<crate::render::direct::DirectPresent>,
-    pub(super) presentation: Vec<wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback>,
+    pub(super) presentation: Vec<wp_presentation_feedback::WpPresentationFeedback>,
     pub(super) hint: Option<bool>,
     pub(super) blur: Option<Region>,
     pub(super) color: Color,
