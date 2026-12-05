@@ -224,6 +224,7 @@ impl Light<'_> {
         self,
         damage: impl IntoIterator<Item = Area>,
         icc: Option<(u32, &shaders::Color)>,
+        overlay: impl Iterator<Item = (Area, [f32; 4])>,
     ) -> Result<OwnedFd> {
         let Paint { canvas, extent, .. } = self.paint;
         let graphics = canvas.target.graphics.clone();
@@ -318,6 +319,26 @@ impl Light<'_> {
         );
         canvas.hdr.as_mut().unwrap().written = true;
         canvas.record_capture_codes()?;
+        let mut overlay = overlay.peekable();
+
+        if overlay.peek().is_some() {
+            let image = canvas.code_image().expect("encoded output");
+            canvas.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+            begin(canvas, graphics.hdr.pass, framebuffer, render_area);
+            let mut paint = Paint {
+                canvas,
+                extent,
+                origin: (0, 0),
+            };
+
+            for (area, color) in overlay {
+                paint.overwrite(area, color)?;
+            }
+
+            // SAFETY: begin entered exactly one inline code pass.
+            unsafe { (functions.end_pass)(command) };
+        }
+
         canvas.release_pq();
 
         canvas.submit_frame()

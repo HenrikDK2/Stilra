@@ -58,6 +58,7 @@ dispatch!(GraphicsFns {
     ) -> (),
     begin_pass: "vkCmdBeginRenderPass"(Handle, *const RenderPassBeginInfo, u32) -> (),
     end_pass: "vkCmdEndRenderPass"(Handle) -> (),
+    clear_attachments: "vkCmdClearAttachments"(Handle, u32, ConstVoid, u32, ConstVoid) -> (),
     bind_pipeline: "vkCmdBindPipeline"(Handle, u32, Handle) -> (),
     viewport: "vkCmdSetViewport"(Handle, u32, u32, *const Viewport) -> (),
     scissor: "vkCmdSetScissor"(Handle, u32, u32, *const Rect2D) -> (),

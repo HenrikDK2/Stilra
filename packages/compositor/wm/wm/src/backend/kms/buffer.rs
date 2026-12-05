@@ -53,6 +53,16 @@ impl Buffer {
         state.sdr_output.is_none() && (self.format == drm::XR30) == state.output_color.is_some()
     }
 
+    fn paint_indicator(&mut self, state: &State) {
+        for &strip in &state.capture.indicator.strips {
+            let pixel = strip.pixel(state.output_color.is_some(), self.format == drm::XR30);
+
+            for (offset, width) in strip.rows(state.bounds(), state.w) {
+                self.target[offset..offset + width].fill(pixel);
+            }
+        }
+    }
+
     /// Copies a presented dma-buf into this buffer. Damage reaches here only when the
     /// scanout request could not put the dma-buf on the primary plane (`Session::scan_out`
     /// clears it otherwise). A GPU dma-buf has no CPU view: the buffer keeps its old
@@ -152,6 +162,7 @@ impl Buffer {
             self.shade(s);
         }
 
+        self.paint_indicator(s);
         self.damage.clear();
         let cursor = cursor.filter(|pointer| {
             !s.veil_active()

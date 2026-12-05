@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure output and window capture copy cost on private headless outputs.
 
-Usage: bench-capture RELEASE_DIR [--smoke] [--hdr|--locked|--per-output|--rotated] [KIND ...]
+Usage: bench-capture RELEASE_DIR [--smoke] [--ring|--hdr|--locked|--per-output|--rotated] [KIND ...]
 KIND is shm, sealed or dmabuf for ext-image-copy-capture, or wlr-shm, wlr-sealed or wlr-dmabuf for
 wlr-screencopy copy_with_damage. Reports
 main-thread copy time per delivered frame (p50/p99 µs) for full-damage photo
@@ -324,6 +324,20 @@ def main():
     claim()
     smoke = "--smoke" in sys.argv
     frames = 2 if smoke else 120
+
+    if "--ring" in sys.argv:
+        for size in SIZES:
+            for border in (False, True):
+                with scenario_deadline(120, label="capture ring benchmark"):
+                    row = stats(share_compose(size, True, frames, border=border))
+
+                print(
+                    f"Vulkan {size} border={border} p50 {row['p50']:.0f} µs "
+                    f"p99 {row['p99']:.0f} µs",
+                    flush=True,
+                )
+
+        return
 
     if "--gpu" in sys.argv:
         for kind in ("sealed", "wlr-sealed"):

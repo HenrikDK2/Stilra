@@ -174,6 +174,7 @@ def screenshare_dmabuf():
     usable = os.access("/dev/udmabuf", os.R_OK | os.W_OK)
 
     with portal_session(config=DMABUF_APPS) as (s, portal):
+        clean = s.pixels() if usable else None
         bound = fields(portal.bound.split())
         assert bound["memory"] == ("3" if usable else "1"), bound
         portal.ok("source out output WM-1")
@@ -198,5 +199,5 @@ def screenshare_dmabuf():
         portal.ok("arm cam 0")
         frame, pixels = portal.frame("cam")
         assert frame["crop"] == "0,0,320,240", frame
-        assert pixels == s.pixels()
+        assert pixels == clean
         s.finish()

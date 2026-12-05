@@ -127,7 +127,7 @@ screenshare {
     }
 }
 ```
-- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size`, `keepalive` and `hide-notifications`; the portal applies `max-fps`, `resize` and `remember`. `border` remains reserved.
+- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size`, `keepalive`, `hide-notifications` and `border`; the portal applies `max-fps`, `resize` and `remember`. `border = yes` is the default and reload applies it to existing shares.
 - `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
 - `max-fps`: upper frame rate for every stream. `auto`: no user cap.
 - `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
@@ -494,6 +494,8 @@ Defaults are premultiplied-electrical, identity, full range, and unset chroma lo
 A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.601, BT.709, BT.2020), range (full, limited) and chroma location (types 0-5; unset: type 0). Chroma is upsampled bilinearly at that location. Identity (unset) guesses limited-range BT.601 for buffers up to 719 rows and BT.709 above. 8-bit formats decode to XRGB8888, P010 to ten-bit XRGB2101010, so a surface color description applies as for packed 10-bit. Changing the representation redraws the whole surface at that commit, with or without a new buffer. System memory decodes on the CPU at import. The Vulkan renderer samples GPU memory in place through a sampler conversion (types 4–5 reconstruct chroma one luma row below the even sample, using a separate luma lookup). Otherwise the device copies the planes to host memory and the CPU decodes the copy; without a device the surface shows black. Opaque, upright NV12 and P010 with type 0 siting may take an overlay when its format, modifier, active COLOR_ENCODING and COLOR_RANGE match. Other Y'CbCr buffers compose.
 
 ## Screen sharing
+
+- Capture ring: each live portal output or crop share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. Opaque rose (`#f2555a`) bands of 2 px and 1 px surround a 1 px dark separator. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams. The private portal protocol's toplevel source is pending.
 
 Design: `docs/design/screenshare/README.md`. Decision: `docs/decisions/0004-screen-sharing.md`. Config: `screenshare` under Config.
 

@@ -68,6 +68,10 @@ impl Window {
             }
         }
 
+        state
+            .capture
+            .indicator
+            .paint_memory(&mut slot.memory, area, pq.is_some());
         slot.dirty.clear();
         self.surface.attach(Some(&slot.buffer), 0, 0);
         Ok(())

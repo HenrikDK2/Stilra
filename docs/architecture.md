@@ -216,6 +216,7 @@ backend/kms/plan/matrix.rs  dry-run CRTC CTM and degamma/gamma payloads
 backend/kms/plan/rotation.rs  dry-run primary-plane rotation and composition fallback
 render/hdr_icc.rs  ICC correction wiring for composed HDR damage
 capture/hdr_stream.rs  packed PQ delivery to portal MemFd rings
+capture/indicator.rs  live capture rings, edge damage and display-only paint
 handlers/capture/share.rs  wm_share_v1 (portal connection); share/ owns sources, sessions and pools, picker feed (picker/output.rs tracks output changes), share actions, portal shortcut table (shortcuts.rs), direct-capture consent; handlers/capture/share_launcher.rs wm_share_launcher_v1
 capture/       HDR XRGB2101010 offer and PQ copy (hdr.rs), main-thread copy (main_copy.rs); capture sessions (lifecycle.rs start/stop, constraints), copy, damage, flush, trace; jobs.rs capture worker (copies, slot ring allocation, releases), handoff.rs output and window copies on it, slot_write.rs stream slot pixels; cursor.rs pointer image placement, blend over the copy, cursor sessions; exclude.rs, overlay.rs, underlay.rs exclusions; policy.rs direct-client rules, identity, saved answers; target.rs abstracts software copy and Vulkan blit; source.rs, stream.rs, ring.rs, pace.rs portal streams (sizes, states, slot ring, delivery), scale.rs box-filter downscale; window*.rs toplevel sources (tree, off-screen composite, commit damage, hidden frame pacing)
 trace.rs       preallocated event recording

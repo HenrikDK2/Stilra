@@ -6,6 +6,25 @@ use std::io::{Error, Result};
 use stilra_sys::vk::{Area, Paint, Uploads};
 use wm_core::layout::Rect;
 
+pub(super) fn indicator(
+    state: &State,
+    pq: bool,
+) -> impl Iterator<Item = (stilra_sys::vk::Area, [f32; 4])> {
+    state
+        .capture
+        .indicator
+        .strips
+        .iter()
+        .map(move |strip| (area(strip.rect), strip.rgba(pq)))
+}
+
+/// Repaint persistent decorations before readback, even at unchanged geometry.
+pub(super) fn erase_indicator(state: &mut State) {
+    for strip in &state.capture.indicator.strips {
+        state.dirty.add(strip.rect);
+    }
+}
+
 const BACKGROUND: [f32; 4] = [21.0 / 255.0, 24.0 / 255.0, 30.0 / 255.0, 1.0];
 /// Border color effects/sample.rs gives every window in a backdrop.
 const INACTIVE_BORDER: [f32; 4] = [54.0 / 255.0, 62.0 / 255.0, 68.0 / 255.0, 1.0];

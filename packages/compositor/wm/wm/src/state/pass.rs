@@ -32,5 +32,6 @@ impl State {
 
         // Last: exclusions follow the surface state the flushes above settled.
         self.prepare_capture();
+        self.prepare_share_indicator();
     }
 }

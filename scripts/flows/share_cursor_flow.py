@@ -2,6 +2,7 @@
 
 from capture_cursor_flow import SPRITE_H, SPRITE_W, expected, move, sprite
 from capture_flow import background
+from share_flow import NO_BORDER
 from share_portal import portal_session
 
 EMBEDDED = 2
@@ -14,7 +15,7 @@ def cursor_events(events):
 
 def share_cursor_embedded():
     """Embedded: sprite blended at the hotspot; pointer-only motion fills a cursor-only frame."""
-    with portal_session() as (s, portal):
+    with portal_session(config=NO_BORDER) as (s, portal):
         background(s, 40)
         bound = portal.bound.split()
         assert int([word for word in bound if word.startswith("cursor=")][0][7:]) == 7, bound

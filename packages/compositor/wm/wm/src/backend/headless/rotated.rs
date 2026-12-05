@@ -48,6 +48,14 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
                         crate::session::idle::shade_xr30(std::slice::from_mut(&mut word), veil);
                     }
 
+                    if gpu.is_none() {
+                        word = state
+                            .capture
+                            .indicator
+                            .pixel_at(x + area.x, y + area.y, true, true)
+                            .unwrap_or(word);
+                    }
+
                     write_codes(out, std::iter::once(word))?;
                 } else {
                     let pixels = gpu.as_deref().unwrap_or(sdr);

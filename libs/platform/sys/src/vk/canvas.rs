@@ -376,6 +376,10 @@ impl Canvas {
     /// releases the client dma-bufs it samples.
     pub(super) fn submit_frame(&mut self) -> Result<OwnedFd> {
         self.record_capture();
+        self.submit_recorded_frame()
+    }
+
+    pub(super) fn submit_recorded_frame(&mut self) -> Result<OwnedFd> {
         self.leave_attachment();
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);
