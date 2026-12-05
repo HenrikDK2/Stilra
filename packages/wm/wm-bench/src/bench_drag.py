@@ -4,8 +4,11 @@ from bisect import bisect_left
 import random
 from pathlib import Path
 import subprocess as sp
+import time
 from bench_session import CLOCK, WARMUP, cpu_time, receive, session, stats
 
+# Gap between injected motions: one 120 Hz frame period.
+MOTION_PERIOD_SECONDS = 1 / 120
 
 GRAB_SCENARIOS = ("drag", "drag-over-tile", "resize-visible-edge")
 # Scenarios where a tiled window sits under the dragged floating one.
@@ -112,22 +115,27 @@ def drag_latency(iterations, load, size, scenario="drag", all_threads=False):
             if index == WARMUP:
                 before = runtime()
 
+            # One motion per frame period, like a mouse; the sample is the
+            # first frame after the motion.
+            time.sleep(MOTION_PERIOD_SECONDS)
             sent = pointer.command(f"move {position} {y}")
 
             if index >= WARMUP:
-                intervals.append((sent, CLOCK()))
+                intervals.append(sent)
 
         cpu = runtime() - before
+        # Let the last motion's frame happen before the session ends.
+        time.sleep(MOTION_PERIOD_SECONDS * 4)
         pointer.command(f"button {button} up")
         s.finish()
 
         frames = frame_stamps((s.path / "trace").read_text())
         samples = []
 
-        for sent, completed in intervals:
+        for sent in intervals:
             index = bisect_left(frames, sent)
 
-            if index < len(frames) and frames[index] <= completed:
+            if index < len(frames):
                 samples.append(frames[index] - sent)
 
         missing = iterations - len(samples)
