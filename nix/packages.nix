@@ -95,7 +95,17 @@ let
     crates = [ "stilra-greeter" ];
   };
 
-  files = component { pname = "files"; crates = [ "files" ]; };
+  files = component {
+    pname = "files";
+    crates = [ "files" ];
+    postInstall = ''
+      data=packages/apps/files/files/data
+      install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
+      service=org.freedesktop.FileManager1.service
+      install -Dm644 "$data/$service" "$out/share/dbus-1/services/$service"
+      substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
+    '';
+  };
 
   components = { inherit wm panel lock osd files greeter; };
   desktop = pkgs.symlinkJoin {

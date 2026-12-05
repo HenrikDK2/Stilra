@@ -42,6 +42,7 @@ scripts/flows/yuv_flow.py
 scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
+scripts/flows/files_activation_flow.py
 scripts/flows/files_app_flow.py
 scripts/flows/files_devices_flow.py
 scripts/flows/files_thumbnail_flow.py

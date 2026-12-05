@@ -40,7 +40,7 @@ Extras (each small; none adds chrome to the default view):
 - E2 Trash + Undo (Ctrl+Z for trash, copy, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
 - E3 Background operations in the footer. Copy, move, extract run as one queue shown as a footer pill; the sheet opens only for conflicts or on click. Why: no modal progress windows.
 - E4 Mount, unmount, eject via UDisks2. Why: a Devices list that cannot mount or safely remove a USB stick is half a feature.
-- E5 `org.freedesktop.FileManager1` + single instance. Why: browser "Show in folder" and `files <path>` open a window in the running process (shared caches, near-zero startup).
+- E5 `org.freedesktop.FileManager1` + single instance. Browser "Show in folder" starts Files on the session bus or opens a window in the running process. `files <path>` also reuses that process.
 - E6 Smart Extract here. Archive with one top folder: extract as is. Several top items: into a new folder named after the archive. Why: never sprays 400 files into Downloads. `extract-here = flat` turns it off.
 
 Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing, archive formats beyond `bsdtar`'s, tags.
@@ -207,7 +207,7 @@ Threads:
 - Terminal: command from `files.terminal`, else wm's resolution order (`WM_TERMINAL`, config `terminal`, `foot`). Spawned with `std::process::Command::current_dir(path)`, `PWD` set to the path, stdin/stdout null, `process_group(0)`; reaped via `SIGCHLD` signalfd. No per-terminal flags: common terminals start in the inherited cwd.
 - Clipboard and drag to other apps: `wl_data_device` with `text/uri-list` and `x-special/gnome-copied-files` (cut vs copy). Needs wm to forward those MIME types (today text only) and to support drag-and-drop: wm-side slice (S15).
 - Archives: external `bsdtar` (`archiver`), `unrar` fallback for RAR; see Archive extraction. Spawned with `std::process::Command`, stdin null, `process_group(0)`, own pid waited on by the operations lane (the main loop's SIGCHLD handler reaps only terminal pids it spawned).
-- FileManager1: session bus `org.freedesktop.FileManager1` `ShowFolders`, `ShowItems`, `ShowItemProperties`. A second `files` invocation calls it and exits.
+- FileManager1: session bus `org.freedesktop.FileManager1` at `/org/freedesktop/FileManager1`. A second `files` invocation sends `ShowFolders` and exits. `ShowItems` and `ShowItemProperties` group local file URIs by parent folder, reveal the items and, for properties, show a summary from listing metadata.
 
 ## Archive formats
 
@@ -310,6 +310,8 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files-archiver-missing`: `archiver = /nonexistent`; archive menu items disabled with install guidance.
 - Extraction smoke benchmark: `python3 scripts/bench/bench-files-extract .target/flow` after building the Files flows. One 64 MiB job per generated format, with navigation, app CPU/PSS and extractor peak RSS. The RAR fallback flow uses a stub.
 - `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
+- `files-instance`: private FileManager1 bus, forwarded CLI, URI validation, item reveal, properties and opening another window after close.
+- `files-activation`: private bus starts Files from the service entry, opens only the requested folder and exits on window close.
 - `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
 
 ## Implementation slices

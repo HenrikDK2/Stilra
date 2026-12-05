@@ -6,8 +6,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from files_activation_flow import file_manager_call, files_activation
 from flow_session import BIN, line, session
-from panel_fixture import Pointer
+from panel_fixture import Pointer, broker
 
 FONT = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
 CONFIG = f"panel = off\npanel {{\n    font = {FONT}\n}}\n"
@@ -23,6 +24,7 @@ def files_session(
     wm_config="",
     app_env=None,
     home=None,
+    session_bus=False,
     start_path=None,
 ):
     with session("--size", size, config=wm_config, env={"WM_BENCH_SIZE": size}) as display:
@@ -40,6 +42,10 @@ def files_session(
             "WM_FILES_TRACE": "1",
             **(app_env or {}),
         }
+
+        if session_bus:
+            broker(display, display.env["DBUS_SESSION_BUS_ADDRESS"])
+
         command = [BIN / "files", "--config", config_path]
 
         if start_path is not None:
@@ -239,5 +245,48 @@ def named_flows():
         "files-bookmark-drag": files_bookmark_drag,
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
+        "files-instance": files_instance,
+        "files-activation": files_activation,
         "files-thumbnails": files_thumbnails,
     }
+
+
+def files_instance():
+    def prepare(home):
+        folder = home / "second window"
+        folder.mkdir()
+        (folder / ".hidden name").write_text("contents")
+        (folder / "other").touch()
+
+    with files_session(prepare=prepare, session_bus=True) as (display, app, home, _):
+        line(app.stderr, b"files-ready")
+        folder = home / "second window"
+        # A forwarding client needs the bus and an absolute path, even without Wayland.
+        forwarded = display.process(
+            [BIN / "files", str(folder)], env={"WAYLAND_DISPLAY": "missing"}
+        )
+        assert forwarded.wait() == 0
+        line(app.stderr, rb"files-listed n=1\b.*second window")
+        line(app.stderr, b"files-ready")
+
+        def call(method, *uris):
+            return file_manager_call(display, method, *uris)
+
+        invalid = call("ShowItems", (folder / "other").as_uri(), "smb://server/file")
+        assert invalid.returncode != 0 and b"Expected local file URIs" in invalid.stderr
+        assert (
+            call(
+                "ShowItems", (folder / ".hidden name").as_uri(), (folder / "other").as_uri()
+            ).returncode
+            == 0
+        )
+        line(app.stderr, rb"files-revealed n=2\b")
+        line(app.stderr, b"files-ready")
+        assert call("ShowItemProperties", (folder / "other").as_uri()).returncode == 0
+        line(app.stderr, rb"files-properties .*other.*File")
+
+        # Closing one window must leave the same owner accepting requests.
+        display.send("Ctrl+w")
+        assert call("ShowFolders", home.as_uri()).returncode == 0
+        line(app.stderr, rb"files-listed n=1\b.*home")
+        line(app.stderr, b"files-ready")
