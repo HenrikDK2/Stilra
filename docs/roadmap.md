@@ -5,22 +5,21 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | Stage | Outcome | Status |
 | --- | --- | --- |
 | 1 | WM and panel features | done |
-| 2 | Bug fixing and performance | paused (owner); resumes after the API phases |
-| - | Remaining features: file manager | finishing |
-| - | High-level API phases: `packages/` boilerplate into `libs/`, then `libs/` wrapping | next |
-| - | Hardware verification | owner, anytime |
+| 2 | Bug fixing and performance | next: Codex cloud PR ([prompt](prompts/codex-perf-pr.md)) after the owner's live trial |
+| - | High-level API phases | done |
+| - | Hardware verification | owner, anytime (live trial via `~/nixos` stilra-desktop) |
 
 ## Now
 
 | Work | Area |
 | --- | --- |
-| Tooling: last 20 minutes' slowest, most used tool | tooling |
-| Tooling: flow stderr-wait stalls under load, harness consolidation | tooling |
+| Owner live trial of the desktop | owner |
 
 ## Next (unblocked, not started)
 
-- High-level API phase 1: wrap repeated `packages/` wiring (window/seat/runtime setup, D-Bus services, config watch, dialogs, trace) into `libs/` APIs; report app lines before -> after.
-- High-level API phase 2: wrap low-level `libs/` behind higher-level `libs/` APIs.
+- API leftovers: remaining native D-Bus callers (wm logind), full flow fixture unification, MPRIS growth, shared Runtime dispatch clones messages per listener, panel layer-popup setup, toolkit rectangle adoption, login lease lifecycle.
+- Tooling leftovers: Cargo feature keys without a matching donor, historical rebase/timestamp validation, cold Clippy cost, leaf-edit rebuild variance.
+- Files: existing 1080p viewport checksum mismatch in `bench-files`.
 - File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar; phase1 thumbnail line lists TIFF/SVG.
 - Flash to drive: security review (Polkit prompt flow, device identity during authorization, protected-disk detection on real hardware).
 - Stage 2 (paused): wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
@@ -40,6 +39,9 @@ Behavior lives in `phase1.md`, history in git. After merge, lead alone clears th
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 
 ## Done
+
+- **High-level API phases:** `packages/` flattened to one folder per component (wm, panel, file-manager, greeter, polkit-auth, lock-screen, on-screen-display). Phase 1 moved app wiring into libs: shell startup, DialogCard, PasswordField and AccountMotion; Files ListView/GridView, SectionList, Breadcrumb, Menu, OperationProgress, keymap and workers; portal PipeWire transport (3,690 -> 2,414) and ReplyBus; panel AppGroups, MinuteClock and ReplyTracker; wm-x11 and wm-display became `stilra-x11` and `stilra-display`, plus `stilra-wlserver` and `stilra-trace`. Phase 2: themed `Widgets`/`Icons` facade, `ShmPool`, `Timer::registered`, shared `Region`, and `Service::connect(&runtime)` with Proxy and bus recovery. AGENTS.md: packages hold policy only.
+- **Tooling 4:** flow profile codegen-units 32 (cold flow build 138.6 -> 104.8 s), lint auto-fixes formatting (warm 7.9 -> 2.6 s), mold really linked, coherent donor cache (first seeded flow 52.5 -> 1.5 s, rebase rebuild 46.4 -> 2.2 s), load-stall fixes (kms-live-session, share-launch, files-compress, greeter, panel slider, polkit).
 
 - **File manager S9-S17, S22, flash:** grid and thumbnails (PNG, JPEG, PPM, GIF, BMP, ICO, WebP, TIFF, SVG), bookmarks editing, archive extraction and compression via `bsdtar`, devices via `stilra-udisks`, Open with and Properties, single instance with FileManager1 D-Bus activation and default dock entry, system clipboard and drag to other apps, Flash to drive (UDisks2 restore fd, write and verify, fake-UDisks flows).
 - **Polkit agent:** `stilra-polkit` compact dialog (theme tokens, info toggle, identity picker), `polkit-agent-helper-1` protocol, zeroizing secret buffer, nine fake-authority flows; security review pending.
