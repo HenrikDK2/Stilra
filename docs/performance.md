@@ -125,11 +125,11 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 
 - Run independent verification steps in parallel and share expensive inputs (3f91b76e, 10.96 -> 3.41 s).
 - Run wall-budget interaction flows with optimized code and dev assertions. Serialize full checks across worktrees so their builds and flows do not overlap (d4a86a86, panel detail 910 -> 183 ms).
-- Complexity first (2aa4c4a 228 -> 58 µs); tabulate independent channel transforms once per tuning change (1080p night shift compose p50 60.0 -> 2.1 ms, +1728 B accepted for a 96.5% latency cut).
+- Cut complexity first (2aa4c4a 228 -> 58 µs). Tabulate independent channel transforms per tuning change (1080p night shift p50 60.0 -> 2.1 ms, +1728 B approved). Cache exact interpolation passes in their original order (1080p software ICC p99 17.55 -> 15.34 ms on SMT siblings, +1.13 MiB per SDR profile).
 - Filter candidates before searching for matches (3f91b76e, 1.59 -> 0.23 s).
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
-- Full-frame kernels: SIMD with scalar tail and identical output first; keep vector results packed through quantization (PQ ICC p50 83.0 -> 59.6 ms at 5120x1440).
-- Test pixel caches with flat and high-entropy content (1080p ICC p50 8.0 -> 7.0 ms browser, 20.0 -> 21.4 ms video; rejected).
+- Keep full-frame SIMD exact through scalar tails and packed quantization (5120x1440 PQ ICC p50 83.0 -> 59.6 ms).
+- Test pixel caches on flat and high-entropy content (1080p ICC p50 8.0 -> 7.0 ms browser, 20.0 -> 21.4 ms video; shared atomic memo 16.2 -> 18.1 ms video; rejected).
 - Size packed interpolation lanes for exact weighted sums and preserve rounding at each pass (5120x1440 scale-1.5 Vulkan commit p99 50.19 -> 40.47 ms).
 - Measure shader lookups against arithmetic on the target GPU (5120x1440 night shift 3.13–3.39 -> 3.88–3.96 ms; rejected).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).

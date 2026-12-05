@@ -24,18 +24,8 @@ impl IccGrid {
     fn new(profile: &IccProfile, hdr: bool, signals: &[f32]) -> Option<Arc<Self>> {
         let (side, nodes) = profile.lut_grid(hdr)?;
         let vertices = nodes.iter().map(|&[r, g, b]| [r, g, b, 0.]).collect();
-        let axes = [side * side, side, 1].map(|stride| {
-            signals
-                .iter()
-                .map(|&signal| {
-                    let position = signal.clamp(0., 1.) * (side - 1) as f32;
-                    let lower = (position as usize).min(side - 2);
-                    (lower * stride, position - lower as f32)
-                })
-                .collect()
-        });
 
-        Some(Arc::new(Self(Grid::new(side, vertices, axes))))
+        Some(Arc::new(Self(Grid::new(side, vertices, signals))))
     }
 
     /// Returns the grid edge and its RGBA32F texels.
@@ -162,31 +152,35 @@ fn sdr_matrix(transform: &Transform) -> SdrMatrix {
             [r, g, b, 0.]
         })
     }));
-    let encode = (SdrMatrix::CODE_BASE..=peak.to_bits() >> CODE_SHIFT)
-        .map(|bin| {
-            let start = bin << CODE_SHIFT;
-            let low = rows.sdr_code(f32::from_bits(start));
-            let next = rows.sdr_code(f32::from_bits(start + BIN_SIZE - 1));
+    let encode = (SdrMatrix::CODE_BASE + 1..=peak.to_bits() >> CODE_SHIFT).map(|bin| {
+        let start = bin << CODE_SHIFT;
+        let low = rows.sdr_code(f32::from_bits(start));
+        let next = rows.sdr_code(f32::from_bits(start + BIN_SIZE - 1));
+        let mut right = BIN_SIZE;
+
+        if next != low {
+            debug_assert_eq!(next - low, 1);
             let mut left = 0;
-            let mut right = BIN_SIZE;
 
-            if next != low {
-                debug_assert_eq!(next - low, 1);
+            while left < right {
+                let mid = (left + right) / 2;
 
-                while left < right {
-                    let mid = (left + right) / 2;
-
-                    if rows.sdr_code(f32::from_bits(start + mid)) == low {
-                        left = mid + 1;
-                    } else {
-                        right = mid;
-                    }
+                if rows.sdr_code(f32::from_bits(start + mid)) == low {
+                    left = mid + 1;
+                } else {
+                    right = mid;
                 }
             }
+        }
 
-            (right as u16, low)
-        })
-        .collect();
+        // Crossing the threshold carries into the next code.
+        ((u32::from(low) + 1) << CODE_SHIFT) - right
+    });
 
-    SdrMatrix::new(contributions, encode, shader.dst_y, peak)
+    SdrMatrix::new(
+        contributions,
+        std::iter::once(0).chain(encode).collect(),
+        shader.dst_y,
+        peak,
+    )
 }
