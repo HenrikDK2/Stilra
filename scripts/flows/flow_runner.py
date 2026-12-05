@@ -26,6 +26,13 @@ BUDGETS = {
     "wallpaper-slideshow-*": 2.5,  # pending wallpaper-opt
     "wallpaper-formats": 1.0,  # pending wallpaper-opt
 }
+SOLO_FLOWS = {
+    "nested",
+    "pace",
+    "panel-dashboard-actions",
+    "signals",
+}
+SOLO_PREFIXES = ("animation-open-gpu", "greeter-", "kms-gpu-")
 
 
 def timeout(*_):
@@ -43,19 +50,18 @@ def init_worker(flows, render_threads, assets):
 
 def timed_flow(name):
     start = time.monotonic()
-    passed = False
+    failure = None
     session_io.timings = {} if os.getenv("WM_FLOW_PHASES") == "1" else None
 
     try:
         signal.alarm(12)
         registry[name]()
-        passed = True
     except Exception:
-        traceback.print_exc()
+        failure = traceback.format_exc()
     finally:
         signal.alarm(0)
 
-    return name, time.monotonic() - start, passed, session_io.timings
+    return name, time.monotonic() - start, failure, session_io.timings
 
 
 def report_phases(name, elapsed, phases):
@@ -81,7 +87,7 @@ def reserve_flow_cpus():
                 print(f"Flow suite waiting for physical core {core}", file=sys.stderr, flush=True)
                 fcntl.flock(handle, fcntl.LOCK_EX)
 
-        yield
+        yield len(cores)
 
 
 def run(flows, names):
@@ -97,21 +103,22 @@ def run(flows, names):
         raise SystemExit("WM_FLOW_BUDGET_SCALE must be positive and finite")
 
     ctx = multiprocessing.get_context("fork")
-    # Keep software Vulkan and deadline measurements clear of competing flows.
+    # Keep CPU-heavy startup and repaint paths clear of competing fixtures.
     solo, parallel = [], []
     gpu_suite = os.getenv("WM_FLOW_GPU_SUITE") == "1"
 
     for name in names:
-        gpu = name.startswith(("animation-open-gpu", "kms-gpu-"))
-        group = solo if gpu_suite or gpu or name == "pace" else parallel
+        exclusive = gpu_suite or name in SOLO_FLOWS or name.startswith(SOLO_PREFIXES)
+        group = solo if exclusive else parallel
         group.append(name)
 
-    # Share the inherited mask with other checks. Each flow can run a
-    # compositor with render threads, multiple clients and service fixtures.
-    workers = max(1, len(os.sched_getaffinity(0)) // 6)
     timings = []
 
-    with reserve_flow_cpus(), TemporaryDirectory(prefix="wm-flow-assets-") as directory:
+    with reserve_flow_cpus() as cores, TemporaryDirectory(prefix="wm-flow-assets-") as directory:
+        # Two independent headless sessions overlap frame and protocol waits.
+        # Dedicated GPU and pacing flows still use the full mask by themselves.
+        logical_cpus = len(os.sched_getaffinity(0))
+        workers = min(cores, max(2, logical_cpus // 6))
         # Keep font search roots stable so independent sessions can share the index.
         # Flows that exercise installed desktop entries or cold caches supply their own.
         shared = Path(directory)
@@ -146,18 +153,20 @@ def run(flows, names):
     if os.environ.get("WM_FLOW_PHASES") == "1":
         print("Phases (ms): wm startup, client startup, first frame, wait/work, teardown, total")
 
-    for name, elapsed, passed, phases in timings:
+    for name, elapsed, failure, phases in timings:
         budget = (
             next((limit for pattern, limit in BUDGETS.items() if fnmatchcase(name, pattern)), 0.5)
             * scale
         )
         over_budget = elapsed > budget
 
-        if not passed or over_budget:
+        if failure is not None or over_budget:
             failures += 1
             message = f"FAILED {name}: {elapsed:.2f} s, budget {budget:.2f} s"
 
-            if over_budget:
+            if failure is not None:
+                message += f" — flow raised an exception\n{failure.rstrip()}"
+            elif over_budget:
                 message += " — tests must not wait on real time"
 
             print(message)
