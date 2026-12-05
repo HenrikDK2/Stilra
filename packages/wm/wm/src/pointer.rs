@@ -26,18 +26,22 @@ impl State {
             self.route_pointer(time, false);
         }
 
-        if self.drag_button(button, value == server_pointer::ButtonState::Pressed) {
+        self.serial = self.serial.wrapping_add(1);
+
+        if self.drag_button(button, down) {
             return;
         }
 
         if value == server_pointer::ButtonState::Pressed {
-            self.grab_serial = Some(self.serial);
-
             if self.focused != self.host.over && self.dismiss_popup() {
                 return;
             }
 
             self.focus_clicked_layer();
+        }
+
+        if down && let Some(surface) = self.host.over.clone() {
+            self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
         }
 
         for p in self.pointer_targets() {
@@ -101,7 +105,7 @@ impl State {
 
         self.host.position = (x, y);
 
-        if self.update_dnd(time) {
+        if self.update_pointer_dnd(time) {
             return;
         }
 
@@ -118,20 +122,21 @@ impl State {
     pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
         self.host.position = (x, y);
 
-        if !self.update_dnd(time) && !self.drag_motion(x as i32, y as i32) {
+        if !self.update_pointer_dnd(time) && !self.drag_motion(x as i32, y as i32) {
             self.route_pointer(time, true);
         }
     }
 
-    pub(crate) fn pointer_hit(
+    pub(crate) fn drag_hit(
         &self,
+        point: (f64, f64),
         excluded_root: Option<u32>,
     ) -> Option<(
         wayland_server::protocol::wl_surface::WlSurface,
         Rect,
         crate::scale::Scale,
     )> {
-        self.surface_at(self.host.position, excluded_root)
+        self.surface_at(point, excluded_root)
             .map(|s| (s.obj.clone(), s.buffer_rect(), s.scale))
     }
 
@@ -193,7 +198,7 @@ impl State {
         self.surfaces
             .iter()
             .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
-            .filter(|s| !self.modal_blocks_pointer(s))
+            .filter(|s| !s.drag_icon && !self.modal_blocks_pointer(s))
             .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
             .max_by_key(|s| {
                 (

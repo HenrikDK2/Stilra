@@ -124,6 +124,7 @@ impl State {
             plain: color_matches
                 && !inverted
                 && surface.scaling.placement.is_none()
+                && surface.full_opacity()
                 && surface.effects == Default::default()
                 && surface.representation.is_none(),
             dmabuf,
@@ -150,7 +151,7 @@ impl State {
         let highlight = self.tile_highlight();
         let split = highlight.is_some();
 
-        for stage in -2..=2 + i8::from(split) {
+        for stage in -2..=3 + i8::from(split) {
             if stage == 1
                 && let Some(highlight) = highlight
             {
@@ -173,7 +174,7 @@ impl State {
                 let mut layer = self.plane_layer(surface, bounds);
 
                 // Effects such as shadows paint outside the image; treat them as covering.
-                if surface.effects != Default::default() {
+                if !surface.full_opacity() || surface.effects != Default::default() {
                     layer.rect = bounds;
                     layer.opaque = false;
                 }
@@ -182,8 +183,8 @@ impl State {
             }
         }
 
-        // The banner and veil are composed above every window.
-        if self.banner.is_some() || self.veil_active() {
+        // The banner, bell flash, and veil are composed above every window.
+        if self.banner.is_some() || self.bell_flash_rect().is_some() || self.veil_active() {
             planner.layers.push(Layer {
                 id: 0,
                 rect: bounds,

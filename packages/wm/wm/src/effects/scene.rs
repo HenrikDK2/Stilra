@@ -42,7 +42,7 @@ impl<'a> Scene<'a> {
     }
 
     pub fn ordered(self) -> impl Iterator<Item = &'a Surface> {
-        (-2..=2).flat_map(move |layer| self.layer(layer))
+        (-2..=3).flat_map(move |layer| self.layer(layer))
     }
 }
 
@@ -83,6 +83,7 @@ impl<'a> Scene<'a> {
                 p.border as u32,
                 p.force_opaque as u32,
                 p.effects.opacity as u32,
+                p.alpha_modifier.current(),
                 p.effects.blur as u32,
                 p.effects.frost as u32,
                 p.blur.serial,

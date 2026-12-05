@@ -121,7 +121,11 @@ impl State {
     }
 
     fn top_candidate(&self) -> Option<&Surface> {
-        if self.banner.is_some() || self.veil_active() || self.anim.moving() {
+        if self.bell_flash_rect().is_some()
+            || self.banner.is_some()
+            || self.veil_active()
+            || self.anim.moving()
+        {
             return None;
         }
 
@@ -141,6 +145,7 @@ impl State {
         (surface.mapped
             && !surface.border
             && (!self.model.floating(surface.id) || self.model.fullscreen(surface.id))
+            && surface.full_opacity()
             && surface.effects == Default::default()
             && surface.scaling.placement.is_none()
             && image_rect(surface) == bounds
@@ -171,7 +176,7 @@ impl State {
 
         // A capture forces composition; a retained buffer would drop the
         // surface's converted image on every commit.
-        if self.capture.blocks_direct() {
+        if self.capture.blocks_direct() || !surface.full_opacity() {
             return false;
         }
 

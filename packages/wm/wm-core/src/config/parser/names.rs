@@ -2,6 +2,7 @@
 
 pub(super) const TOP_ACCEPTS_DEFAULT: &[&str] = &[
     "bell",
+    "bell-flash",
     "panel",
     "workspace-swipe",
     "keyboard-layouts",
@@ -17,6 +18,7 @@ pub(super) const TOP: &[&str] = &[
     "terminal",
     "launcher",
     "bell",
+    "bell-flash",
     "nested-host-key",
     "layout",
     "keybinds",

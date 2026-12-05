@@ -116,6 +116,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
     seat.get_keyboard(q, ());
     seat.get_pointer(q, ());
+    let touch_popup = std::env::args().nth(2).as_deref() == Some("touch-popup");
+    let _touch = touch_popup.then(|| seat.get_touch(q, ()));
     let dm = g.bind::<wl_data_device_manager::WlDataDeviceManager, _, _>(q, 1..=3, ())?;
     let data_device = dm.get_data_device(&seat, q, ());
     let source = dm.create_data_source(q, ());
@@ -301,7 +303,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         s.paste_primary(&conn)?;
     }
 
-    if std::env::args().nth(2).as_deref() == Some("popup") {
+    if touch_popup || std::env::args().nth(2).as_deref() == Some("popup") {
         let parent = popup_client::Parent {
             globals: &g,
             compositor: &comp,

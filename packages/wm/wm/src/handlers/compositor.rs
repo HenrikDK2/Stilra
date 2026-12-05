@@ -58,7 +58,14 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             region.cache_coverage(bounds);
             surf.pending_opaque = Some(region);
         }
-        Attach { buffer, .. } => surf.pending = Some(buffer),
+        Attach { buffer, x, y } => {
+            surf.pending = Some(buffer);
+
+            if obj.version() < 5 {
+                surf.pending_drag_offset = Some((x, y));
+            }
+        }
+        Offset { x, y } => surf.pending_drag_offset = Some((x, y)),
         Damage {
             x,
             y,

@@ -79,6 +79,9 @@ pub struct Surface {
     /// Outputs `wl_surface.enter` was sent for, as `output_bit`s.
     pub(crate) entered: u32,
     pub stack: i8, // background -2, bottom -1, windows 0, top 1, overlay 2
+    pub(crate) drag_icon: bool,
+    pub(crate) drag_offset: (i32, i32),
+    pub(crate) pending_drag_offset: Option<(i32, i32)>,
     pub mapped: bool,
     pub commit_generation: u64,
     pub(super) traced_map: bool,
@@ -102,6 +105,7 @@ pub struct Surface {
     pub pixels: PixelStorage,
     pub ten_bit: bool,
     pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
+    pub(crate) solid_pixel: Option<[u8; 4]>,
     pub solid_rows: Vec<Option<[u8; 4]>>,
     pub image_w: i32,
     pub image_h: i32,

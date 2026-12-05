@@ -5,11 +5,12 @@ use wm_core::layout::Rect;
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
     pub parent: WlSurface,
-    sync: bool,
-    offset: (i32, i32),
-    next_offset: (i32, i32),
-    place: Option<(WlSurface, bool)>,
-    cached: bool,
+    pub(super) sync: bool,
+    pub(super) offset: (i32, i32),
+    pub(super) next_offset: Option<(i32, i32)>,
+    pub(super) place: Option<(WlSurface, bool)>,
+    pub(super) cached: bool,
+    scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
     pub(super) buffer: Option<Option<wl_buffer::WlBuffer>>,
     lease: Option<crate::render::direct::DirectPresent>,
@@ -72,6 +73,13 @@ requests!(
                     .map(|r| &r.parent);
             }
 
+            if s.surface_mut(&surface)
+                .is_some_and(|surface| surface.has_role())
+            {
+                init.post_error(id, 0u32, "surface already has a role");
+                return;
+            }
+
             let role = init.init(id, surface.clone());
             let damage = Damage::new(s.w, s.h);
 
@@ -81,9 +89,10 @@ requests!(
                     parent,
                     sync: true,
                     offset: (0, 0),
-                    next_offset: (0, 0),
+                    next_offset: None,
                     place: None,
                     cached: false,
+                    scale: Default::default(),
                     opaque: None,
                     buffer: None,
                     lease: None,
@@ -103,14 +112,13 @@ requests!(
         };
 
         match req {
-            wl_subsurface::Request::SetPosition { x, y } => sub.next_offset = (x, y),
+            wl_subsurface::Request::SetPosition { x, y } => sub.next_offset = Some((x, y)),
             wl_subsurface::Request::SetSync => sub.sync = true,
             wl_subsurface::Request::SetDesync => {
                 sub.sync = false;
 
                 if !s.synchronized(surface) {
-                    s.apply_cache(surface);
-                    s.children(surface);
+                    s.commit_tree(surface, true);
                 }
             }
             wl_subsurface::Request::PlaceAbove { sibling } => sub.place = Some((sibling, true)),
@@ -190,8 +198,12 @@ impl State {
             }
 
             sub.cached = true;
+            sub.scale = s.scaling.pending;
             sub.callbacks = s.callbacks.len() - s.committed_callbacks;
-            s.timing.cached = std::mem::take(&mut s.timing.pending);
+            let timing = std::mem::take(&mut s.timing.pending);
+            s.timing.cached.set |= timing.set;
+            s.timing.cached.wait |= timing.wait;
+            s.timing.cached.at = s.timing.cached.at.max(timing.at);
             s.cache_feedback(&mut self.trace);
 
             if self.synchronized(obj) {
@@ -201,16 +213,19 @@ impl State {
 
                 return;
             }
-
-            self.apply_cache(obj);
-        } else {
-            self.commit_now(obj, None);
         }
 
-        self.children(obj);
+        let cached = self
+            .surface_mut(obj)
+            .is_some_and(|surface| surface.sub.is_some());
+        self.commit_tree(obj, cached);
     }
 
-    fn apply_cache(&mut self, obj: &WlSurface) {
+    pub(super) fn apply_cache(
+        &mut self,
+        obj: &WlSurface,
+        tree: Option<&std::rc::Rc<super::subsurface_commit::Tree>>,
+    ) {
         let Some(s) = self.surface_mut(obj) else {
             return;
         };
@@ -225,8 +240,9 @@ impl State {
         std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
         std::mem::swap(&mut s.pending, &mut sub.buffer);
         std::mem::swap(&mut s.damage, &mut sub.damage);
+        std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
         let lease = sub.lease.take();
-        let applied = self.commit_now(obj, Some(callbacks));
+        let applied = self.commit_now(obj, Some(callbacks), tree);
         drop(lease);
 
         if let Some(s) = self.surface_mut(obj)
@@ -239,63 +255,8 @@ impl State {
             std::mem::swap(&mut s.pending_opaque, &mut sub.opaque);
             std::mem::swap(&mut s.pending, &mut sub.buffer);
             std::mem::swap(&mut s.damage, &mut sub.damage);
+            std::mem::swap(&mut s.scaling.pending, &mut sub.scale);
         }
-    }
-
-    fn children(&mut self, parent: &WlSurface) {
-        let mut pending = std::mem::take(&mut self.child_queue);
-        pending.push((parent.clone(), false));
-
-        while let Some((parent, force)) = pending.pop() {
-            for i in 0..self.surfaces.len() {
-                let Some(s) = self.surfaces.get_mut(i) else {
-                    continue;
-                };
-
-                let Some(sub) = s.sub.as_mut().filter(|sub| sub.parent == parent) else {
-                    continue;
-                };
-
-                sub.offset = sub.next_offset;
-                let sync = force || sub.sync;
-                let child = s.obj.clone();
-
-                if sync {
-                    self.apply_cache(&child);
-                    pending.push((child, true))
-                }
-            }
-        }
-
-        self.child_queue = pending;
-
-        // Apply sibling order after traversal so indices used above stay stable.
-        for i in 0..self.surfaces.len() {
-            let Some((other, above)) = self
-                .surfaces
-                .get_mut(i)
-                .and_then(|w| w.sub.as_mut())
-                .filter(|sub| sub.parent == *parent)
-                .and_then(|sub| sub.place.take())
-            else {
-                continue;
-            };
-
-            if let Some(j) = self.surfaces.iter().position(|w| w.obj == other)
-                && j != i
-            {
-                let target = j + usize::from(above) - usize::from(i < j);
-
-                if let Some(r) = self.surfaces.get(i).and_then(|w| w.rect) {
-                    self.dirty.add(r)
-                }
-
-                let w = self.surfaces.remove(i);
-                self.surfaces.insert(target, w);
-            }
-        }
-
-        self.position_children();
     }
 
     pub fn position_children(&mut self) {

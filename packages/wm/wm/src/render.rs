@@ -154,7 +154,7 @@ impl State {
                                     && visibility::opaque_image(s, inside));
                     }
 
-                    let opaque = !s.alpha && (!EFFECTS || s.effects.opacity == 100);
+                    let opaque = !s.alpha && (!EFFECTS || s.full_opacity());
                     let cached = EFFECTS
                         && (s.effects.blur != 0 || s.effects.frost != 0)
                         && s.blur_covers(r);
@@ -172,7 +172,7 @@ impl State {
                 .map(|s| s.id);
             let mut covered = first.is_some();
 
-            for layer in -2..=2 + i8::from(split) {
+            for layer in -2..=3 + i8::from(split) {
                 paint_tile_preview(
                     tile_highlight.filter(|_| layer == 1 && !covered),
                     self.scale,
@@ -327,6 +327,9 @@ impl State {
                     .stash(crate::capture::BANNER, area, &self.frame, self.w, false);
                 banner.paint(&mut self.frame, self.w, r);
             }
+
+            let flash = self.bell_flash_rect();
+            paint::bell(&mut self.frame, stride, r, flash);
         }
         output_color::convert(self);
         self.capture.record(&self.dirty);

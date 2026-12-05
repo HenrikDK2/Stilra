@@ -145,7 +145,7 @@ impl Cache {
                     continue;
                 }
 
-                if s.effects.opacity == 100 && (!s.alpha || opaque(s, r)) {
+                if s.full_opacity() && (!s.alpha || opaque(s, r)) {
                     for y in r.y..r.y + r.h {
                         let dst = y as usize * stride + r.x as usize;
                         let source = ((y - c.y) * s.image_w + r.x - c.x) as usize;

@@ -1,6 +1,6 @@
 //! Wayland touch sequences. Each contact keeps its down surface until up.
 
-use crate::state::State;
+use crate::{handlers::dnd_grab::Grab, state::State};
 use stilra_input::Event;
 use wayland_server::{
     Resource,
@@ -67,14 +67,24 @@ impl State {
     }
 
     fn touch_down(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
-        let Some(target) = self.input_target(point) else {
+        let target = self.input_target(point).map(|target| {
+            let rect = target.buffer_rect();
+            (
+                target.focusable_window(),
+                target.obj.clone(),
+                target.scale.local_point(point, (rect.x, rect.y)),
+            )
+        });
+
+        if self.focused.as_ref() != target.as_ref().map(|(_, surface, _)| surface)
+            && self.dismiss_popup()
+        {
+            return;
+        }
+
+        let Some((window, surface, (x, y))) = target else {
             return;
         };
-
-        let window = target.focusable_window();
-        let rect = target.buffer_rect();
-        let surface = target.obj.clone();
-        let (x, y) = target.scale.local_point(point, (rect.x, rect.y));
 
         if let Some(window) = window
             && self.model.current() != Some(window)
@@ -85,6 +95,21 @@ impl State {
         }
 
         self.serial = self.serial.wrapping_add(1);
+
+        if self
+            .touches
+            .iter()
+            .any(|touch| touch.object.id().same_client_as(&surface.id()))
+        {
+            self.record_grab(
+                surface.clone(),
+                Grab::Touch {
+                    device,
+                    slot,
+                    point,
+                },
+            );
+        }
 
         for touch in &mut self.touches {
             if !touch.object.id().same_client_as(&surface.id()) {
@@ -105,6 +130,10 @@ impl State {
     }
 
     fn touch_motion(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
+        if self.dnd_touch_motion(device, slot, time, point) {
+            return;
+        }
+
         for touch in &mut self.touches {
             let Some(contact) = touch
                 .contacts
@@ -130,6 +159,10 @@ impl State {
     }
 
     fn touch_up(&mut self, device: usize, slot: u32, time: u32) {
+        if self.dnd_touch_end(device, Some(slot)) {
+            return;
+        }
+
         self.serial = self.serial.wrapping_add(1);
 
         for touch in &mut self.touches {
@@ -146,6 +179,8 @@ impl State {
     }
 
     pub(crate) fn cancel_touch_device(&mut self, device: usize) {
+        self.dnd_touch_end(device, None);
+
         for touch in &mut self.touches {
             if touch.contacts.iter().any(|c| c.device == device) {
                 touch.cancel();

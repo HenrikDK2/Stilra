@@ -29,7 +29,12 @@ impl State {
         let mut animated = false;
 
         for s in &mut self.surfaces {
-            if s.sub.is_some() || s.popup.is_some() || s.ime_popup.is_some() || s.xfloating {
+            if s.drag_icon
+                || s.sub.is_some()
+                || s.popup.is_some()
+                || s.ime_popup.is_some()
+                || s.xfloating
+            {
                 continue;
             }
 

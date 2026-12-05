@@ -6,6 +6,7 @@ impl super::State {
             || self.effects_enabled
             || self.hdr_active
             || self.banner.is_some()
+            || self.bell_flash_rect().is_some()
             || self.veil_active()
             || self.anim.moving()
         {

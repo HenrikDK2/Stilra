@@ -63,17 +63,18 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
         .unwrap_or_else(|| {
             s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize]
         });
-    if !s.alpha && s.effects.opacity == 100 {
+    if !s.alpha && s.full_opacity() {
         *out = pixel;
         out[3] = 255;
         return;
     }
 
-    stilra_sys::opacity::blend(
+    crate::handlers::alpha_modifier::blend(
         std::slice::from_mut(out),
         std::slice::from_ref(&pixel),
         stilra_sys::opacity::Backdrop::Frame,
         s.effects.opacity,
+        s.alpha_modifier.current(),
         s.alpha && !s.force_opaque,
     );
 }
@@ -81,5 +82,5 @@ pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
 pub(super) fn translucent(s: &Surface, x: i32, y: i32) -> bool {
     let point = Rect::new(x, y, 1, 1);
     overlaps(s.buffer_rect().clip(s.content()), point)
-        && (s.effects.opacity < 100 || s.alpha && !opaque(s, point))
+        && (!s.full_opacity() || s.alpha && !opaque(s, point))
 }

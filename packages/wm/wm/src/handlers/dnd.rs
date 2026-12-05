@@ -1,4 +1,4 @@
-use super::{dnd_offer::DragOffer, toplevel_drag::Extension, *};
+use super::{dnd_grab::Grab, dnd_offer::DragOffer, toplevel_drag::Extension, *};
 use std::sync::Mutex;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
@@ -27,7 +27,8 @@ struct Target {
 pub(crate) struct DragDrop {
     source: Option<WlDataSource>,
     origin: WlSurface,
-    button: u32,
+    pub(super) grab: Grab,
+    pub(super) icon: Option<WlSurface>,
     moving: Option<u32>,
     target: Option<Target>,
 }
@@ -38,18 +39,23 @@ impl State {
         device: &WlDataDevice,
         origin: WlSurface,
         offered: Option<WlDataSource>,
+        icon: Option<WlSurface>,
         serial: u32,
     ) {
-        let Some((_, button, press)) = self.pressed_button else {
+        let Some(grab) = self.drag_grab(&origin, serial) else {
             return;
         };
 
-        if serial != press
-            || self.host.over.as_ref() != Some(&origin)
-            || self.drag.is_some()
-            || self.drag_drop.is_some()
-            || self.session_lock.locked()
+        if self.drag.is_some() || self.drag_drop.is_some() || self.session_lock.locked() {
+            return;
+        }
+
+        if let Some(object) = &icon
+            && self.surface_mut(object).is_some_and(|surface| {
+                !surface.drag_icon && (surface.has_role() || surface.xdg.is_some())
+            })
         {
+            device.post_error(wl_data_device::Error::Role, "drag icon already has a role");
             return;
         }
 
@@ -67,11 +73,22 @@ impl State {
             source.used = true;
         }
 
-        self.pointer_leave();
+        if let Some(surface) = icon.as_ref().and_then(|object| self.surface_mut(object)) {
+            surface.drag_icon = true;
+            surface.stack = 3;
+        }
+
+        if matches!(grab, Grab::Touch { .. }) {
+            self.cancel_touches();
+        } else {
+            self.pointer_leave();
+        }
+
         self.drag_drop = Some(DragDrop {
             source: offered,
             origin,
-            button,
+            grab,
+            icon,
             moving: None,
             target: None,
         });
@@ -91,8 +108,10 @@ impl State {
             return false;
         }
 
-        self.move_dnd_toplevel(&mut drag);
-        let hit = self.pointer_hit(drag.moving).filter(|(surface, ..)| {
+        let point = drag.grab.point(self.host.position);
+        self.position_drag_icon(drag.icon.as_ref(), Some(point));
+        self.move_dnd_toplevel(&mut drag, point);
+        let hit = self.drag_hit(point, drag.moving).filter(|(surface, ..)| {
             drag.source.is_some() || drag.origin.id().same_client_as(&surface.id())
         });
 
@@ -110,7 +129,7 @@ impl State {
         }
 
         if let Some((surface, rect, scale)) = hit {
-            let (x, y) = scale.local_point(self.host.position, (rect.x, rect.y));
+            let (x, y) = scale.local_point(point, (rect.x, rect.y));
 
             if let Some(target) = &drag.target {
                 if time != 0 {
@@ -136,7 +155,7 @@ impl State {
         true
     }
 
-    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop) {
+    fn move_dnd_toplevel(&mut self, drag: &mut DragDrop, (x, y): (f64, f64)) {
         let attached = drag
             .source
             .as_ref()
@@ -151,7 +170,6 @@ impl State {
         };
 
         let id = surface.id;
-        let (x, y) = self.host.position;
         let position = (x as i32, y as i32);
 
         if drag.moving != Some(id) {
@@ -159,29 +177,16 @@ impl State {
                 surface.scale.to_physical(attached.offset.0),
                 surface.scale.to_physical(attached.offset.1),
             );
-            self.start_attached_move(id, drag.button, position, offset);
+            self.start_attached_move(id, drag.grab.code(), position, offset);
             drag.moving = Some(id);
         }
 
         self.drag_motion(position.0, position.1);
     }
 
-    pub(crate) fn dnd_button(&mut self, button: u32, down: bool) -> bool {
-        let Some(drag) = &self.drag_drop else {
-            return false;
-        };
+    pub(super) fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
+        self.position_drag_icon(drag.icon.as_ref(), None);
 
-        if !down && button == drag.button {
-            let drag = self.drag_drop.take().unwrap();
-            self.pressed_button = None;
-            self.end_dnd(drag, true);
-            self.repoint(0, self.host.position.0, self.host.position.1);
-        }
-
-        true
-    }
-
-    fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
         let dropped = drop
             && drag.target.as_ref().is_some_and(|target| {
                 target.device.is_alive()

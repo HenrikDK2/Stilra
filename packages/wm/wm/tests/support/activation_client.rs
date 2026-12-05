@@ -121,6 +121,11 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Probe {
         match event {
             wl_keyboard::Event::Enter { surface, .. } => probe.keyboard = Some(surface),
             wl_keyboard::Event::Leave { .. } => probe.keyboard = None,
+            wl_keyboard::Event::Key {
+                serial,
+                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } => probe.dnd.pressed = Some(serial),
             _ => {}
         }
     }

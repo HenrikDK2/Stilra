@@ -2,6 +2,7 @@
 //!
 //! `proto-bell`: maps a window and rings the bell for its surface, for no
 //! surface, then for its surface again; prints `bell rung`.
+//! `proto-bell-output`: rings the bell with no surface or windows.
 //! `bell-hook`: the config's `bell` command in the flow; prints `bell hook` and exits.
 use super::protocols_client::{Probe, map_window};
 use super::*;
@@ -14,15 +15,22 @@ pub(super) fn run(
     globals: &GlobalList,
     queue: &mut Queue,
     probe: &mut Probe,
+    with_window: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
     let bell: bell::XdgSystemBellV1 = globals.bind(q, 1..=1, ())?;
-    let (surface, _role, _file) = map_window(globals, queue, probe)?;
 
-    bell.ring(Some(&surface));
-    bell.ring(None);
-    bell.ring(Some(&surface));
-    queue.roundtrip(probe)?;
+    if with_window {
+        let (surface, _role, _file) = map_window(globals, queue, probe)?;
+        bell.ring(Some(&surface));
+        bell.ring(None);
+        bell.ring(Some(&surface));
+        queue.roundtrip(probe)?;
+    } else {
+        bell.ring(None);
+        queue.roundtrip(probe)?;
+    }
+
     eprintln!("bell rung");
 
     Ok(())

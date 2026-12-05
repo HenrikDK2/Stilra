@@ -1,5 +1,4 @@
 use super::*;
-use crate::state::Surface;
 use std::os::fd::AsFd;
 use stilra_sys::{event::Timer, time::monotonic_ns};
 use wayland_protocols::wp::{
@@ -32,9 +31,8 @@ pub(crate) struct Constraint {
 }
 
 impl Constraint {
-    pub(crate) fn deadline(&self, surface: &Surface) -> Option<u64> {
-        if self.wait && surface.rect.is_some() && (surface.timing.ready || surface.timing.submitted)
-        {
+    pub(crate) fn deadline(&self, timing: &SurfaceTiming, visible: bool) -> Option<u64> {
+        if self.wait && visible && (timing.ready || timing.submitted) {
             return Some(u64::MAX);
         }
 
@@ -79,13 +77,17 @@ impl State {
             return Ok(());
         }
 
-        let (_, _, ready) = self.timed_queue_state();
+        let (mut queued, mut deadline, mut ready) = self.timed_queue_state();
 
         if ready {
             self.ready_dma();
+            (queued, deadline, ready) = self.timed_queue_state();
+
+            if ready {
+                deadline = Some(monotonic_ns());
+            }
         }
 
-        let (queued, deadline, _) = self.timed_queue_state();
         let scheduler = &mut self.commit_scheduler;
         scheduler.queued = queued;
 

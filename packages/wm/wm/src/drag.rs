@@ -169,7 +169,6 @@ impl State {
             return false;
         };
         let id = s.id;
-        self.serial = self.serial.wrapping_add(1);
 
         if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
             self.consumed_buttons |= mask;

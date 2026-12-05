@@ -54,13 +54,6 @@ impl State {
             };
             let surface = &mut self.surfaces[i];
 
-            // The client's own multiplier (`wp_alpha_modifier_v1`) stacks on the rule's.
-            effects.opacity = (u16::from(effects.opacity)
-                * u16::from(crate::handlers::alpha_modifier::percent(
-                    &surface.alpha_modifier,
-                ))
-                / 100) as u8;
-
             // A window rule that blurs the whole window outranks the region.
             let limited =
                 !fullscreen && surface.blur.is_set() && effects.blur == 0 && effects.frost == 0;
@@ -77,7 +70,7 @@ impl State {
 
             surface.effects = effects;
             surface.force_opaque = fullscreen;
-            enabled |= effects.opacity < 100
+            enabled |= !surface.full_opacity()
                 || surface.alpha && (effects.blur > 0 || effects.frost > 0)
                 || fullscreen
                     && (surface.alpha
@@ -98,7 +91,7 @@ pub fn solid_effect_row(
     dest: &mut [u8],
     background: bool,
 ) -> bool {
-    if !s.alpha || (s.effects.opacity == 100 && !s.force_opaque) {
+    if !s.alpha || (s.full_opacity() && !s.force_opaque) {
         return false;
     }
 
@@ -108,7 +101,7 @@ pub fn solid_effect_row(
 
     let dest = dest.as_chunks_mut::<4>().0;
 
-    if s.force_opaque {
+    if s.force_opaque && s.full_opacity() {
         color[3] = 255;
         dest.fill(color);
     } else {
@@ -121,7 +114,14 @@ pub fn solid_effect_row(
         };
 
         for part in dest.chunks_mut(source.len()) {
-            stilra_sys::opacity::blend(part, &source[..part.len()], under, s.effects.opacity, true);
+            crate::handlers::alpha_modifier::blend(
+                part,
+                &source[..part.len()],
+                under,
+                s.effects.opacity,
+                s.alpha_modifier.current(),
+                !s.force_opaque,
+            );
         }
     }
 

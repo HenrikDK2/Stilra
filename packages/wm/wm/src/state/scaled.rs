@@ -3,7 +3,7 @@
 //! render, effects and capture only ever see physical pixels.
 
 use super::{PixelStorage, Rect, State};
-use crate::handlers::viewporter::Swapped;
+use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
 use crate::scale::resample::{Source, resample};
 use crate::scale::surface::{Invalid, Placement};
 use wayland_protocols::wp::viewporter::server::wp_viewport;
@@ -22,6 +22,10 @@ impl State {
             return Some((shm.w, shm.h));
         }
 
+        if buffer.data::<SolidPixel>().is_some() {
+            return Some((1, 1));
+        }
+
         let image = buffer.data::<crate::handlers::linux_dmabuf::Image>()?;
 
         Some((image.width, image.height))
@@ -31,10 +35,17 @@ impl State {
     /// and puts the buffer-size image back where importers expect it.
     /// Returns false when the commit raised a protocol error.
     pub(super) fn begin_scaled_import(&mut self, index: usize) -> bool {
-        let buffer = self.pending_buffer_size(index);
+        let mut buffer = self.pending_buffer_size(index);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
-        surface.scaling.commit();
+        let changed = surface.scaling.commit();
+        let existing_solid = surface
+            .solid_pixel
+            .filter(|_| changed && surface.pending.is_none());
+
+        if existing_solid.is_some() {
+            buffer = Some((1, 1));
+        }
 
         // Role-less surfaces (cursors) import nothing, so there is nothing to resample.
         if !surface.has_role() {
@@ -85,7 +96,36 @@ impl State {
 
         surface.scaling.placement = resample.then_some(placement);
 
+        if let Some(color) = existing_solid {
+            self.import_solid(index, color);
+        }
+
         true
+    }
+
+    /// Import a uniform image directly at its physical size.
+    pub(super) fn import_solid(&mut self, index: usize, color: [u8; 4]) {
+        let surface = &mut self.surfaces[index];
+        let (width, height) = surface.scaling.placement.map_or((1, 1), |p| p.physical);
+        let size = width as usize * height as usize * 4;
+
+        if surface.pixels.len() != size {
+            surface.pixels = PixelStorage::new(size);
+        }
+
+        surface.pixels.as_chunks_mut::<4>().0.fill(color);
+        surface.solid_rows.clear();
+        surface.solid_rows.resize(height as usize, Some(color));
+        surface.image_w = width;
+        surface.image_h = height;
+        surface.alpha = true;
+        surface.ten_bit = false;
+        surface.held = None;
+        surface.hdr = None;
+        surface.scaling.resample = false;
+        surface.scaling.other = None;
+        surface.damage.add(Rect::new(0, 0, width, height));
+        surface.solid_pixel = Some(color);
     }
 
     /// Largest image importers keep for surface `index`: the output, or the
@@ -196,6 +236,19 @@ impl State {
             || first_buffer == Some(surface.id)
             || !surface.has_committed_buffer
         {
+            return;
+        }
+
+        if let Some(color) = surface.solid_pixel {
+            surface.scaling.placement = surface.scaling.current.place((1, 1), scale).ok();
+            self.import_solid(index, color);
+            let surface = &mut self.surfaces[index];
+
+            if let Some(gpu) = &mut self.gpu {
+                gpu.damage(surface);
+            }
+
+            surface.damage.clear();
             return;
         }
 

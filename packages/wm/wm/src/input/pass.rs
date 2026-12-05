@@ -69,8 +69,12 @@ impl State {
             });
 
             if let Some(id) = id {
-                if focused.is_some() {
-                    self.grab_serial = Some(self.serial)
+                if let Some(surface) = focused.cloned() {
+                    self.grab_press = Some(crate::handlers::dnd_grab::Press::new(
+                        surface,
+                        self.serial,
+                        crate::handlers::dnd_grab::Grab::Keyboard(combo.key),
+                    ));
                 }
 
                 k.recipients.as_mut().unwrap()[combo.key as usize] = id;

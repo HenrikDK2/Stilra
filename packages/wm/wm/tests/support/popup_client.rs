@@ -2,6 +2,23 @@
 //! window (or layer surface), kept until dismissed, then destroyed.
 use super::*;
 
+impl Dispatch<wl_touch::WlTouch, ()> for Client {
+    fn event(
+        client: &mut Self,
+        _: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_touch::Event::Down { serial, .. } => client.serial = serial,
+            wl_touch::Event::Up { .. } if client.popup.is_none() => client.done = true,
+            _ => {}
+        }
+    }
+}
+
 /// The window's surfaces and globals a popup is built from.
 pub(super) struct Parent<'a> {
     pub(super) globals: &'a wayland_client::globals::GlobalList,

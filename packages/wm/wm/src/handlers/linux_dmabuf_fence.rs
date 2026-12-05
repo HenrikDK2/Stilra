@@ -1,3 +1,6 @@
+#[path = "linux_dmabuf_fence/ready.rs"]
+mod ready;
+
 use super::{Image, commit::Commit};
 
 use crate::handlers::linux_drm_syncobj::Acquire;
@@ -31,14 +34,22 @@ pub(crate) struct Pending {
 }
 
 impl State {
-    pub(crate) fn defer_dma(&mut self, index: usize, callbacks: Option<usize>) -> bool {
+    pub(crate) fn defer_dma(
+        &mut self,
+        index: usize,
+        callbacks: Option<usize>,
+        tree: Option<&std::rc::Rc<crate::handlers::subsurface_commit::Tree>>,
+    ) -> bool {
         let Ok(acquire) = self.take_acquire(index) else {
             return true;
         };
 
         let surface = &mut self.surfaces[index];
         let timing = surface.timing.constraint(surface.sub.is_some());
-        let timing_blocked = timing.deadline(surface).is_some();
+        let timing_blocked = tree.is_some()
+            || timing
+                .deadline(&surface.timing, surface.rect.is_some())
+                .is_some();
 
         let acquire = if timing_blocked {
             acquire
@@ -127,7 +138,9 @@ impl State {
                 .push(crate::trace::Event::Number("syncobj-wait", id));
         }
 
-        let commit = Commit::snapshot(surface, callbacks, fence, needs_copy, shown.is_some());
+        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, shown.is_some());
+        commit.tree = tree.cloned();
+        commit.timing_blocked |= tree.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
 
         true
@@ -184,89 +197,6 @@ impl State {
         }
 
         latch
-    }
-
-    pub(crate) fn ready_dma(&mut self) {
-        self.dma_release.reap_copies();
-
-        for index in 0..self.surfaces.len() {
-            let surface = &mut self.surfaces[index];
-
-            // A later fence may wake epoll before the head of the queue. Drop
-            // every signaled fd now, then apply only the ready prefix in order.
-            for commit in &mut surface.dma.queue {
-                if let Some(fd) = &commit.fence {
-                    match sync_file_ready(fd.as_fd()) {
-                        Ok(true) => commit.fence = None,
-                        Ok(false) => {}
-                        Err(_) => {
-                            surface.obj.post_error(0u32, "invalid dma-buf fence");
-                            return;
-                        }
-                    }
-                }
-            }
-
-            if self.finish_lease_import(index) {
-                continue;
-            }
-
-            loop {
-                let surface = &mut self.surfaces[index];
-                let Some(head) = surface.dma.queue.front() else {
-                    break;
-                };
-
-                if head.fence.is_some() || head.timing.deadline(surface).is_some() {
-                    break;
-                }
-
-                let head = surface.dma.queue.front_mut().unwrap();
-                head.timing_blocked = false;
-
-                if std::mem::take(&mut head.needs_copy) {
-                    let image = head
-                        .buffer
-                        .as_ref()
-                        .and_then(Option::as_ref)
-                        .and_then(|b| b.data::<Image>())
-                        .expect("queued GPU image");
-                    surface.dma.active_copy =
-                        self.copier
-                            .start(image, surface.dma.spare.take(), &self.dma_poll);
-                }
-
-                if let Some(copy) = &surface.dma.active_copy {
-                    match sync_file_ready(copy.completion()) {
-                        Ok(false) => break,
-                        Ok(true) => {
-                            let _ = self.dma_poll.unwatch(copy.completion());
-                        }
-                        Err(_) => {
-                            self.copier.lost();
-                            surface.dma.active_copy = None;
-                        }
-                    }
-                }
-
-                let mut commit = surface.dma.queue.pop_front().unwrap();
-                commit.swap(surface);
-                // Its acquire point signaled before it got here.
-                surface.show_acquire(commit.explicit.then_some(None));
-                let mut pending_callbacks =
-                    surface.callbacks.split_off(surface.committed_callbacks);
-                surface.callbacks.append(&mut commit.callbacks);
-                self.apply_commit(index);
-                let surface = &mut self.surfaces[index];
-
-                if surface.dma.active_copy.is_some() {
-                    surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
-                }
-
-                surface.callbacks.append(&mut pending_callbacks);
-                commit.swap(surface);
-            }
-        }
     }
 }
 

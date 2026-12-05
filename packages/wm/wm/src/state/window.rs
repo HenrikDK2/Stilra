@@ -61,7 +61,8 @@ impl Surface {
     /// Whether the surface plays a role: toplevel, popup, layer, subsurface,
     /// X11 window or input method popup.
     pub(crate) fn has_role(&self) -> bool {
-        self.top.is_some()
+        self.drag_icon
+            || self.top.is_some()
             || self.xclient.is_some()
             || self.layer.is_some()
             || self.lock.is_some()

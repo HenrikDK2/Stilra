@@ -26,7 +26,7 @@ pub(super) fn filtered(effects_enabled: bool, surface: &Surface) -> bool {
     effects_enabled
         && surface.rect.is_some()
         && (surface.effects.blur != 0 || surface.effects.frost != 0)
-        && (surface.alpha || surface.effects.opacity < 100)
+        && (surface.alpha || !surface.full_opacity())
 }
 
 /// Output rects of `clip` behind which `surface` shows its filtered backdrop:

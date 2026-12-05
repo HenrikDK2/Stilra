@@ -10,7 +10,7 @@ const BACKGROUND: [f32; 4] = [21.0 / 255.0, 24.0 / 255.0, 30.0 / 255.0, 1.0];
 /// Border color effects/sample.rs gives every window in a backdrop.
 const INACTIVE_BORDER: [f32; 4] = [54.0 / 255.0, 62.0 / 255.0, 68.0 / 255.0, 1.0];
 /// Stacking layers, bottom to top, as `Scene::ordered` walks them.
-const LAYERS: std::ops::RangeInclusive<i8> = -2..=2;
+const LAYERS: std::ops::RangeInclusive<i8> = -2..=3;
 /// High bit of a closing snapshot texture id; surface ids count up from 1.
 const GHOST_TEXTURE: u32 = 1 << 31;
 
@@ -75,6 +75,15 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
                     draw_ghost(frame, ghost, damage)?;
                 }
             }
+        }
+
+        if let Some(flash) = state
+            .bell_flash_rect()
+            .map(|rect| rect.clip(damage))
+            .filter(|rect| visible(*rect))
+        {
+            let alpha = f32::from(crate::handlers::system_bell::ALPHA) / 255.0;
+            frame.fill(area(flash), [alpha; 4])?;
         }
 
         if state.veil_active() {
@@ -143,7 +152,13 @@ fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> 
         return Ok(());
     }
 
-    blit(frame, ghost_texture(ghost.id), &place, clip, place.opacity)
+    blit(
+        frame,
+        ghost_texture(ghost.id),
+        &place,
+        clip,
+        place.opacity * (picture.multiplier as f32 / u32::MAX as f32),
+    )
 }
 
 /// Whether `picture` holds its whole image; like the software snapshot, one
@@ -224,6 +239,7 @@ fn draw(
 
     let opacity = if state.effects_enabled {
         place.opacity * f32::from(surface.effects.opacity) / 100.0
+            * (surface.alpha_modifier.current() as f32 / u32::MAX as f32)
     } else {
         place.opacity
     };
