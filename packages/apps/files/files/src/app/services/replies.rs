@@ -1,0 +1,82 @@
+use files_ops::{lanes::Reply, loader::Loaded};
+
+use super::{App, Direction};
+
+impl App {
+    pub(super) fn reply(&mut self, reply: Reply) {
+        match reply {
+            Reply::Started(Ok(child)) => {
+                self.services.children.push(child);
+                self.services.reap();
+            }
+            Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
+            Reply::Loaded {
+                worker,
+                token,
+                result,
+            } => {
+                self.lanes.finished(worker);
+                self.loaded(token, result);
+            }
+        }
+    }
+
+    fn loaded(&mut self, token: u64, result: Loaded) {
+        match result {
+            Loaded::TimeZone(Some(zone)) => {
+                self.zone = zone;
+                self.damage.add(self.layout.list.area());
+            }
+            Loaded::Listed(result, watch) => self.listed(token, result, watch),
+            Loaded::Completed(result) if token == self.navigation.generation => {
+                self.path_completion(result)
+            }
+            Loaded::LinkTarget(path, directory) if token == self.navigation.generation => {
+                if directory {
+                    self.navigate(path, Direction::Visit);
+                } else {
+                    self.open_file(path);
+                }
+            }
+            Loaded::Metadata(rows) if token == self.navigation.generation => {
+                self.update_metadata(rows)
+            }
+            Loaded::Places(places, bookmarks, watched) => {
+                self.services.places_pending = false;
+
+                for &watch in &self.sidebar.watched {
+                    if Some(watch) != self.navigation.watch && !watched.contains(&watch) {
+                        let _ = self.watch.remove(watch);
+                    }
+                }
+
+                self.sidebar.places = places;
+                self.sidebar.bookmarks = bookmarks;
+                self.sidebar.watched = watched;
+                self.damage.add(self.layout.sidebar);
+            }
+            Loaded::Devices(drives) => {
+                self.sidebar.drives = drives;
+                self.sidebar.spaces.retain(|point, _| {
+                    self.sidebar
+                        .drives
+                        .iter()
+                        .any(|drive| drive.points.contains(point))
+                });
+                self.damage.add(self.layout.sidebar);
+                self.queue_space();
+            }
+            Loaded::Space(path, Some(space)) => {
+                self.trace.emit(format_args!(
+                    "files-free mount={} free={}",
+                    path.display(),
+                    space.available
+                ));
+                self.sidebar.spaces.insert(path, space);
+                self.damage.add(self.layout.sidebar);
+                self.damage.add(self.layout.footer);
+            }
+            _ => {}
+        }
+    }
+}

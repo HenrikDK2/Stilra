@@ -73,10 +73,9 @@
       # On-screen indicators and power menu.
       osd = component { pname = "osd"; crates = [ "osd" ]; };
 
-      # Planned file manager: add once packages/apps/files exists and builds.
-      # files = component { pname = "files"; crates = [ "files" ]; };
+      files = component { pname = "files"; crates = [ "files" ]; };
 
-      components = { inherit wm panel lock osd; };
+      components = { inherit wm panel lock osd files; };
 
       desktop = pkgs.symlinkJoin {
         name = "desktop-${version}";

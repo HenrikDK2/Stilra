@@ -14,6 +14,9 @@ use std::{
 use super::O_CLOEXEC;
 use crate::{device::vt::emergency_restore, syscall::O_NONBLOCK, syscall::check};
 
+mod watch;
+pub use watch::{SignalEvent, SignalWatch};
+
 // asm-generic/signal.h signal numbers.
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
@@ -216,11 +219,7 @@ impl Signals {
             blocked.add(signal);
         }
 
-        // SAFETY: `blocked` is a readable sigset_t for the call.
-        let signal_fd =
-            check(unsafe { signalfd(NEW_SIGNALFD, &blocked, SFD_NONBLOCK | SFD_CLOEXEC) })?;
-        // SAFETY: a successful signalfd returns a fresh descriptor nothing else owns.
-        let signal_file = unsafe { File::from_raw_fd(signal_fd) };
+        let signal_file = signal_file(&blocked)?;
 
         for signal in TERMINATION_SIGNALS.into_iter().chain(SIGRTMIN..=SIGRTMAX) {
             termination_set.add(signal);
@@ -252,24 +251,36 @@ impl Signals {
 
     /// Read one pending signal as `(ssi_signo, ssi_code)`.
     pub fn read(&mut self) -> io::Result<(u32, i32)> {
-        let mut record = [0; SIGINFO_SIZE];
-        self.signal_file.read_exact(&mut record)?;
-
-        let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().unwrap());
-        let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().unwrap());
-
-        Ok((signal, code))
+        read_signal(&mut self.signal_file)
     }
 
     /// Give `command`'s child the signal mask from before construction.
     pub fn restore_in_child(&self, command: &mut Command) {
-        let mask = self.previous_mask.0;
+        restore_child_mask(command, self.previous_mask);
+    }
+}
 
-        // SAFETY: the closure owns a copy of the mask and only calls
-        // change_mask, which is async-signal-safe, between fork and exec.
-        unsafe {
-            command.pre_exec(move || change_mask(SIG_SETMASK, &SignalSet(mask), None));
-        }
+fn signal_file(set: &SignalSet) -> io::Result<File> {
+    // SAFETY: `set` is a readable sigset_t for the call.
+    let fd = check(unsafe { signalfd(NEW_SIGNALFD, set, SFD_NONBLOCK | SFD_CLOEXEC) })?;
+    // SAFETY: a successful signalfd returns a fresh descriptor nothing else owns.
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+fn read_signal(file: &mut File) -> io::Result<(u32, i32)> {
+    let mut record = [0; SIGINFO_SIZE];
+    file.read_exact(&mut record)?;
+    let signal = u32::from_ne_bytes(record[SIGINFO_SIGNO].try_into().unwrap());
+    let code = i32::from_ne_bytes(record[SIGINFO_CODE].try_into().unwrap());
+
+    Ok((signal, code))
+}
+
+fn restore_child_mask(command: &mut Command, mask: SignalSet) {
+    // SAFETY: the closure owns a copy of the mask and only calls
+    // change_mask, which is async-signal-safe, between fork and exec.
+    unsafe {
+        command.pre_exec(move || change_mask(SIG_SETMASK, &mask, None));
     }
 }
 

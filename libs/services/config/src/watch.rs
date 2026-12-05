@@ -1,6 +1,6 @@
 use std::{
     io,
-    os::fd::AsFd,
+    os::fd::{AsFd, BorrowedFd},
     path::{Path, PathBuf},
 };
 
@@ -28,6 +28,12 @@ use stilra_sys::{event::Poll, inotify::Watch};
 pub struct WatchedConfig {
     path: PathBuf,
     watch: Watch,
+}
+
+impl AsFd for WatchedConfig {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.watch.as_fd()
+    }
 }
 
 impl WatchedConfig {

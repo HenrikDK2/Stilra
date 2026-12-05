@@ -1,0 +1,17 @@
+[package]
+name = "files"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+files-core.workspace = true
+files-ops.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-config = { workspace = true, features = ["watch"] }
+stilra-desktop.workspace = true
+stilra-os.workspace = true
+stilra-sys.workspace = true
+stilra-time.workspace = true
+
+[lints]
+workspace = true

@@ -240,7 +240,7 @@ impl Drop for Mapping {
     }
 }
 
-/// Size-sealed output mapping. Only write operations are exposed.
+/// Size-sealed output mapping. Operations expose no borrowed pixels.
 ///
 /// The sealed size keeps every checked offset inside the mapping even when a
 /// peer holds the file.
@@ -310,6 +310,42 @@ impl OutputMemory {
                 pixels.len(),
             )
         };
+    }
+
+    /// Moves pixels within the mapping, including overlapping ranges.
+    pub fn move_pixels(&mut self, source: usize, target: usize, count: usize) {
+        let length = self.0.len / 4;
+        assert!(source.checked_add(count).is_some_and(|end| end <= length));
+        assert!(target.checked_add(count).is_some_and(|end| end <= length));
+
+        // SAFETY: both ranges fit the aligned, size-sealed mapping. The raw copy
+        // supports overlap, and never creates references into peer-writable memory.
+        unsafe {
+            let base = self.0.base as *mut u32;
+            std::ptr::copy(base.add(source), base.add(target), count);
+        }
+    }
+
+    /// Copies pixels from another owned mapping without exposing the source.
+    pub fn copy_from(&mut self, target: usize, source: &Self, offset: usize, count: usize) {
+        assert!(
+            target
+                .checked_add(count)
+                .is_some_and(|end| end <= self.0.len / 4)
+        );
+        assert!(
+            offset
+                .checked_add(count)
+                .is_some_and(|end| end <= source.0.len / 4)
+        );
+
+        // SAFETY: the two owned mappings are disjoint, aligned and size-sealed.
+        // Both ranges were checked, and no references into shared memory are created.
+        unsafe {
+            let from = (source.0.base as *const u32).add(offset);
+            let to = (self.0.base as *mut u32).add(target);
+            std::ptr::copy_nonoverlapping(from, to, count);
+        }
     }
 
     /// Store `bytes` starting at byte `offset`.

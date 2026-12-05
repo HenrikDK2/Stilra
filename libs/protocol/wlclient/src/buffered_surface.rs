@@ -184,6 +184,11 @@ impl<T: Default> BufferedSurface<T> {
         self.ring.free_memory();
     }
 
+    /// Drop idle mappings while keeping space to resume when all are idle.
+    pub fn trim_released(&mut self) {
+        self.ring.trim_released();
+    }
+
     /// Borrow a released buffer, or return `None` if all slots are held.
     pub fn acquire<'a, D>(
         &'a mut self,
@@ -195,8 +200,23 @@ impl<T: Default> BufferedSurface<T> {
     where
         D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
     {
+        self.acquire_away_from(surface, logical, shm, queue, |_| false)
+    }
+
+    /// Prefer a slot other than one matching `avoid`, while allowing reuse if busy.
+    pub fn acquire_away_from<'a, D>(
+        &'a mut self,
+        surface: &'a WlSurface,
+        logical: Size,
+        shm: &WlShm,
+        queue: &'a QueueHandle<D>,
+        avoid: impl Fn(&T) -> bool,
+    ) -> Result<Option<BufferedFrame<'a, T, D>>, Error>
+    where
+        D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
+    {
         let size = self.physical(logical);
-        let Some(index) = self.ring.acquire_index(shm, queue, size)? else {
+        let Some(index) = self.ring.acquire_away_from(shm, queue, size, avoid)? else {
             return Ok(None);
         };
 
@@ -247,6 +267,17 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
     /// Pixels and per-slot paint history.
     pub fn pixels(&mut self) -> (&mut OutputMemory, &mut T) {
         self.ring.slot(self.index).split()
+    }
+
+    /// Borrows the acquired slot and a same-size source identified by its history.
+    pub fn copy_from<R>(
+        &mut self,
+        source: impl Fn(&T) -> bool,
+        copy: impl FnOnce(&mut OutputMemory, &mut T, &OutputMemory, &T) -> R,
+    ) -> Option<R> {
+        let (target, source) = self.ring.pair(self.index, source)?;
+        let (pixels, history) = target.split();
+        Some(copy(pixels, history, source.pixels(), &source.data))
     }
 
     /// Update paint history on the acquired slot and every other slot.

@@ -11,8 +11,8 @@ mod signal;
 mod timer;
 mod watchdog;
 
-pub use signal::Signals;
 pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
+pub use signal::{SignalEvent, SignalWatch, Signals};
 pub use timer::Timer;
 pub use watchdog::StallWatchdog;
 

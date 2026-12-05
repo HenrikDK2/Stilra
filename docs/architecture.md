@@ -49,14 +49,23 @@ packages/<role>/<component>/<crate>/   folder = cargo crate name; libs/<layer>/<
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   shell/lock/              the lock screen package
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock; app.rs handles editing, auth verdicts and unlock policy, app/seat.rs routes input, background.rs selects wallpaper, auth.rs runs `unix_chkpwd`, fingerprint.rs verifies through fprintd
+  apps/files/
+    files/           bin `files`: standalone file manager; app modules own window, list, filter, path bar, menus, theme, input and sidebar
+    files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
+    files-ops/       lib `files-ops`: loader and operations lanes; directory enumeration, metadata, Places and mounted devices
 libs/                shared libraries
   platform/
     sys/             lib `stilra-sys`: syscall wrappers; only crate with unsafe
+      src/fs.rs             filesystem capacity and directory-relative creation
+      src/inotify/          directory watch sets and borrowed named events
       shaders/              GPU compositor GLSL, checked-in SPIR-V, Rust shader ABI
       src/memory/fade.rs     scalar and AVX2 wallpaper blend
       src/vk/external.rs     asynchronous dma-buf copy to private host pages; external/ owns import, transfer, and mapping; sampled.rs imports for in-place sampling; planes.rs validates planes, lays out plane-by-plane host copies and binds disjoint planes
       src/pool/              fixed workers for disjoint pixel rows; background.rs one worker for owned jobs, eventfd completion
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`); std only
+      src/filename.rs  native natural ordering and Unicode filename search
+      src/file_uri.rs  local file URI and percent-encoded path bytes
+      src/mountinfo.rs  Linux mount table parser
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date`, clock/file-name formats; std only
     input/           lib `stilra-input`: pointing device logic without I/O; evdev `Raw` records in, `Event`s out (`Touchpad`: taps, clicks, two-finger and edge scroll, pinch, swipe, hold, palm and typing rejection; `Mouse`: motion, wheel, scroll-on-button); `Accel` (flat, adaptive), `Settings`
@@ -75,7 +84,7 @@ libs/                shared libraries
       src/           globals, outputs, layer/xdg/lock roles, `BufferedSurface` frame leases over shm `SlotRing` and `FrameClock`, delegate macros, clipboard.rs (blocking `copy` over ext-data-control)
   toolkit/
     image/           lib `stilra-image`: in-house PNG/JPEG/PPM decoding, PNG encoding (`Png::encode`, banded multithreaded deflate), scaling, opaque backdrop blur (`BackdropBlur`) and optional slideshow rendering
-      src/jpeg/exif.rs  JPEG orientation metadata
+      src/jpeg/      baseline and progressive decode with reduced DCT previews and worker cap; borrowed EXIF orientation, camera, date and thumbnail
       src/png/       PNG row filtering and sample conversion
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, icon set, premultiplied blits
     icons/           lib `stilra-icons`: freedesktop icon themes (index.theme, icon-theme.cache, Inherits chain, stepped file search), PNG/SVG loading, bounded raster cache, queued idle loading
@@ -95,7 +104,7 @@ libs/                shared libraries
     config/          lib `stilra-config`: lexer, diagnostics, value parsers, layout-preserving edits, atomic default file creation and component block insertion; feature `watch`: readiness-driven config reload
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; command.rs encodes controls; link.rs handles inotify reconnect
   facade/
-    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, worker delivery and mailboxes; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
+    app/             lib `stilra-app`: shell client facade, named popup and per-output layer views, session-lock views, paced repaint and deadlines, input, ordered single-instance command sockets, optional settings schemas, timed cards and fullscreen menus, bounded solid backdrops, Pulse subscriptions, bounded worker lanes and mailboxes; `DamageSurface` tracks repaint history and `CroppedSurface` pans a retained child buffer; lock_screen provides account and frame rendering, lock_watch launches the screen and holds the logind delay until its first acknowledged commit
   support/
     test/            lib `stilra-test` (dev-dependency only): Sandbox (temp dir + XDG env), KillOnDrop, Watchdog, fd waits, CaptureDump (atomic raw frame fixtures), `robustness` (seeded mutation check for parsers with per-input allocation cap via `AllocationProbe` from sys; `just robustness`)
 scripts/             entry points behind `just` recipes, grouped by purpose; run from the repo root
@@ -115,7 +124,7 @@ Flake outputs (`nix build .#<name>`); each builds only its crates with `cargo -p
 - `wm`: `wm`, `wm-wallpaper` (bin `wallpaper`), `wm-calibrate`, `wm-portal` and the portal/D-Bus data of `packages/portals/wm/wm-portal/data`; wallpaper and `wm-portal` are optional at runtime.
 - `panel`: `panel`, wrapped with the Papirus icon theme on `XDG_DATA_DIRS`.
 - `osd`: `osd`; wm key bindings start it, absent binary shows the missing-program notice.
-- `files` is planned.
+- `files`: `files`, the standalone file manager.
 - `desktop` (default): `symlinkJoin` of all of them.
 - App `nested` (`nix run .#nested`): `scripts/dev/desktop` over `desktop`.
 

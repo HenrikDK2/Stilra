@@ -83,17 +83,52 @@ fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
     let text = std::fs::read_to_string(config_home()?.join("user-dirs.dirs")).ok()?;
     let home = home()?;
 
-    text.lines().find_map(|line| {
-        let value = line
-            .trim()
-            .strip_prefix(variable)?
-            .strip_prefix('=')?
-            .trim()
-            .trim_matches('"');
+    parse_user_dir(&text, &home, variable)
+}
 
-        match value.strip_prefix("$HOME") {
-            Some(rest) => Some(home.join(rest.trim_start_matches('/'))),
-            None => value.starts_with('/').then(|| PathBuf::from(value)),
+/// Reads one absolute or home-relative assignment from an XDG user-dirs file.
+///
+/// ```
+/// use std::path::Path;
+/// let source = r#"XDG_DOWNLOAD_DIR="$HOME/My Downloads""#;
+/// let dir = stilra_os::xdg::parse_user_dir(source, Path::new("/home/sam"), "XDG_DOWNLOAD_DIR");
+/// assert_eq!(dir.unwrap(), Path::new("/home/sam/My Downloads"));
+/// ```
+pub fn parse_user_dir(text: &str, home: &Path, variable: &str) -> Option<PathBuf> {
+    text.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+
+        if key.trim() != variable {
+            return None;
         }
+
+        let value = value.trim().trim_matches('"');
+
+        if value == "$HOME" {
+            return Some(home.to_owned());
+        }
+
+        if let Some(rest) = value.strip_prefix("$HOME/") {
+            return Some(home.join(unescape_user_dir(rest.trim_start_matches('/'))));
+        }
+
+        value
+            .starts_with('/')
+            .then(|| PathBuf::from(unescape_user_dir(value)))
     })
+}
+
+fn unescape_user_dir(value: &str) -> String {
+    let mut result = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+
+    while let Some(character) = chars.next() {
+        if character == '\\' && matches!(chars.peek(), Some('"' | '$' | '\\' | '`')) {
+            result.push(chars.next().unwrap());
+        } else {
+            result.push(character);
+        }
+    }
+
+    result
 }

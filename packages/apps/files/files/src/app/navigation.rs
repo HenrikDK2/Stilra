@@ -1,0 +1,236 @@
+mod metadata;
+
+use std::{
+    collections::{BTreeSet, HashSet},
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
+
+use files_core::{Entries, History};
+use files_ops::{lanes::Priority, loader::Task};
+use stilra_sys::{
+    inotify::{DirectoryEvent, WatchId},
+    time::monotonic_ns,
+};
+
+use super::App;
+
+const BATCH: usize = 512;
+
+#[derive(Clone, Copy)]
+pub(super) enum Direction {
+    Visit,
+    Back,
+    Forward,
+    Reload,
+}
+
+pub(super) struct Navigation {
+    pub history: History,
+    pub pending: Option<Visit>,
+    pub generation: u64,
+    pub watch: Option<WatchId>,
+    pub changed: BTreeSet<OsString>,
+    pub rescan: bool,
+    pub metadata: Option<usize>,
+    pub inflight_metadata: bool,
+    metadata_start: u64,
+    retired: HashSet<WatchId>,
+    during_listing: HashSet<WatchId>,
+}
+
+pub(super) struct Visit {
+    pub path: PathBuf,
+    pub direction: Direction,
+    pub start: u64,
+}
+
+impl Navigation {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            history: History::new(path),
+            pending: None,
+            generation: 1,
+            watch: None,
+            changed: BTreeSet::new(),
+            rescan: false,
+            metadata: None,
+            inflight_metadata: false,
+            metadata_start: 0,
+            retired: HashSet::new(),
+            during_listing: HashSet::new(),
+        }
+    }
+
+    pub fn show(&mut self, pending: Visit) {
+        match pending.direction {
+            Direction::Visit => self.history.visit(pending.path),
+            Direction::Back => self.history.go_back(),
+            Direction::Forward => self.history.go_forward(),
+            Direction::Reload => {}
+        }
+    }
+}
+
+impl App {
+    pub fn slow_listing_due(&mut self, now: u64) -> Option<u64> {
+        let visit = self.navigation.pending.as_ref()?;
+        let due = visit.start.saturating_add(300_000_000);
+
+        if now < due {
+            return Some(due);
+        }
+
+        if self.status.is_empty() {
+            self.status = "Waiting for disk…".into();
+            self.started = true;
+            self.damage.add(self.layout.footer);
+        }
+
+        None
+    }
+
+    pub fn current(&self) -> &Path {
+        self.navigation.history.path()
+    }
+
+    pub fn navigate(&mut self, path: PathBuf, direction: Direction) {
+        let next = self.navigation.generation.wrapping_add(1).max(2);
+        let device = self.mounts.device(&path);
+        self.lanes.cancel(self.navigation.generation);
+
+        if self
+            .lanes
+            .load(next, device, Priority::Listing, Task::List(path.clone()))
+        {
+            self.navigation.generation = next;
+            self.navigation.pending = Some(Visit {
+                path,
+                direction,
+                start: monotonic_ns(),
+            });
+            self.navigation.changed.clear();
+            self.navigation.rescan = false;
+            self.navigation.metadata = None;
+            self.navigation.inflight_metadata = false;
+
+            if !self.status.is_empty() {
+                self.status.clear();
+                self.damage.add(self.layout.footer);
+            }
+        }
+    }
+
+    pub fn relative_navigation(&mut self, direction: Direction) {
+        let path = match direction {
+            Direction::Back => self.navigation.history.back(),
+            Direction::Forward => self.navigation.history.forward(),
+            Direction::Reload => Some(self.current()),
+            Direction::Visit => self.current().parent(),
+        };
+
+        if let Some(path) = path {
+            self.navigate(path.to_owned(), direction);
+        }
+    }
+
+    pub fn listed(
+        &mut self,
+        generation: u64,
+        result: std::io::Result<Entries>,
+        watch: Option<WatchId>,
+    ) {
+        if generation != self.navigation.generation {
+            self.navigation.retired.extend(watch);
+            self.release_directory_watches();
+            return;
+        }
+
+        let Some(visit) = self.navigation.pending.take() else {
+            return;
+        };
+
+        match result {
+            Ok(entries) => self.install_listing(visit, entries, watch),
+            Err(error) => {
+                self.navigation.retired.extend(watch);
+                self.status = format!("Could not open {}: {error}", visit.path.display());
+                self.pathbar.failed = self.pathbar.edit.is_some();
+                self.started = true;
+                self.invalidate();
+            }
+        }
+
+        self.navigation.during_listing.clear();
+        self.release_directory_watches();
+    }
+
+    fn release_directory_watches(&mut self) {
+        if self.navigation.pending.is_none() {
+            for watch in self.navigation.retired.drain() {
+                if Some(watch) != self.navigation.watch && !self.sidebar.watched.contains(&watch) {
+                    let _ = self.watch.remove(watch);
+                }
+            }
+        }
+    }
+
+    fn install_listing(&mut self, visit: Visit, entries: Entries, watch: Option<WatchId>) {
+        self.navigation.retired.extend(self.navigation.watch);
+        self.navigation.watch = watch;
+        self.navigation.rescan |=
+            watch.is_some_and(|id| self.navigation.during_listing.contains(&id));
+        let time = visit.start;
+        self.navigation.show(visit);
+        self.list.reset(entries);
+        self.filter.clear();
+        self.pathbar.edit = None;
+        self.pathbar.failed = false;
+        self.pathbar
+            .layout(self.layout.path, self.navigation.history.path());
+        self.apply_filter();
+        self.pending_list_trace = Some(time);
+        self.navigation.metadata = Some(0);
+        self.navigation.metadata_start = time;
+        self.status.clear();
+        self.started = true;
+        self.invalidate();
+        self.queue_space();
+    }
+
+    pub fn watch_change(&mut self, event: DirectoryEvent<'_>) {
+        if event.overflow() {
+            self.navigation.rescan = true;
+            self.queue_places();
+            return;
+        }
+
+        if event
+            .watch
+            .is_some_and(|watch| self.sidebar.watched.contains(&watch))
+        {
+            self.queue_places();
+        }
+
+        if self.navigation.pending.is_some()
+            && (event.name.is_some() || event.directory_changed())
+            && self.navigation.during_listing.len() < 32
+        {
+            self.navigation.during_listing.extend(event.watch);
+        }
+
+        if event.watch != self.navigation.watch {
+            return;
+        }
+
+        if event.directory_changed() {
+            self.navigation.rescan = true;
+        } else if let Some(name) = event.name {
+            if self.navigation.changed.len() == BATCH {
+                self.navigation.rescan = true;
+            } else {
+                self.navigation.changed.insert(name.to_owned());
+            }
+        }
+    }
+}

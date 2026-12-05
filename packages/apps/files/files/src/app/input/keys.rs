@@ -1,0 +1,244 @@
+use std::{io, path::PathBuf};
+
+use files_ops::{lanes::Priority, loader::Task};
+use stilra_app::wl::KeyEvent;
+
+use super::super::{
+    App,
+    bindings::{self, Action, Binding},
+    layout::ROW,
+    navigation::Direction,
+};
+
+impl App {
+    pub fn key(&mut self, event: KeyEvent) {
+        if let Some(menu) = self.menu.as_mut() {
+            let action = menu.key(event.key, self.settings.hidden);
+            menu.damage.add(menu.area);
+            self.menu_action(action);
+            return;
+        }
+
+        if event.sym == bindings::ESC {
+            if self.pathbar.edit.take().is_some() {
+                self.damage.add(self.layout.path);
+            } else if self.filter.close(&mut self.list.entries) {
+                self.query_changed();
+            } else {
+                self.list.entries.clear_selection();
+                self.list_changed();
+            }
+
+            return;
+        }
+
+        if self.pathbar.edit.is_some() && self.path_key(event) {
+            return;
+        }
+
+        if self.filter.query.is_some() && self.filter_key(event) {
+            return;
+        }
+
+        let binding = Binding::event(event);
+        let action = self
+            .settings
+            .bindings
+            .iter()
+            .rev()
+            .find(|(custom, _)| *custom == binding)
+            .map_or_else(|| binding.default_action(), |&(_, action)| action);
+        if let Some(action) = action {
+            self.perform(action);
+        } else if !self.move_cursor(event)
+            && let Some(text) = typed(event)
+        {
+            self.filter.begin(&self.list.entries);
+            self.filter.query.get_or_insert_default().push(text);
+            self.query_changed();
+        }
+    }
+
+    pub(super) fn perform(&mut self, action: Action) {
+        match action {
+            Action::Open => {
+                if self.input.sidebar_focused {
+                    if let Some(path) = self
+                        .sidebar
+                        .keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
+                    {
+                        self.navigate(path, Direction::Visit);
+                    }
+                } else if let Some(index) = self.list.cursor {
+                    self.open_row(index);
+                }
+            }
+            Action::Back => self.relative_navigation(Direction::Back),
+            Action::Forward => self.relative_navigation(Direction::Forward),
+            Action::Parent => self.relative_navigation(Direction::Visit),
+            Action::Reload => self.relative_navigation(Direction::Reload),
+            Action::Home => {
+                if let Some(home) = stilra_os::xdg::home() {
+                    self.navigate(home, Direction::Visit);
+                }
+            }
+            Action::EditPath => {
+                self.pathbar.edit(self.navigation.history.path());
+                self.damage.add(self.layout.path);
+            }
+            Action::Filter => {
+                if self.filter.close(&mut self.list.entries) {
+                    self.query_changed();
+                } else {
+                    self.filter.begin(&self.list.entries);
+                    self.damage.add(self.layout.path);
+                }
+            }
+            Action::Hidden => self.show_hidden(!self.settings.hidden),
+            Action::All | Action::Invert => {
+                self.list.entries.select_visible(action == Action::Invert);
+                self.list_changed();
+            }
+            Action::Terminal => self.terminal(self.current().to_owned()),
+            Action::Focus => {
+                self.input.sidebar_focused = !self.input.sidebar_focused;
+                self.damage.add(self.layout.sidebar);
+                self.list_changed();
+            }
+            Action::NewWindow => self.new_window(),
+            Action::Close => self.window.closed = true,
+        }
+    }
+
+    fn move_cursor(&mut self, event: KeyEvent) -> bool {
+        let count = self.list.entries.visible().len();
+        let page = (self.layout.list.area().height / ROW).max(1) as isize;
+
+        let shift = match event.sym {
+            bindings::UP => -1,
+            bindings::DOWN => 1,
+            bindings::PAGE_UP => -page,
+            bindings::PAGE_DOWN => page,
+            bindings::HOME => isize::MIN,
+            bindings::END => isize::MAX,
+            _ => return false,
+        };
+
+        if event.mods.alt() || event.mods.logo() {
+            return false;
+        }
+
+        if self.input.sidebar_focused {
+            self.input.sidebar_cursor = self.sidebar.keyboard_index(
+                self.layout.sidebar,
+                self.input.sidebar_cursor.saturating_add_signed(shift),
+            );
+            self.damage.add(self.layout.sidebar);
+        } else if count > 0 {
+            let index = self
+                .list
+                .cursor
+                .map_or(0, |index| index.saturating_add_signed(shift))
+                .min(count - 1);
+            self.list
+                .choose(index, self.layout, false, event.mods.shift());
+            self.list_changed();
+        }
+
+        true
+    }
+
+    fn path_key(&mut self, event: KeyEvent) -> bool {
+        let Some(value) = self.pathbar.edit.as_mut() else {
+            return false;
+        };
+
+        match event.sym {
+            bindings::ENTER => {
+                if let Some(path) = self.pathbar.resolve(self.current()) {
+                    self.navigate(path, Direction::Visit);
+                }
+            }
+            bindings::TAB => {
+                if let Some(path) = self.pathbar.resolve(self.current()) {
+                    self.lanes.load(
+                        self.navigation.generation,
+                        self.mounts.device(&path),
+                        Priority::Visible,
+                        Task::Complete(path),
+                    );
+                }
+            }
+            bindings::BACKSPACE => {
+                value.pop();
+            }
+            97 if event.mods.ctrl() => value.clear(),
+            _ => {
+                let Some(character) = typed(event) else {
+                    return false;
+                };
+
+                value.push(character);
+            }
+        }
+
+        self.damage.add(self.layout.path);
+
+        true
+    }
+
+    pub(in super::super) fn path_completion(&mut self, result: io::Result<Option<PathBuf>>) {
+        if let Some(value) = self.pathbar.edit.as_mut()
+            && let Ok(Some(path)) = result
+        {
+            value.clear();
+            value.push_str(&path.to_string_lossy());
+            value.push('/');
+            self.damage.add(self.layout.path);
+        }
+    }
+
+    fn filter_key(&mut self, event: KeyEvent) -> bool {
+        let Some(query) = self.filter.query.as_mut() else {
+            return false;
+        };
+
+        match event.sym {
+            bindings::BACKSPACE => {
+                query.pop();
+            }
+            _ => {
+                let Some(character) = typed(event) else {
+                    return false;
+                };
+
+                query.push(character);
+            }
+        }
+
+        self.query_changed();
+
+        true
+    }
+
+    fn query_changed(&mut self) {
+        let start = stilra_sys::time::monotonic_ns();
+        self.apply_filter();
+        self.list.scroll = 0;
+        self.list.cursor = (!self.list.entries.visible().is_empty()).then_some(0);
+        self.damage.add(self.layout.path);
+        self.list_changed();
+        self.trace.emit(format_args!(
+            "files-filter n={} ns={}",
+            self.list.entries.visible().len(),
+            stilra_sys::time::monotonic_ns() - start
+        ));
+    }
+}
+
+fn typed(event: KeyEvent) -> Option<char> {
+    (!event.mods.ctrl() && !event.mods.alt() && !event.mods.logo())
+        .then_some(event.text)
+        .flatten()
+        .filter(|character| !character.is_control())
+}

@@ -62,6 +62,11 @@ impl Look {
     }
 
     pub fn parse(source: &str) -> Self {
+        Self::parse_with_base(source, None)
+    }
+
+    /// Override the panel's light or dark base before applying theme tokens.
+    pub fn parse_with_base(source: &str, light: Option<bool>) -> Self {
         let mut look = Self::default();
         let mut blocks = Vec::new();
         let mut tokens = Vec::new();
@@ -106,6 +111,11 @@ impl Look {
             } else if blocks == ["panel"] {
                 look.panel_setting(key, value);
             }
+        }
+
+        if let Some(light) = light {
+            look.light = light;
+            look.theme = Theme::base(light);
         }
 
         look.theme.apply(&tokens);

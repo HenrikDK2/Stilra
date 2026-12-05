@@ -1,0 +1,331 @@
+//! Paint the smallest dirty regions into released Wayland buffers.
+
+use std::sync::Arc;
+
+use stilra_ui::{Damage, Rect, damage::pixel_rows};
+use stilra_wlclient::{
+    BufferData, BufferedFrame, BufferedSurface, FrameTicket, Size, SurfaceDamage, SurfaceScale,
+    wayland_client::{
+        Dispatch, QueueHandle,
+        protocol::{
+            wl_buffer::WlBuffer,
+            wl_callback::WlCallback,
+            wl_shm::{Format, WlShm},
+            wl_shm_pool::WlShmPool,
+            wl_surface::WlSurface,
+        },
+    },
+};
+
+#[derive(Default)]
+struct History {
+    initialized: bool,
+    dirty: Damage,
+    scroll: Option<Scroll>,
+    sequence: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Scroll {
+    area: Rect,
+    position: i32,
+    highlight: Option<Rect>,
+}
+
+impl Scroll {
+    fn repaint(
+        self,
+        previous: Option<Self>,
+        stride: usize,
+        scale: stilra_wlclient::Scale,
+        dirty: &mut Damage,
+        mut copy: impl FnMut(usize, usize, usize),
+    ) {
+        let Some(previous) = previous.filter(|previous| previous.area == self.area) else {
+            dirty.add(self.area);
+            return;
+        };
+
+        let delta = self.position - previous.position;
+
+        if delta == 0 {
+            return;
+        }
+
+        if !scale.is_integer()
+            || delta.unsigned_abs() >= self.area.height as u32
+            || dirty.rects().iter().any(|rect| rect.intersects(self.area))
+        {
+            dirty.add(self.area);
+            return;
+        }
+
+        let area = self.area.scaled(scale);
+        let shift = scale.physical(delta);
+        let first = area.y.max(area.y - shift);
+        let last = area.bottom().min(area.bottom() - shift);
+        let row = |y: i32| y as usize * stride + area.x as usize;
+
+        if shift > 0 {
+            for y in first..last {
+                copy(row(y + shift), row(y), area.width as usize);
+            }
+        } else {
+            for y in (first..last).rev() {
+                copy(row(y + shift), row(y), area.width as usize);
+            }
+        }
+
+        let exposed = if delta > 0 {
+            self.area.bottom() - delta
+        } else {
+            self.area.y
+        };
+        dirty.add(Rect::new(
+            self.area.x,
+            exposed,
+            self.area.width,
+            delta.abs(),
+        ));
+
+        if let Some(old) = previous.highlight {
+            let moved = Rect::new(old.x, old.y - delta, old.width, old.height);
+            dirty.add(moved.intersection(self.area));
+        }
+
+        if let Some(new) = self.highlight {
+            dirty.add(new.intersection(self.area));
+        }
+    }
+}
+
+/// Repaints stale portions of each SHM slot with bounded scratch storage.
+///
+/// ```
+/// use stilra_app::DamageSurface;
+/// let mut target = DamageSurface::new(None);
+/// target.trim();
+/// ```
+pub struct DamageSurface {
+    target: BufferedSurface<History>,
+    pixels: Vec<u32>,
+    size: Size,
+    scroll: Option<Scroll>,
+    presented_scroll: Option<Scroll>,
+    sequence: u64,
+    alternate: bool,
+}
+
+impl DamageSurface {
+    pub fn new(scale: Option<SurfaceScale>) -> Self {
+        let mut builder = BufferedSurface::builder().format(Format::Argb8888);
+
+        if let Some(scale) = scale {
+            builder = builder.scale(scale);
+        }
+
+        Self {
+            target: builder.build(),
+            pixels: Vec::new(),
+            size: Size::new(0, 0),
+            scroll: None,
+            presented_scroll: None,
+            sequence: 0,
+            alternate: false,
+        }
+    }
+
+    pub fn scale(&self) -> stilra_wlclient::Scale {
+        self.target.scale()
+    }
+
+    pub fn ready(&self) -> bool {
+        self.target.ready()
+    }
+
+    pub fn trim(&mut self) {
+        self.target.trim_released();
+    }
+
+    /// Sets a scroll region whose contents translate vertically as `position` changes.
+    /// Pass the current highlight if it stays under the pointer during a scroll.
+    /// Issue normal damage when pixels within the region otherwise change.
+    pub fn scroll_region(&mut self, area: Rect, position: i32, highlight: Option<Rect>) {
+        self.scroll = Some(Scroll {
+            area,
+            position,
+            highlight,
+        });
+    }
+
+    /// Benchmarks a copy between two buffer slots when scroll content moves.
+    pub fn alternate_scroll_buffers(&mut self) {
+        self.alternate = true;
+    }
+
+    pub fn paint<D>(
+        &mut self,
+        (surface, size): (&WlSurface, Size),
+        (shm, queue): (&WlShm, &QueueHandle<D>),
+        damage: &mut Damage,
+        mut draw: impl FnMut(&mut [u32], Rect),
+    ) -> Result<Option<usize>, stilra_wlclient::Error>
+    where
+        D: Dispatch<WlShmPool, ()>
+            + Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlCallback, FrameTicket>
+            + 'static,
+    {
+        let scrolled = self.scroll.filter(|scroll| {
+            self.presented_scroll
+                .is_none_or(|old| old.area != scroll.area || old.position != scroll.position)
+        });
+
+        if (damage.is_empty() && scrolled.is_none()) || !self.target.ready() {
+            return Ok(None);
+        }
+
+        let scale = self.target.scale();
+        let full = Rect::new(0, 0, size.width as i32, size.height as i32);
+        let mut changes = *damage;
+
+        if self.size != size {
+            changes.add(full);
+        }
+
+        let sequence = self.sequence;
+        let alternate = self.alternate && scrolled.is_some() && self.presented_scroll.is_some();
+        let previous = |slot: &History| slot.sequence == sequence;
+        let Some(mut frame) = self
+            .target
+            .acquire_away_from(surface, size, shm, queue, |slot| {
+                alternate && previous(slot)
+            })?
+        else {
+            return Ok(None);
+        };
+        let width = frame.size().width as usize;
+        let slots = frame.slot_count();
+        frame.update_history(|slot| {
+            for &rect in changes.rects() {
+                slot.dirty.add(rect);
+            }
+        });
+
+        let scroll = self
+            .scroll
+            .filter(|scroll| scroll.area == scroll.area.intersection(full));
+        if let Some(scroll) = scroll {
+            scroll_slot(
+                &mut frame,
+                scroll,
+                (width, scale),
+                alternate.then_some(sequence),
+            );
+        }
+
+        let (memory, history) = frame.pixels();
+
+        if !history.initialized {
+            history.dirty.add(full);
+        }
+
+        for &rect in history.dirty.rects() {
+            let rect = rect.intersection(full);
+
+            for top in (rect.y..rect.bottom()).step_by(64) {
+                let band = Rect::new(rect.x, top, rect.width, (rect.bottom() - top).min(64));
+                let physical = band.scaled(scale);
+                let band_width = physical.width as usize;
+                let count = band_width * physical.height as usize;
+
+                if count == 0 {
+                    continue;
+                }
+
+                self.pixels.resize(count, 0);
+                draw(&mut self.pixels, band);
+
+                for (range, row) in
+                    pixel_rows(band, scale, width).zip(self.pixels.chunks_exact(band_width))
+                {
+                    memory.copy_pixels(range.start, row);
+                }
+            }
+        }
+
+        history.initialized = true;
+        self.sequence = sequence.wrapping_add(1);
+        history.sequence = self.sequence;
+        history.scroll = self.scroll;
+        history.dirty.clear();
+
+        if let Some(scroll) = scrolled {
+            changes.add(scroll.area);
+        }
+
+        let bounds = changes.bounds().scaled(scale);
+        let damage_buffer = SurfaceDamage::Buffer {
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
+        };
+
+        frame.present_with(damage_buffer, true, |_| {});
+        self.size = size;
+        self.presented_scroll = self.scroll;
+        damage.clear();
+
+        Ok(Some(slots))
+    }
+}
+
+fn scroll_slot<D: Dispatch<WlCallback, FrameTicket> + 'static>(
+    frame: &mut BufferedFrame<'_, History, D>,
+    scroll: Scroll,
+    (width, scale): (usize, stilra_wlclient::Scale),
+    previous: Option<u64>,
+) {
+    let copied = previous.is_some_and(|sequence| {
+        frame
+            .copy_from(
+                |slot| slot.sequence == sequence,
+                |memory, history, source, earlier| {
+                    if earlier
+                        .dirty
+                        .rects()
+                        .iter()
+                        .any(|rect| rect.intersects(scroll.area))
+                    {
+                        return false;
+                    }
+
+                    scroll.repaint(
+                        earlier.scroll,
+                        width,
+                        scale,
+                        &mut history.dirty,
+                        |from, to, count| {
+                            memory.copy_from(to, source, from, count);
+                        },
+                    );
+                    true
+                },
+            )
+            .unwrap_or(false)
+    });
+
+    if !copied {
+        let (memory, history) = frame.pixels();
+        scroll.repaint(
+            history.scroll,
+            width,
+            scale,
+            &mut history.dirty,
+            |from, to, count| {
+                memory.move_pixels(from, to, count);
+            },
+        );
+    }
+}

@@ -1,3 +1,4 @@
+libs/platform/os/generate-filename-fold.py
 packages/tools/wm/wm-bench/src/bench_drag.py
 packages/tools/wm/wm-bench/src/bench_proc.py
 packages/tools/wm/wm-bench/src/bench_session.py
@@ -41,6 +42,7 @@ scripts/flows/yuv_flow.py
 scripts/flows/effects_flow.py
 scripts/flows/effects_reference.py
 scripts/flows/files_flow.py
+scripts/flows/files_app_flow.py
 scripts/flows/flow_runner.py
 scripts/flows/flow_session.py
 scripts/flows/gaps_flow.py
@@ -77,6 +79,7 @@ scripts/checks/quality_spacing.py
 scripts/bench/bench-direct-text
 scripts/bench/bench-panel
 scripts/bench/bench-tearing
+scripts/bench/bench-files
 scripts/bench/bench-protocols
 scripts/flows/panel_app_flow.py
 scripts/flows/panel_audio_fixture.py

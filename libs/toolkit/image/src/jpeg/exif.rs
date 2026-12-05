@@ -1,4 +1,9 @@
-//! EXIF orientation lookup in an APP1 segment.
+//! Borrowed metadata in a JPEG APP1 EXIF segment.
+
+use super::{
+    APP1, EOI, SOI, SOS,
+    bits::{marker, take, word},
+};
 
 /// Identifier that starts an EXIF APP1 segment.
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
@@ -14,6 +19,53 @@ const ORIENTATION_TAG: u16 = 274;
 
 /// TIFF field type of 16-bit unsigned values.
 const SHORT_TYPE: u16 = 3;
+const ASCII_TYPE: u16 = 2;
+const LONG_TYPE: u16 = 4;
+const MODEL: u16 = 0x0110;
+const EXIF_IFD: u16 = 0x8769;
+const DATE_TIME_ORIGINAL: u16 = 0x9003;
+const JPEG_OFFSET: u16 = 0x0201;
+const JPEG_LENGTH: u16 = 0x0202;
+
+/// Metadata borrowed from a JPEG file. Missing or invalid fields are empty.
+///
+/// ```no_run
+/// let bytes = std::fs::read("photo.jpg").unwrap();
+/// if let Some(exif) = stilra_image::jpeg_metadata(&bytes) {
+///     println!("Camera: {}", exif.model.unwrap_or("Unknown"));
+/// }
+/// ```
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Exif<'a> {
+    pub orientation: Option<u8>,
+    pub model: Option<&'a str>,
+    pub date_time_original: Option<&'a str>,
+    pub thumbnail: Option<&'a [u8]>,
+}
+
+/// Reads EXIF without decoding the image or allocating. Stops at the first scan.
+pub fn jpeg_metadata(mut source: &[u8]) -> Option<Exif<'_>> {
+    if marker(&mut source).ok()? != SOI {
+        return None;
+    }
+
+    while let Ok(tag) = marker(&mut source) {
+        if matches!(tag, SOS | EOI) {
+            return None;
+        }
+
+        let length = word(&mut source).ok()?.checked_sub(2)?;
+        let segment = take(&mut source, length).ok()?;
+
+        if tag == APP1
+            && let Some(tiff) = Tiff::parse(segment)
+        {
+            return Some(tiff.metadata());
+        }
+    }
+
+    None
+}
 
 /// TIFF data with the byte order given by its header.
 struct Tiff<'a> {
@@ -21,7 +73,24 @@ struct Tiff<'a> {
     little_endian: bool,
 }
 
-impl Tiff<'_> {
+impl<'a> Tiff<'a> {
+    fn parse(segment: &'a [u8]) -> Option<Self> {
+        let data = segment.strip_prefix(EXIF_HEADER)?;
+
+        let little_endian = match data.get(..2)? {
+            b"II" => true,
+            b"MM" => false,
+            _ => return None,
+        };
+
+        let tiff = Self {
+            data,
+            little_endian,
+        };
+
+        (tiff.u16_at(2)? == TIFF_MAGIC).then_some(tiff)
+    }
+
     fn u16_at(&self, offset: usize) -> Option<u16> {
         let bytes = self.data.get(offset..)?.get(..2)?.try_into().ok()?;
         Some(if self.little_endian {
@@ -39,41 +108,94 @@ impl Tiff<'_> {
             u32::from_be_bytes(bytes)
         })
     }
+
+    fn offset(&self, position: usize) -> Option<usize> {
+        self.u32_at(position).map(|offset| offset as usize)
+    }
+
+    fn entries(&self, directory: usize) -> Option<(usize, usize)> {
+        let count = usize::from(self.u16_at(directory)?);
+        let start = directory + 2;
+        let end = start + count * IFD_ENTRY_SIZE;
+
+        self.data.get(start..end)?;
+
+        Some((start, end))
+    }
+
+    fn field(&self, directory: usize, tag: u16, kind: u16) -> Option<usize> {
+        let (start, end) = self.entries(directory)?;
+        (start..end)
+            .step_by(IFD_ENTRY_SIZE)
+            .find(|&entry| self.u16_at(entry) == Some(tag) && self.u16_at(entry + 2) == Some(kind))
+    }
+
+    fn scalar(&self, directory: usize, tag: u16) -> Option<usize> {
+        let field = self.field(directory, tag, LONG_TYPE)?;
+        (self.u32_at(field + 4)? == 1)
+            .then(|| self.offset(field + 8))
+            .flatten()
+    }
+
+    fn ascii(&self, directory: usize, tag: u16) -> Option<&'a str> {
+        let field = self.field(directory, tag, ASCII_TYPE)?;
+        let count = self.offset(field + 4)?;
+
+        let start = if count > 4 {
+            self.offset(field + 8)?
+        } else {
+            field + 8
+        };
+        let bytes = self.data.get(start..)?.get(..count)?;
+        let text = std::str::from_utf8(bytes.split(|&byte| byte == 0).next()?)
+            .ok()?
+            .trim();
+
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn orientation(&self, directory: usize) -> Option<u8> {
+        let field = self.field(directory, ORIENTATION_TAG, SHORT_TYPE)?;
+
+        if self.u32_at(field + 4)? != 1 {
+            return None;
+        }
+
+        u8::try_from(self.u16_at(field + 8)?)
+            .ok()
+            .filter(|value| (1..=8).contains(value))
+    }
+
+    fn thumbnail(&self, directory: usize) -> Option<&'a [u8]> {
+        let (_, end) = self.entries(directory)?;
+        let thumbnail_ifd = self.offset(end).filter(|&offset| offset != 0)?;
+        let offset = self.scalar(thumbnail_ifd, JPEG_OFFSET)?;
+        let length = self.scalar(thumbnail_ifd, JPEG_LENGTH)?;
+        let bytes = self.data.get(offset..)?.get(..length)?;
+
+        bytes.starts_with(crate::JPEG_SOI).then_some(bytes)
+    }
+
+    fn metadata(&self) -> Exif<'a> {
+        let Some(directory) = self.offset(4) else {
+            return Exif::default();
+        };
+
+        let original = self
+            .scalar(directory, EXIF_IFD)
+            .and_then(|exif| self.ascii(exif, DATE_TIME_ORIGINAL));
+
+        Exif {
+            orientation: self.orientation(directory),
+            model: self.ascii(directory, MODEL),
+            date_time_original: original,
+            thumbnail: self.thumbnail(directory),
+        }
+    }
 }
 
 /// Returns the orientation (1 to 8) from the first image file directory, if present and valid.
 pub(super) fn orientation(segment: &[u8]) -> Option<u8> {
-    let data = segment.strip_prefix(EXIF_HEADER)?;
-
-    let little_endian = match data.get(..2)? {
-        b"II" => true,
-        b"MM" => false,
-        _ => return None,
-    };
-
-    let tiff = Tiff {
-        data,
-        little_endian,
-    };
-
-    if tiff.u16_at(2)? != TIFF_MAGIC {
-        return None;
-    }
-
-    let directory = usize::try_from(tiff.u32_at(4)?).ok()?;
-    let entry_count = usize::from(tiff.u16_at(directory)?);
-
-    for entry_index in 0..entry_count {
-        let entry = directory.checked_add(2 + IFD_ENTRY_SIZE * entry_index)?;
-        let is_orientation = tiff.u16_at(entry)? == ORIENTATION_TAG
-            && tiff.u16_at(entry + 2)? == SHORT_TYPE
-            && tiff.u32_at(entry + 4)? == 1;
-        if is_orientation {
-            return u8::try_from(tiff.u16_at(entry + 8)?)
-                .ok()
-                .filter(|value| (1..=8).contains(value));
-        }
-    }
-
-    None
+    let tiff = Tiff::parse(segment)?;
+    tiff.orientation(tiff.offset(4)?)
 }

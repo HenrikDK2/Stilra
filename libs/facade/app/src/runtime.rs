@@ -88,6 +88,21 @@ impl<'a, M: 'static> Runtime<'a, M> {
         Ok(())
     }
 
+    /// Watch a source that signals priority changes, such as proc mountinfo.
+    pub fn on_priority<S: AsFd + 'a>(
+        &mut self,
+        mut source: S,
+        mut ready: impl FnMut(&mut M, &mut S) -> Result<bool> + 'a,
+    ) -> Result<()> {
+        let token = self.source_token()?;
+        self.wait
+            .poll()
+            .watch_service(source.as_fd(), token, false, false, true)?;
+        self.callbacks
+            .push(Box::new(move |model, _| ready(model, &mut source)));
+        Ok(())
+    }
+
     pub(crate) fn source_token(&self) -> io::Result<u64> {
         let index = u32::try_from(self.callbacks.len())
             .ok()

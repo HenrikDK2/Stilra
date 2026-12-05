@@ -1,0 +1,198 @@
+use stilra_app::{
+    CroppedSurface, DamageSurface, Size,
+    ui::Shapes,
+    wl::{
+        self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
+        Scaling, Seat, SeatHandler, SurfaceScale, XdgHandler,
+        wayland_client::{
+            QueueHandle, delegate_noop,
+            protocol::{
+                wl_compositor::WlCompositor, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
+                wl_subsurface::WlSubsurface, wl_surface::WlSurface,
+            },
+        },
+        wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase,
+    },
+};
+
+use super::App;
+
+pub(super) const DEFAULT_SIZE: Size = Size::new(1240, 780);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Role {
+    Main,
+    Menu,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum FirstFrame {
+    Unconfigured,
+    Configured,
+    Submitted,
+    Presented,
+}
+
+pub(super) struct Window {
+    pub role: wl::Window,
+    pub shm: WlShm,
+    pub queue: QueueHandle<App>,
+    pub compositor: WlCompositor,
+    pub wm_base: XdgWmBase,
+    pub scaling: Scaling,
+    pub target: DamageSurface,
+    pub viewport: Option<super::viewport::ListViewport>,
+    pub shapes: Shapes,
+    pub first_frame: FirstFrame,
+    pub awaiting_frame: bool,
+    pub closed: bool,
+    pub maximized: bool,
+}
+
+impl Window {
+    pub fn new(globals: &Globals, queue: QueueHandle<App>) -> Result<Self, Error> {
+        let compositor = globals.bind(&queue, 4)?;
+        let wm_base = globals.bind(&queue, 1)?;
+        let shm = globals.bind(&queue, 1)?;
+        let scaling = Scaling::bind(globals, &queue);
+        let role = wl::Window::builder()
+            .app_id("files")
+            .title("Files")
+            .min_size(Size::new(640, 420))
+            .build(&compositor, &wm_base, &queue, Role::Main);
+        let scale = SurfaceScale::new(&scaling, role.surface(), &queue, Role::Main);
+        let mode = std::env::var_os("WM_FILES_SCROLL");
+        let viewport = mode
+            .as_ref()
+            .is_none_or(|mode| mode == "viewport")
+            .then(|| {
+                Some(super::viewport::ListViewport::new(
+                    CroppedSurface::new(globals, &compositor, role.surface(), &queue)?,
+                    CroppedSurface::new(globals, &compositor, role.surface(), &queue)?,
+                ))
+            })
+            .flatten();
+        let mut target = DamageSurface::new(Some(scale));
+
+        if mode.is_some_and(|mode| mode == "copy") {
+            target.alternate_scroll_buffers();
+        }
+
+        Ok(Self {
+            role,
+            shm,
+            queue,
+            compositor,
+            wm_base,
+            scaling,
+            target,
+            viewport,
+            shapes: Shapes::default(),
+            first_frame: FirstFrame::Unconfigured,
+            awaiting_frame: false,
+            closed: false,
+            maximized: false,
+        })
+    }
+}
+
+wl::delegate_core!(App);
+wl::delegate_registry!(App);
+wl::delegate_scaling!(App);
+wl::delegate_xdg!(App);
+wl::delegate_seat!(App);
+delegate_noop!(App: ignore WlSubcompositor);
+delegate_noop!(App: ignore WlSubsurface);
+
+impl XdgHandler for App {
+    type Key = Role;
+
+    fn xdg_configure(&mut self, role: Role, configure: Configure) {
+        if role == Role::Menu {
+            if let Some(menu) = self.menu.as_mut() {
+                menu.configured = true;
+            }
+
+            return;
+        }
+
+        if configure.size.width > 0 {
+            self.view_size.width = configure.size.width;
+        }
+
+        self.window.maximized = configure.states.contains(wl::xdg::State::Maximized);
+
+        if configure.size.height > 0 {
+            self.view_size.height = configure.size.height;
+        }
+
+        self.window.first_frame = self.window.first_frame.max(FirstFrame::Configured);
+        self.relayout();
+    }
+
+    fn xdg_close(&mut self, role: Role) {
+        match role {
+            Role::Main => self.window.closed = true,
+            Role::Menu => self.menu = None,
+        }
+    }
+}
+
+impl ScaleHandler for App {
+    type Key = Role;
+
+    fn scale_changed(&mut self, role: Role, _: Scale) {
+        match role {
+            Role::Main => self.invalidate(),
+            Role::Menu => {
+                if let Some(menu) = self.menu.as_mut() {
+                    menu.damage.add(menu.area);
+                }
+            }
+        }
+    }
+}
+
+impl SeatHandler for App {
+    type Key = Role;
+
+    fn seat(&mut self) -> &mut Seat<Role> {
+        &mut self.seat
+    }
+
+    fn focus_key(&self, surface: &WlSurface) -> Option<Role> {
+        if self.window.role.surface() == surface {
+            Some(Role::Main)
+        } else {
+            self.menu
+                .as_ref()
+                .filter(|menu| menu.role.surface() == surface)
+                .map(|_| Role::Menu)
+        }
+    }
+
+    fn pointer_event(&mut self, role: Role, event: PointerEvent) {
+        match role {
+            Role::Main => self.pointer(event),
+            Role::Menu => self.popup_pointer(event),
+        }
+    }
+
+    fn key_event(&mut self, _: Role, event: KeyEvent) {
+        self.key(event);
+    }
+
+    fn modifiers_changed(&mut self, role: Role, mods: KeyMods) {
+        self.input.mods = mods;
+
+        if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
+            self.queue_space();
+        }
+    }
+
+    fn keyboard_leave(&mut self, role: Role) {
+        if role == Role::Main {
+            self.input.keyboard_active = false;
+        }
+    }
+}
