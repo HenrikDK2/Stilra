@@ -102,7 +102,17 @@ impl Device {
     /// Opens the device for `render_node`; zero selects lavapipe.
     /// See `Instance::select_device` for the selection criteria.
     pub fn open(render_node: DevT) -> Result<Self> {
-        let instance = Instance::open()?;
+        if let Some(driver) = loader::Library::driver(render_node)
+            && let Ok(device) = Instance::open(Some(driver))
+                .and_then(|instance| Self::open_on(instance, render_node))
+        {
+            return Ok(device);
+        }
+
+        Self::open_on(Instance::open(None)?, render_node)
+    }
+
+    fn open_on(instance: Instance, render_node: DevT) -> Result<Self> {
         let selected = instance.select_device(render_node)?;
 
         let priority = 1.0;

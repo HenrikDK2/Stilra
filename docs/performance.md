@@ -69,6 +69,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Cache what is drawn, pre-scaled and premultiplied, drawn 1:1 (64 px icon 131 -> 4.4 µs); rasterize vectors once per (source, size, scale).
 - Lookups with borrowed keys allocate nothing on hit; remember misses and search likely places first (icon miss 50 -> 9 ms).
 - Optional heavy resources (icons, fonts, indexes): no startup or draw-time IO; queue misses, show a fallback, load one item per idle turn, repaint dependents (picker open 0.32 -> 0.20 s).
+- Load the driver for the selected device first and fall back to discovery if it is unavailable (eight alternating Vulkan runs, 1080p idle startup 190.275 -> 104.630 ms, 5120x1440 192.456 -> 102.504 ms).
 - Prefer a system-shipped index to probing; walk trees by device and inode, cache per-directory stamps, stat only directories on warm start (font scan 64.1 -> 1.5 ms).
 
 ## Move less data
