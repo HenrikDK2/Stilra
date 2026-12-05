@@ -26,6 +26,7 @@ stilra-mpris = { path = "libs/services/mpris" }
 stilra-network = { path = "libs/services/network" }
 stilra-bluetooth = { path = "libs/services/bluetooth" }
 stilra-upower = { path = "libs/services/upower" }
+stilra-udisks = { path = "libs/services/udisks" }
 stilra-login = { path = "libs/services/login" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }

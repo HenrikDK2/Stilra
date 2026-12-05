@@ -1,7 +1,7 @@
 //! Linux x86_64 event descriptors: epoll readiness, signals and timers.
 use std::{
     io,
-    os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
 use crate::syscall::check;
@@ -52,6 +52,12 @@ unsafe extern "C" {
 
 /// An epoll instance. Callers identify each watched descriptor by a token.
 pub struct Poll(OwnedFd);
+
+impl AsFd for Poll {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
 
 impl Poll {
     pub fn new() -> io::Result<Self> {

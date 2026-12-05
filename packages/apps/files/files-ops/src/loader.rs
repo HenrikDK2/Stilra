@@ -68,6 +68,7 @@ pub enum Task {
     Metadata(PathBuf, Vec<OsString>),
     Places(Option<PathBuf>),
     Devices(Vec<Mount>, Vec<String>),
+    BusyDevice(Vec<PathBuf>),
     Space(PathBuf),
     Thumbnail(thumb::Request),
     FlushThumbnails,
@@ -85,6 +86,7 @@ pub enum Loaded {
     Metadata(Vec<(OsString, Option<Metadata>)>),
     Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
     Devices(Vec<Drive>),
+    BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
     Thumbnail(thumb::Result),
     ThumbnailsFlushed,
@@ -139,6 +141,7 @@ impl Task {
                 Loaded::Places(places, bookmarks, watched)
             }
             Self::Devices(mounts, hidden) => Loaded::Devices(devices::group(mounts, &hidden)),
+            Self::BusyDevice(points) => Loaded::BusyDevice(devices::blocking_process(&points)),
             Self::Space(path) => {
                 let space = statvfs::read(&path).ok();
                 Loaded::Space(path, space)

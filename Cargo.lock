@@ -42,10 +42,12 @@ dependencies = [
  "files-ops",
  "stilra-app",
  "stilra-config",
+ "stilra-dbus",
  "stilra-desktop",
  "stilra-os",
  "stilra-sys",
  "stilra-time",
+ "stilra-udisks",
 ]
 
 [[package]]
@@ -451,6 +453,13 @@ dependencies = [
 [[package]]
 name = "stilra-time"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-udisks"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+]
 
 [[package]]
 name = "stilra-ui"

@@ -15,6 +15,7 @@ PANEL_FIXTURES = (("panel", "--example", "panel-fixtures"),)
 OSD = (("osd", "--bin", "osd"),)
 PORTAL = (("wm-portal", "--bin", "wm-portal"),)
 FILES = (("files", "--bin", "files"),)
+FILES_FIXTURES = (("files", "--example", "files-devices-fixture"),)
 LOCK = (("lock", "--bin", "lock"),)
 GREETER = (("stilra-greeter", "--bin", "stilra-greeter"),)
 CALIBRATE = (("wm-calibrate", "--bin", "wm-calibrate"),)
@@ -28,6 +29,7 @@ ALL = (
     + OSD
     + PORTAL
     + FILES
+    + FILES_FIXTURES
     + LOCK
     + GREETER
     + CALIBRATE
@@ -56,6 +58,7 @@ MODULE_EXTRAS = {
     "default_config_flow": PANEL,
     "files_app_flow": FILES,
     "files_compress_flow": FILES,
+    "files_devices_flow": FILES + FILES_FIXTURES,
     "files_ops_flow": FILES,
     "files_extract_flow": FILES,
     "greeter_flow": GREETER,

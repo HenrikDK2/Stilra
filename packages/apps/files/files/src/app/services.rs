@@ -125,6 +125,7 @@ pub(super) fn run(config: PathBuf, path: PathBuf) -> Result<()> {
     app.relayout();
 
     let mut runtime = Runtime::new(source)?;
+    app.register_devices(&mut runtime);
     runtime.on_readable(app_watch, move |app, watch| {
         watched(app, watch, watch_clipboard)
     })?;
@@ -233,6 +234,8 @@ impl App {
         }
 
         if self.window.first_frame == window::FirstFrame::Presented {
+            self.update_devices();
+
             if let Some(mounts) = self.services.pending_mounts.take() {
                 self.lanes.cancel(DEVICES_TOKEN);
                 self.lanes.load(
@@ -325,9 +328,15 @@ impl App {
         }
 
         self.text = Text::from_look(&settings.look);
+        let device_rows_changed = self.settings.device_rows != settings.device_rows;
         self.settings = settings;
         self.lookup_archiver();
         self.reset_thumbnails();
+
+        if device_rows_changed {
+            self.refresh_devices();
+        }
+
         self.apply_filter();
         self.queue_places();
         self.relayout();

@@ -40,6 +40,7 @@ pub enum ObjectChange<'a> {
 pub struct MirrorBuilder<'a> {
     service: &'a str,
     root: Option<&'a str>,
+    interfaces: Option<&'a [&'a str]>,
 }
 
 impl<'a> MirrorBuilder<'a> {
@@ -47,6 +48,7 @@ impl<'a> MirrorBuilder<'a> {
         Self {
             service,
             root: Some("/"),
+            interfaces: None,
         }
     }
 
@@ -61,8 +63,29 @@ impl<'a> MirrorBuilder<'a> {
         self
     }
 
+    /// Subscribe to object changes at the manager root and property changes
+    /// below it for these interfaces only.
+    pub fn filter_properties(mut self, interfaces: &'a [&'a str]) -> Self {
+        self.interfaces = Some(interfaces);
+        self
+    }
+
     pub fn start(self, bus: &mut Connection) -> io::Result<ObjectMirror> {
-        bus.add_match(&format!("type='signal',sender='{}'", self.service))?;
+        let sender = format!("type='signal',sender='{}'", self.service);
+
+        if let (Some(root), Some(interfaces)) = (self.root, self.interfaces) {
+            bus.add_match(&format!("{sender},interface='{MANAGER}',path='{root}'"))?;
+            let properties = format!("{sender},path_namespace='{root}',interface='{PROPS}'");
+
+            for interface in interfaces {
+                bus.add_match(&format!(
+                    "{properties},member='PropertiesChanged',arg0='{interface}'"
+                ))?;
+            }
+        } else {
+            bus.add_match(&sender)?;
+        }
+
         let watch = NameWatch::name(bus, self.service)?;
 
         Ok(ObjectMirror {

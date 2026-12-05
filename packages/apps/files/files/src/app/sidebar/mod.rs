@@ -19,6 +19,7 @@ pub(super) struct Sidebar {
     pub places: Vec<Place>,
     pub bookmarks: Vec<Place>,
     pub drives: Vec<Drive>,
+    devices: devices::Devices,
     pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
     collapsed: [bool; 3],
@@ -32,6 +33,7 @@ impl Default for Sidebar {
             places: Vec::new(),
             bookmarks: Vec::new(),
             drives: Vec::new(),
+            devices: Default::default(),
             watched: Vec::new(),
             spaces: BTreeMap::new(),
             collapsed: [false; 3],
@@ -67,7 +69,7 @@ impl Sidebar {
             .chain(self.drives.iter().filter(move |_| !devices).map(Row::Drive))
             .scan(area.y + 8, move |top, row| {
                 let height = match row {
-                    Row::Drive(_) => 50,
+                    Row::Drive(drive) => self.devices.height(drive),
                     _ => 32,
                 };
 
@@ -78,17 +80,20 @@ impl Sidebar {
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
-        let row = self
+        let (rect, row) = self
             .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?
-            .1;
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
         match row {
             Row::Section(index, _) => {
                 self.collapsed[index] = !self.collapsed[index];
                 None
             }
             Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
-            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+            Row::Drive(drive) => {
+                let (path, request) = self.devices.click(drive, &self.spaces, rect, at);
+                self.devices.queue(request);
+                path
+            }
         }
     }
 
@@ -109,7 +114,9 @@ impl Sidebar {
     }
 
     pub fn keyboard_target(&mut self, area: Rect, index: usize) -> Option<PathBuf> {
-        let at = self.rows(area).nth(index)?.0.center();
+        let rect = self.rows(area).nth(index)?.0;
+        let at = (rect.center().0, rect.y + 12);
+
         self.click(area, at)
     }
 
@@ -130,7 +137,9 @@ impl Sidebar {
                 }
                 Row::Place(place) => places::paint(brush, rect, place, current),
                 Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
-                Row::Drive(drive) => devices::paint(brush, rect, drive, &self.spaces, current),
+                Row::Drive(drive) => {
+                    devices::paint(&self.devices, brush, rect, drive, &self.spaces, current)
+                }
             }
 
             if input.sidebar_focused
@@ -153,6 +162,9 @@ impl Sidebar {
             .drives
             .iter()
             .find(|drive| drive.points.iter().any(|point| path.starts_with(point)))?;
-        Some((&drive.name, devices::sum(drive, &self.spaces)?))
+        Some((
+            devices::name(drive, &self.spaces),
+            devices::sum(drive, &self.spaces)?,
+        ))
     }
 }

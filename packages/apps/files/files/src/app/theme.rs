@@ -30,9 +30,16 @@ pub(super) struct Settings {
     pub extract_here: HereMode,
     pub bookmarks: Option<PathBuf>,
     pub hidden_mounts: Vec<String>,
+    pub device_rows: DeviceRows,
     pub bindings: Vec<(Binding, Option<Action>)>,
     pub compress_format: ArchiveFormat,
     pub compress_levels: Levels,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DeviceRows {
+    All,
+    Mounted,
 }
 
 impl Settings {
@@ -53,6 +60,7 @@ impl Settings {
             extract_here: HereMode::Smart,
             bookmarks: xdg::config_home().map(|path| path.join("gtk-3.0/bookmarks")),
             hidden_mounts: Vec::new(),
+            device_rows: DeviceRows::All,
             bindings: Vec::new(),
             compress_format: ArchiveFormat::default(),
             compress_levels: Levels::default(),
@@ -105,7 +113,16 @@ impl Settings {
                     settings.hidden_mounts = command(value).unwrap_or_default();
                     true
                 }
-                ["files", "devices"] if key == "show-unmounted" => yes_no(value).is_some(),
+                ["files", "devices"] if key == "show-unmounted" => {
+                    yes_no(value).is_some_and(|show| {
+                        settings.device_rows = if show {
+                            DeviceRows::All
+                        } else {
+                            DeviceRows::Mounted
+                        };
+                        true
+                    })
+                }
                 ["files", "keys"] => settings.add_binding(key, value),
                 ["files", "compress-level"] => settings.compress_levels.set(key, value),
                 _ => true,
