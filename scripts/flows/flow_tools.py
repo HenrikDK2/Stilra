@@ -54,6 +54,7 @@ MODULE_EXTRAS = {
     "calibrate_flow": CALIBRATE,
     "color_sdr_flow": PANEL + PANEL_FIXTURES,
     "default_config_flow": PANEL,
+    "files_activation_flow": FILES,
     "files_app_flow": FILES,
     "files_ops_flow": FILES,
     "greeter_flow": GREETER,
@@ -111,6 +112,7 @@ NAME_EXTRAS = {
     "default-companions": (),
     "panel-config": (),
     "panel-dashboard-actions": PANEL + PANEL_FIXTURES + OSD,
+    "panel-rail-default-files": PANEL + FILES,
 }
 
 

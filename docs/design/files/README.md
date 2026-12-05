@@ -41,7 +41,7 @@ Extras (each small; none adds chrome to the default view):
 - E2 Trash + Undo (Ctrl+Z for trash, copy, move, rename, new folder, extract). Why: removes every "Are you sure?" dialog. Shift+Del (permanent) is the only confirm.
 - E3 Background operations in the footer. Copy, move, extract run as one queue shown as a footer pill; the sheet opens only for conflicts or on click. Why: no modal progress windows.
 - E4 Mount, unmount, eject via UDisks2. Why: a Devices list that cannot mount or safely remove a USB stick is half a feature.
-- E5 `org.freedesktop.FileManager1` + single instance. Why: browser "Show in folder" and `files <path>` open a window in the running process (shared caches, near-zero startup).
+- E5 `org.freedesktop.FileManager1` + single instance. Browser "Show in folder" starts Files on the session bus or opens a window in the running process. `files <path>` also reuses that process.
 - E6 Smart Extract here. Archive with one top folder: extract as is. Several top items: into a new folder named after the archive. Why: never sprays 400 files into Downloads. `extract-here = flat` turns it off.
 
 Out of scope (later, if asked): tabs, split view, tree view, details pane, recursive search, network shares, archive browsing, archive formats beyond `bsdtar`'s, tags.
@@ -310,6 +310,7 @@ Flows only: headless wm, `files` as client, private `$HOME` and `$XDG_*` per tes
 - `files_archiver_missing`: `archiver = /nonexistent`; archive menu items disabled with the install tooltip (trace line).
 - `files_terminal_here`: `terminal` set to a tiny test client that reports its cwd; asserts the path.
 - `files-instance`: private FileManager1 bus, forwarded CLI, URI validation, item reveal, properties and opening another window after close.
+- `files-activation`: private bus starts Files from the service entry, opens only the requested folder and exits on window close.
 - `files_devices`: root filesystem row present, free text matches `statvfs`; UDisks2 behavior against an in-test D-Bus stub of `org.freedesktop.UDisks2`, which also emits a `Drive.Ata` `PropertiesChanged` that must not wake the app (no trace line).
 
 ## Implementation slices

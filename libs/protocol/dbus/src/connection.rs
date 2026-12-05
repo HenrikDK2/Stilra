@@ -88,6 +88,20 @@ impl Connection {
         Self::connect(&address)
     }
 
+    /// Connect to the activating bus, or to the session bus on a manual launch.
+    ///
+    /// ```no_run
+    /// let connection = stilra_dbus::Connection::session_activation()?;
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn session_activation() -> Result<Self> {
+        match std::env::var("DBUS_STARTER_ADDRESS") {
+            Ok(address) => Self::connect(&address),
+            Err(std::env::VarError::NotPresent) => Self::session(),
+            Err(error) => Err(io::Error::other(error)),
+        }
+    }
+
     pub fn system() -> Result<Self> {
         Self::open_system(false)
     }

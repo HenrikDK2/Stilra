@@ -74,18 +74,19 @@ impl WindowLoop {
     }
 }
 
-pub(super) fn run(config: PathBuf, directory: PathBuf) -> Result<()> {
+pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
     let poll = Arc::new(Poll::new()?);
-    let first = WindowRequest::folder(directory);
+    let first = directory.map(WindowRequest::folder);
+    let mut awaiting_first_request = first.is_none();
 
-    let mut bus = match bus::start(&poll, &first)? {
-        bus::Startup::Forwarded => return Ok(()),
+    let mut bus = match bus::start(&poll, first.as_ref())? {
+        bus::Startup::ExistingInstance => return Ok(()),
         bus::Startup::Local(bus) => bus,
     };
 
     let shared = Shared::new()?;
     poll.watch(shared.0.signals.borrow().as_fd(), SIGNAL)?;
-    shared.0.openings.borrow_mut().push_back(first);
+    shared.0.openings.borrow_mut().extend(first);
 
     if let Some(bus) = &mut bus {
         shared
@@ -100,6 +101,8 @@ pub(super) fn run(config: PathBuf, directory: PathBuf) -> Result<()> {
 
     loop {
         while let Some(request) = take_opening(&shared) {
+            awaiting_first_request = false;
+
             match WindowLoop::open(&config, request, shared.clone())
                 .and_then(|mut window| Ok(window.dispatch()?.then_some(window)))
             {
@@ -114,7 +117,7 @@ pub(super) fn run(config: PathBuf, directory: PathBuf) -> Result<()> {
             }
         }
 
-        if windows.is_empty() {
+        if windows.is_empty() && (!awaiting_first_request || bus.is_none()) {
             return Ok(());
         }
 

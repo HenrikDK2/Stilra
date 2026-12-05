@@ -16,7 +16,7 @@ const SHOW_FOLDERS: &str = "ShowFolders";
 const STARTUP_TIMEOUT_NS: u64 = 2_000_000_000;
 
 pub(super) enum Startup {
-    Forwarded,
+    ExistingInstance,
     Local(Option<Box<Service>>),
 }
 
@@ -27,9 +27,14 @@ pub(super) struct Service {
     requests: Rc<RefCell<VecDeque<WindowRequest>>>,
 }
 
-pub(super) fn start(poll: &Arc<Poll>, first: &WindowRequest) -> io::Result<Startup> {
-    let Ok(mut connection) = Connection::session() else {
-        return Ok(Startup::Local(None));
+pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Result<Startup> {
+    let mut connection = if first.is_some() {
+        match Connection::session() {
+            Ok(connection) => connection,
+            Err(_) => return Ok(Startup::Local(None)),
+        }
+    } else {
+        Connection::session_activation()?
     };
 
     let name = own_name(&mut connection, NAME, DO_NOT_QUEUE)?;
@@ -53,12 +58,16 @@ pub(super) fn start(poll: &Arc<Poll>, first: &WindowRequest) -> io::Result<Start
 
         if let Some(result) = reply {
             result?;
-            return Ok(Startup::Forwarded);
+            return Ok(Startup::ExistingInstance);
         }
 
         match outcome {
             Some(Ownership::Acquired) => return Ok(Startup::Local(Some(Box::new(service)))),
             Some(Ownership::Denied) => {
+                let Some(first) = first else {
+                    return Ok(Startup::ExistingInstance);
+                };
+
                 forwarding = Some(service.source.send(folder_call(first))?);
             }
             Some(Ownership::Lost) => return Err(io::Error::other("FileManager1 name lost")),

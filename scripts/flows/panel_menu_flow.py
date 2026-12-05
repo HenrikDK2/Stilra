@@ -1,9 +1,12 @@
 """App tile tooltip, context menu, pinning and wheel steps in a private headless session."""
 
+import os
 import re
 import shlex
+import shutil
 import subprocess as sp
 
+from files_activation_flow import FILES_DATA
 from flow_session import BIN, line, scratch, session
 from panel_drawer_flow import click, frame, hover, pixel
 from panel_fixture import Pointer
@@ -208,16 +211,22 @@ def panel_rail_installed():
 
 
 def panel_rail_default_files():
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
+    env = {
+        "WM_PANEL_MEASURE": "1",
+        "WM_BENCH_SIZE": SIZE,
+        "WM_FILES_TRACE": "1",
+        "PATH": f"{BIN}:{os.environ['PATH']}",
+    }
 
     with scratch("rail-default-files-") as share, session("--size", SIZE, env=env) as current:
         (share / "applications").mkdir()
+        (share / "home").mkdir()
         install_app(share, app_id="thunar")
-        install_app(share, app_id="files")
+        shutil.copyfile(FILES_DATA / "files.desktop", share / "applications/files.desktop")
         panel, _ = start_panel(current, share, installed=False, dock="@default")
         settle(panel, b"full-redraw")
         click(current, CENTER_X, tile_y(0, 2))
-        line(panel.stderr, rb"^app \d+ files\b")
+        line(panel.stderr, rb"^files-ready\b")
         current.finish()
 
 

@@ -114,6 +114,6 @@ impl App {
     }
 }
 
-pub fn run(config: PathBuf, path: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(config: PathBuf, path: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     instance::run(config, path)
 }

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from files_activation_flow import file_manager_call, files_activation
 from flow_session import BIN, line, session
 from panel_fixture import Pointer, broker
 
@@ -235,6 +236,7 @@ def named_flows():
         "files-list-10k": files_large_listing,
         "files-menu": files_menu,
         "files-instance": files_instance,
+        "files-activation": files_activation,
     }
 
 
@@ -257,24 +259,7 @@ def files_instance():
         line(app.stderr, b"files-ready")
 
         def call(method, *uris):
-            name = "org.freedesktop.FileManager1"
-            return sp.run(
-                [
-                    "busctl",
-                    "--address=" + display.env["DBUS_SESSION_BUS_ADDRESS"],
-                    "call",
-                    name,
-                    "/org/freedesktop/FileManager1",
-                    name,
-                    method,
-                    "ass",
-                    str(len(uris)),
-                    *uris,
-                    "",
-                ],
-                env=display.env,
-                capture_output=True,
-            )
+            return file_manager_call(display, method, *uris)
 
         invalid = call("ShowItems", (folder / "other").as_uri(), "smb://server/file")
         assert invalid.returncode != 0 and b"Expected local file URIs" in invalid.stderr
