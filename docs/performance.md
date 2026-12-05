@@ -89,7 +89,7 @@ Read before designing or optimizing a hot path: input, dispatch, commit, render,
 - Complexity first (2aa4c4a 228 -> 58 µs); precompute per row, span or table, not per element per frame (2b2c9e3).
 - Filter candidates before searching for matches (3f91b76e, 1.59 -> 0.23 s).
 - Reuse existing kernels, pools, caches (5375da2); parse in one streaming pass into borrowed slices (3.10 -> 2.73 ms).
-- Full-frame kernels: SIMD with scalar tail and identical output first; check asm for leftover calls (1820b42 16.6 -> 1.35 ms).
+- Full-frame kernels: SIMD with scalar tail and identical output first; keep vector results packed through quantization (PQ ICC p50 83.0 -> 59.6 ms at 5120x1440).
 - Pass hot-kernel inputs as separate arguments, not a struct (b167ceb1 +5 % rejected).
 - Slice `==` on small blocks calls `bcmp` each; an xor/or fold vectorizes inline.
 - Baseline x86-64 (SSE2) has no vector 32-bit multiply: the packed-lane translucent blend runs scalar. `-C target-cpu=x86-64-v3` cut a 912x80 px fill 47 -> 18 µs (frame 1187 -> 392 µs); per-channel u16 (47 -> 68 µs) and two-pixel u64 (47 -> 77 µs) rewrites lost. Fix needs a runtime-dispatched AVX2 kernel or a build flag.
