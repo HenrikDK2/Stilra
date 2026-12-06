@@ -623,7 +623,11 @@ commit emits one warning. On KMS and nested outputs, slow compose calls are grou
 windows against the fastest active output's refresh budget. The summary gives
 approximate p50/p99 over slow calls. The next frame that paints a surface
 samples surface paint time and reports the most expensive paint call in that
-sample. Vulkan compose time measures CPU recording and submission.
+sample. For a successfully submitted worst Vulkan frame, the warning breaks
+CPU time into upload and setup, blur, draw recording, queue submit and fence
+export and publication. The wait field measures the nonblocking readiness
+check for the previous frame's fence when there is one. GPU execution and
+display presentation complete outside this measurement.
 The greeter records its remembered and chosen sessions and greetd handoff.
 The Stilra session launcher logs successful exits and SIGHUP, SIGTERM and
 SIGINT termination at info level. Other unsuccessful exits are warnings.

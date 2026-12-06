@@ -17,6 +17,7 @@ pub enum Event {
     Config(&'static str),
     Action(&'static str),
     Number(&'static str, u64),
+    VulkanCompose(crate::diagnostics::VulkanStages, usize),
     /// Animation kind, window id, started (true) or finished (false).
     Animation(&'static str, u32, bool),
     Capture(crate::capture::CaptureEvent),
@@ -103,6 +104,16 @@ impl Trace {
             Event::Key(k, p) => writeln!(out, "{ns} key_in {k}:{}", u8::from(*p)),
             Event::Action(name) => writeln!(out, "{ns} action {name}"),
             Event::Number(k, n) => writeln!(out, "{ns} {k} {n}"),
+            Event::VulkanCompose(stage, rects) => writeln!(
+                out,
+                "{ns} gpu-compose-stages upload_ns={} blur_ns={} draw_ns={} submit_ns={} fence_export_ns={} wait_ns={} blur_rects={rects}",
+                stage.upload,
+                stage.blur,
+                stage.draw,
+                stage.submit,
+                stage.fence_export,
+                stage.wait,
+            ),
             Event::Text(text) => writeln!(out, "{ns} {text}"),
             Event::Animation(kind, id, started) => writeln!(
                 out,

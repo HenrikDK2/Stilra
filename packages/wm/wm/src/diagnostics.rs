@@ -3,7 +3,7 @@ use wayland_server::backend::{ClientId, DisconnectReason};
 
 mod frames;
 mod mapping;
-pub(crate) use frames::Frames;
+pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
 
 pub(crate) fn session(name: &str, backend: &str) {

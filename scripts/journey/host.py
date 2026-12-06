@@ -93,6 +93,7 @@ def run(root, binaries, renderer, cases, wide=False):
             if wide and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
                 env.update(
                     WM_BENCH_COMPOSE="1",
+                    WM_BENCH_COMPOSE_STAGES="1",
                     WM_TEST_KMS_TRACE=str(root / "trace"),
                     WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
                 )
@@ -167,6 +168,27 @@ def run(root, binaries, renderer, cases, wide=False):
             )
 
         assert session.wait() == 0
+
+        if "WM_BENCH_COMPOSE_STAGES" in env:
+            logs.begin("check Vulkan compose timings after the wide window interactions")
+            timings = [
+                dict(field.split("=") for field in row.split()[2:])
+                for row in (root / "trace").read_text().splitlines()
+                if " gpu-compose-stages " in row
+            ]
+            assert timings, "missing Vulkan compose stage timings"
+
+            for stages in timings:
+                assert stages.keys() == {
+                    "upload_ns",
+                    "blur_ns",
+                    "draw_ns",
+                    "submit_ns",
+                    "fence_export_ns",
+                    "wait_ns",
+                    "blur_rects",
+                }, stages
+                assert int(stages["submit_ns"]) > 0, stages
 
         if files is not None:
             assert files.wait() == 0
