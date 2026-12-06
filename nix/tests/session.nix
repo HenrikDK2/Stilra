@@ -70,6 +70,7 @@ in pkgs.testers.nixosTest {
       shell = pkgs.fish;
     };
     environment.systemPackages = [ pkgs.foot authorize ];
+    fonts.packages = [ pkgs.noto-fonts ];
     security.polkit = { enable = true; enablePkexecWrapper = true; };
     programs.stilra.settings.terminal = "foot";
     programs.fish.enable = true;
