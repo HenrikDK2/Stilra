@@ -88,7 +88,7 @@ impl App {
         self.show_menu(MenuKind::Shortcuts, (area.x, area.y), None);
     }
 
-    fn hide_menu(&mut self) {
+    pub(super) fn hide_menu(&mut self) {
         if let Some(menu) = self.menu.take() {
             self.lanes.cancel(menu.token);
         }
@@ -162,6 +162,7 @@ impl App {
             Some(Command::Run(path)) => self.run_file(&path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),
+            Some(Command::EmptyTrash) => self.confirm_empty_trash(),
             Some(Command::PasteInto(path)) => self.paste_into(path),
             Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
             Some(Command::Compress(path)) => self.begin_compress(path),

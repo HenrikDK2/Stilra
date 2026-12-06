@@ -1,6 +1,6 @@
 use crate::{Rect, TextEdit, interact::State, text::Style};
 
-use super::{Brush, Button, TextField};
+use super::{Brush, Button, Kind, TextField};
 
 /// One line of form feedback with a themed error state.
 /// ```
@@ -103,6 +103,15 @@ impl ButtonStrip {
         Self { area, count }
     }
 
+    /// Limit action widths and align the strip with the trailing edge.
+    pub fn trailing(mut self, width: i32) -> Self {
+        let width = self.area.width.min((width + 4) * self.count as i32);
+        self.area.x = self.area.right() - width;
+        self.area.width = width;
+
+        self
+    }
+
     pub fn button(self, index: usize) -> Rect {
         let stride = self.area.width / self.count.max(1) as i32;
         Rect::new(
@@ -120,6 +129,21 @@ impl ButtonStrip {
     pub fn paint<'a>(self, brush: &mut Brush, buttons: impl IntoIterator<Item = (&'a str, State)>) {
         for (index, (label, state)) in buttons.into_iter().take(self.count).enumerate() {
             Button::new(self.button(index), label).paint(brush, state);
+        }
+    }
+
+    /// Paint compact dialog buttons with their individual action roles.
+    pub fn paint_actions<'a>(
+        self,
+        brush: &mut Brush,
+        buttons: impl IntoIterator<Item = (&'a str, Kind, State)>,
+    ) {
+        for (index, (label, kind, state)) in buttons.into_iter().take(self.count).enumerate() {
+            Button::new(self.button(index), label)
+                .kind(kind)
+                .radius(8)
+                .focus_gap(0)
+                .paint(brush, state);
         }
     }
 }

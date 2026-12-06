@@ -1,16 +1,16 @@
 use std::path::Path;
 
 use files_ops::places::Place;
-use stilra_app::ui::{Brush, IconKind, Rect, text::Style, widgets::SectionList};
+use stilra_app::ui::{
+    Brush, IconKind, Rect,
+    widgets::{Button, SectionList},
+};
 
 pub(super) fn paint(brush: &mut Brush, area: Rect, place: &Place, current: &Path) {
-    if place.trash {
-        let button = empty_button(area);
-        brush.painter.fill(button, 6, brush.theme.card);
-        brush.caption("Empty", Style::new(12, 550), button, brush.theme.text1);
-    }
-
-    let area = if place.trash {
+    let area = if place.trash_count.is_some_and(|count| count > 0) {
+        Button::new(empty_button(area), "Empty")
+            .radius(6)
+            .paint(brush, Default::default());
         Rect::new(area.x, area.y, area.width - 65, area.height)
     } else {
         area
@@ -27,7 +27,7 @@ pub(super) fn paint(brush: &mut Brush, area: Rect, place: &Place, current: &Path
             "Music" => IconKind::Headphones,
             "Pictures" => IconKind::Picture,
             "Videos" => IconKind::Play,
-            _ if place.trash => IconKind::Trash,
+            _ if place.trash_count.is_some() => IconKind::Trash,
             _ => IconKind::Folder,
         },
     );

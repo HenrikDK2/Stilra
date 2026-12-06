@@ -83,9 +83,21 @@ impl Sidebar {
 
     pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
         self.rows(area).any(|(rect, row)| {
-            matches!(row, Row::Place(place) if place.trash)
+            matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
                 && places::empty_button(rect).contains(at.0, at.1)
         })
+    }
+
+    pub fn can_empty_trash(&self) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.trash_count.is_some_and(|count| count > 0))
+    }
+
+    pub fn offers_empty_trash(&self, path: &Path) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
@@ -124,9 +136,12 @@ impl Sidebar {
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
 
         match row {
-            Row::Place(place) | Row::Bookmark(place) if place.available && !place.trash => {
+            Row::Place(place) | Row::Bookmark(place)
+                if place.available && place.trash_count.is_none() =>
+            {
                 Some((rect, &place.path, false))
             }
+
             Row::Drive(drive) => Some((rect, devices::root(drive, &self.spaces)?, true)),
             _ => None,
         }

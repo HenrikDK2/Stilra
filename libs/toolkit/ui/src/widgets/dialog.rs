@@ -15,6 +15,8 @@ pub struct DialogCard {
 }
 
 impl DialogCard {
+    pub(super) const TITLE: Style = Style::new(17, 650);
+
     /// Center within an already width-constrained area.
     pub fn within(area: Rect, height: i32) -> Self {
         let card = Rect::new(
@@ -68,9 +70,17 @@ impl DialogCard {
     }
 
     pub fn paint_title(self, brush: &mut Brush, title: &str, area: Rect) {
+        self.paint_scrim(brush);
+        self.paint_content(brush, title, area);
+    }
+
+    pub fn paint_scrim(self, brush: &mut Brush) {
         brush.painter.fill(self.backdrop, 0, brush.theme.shadow);
-        brush.popover(self.card, 14, false);
-        brush.label_left(title, Style::new(17, 650), area, brush.theme.text1);
+    }
+
+    pub fn paint_content(self, brush: &mut Brush, title: &str, area: Rect) {
+        self.paint_bordered(brush);
+        brush.label_ellipsized(title, Self::TITLE, area, brush.theme.text1);
     }
 }
 

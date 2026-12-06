@@ -141,7 +141,7 @@ impl App {
             let kind = if self.sidebar.drive_at(self.layout.sidebar, (x, y)).is_some() {
                 MenuKind::Device
             } else {
-                MenuKind::Place
+                MenuKind::Place(self.sidebar.offers_empty_trash(&path))
             };
             (kind, Some(path))
         } else if self.layout.items.contains(x, y) {

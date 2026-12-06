@@ -80,7 +80,10 @@ def complete_footer(frame, resting, baseline):
     def contrast(first, second):
         return max(abs(a - b) for a, b in zip(first, second, strict=True))
 
-    for x in (777, 1143):
+    if contrast(frame.pixel(777, top + 4), frame.pixel(777, top - 4)) > 2:
+        return False
+
+    for x in (960, 1105):
         above = frame.pixel(x, top - 4)
         below = frame.pixel(x, top + 44)
 

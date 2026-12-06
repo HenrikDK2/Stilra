@@ -10,7 +10,7 @@ pub struct Place {
     pub name: String,
     pub path: PathBuf,
     pub available: bool,
-    pub trash: bool,
+    pub trash_count: Option<usize>,
 }
 
 pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
@@ -47,7 +47,7 @@ pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
             .map(|root| root.count())
             .sum::<usize>();
         places.push(Place {
-            trash: true,
+            trash_count: Some(count),
             ..place(format!("Trash ({count})"), path)
         });
     }
@@ -87,6 +87,6 @@ fn place(name: impl Into<String>, path: PathBuf) -> Place {
         name: name.into(),
         path,
         available,
-        trash: false,
+        trash_count: None,
     }
 }

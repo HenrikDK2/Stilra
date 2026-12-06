@@ -12,8 +12,10 @@ FOCUS = bytes((25, 231, 242))
 EMPTY = bytes((49, 86, 119))
 RECEIVER = bytes((135, 47, 105))
 POPOVER = bytes((73, 51, 102))
-DESTRUCTIVE = bytes((255, 107, 94))
-CONFIRM_BUTTON_AREA = (1100, 620, 310, 64)
+DESTRUCTIVE = bytes((255, 140, 144))
+OLD_DESTRUCTIVE = bytes((255, 107, 94))
+TRASH_BANNER = (0, 100, 320, 180)
+CONFIRM_BUTTON_AREA = (1030, 550, 385, 135)
 DELETE_KEY = "code111"  # Linux evdev KEY_DELETE
 
 
@@ -63,14 +65,12 @@ def color_run(frame, color):
 
 
 def trash_button(desktop):
-    banner = (0, 100, 1920, 180)
-
     with deadline("Trash has no Empty button"):
-        frame = desktop.until_frame(lambda shot: color_run(shot.crop(*banner), EMPTY))
+        frame = desktop.until_frame(lambda shot: color_run(shot.crop(*TRASH_BANNER), EMPTY))
 
-    x, y = color_run(frame.crop(*banner), EMPTY)
+    x, y = color_run(frame.crop(*TRASH_BANNER), EMPTY)
 
-    return x, y + banner[1]
+    return x, y + TRASH_BANNER[1]
 
 
 def click(desktop, x, y, button="left"):
@@ -79,18 +79,26 @@ def click(desktop, x, y, button="left"):
 
 def confirm_frame(desktop, message, trigger):
     with deadline(message):
-        return desktop.until_frame(
-            lambda shot: (
-                POPOVER * 24 in shot.crop(800, 450, 700, 245).data
-                and color_run(shot.crop(*CONFIRM_BUTTON_AREA), DESTRUCTIVE)
-            ),
-            trigger=trigger,
-        )
+        return desktop.until_frame(confirm_action, trigger=trigger)
+
+
+def confirm_action(frame):
+    area = frame.crop(*CONFIRM_BUTTON_AREA)
+    old_fill = color_run(area, OLD_DESTRUCTIVE)
+
+    if old_fill:
+        x, y = old_fill
+        return CONFIRM_BUTTON_AREA[0] + x, CONFIRM_BUTTON_AREA[1] + y + 3
+
+    for y in range(area.height):
+        red = area.row(y).find(DESTRUCTIVE)
+
+        if red >= 0 and red % 3 == 0:
+            return CONFIRM_BUTTON_AREA[0] + red // 3, CONFIRM_BUTTON_AREA[1] + y
 
 
 def accept_confirmation(desktop, frame):
-    x, y = color_run(frame.crop(*CONFIRM_BUTTON_AREA), DESTRUCTIVE)
-    click(desktop, CONFIRM_BUTTON_AREA[0] + x, CONFIRM_BUTTON_AREA[1] + y + 3)
+    click(desktop, *confirm_action(frame))
 
 
 def trash_cases(desktop, trash, listed, trace):
@@ -132,6 +140,47 @@ def empty_trash(desktop, trash, trace):
     trace(b"files-op-done kind=empty-trash status=ok")
     trace(b"files-trash label=Trash (0)")
     assert all(not list(directory.iterdir()) for directory in trash)
+
+    desktop.step("see Empty disappear when Trash reaches zero")
+
+    with deadline("Empty button stayed visible with Trash (0)"):
+        desktop.until_frame(lambda shot: color_run(shot.crop(*TRASH_BANNER), EMPTY) is None)
+
+    assert_compact_frost(confirmation)
+
+
+def assert_compact_frost(frame):
+    # The test theme uses a purple glass tint, distinct from Files' list colors.
+    # Measure its widest horizontal run above the body and buttons.
+    widest = (0, 0, 0)
+
+    for y in range(440, 575):
+        start = None
+
+        for x in range(730, 1520):
+            red, green, blue = frame.pixel(x, y)
+            glass = 45 < red < 130 and blue - red > 21 and blue - green > 34
+
+            if glass:
+                if start is None:
+                    start = x
+            elif start is not None:
+                widest = max(widest, (x - start, start, y))
+                start = None
+
+        if start is not None:
+            widest = max(widest, (1520 - start, start, y))
+
+    width, start, y = widest
+    assert 400 <= width <= 486, f"Expected a compact card at 1.15, saw a {width}px glass run"
+    backdrop = frame.pixel(start - 24, y)
+    mixed = tuple((217 * tint + 38 * under + 127) // 255 for tint, under in zip(POPOVER, backdrop))
+    pixels = [frame.pixel(x, y) for x in range(start + 16, start + width - 16)]
+    glass_pixels = sum(
+        max(abs(channel - expected) for channel, expected in zip(pixel, mixed)) <= 2
+        for pixel in pixels
+    )
+    assert glass_pixels >= len(pixels) * 0.95, f"Card lacks Frost pixels near {mixed}"
 
 
 def delete_from_menu(desktop, trash, listed, trace):
@@ -224,7 +273,10 @@ def drop_into_peer(desktop, folder, listed):
     target = destination / "Drop"
     target.mkdir(parents=True)
     config = destination / ".files.conf"
-    config.write_text(f"theme {{\n card = #872f69\n focus = #{FOCUS.hex()}\n}}\n")
+    config.write_text(
+        f"files {{\n translucent = no\n}}\ntheme {{\n popover = #{RECEIVER.hex()}\n"
+        f" focus = #{FOCUS.hex()}\n}}\n"
+    )
     env = desktop.env.copy()
     env.pop("DBUS_SESSION_BUS_ADDRESS")
     started = time.monotonic_ns()
@@ -234,23 +286,19 @@ def drop_into_peer(desktop, folder, listed):
             first_map(desktop, rb'app_id=Some\("files"\)', started)
             banner = (0, 100, 1920, 180)
 
-            def client_buttons(shot):
-                strip = shot.crop(*banner)
-                return all(color_run(strip, color) for color in (EMPTY, RECEIVER))
-
-            frame = desktop.until_frame(client_buttons).crop(*banner)
-            source_x, _ = color_run(frame, EMPTY)
-            receiver_x, _ = color_run(frame, RECEIVER)
+            frame = desktop.region(banner, lambda strip: color_run(strip, RECEIVER))
+            receiver_x = color_run(frame, RECEIVER)[0] - 8
+            source_x = (receiver_x + frame.width // 2) % frame.width
 
             with DirectoryEvents(target, CREATE | MOVED_TO) as events:
                 with deadline("Second Files client did not accept the drag"):
                     desktop.until_frame(
-                        lambda shot: FOCUS * 12 in shot.crop(receiver_x + 60, 98, 70, 28).data,
+                        lambda shot: FOCUS * 12 in shot.crop(receiver_x + 285, 98, 70, 28).data,
                         trigger=lambda: desktop.pointer(
-                            f"move {source_x + 140} 113",
+                            f"move {source_x + 370} 113",
                             "button left down",
-                            f"move {source_x + 150} 140",
-                            f"move {receiver_x + 140} 113",
+                            f"move {source_x + 380} 140",
+                            f"move {receiver_x + 370} 113",
                         ),
                     )
 

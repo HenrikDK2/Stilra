@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use crate::{
-    ui::Rect,
+    Frost, FrostRegion,
+    ui::{Brush, Rect, Widgets},
     wl::{
-        BufferData, Error, Globals, Size, SlotRing,
+        BufferData, Error, Globals, Scale, Size, SlotRing,
         wayland_client::{
             Dispatch, QueueHandle,
             protocol::{
@@ -23,6 +24,9 @@ use crate::{
     },
 };
 
+use stilra_wlclient::wayland_protocols::ext::background_effect::v1::client::
+    ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+
 /// A synchronized child that displays a movable crop from a retained image.
 ///
 /// ```no_run
@@ -39,7 +43,8 @@ pub struct CroppedSurface {
     buffers: SlotRing,
     pixels: Vec<u32>,
     size: Size,
-    last_crop: Option<((i32, i32), Rect)>,
+    last_crop: Option<(Rect, Rect)>,
+    frost_region: FrostRegion,
 }
 
 impl CroppedSurface {
@@ -77,6 +82,7 @@ impl CroppedSurface {
             pixels: Vec::new(),
             size: Size::new(0, 0),
             last_crop: None,
+            frost_region: FrostRegion::default(),
         })
     }
 
@@ -115,7 +121,61 @@ impl CroppedSurface {
 
     /// Selects a source rectangle in buffer pixels and its parent-relative position.
     pub fn crop(&mut self, position: (i32, i32), source: Rect) {
-        let key = (position, source);
+        let destination = Rect::new(position.0, position.1, source.width, source.height);
+        self.present(destination, source);
+    }
+
+    /// Paint a bounded, input-transparent glass layer for the next parent commit.
+    pub fn paint_frosted<D>(
+        &mut self,
+        (shm, queue, frost): (&WlShm, &QueueHandle<D>, &Frost),
+        destination: Rect,
+        scale: Scale,
+        mut widgets: Widgets<'_>,
+        draw: impl FnOnce(&mut Brush),
+    ) -> Result<bool, Error>
+    where
+        D: Dispatch<WlBuffer, Arc<BufferData>>
+            + Dispatch<WlShmPool, ()>
+            + Dispatch<WlRegion, ()>
+            + Dispatch<ExtBackgroundEffectSurfaceV1, ()>
+            + 'static,
+    {
+        let area = Rect::new(0, 0, destination.width, destination.height);
+        let source = area.scaled(scale);
+        let size = Size::new(source.width as u32, source.height as u32);
+        let Some(slot) = self.buffers.acquire(shm, queue, size)? else {
+            return Ok(false);
+        };
+
+        self.pixels
+            .resize(size.width as usize * size.height as usize, 0);
+        self.pixels.fill(0);
+        widgets.begin_frost(frost.supported());
+        widgets.draw(&mut self.pixels, area, scale, draw);
+        frost.stage(
+            &mut self.frost_region,
+            &self.child,
+            queue,
+            widgets.frost_shapes(),
+            (0, 0),
+        );
+        slot.memory().copy_pixels(0, &self.pixels);
+        slot.attach(&self.child);
+        self.child.damage_buffer(0, 0, source.width, source.height);
+        self.size = size;
+
+        if self.last_crop == Some((destination, source)) {
+            self.child.commit();
+        } else {
+            self.present(destination, source);
+        }
+
+        Ok(true)
+    }
+
+    fn present(&mut self, destination: Rect, source: Rect) {
+        let key = (destination, source);
 
         if self.last_crop == Some(key)
             || source.is_empty()
@@ -127,14 +187,15 @@ impl CroppedSurface {
             return;
         }
 
-        self.role.set_position(position.0, position.1);
+        self.role.set_position(destination.x, destination.y);
         self.viewport.set_source(
             source.x.into(),
             source.y.into(),
             source.width.into(),
             source.height.into(),
         );
-        self.viewport.set_destination(source.width, source.height);
+        self.viewport
+            .set_destination(destination.width, destination.height);
         self.child.commit();
         self.last_crop = Some(key);
     }
@@ -145,6 +206,7 @@ impl CroppedSurface {
             self.child.attach(None, 0, 0);
             self.child.commit();
             self.buffers.free_memory();
+            self.pixels.clear();
             true
         } else {
             false
@@ -158,6 +220,7 @@ impl CroppedSurface {
 
 impl Drop for CroppedSurface {
     fn drop(&mut self) {
+        self.frost_region = FrostRegion::default();
         self.viewport.destroy();
         self.role.destroy();
         self.child.destroy();

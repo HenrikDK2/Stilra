@@ -1,11 +1,11 @@
 mod paint;
 
-use std::path::PathBuf;
+use std::{borrow::Cow, path::PathBuf};
 
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
     ui::{
-        Rect,
+        Rect, Text,
         widgets::{ButtonStrip, ConfirmDialog, Decision, DialogCard},
     },
     wl::KeyEvent,
@@ -143,12 +143,65 @@ pub(super) fn sheet(layout: Layout) -> DialogCard {
     DialogCard::centered(layout.list.area(), 600, 210)
 }
 
+fn delete_content(kind: Kind, count: usize) -> (&'static str, Cow<'static, str>, &'static str) {
+    if kind == Kind::EmptyTrash {
+        return (
+            "Empty Trash?",
+            "Permanently delete items from Trash on all mounted volumes?".into(),
+            "Empty Trash",
+        );
+    }
+
+    let items = if count == 1 { "item" } else { "items" };
+
+    (
+        "Delete permanently?",
+        format!("Permanently delete {count} selected {items}?").into(),
+        "Delete permanently",
+    )
+}
+
+impl Operations {
+    pub(in crate::app) fn dialog_card(
+        &self,
+        layout: Layout,
+        text: &mut Text,
+    ) -> Option<DialogCard> {
+        if !self.sheet {
+            return None;
+        }
+
+        match self.visible_dialog()? {
+            Dialog::Delete(kind, paths, confirm) => {
+                let (title, body, _) = delete_content(*kind, paths.len());
+                Some(confirm.card(text, layout.list.area(), title, &body))
+            }
+            Dialog::Conflict { .. } => Some(DialogCard::centered(layout.list.area(), 420, 210)),
+            _ => None,
+        }
+    }
+}
+
+fn actions(card: DialogCard, dialog: &Dialog) -> ButtonStrip {
+    let buttons = ButtonStrip::new(card.footer(), dialog.choices().len());
+
+    if matches!(dialog, Dialog::Conflict { .. }) {
+        buttons.trailing(114)
+    } else {
+        buttons
+    }
+}
+
 fn checkbox(card: DialogCard) -> Rect {
     card.row(120, 30)
 }
 
 impl App {
     pub(in crate::app) fn confirm_empty_trash(&mut self) {
+        if !self.sidebar.can_empty_trash() {
+            return;
+        }
+
         self.ops.confirmation = Some(Dialog::empty_trash());
         self.ops.sheet = true;
         self.operation_damage();
@@ -236,7 +289,10 @@ impl App {
             return false;
         }
 
-        let card = sheet(self.layout);
+        let card = self
+            .ops
+            .dialog_card(self.layout, &mut self.text)
+            .unwrap_or_else(|| sheet(self.layout));
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
             Some(Dialog::Delete(_, _, confirm)) => {
@@ -253,7 +309,7 @@ impl App {
             Some(dialog) => {
                 let choices = dialog.choices();
 
-                if let Some(index) = ButtonStrip::new(card.footer(), choices.len()).hit(x, y) {
+                if let Some(index) = actions(card, dialog).hit(x, y) {
                     let answer = choices[index].0;
                     let all = dialog.all();
                     self.resume_operation(answer, all);
