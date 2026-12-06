@@ -69,15 +69,12 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | `bug/electron-dmabuf` | dmabuf-rgba |
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
-| `bug/greetd-command` | authenticate at the greeter |
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/passwd-shell` | terminal |
-| `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
-| `bug/session-teardown` | start Weston after logout |
 | `bug/terminal-blur` | terminal |
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
@@ -153,3 +150,14 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | windows |
 | `wm/reload` | reload |
+
+## NixOS VM
+
+| Guest coverage | Subtest |
+| --- | --- |
+| Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
+| Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
+| Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |
+| The lock takes keyboard focus and the user's password unlocks it | lock and unlock session |
+| Logout clears the session and the greeter starts the selected Weston session (session-teardown) | start Weston after logout |
+| Shared desktop cases run in private headless sessions on software and on Vulkan when lavapipe is available | shared desktop cases |

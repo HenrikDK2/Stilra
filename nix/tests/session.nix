@@ -31,13 +31,36 @@ let
       Type=Application
     '';
   };
+  loggedSession = pkgs.writeTextFile {
+    name = "stilra-test-session";
+    destination = "/share/wayland-sessions/stilra.desktop";
+    passthru.providedSessions = [ "stilra" ];
+    text = ''
+      [Desktop Entry]
+      Name=Stilra
+      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server ${packages.compositor}/bin/stilra-session
+      DesktopNames=wm
+      Type=Application
+    '';
+  };
+  authorize = pkgs.writeShellScriptBin "journey-authorize" ''
+    status=0
+    pkexec ${pkgs.coreutils}/bin/touch /run/journey-authorized || status=$?
+    echo "$status" | ${pkgs.systemd}/bin/systemd-cat --identifier=journey-pkexec
+  '';
 in pkgs.testers.nixosTest {
   name = "stilra-session";
-  nodes.machine = {
+  extraPythonPackages = python: [
+    (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
+      install -Dm644 ${../../scripts/journey/log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
+      install -Dm644 ${../../scripts/lib/directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
+    ''))
+  ];
+  nodes.machine = { lib, ... }: {
     imports = [ module ];
     nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
     services.stilra.greeter = { enable = true; users = [ "alice" ]; };
-    services.displayManager.sessionPackages = [ alternate ];
+    services.displayManager.sessionPackages = lib.mkForce [ loggedSession alternate ];
     users.users.alice = {
       isNormalUser = true;
       uid = 1000;
@@ -46,22 +69,24 @@ in pkgs.testers.nixosTest {
       extraGroups = [ "wheel" ];
       shell = pkgs.fish;
     };
-    environment.systemPackages = [ pkgs.foot ];
+    environment.systemPackages = [ pkgs.foot authorize ];
+    security.polkit = { enable = true; enablePkexecWrapper = true; };
     programs.stilra.settings.terminal = "foot";
     programs.fish.enable = true;
     programs.stilra.installDefaults = true;
     programs.stilra.settings.output.scale = 1.15;
     hardware.graphics.enable = true;
     virtualisation = { memorySize = 3072; cores = 2; qemu.options = [ "-vga virtio" "-device virtio-keyboard-pci" "-device virtio-mouse-pci" ]; };
-    systemd.services.greetd.preStart = ''
-      for spec in "greeter /var/lib/stilra-greeter/logs" "alice /home/alice/.local/state/stilra/logs"; do
-        set -- $spec
-        mkdir -p "$2"
-        mount --bind "/tmp/shared/$1" "$2"
-        chown -R "$1" "$2"
-      done
-    '';
-    systemd.services.greetd.environment.WAYLAND_DEBUG = "client";
+    systemd.services.journey-logs = {
+      requiredBy = [ "greetd.service" ];
+      before = [ "greetd.service" ];
+      unitConfig.RequiresMountsFor = "/tmp/shared";
+      serviceConfig.ExecStart = ''
+        ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.systemd}/bin/journalctl --boot --follow --lines=all --output=cat "--grep=level=(Warn|Error) component="
+      '';
+      serviceConfig.StandardOutput = "append:/tmp/shared/guest/session.log";
+    };
+    systemd.services.greetd.environment.WAYLAND_DEBUG = "server";
     systemd.paths.test-weston = {
       wantedBy = [ "multi-user.target" ];
       pathConfig.PathExists = "/run/user/1000/test-weston";
@@ -74,35 +99,54 @@ in pkgs.testers.nixosTest {
 
   testScript = ''
     import shlex
+    from datetime import timedelta
+    from directory_events import CREATE, MODIFY, DirectoryEvents
+    from log_guard import LogGuard
 
     def event(pattern, *filters):
-        machine.succeed(shlex.join(["${journalEvent}", pattern, *filters]), timeout=60)
+        wait = shlex.join(["timeout", "90s", "${journalEvent}", pattern, *filters])
+        recent = shlex.join(["journalctl", "--boot", "--no-pager", "-n", "40", *filters])
+        machine.succeed(f"{wait} || {{ {recent}; exit 1; }}", timeout=timedelta(minutes=2))
+
+    def after_now():
+        cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
+        assert cursor
+        return "--after-cursor=" + cursor
 
     def greeter(*filters):
         event(r"wl_keyboard[@#]\d+\.enter", "SYSLOG_IDENTIFIER=stilra-greeter", *filters)
 
-    import sys
-    sys.path[:0] = ["${../../scripts/journey}", "${../../scripts/lib}"]
-    from log_guard import LogGuard
-
-    guard = LogGuard(machine.shared_dir / "greeter", machine.shared_dir / "alice")
+    kms_software = (
+        "renderer",
+        r"Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; using software",
+        "The guest's virtio display exposes KMS without Vulkan device sharing",
+    )
+    logs = machine.shared_dir / "guest"
+    guard = LogGuard(logs)
     with guard:
+        guard.begin("authenticate at the greeter", [kms_software])
         machine.start()
-        guard.begin("authenticate at the greeter")
-        with machine.subtest("authenticate at the greeter"):
+        with subtest("authenticate at the greeter"):
             greeter()
             guard.begin("reject wrong password", [
+                kms_software,
                 ("auth", "greetd reply", "PAM rejects the deliberately wrong password")
             ])
             machine.send_chars("wrong\n")
             event(r"category=auth .*denied=true .*msg=greetd reply", "SYSLOG_IDENTIFIER=stilra-greeter")
-            guard.begin("accept correct password")
+            relay = logs / "session.log"
+            with DirectoryEvents(logs, CREATE | MODIFY) as watch:
+                changes = watch.names(timeout=90)
+                while not relay.exists() or "denied=true msg=greetd reply\n" not in relay.read_text():
+                    assert next(changes, None) is not None, "log relay missed PAM rejection"
+            guard.begin("accept correct password", [kms_software])
             machine.send_chars("test\n")
-        guard.begin("inspect session environment")
+            event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")
+        guard.begin("inspect session environment", [kms_software])
         manager = "systemctl --user --machine=alice@.host"
         run = "systemd-run --user --machine=alice@.host --pipe --wait --quiet "
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
-                        timeout=60)
+                        timeout=timedelta(minutes=2))
         machine.succeed(run + "sh -ec " + shlex.quote("""
           test "$SHELL" = "$(getent passwd alice | cut -d: -f7)"
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
@@ -125,52 +169,57 @@ in pkgs.testers.nixosTest {
           done
           exit 1
         """))
-        with machine.subtest("virtio pointer and keyboard"):
+        with subtest("virtio pointer and keyboard"):
             guard.begin("click Files using virtio input")
-            machine.send_monitor_command("mouse_move 25 15")
+            machine.send_monitor_command("mouse_move -4096 -4096")
+            machine.send_monitor_command("mouse_move 240 180")
             machine.send_monitor_command("mouse_button 1")
             machine.send_monitor_command("mouse_button 0")
             event(r"wl_pointer[@#]\d+\.button", "_SYSTEMD_USER_UNIT=files-test.service")
-        with machine.subtest("cancel and authenticate pkexec"):
+        with subtest("cancel and authenticate pkexec"):
             guard.begin("cancel and authenticate pkexec")
             machine.send_key("meta_l-ret")
             event(r'app_id=Some\("foot"\).*msg=first map')
-            for cancel in (True, False):
-                cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
-                machine.send_chars("pkexec touch /run/journey-authorized\n")
-                event(r'namespace="stilra-polkit".*msg=first map', "--after-cursor=" + cursor)
+            for cancel, status in ((True, 126), (False, 0)):
+                after = after_now()
+                machine.send_chars("journey-authorize\n")
+                event(r'namespace="stilra-polkit".*msg=first map', after)
                 if cancel:
                     machine.send_key("esc")
-                    machine.fail("test -e /run/journey-authorized")
                 else:
                     machine.send_chars("test\n")
-                    event("journey-authorized", "SYSLOG_IDENTIFIER=pkexec", "--after-cursor=" + cursor)
+
+                event(f"^{status}$", "SYSLOG_IDENTIFIER=journey-pkexec", after)
+                if cancel:
+                    machine.fail("test -e /run/journey-authorized")
+                else:
                     machine.succeed("test -e /run/journey-authorized")
-        with machine.subtest("lock and unlock session"):
+        with subtest("lock and unlock session"):
             guard.begin("lock and unlock session")
+            after = after_now()
             machine.send_key("meta_l-l")
-            event(r"ext_session_lock_v1[@#]\d+\.locked")
+            event(r"ext_session_lock_v1[@#]\d+\.locked", after)
+            event(r"ext_session_lock_surface_v1[@#]\d+\.ack_configure", after)
             machine.send_chars("test\n")
-            event(r"ext_session_lock_v1[@#]\d+\.unlock_and_destroy")
-        guard.begin("log out and select Weston")
-        imported = machine.succeed(manager + " show-environment")
-        names = {line.partition("=")[0] for line in imported.splitlines()}
-        names &= set("SHELL PATH XDG_RUNTIME_DIR XDG_DATA_HOME XDG_DATA_DIRS XDG_CONFIG_HOME XDG_CONFIG_DIRS WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH NIXOS_OZONE_WL ELECTRON_OZONE_PLATFORM_HINT".split())
-        cursor = machine.succeed("journalctl -n1 --show-cursor -o cat | sed -n 's/^-- cursor: //p'").strip()
-        assert cursor
-        machine.send_key("ctrl-alt-backspace")
-        greeter("--after-cursor=" + cursor)
-        remaining = machine.succeed(manager + " show-environment")
-        machine.fail(manager + " is-active --quiet graphical-session.target")
-        assert names.isdisjoint(line.partition("=")[0] for line in remaining.splitlines()), remaining
-        for key in ("tab", "tab", "tab", "ret", "down", "ret"):
-            machine.send_key(key)
-        machine.send_chars("test\n")
-        event("alternate-session-ready", "_SYSTEMD_UNIT=test-weston.service")
-        machine.succeed("test -S /run/user/1000/test-weston")
-        with machine.subtest("start Weston after logout"):
+            event(r"ext_session_lock_v1[@#]\d+\.unlock_and_destroy", after)
+        with subtest("start Weston after logout"):
+            guard.begin("log out and select Weston", [kms_software])
+            imported = machine.succeed(manager + " show-environment")
+            names = {line.partition("=")[0] for line in imported.splitlines()}
+            names &= set("SHELL PATH XDG_RUNTIME_DIR XDG_DATA_HOME XDG_DATA_DIRS XDG_CONFIG_HOME XDG_CONFIG_DIRS WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH NIXOS_OZONE_WL ELECTRON_OZONE_PLATFORM_HINT".split())
+            after = after_now()
+            machine.send_key("ctrl-alt-backspace")
+            greeter(after)
+            remaining = machine.succeed(manager + " show-environment")
+            machine.fail(manager + " is-active --quiet graphical-session.target")
+            assert names.isdisjoint(line.partition("=")[0] for line in remaining.splitlines()), remaining
+            for key in ("shift-tab", "shift-tab", "shift-tab", "ret", "down", "ret"):
+                machine.send_key(key)
+            machine.send_chars("test\n")
+            event("alternate-session-ready", "_SYSTEMD_UNIT=test-weston.service")
+            machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
-        with machine.subtest("shared desktop cases on software and Vulkan"):
-            machine.succeed("runuser -u alice -- ${suite}", timeout=1800)
+        with subtest("shared desktop cases"):
+            print(machine.succeed("runuser -u alice -- ${suite}", timeout=timedelta(minutes=40)))
   '';
 }
