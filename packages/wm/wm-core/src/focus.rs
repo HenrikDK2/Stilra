@@ -25,6 +25,8 @@ struct Window {
     slot: usize,
     /// Last floating rectangle, restored when the window floats again.
     saved: Option<Rect>,
+    /// The current tiled placement came from a drag drop.
+    placed_by_drop: bool,
     /// Column chosen by a manual drop on this workspace's layout.
     column: Option<usize>,
     /// Current outer rectangle in output coordinates.
@@ -258,6 +260,7 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: opening_slot,
                 saved: None,
+                placed_by_drop: false,
                 column: None,
                 rect: geometry.map(|rect| bounded(rect, area)).unwrap_or_default(),
             },

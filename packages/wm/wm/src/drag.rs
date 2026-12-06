@@ -1,6 +1,7 @@
 use crate::state::{State, Surface};
 use crate::trace::Event;
 use wm_core::floating::Grab;
+use wm_core::layout::Rect;
 
 mod tile;
 
@@ -39,6 +40,16 @@ impl State {
     }
 
     pub fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {
+        self.set_floating_at(id, on, center, None);
+    }
+
+    fn set_floating_at(
+        &mut self,
+        id: u32,
+        on: bool,
+        center: Option<(i32, i32)>,
+        move_origin: Option<Rect>,
+    ) {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.id == id) else {
             return;
         };
@@ -59,13 +70,13 @@ impl State {
         let first = on && !s.ever_floated && s.top.is_some();
 
         if self.model.set_float(id, on, r) {
-            s.prefer_size = first;
+            s.prefer_size = first && move_origin.is_none();
             s.configured = None;
             s.anchor_buffer = (false, false);
             s.ever_floated |= on;
             s.resize_serial = None;
 
-            if let Some(rect) = self.model.rect(id) {
+            if let Some(rect) = move_origin.or_else(|| self.model.rect(id)) {
                 self.model.place(id, rect);
             }
 
@@ -80,7 +91,15 @@ impl State {
         };
 
         let (x, y) = (self.host.position.0 as i32, self.host.position.1 as i32);
-        self.set_floating(id, true, Some((x, y)));
+        let move_origin = (!resize && button == 272)
+            .then(|| self.model.placed_tile(id))
+            .flatten();
+
+        if move_origin.is_some() {
+            self.model.focus(id);
+        }
+
+        self.set_floating_at(id, true, Some((x, y)), move_origin);
         self.model.focus(id);
 
         if self.model.fullscreen(id) {

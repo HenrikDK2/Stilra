@@ -130,6 +130,7 @@ impl Desktop {
         let old = self.spaces[active].area;
         let destination = &mut self.spaces[workspace];
         window.column = None;
+        window.placed_by_drop = false;
         window.floating |= destination.floating_mode;
 
         if window.floating && destination.area != old {

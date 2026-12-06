@@ -54,7 +54,9 @@ Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 95% cadence assertion still fails.
 
 `windows` checks equal physical gaps between tiles, output edges and the
-panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.
+panel at scale 1.15, then checks Shift-drag previews and two consecutive drops
+into empty zones. The second drag follows the pointer from the current tile.
+It then checks a plain drag and a keyboard nudge of the dropped window.
 It closes foot while its opening animation is still running and checks that
 the desktop reappears without a renderer warning.
 On both headless renderers at scale 1.15 it checks the full-area and two-window
@@ -121,6 +123,7 @@ overrides the wide default.
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
 | `bug/session-teardown` | start Weston after logout |
+| `bug/shift-drag-origin` | windows |
 | `bug/terminal-blur` | terminal |
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
