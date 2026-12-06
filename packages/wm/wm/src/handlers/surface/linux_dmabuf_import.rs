@@ -67,6 +67,7 @@ impl Image {
         }
 
         let mut ok = true;
+        let rgba = matches!(&self.format, b"AB24" | b"XB24");
 
         for rect in surface.damage.iter() {
             let rect = rect.clip(Rect::new(0, 0, w, h));
@@ -97,6 +98,13 @@ impl Image {
                 let width = rect.w as usize * 4;
 
                 ok &= map.copy_rows(start, self.stride, dest, stride, width, rect.h as usize);
+
+                if rgba {
+                    for row in dest.chunks_mut(stride).take(rect.h as usize) {
+                        swap_red_blue(&mut row[..width]);
+                    }
+                }
+
                 continue;
             }
 
@@ -123,6 +131,10 @@ impl Image {
                         [0, 0, 0, 0xff]
                     });
                 }
+
+                if rgba {
+                    swap_red_blue(dest);
+                }
             }
         }
 
@@ -131,6 +143,12 @@ impl Image {
         }
 
         ok
+    }
+}
+
+fn swap_red_blue(row: &mut [u8]) {
+    for pixel in row.as_chunks_mut::<4>().0 {
+        pixel.swap(0, 2);
     }
 }
 

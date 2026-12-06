@@ -3,6 +3,8 @@ use super::*;
 mod feedback;
 #[path = "dmabuf_gpu_client.rs"]
 mod gpu;
+#[path = "dmabuf_rgba_client.rs"]
+mod rgba;
 #[path = "dmabuf_syncobj_client.rs"]
 mod syncobj;
 #[path = "dmabuf_yuv_client.rs"]
@@ -64,6 +66,10 @@ pub(super) fn exercise(
         return syncobj::exercise(mode, s, queue, &context);
     }
 
+    if matches!(mode, "dma-rgba" | "dma-gpu-rgba") {
+        return rgba::exercise(mode, s, queue, &manager);
+    }
+
     if mode.starts_with("dma-gpu") {
         return gpu::exercise(mode, s, &manager, queue, role);
     }
@@ -89,6 +95,7 @@ pub(super) fn exercise(
     }
 
     let fd = Udmabuf::open()?.create(mem.as_fd(), 0, size as u64)?;
+
     let p = manager.create_params(q, ());
     let add = |idx, offset, stride, modifier| p.add(fd.as_fd(), idx, offset, stride, 0, modifier);
     let stride = 1280;

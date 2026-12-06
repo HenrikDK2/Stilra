@@ -24,11 +24,29 @@ pub fn export_image(
     height: u32,
     content: Content,
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
-    check_export_support(dev, modifier, width, height)?;
+    export_image_as(dev, (Format::AR24, modifier), width, height, content)
+}
+
+/// Export a packed 8-bit RGB image. `Pixels` uses the selected format's byte order.
+pub fn export_image_as(
+    dev: &Rc<Device>,
+    (format, modifier): (Format, Modifier),
+    width: u32,
+    height: u32,
+    content: Content,
+) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
+    if !matches!(
+        format,
+        Format::AR24 | Format::XR24 | Format::AB24 | Format::XB24
+    ) {
+        return Err(Error::other("expected packed 8-bit RGB export format"));
+    }
+
+    check_export_support(dev, (format, modifier), width, height)?;
 
     let mut work = Work::new(dev)?;
     let functions = ProducerFns::load(dev.instance.functions.device_proc, dev.device)?;
-    work.create_exportable_image(modifier, width, height)?;
+    work.create_exportable_image((format, modifier), width, height)?;
 
     if let Content::Pixels(pixels) = &content {
         work.stage_pixels(width, height, pixels)?;
@@ -41,9 +59,14 @@ pub fn export_image(
 }
 
 /// Reject empty or oversized images and modifiers the device cannot export.
-fn check_export_support(dev: &Device, modifier: Modifier, width: u32, height: u32) -> Result<()> {
+fn check_export_support(
+    dev: &Device,
+    (format, modifier): (Format, Modifier),
+    width: u32,
+    height: u32,
+) -> Result<()> {
     let (capabilities, extent) = dev.image_support(
-        VK_FORMAT_B8G8R8A8_UNORM,
+        format.raw(),
         modifier.value,
         VK_IMAGE_USAGE_TRANSFER_DST_BIT,
     )?;
@@ -59,10 +82,7 @@ fn check_export_support(dev: &Device, modifier: Modifier, width: u32, height: u3
         || height == 0
         || width > extent.width
         || height > extent.height
-        || !dev
-            .modifier_properties(VK_FORMAT_B8G8R8A8_UNORM)
-            .iter()
-            .any(advertised)
+        || !dev.modifier_properties(format.raw()).iter().any(advertised)
     {
         return Err(Error::other("unsupported export image"));
     }
@@ -74,7 +94,7 @@ impl Work {
     /// Create `image` with `modifier` and dedicated memory that exports as a dma-buf.
     fn create_exportable_image(
         &mut self,
-        modifier: Modifier,
+        (format, modifier): (Format, Modifier),
         width: u32,
         height: u32,
     ) -> Result<()> {
@@ -87,7 +107,7 @@ impl Work {
         self.create_image(
             width,
             height,
-            (VK_FORMAT_B8G8R8A8_UNORM, 0),
+            (format.raw(), 0),
             VK_IMAGE_USAGE_TRANSFER_DST_BIT,
             from_ref(&modifiers).cast(),
         )?;
