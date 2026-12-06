@@ -3,6 +3,7 @@
 import os
 import subprocess as sp
 from pathlib import Path
+from unittest.mock import patch
 
 import bench_session as bench
 from bench_session import WARMUP, receive, session
@@ -39,6 +40,13 @@ def commit_frames(n, hdr=False, pq=False, measure_cpu=False):
         trace = list(events(s))
 
     return frames(trace, starts[:-1], end=starts[-1]), cpu
+
+
+def terminal_line(count):
+    with patch.dict(os.environ, WM_BENCH_CONTENT="terminal", WM_BENCH_DAMAGE="line"):
+        latency, cpu = commit_frames(count, measure_cpu=True)
+
+    return {"Terminal line commit/frame": latency, "Terminal line CPU/frame": [cpu]}
 
 
 @scenario

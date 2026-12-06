@@ -25,12 +25,13 @@ from bench_suite import (
     MINIMAL_SAMPLES,
     area_accepts_selection,
     area_arguments,
-    scenario_names,
     churn,
+    scenario_names,
     selected_workloads,
+    workload_settings,
 )
 import bench_session as bench
-from desktop_core import EFFECTS, OUTPUT_SIZES
+from desktop_core import OUTPUT_SIZES
 from desktop_zero_copy import gpu_steps
 from bench_churn import MAX_CYCLES
 
@@ -38,6 +39,7 @@ SAMPLES = 1000
 REPEATS = 3
 STARTUP_PAIRS = 8
 DIRECTORY = Path("docs/benchmarks")
+KEEP_WALLPAPER_AREAS = ("color", "idle", "effects", "startup", "components", "video")
 
 
 def measure_gpu(config, count, repeats):
@@ -90,20 +92,15 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         file=sys.stderr,
                         flush=True,
                     )
-                    settings = EFFECTS if effects == "on" else ""
-
-                    if owner == "effects":
-                        settings = f"wallpaper = off\n{settings}"
-
-                    config.write_text(settings)
+                    config.write_text(workload_settings(scenario, effects, owner))
                     window = ResourceWindow(rapl=owner == "energy") if owner != "startup" else None
 
                     environment = {}
 
-                    if scenario in GPU_GAME_WORKLOADS or not (
-                        full
-                        or only
-                        or owner in ("color", "idle", "effects", "startup", "components", "video")
+                    if (
+                        owner == "shm-upload"
+                        or scenario in GPU_GAME_WORKLOADS
+                        or not (full or only or owner in KEEP_WALLPAPER_AREAS)
                     ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
 

@@ -12,8 +12,9 @@ from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
 from bench_startup import STARTUP_SAMPLES as STARTUP_SAMPLES
 from bench_startup import cold_start, startup_workloads
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
-from desktop_commit import client_frames, client_frames_scaled, commit_frames
+from desktop_commit import client_frames, client_frames_scaled, commit_frames, terminal_line
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
+from desktop_core import EFFECTS
 from desktop_game import game_fixed_input
 from desktop_input import FLIP_WORKLOADS
 from desktop_zero_copy import game_latency
@@ -44,6 +45,7 @@ AREAS = (
     "energy",
     "energy-idle",
     "multimonitor",
+    "shm-upload",
     *EXTERNAL_AREAS,
 )
 
@@ -144,6 +146,22 @@ def compose_cpu(count):
     return {"Client commit/frame": latency, "Compose CPU/frame": [cpu]}
 
 
+SHM_UPLOAD_WORKLOADS = (compose_cpu, game_fixed_loaded, terminal_line)
+
+
+def workload_settings(scenario, effects, owner):
+    settings = EFFECTS if effects == "on" else ""
+
+    if owner == "effects":
+        return f"wallpaper = off\n{settings}"
+
+    # Fractional scale forces composition in the fixed scanout row.
+    if owner == "shm-upload" and scenario is not game_fixed_loaded:
+        return settings + "output {\n scale = 1.15\n}\n"
+
+    return settings
+
+
 def video_scaled(count):
     config = Path(os.environ["WM_BENCH_CONFIG"])
     config.write_text(config.read_text() + "output {\n scale = 1.5\n}\n")
@@ -179,6 +197,9 @@ def workload_area(scenario, effects):
 
 
 def scenario_names(area=None):
+    if area == "shm-upload":
+        return [scenario.__name__ for scenario in SHM_UPLOAD_WORKLOADS]
+
     if area == "multimonitor":
         return bench_multimonitor.SCENARIOS
 
@@ -198,7 +219,13 @@ def scenario_names(area=None):
     scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
 
     return sorted(
-        (set(COMPONENT_SCENARIOS) | set(scenario_names("energy-idle")) if area is None else set())
+        (
+            set(COMPONENT_SCENARIOS)
+            | set(scenario_names("energy-idle"))
+            | set(scenario_names("shm-upload"))
+            if area is None
+            else set()
+        )
         | {
             scenario.__name__
             for scenario, effects in scenarios
@@ -208,11 +235,26 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    selectable = ("game", "color", "components", "energy-idle", "startup", "multimonitor")
+    selectable = (
+        "game",
+        "color",
+        "components",
+        "energy-idle",
+        "startup",
+        "multimonitor",
+        "shm-upload",
+    )
     return area in selectable and set(names).issubset(scenario_names(area))
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "shm-upload":
+        for scenario in SHM_UPLOAD_WORKLOADS:
+            if not only or scenario.__name__ in only:
+                yield scenario, "off", area
+
+        return
+
     if area == "capture":
         rows = (capture_copy, capture_sealed, capture_window, short_idle)
 
