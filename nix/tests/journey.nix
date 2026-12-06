@@ -33,7 +33,7 @@ let
   };
   python = pkgs.python3.withPackages (p: [ p.jeepney ]);
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python launcher consumer bubblewrap alacritty firefox foot fuzzel wl-clipboard zenity kdePackages.kdialog
+    python launcher consumer bubblewrap alacritty firefox foot fuzzel grim wl-clipboard zenity kdePackages.kdialog
     bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive glib vulkan-tools
   ]);
 in pkgs.writeShellScript "guest-journey" ''
