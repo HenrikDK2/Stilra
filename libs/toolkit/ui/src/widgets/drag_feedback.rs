@@ -1,4 +1,4 @@
-use crate::{Brush, Rect, Rgba, text::Style, widgets::ItemPreview};
+use crate::{Brush, IconKind, Rect, Rgba, text::Style, widgets::ItemPreview};
 
 /// Paint a drag icon with a stack and item count when the selection has multiple items.
 ///
