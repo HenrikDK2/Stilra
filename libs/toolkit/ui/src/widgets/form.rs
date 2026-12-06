@@ -1,6 +1,82 @@
 use crate::{Rect, TextEdit, interact::State, text::Style};
 
-use super::{Brush, Button};
+use super::{Brush, Button, PasswordField};
+
+/// One line of form feedback with a themed error state.
+/// ```
+/// # use stilra_ui::{Brush, Rect, widgets::FormNotice};
+/// # fn draw(brush: &mut Brush, row: Rect) {
+/// FormNotice::Error("Try again.").paint(brush, row);
+/// # }
+/// ```
+pub enum FormNotice<'a> {
+    Info(&'a str),
+    Error(&'a str),
+}
+
+impl FormNotice<'_> {
+    pub fn paint(self, brush: &mut Brush, row: Rect) {
+        let (label, color) = match self {
+            Self::Info(label) => (label, brush.theme.text2),
+            Self::Error(label) => (label, brush.theme.danger),
+        };
+
+        brush.label_left(label, Style::new(13, 500), row, color);
+    }
+}
+
+/// Label and input with consistent spacing in a form.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::LabeledInput};
+/// let field = LabeledInput::new(Rect::new(0, 0, 300, 56), "Username");
+/// assert_eq!(field.input().height, 36);
+/// ```
+pub struct LabeledInput<'a> {
+    row: Rect,
+    label: &'a str,
+}
+
+impl<'a> LabeledInput<'a> {
+    pub fn new(row: Rect, label: &'a str) -> Self {
+        Self { row, label }
+    }
+
+    pub fn input(&self) -> Rect {
+        Rect::new(
+            self.row.x,
+            self.row.y + 20,
+            self.row.width,
+            (self.row.height - 20).max(0),
+        )
+    }
+
+    pub fn paint_label(&self, brush: &mut Brush) {
+        let label = Rect {
+            height: 18,
+            ..self.row
+        };
+
+        brush.label_left(self.label, Style::new(13, 500), label, brush.theme.text2);
+    }
+
+    pub fn paint_text(&self, brush: &mut Brush, edit: &TextEdit, focused: bool) {
+        self.paint_label(brush);
+        edit.paint_form_field(brush, self.input(), Style::new(14, 500), focused);
+    }
+
+    pub fn paint_secret(
+        &self,
+        brush: &mut Brush,
+        text: &str,
+        echo: bool,
+        error: bool,
+        focused: bool,
+    ) {
+        self.paint_label(brush);
+        PasswordField::paint_reply(brush, self.input(), text, echo, error, focused);
+    }
+}
 
 /// A row of evenly spaced buttons with shared paint and hit bounds.
 ///
