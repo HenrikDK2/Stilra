@@ -1,21 +1,18 @@
 """Collect repeat-based Stage 2 baselines in private headless sessions."""
 
 import argparse
-import json
 import os
 from pathlib import Path
-import shutil
-import subprocess as sp
 import sys
 import tempfile
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
-from bench_build import build_snapshot, git_revision, snapshot_argument
-from bench_deadline import claim_timed, phase
-from bench_report import hostname_hash, make_stage2_report as make_report, record_rows, write_report
-from bench_slot import ACTIVE
+from bench_build import build_snapshot, snapshot_argument
+from bench_deadline import phase
+from bench_report import hostname_hash, make_stage2_report as make_report, record_rows
+from bench_stage2_host import claim_stage2, run_sandboxed
 from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
 from bench_area_apps import app_rows
@@ -221,56 +218,6 @@ def paired_reports(
     ]
 
 
-def claim_stage2():
-    os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-
-    if not os.environ.get(ACTIVE):
-        claim_timed()
-
-    if os.environ.get(ACTIVE) in (None, "none"):
-        sys.exit("Stage 2 benchmarks require a pinned CPU slot")
-
-
-def run_sandboxed(destination):
-    # Keep the host slot lock alive while the isolated child inherits the pin.
-    claim_stage2()
-    target = Path(".target")
-    target.mkdir(exist_ok=True)
-    env = os.environ | {"WM_BENCH_REVISION": git_revision()}
-
-    directory = Path(tempfile.mkdtemp(prefix="stage2-", dir=target))
-    report = directory / "stage2.json"
-    published = False
-
-    try:
-        status = sp.call(
-            [
-                "scripts/dev/sandbox",
-                sys.executable,
-                __file__,
-                *sys.argv[1:],
-                "--keep-checkpoint",
-                "--output",
-                report,
-            ],
-            env=env,
-        )
-
-        if not status:
-            write_report(destination, json.loads(report.read_text()))
-            published = True
-
-        return status
-    finally:
-        checkpoints = list(directory.glob("*.partial.jsonl"))
-
-        if published or not checkpoints:
-            shutil.rmtree(directory)
-        else:
-            for checkpoint in checkpoints:
-                print(f"Stage 2 checkpoint retained at {checkpoint}", file=sys.stderr)
-
-
 def main(*, sandbox=False):
     parser = argparse.ArgumentParser(
         prog="just bench-stage2",
@@ -336,7 +283,7 @@ def main(*, sandbox=False):
         parser.error("--only requires --output for the partial report")
 
     if sandbox:
-        return run_sandboxed(destination)
+        return run_sandboxed(destination, __file__)
 
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
