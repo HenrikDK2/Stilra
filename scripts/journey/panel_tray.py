@@ -88,7 +88,8 @@ def assert_rail_rhythm(frame):
 
     ink = []
 
-    for row in range(frame.height - 110, frame.height - 39):
+    # End between the hour and minute lines, even when a minute glyph has ink at -40.
+    for row in range(frame.height - 110, frame.height - 45):
         backdrop = frame.pixel(10, row)[0]
 
         if any(min(frame.pixel(x, row)) > backdrop + 12 for x in range(24, 59)):
@@ -97,10 +98,12 @@ def assert_rail_rhythm(frame):
 
             ink[-1].append(row)
 
+    assert len(ink) == 3, ink
     chevron, divider, hour = ink
     above = divider[0] - chevron[-1] - 1
     below = hour[0] - divider[-1] - 1
-    assert abs(above - below) <= 2, (above, below)
+    # The hour's first covered row varies by digit and fractional pixel rounding.
+    assert abs(above - below) <= 3, (above, below)
 
 
 def tray_layouts(desktop):
