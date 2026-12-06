@@ -136,18 +136,21 @@ impl GpuTargets {
         self.targets[index].stale.iter()
     }
 
-    /// The frame into `index` painted `dirty`: the other images miss it.
-    pub(crate) fn rendered(&mut self, index: usize, dirty: &Damage) {
+    /// Other images miss the changes in this scene, independent of buffer age.
+    pub(crate) fn damage_others(&mut self, index: usize, dirty: &Damage) {
         for (other, target) in self.targets.iter_mut().enumerate() {
-            if other == index {
-                target.stale.clear();
-                target.usage = Use::Rendered;
-            } else {
+            if other != index {
                 for rect in dirty.iter() {
                     target.stale.add(rect);
                 }
             }
         }
+    }
+
+    pub(crate) fn rendered(&mut self, index: usize) {
+        let target = &mut self.targets[index];
+        target.stale.clear();
+        target.usage = Use::Rendered;
 
         self.last = index;
     }

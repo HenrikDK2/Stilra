@@ -11,6 +11,7 @@ pub struct Events {
     requested: bool,
     /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every completed frame.
     record: Option<std::path::PathBuf>,
+    record_pause: Option<std::path::PathBuf>,
     recorded: u64,
 }
 
@@ -35,6 +36,7 @@ impl Events {
             dump,
             requested: false,
             record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
+            record_pause: std::env::var_os("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
             recorded: 0,
         })
     }
@@ -114,7 +116,10 @@ impl Events {
             && state.seq != self.recorded
         {
             self.recorded = state.seq;
-            dump(&directory.join(format!("{:05}.ppm", state.seq)), state)?;
+
+            if !self.record_pause.as_ref().is_some_and(|path| path.exists()) {
+                dump(&directory.join(format!("{:05}.ppm", state.seq)), state)?;
+            }
         }
 
         if self.requested

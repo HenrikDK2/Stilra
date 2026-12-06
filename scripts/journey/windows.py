@@ -2,12 +2,12 @@
 
 import re
 import shutil
-import subprocess
 import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
 from apps import application
+from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from input_devices import Pad
 from session_io import recorded_frames
@@ -62,40 +62,6 @@ def workspace_cycle(desktop):
 
         desktop.key("Super+" + digit)
         outline(desktop, f"workspace {digit} did not show the sent window")
-
-
-def pointer_drag(desktop, button, start, positions, changes):
-    timings = []
-
-    with subprocess.Popen(
-        ["wm-bench", "pointer"],
-        env=desktop.env,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as pointer:
-        assert pointer.stdout.readline().strip() == "ready"
-
-        def send(command):
-            pointer.stdin.write(command + "\n")
-            pointer.stdin.flush()
-
-            return int(pointer.stdout.readline())
-
-        x, y = start
-        send(f"drag {button} {x} {y}")
-
-        try:
-            for x, y in positions:
-                sent = send(f"move {x} {y}")
-                outline(desktop, f"{button} drag did not update window geometry", changes)
-                timings.append((time.monotonic_ns() - sent) / 1e6)
-        finally:
-            send(f"button {button} up")
-            pointer.stdin.close()
-            assert pointer.wait(timeout=5) == 0
-
-    return timings
 
 
 def move_and_resize(desktop):
@@ -157,6 +123,35 @@ def move_and_resize(desktop):
     desktop.key("Super+f")
     outline(desktop, "leaving fullscreen did not restore the tile", lambda box: box == tiled)
 
+    if "WM_TEST_KMS_TRACE" in desktop.env:
+        drag_with_windows(desktop)
+
+
+def drag_with_windows(desktop):
+    desktop.step("drag floating foot over Files and Alacritty at 120 Hz")
+    desktop.key("Super+t")
+    left, top, right, bottom = outline(
+        desktop, "foot did not float before the cadence drag", lambda box: box[2] - box[0] < 1300
+    )
+    center = ((left + right) // 2, (top + bottom) // 2)
+
+    with ExitStack() as stack:
+        with ExitStack() as grab:
+            with pause_recording(desktop):
+                client(stack, desktop, ["files", desktop.home], rb'app_id=Some\("files"\)')
+                client(
+                    stack, desktop, ["alacritty", "-e", "cat"], rb'app_id=Some\("(?i:alacritty)"\)'
+                )
+                desktop.run("grim", "-t", "ppm", "-g", "0,0 1x1", "-")
+                send = grab.enter_context(held_drag(desktop, "left", center))
+                desktop.drag_interval = drag_cadence(send, center)
+
+            send(f"move {center[0] + 260} {center[1]}")
+
+        outline(desktop, "cadence drag did not move foot", lambda box: box[0] > left + 40)
+
+    desktop.key("Super+t")
+
 
 def float_and_retile(desktop, app, tile):
     desktop.key("Super+t")
@@ -167,6 +162,7 @@ def float_and_retile(desktop, app, tile):
 
 def keyboard_focus(desktop):
     desktop.step("tile and float GTK4 and Qt6 clients with foot")
+    width, height = map(int, desktop.env["WM_BENCH_SIZE"].split("x"))
 
     with ExitStack() as stack:
         gtk = client(
@@ -175,21 +171,25 @@ def keyboard_focus(desktop):
             ["zenity", "--text-info", "--editable", "--filename=/etc/os-release"],
             rb"(?i:zenity)",
         )
-        gtk_tile = outline(desktop, "GTK4 did not tile", lambda box: box[2] - box[0] < 1300)
+        gtk_tile = outline(desktop, "GTK4 did not tile", lambda box: box[2] - box[0] < width * 0.68)
         float_and_retile(desktop, "GTK4", gtk_tile)
         qt = client(stack, desktop, ["kdialog", "--inputbox", "Journey Qt6"], b"kdialog")
-        left = outline(desktop, "Qt6 has no left tile", lambda box: box[0] < 250 and box[2] < 1300)
+        left = outline(
+            desktop, "Qt6 has no left tile", lambda box: box[0] < 250 and box[2] < width * 0.68
+        )
         float_and_retile(desktop, "Qt6", left)
 
         desktop.step("move keyboard focus left, right, up and down between real windows")
         desktop.key("Super+Right")
-        upper = outline(desktop, "right did not focus the upper stack", lambda box: box[0] > 850)
-        vertical = "Down" if upper[3] < 800 else "Up"
+        upper = outline(
+            desktop, "right did not focus the upper stack", lambda box: box[0] > width * 0.44
+        )
+        vertical = "Down" if upper[3] < height * 0.74 else "Up"
         desktop.key("Super+" + vertical)
         lower = outline(
             desktop,
             f"{vertical} did not focus the other stack tile",
-            lambda box: box[0] > 850 and abs(box[1] - upper[1]) > 200,
+            lambda box: box[0] > width * 0.44 and abs(box[1] - upper[1]) > 200,
         )
         desktop.key("Super+" + ("Up" if vertical == "Down" else "Down"))
         outline(desktop, "reverse vertical focus did not restore tile", lambda box: box == upper)

@@ -1,7 +1,7 @@
 use crate::{handlers::presentation::Frame, state::State, trace::Event};
 use stilra_sys::drm::FlipEvent;
 
-const REPAINT_LEAD_NS: u64 = 1_000_000;
+const REPAINT_LEAD_NS: u64 = 4_000_000;
 
 /// Fixed refresh grid anchored by the latest synchronized DRM completion.
 #[derive(Default)]

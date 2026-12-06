@@ -124,6 +124,7 @@ scripts/bench/bench_suite.py
 scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
 scripts/journey/apps.py
+scripts/journey/drag_cadence.py
 scripts/journey/files_cases.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
