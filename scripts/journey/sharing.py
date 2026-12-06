@@ -22,9 +22,9 @@ from share_real_portal import DESKTOP, Bus, Cast, PortalError
 
 
 def prepare(root, env):
-    config = root / "config/xdg-desktop-portal"
-    config.mkdir()
-    portals = root / "data/xdg-desktop-portal/portals"
+    share = root / "share"
+    config = share / "xdg-desktop-portal"
+    portals = config / "portals"
     portals.mkdir(parents=True)
     source = SCRIPTS.parent / "packages/wm/wm-portal/data"
     shutil.copy(source / "wm.portal", portals)
@@ -38,7 +38,7 @@ def prepare(root, env):
         f"[D-BUS Service]\nName={name}\nExec={permission_store}\n"
     )
     env.update(
-        XDG_DESKTOP_PORTAL_DIR=str(portals),
+        XDG_DATA_DIRS=os.pathsep.join((str(share), env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share")),
         PIPEWIRE_RUNTIME_DIR=str(root),
         XDG_CURRENT_DESKTOP="wm",
         XDG_SESSION_TYPE="wayland",
