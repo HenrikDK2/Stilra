@@ -6,6 +6,8 @@ from pathlib import Path
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
 from files_drag_trash import click
+from files_views import CARD
+from visuals import deadline
 
 
 def install_mime_apps(desktop):
@@ -31,8 +33,6 @@ def install_mime_apps(desktop):
 
 
 def verify_default(desktop, image, trace):
-    desktop.step("double-click, press Enter, and click the first row to open the default app")
-
     def double_click():
         desktop.pointer(
             "move 600 113",
@@ -42,14 +42,29 @@ def verify_default(desktop, image, trace):
             "button left up",
         )
 
+    def present_popup(trigger, sample, label):
+        # Configure can arrive before the popup commits a buffer and accepts pointer input.
+        with deadline(f"Files {label} did not appear"):
+            desktop.until_frame(lambda frame: frame.pixel(*sample) == CARD, trigger=trigger)
+
+        return trace(b"files-menu-ready", b"child=false")
+
+    def open_menu():
+        return present_popup(lambda: click(desktop, 600, 113, "right"), (622, 168), "context menu")
+
     def first_row():
-        click(desktop, 600, 113, "right")
-        trace(b"files-menu-ready", b"child=false")
+        open_menu()
         click(desktop, 644, 142)
 
     marker = desktop.home / ".open"
 
-    for trigger in (double_click, lambda: desktop.key("Home", "Return"), first_row):
+    for action, trigger in (
+        ("double-click the file", double_click),
+        ("press Enter on the file", lambda: desktop.key("Home", "Return")),
+        ("click Open in the context menu", first_row),
+    ):
+        desktop.step(f"{action} to launch the default app")
+
         with DirectoryEvents(desktop.home, CREATE) as events:
             with launched_foot(desktop, "journey-open", trigger):
                 assert os.fsencode(marker.name) in events.names(timeout=5)
@@ -59,8 +74,7 @@ def verify_default(desktop, image, trace):
 
     def open_submenu():
         before = desktop.until_frame(lambda _: True)
-        click(desktop, 600, 113, "right")
-        root = trace(b"files-menu-ready", b"child=false")
+        root = open_menu()
         click(desktop, 680, 173)
         child = trace(b"files-menu-ready", b"child=true")
         width = round(int(root.split(b"width=")[1].split()[0]) * 1.15)
@@ -82,8 +96,10 @@ def verify_default(desktop, image, trace):
 
     desktop.step("choose Other application, search and click Set as default")
     width, height = open_submenu()
-    click(desktop, 630 + width, 151 + height - 23)
-    trace(b"files-menu-ready", b"child=false")
+    # Sample above the context menu's inset panel, where only the chooser has a fill.
+    present_popup(
+        lambda: click(desktop, 630 + width, 151 + height - 23), (680, 117), "application chooser"
+    )
     click(desktop, 675, 139)
     desktop.text("journey alternate")
     click(desktop, 635, 177)
