@@ -21,6 +21,7 @@ pub struct Icon {
     pub name: String,
     pub pixmaps: Vec<PixelIcon>,
     private: Vec<String>,
+    symbolic: Vec<String>,
 }
 
 /// Display and interaction state of a registered item.
@@ -40,6 +41,11 @@ pub struct Item {
 }
 
 impl Icon {
+    /// The app's symbolic name and private paths, resolved before its normal icon.
+    pub fn symbolic_names(&self) -> impl Iterator<Item = &str> {
+        self.symbolic.iter().map(String::as_str)
+    }
+
     /// Resolve an app-supplied icon directory before the configured desktop theme.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.private
@@ -67,6 +73,7 @@ impl Item {
 
             Icon {
                 private: private_paths(&theme_path, &name),
+                symbolic: symbolic_paths(&theme_path, &name),
                 name,
                 pixmaps: match properties.get(pixmap) {
                     Some(Value::Array(_, images)) => {
@@ -106,6 +113,22 @@ impl Item {
             },
         })
     }
+}
+
+fn symbolic_paths(root: &str, name: &str) -> Vec<String> {
+    if name.is_empty() || Path::new(name).file_name().is_none_or(|file| file != name) {
+        return Vec::new();
+    }
+
+    let symbolic = if name.ends_with("-symbolic") {
+        name.to_owned()
+    } else {
+        format!("{name}-symbolic")
+    };
+    let mut paths = private_paths(root, &symbolic);
+    paths.push(symbolic);
+
+    paths
 }
 
 fn private_paths(root: &str, name: &str) -> Vec<String> {

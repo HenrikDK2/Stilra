@@ -283,7 +283,8 @@ panel {
 }
 ```
 
-- The tray shows active StatusNotifier items and attention icons above the status group. Passive items and IDs in `tray-hidden` are hidden. Hover shows the item's tooltip. Left click activates or opens a menu-only item, middle click secondary-activates, the wheel scrolls, and right click opens the application's menu. Existing session watchers keep ownership. XEmbed icons are unsupported.
+- Active and attention StatusNotifier items sit above system indicators on the rail surface. The two groups share icon dimensions and hover and pressed states. App-provided symbolic variants use the theme foreground, and full-color icons keep their original colours. Muted, recording and attention states can use the accent. Passive items and IDs in `tray-hidden` are hidden. Hover shows application and system tooltips. Left click activates or opens a menu-only item, middle click secondary-activates, the wheel scrolls, and right click opens the application's menu. Existing session watchers keep ownership. XEmbed icons are unsupported.
+- Up to seven tray items and system indicators use one column and a stacked clock. More use a two-column grid and a one-line clock. The dashboard chevron and clock stay anchored as items change. If the rail runs out of space, trailing tray entries stay off the rail. The clock uses tabular numerals in the configured UI body face, shows the date on hover, and opens the calendar on click.
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Dock launches run the desktop entry's `Exec` directly with the panel's session environment. Launches discard the parent's private Wayland socket and activation metadata.

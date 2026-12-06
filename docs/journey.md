@@ -23,6 +23,8 @@ after enabling the secondary, then checks the primary again after disabling it.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
+It checks the one-column stacked clock at seven items, the two-column one-line
+clock at eight, the return to one column after disconnect, and the date tooltip.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.

@@ -8,11 +8,10 @@ use crate::{
 };
 
 use stilra_tray::{Item, ItemId, Status, Tray};
-use stilra_ui::{Rect, widgets::Menu};
+use stilra_ui::widgets::Menu;
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 pub const SLOTS: usize = 64;
-const PITCH: i32 = 29;
 const ROW_HEIGHT: i32 = 28;
 const PADDING: i32 = 6;
 
@@ -44,24 +43,8 @@ pub enum Command {
 }
 
 impl Rail {
-    fn tray_start(&self) -> usize {
+    pub(crate) fn tray_start(&self) -> usize {
         self.plan.numbers.len() + self.plan.apps.len()
-    }
-
-    pub(crate) fn place_tray(&mut self) {
-        let start = self.tray_start();
-        let slots = &mut self.widgets[start..start + SLOTS];
-        let count = slots
-            .iter()
-            .take_while(|slot| matches!(slot.kind, Kind::Tray(_)))
-            .count();
-        self.tray_top = self.status.y - count.div_ceil(2) as i32 * PITCH;
-
-        for (index, slot) in slots.iter_mut().take(count).enumerate() {
-            let x = if index % 2 == 0 { 8 } else { 37 };
-            let y = self.tray_top + index as i32 / 2 * PITCH;
-            slot.rect = Rect::new(x, y, 27, 27);
-        }
     }
 
     fn show_tray(&mut self, items: &[Option<ItemId>; SLOTS]) -> bool {
@@ -78,12 +61,6 @@ impl Rail {
                 self.focus.forget(index);
                 changed = true;
             }
-        }
-
-        if changed {
-            self.place_tray();
-            self.reposition_live();
-            self.fit_dock();
         }
 
         changed
@@ -125,7 +102,6 @@ impl Screen {
         };
 
         let mut ids = [None; SLOTS];
-        let available = (rail.status.y - 100).max(0) as usize / PITCH as usize * 2;
         let items = content
             .services
             .tray
@@ -135,15 +111,17 @@ impl Screen {
                 item.status != Status::Passive && !content.config.tray_hidden.contains(&item.id)
             });
 
-        for (slot, item) in ids.iter_mut().take(available).zip(items) {
+        for (slot, item) in ids.iter_mut().zip(items) {
             *slot = Some(item.handle);
         }
 
         if rail.show_tray(&ids) {
-            self.dirty[0] = true;
-            self.close_tip();
-            self.tip_hover = None;
-            self.tip_arm = true;
+            if let Some(damage) = rail.layout_indicators() {
+                self.damage_indicators(damage);
+            } else {
+                self.tip_hovered(None);
+            }
+
             self.check_app_menu();
         }
     }
@@ -158,7 +136,11 @@ impl Screen {
                         .find(|item| item.handle == id)
                     && [&item.icon, &item.attention, &item.overlay]
                         .into_iter()
-                        .any(|icon| icon.names().any(|key| key == name))
+                        .any(|icon| {
+                            icon.names()
+                                .chain(icon.symbolic_names())
+                                .any(|key| key == name)
+                        })
                 {
                     self.dirty[index + 1] = true;
                 }

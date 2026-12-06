@@ -69,27 +69,25 @@ impl Widget {
                 colors.outline = theme.on_rec;
             }
             Kind::Status(indicator) => {
-                // Accent only marks state: active is accent, off is dim, the chevron is
-                // a plain affordance. `detail` colors rings and dots, `outline` ring tracks.
                 colors.icon = match indicator.icon {
-                    IconKind::ChevronRight => theme.text3,
                     IconKind::Battery { level, charging } if level < 15 && !charging => {
                         theme.danger
                     }
-                    _ if indicator.available => theme.accent_text,
+                    IconKind::VolumeMute | IconKind::DoNotDisturb => theme.accent_text,
+                    IconKind::Vpn if indicator.available => theme.accent_text,
+                    _ if indicator.available => theme.text1,
                     _ => theme.text3,
                 };
                 colors.detail = theme.accent;
-                colors.outline = theme.track;
             }
             Kind::Clock => {
                 colors.text = theme.text1;
                 colors.detail = theme.text2;
             }
-            Kind::Layout(_) => colors.text = theme.accent_text,
+            Kind::Layout(_) => colors.text = theme.text1,
             Kind::Tray(_) => {
-                colors.fill = theme.card;
-                colors.icon = theme.text2;
+                colors.icon = theme.text1;
+                colors.detail = theme.accent;
             }
         }
 

@@ -1,29 +1,18 @@
-//! Geometry of the rail status group: one neutral card of 28 px icon cells, a divider
-//! between the network and level groups, and the dashboard chevron as its last row.
+//! Placement of the adaptive tray and status groups.
 
-use super::Kind;
-use stilra_raster::IconKind;
+use super::{Rail, Widget};
+use crate::paint::RAIL_WIDTH;
 use stilra_ui::Rect;
 
-/// Card position and size: the rail's inner width.
-const CARD_X: i32 = 8;
-const CARD_WIDTH: i32 = 56;
-const PADDING: i32 = 6;
-
-/// Icon cell: 28 px square, centered in the card, 2 px between cells.
+pub const GLYPH: i32 = 20;
 const CELL: i32 = 28;
-const CELL_X: i32 = CARD_X + (CARD_WIDTH - CELL) / 2;
-const CELL_GAP: i32 = 2;
+const PITCH: i32 = 30;
+const GROUP_GAP: i32 = 4;
+const MIN_TRAY_TOP: i32 = 100;
+const COMPACT_THRESHOLD: usize = 7;
 
-/// Chevron row: nearly the card width, 24 px high.
-const CHEVRON_X: i32 = CARD_X + 4;
-const CHEVRON_WIDTH: i32 = CARD_WIDTH - 8;
-const CHEVRON_HEIGHT: i32 = 24;
-
-/// Clock below the card: stacked HH and MM, no card.
 pub const CLOCK_HEIGHT: i32 = 48;
 pub const CLOCK_BOTTOM: i32 = 12;
-const CLOCK_GAP: i32 = 8;
 
 /// Ten icon slots (including the chevron), plus the keyboard layout label.
 pub const SLOTS: usize = 11;
@@ -51,81 +40,123 @@ impl LayoutLabel {
     }
 }
 
-/// Where every status slot and the card sit for the visible indicators.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Placement {
-    /// Cell rectangle per slot; an empty rectangle for a hidden slot.
-    pub cells: [Rect; SLOTS],
-    pub card: Rect,
-    /// Separator above the chevron row, and between the network and level groups.
-    /// An empty rectangle when not shown.
-    pub lines: [Rect; 2],
-}
+impl Rail {
+    /// Packs the rail tail from the fixed clock up. Returns damage for both layouts
+    /// when a cell moves, including dock tiles newly exposed or hidden.
+    pub(crate) fn layout_indicators(&mut self) -> Option<Rect> {
+        let tray_start = self.tray_start();
+        let chevron = self.widgets.len() - 2;
+        let status_start = chevron + 1 - SLOTS;
+        let tray = &self.widgets[tray_start..tray_start + crate::tray::SLOTS];
+        let tray_count = tray
+            .iter()
+            .take_while(|slot| !slot.kind.invisible())
+            .count();
+        let status_count = self.widgets[status_start..chevron]
+            .iter()
+            .filter(|slot| !slot.kind.invisible())
+            .count();
+        let compact = tray_count + status_count > COMPACT_THRESHOLD;
+        let columns = if compact { 2 } else { 1 };
+        let clock = self.widgets[chevron + 1].rect;
+        let line = Rect::new(22, clock.y - 3, 28, 1);
+        let chevron_top = line.y - GROUP_GAP - CELL;
+        let status_bottom = chevron_top - GROUP_GAP;
+        let status_top = status_bottom - rows(status_count, columns) * PITCH;
+        let tray_bottom = status_top - GROUP_GAP;
+        let capacity = ((tray_bottom - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;
+        let visible_tray = tray_count.min(capacity);
 
-/// Wi-Fi, Ethernet, VPN and Bluetooth form the network group.
-pub fn is_network(icon: IconKind) -> bool {
-    matches!(
-        icon,
-        IconKind::Wifi(_)
-            | IconKind::WifiOff
-            | IconKind::Ethernet
-            | IconKind::EthernetOff
-            | IconKind::Vpn
-            | IconKind::Bluetooth
-    )
-}
+        let tray_top = if visible_tray == 0 {
+            status_top
+        } else {
+            tray_bottom - rows(visible_tray, columns) * PITCH
+        };
+        let old_top = self.tray_top;
+        let mut moved = self.compact != compact || self.indicator_line != line;
+        self.compact = compact;
+        self.indicator_line = line;
+        self.tray_top = tray_top;
+        moved |= set_cell(&mut self.widgets[chevron], cell(chevron_top, 0, 1, 1));
 
-/// Packs the visible slots upward from the clock. The last slot is the chevron row.
-pub fn place(clock_top: i32, slots: &[Kind; SLOTS]) -> Placement {
-    let card_bottom = clock_top - CLOCK_GAP;
-    let mut cursor = card_bottom - PADDING;
-    let mut cells = [Rect::default(); SLOTS];
-    let mut lines = [Rect::default(); 2];
-    let last = slots.len() - 1;
+        let mut position = 0;
 
-    if !slots[last].invisible() {
-        cursor -= CHEVRON_HEIGHT;
-        cells[last] = Rect::new(CHEVRON_X, cursor, CHEVRON_WIDTH, CHEVRON_HEIGHT);
-    }
+        for slot in &mut self.widgets[status_start..chevron] {
+            let rect = if slot.kind.invisible() {
+                Rect::default()
+            } else {
+                let rect = cell(status_top, position, status_count, columns);
+                position += 1;
+                rect
+            };
 
-    let has_cells = slots[..last].iter().any(|kind| !kind.invisible());
-
-    if has_cells {
-        cursor -= 4;
-        lines[0] = Rect::new(CARD_X + 8, cursor, CARD_WIDTH - 16, 1);
-        cursor -= 3;
-    }
-
-    let mut below_is_level = false;
-
-    for slot in (0..last).rev() {
-        if slots[slot].invisible() {
-            continue;
+            moved |= set_cell(slot, rect);
         }
 
-        let network = matches!(slots[slot], Kind::Status(indicator) if is_network(indicator.icon));
+        for offset in 0..crate::tray::SLOTS {
+            let index = tray_start + offset;
 
-        if network && below_is_level {
-            cursor -= 2;
-            lines[1] = Rect::new(CARD_X + 16, cursor, CARD_WIDTH - 32, 1);
-            cursor -= 3;
+            let rect = if offset < visible_tray {
+                cell(tray_top, offset, visible_tray, columns)
+            } else {
+                Rect::default()
+            };
+
+            moved |= set_cell(&mut self.widgets[index], rect);
         }
 
-        below_is_level = !network;
-        cursor -= CELL;
-        cells[slot] = Rect::new(CELL_X, cursor, CELL, CELL);
-        cursor -= CELL_GAP;
-    }
+        let live_moved = self.reposition_live();
+        let dock_changed = self.fit_dock();
 
-    let top = if has_cells {
-        cursor + CELL_GAP - PADDING
-    } else {
-        cursor - PADDING
-    };
+        if !moved && !live_moved && !dock_changed {
+            return None;
+        }
 
-    Placement {
-        cells,
-        card: Rect::new(CARD_X, top, CARD_WIDTH, card_bottom - top),
-        lines,
+        // A stationary pointer must never activate the cell that moved under it.
+        if let Some(index) = self.pointer.hovered().filter(|&index| index >= tray_start) {
+            self.pointer.forget(index);
+        }
+
+        if let Some(index) = self.pointer.pressed().filter(|&index| index >= tray_start) {
+            self.pointer.forget(index);
+        }
+
+        if let Some(index) = self
+            .focus
+            .current()
+            .filter(|&index| self.widgets[index].invisible())
+        {
+            self.focus.forget(index);
+        }
+
+        let top = if dock_changed {
+            self.dock_top - 4
+        } else {
+            old_top.min(tray_top) - if live_moved { 56 } else { 4 }
+        };
+        let top = top.max(0);
+
+        Some(Rect::new(0, top, RAIL_WIDTH, clock.bottom() + 4 - top))
     }
+}
+
+fn rows(count: usize, columns: usize) -> i32 {
+    count.div_ceil(columns) as i32
+}
+
+fn cell(top: i32, index: usize, count: usize, columns: usize) -> Rect {
+    let row = index / columns;
+    let used = (count - row * columns).min(columns) as i32;
+    let row_width = (used - 1) * PITCH + CELL;
+    let x = (RAIL_WIDTH - row_width) / 2 + (index % columns) as i32 * PITCH;
+    let y = top + row as i32 * PITCH;
+
+    Rect::new(x, y, CELL, CELL)
+}
+
+fn set_cell(widget: &mut Widget, rect: Rect) -> bool {
+    let changed = widget.rect != rect;
+    widget.rect = rect;
+
+    changed
 }

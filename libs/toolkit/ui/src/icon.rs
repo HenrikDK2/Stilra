@@ -6,6 +6,30 @@ use crate::{Painter, Rect};
 pub use stilra_icons::{DEFAULT_THEME, Icons};
 
 impl Painter<'_> {
+    /// Paint a themed symbolic icon in the theme foreground, or return false
+    /// while loading or when absent. The square rect sets its logical size.
+    ///
+    /// ```ignore
+    /// painter.symbolic_icon(&mut icons, "network-wired-symbolic", rect, theme.text1);
+    /// ```
+    pub fn symbolic_icon(
+        &mut self,
+        icons: &mut Icons,
+        name: &str,
+        rect: Rect,
+        ink: crate::Rgba,
+    ) -> bool {
+        let scale = self.scale();
+
+        icons.paint_symbolic(
+            &mut self.canvas,
+            name,
+            scale.physical(rect.width) as u32,
+            (scale.physical(rect.x), scale.physical(rect.y)),
+            ink.into(),
+        )
+    }
+
     /// Paint cached source pixels in the center of the square icon rect.
     ///
     /// ```ignore

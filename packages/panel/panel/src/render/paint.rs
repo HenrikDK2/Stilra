@@ -28,7 +28,11 @@ use crate::{
 
 use stilra_color::Rgba;
 use stilra_raster::IconKind;
-use stilra_ui::{Brush, Rect, Text, Theme, interact::State, widgets::Button};
+use stilra_ui::{
+    Brush, Rect, Text, Theme,
+    interact::State,
+    widgets::{Button, IconButton},
+};
 
 /// Rail width in logical pixels; also its exclusive zone.
 pub const RAIL_WIDTH: i32 = 72;
@@ -150,7 +154,7 @@ impl<'a> Painter<'a> {
             self.round(rail.separator, 0, theme.separator, 0);
         }
 
-        self.status_card(rail, theme);
+        self.round(rail.indicator_line, 0, theme.separator, 0);
         let drawer_open = origin == Some(Origin::Status);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
@@ -178,13 +182,27 @@ impl<'a> Painter<'a> {
                 _ => 8,
             };
 
-            let tile = Button::tile(rect, colors.fill).radius(radius);
+            let indicator = matches!(
+                widget.kind,
+                Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) | Kind::Clock
+            );
+
+            let tile = if indicator {
+                IconButton::flat_tile(rect).fill(colors.fill)
+            } else {
+                Button::tile(rect, colors.fill).radius(radius)
+            };
             let state = State {
                 focus: rail.focus.current() == Some(i),
                 ..rail.pointer.state(i)
             };
 
-            tile.backdrop(&mut self.brush(&mut content.text, theme), state);
+            let mut brush = self.brush(&mut content.text, theme);
+            tile.backdrop(&mut brush, state);
+
+            if indicator {
+                tile.hover(&mut brush, state);
+            }
 
             self.app_icon(
                 rail,
@@ -199,7 +217,7 @@ impl<'a> Painter<'a> {
                     (&mut content.icons, &mut content.text),
                     id,
                     rect,
-                    colors.icon,
+                    &colors,
                 );
             }
 
@@ -224,13 +242,7 @@ impl<'a> Painter<'a> {
                         &clock.hour24
                     };
 
-                    // Stacked HH over MM, each in its own half of the clock.
-                    let half = rect.height / 2;
-                    let hours = Rect::new(rect.x, rect.y, rect.width, half);
-                    let minutes = Rect::new(rect.x, rect.y + half, rect.width, half);
-
-                    brush.label(hour, Style::Time, hours, colors.text);
-                    brush.label(&clock.minute, Style::Time, minutes, colors.text);
+                    paint_clock(&mut brush, rail.compact, rect, hour, &clock.minute, &colors);
                 }
                 Kind::Layout(layout) => {
                     brush.label(layout.as_str(), Style::Caption, rect, colors.text);
@@ -238,8 +250,35 @@ impl<'a> Painter<'a> {
                 _ => {}
             }
 
-            tile.hover(&mut brush, state);
+            if !indicator {
+                tile.hover(&mut brush, state);
+            }
+
             tile.focus(&mut brush, state);
         }
+    }
+}
+
+fn paint_clock(
+    brush: &mut Brush<'_, '_>,
+    compact: bool,
+    rect: Rect,
+    hour: &str,
+    minute: &str,
+    colors: &Colors,
+) {
+    if compact {
+        // The minute reading provides at most two ASCII digits per field.
+        let mut time = [b':'; 5];
+        time[..hour.len()].copy_from_slice(hour.as_bytes());
+        time[hour.len() + 1..hour.len() + 3].copy_from_slice(minute.as_bytes());
+        let label = std::str::from_utf8(&time[..hour.len() + 3]).unwrap_or_default();
+        brush.label(label, Style::CompactTime, rect, colors.text);
+    } else {
+        let half = rect.height / 2;
+        let hours = Rect::new(rect.x, rect.y, rect.width, half);
+        let minutes = Rect::new(rect.x, rect.y + half, rect.width, half);
+        brush.label(hour, Style::Time, hours, colors.text);
+        brush.label(minute, Style::Time, minutes, colors.detail);
     }
 }

@@ -23,6 +23,17 @@ impl State {
             return false;
         };
 
+        if let PointerEvent::Button {
+            button: BUTTON_LEFT,
+            pressed,
+            ..
+        } = event
+            && (!pressed || !key.popup)
+        {
+            let position = pressed.then(|| (x.floor() as i32, y.floor() as i32));
+            screen.press_indicator(position);
+        }
+
         if let PointerEvent::Button { pressed: true, .. } = event {
             screen.close_tip();
 

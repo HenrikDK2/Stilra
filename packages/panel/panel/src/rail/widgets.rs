@@ -58,10 +58,9 @@ pub struct Widget {
 
 pub struct Rail {
     pub widgets: Vec<Widget>,
-    pub status: Rect,
     pub tray_top: i32,
-    /// Separators inside the status card: above the chevron row, between groups.
-    pub status_lines: [Rect; 2],
+    pub compact: bool,
+    pub indicator_line: Rect,
     /// Line between the switcher and the app section; empty without apps.
     pub separator: Rect,
     /// Top of the first app tile.
@@ -129,9 +128,9 @@ impl Rail {
         add(rect(8, clock_top, 56, status::CLOCK_HEIGHT), Kind::Clock);
         let mut rail = Self {
             widgets,
-            status: Rect::default(),
             tray_top: 0,
-            status_lines: [Rect::default(); 2],
+            compact: false,
+            indicator_line: Rect::default(),
             separator: if plan.apps.is_empty() {
                 Rect::default()
             } else {
@@ -149,14 +148,13 @@ impl Rail {
         rail
     }
 
-    /// Shows `values` in the status slots, packed against the clock, and moves the
-    /// card, its separators and the cells when the visible set changes.
+    /// Updates the status slots and returns damage from any changed geometry.
     pub fn update_status(
         &mut self,
         values: [Option<Indicator>; 10],
         layout: Option<status::LayoutLabel>,
         mut dirty: impl FnMut(usize),
-    ) {
+    ) -> Option<Rect> {
         let end = self.widgets.len() - 1;
         let start = end - status::SLOTS;
         let (chevron, icons) = values.split_last().expect("status includes a chevron");
@@ -165,6 +163,7 @@ impl Rail {
             .into_iter()
             .chain(layout.map(Kind::Layout))
             .chain(icons.iter().rev().flatten().copied().map(Kind::Status));
+        let mut visibility_changed = false;
 
         for index in (start..end).rev() {
             let widget = &mut self.widgets[index];
@@ -174,6 +173,7 @@ impl Rail {
                 continue;
             }
 
+            visibility_changed |= widget.kind.invisible() != kind.invisible();
             widget.kind = kind;
 
             if kind.invisible() {
@@ -184,27 +184,9 @@ impl Rail {
             dirty(index + 1);
         }
 
-        let slots = std::array::from_fn(|slot| self.widgets[start + slot].kind);
-        let clock_top = self.widgets[end].rect.y;
-        let placement = status::place(clock_top, &slots);
-        let mut moved = self.status != placement.card || self.status_lines != placement.lines;
-
-        for (slot, rect) in placement.cells.into_iter().enumerate() {
-            moved |= self.widgets[start + slot].rect != rect;
-            self.widgets[start + slot].rect = rect;
-        }
-
-        self.status = placement.card;
-        self.status_lines = placement.lines;
-        self.place_tray();
-
-        // A moved card repaints everything; the chip follows the card's top edge and
-        // the dock fits above both.
-        let live = self.reposition_live();
-
-        if self.fit_dock() || live || moved {
-            dirty(0);
-        }
+        visibility_changed
+            .then(|| self.layout_indicators())
+            .flatten()
     }
 
     /// Index of the first app tile; the pills come before it.
@@ -265,15 +247,14 @@ impl Rail {
 impl Widget {
     /// Not painted and not hit: see [`Kind::invisible`], or a dock overflow.
     pub fn invisible(&self) -> bool {
-        self.overflow || self.kind.invisible()
+        self.overflow || self.kind.invisible() || self.rect.is_empty()
     }
 
     pub fn paint_bounds(&self) -> Rect {
         match self.kind {
             Kind::Hidden => return Rect::default(),
-            // Full card width: rings, dots and the focus outline stay inside.
-            Kind::Status(_) | Kind::Layout(_) => {
-                return Rect::new(8, self.rect.y - 2, 56, self.rect.height + 4);
+            Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) if self.rect.is_empty() => {
+                return Rect::default();
             }
             _ => {}
         }

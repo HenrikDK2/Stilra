@@ -5,7 +5,7 @@ from contextlib import closing
 from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
-from panel_tray import tray
+from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
 from files_cases import appearance, click
@@ -40,6 +40,9 @@ def notify(connection):
 def desktop_panel(desktop):
     tray(desktop)
     panel_interactions(desktop, desktop.audio)
+    desktop.panel_peers.terminate()
+    desktop.panel_peers.wait(timeout=5)
+    tray_layouts(desktop)
 
 
 def panel_flush(desktop):
