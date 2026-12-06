@@ -44,6 +44,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Default)]
 pub(super) struct Services {
     places_pending: bool,
+    pub(super) text_pending: bool,
     pending_mounts: Option<Vec<Mount>>,
     space_due: Option<u64>,
     trim_due: Option<u64>,
@@ -119,10 +120,10 @@ pub(super) fn window(
     app.update_mounts(&mut mounts)?;
     app.navigate(path, Direction::Reload);
     app.queue_places();
+    app.prepare_text();
     app.lookup_archiver();
     app.lanes
         .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
-    app.relayout();
 
     app.watch_properties(&mut runtime)?;
     app.register_flash(&mut runtime)?;
@@ -216,7 +217,7 @@ impl App {
         self.paint_properties()?;
 
         if (self.window.first_frame >= window::FirstFrame::Submitted
-            || !self.services.places_pending)
+            || (!self.services.places_pending && !self.services.text_pending))
             && let Some(slots) = self.paint()?
         {
             self.services.trim_due = (slots > 1).then_some(now + QUIET_NS);
@@ -331,7 +332,7 @@ impl App {
             let _ = self.update_mounts(&mut file);
         }
 
-        self.text = Text::from_look(&settings.look);
+        self.update_text(&settings);
         let device_rows_changed = self.settings.device_rows != settings.device_rows;
         self.settings = settings;
         self.lookup_archiver();

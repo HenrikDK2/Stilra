@@ -1,7 +1,11 @@
 mod cache;
 mod names;
 
-use crate::{Font, read::table};
+use crate::{
+    Font,
+    read::{TABLE_RECORDS_START, directory_size, table_range},
+};
+
 use names::{
     NAME_FAMILY, NAME_SUBFAMILY, NAME_TYPOGRAPHIC_FAMILY, NAME_TYPOGRAPHIC_SUBFAMILY, name,
 };
@@ -12,7 +16,8 @@ use stilra_os::xdg;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::os::unix::fs::MetadataExt;
+use std::io::Read;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -234,7 +239,7 @@ fn walk(roots: &[PathBuf], mut previous: Option<BTreeMap<PathBuf, Record>>) -> S
             .as_mut()
             .and_then(|records| records.remove(&path))
             .filter(|record| record.stamp == stamp)
-            .or_else(|| read_record(&path, stamp));
+            .or_else(|| read_record(&path, stamp, meta.len()));
 
         if let Some(record) = record {
             snapshot.records.insert(path, record);
@@ -262,16 +267,37 @@ fn file_stamp(meta: &fs::Metadata) -> String {
 }
 
 /// Names of a TrueType-outline font file, or `None` for other files.
-fn read_record(path: &Path, stamp: String) -> Option<Record> {
-    let data = fs::read(path).ok()?;
-    table(&data, b"glyf")?;
-    let names = table(&data, b"name")?;
-    let legacy = name(names, NAME_FAMILY)?;
+fn read_record(path: &Path, stamp: String, length: u64) -> Option<Record> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut header = [0; TABLE_RECORDS_START];
+    file.read_exact(&mut header).ok()?;
+    let directory_size = directory_size(&header)?;
+
+    if directory_size as u64 > length {
+        return None;
+    }
+
+    let mut directory = Vec::from(header);
+    directory.resize(directory_size, 0);
+    file.read_exact(&mut directory[TABLE_RECORDS_START..])
+        .ok()?;
+
+    let outlines = table_range(&directory, b"glyf")?;
+    let names = table_range(&directory, b"name")?;
+
+    if outlines.end as u64 > length || names.end as u64 > length {
+        return None;
+    }
+
+    // Index only names. The outlines and other tables are loaded if a face is used.
+    let mut data = vec![0; names.len()];
+    file.read_exact_at(&mut data, names.start as u64).ok()?;
+    let legacy = name(&data, NAME_FAMILY)?;
 
     Some(Record {
-        family: name(names, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
-        style: name(names, NAME_TYPOGRAPHIC_SUBFAMILY)
-            .or_else(|| name(names, NAME_SUBFAMILY))
+        family: name(&data, NAME_TYPOGRAPHIC_FAMILY).unwrap_or_else(|| legacy.clone()),
+        style: name(&data, NAME_TYPOGRAPHIC_SUBFAMILY)
+            .or_else(|| name(&data, NAME_SUBFAMILY))
             .unwrap_or_default(),
         aliases: legacy,
         stamp,

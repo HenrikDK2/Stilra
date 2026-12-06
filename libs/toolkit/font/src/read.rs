@@ -1,7 +1,7 @@
-use std::cmp::Ordering;
+use std::{cmp::Ordering, ops::Range};
 
 /// Byte offset of the first table record in the OpenType table directory.
-const TABLE_RECORDS_START: usize = 12;
+pub(crate) const TABLE_RECORDS_START: usize = 12;
 
 /// Size of one table record: tag, checksum, offset, length.
 const TABLE_RECORD_SIZE: usize = 16;
@@ -42,8 +42,17 @@ impl Read for [u8] {
 
 /// Find a table by tag with a binary search over the sorted table directory.
 pub(crate) fn table<'a>(data: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
+    data.get(table_range(data, tag)?)
+}
+
+pub(crate) fn directory_size(data: &[u8]) -> Option<usize> {
+    Some(TABLE_RECORDS_START + TABLE_RECORD_SIZE * data.u16(4)? as usize)
+}
+
+/// Finds a table's byte range from the header and directory alone.
+pub(crate) fn table_range(data: &[u8], tag: &[u8; 4]) -> Option<Range<usize>> {
     let count = data.u16(4)? as usize;
-    let records = data.get(TABLE_RECORDS_START..TABLE_RECORDS_START + TABLE_RECORD_SIZE * count)?;
+    let records = data.get(TABLE_RECORDS_START..directory_size(data)?)?;
 
     let mut low = 0;
     let mut high = count;
@@ -58,7 +67,7 @@ pub(crate) fn table<'a>(data: &'a [u8], tag: &[u8; 4]) -> Option<&'a [u8]> {
             Ordering::Equal => {
                 let offset = record.u32(8)? as usize;
                 let length = record.u32(12)? as usize;
-                return data.get(offset..)?.get(..length);
+                return Some(offset..offset.checked_add(length)?);
             }
         }
     }

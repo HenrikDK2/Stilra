@@ -136,13 +136,19 @@ impl App {
                 .list
                 .max_scroll(self.list.entries.visible().len()),
         );
-        self.pathbar.layout(
-            self.layout.path,
-            self.navigation.history.path(),
-            &mut self.text,
-        );
+        self.layout_pathbar();
         self.drop_layout_changed();
         self.invalidate();
+    }
+
+    fn layout_pathbar(&mut self) {
+        if !self.services.text_pending || self.window.first_frame >= window::FirstFrame::Submitted {
+            self.pathbar.layout(
+                self.layout.path,
+                self.navigation.history.path(),
+                &mut self.text,
+            );
+        }
     }
 }
 

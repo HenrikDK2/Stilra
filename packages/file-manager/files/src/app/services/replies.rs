@@ -1,8 +1,48 @@
-use files_ops::{lanes::Reply, loader::Loaded};
+use files_ops::{
+    lanes::{Priority, Reply},
+    loader::{Loaded, Task},
+};
 
-use super::{App, Direction};
+use stilra_app::ui::{Look, Text};
+
+use super::{App, Direction, Settings};
+
+const TEXT_TOKEN: u64 = u64::MAX - 16;
 
 impl App {
+    pub(super) fn prepare_text(&mut self) {
+        self.queue_text(self.settings.look.clone());
+    }
+
+    pub(super) fn update_text(&mut self, settings: &Settings) {
+        let look = &settings.look;
+
+        if self.settings.look.font != look.font || self.settings.look.mono != look.mono {
+            self.queue_text(look.clone());
+        }
+    }
+
+    fn queue_text(&mut self, look: Look) {
+        self.lanes.cancel(TEXT_TOKEN);
+
+        // The footer needs this separator even if the configured face lacks it.
+        self.services.text_pending = self.lanes.load(
+            TEXT_TOKEN,
+            None,
+            Priority::Visible,
+            Task::PrepareText(
+                look.font.clone(),
+                look.mono.clone(),
+                "·",
+                super::super::paint::DEVICE_FOOTER_TEXT,
+            ),
+        );
+
+        if !self.services.text_pending {
+            self.text = Text::from_look(&look);
+        }
+    }
+
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
             Reply::Property(token, reply) => self.property_reply(token, reply),
@@ -39,6 +79,14 @@ impl App {
                 self.zone = zone;
                 self.damage.add(self.layout.list.area());
             }
+            Loaded::PreparedText(font, mono, text)
+                if self.settings.look.font == font && self.settings.look.mono == mono =>
+            {
+                self.services.text_pending = false;
+                self.text = *text;
+                self.relayout();
+            }
+
             Loaded::FileSymbols(symbols) => {
                 self.window.shapes.add_file_symbols(symbols);
 

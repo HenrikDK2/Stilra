@@ -7,6 +7,7 @@ use std::{
 
 use files_core::Entries;
 use files_core::bookmarks::Bookmark;
+use stilra_app::ui::{Text, text::Style};
 use stilra_os::mountinfo::Mount;
 use stilra_sys::{
     fs::Space,
@@ -70,6 +71,7 @@ pub enum Task {
     Applications(PathBuf, bool),
     Clipboard(Clipboard, Request),
     TimeZone,
+    PrepareText(String, String, &'static str, Style),
     FileSymbols,
     TileSymbols,
     List(PathBuf),
@@ -91,6 +93,7 @@ pub enum Loaded {
     Applications(PathBuf, bool, Box<crate::apps::Choices>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
+    PreparedText(String, String, Box<Text>),
     FileSymbols(stilra_icons::FileSymbols),
     TileSymbols(stilra_icons::FileSymbols),
     Listed(io::Result<Entries>, Option<WatchId>),
@@ -135,6 +138,11 @@ impl Task {
             }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),
+            Self::PrepareText(font, mono, sample, style) => {
+                let mut text = Box::new(Text::new(&font, &mono));
+                text.measure(sample, style);
+                Loaded::PreparedText(font, mono, text)
+            }
             Self::FileSymbols => Loaded::FileSymbols(stilra_icons::FileSymbols::load()),
             Self::TileSymbols => Loaded::TileSymbols(stilra_icons::FileSymbols::load_tiles()),
             Self::Thumbnail(request) => Loaded::Thumbnail(thumbnails.lock().unwrap().load(request)),

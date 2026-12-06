@@ -269,6 +269,8 @@ fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
     );
 }
 
+pub(super) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);
+
 fn paint_footer(
     brush: &mut Brush,
     layout: Layout,
@@ -291,6 +293,6 @@ fn paint_footer(
             Some(*space),
         );
         let info = Rect::new(area.right() - 224, area.y, 216, area.height);
-        brush.label_left(label, Style::new(11, 450), info, brush.theme.text3);
+        brush.label_left(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
     }
 }
