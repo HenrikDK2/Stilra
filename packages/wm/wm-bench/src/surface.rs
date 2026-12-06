@@ -289,10 +289,10 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let shm = globals.bind::<wl_shm::WlShm, _, _>(queue_handle, 1..=1, ())?;
     let wm_base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(queue_handle, 1..=1, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(queue_handle, 1..=1, ())?;
-    seat.get_keyboard(queue_handle, ());
-
     let size = requested_size()?;
     let mode = Mode::parse(args.first().map(String::as_str));
+
+    mode.bind_seat(&seat, queue_handle);
 
     if crate::gpu::requested() {
         crate::gpu::advertise(&conn, &globals)?;

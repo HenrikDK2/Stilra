@@ -66,6 +66,7 @@ Startup ends at the first frame callback. Navigation ends at the first commit wi
 
 - Capture: `nix develop -c just bench-stage2 --output /tmp/after.json`. Use `--smoke` for a path check, or `--software-only` for hosts without Vulkan. Omit `--output` to write `stage2-<host hash>.json` beside this file, with a suffix for either variant.
 - Failed captures keep the printed `.partial.jsonl` checkpoint under `.target`. The first line holds report metadata and each later line holds one completed row. Stage 2 replaces the final JSON only after a successful capture.
+- `--area input` measures virtual keyboard and virtual pointer injection to delivery at a Wayland surface, plus settled mapped-client idle CPU and wakeups, at both output sizes on each selected renderer.
 - Compare: `nix develop -c just bench-gate BEFORE.json AFTER.json`. Exit 0 means no regression, 1 means at least one regression, and 2 means invalid or incompatible reports. The gate runs separately from `just check`.
 - For a shorter round, collect with `--only resize --output /tmp/after.json` (repeat `--only` for more scenarios). Both comparison commands also accept matching partial reports, or select exact rows with `--row`.
 - Report: `nix develop -c just bench-round BEFORE.json AFTER.json`. Use repeated `--row 'Operation / Size / Renderer / Effects'` to select the area and omit proven hardware-floor rows. Binary size prints for reference but never counts toward the summed gain.

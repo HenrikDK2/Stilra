@@ -1,7 +1,12 @@
 //! Surface modes selected by the first argument after `surface`, and the requested
 //! size and progress frame count.
 use super::{DEFAULT_SIZE, MAX_DIMENSION, Result};
+use crate::surface::Surface;
 use std::{env, num::NonZeroU32};
+use wayland_client::{
+    Connection, Dispatch, QueueHandle,
+    protocol::{wl_pointer, wl_seat},
+};
 
 /// Frame count reported by `progress` and `gated` modes when none is given.
 const DEFAULT_PROGRESS_FRAMES: u32 = 512;
@@ -29,11 +34,21 @@ pub(crate) enum Mode {
     Keys,
     /// Like `Keys`, and also print `shown` once the first frame is visible.
     ReadyKeys,
+    /// Still surface that timestamps pointer motion at delivery.
+    ReadyMotion,
     /// Redraw on each key press and report the resulting frame callback.
     KeyFrames,
 }
 
 impl Mode {
+    pub(crate) fn bind_seat(self, seat: &wl_seat::WlSeat, queue: &QueueHandle<Surface>) {
+        if self == Self::ReadyMotion {
+            seat.get_pointer(queue, ());
+        } else {
+            seat.get_keyboard(queue, ());
+        }
+    }
+
     /// External drivers wait for this frame before issuing the next resize or key.
     pub(crate) fn report_driven_frame(self) -> bool {
         if !matches!(self, Self::ResizeFrames | Self::KeyFrames) {
@@ -59,6 +74,7 @@ impl Mode {
             Some("step") => Self::Step,
             Some("keys") => Self::Keys,
             Some("ready-keys") => Self::ReadyKeys,
+            Some("ready-motion") => Self::ReadyMotion,
             Some("key-frames") => Self::KeyFrames,
             _ => Self::Still,
         }
@@ -87,9 +103,28 @@ impl Mode {
     /// One-shot work the next frame callback performs instead of committing.
     pub(crate) fn first_callback_action(self) -> FirstCallback {
         match self {
-            Self::ReadyKeys => FirstCallback::ReportShown,
+            Self::ReadyKeys | Self::ReadyMotion => FirstCallback::ReportShown,
             Self::Gated => FirstCallback::WaitForStart,
             _ => FirstCallback::Commit,
+        }
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for Surface {
+    fn event(
+        _: &mut Self,
+        _: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            wl_pointer::Event::Enter { .. } => println!("pointer-enter"),
+            wl_pointer::Event::Motion { .. } => {
+                println!("motion {}", stilra_sys::time::monotonic_ns());
+            }
+            _ => {}
         }
     }
 }

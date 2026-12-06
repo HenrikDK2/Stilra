@@ -7,7 +7,7 @@ import time
 from unittest.mock import patch
 
 import bench_session as bench
-from desktop import keys, motion, resize
+from desktop import keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_zero_copy import game_fixed_input, game_latency
@@ -223,6 +223,12 @@ def workload_area(scenario, effects):
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "input":
+        yield keys, "off", area
+        yield motion_delivery, "off", area
+        yield short_idle, "off", area
+        return
+
     if only or full:
         for scenario, effects in workloads(renderer):
             owner = workload_area(scenario, effects)

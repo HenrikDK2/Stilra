@@ -79,6 +79,43 @@ def motion(n):
     return {"Pointer motion": pointer(n)}
 
 
+def motion_delivery(n):
+    with session() as s:
+        target = s.process([s.bench, "surface", "ready-motion"], stdout=sp.PIPE)
+        entered = False
+
+        while (event := receive(target)) != "shown":
+            entered |= event == "pointer-enter"
+
+        pointer = PointerClient(s)
+        width, height = map(int, bench.SIZE.split("x"))
+        x, y = width // 2, height // 2
+        # Enter the tile before timing motions within it.
+        pointer.command(f"move {x} {y}")
+
+        if not entered:
+            receive(target, "pointer-enter")
+
+        spans = []
+
+        for index in s.trials(n):
+            sent = pointer.command(f"move {x + 1 + index % 2} {y}")
+
+            while True:
+                event, timestamp = receive(target).split()
+
+                if event != "motion":
+                    raise ValueError(event)
+
+                if int(timestamp) >= sent:
+                    spans.append(int(timestamp) - sent)
+                    break
+
+        s.finish()
+
+    return {"Pointer motion delivery": spans[WARMUP:]}
+
+
 @scenario
 def drag(n):
     return {"Float drag": pointer(n, "left")}
