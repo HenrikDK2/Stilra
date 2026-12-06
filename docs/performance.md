@@ -52,6 +52,8 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Tests: use optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, and keep compilation off cores running timed flows.
 - Reuse a passing suite on clean main when repository inputs, compiled artifacts, execution environment and CPU affinity match.
 - Queue flow suites on overlapping physical cores before timing. Overlap protocol waits in independent sessions and keep pacing and dedicated GPU measurements alone.
+- Keep optional startup instrumentation out of the default process path.
+- Compare resolved Cargo features before merging build commands; feature unification can remove checked variants.
 
 ## Keeping this file current
 
