@@ -21,6 +21,7 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
+from window_focus import danish_text, keyboard_focus
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -154,76 +155,6 @@ def drag_with_windows(desktop):
         outline(desktop, "cadence drag did not move foot", lambda box: box[0] > left + 40)
 
     desktop.key("Super+t")
-
-
-def float_and_retile(desktop, app, tile):
-    desktop.key("Super+t")
-    outline(desktop, f"{app} did not float", lambda box: box != tile)
-    desktop.key("Super+t")
-    outline(desktop, f"{app} did not retile", lambda box: box == tile)
-
-
-def keyboard_focus(desktop):
-    desktop.step("tile and float GTK4 and Qt6 clients with foot")
-    width, height = map(int, desktop.env["WM_BENCH_SIZE"].split("x"))
-
-    with ExitStack() as stack:
-        gtk = client(
-            stack,
-            desktop,
-            ["zenity", "--text-info", "--editable", "--filename=/etc/os-release"],
-            rb"(?i:zenity)",
-        )
-        gtk_tile = outline(desktop, "GTK4 did not tile", lambda box: box[2] - box[0] < width * 0.68)
-        float_and_retile(desktop, "GTK4", gtk_tile)
-        qt = client(stack, desktop, ["kdialog", "--inputbox", "Journey Qt6"], b"kdialog")
-        left = outline(
-            desktop, "Qt6 has no left tile", lambda box: box[0] < 250 and box[2] < width * 0.68
-        )
-        float_and_retile(desktop, "Qt6", left)
-
-        desktop.step("move keyboard focus left, right, up and down between real windows")
-        desktop.key("Super+Right")
-        upper = outline(
-            desktop, "right did not focus the upper stack", lambda box: box[0] > width * 0.44
-        )
-        vertical = "Down" if upper[3] < height * 0.74 else "Up"
-        desktop.key("Super+" + vertical)
-        lower = outline(
-            desktop,
-            f"{vertical} did not focus the other stack tile",
-            lambda box: box[0] > width * 0.44 and abs(box[1] - upper[1]) > 200,
-        )
-        desktop.key("Super+" + ("Up" if vertical == "Down" else "Down"))
-        outline(desktop, "reverse vertical focus did not restore tile", lambda box: box == upper)
-        desktop.key("Super+Left")
-        outline(desktop, "left did not focus the master tile", lambda box: box == left)
-        desktop.key("Super+Shift+Right")
-        outline(
-            desktop,
-            "swap right did not move the focused Qt6 window into the stack",
-            lambda box: box in (upper, lower),
-        )
-        desktop.key("Super+Tab")
-        tiles = (left, upper, lower)
-        outline(desktop, "layout next kept the previous tile", lambda box: box not in tiles)
-        desktop.key("Super+Shift+Tab")
-        outline(desktop, "layout prev did not restore master-stack", lambda box: box in tiles[1:])
-        desktop.key("Super+d")
-        qt.wait(timeout=4)
-        assert gtk.poll() is None, "Close targeted the GTK4 window instead of Qt6"
-
-
-def danish_text(desktop):
-    with ExitStack() as stack:
-        foot = client(
-            stack,
-            desktop,
-            [*FOOT, "sh", "-c", 'IFS= read -r line; [ "$line" = "æ ø å" ]'],
-            FOOT_MAP,
-        )
-        desktop.key("code39", "space", "code40", "space", "code26", "Return")
-        assert foot.wait(timeout=4) == 0, "Foot did not receive æ ø å"
 
 
 def windows(desktop):
