@@ -38,7 +38,7 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 
 ## Measuring honestly
 
-- Ship a bench row per hot-path change. Verify the path taken and identical output on realistic content and neighbours.
+- Ship a bench row per hot-path change. Verify the path taken and identical output on realistic content and neighbours. Compare repeated baseline captures when pixels differ.
 - Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both resolutions. Give profile hints for misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, and deferred work from dispatch; use one clock across renderers and timestamp delivery at the receiver.
