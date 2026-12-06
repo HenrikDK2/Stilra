@@ -17,6 +17,9 @@ from check_gate_cache import PassedSuites, test_artifacts
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from bench_slot import format_cpu_list, physical_cores
 
+# One "name seconds" entry per finished stage, printed in the closing summary line.
+STAGE_SUMMARIES = []
+
 
 def allowed_cores():
     """Keep SMT siblings together when reserving and sharing CPUs."""
@@ -72,7 +75,8 @@ def finish_stage(name, start, process):
         stdout, _ = process.communicate()
 
     elapsed = monotonic() - start
-    print(f"check stage {name}: {elapsed:.2f} s (exit {process.returncode})", file=sys.stderr)
+    failure = f" exit {process.returncode}" if process.returncode else ""
+    STAGE_SUMMARIES.append(f"{name} {elapsed:.1f} s{failure}")
 
     return subprocess.CompletedProcess(process.args, process.returncode, stdout)
 
@@ -155,7 +159,7 @@ def main():
     with ExitStack() as locks:
         if not args.local:
             waited = reserve_gate(locks, target, cores)
-            print(f"check gate queue: {waited:.2f} s", file=sys.stderr)
+            STAGE_SUMMARIES.append(f"queue {waited:.1f} s")
 
         cache = PassedSuites(target, enabled=not args.local)
         status = run_gate(target, cores, cache)
@@ -163,7 +167,12 @@ def main():
         if not status:
             cache.commit()
 
-    print(f"check gate total: {monotonic() - start:.2f} s (exit {status})", file=sys.stderr)
+    # One line replaces a line per stage: stage timings, then the total and exit status.
+    verdict = "ok" if not status else f"FAILED (exit {status})"
+    print(
+        f"check {verdict}: {monotonic() - start:.1f} s; {', '.join(STAGE_SUMMARIES)}",
+        file=sys.stderr,
+    )
 
     return status
 
