@@ -104,6 +104,7 @@ overrides the wide default.
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
 | `bug/greetd-command` | authenticate at the greeter |
+| `bug/foreign-session-activation` | greeter-login |
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |

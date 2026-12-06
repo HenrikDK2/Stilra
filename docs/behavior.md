@@ -147,6 +147,7 @@ recording. Bind it under `keybinds` to enable it. It has no default shortcut.
 - The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The NixOS greetd module enables sourcing the system and user profiles by default. The launcher uses the local account's passwd shell when available and imports `SHELL`, `PATH`, the runtime directory, available XDG data and config paths, and its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
 - After importing the activation environment, the launcher starts `stilra-session.target`, which activates `graphical-session.target` for desktop services such as the portal frontend. The launcher forwards shutdown signals to wm and reaps it on exit. On normal exit, crash, or session shutdown it stops both targets, overwrites the imported D-Bus activation values with empty strings, and removes the imported variables from the systemd user manager.
 - At startup wm caps `RLIMIT_RTTIME` at RTKit's `RTTimeUSecMax`, preserving tighter inherited limits, then requests `SCHED_RR` priority 1 for the compositor thread. If that fails, it tries RTKit nice priority −5 or the closest value the broker allows, then local nice priority −5. It logs the result once at info level.
+- The launcher imports `STILRA_SESSION=1` into D-Bus activation and the systemd user manager, then clears it with the other session variables at logout. wm passes the marker to its children. The portal backend advertises `UseIn=wm` and uses `wm-portals.conf`. A D-Bus request to launch it without the marker fails quietly.
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
 - `wm-portal` at startup, after claiming its bus name: pushes the same variables with D-Bus `UpdateActivationEnvironment` and systemd user `SetEnvironment`, then `TryRestartUnit xdg-desktop-portal.service` once if the service is active and `/proc/<MainPID>/environ` lacks `XDG_CURRENT_DESKTOP=wm`.
 - App scopes: after spawning a `start` command, wm sends `scope_request(pid, desktop_id)` to the portal, which calls systemd `StartTransientUnit` for `app-wm-<desktop_id>-<random>.scope` (16 hex digits) with `PIDs`. `desktop_id`: the `app` label, escaped per systemd unit-name rules (`-` becomes `\x2d`). The frontend derives the app id from this scope; it needs `<desktop_id>.desktop` in its data dirs, no dot required. `terminal` and `launcher` are not scoped (children inherit scopes); apps started from them or elsewhere have app id "": no Remember.
@@ -291,7 +292,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 See [Files design](design/files/README.md) and [worker lanes](decisions/0005-files-worker-lanes.md).
 
-- Start: `Mod+E` (`spawn files`), panel dock (`files.desktop`), or `files [--config FILE] [path]`. The first instance owns `org.freedesktop.FileManager1` on the session bus. Later invocations send `ShowFolders` to that owner and use its config. The installed D-Bus service starts `files --dbus-activate` when needed. It opens only the windows requested by callers and exits when the last window closes. `ShowItems` reveals local file URIs in their parent folders. `ShowItemProperties` also displays a properties summary. Without a session bus, CLI launches run independently.
+- Start: `Mod+E` (`spawn files`), panel dock (`files.desktop`), or `files [--config FILE] [path]`. The running instance in Stilra owns `org.freedesktop.FileManager1`. Outside Stilra, a manual launch uses the dedicated `org.stilra.Files` name. Later invocations send `ShowFolders` to that owner and use its config. Files exits when its last window closes. While running in Stilra, `ShowItems` reveals local file URIs in their parent folders and `ShowItemProperties` adds a properties summary. Without a session bus, CLI launches run independently.
 - Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors use shared `theme` tokens.
 
 ```
@@ -596,8 +597,11 @@ idle {
 
 ## Diagnostics
 
-Each component writes to stderr and to its own append-only log under
-`$XDG_STATE_HOME/stilra/logs` (default `~/.local/state/stilra/logs`).
+Components with the Stilra session marker write to stderr and to their own
+append-only logs under `$XDG_STATE_HOME/stilra/logs` (default
+`~/.local/state/stilra/logs`). Standalone components outside Stilra use stderr
+only. The session launcher, running compositor and greeter initialize their
+own persistent logs.
 `STILRA_LOG_DIR` overrides the directory. The NixOS greeter service sets it to
 `/var/lib/stilra-greeter/logs`. A component retains its current log and two
 rotations of up to 2 MiB each.
@@ -620,6 +624,8 @@ precedence over component overrides. The default level is info.
 Panics and fatal errors write a crash report with build information, backtrace
 and up to 64 recent records, then print its path to stderr. A saturated
 logging queue counts dropped records and reports the count once it drains.
+Crash reports use records from the crashing process. The `stilra-logs` reader
+and support bundle use local diagnostic files only.
 
 The compositor records renderer selection and device fallback, output geometry
 and scale, client lifecycle and protocol errors, buffer failures and config

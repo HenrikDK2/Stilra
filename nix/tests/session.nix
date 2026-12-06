@@ -99,7 +99,7 @@ in pkgs.testers.nixosTest {
       before = [ "greetd.service" ];
       unitConfig.RequiresMountsFor = "/tmp/shared";
       serviceConfig.ExecStart = ''
-        ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.systemd}/bin/journalctl --boot --follow --lines=all --output=cat "--grep=level=(Warn|Error) component="
+        ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.systemd}/bin/journalctl --boot --follow --lines=all --output=cat "--grep=level=(Warn|Error) component=" SYSLOG_IDENTIFIER=stilra-greeter SYSLOG_IDENTIFIER=stilra-session
       '';
       serviceConfig.StandardOutput = "append:/tmp/shared/guest/session.log";
     };
@@ -114,6 +114,9 @@ in pkgs.testers.nixosTest {
     from log_guard import LogGuard
 
     def event(pattern, *filters):
+        if not any("=" in item and not item.startswith("--") for item in filters):
+            filters += ("SYSLOG_IDENTIFIER=stilra-session",)
+
         wait = shlex.join(["timeout", "90s", "${journalEvent}", pattern, *filters])
         recent = shlex.join(["journalctl", "--boot", "--no-pager", "-n", "40", *filters])
         status, output = machine.execute(
@@ -271,6 +274,22 @@ in pkgs.testers.nixosTest {
             event(r"launching '.*/weston-desktop-shell'$", "SYSLOG_IDENTIFIER=test-weston", after)
             machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
+        with subtest("reject Stilra activation in the alternate session"):
+            name = "org.freedesktop.impl.portal.desktop.wm"
+            bus = (
+                run + "${pkgs.dbus}/bin/dbus-send --session --print-reply "
+                "--dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus."
+            )
+            diagnostics = (
+                "find /home/alice/.local/state/stilra/logs -type f "
+                "-printf '%P %s %T@\n' | sort"
+            )
+            before = machine.succeed(diagnostics)
+            activatable = machine.succeed(bus + "ListActivatableNames")
+            assert '"org.freedesktop.FileManager1"' not in activatable, activatable
+            machine.fail(bus + f"StartServiceByName string:{name} uint32:0")
+            assert "boolean false" in machine.succeed(bus + f"NameHasOwner string:{name}")
+            assert machine.succeed(diagnostics) == before
     # Each headless worker guards its own logs and reports failures through the suite status.
     with subtest("shared desktop cases"):
         cases = shlex.join(os.environ.get("STILRA_VM_JOURNEY_CASES", "").split())

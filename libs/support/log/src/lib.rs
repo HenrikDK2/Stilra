@@ -68,6 +68,20 @@ struct Logger {
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
 
+/// Environment entry inherited by processes started inside a Stilra session.
+pub const SESSION_MARKER: (&str, &str) = ("STILRA_SESSION", "1");
+
+/// Whether this process inherited the Stilra session marker.
+///
+/// ```
+/// if stilra_log::in_session() {
+///     // Register a session service.
+/// }
+/// ```
+pub fn in_session() -> bool {
+    std::env::var_os(SESSION_MARKER.0).is_some_and(|value| value == SESSION_MARKER.1)
+}
+
 /// Flushes queued records when the application returns from main.
 ///
 /// ```no_run
@@ -98,9 +112,18 @@ pub fn directory() -> Option<PathBuf> {
     })
 }
 
-/// Start the process logger and install its panic hook.
+/// Start the process logger, with persistent diagnostics inside Stilra.
 /// Use a static executable name made of ASCII letters, digits, hyphens or underscores.
 pub fn init(component: &'static str) -> Guard {
+    start(component, in_session())
+}
+
+/// Start persistent diagnostics for a process that hosts a Stilra session.
+///
+/// ```no_run
+/// let _logs = stilra_log::init_session("stilra-session");
+/// ```
+pub fn init_session(component: &'static str) -> Guard {
     start(component, true)
 }
 

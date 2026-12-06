@@ -54,6 +54,7 @@ def services(session):
         "DBUS_SESSION_BUS_ADDRESS": address,
         "DBUS_SYSTEM_BUS_ADDRESS": address,
         "PIPEWIRE_RUNTIME_DIR": str(session.path),
+        "STILRA_SESSION": "1",
         "XDG_CURRENT_DESKTOP": "wm",
         "XDG_SESSION_TYPE": "wayland",
     }

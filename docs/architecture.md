@@ -94,7 +94,7 @@ libs/                shared libraries
   facade/
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
   support/
-    log/             lib `stilra-log`: component diagnostics, app append files, shared rotation and crash reports
+    log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: capture lifecycle, procfs sampling, Perfetto merge, analysis

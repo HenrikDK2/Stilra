@@ -130,9 +130,6 @@ let
     postInstall = ''
       data=packages/file-manager/files/data
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
-      service=org.freedesktop.FileManager1.service
-      install -Dm644 "$data/$service" "$out/share/dbus-1/services/$service"
-      substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
       wrapProgram "$out/bin/files" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]}
     '';
   };

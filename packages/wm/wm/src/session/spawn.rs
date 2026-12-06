@@ -13,7 +13,8 @@ use stilra_desktop::{Children, Launch, executable, is_executable};
 use stilra_sys::event::Signals;
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
-pub(crate) const SESSION_ENV: [(&str, &str); 4] = [
+pub(crate) const SESSION_ENV: [(&str, &str); 5] = [
+    stilra_log::SESSION_MARKER,
     ("XDG_SESSION_TYPE", "wayland"),
     ("XDG_CURRENT_DESKTOP", "wm"),
     ("NIXOS_OZONE_WL", "1"),

@@ -103,7 +103,12 @@ Import `inputs.stilra.nixosModules.stilra` in the NixOS configuration.
 ```
 
 The module installs the Stilra Wayland session and registers the portal when
-`programs.stilra.components.portal` is enabled. The desktop includes the
+`programs.stilra.components.portal` is enabled. Portal selection uses the
+Stilra desktop configuration, and D-Bus activation requires the Stilra session
+marker. The modules install no global FileManager1 activation entry. Files
+offers FileManager1 while running in Stilra, leaving other desktops to select
+their own file manager. The compositor starts the panel, notifications,
+credential agents and other companions inside Stilra. The desktop includes the
 standalone `screenshot` package. Set `programs.stilra.components.screenshot`
 to `false` to omit it. Both modules default to
 installing all components. When importing both, set component toggles in both
