@@ -43,7 +43,7 @@ impl SettingsGroup {
 
     pub fn action(self, index: usize) -> Rect {
         let area = self.row(index);
-        area.place((area.width / 2).min(166), 30, 1., 0.5)
+        area.place((area.width / 2).min(216), 30, 1., 0.5)
     }
 
     pub fn button(self, index: usize) -> Rect {

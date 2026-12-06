@@ -15,6 +15,7 @@ PREVIEW = (86, 116, 138)
 SELECTION = bytes.fromhex("382d1d")
 ACCENT = bytes.fromhex("f5a524")
 BACKGROUND = bytes.fromhex("14161c")
+CARD = bytes.fromhex("212328")
 INTER_SUBLABEL = "bae81ddc438bccfe00f914a1a2c17d65e2a486481b92538d782f08d42579402f"
 
 
@@ -43,6 +44,31 @@ def sublabel_matches(frame):
     x, y = zip(*points, strict=True)
     ink = area.crop(min(x), min(y), max(x) - min(x) + 1, max(y) - min(y) + 1)
     assert hashlib.sha256(ink.data).hexdigest() == INTER_SUBLABEL
+
+
+def action_captions_are_regular(frame, left, top):
+    # Count strongly covered pixels inside the two captions at 1.15.
+    for label, x, y, width, regular_limit in (
+        ("Open", 514, 249, 68, 132),
+        ("Change…", 507, 300, 84, 210),
+    ):
+        crop = frame.crop(left + x, top + y, width, 22)
+        solid_ink = sum(red > 170 for red in crop.data[::3])
+        assert 60 < solid_ink < regular_limit, f"{label} caption ink: {solid_ink} pixels"
+
+
+def dropdown_edges_match(frame):
+    left, top = properties_origin(frame)
+
+    def edges(y, color):
+        row = frame.crop(left + 320, top + y, 300, 1)
+        pixels = [x for x in range(row.width) if bytes(row.pixel(x, 0)) == color]
+
+        return min(pixels), max(pixels)
+
+    field = edges(265, bytes.fromhex("2d2f34"))
+    popup = edges(346, CARD)
+    assert all(abs(a - b) <= 1 for a, b in zip(field, popup, strict=True)), (field, popup)
 
 
 def fixture(home):
@@ -167,6 +193,8 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     # Letters in the path suffix reach above the dots of a tail ellipsis.
     path_end = general.crop(left + 468, top + 253, 8, 10)
     assert max(path_end.data) > 90, "The containing folder name was truncated from the end"
+    desktop.step("see regular-weight Open and Change captions in Properties")
+    action_captions_are_regular(general, left, top)
 
     selected = desktop.until_frame(
         lambda frame: field_caret(frame, FOCUS) is not None,
@@ -224,7 +252,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     owner = renamed.owner()
     at(445, 225)
     trace(b"files-properties-frame tab=Permissions")
-    capture("owner-dropdown", 1, popup=True)
+    dropdown_edges_match(capture("owner-dropdown", 1, popup=True))
     desktop.text(owner)
     desktop.key("Return")
     trace(b"files-properties-ownership-saved")

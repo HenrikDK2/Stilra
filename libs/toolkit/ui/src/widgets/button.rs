@@ -2,7 +2,7 @@ use super::Brush;
 use crate::{Rect, Rgba, interact::State, text::Style};
 
 /// Caption style of buttons and tabs.
-pub const BUTTON: Style = Style::new(13, 650);
+pub const BUTTON: Style = Style::new(13, 400);
 
 /// Which role a button plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

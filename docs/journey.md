@@ -223,6 +223,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/properties-text-edit` | files-trash |
 | `files/properties-inter-sublabel` | files-trash |
 | `files/properties-owner-dropdown` | files-trash |
+| `files/properties-button-weight-and-dropdown-alignment` | files-trash |
 | `files/properties-details-checksum` | files-trash |
 | `files/properties-open-containing-folder` | files-trash |
 | `files/properties-window-close-and-middle-ellipsis` | files-trash |

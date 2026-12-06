@@ -79,11 +79,10 @@ impl DropdownSearch {
     }
 
     pub fn bounds(&self, anchor: Rect, count: usize) -> Rect {
-        let width = anchor.width.max(212);
         Rect::new(
-            anchor.right() - width,
+            anchor.x,
             anchor.bottom() + 4,
-            width,
+            anchor.width,
             16 + self.search_height() + ROW * count.clamp(1, VISIBLE) as i32,
         )
     }
