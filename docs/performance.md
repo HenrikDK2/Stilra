@@ -46,7 +46,7 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Time stages of the same worst frame. Separate CPU submission, asynchronous GPU execution and presentation.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
 - Use real GPU acquire fences. Match presentation feedback to display-clock flips.
-- Sample idle only after the compositor parks; honor test time scaling from the first commit.
+- Sample per-process CPU and wakes after the desktop parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
 - Count CPU per event in the CPU category. Count shared workload resource samples once.
 - Know the limits: proxies exclude input hardware, scanout and panel; PSS splits shared pages; context switches approximate wakeups; check baseline ISA (SSE2) before trusting SIMD wins.

@@ -30,16 +30,37 @@ def gpu_time(pid):
 class ResourceWindow:
     """Measure compositor counters at the workload boundary, outside latency samples."""
 
-    def observe(self, pid, edge):
+    def __init__(self):
+        self.companions = {}
+
+    def observe(self, pid, edge, companion=None):
+        if companion is not None:
+            if edge == "start":
+                self.companions[companion] = ResourceWindow()
+
+            self.companions[companion].sample(pid, edge, companion=True)
+            return
+
+        self.sample(pid, edge, companion=False)
+
+    def sample(self, pid, edge, *, companion):
         cpu = counters(pid)
-        gpu = gpu_time(pid)
+        gpu = {} if companion else gpu_time(pid)
 
         if edge == "start":
             self.before = cpu
             self.gpu_before = gpu
             return
 
-        memory = fields(Path(f"/proc/{pid}/smaps_rollup"))
+        try:
+            memory = fields(Path(f"/proc/{pid}/smaps_rollup"))
+        except PermissionError:
+            if not companion:
+                raise
+
+            # Authentication agents disable process dumps, including smaps access.
+            memory = {"Rss": fields(Path(f"/proc/{pid}/status"))["VmRSS"], "Pss": None}
+
         gpu_ns = None
 
         if gpu and gpu.keys() == self.gpu_before.keys():
@@ -63,3 +84,10 @@ class ResourceWindow:
             return scenario(count)
         finally:
             bench.resource_observer.reset(token)
+
+    def rows(self, results):
+        for operation, samples in results.items():
+            yield operation, samples, self.metrics
+
+        for name, window in self.companions.items():
+            yield f"Idle {name}", [], window.metrics

@@ -23,13 +23,11 @@ from bench_suite import (
     GPU_GAME_WORKLOADS,
     MINIMAL_SAMPLES,
     STARTUP_SAMPLES,
+    area_accepts_selection,
     area_arguments,
     cold_start,
-    idle,
     scenario_names,
     selected_workloads,
-    short_idle,
-    xwayland_idle,
 )
 import bench_session as bench
 from desktop_core import EFFECTS, OUTPUT_SIZES
@@ -101,14 +99,14 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     environment = {}
 
                     if scenario in GPU_GAME_WORKLOADS or not (
-                        full or only or owner in ("idle", "effects", "startup", "components")
+                        full or only or owner in ("color", "idle", "effects", "startup", "components")
                     ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
 
                     with phase("row"), patch.dict(os.environ, environment):
                         results = window.workload(scenario, count)
 
-                    for operation, samples in results.items():
+                    for operation, samples, resources in window.rows(results):
                         expected = STARTUP_SAMPLES if scenario is cold_start else count
 
                         if operation.endswith(("CPU/frame", "CPU/event")) or operation == (
@@ -116,7 +114,9 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         ):
                             expected = 1
 
-                        if scenario not in (idle, short_idle, xwayland_idle) and (
+                        idle = operation in ("Idle", "Xwayland idle") or operation.startswith("Idle ")
+
+                        if not idle and (
                             len(samples) != expected or min(samples) < 0
                         ):
                             raise ValueError(f"{operation}: invalid sample count or latency")
@@ -137,7 +137,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                             effects=effects,
                             run=run,
                             latency_ns=stats(samples) if samples else None,
-                            **window.metrics,
+                            **resources,
                             **extra,
                         )
 
@@ -245,7 +245,7 @@ def main(*, sandbox=False):
     parser.add_argument(
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
-    scenarios = scenario_names()
+    scenarios = sorted(set(scenario_names()) | set(scenario_names("color")))
     parser.add_argument(
         "--only",
         action="append",
@@ -273,11 +273,8 @@ def main(*, sandbox=False):
     if args.smoke:
         suffix += "-smoke"
 
-    if args.only and args.area:
-        if args.area not in ("game", "components") or set(args.only).difference(
-            scenario_names(args.area)
-        ):
-            parser.error("--only requires workloads from --area game or --area components")
+    if args.only and args.area and not area_accepts_selection(args.area, args.only):
+        parser.error("--only with --area requires matching game, color or component workloads")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")

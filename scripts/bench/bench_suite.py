@@ -8,6 +8,9 @@ import time
 from unittest.mock import patch
 
 import bench_session as bench
+from bench_color import COLOR_WORKLOADS
+from bench_deadline import scenario_deadline
+from bench_idle import idle_companions
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
@@ -15,7 +18,6 @@ from desktop_game import game_fixed_input
 from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import XWaylandRun, xwayland, xwayland_cadence
-from icc_fixture import P3, lut_profile
 
 IDLE_SETTLE_SECONDS = 0.1
 IDLE_SECONDS = 2
@@ -63,9 +65,12 @@ def area_arguments(parser):
     parser.add_argument("--list-areas", action="version", version=" ".join((*AREAS, *AREA_ALIASES)))
 
 
-def idle(_count, seconds=IDLE_SECONDS, *, x11=False):
+def idle(_count, seconds=IDLE_SECONDS, *, x11=False, desktop=False):
     """Measure a settled, mapped client with no input or updates."""
-    with bench.session() as session:
+    with bench.session(wallpaper=not desktop) as session:
+        with scenario_deadline(20, label="idle desktop startup"):
+            companions = idle_companions(session) if desktop else {}
+
         if x11:
             XWaylandRun(session, 0, {}).x_client()
         else:
@@ -75,9 +80,18 @@ def idle(_count, seconds=IDLE_SECONDS, *, x11=False):
         # The first callback can reach the client before startup has drained.
         session.mark("idle-gap")
         time.sleep(IDLE_SETTLE_SECONDS)
-        bench.resource_observer.get()(session.wm.pid, "start")
+        window = bench.resource_observer.get()
+        window(session.wm.pid, "start")
+
+        for name, process in companions.items():
+            window(process.pid, "start", name)
+
         session.mark("measured")
         time.sleep(seconds)
+
+        for name, process in companions.items():
+            window(process.pid, "end", name)
+
         session.finish()
 
     return {"Xwayland idle" if x11 else "Idle": []}
@@ -85,6 +99,11 @@ def idle(_count, seconds=IDLE_SECONDS, *, x11=False):
 
 def xwayland_idle(count):
     return idle(count, seconds=1, x11=True)
+
+
+def desktop_idle(count):
+    with patch.dict(os.environ, {"WM_BENCH_IDLE_STAGES": "1"}):
+        return idle(count, desktop=True)
 
 
 def game(count):
@@ -229,16 +248,6 @@ def compose_cpu(count):
     return {"Client commit/frame": latency, "Compose CPU/frame": [cpu]}
 
 
-def icc(count):
-    config = Path(os.environ["WM_BENCH_CONFIG"])
-    profile = config.with_suffix(".icc")
-    profile.write_bytes(lut_profile(P3, interaction=0.15))
-    config.write_text(f"output {{\n icc = {profile}\n}}\n")
-    latency, cpu = commit_frames(count, measure_cpu=True)
-
-    return {"ICC commit/frame": latency, "ICC CPU/frame": [cpu]}
-
-
 def mixed_xwayland(count):
     result = xwayland(count, count, 1, count, 2, bench.SIZE, raw=True)
     return {
@@ -269,6 +278,9 @@ def scenario_names(area=None):
     if area == "components":
         return COMPONENT_SCENARIOS
 
+    if area == "color":
+        return sorted(scenario.__name__ for scenario in COLOR_WORKLOADS)
+
     scenarios = list(workloads("software"))
     scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
 
@@ -280,6 +292,10 @@ def scenario_names(area=None):
             if area is None or workload_area(scenario, effects) == area
         }
     )
+
+
+def area_accepts_selection(area, names):
+    return area in ("game", "color", "components") and set(names).issubset(scenario_names(area))
 
 
 def selected_workloads(size, renderer, full, area, only):
@@ -304,6 +320,18 @@ def selected_workloads(size, renderer, full, area, only):
             yield xwayland_cadence, "off", area
 
         return
+
+    if area == "idle":
+        yield desktop_idle, "off", area
+        return
+
+    if area == "color" or (area is None and only):
+        for scenario in COLOR_WORKLOADS:
+            if not only or scenario.__name__ in only:
+                yield scenario, "off", "color"
+
+        if area == "color":
+            return
 
     if area == "input":
         yield keys, "off", area
@@ -370,8 +398,6 @@ def selected_workloads(size, renderer, full, area, only):
 
     if area == "effects":
         rows.append((compose_cpu, "on", "effects"))
-    elif area == "color":
-        rows.append((icc, "off", "color"))
 
     legacy = {game_fixed_loaded, game_fixed_input, keys, short_idle}
 
@@ -387,6 +413,9 @@ def row_area(operation, effects):
     """Identify rows in saved reports that predate explicit area metadata."""
     if "game" in operation.lower():
         return "game"
+
+    if operation.startswith("Idle "):
+        return "idle"
 
     if operation.startswith("Swipe "):
         return "swipe"
@@ -405,4 +434,10 @@ def row_area(operation, effects):
         "Output share copy": "capture",
         "ICC commit/frame": "color",
         "ICC CPU/frame": "color",
+        "HDR ICC commit/frame": "color",
+        "HDR ICC CPU/frame": "color",
+        "Night light commit/frame": "color",
+        "Night light CPU/frame": "color",
+        "Uncorrected commit/frame": "color",
+        "Uncorrected CPU/frame": "color",
     }.get(operation, "effects" if effects == "on" else "compose")

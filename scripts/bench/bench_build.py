@@ -15,6 +15,11 @@ FLOW_CLIENT = "examples/flow-client"
 WALLPAPER_KERNELS = "examples/wallpaper-kernels"
 MPRIS_EVENTS = "examples/mpris-events"
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
+COMPANIONS = {
+    "files": ("files",),
+    "panel": ("panel",),
+    "idle": ("panel", "wm-portal", "stilra-polkit", "stilra-session", "osd"),
+}
 
 
 def command(*args):
@@ -70,9 +75,11 @@ class Snapshot:
 
     def binary_hashes(self):
         """Map each measured binary to its SHA-256 digest."""
+        companions = dict.fromkeys(name for binaries in COMPANIONS.values() for name in binaries)
+
         return {
             name: binary_hash(self.directory / name)
-            for name in (*HASHED_BINARIES, "files", "panel", WALLPAPER_KERNELS, MPRIS_EVENTS)
+            for name in (*HASHED_BINARIES, *companions, WALLPAPER_KERNELS, MPRIS_EVENTS)
             if (self.directory / name).is_file()
         }
 
@@ -154,7 +161,7 @@ def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None
     snapshot.directory.mkdir()
     (snapshot.directory / "examples").mkdir()
 
-    binaries = (*HASHED_BINARIES, area) if area in ("files", "panel") else HASHED_BINARIES
+    binaries = (*HASHED_BINARIES, *COMPANIONS.get(area, ()))
 
     for name in (*binaries, *examples):
         source = release / name

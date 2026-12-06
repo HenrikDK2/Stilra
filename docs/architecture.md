@@ -96,8 +96,10 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
+    bench_color.py   matched ICC, night-light and uncorrected output workloads
     bench_ram.py     paired private desktop workloads and per-process memory reports
     bench_components.py  Stage 2 wallpaper kernel rows
+    bench_idle.py    private desktop companion setup for settled process counters
     bench_stage2_host.py  host CPU slot and sandbox report publication
   lib/               shared script helpers
   checks/            lint policies and caches
