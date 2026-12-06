@@ -27,6 +27,7 @@ AREAS = (
     "game",
     "input",
     "compose",
+    "video",
     "resize",
     "effects",
     "capture",
@@ -199,6 +200,14 @@ def compose_cpu(count):
     return {"Client commit/frame": latency, "Compose CPU/frame": [cpu]}
 
 
+def video_scaled(count):
+    config = Path(os.environ["WM_BENCH_CONFIG"])
+    config.write_text(config.read_text() + "output {\n scale = 1.5\n}\n")
+    latency, cpu = commit_frames(count, measure_cpu=True)
+
+    return {"Client commit/frame (scale 1.5)": latency, "Scaled compose CPU/frame": [cpu]}
+
+
 def mixed_xwayland(count):
     result = xwayland(count, count, 1, count, 2, bench.SIZE, raw=True)
     return {
@@ -283,6 +292,13 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area == "color":
             return
+
+    if area == "video":
+        yield video_scaled, "off", area
+        yield compose_cpu, "off", area
+        yield compose_cpu, "on", area
+        yield short_idle, "off", area
+        return
 
     if area == "input":
         yield keys, "off", area

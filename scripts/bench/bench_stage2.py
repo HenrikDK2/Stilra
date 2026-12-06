@@ -101,9 +101,12 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     if scenario in GPU_GAME_WORKLOADS or not (
                         full
                         or only
-                        or owner in ("color", "idle", "effects", "startup", "components")
+                        or owner in ("color", "idle", "effects", "startup", "components", "video")
                     ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
+
+                    if owner == "video":
+                        environment.update(WM_BENCH_CONTENT="video", WM_BENCH_DAMAGE="full")
 
                     with phase("row"), patch.dict(os.environ, environment):
                         results = window.workload(scenario, count)
