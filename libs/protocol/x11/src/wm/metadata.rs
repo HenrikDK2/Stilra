@@ -59,6 +59,7 @@ pub enum Metadata<'a> {
     WindowTypes(Words<'a>),
     States(Words<'a>),
     Pid(u32),
+    StartupId(&'a str),
     TransientFor(u32),
     Hints {
         flags: u32,
@@ -104,6 +105,15 @@ impl Atoms {
             return Some(Metadata::Class { instance, class });
         }
 
+        let is_utf8 = property.kind == self.utf8 && property.format == FORMAT_BYTES;
+
+        if atom == self.startup_id && is_utf8 {
+            return std::str::from_utf8(property.data.strip_suffix(&[0]).unwrap_or(property.data))
+                .ok()
+                .filter(|id| id.len() <= 255)
+                .map(Metadata::StartupId);
+        }
+
         let is_title = atom == self.name || (atom == self.net_name && property.kind == self.utf8);
 
         if is_title && property.format == FORMAT_BYTES {
@@ -121,8 +131,9 @@ impl Atoms {
     }
 
     /// Window properties `metadata` decodes and a window manager tracks.
-    pub fn window_properties(&self) -> [u32; 13] {
+    pub fn window_properties(&self) -> [u32; 14] {
         [
+            self.startup_id,
             self.class,
             self.net_name,
             self.name,

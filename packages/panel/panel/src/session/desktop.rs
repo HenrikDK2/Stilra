@@ -1,8 +1,11 @@
 #[path = "desktop/actions.rs"]
 mod actions;
+#[path = "desktop/launch.rs"]
+mod launch;
 #[path = "desktop/panel_events.rs"]
 mod panel_events;
 pub use actions::WindowInfo;
+pub(crate) use launch::Launches;
 
 use crate::{
     State,
@@ -48,6 +51,7 @@ struct SpaceSlot {
 /// Desktop snapshots published at each protocol's done boundary.
 #[derive(Default)]
 pub struct Desktop {
+    pub(crate) launches: Launches,
     spaces: HashMap<ObjectId, SpaceSlot>,
     manager: Option<Manager>,
     seat: Option<wayland_client::protocol::wl_seat::WlSeat>,
@@ -233,6 +237,11 @@ impl Dispatch<Window, ()> for State {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
                 let committed = desktop.windows.entry(handle.id()).or_default();
                 desktop.window_icons.changed |= committed.app != pending.app;
+
+                if committed.app.is_empty() {
+                    desktop.launches.mapped_app(&pending.app);
+                }
+
                 committed.app.clone_from(&pending.app);
                 committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
@@ -269,7 +278,7 @@ pub fn bind(
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());
         }
         "wm_panel_v1" => {
-            state.panel = Some(registry.bind::<WmPanelV1, _, _>(name, version.min(8), queue, ()));
+            state.panel = Some(registry.bind::<WmPanelV1, _, _>(name, version.min(9), queue, ()));
         }
         _ => {}
     }

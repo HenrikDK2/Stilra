@@ -54,6 +54,7 @@ atoms! {
     class = "WM_CLASS",
     name = "WM_NAME",
     net_name = "_NET_WM_NAME",
+    startup_id = "_NET_STARTUP_ID",
     utf8 = "UTF8_STRING",
     protocols = "WM_PROTOCOLS",
     hints = "WM_HINTS",

@@ -30,7 +30,7 @@ def run(root, binaries, renderer, cases, output_size=None):
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
         scale = "1.2" if "lock" in cases else "1.15"
-        env = environment(root, binaries, renderer, scale=scale)
+        env = environment(root, binaries, renderer, scale=scale, cases=cases)
 
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"

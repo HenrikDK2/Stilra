@@ -1,0 +1,199 @@
+//! Dock launch feedback, sampled when the layer surface can draw.
+
+use super::Desktop;
+use std::time::{Duration, Instant};
+use stilra_desktop::AppGroups;
+use stilra_ui::widgets::PulseGlow;
+
+const WAIT: Duration = Duration::from_secs(10);
+const SETTLE: Duration = Duration::from_millis(180);
+const FADE: Duration = Duration::from_millis(260);
+const MIN_TRANSITION: Duration = Duration::from_millis(34);
+const MAX_LAUNCHES: usize = 64;
+
+enum Phase {
+    Pending,
+    Settling(Instant),
+}
+
+struct Launch {
+    id: Option<u32>,
+    key: String,
+    resolved: bool,
+    first_window: Option<u64>,
+    expires: Instant,
+    phase: Phase,
+}
+
+/// One list shared by every output, with a deadline per launch.
+pub(crate) struct Launches {
+    items: Vec<Launch>,
+    mapped_apps: Vec<String>,
+    wait: Duration,
+    settle: Duration,
+    fade: Duration,
+}
+
+impl Default for Launches {
+    fn default() -> Self {
+        let divisor = std::env::var("WM_TEST_TIME_SCALE")
+            .ok()
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(1)
+            .max(1);
+
+        Self {
+            items: Vec::new(),
+            mapped_apps: Vec::new(),
+            wait: WAIT / divisor,
+            settle: (SETTLE / divisor).max(MIN_TRANSITION),
+            fade: (FADE / divisor).max(MIN_TRANSITION),
+        }
+    }
+}
+
+impl Launches {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    pub fn started(&mut self, id: Option<u32>, key: String) {
+        if self.items.len() == MAX_LAUNCHES {
+            self.items.remove(0);
+        }
+
+        self.items.push(Launch {
+            id,
+            key,
+            resolved: false,
+            first_window: None,
+            expires: Instant::now() + self.wait,
+            phase: Phase::Pending,
+        });
+    }
+
+    pub fn matched(&mut self, id: u32) {
+        if let Some(launch) = self.items.iter_mut().find(|launch| launch.id == Some(id)) {
+            Self::settle(launch, Instant::now());
+        }
+    }
+
+    pub fn mapped_app(&mut self, app_id: &str) {
+        if !self.is_empty() && !app_id.is_empty() {
+            self.mapped_apps.push(app_id.to_owned());
+        }
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.items.iter().map(|launch| launch.key.as_str())
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.items.iter().any(|launch| launch.key == key)
+    }
+
+    pub fn glow(&self, key: &str, now: Instant) -> Option<PulseGlow> {
+        let launch = self.items.iter().rev().find(|launch| launch.key == key)?;
+        let start = launch.expires - self.wait;
+
+        Some(match launch.phase {
+            Phase::Pending if now < launch.expires => PulseGlow::sample(now - start),
+            Phase::Pending => PulseGlow::sample(self.wait).fade(now - launch.expires, self.fade),
+            Phase::Settling(since) => {
+                let glow = PulseGlow::sample(since - start);
+                glow.fade(now - since, self.settle)
+            }
+        })
+    }
+
+    fn settle(launch: &mut Launch, now: Instant) {
+        if matches!(launch.phase, Phase::Pending) && now < launch.expires {
+            launch.phase = Phase::Settling(now);
+        }
+    }
+
+    fn update(
+        &mut self,
+        apps: &mut AppGroups,
+        windows: &std::collections::HashMap<wayland_client::backend::ObjectId, super::Toplevel>,
+    ) -> bool {
+        if self.is_empty() {
+            self.mapped_apps.clear();
+            return false;
+        }
+
+        let mut regroup = false;
+        let now = Instant::now();
+
+        for launch in &mut self.items {
+            if !launch.resolved {
+                launch.key = apps.app_key(&launch.key);
+                launch.resolved = true;
+                regroup = true;
+
+                // A fast client may map before the spawn worker reaches the panel loop.
+                if let Some(first_window) = launch.first_window
+                    && windows.values().any(|window| {
+                        window.seq >= first_window
+                            && !window.app.is_empty()
+                            && apps.app_key(&window.app) == launch.key
+                    })
+                {
+                    Self::settle(launch, now);
+                }
+            }
+        }
+
+        for app_id in self.mapped_apps.drain(..) {
+            let key = apps.app_key(&app_id);
+
+            if let Some(launch) = self.items.iter_mut().rev().find(|launch| launch.key == key) {
+                Self::settle(launch, now);
+            }
+        }
+
+        let before = self.items.len();
+
+        if regroup {
+            let mut newest = before;
+
+            while let Some(index) = newest.checked_sub(1) {
+                if self.items[index + 1..]
+                    .iter()
+                    .any(|other| other.key == self.items[index].key)
+                {
+                    self.items.remove(index);
+                }
+
+                newest = index;
+            }
+        }
+
+        self.items.retain(|launch| {
+            now < match launch.phase {
+                Phase::Pending => launch.expires + self.fade,
+                Phase::Settling(since) => since + self.settle,
+            }
+        });
+
+        regroup || before != self.items.len()
+    }
+}
+
+impl Desktop {
+    pub(crate) fn next_window_sequence(&self) -> u64 {
+        self.next_seq
+    }
+
+    pub(crate) fn local_launch_started(&mut self, app_id: &str, first_window: u64) {
+        self.launches.started(None, app_id.to_owned());
+
+        if let Some(launch) = self.launches.items.last_mut() {
+            launch.first_window = Some(first_window);
+        }
+    }
+
+    pub fn update_launches(&mut self, apps: &mut AppGroups) {
+        self.changed |= self.launches.update(apps, &self.windows);
+    }
+}

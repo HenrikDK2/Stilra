@@ -110,6 +110,38 @@ impl AppGroups {
         self.applications.find(key)?.launch(&[])
     }
 
+    /// Resolves an app ID or WM_CLASS to its dock key.
+    ///
+    /// ```
+    /// let mut apps = stilra_desktop::AppGroups::default();
+    /// let key = apps.app_key("example-editor");
+    /// ```
+    pub fn app_key(&mut self, app_id: &str) -> String {
+        self.resolve(app_id).unwrap_or_else(|| app_id.to_owned())
+    }
+
+    /// Includes a temporary tile for an app that has not opened a window yet.
+    ///
+    /// ```
+    /// let mut apps = stilra_desktop::AppGroups::default();
+    /// let mut tiles = apps.plan(&["foot"], &[]);
+    /// apps.include_launch(&mut tiles, "example-editor");
+    /// ```
+    pub fn include_launch(&mut self, tiles: &mut Vec<AppGroup>, key: &str) {
+        if tiles.iter().any(|tile| tile.key == key) {
+            return;
+        }
+
+        let installed = self.resolve(key).is_some();
+        tiles.push(AppGroup {
+            key: key.to_owned(),
+            name: self.name_of(key),
+            ids: Vec::new(),
+            bookmarked: false,
+            installed,
+        });
+    }
+
     /// Rescans the installed applications after one was added, changed or removed.
     pub fn reload(&mut self) {
         self.applications = Applications::installed();

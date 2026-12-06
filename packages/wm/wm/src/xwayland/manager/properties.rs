@@ -2,6 +2,17 @@
 //! to the tracked X11 window.
 
 use super::*;
+use crate::{handlers::panel::Panel, state::Surface};
+
+pub(super) fn mapped(window: &mut Window, panel: &mut Panel, surface: &Surface) -> Option<bool> {
+    if !surface.xoverride
+        && let Some(token) = window.startup_id.take()
+    {
+        panel.launch_token_used(&token, surface.id, true);
+    }
+
+    window.requested_full.take()
+}
 
 /// Updates window `id` from the reply to a read of property `atom`.
 pub(super) fn apply_property(
@@ -16,20 +27,7 @@ pub(super) fn apply_property(
 
         match atoms.metadata(atom, &property) {
             value if atom == atoms.pid => {
-                window.pid = match value {
-                    Some(Metadata::Pid(pid)) => pid,
-                    _ => 0,
-                };
-
-                if let Some(surface) = state
-                    .surfaces
-                    .iter_mut()
-                    .find(|surface| surface.xwindow == Some(id))
-                    && surface.xpid != window.pid
-                {
-                    surface.xpid = window.pid;
-                    state.panel.icons_dirty = true;
-                }
+                apply_pid(window, state, id, value);
             }
             Some(Metadata::Protocols(list)) => {
                 window.delete = list.iter().any(|id| id == atoms.delete);
@@ -43,6 +41,11 @@ pub(super) fn apply_property(
                     state.xwindows_changed = true;
                 }
             }
+            Some(Metadata::StartupId(id)) => {
+                window.startup_id = Some(id.to_owned());
+                state.xwindows_changed = true;
+            }
+            None if atom == atoms.startup_id => window.startup_id = None,
             value if atom == atoms.name || atom == atoms.net_name => {
                 window
                     .titles
@@ -116,4 +119,21 @@ pub(super) fn apply_property(
     }
 
     Ok(())
+}
+
+fn apply_pid(window: &mut Window, state: &mut State, id: u32, value: Option<Metadata<'_>>) {
+    window.pid = match value {
+        Some(Metadata::Pid(pid)) => pid,
+        _ => 0,
+    };
+
+    if let Some(surface) = state
+        .surfaces
+        .iter_mut()
+        .find(|surface| surface.xwindow == Some(id))
+        && surface.xpid != window.pid
+    {
+        surface.xpid = window.pid;
+        state.panel.icons_dirty = true;
+    }
 }

@@ -61,7 +61,7 @@ def reject_foreign_activation(root, binaries, env):
     assert not list(state.rglob("*")), f"Portal activation wrote Stilra state in {state}"
 
 
-def environment(root, binaries, renderer, *, scale="1.15"):
+def environment(root, binaries, renderer, *, scale="1.15", cases=()):
     env = {
         key: os.environ[key]
         for key in (
@@ -77,6 +77,10 @@ def environment(root, binaries, renderer, *, scale="1.15"):
         )
         if key in os.environ
     }
+
+    if "panel-dashboard" in cases:
+        env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
+
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
     shims.mkdir()

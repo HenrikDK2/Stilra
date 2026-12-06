@@ -14,6 +14,7 @@ from jeepney.io.blocking import open_dbus_connection
 from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
+from dock_launch import dock_launch
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
 from launch_survival import launched_foot
@@ -47,6 +48,7 @@ def notify(connection):
 
 
 def desktop_panel(desktop):
+    dock_launch(desktop)
     dock_icons(desktop)
     tray(desktop)
     panel_interactions(desktop, desktop.audio)

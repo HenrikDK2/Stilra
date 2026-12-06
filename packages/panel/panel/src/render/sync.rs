@@ -61,6 +61,8 @@ impl State {
     /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
     /// app tiles came or went.
     pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
+        self.desktop.update_launches(&mut content.dock);
+
         if !self.desktop.changed {
             return;
         }

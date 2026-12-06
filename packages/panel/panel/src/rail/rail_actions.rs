@@ -3,7 +3,9 @@
 use crate::{State, app_menu::MenuAction, widgets::Kind};
 use std::path::Path;
 use stilra_desktop::{AppGroups, Launch};
+use stilra_panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
 use stilra_sys::event::Signals;
+use wayland_client::Proxy;
 
 pub enum RailAction {
     /// Go to workspace 1..=10.
@@ -132,13 +134,33 @@ impl State {
 
         signals.restore_in_child(launch.command_mut());
 
-        if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat()) {
+        let serial = self.seat.serial();
+
+        if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat())
+            && serial != 0
+        {
             let app_id = launch.id().to_owned();
-            activation.request(seat, self.seat.serial(), None, &app_id, move |_, token| {
-                start(launch.activation_token(token), |_| {});
+            let local = self
+                .panel
+                .as_ref()
+                .is_none_or(|panel| panel.version() < EVT_LAUNCH_STARTED_SINCE);
+            let feedback = self.dock_launch_feedback(local);
+            activation.request(seat, serial, None, &app_id, move |_, token| {
+                start(launch.activation_token(token), feedback);
             });
         } else {
-            start(launch, |_| {});
+            start(launch, self.dock_launch_feedback(true));
+        }
+    }
+
+    fn dock_launch_feedback(&self, local: bool) -> impl FnOnce(&str) + Send + 'static {
+        let mailbox = local.then(|| self.dock_launches.clone());
+        let first_window = self.desktop.next_window_sequence();
+
+        move |app_id| {
+            if let Some(mailbox) = mailbox {
+                let _ = mailbox.send((app_id.to_owned(), first_window));
+            }
         }
     }
 }
