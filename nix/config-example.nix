@@ -11,7 +11,8 @@
   gaps = { inner = 8; outer = 12; };
   gestures.swipe-3-left = "layout next";
   idle = { dim = "4m"; lock = "5m"; suspend = false; };
-  keyboard-layouts = [ "us" "de" ];
+  # Omit to use XKB_DEFAULT_LAYOUT (set from services.xserver.xkb.layout on NixOS).
+  keyboard-layouts = [ "dk" "us" ];
   keybinds = { "Super+D" = null; "Super+Return" = "terminal"; };
   output = { reference-white = 203; scale = 1.25; };
   outputs = {

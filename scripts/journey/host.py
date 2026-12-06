@@ -85,6 +85,7 @@ def run(root, binaries, renderer, cases, wide=False):
 
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
+            env["XKB_DEFAULT_LAYOUT"] = "dk"
 
             if wide:
                 env.update(STILRA_HEADLESS_SIZE="5120x1440", WM_BENCH_SIZE="5120x1440")

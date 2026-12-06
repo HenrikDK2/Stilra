@@ -16,6 +16,7 @@ let
   sddm = evaluate false {
     programs.stilra.enable = true;
     services.displayManager.sddm.enable = true;
+    services.xserver.xkb.layout = "dk";
   };
   gdm = evaluate false {
     programs.stilra.enable = true;
@@ -43,5 +44,6 @@ assert builtins.elem "d /var/lib/stilra-greeter 0700 greeter greeter -" enabled.
 assert sddm.services.displayManager.sddm.enable && !sddm.services.greetd.enable;
 assert gdm.services.displayManager.gdm.enable && !gdm.services.greetd.enable;
 assert sddm.services.displayManager.defaultSession == null;
+assert sddm.environment.sessionVariables.XKB_DEFAULT_LAYOUT == "dk";
 assert gdm.services.displayManager.defaultSession == null;
 pkgs.runCommand "stilra-greeter-module-check" {} "touch $out"

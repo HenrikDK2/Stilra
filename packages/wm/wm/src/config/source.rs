@@ -3,10 +3,80 @@
 use crate::input::layouts::PreparedLayouts;
 use std::{
     io,
+    os::fd::AsFd,
     path::{Path, PathBuf},
 };
 
+use stilra_config::WatchedConfig;
+use stilra_sys::{event::Poll, pool::Background};
 use wm_core::config::{Config, DEFAULT_CONFIG};
+
+pub(crate) const RELOAD_TOKEN: u64 = 18;
+
+type Snapshot = Result<Loaded, Vec<String>>;
+type ReloadResult = (PathBuf, Snapshot);
+
+/// Read and compile configs off the event loop, keeping at most one pending save.
+pub(crate) struct Reload {
+    watch: WatchedConfig,
+    worker: Background<ReloadResult>,
+    finished: Vec<ReloadResult>,
+    running: bool,
+    pending: Option<PathBuf>,
+}
+
+impl Reload {
+    pub fn for_watch(watch: Option<WatchedConfig>, poll: &Poll) -> io::Result<Option<Self>> {
+        let Some(watch) = watch else {
+            return Ok(None);
+        };
+
+        let worker = Background::new("config")?;
+        poll.watch(worker.as_fd(), RELOAD_TOKEN)?;
+
+        Ok(Some(Self {
+            watch,
+            worker,
+            finished: Vec::new(),
+            running: false,
+            pending: None,
+        }))
+    }
+
+    pub fn saved(&mut self, modifier: u32) -> io::Result<()> {
+        if let Some(path) = self.watch.on_ready(Path::to_path_buf)? {
+            if self.running {
+                self.pending = Some(path);
+            } else {
+                self.submit(path, modifier);
+            }
+        }
+
+        Ok(())
+    }
+
+    pub fn ready(&mut self, modifier: u32) -> Option<ReloadResult> {
+        self.worker.finished(&mut self.finished);
+        let result = self.finished.pop()?;
+        self.running = false;
+
+        if let Some(path) = self.pending.take() {
+            self.submit(path, modifier);
+            return None;
+        }
+
+        Some(result)
+    }
+
+    fn submit(&mut self, path: PathBuf, modifier: u32) {
+        self.running = true;
+        self.worker.spawn(move || {
+            let result = read_config(Some(&path), modifier, true);
+
+            (path, result)
+        });
+    }
+}
 
 /// The `--config` path, else `$XDG_CONFIG_HOME/stilra/config` (`~/.config/stilra/config`).
 pub fn path(explicit: Option<PathBuf>, install: bool) -> io::Result<Option<PathBuf>> {
@@ -44,21 +114,21 @@ pub(crate) struct Loaded {
 fn with_fallback(loaded: Result<Loaded, Vec<String>>, modifier: u32) -> (Loaded, Vec<String>) {
     match loaded {
         Ok(config) => (config, Vec::new()),
-        Err(errors) => (
-            Loaded {
-                config: Config::parse(DEFAULT_CONFIG, modifier).expect("embedded configuration"),
-                keyboard: None,
-            },
-            errors,
-        ),
+        Err(errors) => (defaults(modifier), errors),
     }
 }
 
-pub fn read_config(
-    path: Option<&Path>,
-    modifier: u32,
-    required: bool,
-) -> Result<Loaded, Vec<String>> {
+pub(super) fn defaults(modifier: u32) -> Loaded {
+    let mut config = Config::parse(DEFAULT_CONFIG, modifier).expect("embedded configuration");
+    let keyboard = PreparedLayouts::load(&mut config, None).unwrap_or_else(|_| {
+        config.keyboard_layouts.clear();
+        None
+    });
+
+    Loaded { config, keyboard }
+}
+
+fn read_config(path: Option<&Path>, modifier: u32, required: bool) -> Result<Loaded, Vec<String>> {
     let parse = |source: &str| Config::parse(source, modifier);
 
     let parsed = if let Some(path) = path {
@@ -72,11 +142,11 @@ pub fn read_config(
     } else {
         parse(DEFAULT_CONFIG)
     };
-    let config = parsed.map_err(|errors| {
+    let mut config = parsed.map_err(|errors| {
         let file = path.unwrap_or(Path::new("config")).to_string_lossy();
         errors.iter().map(|d| d.format(&file)).collect::<Vec<_>>()
     })?;
-    let keyboard = PreparedLayouts::load(&config, path).map_err(|error| {
+    let keyboard = PreparedLayouts::load(&mut config, path).map_err(|error| {
         let file = path.unwrap_or(Path::new("config")).display();
 
         vec![format!("{file}: {error}")]

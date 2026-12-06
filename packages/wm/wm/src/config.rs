@@ -8,57 +8,64 @@ use wm_core::config::Config;
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::Loaded;
-use source::read_config;
+pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload};
 
-pub fn saved(
-    watch: &mut stilra_config::WatchedConfig,
-    path: Option<&Path>,
+pub fn apply_saved(
+    reload: &mut Reload,
     s: &mut State,
     commands: &impl Fn(&Config) -> (String, String),
     starts: &mut crate::autostart::Autostart,
     name: &str,
+    xserver: Option<&mut crate::xwayland::Server>,
 ) -> io::Result<()> {
-    if let Some(result) = watch.on_ready(|path| read_config(Some(path), s.binding_mod, true))? {
-        let (status, message) = match result {
-            Ok(Loaded {
-                config: mut c,
-                keyboard,
-            }) => {
-                s.configure_keyboard_layouts(keyboard)?;
-                let args = c.wallpaper.take();
-                let wallpaper_off = c.wallpaper_off;
-                let panel = c.panel;
-                let (term, launch) = commands(&c);
-                s.programs.configure(&term, &launch, name);
-                s.programs
-                    .configure_spawns(&c.keys.commands, &c.keyboard_layouts);
-                s.programs.configure_bell(c.bell.as_deref());
-                s.configure_bell_flash(c.bell_flash.unwrap_or_default());
-                s.notice.configure(term, launch, path);
-                s.reload(c);
-                s.show_errors(&[])?;
-                starts.configure(s)?;
-                s.configure_wallpaper(args, wallpaper_off, path);
-                s.configure_panel(panel, path);
-                ("ok", "config ok\n")
-            }
-            Err(errors) => {
-                stilra_log::warn!("config", "{}", errors.join("\n"));
-                s.show_errors(&errors)?;
-                ("error", "config error\n")
-            }
-        };
+    let Some((path, result)) = reload.ready(s.binding_mod) else {
+        return Ok(());
+    };
 
-        s.trace.push(crate::trace::Event::Config(status));
-        stilra_log::info!(
-            "config",
-            result = status,
-            path = path,
-            "configuration reload finished"
-        );
-        // Child processes share stderr. Emit the complete record in one write.
-        eprint!("{message}");
+    let path = Some(path.as_path());
+
+    let (status, message) = match result {
+        Ok(Loaded {
+            config: mut c,
+            keyboard,
+        }) => {
+            s.configure_keyboard_layouts(keyboard)?;
+            let args = c.wallpaper.take();
+            let wallpaper_off = c.wallpaper_off;
+            let panel = c.panel;
+            let (term, launch) = commands(&c);
+            s.programs.configure(&term, &launch, name);
+            s.programs
+                .configure_spawns(&c.keys.commands, &c.keyboard_layouts);
+            s.programs.configure_bell(c.bell.as_deref());
+            s.configure_bell_flash(c.bell_flash.unwrap_or_default());
+            s.notice.configure(term, launch, path);
+            s.reload(c);
+            s.show_errors(&[])?;
+            starts.configure(s)?;
+            s.configure_wallpaper(args, wallpaper_off, path);
+            s.configure_panel(panel, path);
+            ("ok", "config ok\n")
+        }
+        Err(errors) => {
+            stilra_log::warn!("config", "{}", errors.join("\n"));
+            s.show_errors(&errors)?;
+            ("error", "config error\n")
+        }
+    };
+
+    s.trace.push(crate::trace::Event::Config(status));
+    stilra_log::info!(
+        "config",
+        result = status,
+        path = path,
+        "configuration reload finished"
+    );
+    // Child processes share stderr. Emit the complete record in one write.
+    eprint!("{message}");
+
+    if let Some(server) = xserver {
+        server.rematch_classes();
     }
 
     Ok(())

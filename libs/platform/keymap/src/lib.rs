@@ -27,6 +27,32 @@ pub const US_XKB: &str = include_str!("us.xkb");
 /// Compiled keymap with US and German groups in that order.
 pub const US_DE_XKB: &str = include_str!("us-de.xkb");
 
+/// Compile named XKB layouts to a single Wayland v1 keymap with `xkbcli`.
+///
+/// Run at startup or on a worker because this waits for the compiler.
+///
+/// ```no_run
+/// let keymap = stilra_keymap::compile_layouts(&["dk".into(), "us".into()])?;
+/// # Ok::<(), String>(())
+/// ```
+pub fn compile_layouts(layouts: &[String]) -> Result<String, String> {
+    let layout = layouts.join(",");
+    let output = std::process::Command::new("xkbcli")
+        .args(["compile-keymap", "--format", "1", "--layout", &layout])
+        .output()
+        .map_err(|error| format!("could not run xkbcli for {layout}: {error}"))?;
+
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "could not compile keyboard layouts {layout}: {}",
+            error.trim()
+        ));
+    }
+
+    String::from_utf8(output.stdout).map_err(|error| format!("invalid xkbcli output: {error}"))
+}
+
 /// Real modifier bit of Lock (Caps Lock) in wl_keyboard modifier masks.
 const LOCK: u32 = 1 << 1;
 

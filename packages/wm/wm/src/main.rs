@@ -44,7 +44,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let Some(config::startup::Startup {
         path: config_path,
-        mut watch,
+        watch,
         loaded: config::Loaded {
             mut config,
             keyboard,
@@ -163,6 +163,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.notice.configure(term, launch, config_path.as_deref());
     companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
+    let mut reload = config::Reload::for_watch(watch, &poll)?;
 
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
@@ -230,20 +231,15 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
             9 => break,
-            8 => {
-                config::saved(
-                    watch.as_mut().unwrap(),
-                    config_path.as_deref(),
-                    &mut s,
-                    &commands,
-                    &mut starts,
-                    name,
-                )?;
-
-                if let Some(server) = &mut xserver {
-                    server.rematch_classes();
-                }
-            }
+            8 => reload.as_mut().unwrap().saved(s.binding_mod)?,
+            config::RELOAD_TOKEN => config::apply_saved(
+                reload.as_mut().unwrap(),
+                &mut s,
+                &commands,
+                &mut starts,
+                name,
+                xserver.as_mut(),
+            )?,
 
             handlers::security_context::BASE..xwayland::LISTENER => {
                 s.security_ready(token, &mut handle)?;
