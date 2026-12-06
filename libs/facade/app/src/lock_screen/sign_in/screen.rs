@@ -24,9 +24,14 @@ pub struct Surface {
 #[derive(Default)]
 pub struct Screen {
     key: (Size, u64),
-    background: Vec<u32>,
+    background: Option<Background>,
     pixels: Vec<u32>,
     account_position: Option<f32>,
+}
+
+enum Background {
+    Gradient(Vec<u32>),
+    Wallpaper(Vec<u32>),
 }
 
 impl Screen {
@@ -56,47 +61,53 @@ impl Screen {
             self.key = (physical, revision);
             let mut base = theme.greeter_background;
             base.alpha = 255;
-            self.background = wallpaper
-                .and_then(|image| {
-                    BackdropBlur::default()
-                        .background(base.premultiplied_argb())
-                        .render(
-                            &image.0,
-                            (physical.width as usize, physical.height as usize),
-                        )
-                        .ok()
-                })
-                .unwrap_or_default();
-            if self.background.is_empty() {
-                self.background.resize(physical.area(), 0);
-                gradient(
-                    &mut self.background,
-                    physical.width as usize,
-                    base,
-                    theme.text3,
-                );
-            } else {
-                stilra_ui::wash(&mut self.background, theme.lock_scrim);
-            }
+            let blurred = wallpaper.and_then(|image| {
+                BackdropBlur::default()
+                    .background(base.premultiplied_argb())
+                    .render(
+                        &image.0,
+                        (physical.width as usize, physical.height as usize),
+                    )
+                    .ok()
+            });
+            self.background = Some(match blurred {
+                Some(mut pixels) if !pixels.is_empty() => {
+                    stilra_ui::wash(&mut pixels, theme.lock_scrim);
+                    Background::Wallpaper(pixels)
+                }
+                _ => Background::Gradient(gradient(physical.height as usize, base, theme.text3)),
+            });
         }
 
-        self.pixels.clone_from(&self.background);
+        match &self.background {
+            Some(Background::Gradient(rows)) => {
+                self.pixels.resize(physical.area(), 0);
+
+                for (pixels, color) in self
+                    .pixels
+                    .chunks_mut(physical.width.max(1) as usize)
+                    .zip(rows)
+                {
+                    pixels.fill(*color);
+                }
+            }
+            Some(Background::Wallpaper(pixels)) => self.pixels.clone_from(pixels),
+            None => self.pixels.clear(),
+        }
 
         painting.sign_in(&mut self.pixels, size, scale, view);
         memory.copy_pixels(0, &self.pixels);
     }
 }
 
-fn gradient(pixels: &mut [u32], width: usize, base: Rgba, tint: Rgba) {
-    if width == 0 {
-        return;
-    }
+fn gradient(rows: usize, base: Rgba, tint: Rgba) -> Vec<u32> {
+    let height = (rows.max(2) - 1) as f32;
 
-    let height = (pixels.len() / width).max(2) - 1;
-
-    for (index, row) in pixels.chunks_exact_mut(width).enumerate() {
-        let mut color = base.lerp(tint, 0.13 * (1.0 - index as f32 / height as f32));
-        color.alpha = 255;
-        row.fill(color.premultiplied_argb());
-    }
+    (0..rows)
+        .map(|index| {
+            let mut color = base.lerp(tint, 0.13 * (1.0 - index as f32 / height));
+            color.alpha = 255;
+            color.premultiplied_argb()
+        })
+        .collect()
 }

@@ -32,6 +32,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Defer: load optional resources lazily behind a fallback, one per idle turn; prewarm costly static results off-thread.
 - Never block the latency thread: offload under revocable leases and validate results on readiness, without waits or retries.
 - Release: free after last use or an idle deadline; return pages; retain only what output cannot regenerate.
+- Store repeated raster rows once when regenerating them costs no extra pass over output pixels.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
 - Compute faster: cut complexity first, then hoist invariants, specialize common exact cases, and use contiguous bulk fills and SIMD with exact tails and rounding; output must stay identical.
 
