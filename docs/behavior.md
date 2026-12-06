@@ -328,6 +328,8 @@ See [Files behavior](design/files/README.md#files-behavior).
 
 - Double-click or Enter runs regular files with an execute bit and regular `*.AppImage` files. The context menu starts with Run and still offers Open with. Non-executable text opens with its configured editor. Run adds owner execute permission to an AppImage with no execute bits, then launches it in a detached session with its containing directory as the working directory. Launch errors appear in the Files error dialog. Child stderr uses the application log.
 
+- List and grid views show the embedded `.DirIcon` for type 2 SquashFS AppImages. Files reads the icon with `unsquashfs` and uses the thumbnail policy and cache. The thumbnail byte limit applies to the icon data. An unavailable preview uses the generic executable icon.
+
 `WM_FILES_TRACE=1`: trace lines on stderr, one per event.
 
 | Line | When |

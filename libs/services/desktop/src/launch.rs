@@ -25,7 +25,13 @@ pub fn is_executable(path: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-fn is_app_image(path: &Path) -> bool {
+/// Tests the filename suffix used to recognize AppImages for launching and previews.
+///
+/// ```
+/// use std::path::Path;
+/// assert!(stilra_desktop::is_app_image(Path::new("Editor.AppImage")));
+/// ```
+pub fn is_app_image(path: &Path) -> bool {
     path.extension() == Some(OsStr::new("AppImage"))
 }
 

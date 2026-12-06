@@ -100,8 +100,8 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Logout => logout(outline),
         Restart => restart(outline),
-        Home | Folder | File | Download | Picture | Trash | Drive | Search | List | Minus
-        | Close | Eject | Monitor => interface::build(kind, outline),
+        Home | Folder | File | Executable | Download | Picture | Trash | Drive | Search | List
+        | Minus | Close | Eject | Monitor => interface::build(kind, outline),
     }
 }
 

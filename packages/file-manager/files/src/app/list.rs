@@ -1,3 +1,5 @@
+use std::{ffi::OsStr, path::Path};
+
 use files_core::{Column, Entries, EntryId, Kind, Sort};
 use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
@@ -183,7 +185,7 @@ impl List {
 
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
         let directory = kind.is_directory();
-        preview(kind, thumbnail).paint_label(brush, name_area, &name.to_string_lossy());
+        preview(kind, Some(name), thumbnail).paint_label(brush, name_area, &name.to_string_lossy());
 
         if let Some(size) = self.entries.size(id).filter(|_| !directory) {
             brush.label_left(
@@ -225,10 +227,20 @@ impl List {
     }
 }
 
-pub(super) fn preview(kind: Kind, tile: Option<&Tile>) -> ItemPreview<'_> {
+pub(super) fn preview<'a>(
+    kind: Kind,
+    name: Option<&OsStr>,
+    tile: Option<&'a Tile>,
+) -> ItemPreview<'a> {
     match tile {
         Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
         None if kind.is_directory() => ItemPreview::Icon(stilra_app::ui::IconKind::Folder, true),
+        None if kind == Kind::File
+            && name.is_some_and(|name| stilra_desktop::is_app_image(Path::new(name))) =>
+        {
+            ItemPreview::Icon(stilra_app::ui::IconKind::Executable, false)
+        }
+
         None => ItemPreview::Icon(stilra_app::ui::IconKind::File, false),
     }
 }

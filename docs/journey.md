@@ -102,6 +102,7 @@ overrides the wide default.
 | `config/theme` | windows |
 | `config/wallpaper` | wallpaper |
 | `config/window` | windows |
+| `files/appimage-icons` | files-trash |
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |

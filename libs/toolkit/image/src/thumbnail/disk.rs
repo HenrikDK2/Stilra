@@ -57,6 +57,26 @@ impl Key {
         Self(hash)
     }
 
+    /// Partition a source key by the decoder or a setting that changes its output.
+    ///
+    /// ```no_run
+    /// # fn main() -> std::io::Result<()> {
+    /// use stilra_image::thumbnail::Key;
+    /// let key = Key::new(&std::fs::metadata("bundle")?, (144, 108)).with_variant(1024);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_variant(self, variant: u64) -> Self {
+        Self(
+            variant
+                .to_le_bytes()
+                .into_iter()
+                .fold(self.0, |hash, byte| {
+                    (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+                }),
+        )
+    }
+
     fn path(self, root: &Path) -> PathBuf {
         root.join(format!("{:02x}", self.0 >> 56))
             .join(format!("{:016x}", self.0))
