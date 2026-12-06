@@ -11,9 +11,9 @@ from bench_color import COLOR_WORKLOADS
 from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
+from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
 from desktop_core import events
 from desktop_game import game_fixed_input
-from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland, xwayland_cadence
 from bench_churn import churn
@@ -50,7 +50,6 @@ DEFAULT_GAME_ROWS = {
     "Fixed game flip interval (CPU load)",
     "Fixed game virtual key->flip (CPU load)",
 }
-COMPONENT_SCENARIOS = ("wallpaper", "wallpaper_kernels", "mpris_events")
 DEFAULT_GAME_ROWS.update(
     f"Fixed game {operation} (GPU DMA-BUF){load}"
     for operation in ("virtual key->flip", "commit->flip", "flip interval")
@@ -271,8 +270,7 @@ def area_accepts_selection(area, names):
 
 def selected_workloads(size, renderer, full, area, only):
     if area == "components":
-        if not only or "wallpaper" in only:
-            yield wallpaper, "off", area
+        yield from component_workloads(only)
 
         return
 

@@ -12,7 +12,6 @@ from threading import Event, Thread
 import time
 from unittest.mock import patch
 
-from jeepney import HeaderFields, MessageType, new_method_return
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
@@ -21,6 +20,7 @@ from bench_paths import SCRIPTS
 from bench_deadline import scenario_deadline
 from bench_session import wallpaper_image
 from bench_proc_memory import process_peak, sample_tree, snapshot
+from bench_ram_services import wait_for_authentication_agent, watcher_times
 
 sys.path.insert(0, str(SCRIPTS / "journey"))
 import host
@@ -28,9 +28,11 @@ from desktop import Desktop
 from files_fixture import fixture_png
 from panel_cases import notify
 from polkit_cases import AUTHORITY, LOGIN
+from portal_cases import SHORTCUTS, register_app
+from pulse_case import pulse
 from screenshot import dimensions
 from session_env import environment
-from sharing import prepare, start_audio_video, start_buses, start_frontend
+from sharing import Bus, prepare, start_audio_video, start_buses, start_frontend
 
 
 SIZES = ("1920x1080", "5120x1440")
@@ -58,24 +60,6 @@ COMPONENTS = {
 }
 
 
-def wait_for_authentication_agent(authority, expected):
-    while True:
-        message = authority.receive(timeout=10)
-
-        if message.header.message_type != MessageType.method_call:
-            continue
-
-        member = message.header.fields.get(HeaderFields.member)
-
-        if member == "GetSessionByPID":
-            authority.send(new_method_return(message, "o", ("/session",)))
-        elif member == "Get" and message.body == (LOGIN + ".Session", "Id"):
-            authority.send(new_method_return(message, "v", (("s", "ram"),)))
-        elif member == expected:
-            authority.send(new_method_return(message))
-            return
-
-
 def log_time(path, *markers):
     for line in path.read_bytes().splitlines():
         if all(marker in line for marker in markers):
@@ -84,7 +68,7 @@ def log_time(path, *markers):
     raise AssertionError((path, markers))
 
 
-def measure(root, binaries, renderer, size):
+def measure(root, binaries, renderer, size, watchers):
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
         pause = root / "pause-recording"
@@ -92,6 +76,10 @@ def measure(root, binaries, renderer, size):
         env.update(
             STILRA_HEADLESS_SIZE=size, WM_BENCH_SIZE=size, WM_TEST_ANIMATION_FRAMES_PAUSE=str(pause)
         )
+
+        if watchers:
+            env["WM_BENCH_WATCHERS"] = "1"
+
         wallpaper = root / "wallpapers"
         (wallpaper / "blue.ppm").unlink()
         wallpaper_image(binaries / "wm-bench", wallpaper, size)
@@ -110,8 +98,12 @@ def measure(root, binaries, renderer, size):
             assert authority.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
 
         start_audio_video(stack, env, host.child)
-        peer = host.child(stack, [binaries / "examples/panel-fixtures", "nm"], env)
-        assert peer.stdout.readline().strip() == b"ready nm"
+        pulse_events = stack.enter_context(pulse(env))
+        peer = host.child(stack, [binaries / "examples/panel-fixtures", "nm", "battery"], env)
+        assert sorted(peer.stdout.readline().strip() for _ in range(2)) == [
+            b"ready nm",
+            b"ready power",
+        ]
         # Include D-Bus services reparented to the private PID namespace's init.
         roots = [1]
         stop_tree = Event()
@@ -154,8 +146,9 @@ def measure(root, binaries, renderer, size):
             session = host.login(root, stack, env, renderer)
 
         env["WAYLAND_DISPLAY"] = session.stdout.readline().decode().strip()
+        ready = time.monotonic_ns()
         assert env["WAYLAND_DISPLAY"] == f"wayland-stilra-{session.pid}"
-        wait_for_authentication_agent(authority, "RegisterAuthenticationAgent")
+        registered = wait_for_authentication_agent(authority, LOGIN, "RegisterAuthenticationAgent")
         start_frontend(stack, env, host.child)
         desktop = Desktop(env, stack, logs)
         desktop.mapped(b'namespace="panel"')
@@ -165,7 +158,35 @@ def measure(root, binaries, renderer, size):
         wallpaper_log = next(desktop.log.parent.rglob("wallpaper.log"))
         wallpaper_map = log_time(desktop.log, b'namespace="wallpaper"', b"msg=first map")
         wallpaper_start = log_time(wallpaper_log, b"msg=starting")
-        rows.append(capture("idle", wallpaper_map_ns=wallpaper_map - wallpaper_start))
+        session_log = next(desktop.log.parent.rglob("stilra-session.log"))
+        session_start = log_time(session_log, b"msg=starting")
+        watcher_metrics = (
+            watcher_times(pulse_events, peer.stdout, session_start) if watchers else {}
+        )
+        rows.append(
+            capture(
+                "idle",
+                session_ready_ns=ready - session_start,
+                polkit_registered_ns=registered - session_start,
+                wallpaper_map_ns=wallpaper_map - wallpaper_start,
+                **watcher_metrics,
+            )
+        )
+
+        with closing(Bus(env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+            register_app(bus)
+            start = time.monotonic_ns()
+            created = bus.request(
+                "CreateSession", "a{sv}", (), {"session_handle_token": ("s", "ram")}, SHORTCUTS
+            )
+            assert created["session_handle"]
+            rows.append(capture("portal-shortcuts", request_ns=time.monotonic_ns() - start))
+
+        with closing(open_dbus_connection(env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
+            start = time.monotonic_ns()
+            assert notify(connection) > 0
+            desktop.mapped(b'namespace="notifications"')
+            rows.append(capture("notification", map_ns=time.monotonic_ns() - start))
 
         pictures = root / "photos"
         pictures.mkdir()
@@ -252,15 +273,17 @@ def measure(root, binaries, renderer, size):
             ("osd", ["power"], b'namespace="osd-power"'),
             ("wm-calibrate", [], b"wm-calibrate"),
         ):
+            start = time.monotonic_ns()
             process = host.child(stack, [name, *args], env)
             desktop.mapped(label)
-            rows.append(capture(name))
+            rows.append(capture(name, map_ns=time.monotonic_ns() - start))
             desktop.key("Escape")
             process.wait(timeout=10)
 
+        start = time.monotonic_ns()
         lock = host.child(stack, ["lock"], env | {"LOCK_HELPER": shutil.which("true")})
         assert b"drawn\n" in iter(lock.stdout.readline, b"")
-        rows.append(capture("lock"))
+        rows.append(capture("lock", drawn_ns=time.monotonic_ns() - start))
         desktop.key("a", "Return")
         assert lock.wait(timeout=10) == 0
 
@@ -271,7 +294,7 @@ def measure(root, binaries, renderer, size):
                 2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
             )
 
-        wait_for_authentication_agent(authority, "UnregisterAuthenticationAgent")
+        wait_for_authentication_agent(authority, LOGIN, "UnregisterAuthenticationAgent")
         assert session.wait(timeout=10) == 0
         stop_tree.set()
         monitor.join()
@@ -279,20 +302,25 @@ def measure(root, binaries, renderer, size):
         return rows, list(peaks.values())
 
 
-def scenarios(pairs, versions):
+def scenarios(pairs, versions, watchers):
     for pair in range(1, pairs + 1):
         order = versions if pair % 2 else versions[::-1]
 
         for size in SIZES:
             for renderer in RENDERERS:
                 for version, binaries in order:
-                    yield dict(
+                    scenario = dict(
                         pair=pair,
                         size=size,
                         renderer=renderer,
                         version=version,
                         binaries=str(binaries),
                     )
+
+                    if watchers:
+                        scenario["watchers"] = True
+
+                    yield scenario
 
 
 def main():
@@ -302,6 +330,7 @@ def main():
     parser.add_argument("--pairs", type=int, default=8, choices=range(1, 101), metavar="N")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resume", action="store_true", help="continue a matching JSONL run")
+    parser.add_argument("--watchers", action="store_true", help="time watcher and NM setup")
     args = parser.parse_args()
 
     if not shutil.which("Xwayland"):
@@ -312,7 +341,7 @@ def main():
     if args.candidate:
         versions.append(("candidate", args.candidate.resolve()))
 
-    pending = iter(scenarios(args.pairs, versions))
+    pending = iter(scenarios(args.pairs, versions, args.watchers))
 
     if args.resume:
         with args.output.open() as completed:
@@ -320,8 +349,13 @@ def main():
                 row = json.loads(line)
                 expected = next(pending, None)
 
-                if expected is None or any(row[key] != value for key, value in expected.items()):
+                if expected is None or any(
+                    row.get(key) != value for key, value in expected.items()
+                ):
                     parser.error("output prefix does not match the requested run")
+
+                if bool(row.get("watchers")) != args.watchers:
+                    parser.error("output prefix uses different watcher coverage")
 
     with args.output.open("a" if args.resume else "x") as output:
         for scenario in pending:
@@ -341,6 +375,7 @@ def main():
                     Path(scenario["binaries"]),
                     scenario["renderer"],
                     scenario["size"],
+                    args.watchers,
                 )
 
             result = dict(

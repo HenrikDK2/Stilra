@@ -14,6 +14,11 @@ SNAPSHOT_BINARIES = ("wm", "wm-bench", "wallpaper")
 FLOW_CLIENT = "examples/flow-client"
 WALLPAPER_KERNELS = "examples/wallpaper-kernels"
 MPRIS_EVENTS = "examples/mpris-events"
+COMPONENT_CLIENTS = {
+    "editor_frames": "screenshot",
+    "calibrate_frames": "wm-calibrate",
+    "osd_frames": "osd",
+}
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
 COMPANIONS = {
     "churn": ("files",),
@@ -90,7 +95,13 @@ class Snapshot:
 
         return {
             name: binary_hash(self.directory / name)
-            for name in (*HASHED_BINARIES, *companions, WALLPAPER_KERNELS, MPRIS_EVENTS)
+            for name in (
+                *HASHED_BINARIES,
+                *companions,
+                WALLPAPER_KERNELS,
+                MPRIS_EVENTS,
+                *COMPONENT_CLIENTS.values(),
+            )
             if (self.directory / name).is_file()
         }
 
@@ -155,6 +166,7 @@ def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None
     """Build or reuse a release, then copy its binaries below `out/release`."""
     snapshot = Snapshot(out / "release", prebuilt=release is not None)
     examples = ()
+    clients = ()
 
     if area == "components":
         component_examples = (
@@ -163,6 +175,9 @@ def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None
         )
         examples = tuple(
             executable for name, executable in component_examples if not only or name in only
+        )
+        clients = tuple(
+            executable for name, executable in COMPONENT_CLIENTS.items() if not only or name in only
         )
 
     if release is None:
@@ -174,7 +189,7 @@ def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None
 
     binaries = (*HASHED_BINARIES, *COMPANIONS.get(area, ()))
 
-    for name in (*binaries, *examples):
+    for name in (*binaries, *examples, *clients):
         source = release / name
 
         if not source.is_file() or not os.access(source, os.X_OK):

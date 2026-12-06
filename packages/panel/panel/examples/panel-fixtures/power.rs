@@ -62,6 +62,10 @@ impl Service for Battery {
     fn handle(&mut self, bus: &mut Connection, msg: &Message) {
         if let Some(reply) = self.0.reply(msg) {
             bus.send(reply).unwrap();
+
+            if msg.member.as_deref() == Some("GetAll") {
+                crate::bench_milestone("battery_snapshot");
+            }
         }
     }
 }

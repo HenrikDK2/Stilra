@@ -1,10 +1,12 @@
 """Private Pulse peer shared by the dashboard and media-key interactions."""
 
+import os
 import socket
 import socketserver
 import struct
 import subprocess
 import sys
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,6 +33,9 @@ class Client(socketserver.StreamRequestHandler):
             reply = number(2) + tag + self.answer(command, body[10:])
             wire = struct.pack(">II", len(reply), 0xFFFFFFFF) + bytes(12)
             self.wfile.write(wire + reply)
+
+            if command == 24 and "WM_BENCH_WATCHERS" in os.environ:  # Initial source list
+                print(f"audio_snapshot {time.monotonic_ns()}", flush=True)
 
     def answer(self, command, body):
         if command == 8:  # AUTH
