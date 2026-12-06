@@ -35,7 +35,7 @@ def terminal_profile(desktop):
     span = next(event for event in wm if event.get("ph") in ("X", "B"))
     assert span in merged
     dispatches = {round(event["ts"] * 1000) for event in wm if event["name"] == "key-dispatch"}
-    deliveries = [event for event in wm if event["name"] == "key-delivery"]
+    deliveries = [event for event in wm if event["name"] == "key-delivery-surface"]
     assert deliveries and all(event["args"]["arg3"] in dispatches for event in deliveries)
     assert len(merged) > len(wm)
     assert any(event.get("ph") == "C" and event["name"] == "Process resources" for event in merged)
@@ -43,6 +43,10 @@ def terminal_profile(desktop):
     assert result["overwritten_events"]["wm.trace.json"] == wm_export["overwrittenEvents"]
     assert result["session"]["renderer"] == env["STILRA_HEADLESS_RENDERER"], result["session"]
     assert result["outputs"] and result["worst_frames"]
+    attribution = result["attribution"]
+    assert attribution["wake_handler_ns_by_poll_token"]
+    links = attribution["keyboard_input"]["latest_candidates"]
+    assert any(row["dispatch_ns"] <= row["delivery_ns"] <= row["commit_ns"] for row in links)
     frames = [json.loads(line) for line in (folder / "frames.jsonl").read_text().splitlines()]
     assert {row["output"] for row in frames} == {
         row["name"] for row in result["session"]["outputs"]

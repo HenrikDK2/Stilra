@@ -14,9 +14,10 @@ import tempfile
 class Session:
     """Use the Wayland display to scope IPC and the collector lease."""
 
-    def __init__(self):
-        self.display = os.environ.get("WAYLAND_DISPLAY")
-        runtime = os.environ.get("XDG_RUNTIME_DIR")
+    def __init__(self, env=None):
+        env = os.environ if env is None else env
+        self.display = env.get("WAYLAND_DISPLAY")
+        runtime = env.get("XDG_RUNTIME_DIR")
 
         if not self.display or not runtime:
             raise ValueError("WAYLAND_DISPLAY and XDG_RUNTIME_DIR must identify a Stilra session")

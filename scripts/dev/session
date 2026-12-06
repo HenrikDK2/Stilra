@@ -61,57 +61,29 @@ def run():
     args = sys.argv[1:] or ["start"]
     cmd, *rest = args
 
-    if cmd == "start":
-        if state.exists():
-            try:
-                with process():
-                    sys.exit("session already running")
-            except (ProcessLookupError, FileNotFoundError):
-                state.unlink()
+    if cmd == "run" and rest:
+        start([])
 
-        with (root / "stderr").open("wb") as log:
-            p = sp.Popen(
-                [
-                    target / "release/wm",
-                    "--backend",
-                    "headless",
-                    *rest,
-                    "--socket",
-                    env["WAYLAND_DISPLAY"],
-                    "--dump",
-                    root / "frame.ppm",
-                    "--trace",
-                    root / "trace",
-                ],
-                env=env,
-                stdout=sp.PIPE,
-                stderr=log,
-                stdin=sp.DEVNULL,
-                start_new_session=True,
-            )
+        try:
+            with contextlib.ExitStack() as cleanup:
+                cleanup.callback(stop)
 
-        if p.stdout.readline().strip() != b"wm-session":
-            p.wait()
-            sys.exit((root / "stderr").read_text())
+                if "WM_PROFILE" in env:
+                    from stilra_profile.sandbox import Capture
 
-        state.write_text(json.dumps([p.pid, start_token(p.pid)]))
-        print(f"XDG_RUNTIME_DIR={shlex.quote(str(root))} WAYLAND_DISPLAY=wm-session")
-        print("just session launch foot")
+                    pid, _ = json.loads(state.read_text())
+                    cleanup.callback(Capture(env, pid).finish)
+
+                return sp.call(rest, env=env)
+        except KeyboardInterrupt:
+            return 130
+    elif cmd == "start":
+        start(rest)
     elif cmd == "launch" and rest:
         with process():
             os.execvpe(rest[0], rest, env)
     elif cmd == "stop":
-        with process() as fd:
-            signal.pidfd_send_signal(fd, signal.SIGTERM)
-
-            if not select.select([fd], [], [], 5)[0]:
-                signal.pidfd_send_signal(fd, signal.SIGKILL)
-
-                if not select.select([fd], [], [], 5)[0]:
-                    sys.exit("session failed to exit")
-
-        state.unlink()
-        print(root / "trace")
+        stop()
     elif cmd == "dump":
         signal.alarm(10)
         ppm = root / "frame.ppm"
@@ -126,13 +98,69 @@ def run():
         else:
             print(ppm)
     else:
-        sys.exit("usage: just session [start [wm options] | launch command ... | stop | dump]")
+        sys.exit(
+            "usage: just session "
+            "[run command ... | start [wm options] | launch command ... | stop | dump]"
+        )
+
+
+def start(rest):
+    if state.exists():
+        try:
+            with process():
+                sys.exit("session already running")
+        except (ProcessLookupError, FileNotFoundError):
+            state.unlink()
+
+    with (root / "stderr").open("wb") as log:
+        p = sp.Popen(
+            [
+                target / "release/wm",
+                "--backend",
+                "headless",
+                *rest,
+                "--socket",
+                env["WAYLAND_DISPLAY"],
+                "--dump",
+                root / "frame.ppm",
+                "--trace",
+                root / "trace",
+            ],
+            env=env,
+            stdout=sp.PIPE,
+            stderr=log,
+            stdin=sp.DEVNULL,
+            start_new_session=True,
+        )
+
+    if p.stdout.readline().strip() != b"wm-session":
+        p.wait()
+        sys.exit((root / "stderr").read_text())
+
+    state.write_text(json.dumps([p.pid, start_token(p.pid)]))
+    print(f"XDG_RUNTIME_DIR={shlex.quote(str(root))} WAYLAND_DISPLAY=wm-session")
+    print("just session launch foot")
+
+
+def stop():
+    with process() as fd:
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+
+        if not select.select([fd], [], [], 5)[0]:
+            signal.pidfd_send_signal(fd, signal.SIGKILL)
+
+            if not select.select([fd], [], [], 5)[0]:
+                sys.exit("session failed to exit")
+
+    state.unlink()
+    print(root / "trace")
 
 
 if __name__ == "__main__":
     try:
         with (root / "control.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            run()
+            status = run()
+        sys.exit(status)
     except (ProcessLookupError, FileNotFoundError) as error:
         sys.exit(f"session unavailable: {error}")

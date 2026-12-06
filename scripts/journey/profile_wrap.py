@@ -9,7 +9,8 @@ from visuals import config_edit
 
 def verify(desktop):
     desktop.step("wrap the rolling profile twice and compare compositor residency")
-    endpoint = desktop.home / f"{desktop.env['WAYLAND_DISPLAY']}.profile"
+    runtime = Path(desktop.env["XDG_RUNTIME_DIR"])
+    endpoint = runtime / f"{desktop.env['WAYLAND_DISPLAY']}.profile"
     first = desktop.home / "profile-first"
     second = desktop.home / "profile-second"
     stopped = desktop.home / "profile-stopped"
@@ -42,7 +43,8 @@ def verify(desktop):
             desktop.key(*(("Escape",) * 128))
 
     with config_edit(desktop, binding), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
-        control.bind(str(desktop.home / "profile-test"))
+        control.bind(str(runtime / "profile-test"))
+        assert command("stop") == "ok"
         desktop.key("Super+F10")
 
         try:
@@ -58,4 +60,5 @@ def verify(desktop):
             desktop.key(*(("Escape",) * 32))
             assert capture(stopped)[:2] == frozen
         finally:
-            assert command("stop") == "ok"
+            command_after_test = "start" if "WM_PROFILE" in desktop.env else "stop"
+            assert command(command_after_test) == "ok"

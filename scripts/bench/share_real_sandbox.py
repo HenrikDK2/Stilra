@@ -27,6 +27,8 @@ TIMEOUT = 10
 
 # Variables copied from the caller; everything else is dropped or set below.
 KEEP = (
+    "STILRA_PROFILE",
+    "WM_PROFILE",
     "PATH",
     "HOME",
     "USER",
@@ -110,6 +112,11 @@ class Sandbox:
             self.spawn("wireplumber", ["wireplumber", "--profile", "policy"])
             self.start_wm()
             self.start_frontend()
+
+            if "WM_PROFILE" in self.env:
+                from stilra_profile.sandbox import Capture
+
+                self.stack.callback(Capture(self.env, self.wm.pid, label="screencast").finish)
         except BaseException:
             self.stack.close()
             raise

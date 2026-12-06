@@ -1,8 +1,11 @@
 use super::Sample;
+use std::cell::{OnceCell, RefCell};
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
     atomic::{AtomicBool, AtomicUsize, Ordering::*},
 };
+
+use std::thread::{self, ThreadId};
 
 const LANES: usize = 16;
 const EVENTS_PER_LANE: usize = 32_768;
@@ -11,6 +14,7 @@ static RINGS: OnceLock<[Ring; LANES]> = OnceLock::new();
 static CONTROL: LazyLock<Mutex<Control>> = LazyLock::new(|| Mutex::new(Control::default()));
 static UNREGISTERED_DROPS: AtomicUsize = AtomicUsize::new(0);
 static NEXT_THREAD: AtomicUsize = AtomicUsize::new(1);
+static CONTROL_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
 struct Ring {
     samples: Mutex<Lane>,
@@ -24,6 +28,14 @@ struct Lane {
 }
 
 impl Lane {
+    fn new() -> Self {
+        Self {
+            samples: Vec::with_capacity(EVENTS_PER_LANE),
+            overwritten: 0,
+            next: 0,
+        }
+    }
+
     fn push(&mut self, sample: Sample) {
         if self.samples.len() < EVENTS_PER_LANE {
             self.samples.push(sample);
@@ -41,19 +53,55 @@ impl Lane {
     }
 }
 
-struct Producer {
+struct SharedProducer {
     ring: &'static Ring,
     thread: usize,
 }
 
-impl Drop for Producer {
+impl Drop for SharedProducer {
     fn drop(&mut self) {
         self.ring.claimed.store(false, Release);
     }
 }
 
+enum Producer {
+    Local { lane: RefCell<Lane>, thread: usize },
+    Shared(SharedProducer),
+}
+
 thread_local! {
-    static PRODUCER: std::cell::OnceCell<Producer> = const { std::cell::OnceCell::new() };
+    static PRODUCER: OnceCell<Producer> = const { OnceCell::new() };
+}
+
+/// Keep observations from the calling thread in a private lane.
+///
+/// Call once before recording. This thread must own subsequent capture controls.
+/// Other threads continue to record in shared lanes.
+/// ```
+/// stilra_trace::profile::register_control_thread();
+/// stilra_trace::profile::start();
+/// stilra_trace::instant!("ready");
+/// assert_eq!(stilra_trace::profile::stop().samples()[0].name, "ready");
+/// ```
+pub fn register_control_thread() {
+    assert!(!enabled());
+    CONTROL_THREAD.set(thread::current().id()).unwrap();
+}
+
+fn with_local(visit: impl FnOnce(&RefCell<Lane>)) {
+    if let Some(owner) = CONTROL_THREAD.get() {
+        assert_eq!(*owner, thread::current().id());
+        PRODUCER.with(|slot| {
+            let producer = slot.get_or_init(|| Producer::Local {
+                lane: RefCell::new(Lane::new()),
+                thread: NEXT_THREAD.fetch_add(1, Relaxed),
+            });
+
+            if let Producer::Local { lane, .. } = producer {
+                visit(lane);
+            }
+        });
+    }
 }
 
 #[derive(Default)]
@@ -111,11 +159,7 @@ pub fn start() {
     EPOCH.store(0, SeqCst);
     let rings = RINGS.get_or_init(|| {
         std::array::from_fn(|_| Ring {
-            samples: Mutex::new(Lane {
-                samples: Vec::with_capacity(EVENTS_PER_LANE),
-                overwritten: 0,
-                next: 0,
-            }),
+            samples: Mutex::new(Lane::new()),
             claimed: AtomicBool::new(false),
         })
     });
@@ -124,6 +168,7 @@ pub fn start() {
         ring.samples.lock().unwrap().clear();
     }
 
+    with_local(|lane| lane.borrow_mut().clear());
     UNREGISTERED_DROPS.store(0, Relaxed);
     control.epoch = control.epoch.wrapping_add(1).max(1);
     EPOCH.store(control.epoch, SeqCst);
@@ -155,6 +200,12 @@ fn collect() -> Snapshot {
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
 
+    with_local(|lane| {
+        let lane = lane.borrow();
+        samples.extend_from_slice(&lane.samples);
+        overwritten = lane.overwritten;
+    });
+
     for ring in RINGS.get().unwrap() {
         let lane = ring.samples.lock().unwrap();
         samples.extend_from_slice(&lane.samples);
@@ -176,10 +227,10 @@ fn claim() -> Option<Producer> {
             .compare_exchange(false, true, Acquire, Relaxed)
             .is_ok()
     })?;
-    Some(Producer {
+    Some(Producer::Shared(SharedProducer {
         ring,
         thread: NEXT_THREAD.fetch_add(1, Relaxed),
-    })
+    }))
 }
 
 pub(super) fn push(
@@ -197,21 +248,30 @@ pub(super) fn push(
             let _ = producer.set(lane);
         }
 
-        if let Some(producer) = producer.get() {
-            let mut lane = producer.ring.samples.lock().unwrap();
+        let sample = |thread| Sample {
+            name,
+            timestamp_ns,
+            duration_ns,
+            args,
+            thread,
+            counter,
+        };
 
-            if EPOCH.load(Relaxed) == epoch {
-                lane.push(Sample {
-                    name,
-                    timestamp_ns,
-                    duration_ns,
-                    args,
-                    thread: producer.thread,
-                    counter,
-                });
+        match producer.get() {
+            Some(Producer::Local { lane, thread }) if EPOCH.load(Relaxed) == epoch => {
+                lane.borrow_mut().push(sample(*thread));
             }
-        } else if EPOCH.load(SeqCst) == epoch {
-            UNREGISTERED_DROPS.fetch_add(1, Relaxed);
+            Some(Producer::Shared(producer)) => {
+                let mut lane = producer.ring.samples.lock().unwrap();
+
+                if EPOCH.load(Relaxed) == epoch {
+                    lane.push(sample(producer.thread));
+                }
+            }
+            None if EPOCH.load(SeqCst) == epoch => {
+                UNREGISTERED_DROPS.fetch_add(1, Relaxed);
+            }
+            _ => {}
         }
     });
 }

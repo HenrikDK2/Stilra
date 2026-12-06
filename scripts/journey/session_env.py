@@ -70,6 +70,8 @@ def environment(root, binaries, renderer, *, scale="1.15"):
             "VK_DRIVER_FILES",
             "XCURSOR_PATH",
             "WM_TEST_KMS_DRAG_STALL_MS",
+            "WM_PROFILE",
+            "STILRA_PROFILE",
         )
         if key in os.environ
     }

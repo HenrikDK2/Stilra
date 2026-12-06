@@ -45,9 +45,12 @@ impl State {
                     },
                 );
                 stilra_trace::profile::instant!(
-                    "key-delivery",
+                    "key-delivery-surface",
                     [
-                        u64::from(time),
+                        self.focused
+                            .as_ref()
+                            .and_then(|focused| self.surfaces.iter().find(|s| s.obj == *focused))
+                            .map_or(0, |surface| u64::from(surface.id)),
                         u64::from(key),
                         u64::from(self.serial),
                         dispatch.map_or(0, stilra_trace::profile::Span::timestamp_ns),
