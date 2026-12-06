@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from jeepney import DBusAddress, MatchRule, new_method_call
 from jeepney.low_level import MessageType
+from picker_flow import read_png
 from session_io import log_lines
 from visuals import config_edit, deadline, first_map, outline_bounds
 
@@ -60,11 +61,17 @@ def screenshot_request(bus):
     return bus.request("Screenshot", "sa{sv}", ("",), {"interactive": ("b", False)}, SCREENSHOT)
 
 
-def check_screenshot(shot):
+def check_screenshot(shot, *, wallpaper=False):
     png = Path(unquote(urlsplit(shot["uri"]).path))
     data = png.read_bytes()
     assert data.startswith(b"\x89PNG\r\n\x1a\n")
     assert data[16:24] == b"\x00\x00\x07\x80\x00\x00\x04\x38"
+
+    if wallpaper:
+        width, _, pixels = read_png(png)
+        offset = (120 * width + 120) * 3
+        assert pixels[offset : offset + 3] == bytes((34, 96, 142))
+
     png.unlink()
 
 
@@ -150,7 +157,7 @@ def portal(desktop):
             check_screenshot(result.result())
 
         desktop.step("repeat the screenshot using the remembered app grant")
-        check_screenshot(screenshot_request(bus))
+        check_screenshot(screenshot_request(bus), wallpaper=True)
         desktop.step("pick a color from the wallpaper")
         point = (120, 120)
         frame = desktop.until_frame(lambda frame: frame.pixel(*point) == (34, 96, 142))
