@@ -12,18 +12,26 @@ pub(crate) fn edges(tile: Rect, width: i32) -> [Rect; 4] {
 }
 
 pub(super) fn fill(frame: &mut [u8], stride: usize, r: Rect, color: [u8; 4]) {
-    if r.w == 0 {
+    if r.w == 0 || r.h == 0 {
         return;
     }
 
-    for y in r.y..r.y + r.h {
-        let start = (y as usize * stride + r.x as usize) * 4;
+    let start = (r.y as usize * stride + r.x as usize) * 4;
+    let width = r.w as usize;
+    let height = r.h as usize;
+    let pixels = frame[start..].as_chunks_mut::<4>().0;
+    let block = [color; 16];
+    let fill_span = |span: &mut [[u8; 4]]| {
+        let (blocks, tail) = span.as_chunks_mut::<16>();
+        blocks.fill(block);
+        tail.fill(color);
+    };
 
-        for p in frame[start..start + r.w as usize * 4]
-            .as_chunks_mut::<4>()
-            .0
-        {
-            p.copy_from_slice(&color)
+    if width == stride {
+        fill_span(&mut pixels[..width * height]);
+    } else {
+        for row in pixels.chunks_mut(stride).take(height) {
+            fill_span(&mut row[..width]);
         }
     }
 }
