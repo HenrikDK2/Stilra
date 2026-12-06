@@ -275,6 +275,11 @@ def selected_workloads(size, renderer, full, area, only):
         yield short_idle, "off", area
         return
 
+    if area == "resize":
+        yield resize, "off", area
+        yield resize, "on", area
+        return
+
     if only and area in (None, "game"):
         for scenario in GAME_DIAGNOSTICS:
             if scenario.__name__ in only:
@@ -328,12 +333,10 @@ def selected_workloads(size, renderer, full, area, only):
 
     if area == "effects":
         rows.append((compose_cpu, "on", "effects"))
-    elif area == "resize" and (full or size == WIDE):
-        rows.append((resize, "off", "resize"))
     elif area == "color":
         rows.append((icc, "off", "color"))
 
-    legacy = {game_fixed_loaded, game_fixed_input, keys, resize, short_idle}
+    legacy = {game_fixed_loaded, game_fixed_input, keys, short_idle}
 
     for scenario, effects, owner in rows:
         if full and (scenario in legacy or scenario is compose_cpu):

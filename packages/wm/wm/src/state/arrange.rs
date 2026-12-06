@@ -116,12 +116,7 @@ impl State {
             if let Some(wanted) = wanted
                 && s.top.is_some()
             {
-                let r = if border {
-                    wanted.inset_by(s.border_width())
-                } else {
-                    wanted
-                };
-                s.next_configure = Some((r.w.max(1), r.h.max(1), active, full == Some(s.id)))
+                s.queue_arranged_toplevel(wanted, border, full == Some(s.id));
             }
         }
 
@@ -205,6 +200,15 @@ impl State {
 }
 
 impl Surface {
+    pub(crate) fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool) {
+        let content = if border {
+            wanted.inset_by(self.border_width())
+        } else {
+            wanted
+        };
+        self.next_configure = Some((content.w.max(1), content.h.max(1), self.active, full));
+    }
+
     fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {
         let (Some(role), Some(rect)) = (&self.layer, rect) else {
             return;
