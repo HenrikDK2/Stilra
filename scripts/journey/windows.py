@@ -25,7 +25,7 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
-from window_focus import danish_text, keyboard_focus
+from window_focus import danish_text, keyboard_focus, minimize_windows
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -270,6 +270,8 @@ gestures {
             desktop.run(fixture, "panel-tile")
             outline(desktop, "workspace tiling did not restore foot", lambda box: box == tiled)
             keyboard_focus(desktop)
+            outline(desktop, "foot did not retile", lambda box: box == tiled)
+            minimize_windows(desktop, tiled)
             desktop.step("switch keyboard layout and restore it")
 
             for name in (b"de", b"us"):

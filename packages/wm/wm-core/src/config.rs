@@ -206,6 +206,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["profile", "toggle"] => Action::ProfileToggle,
         ["profile-dump"] => Action::ProfileDump,
         ["close"] => Action::Close,
+        ["window", "next"] => Action::NextWindow,
         ["share", "private"] => Action::SharePrivate,
         ["share", "stop"] => Action::ShareStop,
         ["layout", dir @ ("next" | "prev")] => Action::CycleLayout {

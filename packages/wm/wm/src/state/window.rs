@@ -132,3 +132,52 @@ impl Surface {
         }
     }
 }
+
+impl State {
+    pub(crate) fn minimized(&self, surface: &Surface) -> bool {
+        surface.xtransient_minimized || self.model.minimized(surface.id)
+    }
+
+    fn change_minimized(&mut self, id: u32, minimized: bool) -> bool {
+        let Some(surface) = self.surfaces.iter_mut().find(|surface| surface.id == id) else {
+            return false;
+        };
+
+        if !surface.mapped || surface.xoverride {
+            return false;
+        }
+
+        if surface.xfloating {
+            if surface.xtransient_minimized == minimized {
+                return false;
+            }
+
+            surface.xtransient_minimized = minimized;
+            return true;
+        }
+
+        self.model.set_minimized(id, minimized)
+    }
+
+    pub(crate) fn restore_minimized(&mut self, id: u32) {
+        self.change_minimized(id, false);
+    }
+
+    pub(crate) fn set_minimized(&mut self, id: u32, minimized: bool) {
+        let releases_focus = minimized && self.model.current() == Some(id);
+
+        if !self.change_minimized(id, minimized) {
+            return;
+        }
+
+        if releases_focus {
+            self.demand_focus = None;
+        }
+
+        if minimized && self.drag.is_some_and(|drag| drag.id == id) {
+            self.drag = None;
+        }
+
+        self.arrange();
+    }
+}

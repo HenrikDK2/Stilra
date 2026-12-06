@@ -54,9 +54,11 @@ and checks that the ext region draws and the connection survives.
 
 `windows` checks paint damage, compose time and fake KMS flip cadence during
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
-and scale 1.15. It samples scheduler state for all compositor process threads,
-including Mesa workers. A missed vblank counts as host starvation once if a
-thread's observed run-queue wait exceeds one refresh and covers that vblank.
+and scale 1.15. The Vulkan wide run starts after the parallel journeys finish
+so their CPU and GPU work cannot delay its frame deadlines. It samples scheduler
+state for all compositor process threads, including Mesa workers. A missed
+vblank counts as host starvation once if a thread's observed run-queue wait
+exceeds one refresh and covers that vblank.
 Other misses count against the 95% target.
 After logout it checks the Vulkan compose stage records.
 Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
@@ -84,6 +86,7 @@ overrides the wide default.
 | `action/Fullscreen` | windows |
 | `action/Launcher` | launcher |
 | `action/NextKeyboardLayout` | windows |
+| `action/NextWindow` | windows |
 | `action/PanelClock` | panel-dashboard |
 | `action/ProfileToggle` | windows |
 | `action/ProfileDump` | terminal |
@@ -123,6 +126,7 @@ overrides the wide default.
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |
+| `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |

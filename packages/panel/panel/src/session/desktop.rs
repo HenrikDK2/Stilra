@@ -31,6 +31,7 @@ struct Toplevel {
     app: String,
     title: String,
     active: bool,
+    minimized: bool,
     handle: Option<Window>,
     /// Order the window appeared in; app tiles list apps by it.
     seq: u64,
@@ -221,15 +222,11 @@ impl Dispatch<Window, ()> for State {
                     .title = title;
             }
             window::Event::State { state } => {
-                desktop
-                    .pending_windows
-                    .entry(handle.id())
-                    .or_default()
-                    .active = state
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .any(|bytes| *bytes == (window::State::Activated as u32).to_ne_bytes())
+                let pending = desktop.pending_windows.entry(handle.id()).or_default();
+                let flags = state.as_chunks::<4>().0;
+                pending.active = flags.contains(&(window::State::Activated as u32).to_ne_bytes());
+                pending.minimized =
+                    flags.contains(&(window::State::Minimized as u32).to_ne_bytes());
             }
             window::Event::Done => {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
@@ -237,6 +234,7 @@ impl Dispatch<Window, ()> for State {
                 committed.app.clone_from(&pending.app);
                 committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
+                committed.minimized = pending.minimized;
                 committed.handle.clone_from(&pending.handle);
                 committed.seq = pending.seq;
                 desktop.changed = true;

@@ -71,6 +71,11 @@ impl State {
             Action::ProfileToggle => self.profile_capture.request_toggle(),
             Action::ProfileDump => self.profile_capture.request_manual(),
             Action::Close => self.close_toplevel(),
+            Action::NextWindow => {
+                if let Some(id) = self.model.next_window_id() {
+                    self.activate_toplevel(id);
+                }
+            }
             Action::Focus(d) | Action::Swap(d) => {
                 self.model.navigate(d, matches!(action, Action::Swap(_)));
 

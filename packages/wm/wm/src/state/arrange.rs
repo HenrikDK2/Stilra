@@ -117,6 +117,11 @@ impl State {
                 && s.top.is_some()
             {
                 s.queue_arranged_toplevel(wanted, border, full == Some(s.id));
+            } else if s.top.is_some()
+                && self.model.minimized(s.id)
+                && let Some((width, height, _, full)) = s.next_configure.or(s.configured)
+            {
+                s.next_configure = Some((width, height, false, full));
             }
         }
 

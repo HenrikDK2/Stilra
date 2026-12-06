@@ -15,6 +15,7 @@ pub trait Workspaces {
 
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct AppWindows {
+    pub minimized: usize,
     pub focused: bool,
     pub count: usize,
     /// A window of the app asked for attention.

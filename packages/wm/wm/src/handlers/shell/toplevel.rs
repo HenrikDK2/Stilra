@@ -213,6 +213,10 @@ requests!(
             xdg_toplevel::Request::SetMaxSize { width, height } => {
                 top.pending_limits.max = top.scale.size_to_physical((width, height))
             }
+            xdg_toplevel::Request::SetMinimized => {
+                let id = top.id;
+                s.set_minimized(id, true);
+            }
             xdg_toplevel::Request::SetMaximized => {
                 top.initial_float = Some(false);
                 let id = top.id;

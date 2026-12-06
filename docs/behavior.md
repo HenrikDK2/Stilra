@@ -118,6 +118,7 @@ Tooling:
 | Mod+Left button drag | float and move window |
 | Mod+Right button drag | float and resize window |
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
+| Alt+Tab | focus the next window on the current workspace, including minimized windows, when Mod is Super |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
 | Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
@@ -167,7 +168,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 - `Mod+T`: toggle floating on the focused window.
 - `Mod+Left button` drag on any window: it becomes floating if tiled and follows the pointer.
 - `Mod+Right button` drag: resize from the corner nearest the pointer; a tiled window becomes floating first.
-- Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. Minimize is ignored. X11 `_NET_WM_MOVERESIZE` maps the same way.
+- Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. X11 `_NET_WM_MOVERESIZE` maps the same way.
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
@@ -180,6 +181,13 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 - Drags never wait for the client: the window moves with the last committed buffer; resize configures are throttled to one in flight.
 - The border hugs the committed window geometry (the whole buffer without one), not the configured size: a resize drag asks for a size clamped to the client's min/max, and the border follows once the client commits its answer (size increments may make it smaller).
 - Trace: `float <window id>:<0|1>`.
+
+## Window states
+
+- `xdg_toplevel.set_minimized` hides the mapped window. Version 5 advertises minimize, maximize and fullscreen in `wm_capabilities` before the first configure.
+- X11 `WM_CHANGE_STATE` with `IconicState` and `_NET_WM_STATE_HIDDEN` requests minimize; removing the hidden state restores. While minimized, wm publishes `IconicState` in `WM_STATE` and `_NET_WM_STATE_HIDDEN` in `_NET_WM_STATE`.
+- Minimized windows leave the layout and the remaining windows retile. Focus advances to the next visible window when the focused window is minimized. Restoring returns the window to its saved tile slot, clamped to the available slots, or its saved floating geometry.
+- Dock activation, Alt+Tab, valid xdg activation and X11 `_NET_ACTIVE_WINDOW` restore and focus the target. Bind `window next` to change the window cycling shortcut. Server-side decoration draws borders. Use the dock menu to minimize windows without client-side buttons.
 
 ## Translucency, blur, frost
 
@@ -287,6 +295,7 @@ panel {
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Dock launches run the desktop entry's `Exec` directly with the panel's session environment. Launches discard the parent's private Wayland socket and activation metadata.
+- The dock keeps minimized windows in its task list. Their menu titles say “minimized,” and the running indicator is hollow when all windows of an app are minimized. Click the app tile or a window title to activate and restore a window. The dock menu's Minimize window action uses `zwlr_foreign_toplevel_handle_v1.set_minimized`. The handle also accepts `unset_minimized` to restore without requesting focus.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 See [Panel behavior](design/panel/README.md#panel-behavior).
 

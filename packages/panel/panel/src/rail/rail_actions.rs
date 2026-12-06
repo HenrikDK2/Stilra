@@ -96,6 +96,7 @@ impl State {
                 launch(dock, &key);
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
+            MenuAction::Minimize(handle) => handle.set_minimized(),
             MenuAction::SetBookmarks(keys) => {
                 let Some(path) = config else {
                     stilra_log::warn!("app", "panel: no config file to pin in");

@@ -103,12 +103,18 @@ impl<'a> Painter<'a> {
             ),
             Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
             Kind::Dock(windows) if windows.count > 0 => {
-                let h = if windows.focused { 20 } else { 6 };
+                let all_minimized = windows.minimized == windows.count;
+
+                let h = if windows.focused || all_minimized {
+                    20
+                } else {
+                    6
+                };
                 self.round(
                     Rect::new(1, rect.y + (rect.height - h) / 2, 3, h),
                     2,
                     colors.icon,
-                    0,
+                    i32::from(all_minimized),
                 );
 
                 if windows.count > 1 {

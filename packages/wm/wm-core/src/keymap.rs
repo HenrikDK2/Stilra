@@ -72,6 +72,10 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         return Some(Close);
     }
 
+    if binding_mod != ALT && modifiers == ALT && key == KEY_TAB {
+        return Some(NextWindow);
+    }
+
     if key == KEY_PRINT && matches!(modifiers, 0 | SHIFT) {
         return Some(Screenshot {
             full: modifiers == SHIFT,

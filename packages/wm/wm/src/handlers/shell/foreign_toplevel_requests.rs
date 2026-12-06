@@ -80,6 +80,9 @@ impl Dispatch<WlrHandle, Key> for State {
         let id = surface.id;
 
         match req {
+            SetMinimized | UnsetMinimized => {
+                state.set_minimized(id, matches!(req, SetMinimized));
+            }
             Activate { .. } => {
                 state.activate_toplevel(id);
             }
@@ -123,7 +126,14 @@ impl State {
             id
         };
 
+        self.restore_minimized(id);
+
+        if owner != id {
+            self.restore_minimized(owner);
+        }
+
         if let Some(space) = self.model.workspace_of(owner) {
+            self.demand_focus = None;
             self.model.switch(space);
             self.model.focus(owner);
 
@@ -131,6 +141,9 @@ impl State {
                 self.dirty.add(rect);
             }
 
+            self.arrange();
+        } else if owner == id {
+            self.demand_focus = None;
             self.arrange();
         }
 

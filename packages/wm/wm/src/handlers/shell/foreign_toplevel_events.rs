@@ -86,11 +86,12 @@ impl Entry {
         }
 
         if let Handle::Wlr(handle) = &self.handle {
-            use wlr_handle::State::{Activated, Fullscreen, Maximized};
+            use wlr_handle::State::{Activated, Fullscreen, Maximized, Minimized};
             let full = state.model.fullscreen(surface.id);
             let flags = [
                 (Activated, state.focused.as_ref() == Some(&surface.obj)),
                 (Fullscreen, full && handle.version() >= 2),
+                (Minimized, state.minimized(surface)),
                 (
                     Maximized,
                     !full && !surface.prefer_size && state.model.tiled(surface.id),
