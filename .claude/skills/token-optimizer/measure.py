@@ -213,6 +213,48 @@ def codex(path, since):
     }
 
 
+WASTE_PATTERNS = {
+    "git_listing_unbounded": r"git (?:branch(?: -a?vv?)?|worktree list|log --oneline)\s*(?:$|[;&\n])",
+    "startup_discovery": r"git rev-parse main|taskset -pc|command -v nix|git worktree list",
+    "heredoc_file_write": r"python3?\s+-\s*<<.*write_text|cat\s*>\s*\S+\s*<<",
+    "wrapped_command": r"^\s*(?:taskset -c \S+ )?(?:nix develop -c )?(?:ba)?sh -c ",
+    "dirty_tree_warning": r"warning: Git tree .* is dirty",
+}
+FAILED_OUTPUT = re.compile(r"FAILED \(|Traceback \(most recent call last\)")
+
+
+def tool_outputs(path):
+    """Yield the text of each tool output in a Claude transcript or Codex rollout."""
+    for entry in read_entries(path, "0"):
+        payload = entry.get("payload") or {}
+        if payload.get("type") == "custom_tool_call_output":
+            body = text_of(payload.get("output"))
+            decoded = re.search(r'\{"chunk_id".*', body, re.S)
+            try:
+                body = json.loads(decoded.group(0)).get("output", body) if decoded else body
+            except ValueError:
+                pass
+            yield body
+        for block in (entry.get("message") or {}).get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                yield text_of([block])
+
+
+def waste(paths):
+    """Count tool-output waste patterns and failure-output tokens (approximate, chars/4)."""
+    found, tokens, seen = collections.Counter(), collections.Counter(), set()
+    for path in paths:
+        for body in tool_outputs(path):
+            if hash(body) in seen:
+                continue
+            seen.add(hash(body))
+            for name, pattern in WASTE_PATTERNS.items():
+                found[name] += len(re.findall(pattern, body, re.M))
+            if FAILED_OUTPUT.search(body):
+                tokens["failure_outputs"] += len(body) // 4
+    return {"pattern_counts": dict(found), "tokens": dict(tokens), "unique_outputs": len(seen)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--since", required=True)
@@ -222,7 +264,7 @@ def main():
     paths = list(args.files)
     if args.paths:
         paths += [line.split(None, 1)[-1].strip() for line in open(args.paths) if line.strip()]
-    report = {"claude": claude(paths, args.since), "codex": {}}
+    report = {"claude": claude(paths, args.since), "codex": {}, "waste": waste(paths)}
     for path in paths:
         if "/.codex/" in path:
             report["codex"][path.rsplit("-", 1)[-1][:8] + path.rsplit("rollout-", 1)[-1][:19]] = codex(path, args.since)
