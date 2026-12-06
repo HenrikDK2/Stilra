@@ -196,7 +196,8 @@ def run(root, binaries, renderer, cases, wide=False):
         assert {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME"} <= set(imported)
         assert calls == [
             ["dbus-update-activation-environment", "--systemd", *imported],
-            ["systemctl", "--user", "stop", "graphical-session.target"],
+            ["systemctl", "--user", "start", "stilra-session.target"],
+            ["systemctl", "--user", "stop", "stilra-session.target", "graphical-session.target"],
             ["dbus-update-activation-environment", *(key + "=" for key in imported)],
             ["systemctl", "--user", "unset-environment", *imported],
         ]

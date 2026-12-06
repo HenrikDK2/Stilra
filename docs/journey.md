@@ -2,6 +2,11 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
+`greeter-login` checks that the session imports its activation environment before
+starting the graphical session target, then stops the target on logout. The KMS
+guest checks that the target is active and queries the ScreenCast portal version
+through the frontend after login.
+
 `windows` wraps the compositor profile with keyboard input and checks two dumps
 for fresh retained samples and flat compositor residency.
 

@@ -178,6 +178,11 @@ in pkgs.testers.nixosTest {
         run = "systemd-run --user --machine=alice@.host --pipe --wait --quiet "
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
                         timeout=timedelta(minutes=2))
+        machine.succeed(manager + " is-active --quiet graphical-session.target")
+        machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus call --session "
+                        "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
+                        "--method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.ScreenCast version",
+                        timeout=timedelta(minutes=2))
         machine.succeed(run + "${pkgs.runtimeShell} -ec " + shlex.quote("""
           test "$SHELL" = "$(getent passwd alice | cut -d: -f7)"
           test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
@@ -254,6 +259,7 @@ in pkgs.testers.nixosTest {
             machine.send_key("meta_l-shift-e")
             greeter(after)
             remaining = manager_environment()
+            machine.fail(manager + " is-active --quiet stilra-session.target")
             machine.fail(manager + " is-active --quiet graphical-session.target")
             changed = {name: (baseline.get(name), remaining.get(name))
                        for name in sorted(baseline.keys() | remaining.keys())

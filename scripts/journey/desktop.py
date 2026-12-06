@@ -171,8 +171,9 @@ def webrtc_share(desktop):
 
 
 def greeter_login(desktop):
-    activation = (desktop.home / "activation").read_text()
-    assert activation.startswith("dbus-update-activation-environment")
+    activation = (desktop.home / "activation").read_text().splitlines()
+    assert activation[0].startswith("dbus-update-activation-environment --systemd ")
+    assert activation[1:] == ["systemctl --user start stilra-session.target"], activation
 
 
 def terminal(desktop):

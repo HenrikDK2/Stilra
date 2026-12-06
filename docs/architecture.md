@@ -9,6 +9,7 @@ packages/<component>/<crate>/
   wm/                compositor, session launcher, portal, wallpaper, calibration and bench tools
     stilra-session   session launcher
     stilra.desktop   Wayland session entry
+    stilra-session.target  systemd user target for the graphical session
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
