@@ -304,6 +304,7 @@ impl Paint<'_> {
 
         // SAFETY: begin entered exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        canvas.slot.gpu_boundary("gpu-scene");
 
         canvas.submit_frame()
     }

@@ -69,6 +69,8 @@ fn dimensions(w: usize, h: usize) -> Result<usize, Error> {
 
 /// Decodes a PNG, JPEG, GIF, BMP, ICO, WebP, TIFF or PNM file, chosen by its leading bytes.
 pub fn decode(bytes: &[u8]) -> Result<Image, Error> {
+    let _decode = stilra_trace::profile::span!("decode", [bytes.len() as u64, 0, 0, 0]);
+
     if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
         png::decode(chunks)
     } else if bytes.starts_with(JPEG_SOI) {

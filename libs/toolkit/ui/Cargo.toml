@@ -12,6 +12,7 @@ icons = ["dep:stilra-icons"]
 timed = ["dep:stilra-wlclient"]
 
 [dependencies]
+stilra-trace.workspace = true
 stilra-color = { workspace = true }
 stilra-config = { workspace = true }
 stilra-font = { workspace = true }

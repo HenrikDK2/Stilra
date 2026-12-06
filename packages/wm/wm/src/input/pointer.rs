@@ -5,12 +5,17 @@ pub(crate) use follow::PointerFocus;
 
 use crate::handlers::input_lock::Motion;
 use crate::state::{State, Surface};
+use stilra_trace::profile::Span;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
-        self.note_input();
         let down = value == server_pointer::ButtonState::Pressed;
+        let dispatch = stilra_trace::profile::span!(
+            "pointer-button-dispatch",
+            [u64::from(time), u64::from(button), u64::from(down), 0]
+        );
+        self.note_input();
 
         if down {
             self.pointer_focus.buttons_held += 1;
@@ -46,6 +51,15 @@ impl State {
 
         for p in self.pointer_targets() {
             p.button(self.serial, time, button, value);
+            stilra_trace::profile::instant!(
+                "pointer-button-delivery",
+                [
+                    u64::from(time),
+                    u64::from(button),
+                    u64::from(self.serial),
+                    dispatch.as_ref().map_or(0, Span::timestamp_ns),
+                ]
+            );
 
             if p.version() >= 5 {
                 p.frame()
@@ -143,6 +157,10 @@ impl State {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+        let dispatch = stilra_trace::profile::span!(
+            "pointer-dispatch",
+            [u64::from(time), u64::from(send_motion), 0, 0]
+        );
         let (x, y) = self.host.position;
         let target = self.surface_at((x, y), None).map(|s| {
             (
@@ -175,6 +193,15 @@ impl State {
 
             for p in self.pointer_targets() {
                 p.motion(time, local_x, local_y);
+                stilra_trace::profile::instant!(
+                    "pointer-delivery",
+                    [
+                        u64::from(time),
+                        0,
+                        0,
+                        dispatch.as_ref().map_or(0, Span::timestamp_ns)
+                    ]
+                );
 
                 if p.version() >= 5 {
                     p.frame()

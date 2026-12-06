@@ -37,6 +37,7 @@ pub enum Action {
     Send(usize),
     Close,
     Exit,
+    ProfileToggle,
     /// Toggle private mode: every capture stream shows the private card.
     SharePrivate,
     /// Stop every capture session.
@@ -66,6 +67,7 @@ impl Action {
             Self::Send(_) => "send",
             Self::Close => "close",
             Self::Exit => "exit",
+            Self::ProfileToggle => "profile toggle",
             Self::SharePrivate => "share private",
             Self::ShareStop => "share stop",
         }

@@ -1,0 +1,236 @@
+use super::{Canvas, Device, Instance, Uploads, check, ffi::*, instance::SelectedDevice};
+use std::{
+    ffi::CStr,
+    ptr::{null, null_mut},
+    rc::Rc,
+};
+
+pub(super) const CALIBRATED: &CStr = c"VK_EXT_calibrated_timestamps";
+const QUERIES: usize = 128;
+const DEVICE: u32 = 0;
+const MONOTONIC: u32 = 1;
+const TOP_OF_PIPE: u32 = 1;
+const BOTTOM_OF_PIPE: u32 = 0x2000;
+const QUERY_RESULT_64_BIT: u32 = 1;
+
+pub(super) struct Support {
+    functions: TimestampFns,
+    calibration: Option<CalibrationFns>,
+    period: f64,
+    wrap: i128,
+}
+
+impl Support {
+    pub fn new(
+        instance: &Instance,
+        device: Handle,
+        selected: &SelectedDevice,
+        calibrated: bool,
+    ) -> Option<Self> {
+        let period = f64::from(selected.timestamp_period);
+
+        if !(1..=64).contains(&selected.timestamp_bits) || !period.is_finite() || period <= 0.0 {
+            return None;
+        }
+
+        let get = instance.functions.device_proc;
+        Some(Self {
+            functions: TimestampFns::load(get, device).ok()?,
+            calibration: calibrated
+                .then(|| CalibrationFns::load(get, device).ok())
+                .flatten(),
+            period,
+            wrap: 1_i128 << selected.timestamp_bits,
+        })
+    }
+
+    fn calibrate(&self, device: Handle) -> Option<([u64; 2], u64)> {
+        let calibration = self.calibration.as_ref()?;
+        let info = [DEVICE, MONOTONIC].map(|time_domain| CalibrationInfo {
+            s_type: 1_000_184_000,
+            time_domain,
+            ..Default::default()
+        });
+        let mut ticks = [0; 2];
+        let mut deviation = 0;
+        // SAFETY: both domains were advertised and all output arrays contain two entries.
+        let status = unsafe {
+            (calibration.get)(device, 2, info.as_ptr(), ticks.as_mut_ptr(), &mut deviation)
+        };
+
+        (status == 0).then_some((ticks, deviation))
+    }
+}
+
+impl Instance {
+    pub(super) fn supports_calibration(&self, physical: Handle) -> bool {
+        let Ok(domains) = TimeDomainFns::load(self.get, self.handle) else {
+            return false;
+        };
+
+        // SAFETY: physical belongs to this instance. The array has space for count entries.
+        unsafe {
+            let mut count = 0;
+
+            if (domains.get)(physical, &mut count, null_mut()) != 0 || count == 0 {
+                return false;
+            }
+
+            let mut values = vec![0; count as usize];
+            (domains.get)(physical, &mut count, values.as_mut_ptr()) == 0
+                && values[..count as usize].contains(&DEVICE)
+                && values[..count as usize].contains(&MONOTONIC)
+        }
+    }
+}
+
+/// GPU interval and its optional calibration to Linux monotonic time.
+///
+/// ```no_run
+/// # fn read(canvas: &mut stilra_sys::vk::Canvas) {
+/// canvas.gpu_timings(|timing| println!("{}: {} ns", timing.stage, timing.duration_ns));
+/// # }
+/// ```
+#[derive(Clone, Copy)]
+pub struct GpuTiming {
+    pub stage: &'static str,
+    pub duration_ns: u64,
+    pub start_ns: Option<u64>,
+    pub uncertainty_ns: Option<u64>,
+}
+
+pub(super) struct Queries {
+    device: Rc<Device>,
+    pool: Handle,
+    names: [&'static str; QUERIES],
+    count: usize,
+}
+
+impl Queries {
+    pub fn new(device: Rc<Device>) -> Option<Self> {
+        let support = device.timestamps.as_ref()?;
+        let info = QueryPoolInfo {
+            s_type: 11,
+            query_type: 2,
+            query_count: QUERIES as u32,
+            ..Default::default()
+        };
+
+        let mut pool = null_mut();
+        // SAFETY: create a timestamp pool for a live device with timestamp support.
+        let status = unsafe { (support.functions.create)(device.device, &info, null(), &mut pool) };
+        check(status, "vkCreateQueryPool").ok()?;
+
+        Some(Self {
+            device,
+            pool,
+            names: [""; QUERIES],
+            count: 0,
+        })
+    }
+
+    pub fn begin(&mut self, command: Handle) {
+        let support = self.device.timestamps.as_ref().unwrap();
+
+        // SAFETY: previous submission completed. Command records outside a render pass.
+        unsafe {
+            (support.functions.reset)(command, self.pool, 0, QUERIES as u32);
+            (support.functions.stamp)(command, TOP_OF_PIPE, self.pool, 0);
+        }
+
+        self.count = 1;
+    }
+
+    pub fn mark(&mut self, command: Handle, stage: &'static str) {
+        if self.count == 0 || self.count == QUERIES {
+            return;
+        }
+
+        let support = self.device.timestamps.as_ref().unwrap();
+
+        // SAFETY: count indexes an unset query in this command buffer's timestamp pool.
+        unsafe { (support.functions.stamp)(command, BOTTOM_OF_PIPE, self.pool, self.count as u32) };
+        self.names[self.count] = stage;
+        self.count += 1;
+    }
+
+    pub fn read(&mut self, mut report: impl FnMut(GpuTiming)) {
+        if self.count < 2 {
+            return;
+        }
+
+        let support = self.device.timestamps.as_ref().unwrap();
+        let mut ticks = [0_u64; QUERIES];
+        // SAFETY: each query writes one u64 to ticks. No WAIT flag is set.
+        let status = unsafe {
+            (support.functions.read)(
+                self.device.device,
+                self.pool,
+                0,
+                self.count as u32,
+                size_of_val(&ticks),
+                ticks.as_mut_ptr().cast(),
+                8,
+                QUERY_RESULT_64_BIT,
+            )
+        };
+
+        if status != 0 {
+            return;
+        }
+
+        let calibration = support.calibrate(self.device.device);
+
+        for (index, pair) in ticks[..self.count].windows(2).enumerate() {
+            let delta = (i128::from(pair[1]) - i128::from(pair[0])).rem_euclid(support.wrap);
+            let start_ns = calibration.and_then(|([device, cpu], _)| {
+                let half = support.wrap / 2;
+                let delta = (i128::from(pair[0]) - i128::from(device) + half)
+                    .rem_euclid(support.wrap)
+                    - half;
+                u64::try_from(i128::from(cpu) + (delta as f64 * support.period).round() as i128)
+                    .ok()
+            });
+            report(GpuTiming {
+                stage: self.names[index + 1],
+                duration_ns: (delta as f64 * support.period).round() as u64,
+                start_ns,
+                uncertainty_ns: calibration.map(|(_, deviation)| deviation),
+            });
+        }
+
+        self.count = 0;
+    }
+
+    pub fn discard(&mut self) {
+        self.count = 0;
+    }
+}
+
+impl Drop for Queries {
+    fn drop(&mut self) {
+        let support = self.device.timestamps.as_ref().unwrap();
+
+        // SAFETY: Submission waits for its work before these queries are dropped.
+        unsafe { (support.functions.destroy)(self.device.device, self.pool, null()) };
+    }
+}
+
+impl Canvas {
+    /// Configure GPU measurements for the next command recording.
+    pub fn profile_gpu(&mut self, enabled: bool) {
+        self.slot.profile_gpu(enabled);
+    }
+
+    /// Read ready intervals after a completion notification without waiting for the GPU.
+    pub fn gpu_timings(&mut self, report: impl FnMut(GpuTiming)) {
+        self.slot.gpu_timings(report);
+    }
+}
+
+impl Uploads<'_> {
+    /// End the current measured GPU interval at this position in the command stream.
+    pub fn gpu_boundary(&mut self, stage: &'static str) {
+        self.canvas.slot.gpu_boundary(stage);
+    }
+}

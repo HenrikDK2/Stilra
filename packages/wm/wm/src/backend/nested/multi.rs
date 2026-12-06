@@ -78,6 +78,7 @@ impl Multi {
         let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
         let q = &queue.handle();
         globals.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+        state.host.profile_presentation = globals.bind(q, 1..=1, ()).ok();
         state.host.cursor.bind(&globals, q);
         let shm = globals.bind(q, 1..=1, ())?;
         let pq = color::Pq::probe(&globals, &mut queue, state)?
@@ -276,13 +277,18 @@ impl Window {
             state.host.multi[index].busy[slot] = true;
             state.seq += 1;
             sequence = state.seq;
-            state.trace.push(Event::Number("frame", sequence));
         }
 
         if sequence != 0 || state.head_pending(output) {
             state.submit_head(output, self.token);
             self.surface.frame(queue, (self.token, sequence));
+            let feedback = shared::profile_feedback(state, &self.surface, queue, sequence);
             self.surface.commit();
+
+            if sequence != 0 {
+                state.trace_frame(Some(output), sequence, feedback);
+            }
+
             state.host.multi[index].paced = true;
         }
 

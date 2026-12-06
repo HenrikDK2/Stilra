@@ -82,6 +82,7 @@ impl Paint<'_> {
 
         // SAFETY: the previous paint entered one inline pass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        canvas.slot.gpu_boundary("gpu-scene");
         canvas.record_capture();
         let mut paint = canvas.begin_pass();
 
@@ -91,6 +92,7 @@ impl Paint<'_> {
 
         // SAFETY: begin_pass entered one inline pass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
+        canvas.slot.gpu_boundary("gpu-display-overlay");
         canvas.submit_recorded_frame()
     }
 }

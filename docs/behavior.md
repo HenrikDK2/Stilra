@@ -124,6 +124,9 @@ Tooling:
 | Mod+Shift+P | share private: toggle private mode |
 | Mod+Shift+X | share stop: stop every capture session |
 
+`profile toggle` starts or stops the rolling compositor and component
+recording. Bind it under `keybinds` to enable it. It has no default shortcut.
+
 ## XWayland
 
 - `--xwayland lazy` (default) reserves a display and starts rootless Xwayland on the first connection. `on` starts it at startup. `off` disables the display. Children inherit `DISPLAY` and `XAUTHORITY` when enabled.
@@ -648,6 +651,17 @@ then groups warnings and errors since that compositor started by category
 with newest records first. If the startup record is missing, it uses the
 retained history.
 
+On the running desktop, `stilra-profile record 30s` captures in-process spans
+and Linux resource samples. `start`, `status`, and `stop` control an open-ended
+recording, and `report DIR` re-analyzes a saved recording offline. See
+[profiling](profiling.md) for capture and interpretation.
+
 ## Trace contract
 
 See [trace format and events](trace.md).
+
+Session profiling accepts `start`, `stop` and `dump [absolute-directory]` over
+the Wayland session's `.profile` Unix datagram socket. `STILRA_PROFILE=1`
+starts recording at compositor startup. A dump stops recording and writes
+`wm.trace.json`, `frames.jsonl` and `session.json`. The compositor forwards
+recording commands to local GUI components with a registered profile socket.

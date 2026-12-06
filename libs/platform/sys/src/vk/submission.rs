@@ -1,4 +1,5 @@
 use super::ffi::*;
+use super::timestamps::{GpuTiming, Queries};
 use super::{Canvas, QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -31,6 +32,8 @@ pub(super) struct Submission {
     /// `fence` belongs to a submission that has not been waited for or reset.
     pending: bool,
     timing: Option<Timing>,
+    queries: Option<Queries>,
+    profile_gpu: bool,
 }
 
 impl Submission {
@@ -44,6 +47,8 @@ impl Submission {
             semaphore: null_mut(),
             pending: false,
             timing: None,
+            queries: None,
+            profile_gpu: false,
         };
 
         slot.allocate()?;
@@ -138,7 +143,41 @@ impl Submission {
             check(
                 (dev.functions.begin)(self.command, &begin),
                 "vkBeginCommandBuffer",
-            )
+            )?;
+        }
+
+        if self.profile_gpu {
+            if let Some(queries) = &mut self.queries {
+                queries.begin(self.command);
+            }
+        } else if let Some(queries) = &mut self.queries {
+            queries.discard();
+        }
+
+        Ok(())
+    }
+
+    pub fn profile_gpu(&mut self, enabled: bool) {
+        if enabled && self.queries.is_none() {
+            self.queries = Queries::new(self.graphics.device.clone());
+        }
+
+        self.profile_gpu = enabled;
+    }
+
+    pub fn gpu_boundary(&mut self, stage: &'static str) {
+        if self.profile_gpu
+            && let Some(queries) = &mut self.queries
+        {
+            queries.mark(self.command, stage);
+        }
+    }
+
+    pub fn gpu_timings(&mut self, report: impl FnMut(GpuTiming)) {
+        if self.pending
+            && let Some(queries) = &mut self.queries
+        {
+            queries.read(report);
         }
     }
 
@@ -152,6 +191,7 @@ impl Submission {
     pub fn submit_waiting(&mut self, waits: &[Handle], stages: &[u32]) -> Result<OwnedFd> {
         assert_eq!(waits.len(), stages.len(), "one wait stage per semaphore");
 
+        self.gpu_boundary("gpu-output");
         let dev = &self.graphics.device;
         let info = SubmitInfo {
             wait_semaphore_count: waits.len() as u32,

@@ -33,8 +33,8 @@ impl Readback {
     }
 
     /// KMS and nested presentation own a separate completion event.
-    pub fn watch(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
-        if self.damage.is_some() {
+    pub fn watch(&mut self, fence: OwnedFd, poll: &Poll, profile: bool) -> Result<()> {
+        if self.damage.is_some() || profile {
             poll.watch(fence.as_fd(), CAPTURE)?;
             self.fence = Some(fence);
         }
@@ -55,6 +55,11 @@ impl State {
     }
 
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
+        if let Some(gpu) = &mut self.gpu {
+            drop(gpu.profile_fence.take());
+            gpu.publish_gpu_profile();
+        }
+
         if self
             .gpu
             .as_ref()

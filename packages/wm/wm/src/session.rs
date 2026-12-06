@@ -4,7 +4,10 @@ pub(crate) mod idle;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 
-use std::path::Path;
+use std::{
+    io::{self, Write},
+    path::Path,
+};
 
 use stilra_config::WatchedConfig;
 use stilra_sys::event::Poll;
@@ -12,6 +15,14 @@ use wayland_server::{Display, DisplayHandle, ListeningSocket};
 
 use crate::State;
 use idle::screensaver::ScreenSaver;
+
+pub(crate) fn ready(socket_name: &str) -> io::Result<()> {
+    let priority = stilra_dbus::LatencyPriority::request();
+    stilra_log::info!("startup", priority = priority, "Latency thread scheduling");
+    println!("{socket_name}");
+
+    io::stdout().flush()
+}
 
 pub(crate) fn finish(
     state: &mut State,

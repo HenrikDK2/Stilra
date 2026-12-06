@@ -117,7 +117,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
 
     pub fn new(source: Source<M>) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
-        Ok(Self {
+        let mut runtime = Self {
             #[cfg(feature = "dbus")]
             system_bus: Default::default(),
             #[cfg(feature = "dbus")]
@@ -125,7 +125,16 @@ impl<'a, M: 'static> Runtime<'a, M> {
             wait: ClientWait::with_poll(source, poll.clone())?,
             poll,
             callbacks: Vec::new(),
-        })
+        };
+
+        if let Ok(Some(profile)) = stilra_trace::profile::Endpoint::component() {
+            runtime.on_readable(profile, |_, control| {
+                control.dispatch_component()?;
+                Ok(true)
+            })?;
+        }
+
+        Ok(runtime)
     }
 
     /// Keep a readable source registered for the lifetime of the loop.

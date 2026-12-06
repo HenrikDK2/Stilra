@@ -2,6 +2,9 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
+`windows` wraps the compositor profile with keyboard input and checks two dumps
+for fresh retained samples and flat compositor residency.
+
 `wallpaper` checks that a fractional-scale 60 Hz output draws wallpaper when enabled and
 that the primary wallpaper survives disabling it.
 
@@ -62,6 +65,7 @@ overrides the wide default.
 | `action/Launcher` | launcher |
 | `action/NextKeyboardLayout` | windows |
 | `action/PanelClock` | panel-dashboard |
+| `action/ProfileToggle` | windows |
 | `action/PanelStatus` | panel-dashboard |
 | `action/Screenshot` | screenshot-region |
 | `action/Send` | windows |
@@ -79,6 +83,7 @@ overrides the wide default.
 | `bin/screenshot` | screenshot-region |
 | `bin/stilra-greeter` | greeter-choices |
 | `bin/stilra-polkit` | polkit |
+| `bin/stilra-profile` | terminal |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |
 | `bin/wm` | windows |

@@ -159,6 +159,27 @@ impl State {
             return;
         };
 
+        let commit = stilra_trace::profile::span!(
+            "client-commit",
+            [
+                u64::from(s.id),
+                s.obj
+                    .client()
+                    .and_then(|client| {
+                        client
+                            .get_data::<crate::capture::policy::Origin>()
+                            .and_then(|origin| origin.pid)
+                    })
+                    .map_or(0, u64::from),
+                s.commit_generation,
+                u64::from(s.output.unwrap_or(0)),
+            ]
+        );
+
+        if let Some(span) = &commit {
+            s.profile_received_ns = span.timestamp_ns();
+        }
+
         if !s.commit_sync(&mut self.dma_release.syncobj) {
             return;
         }

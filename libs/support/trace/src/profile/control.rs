@@ -1,0 +1,183 @@
+use super::{snapshot, start, stop};
+use std::{
+    cell::RefCell,
+    fs,
+    io::{self, BufWriter, Write},
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::{fs::PermissionsExt, net::UnixDatagram},
+    },
+    path::{Path, PathBuf},
+};
+
+use stilra_os::AtomicWrite;
+
+/// Nonblocking profile command endpoint for an existing event loop.
+///
+/// ```no_run
+/// let control = stilra_trace::profile::Endpoint::bind("/run/user/1000/wayland-1.profile".into())?;
+/// // Register control.as_fd() with the event loop, then call dispatch on readiness.
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub struct Endpoint {
+    socket: UnixDatagram,
+    path: PathBuf,
+    dump_error: RefCell<Option<String>>,
+}
+
+impl Endpoint {
+    /// Bind an owner-only endpoint. The socket path is removed on drop.
+    pub fn bind(path: PathBuf) -> io::Result<Self> {
+        let endpoint = Self {
+            socket: UnixDatagram::bind(&path)?,
+            path,
+            dump_error: RefCell::default(),
+        };
+
+        fs::set_permissions(&endpoint.path, fs::Permissions::from_mode(0o600))?;
+        endpoint.socket.set_nonblocking(true)?;
+
+        Ok(endpoint)
+    }
+
+    /// Register a component in the current Wayland session, when there is one.
+    pub fn component() -> io::Result<Option<Self>> {
+        if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
+            start();
+        }
+
+        let (Some(runtime), Some(display)) = (
+            stilra_os::xdg::runtime_dir(),
+            std::env::var_os("WAYLAND_DISPLAY"),
+        ) else {
+            return Ok(None);
+        };
+
+        let display = runtime.join(display);
+        let mut path = display.into_os_string();
+        path.push(format!(".profile.{}", std::process::id()));
+
+        Self::bind(path.into()).map(Some)
+    }
+
+    /// Handle one request, replying to a named peer.
+    pub fn dispatch(&self, command: impl FnOnce(&str) -> io::Result<String>) -> io::Result<()> {
+        let mut request = [0; 4096];
+
+        let (size, sender) = match self.socket.recv_from(&mut request) {
+            Ok(message) => message,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+            Err(error) => return Err(error),
+        };
+
+        let result = if size == request.len() {
+            Err(io::Error::other("profile command too long"))
+        } else {
+            std::str::from_utf8(&request[..size])
+                .map_err(io::Error::other)
+                .and_then(command)
+        };
+
+        if let Some(sender) = sender.as_pathname() {
+            let reply = result.unwrap_or_else(|error| format!("error {error}"));
+            let _ = self.socket.send_to(reply.as_bytes(), sender);
+        }
+
+        Ok(())
+    }
+
+    /// Handle start, stop, dump and a barrier for a GUI process.
+    pub fn dispatch_component(&self) -> io::Result<()> {
+        self.dispatch(|command| {
+            match command {
+                "start" => {
+                    self.dump_error.replace(None);
+                    start();
+                }
+                "stop" => {
+                    stop();
+                }
+                "sync" => {
+                    if let Some(error) = self.dump_error.borrow().as_ref() {
+                        return Err(io::Error::other(error.clone()));
+                    }
+                }
+                command if command.starts_with("dump ") => {
+                    let result = dump_component(Path::new(&command[5..]));
+                    self.dump_error
+                        .replace(result.as_ref().err().map(ToString::to_string));
+                    result?;
+                }
+                _ => {
+                    return Err(io::Error::other(
+                        "expected start, stop, sync or dump directory",
+                    ));
+                }
+            }
+
+            Ok(String::from("ok"))
+        })
+    }
+}
+
+impl AsFd for Endpoint {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// Forward a command to component sockets for this compositor.
+pub fn forward_components(server: &Path, command: &str) -> io::Result<()> {
+    let Some((parent, name)) = server
+        .parent()
+        .zip(server.file_name().and_then(|name| name.to_str()))
+    else {
+        return Ok(());
+    };
+
+    let socket = UnixDatagram::unbound()?;
+    socket.set_nonblocking(true)?;
+
+    for entry in fs::read_dir(parent)?.flatten() {
+        if entry
+            .file_name()
+            .to_str()
+            .and_then(|file| file.strip_prefix(name)?.strip_prefix('.'))
+            .and_then(|suffix| suffix.parse::<u32>().ok())
+            .is_some()
+        {
+            let _ = socket.send_to(command.as_bytes(), entry.path());
+        }
+    }
+
+    Ok(())
+}
+
+fn dump_component(directory: &Path) -> io::Result<()> {
+    if !directory.is_absolute() {
+        return Err(io::Error::other("profile directory must be absolute"));
+    }
+
+    let recording = snapshot();
+    let executable = std::env::current_exe()?;
+    let component = executable
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("component");
+    let name = format!("{component}-{}.trace.json", std::process::id());
+    let path = directory.join(name);
+
+    AtomicWrite::private(&path)
+        .write_with(|file| {
+            let mut out = BufWriter::new(file);
+            recording.write_chrome(&mut out)?;
+            out.flush()
+        })
+        .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))
+}

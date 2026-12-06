@@ -2,6 +2,7 @@ mod caps;
 mod commands;
 pub(crate) mod cursor_theme;
 pub(crate) mod input_devices;
+mod key_delivery;
 mod keymap;
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
@@ -224,8 +225,21 @@ impl State {
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
+        self.key_from_device(time, key, down, None);
+    }
+
+    pub(crate) fn key_from_device(&mut self, time: u32, key: u32, down: bool, source: Option<u64>) {
+        let dispatch = stilra_trace::profile::span!(
+            "key-dispatch",
+            [
+                u64::from(time),
+                u64::from(key),
+                u64::from(down),
+                source.unwrap_or(0)
+            ]
+        );
         self.note_input();
-        self.trace.push(Event::Key(key, down));
+        self.trace.key(key, down);
         let i = key as usize;
 
         if i >= self.pressed.len() {
@@ -306,46 +320,6 @@ impl State {
             return;
         }
 
-        self.serial = self.serial.wrapping_add(1);
-
-        let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
-
-        self.record_key_grab(key, down && !held);
-
-        for keyboard in &mut self.keyboards {
-            let k = &keyboard.object;
-            let mask = 1u64 << (i % 64);
-            keyboard.focused_presses[i / 64] &= !mask;
-
-            if self
-                .focused
-                .as_ref()
-                .is_some_and(|s| k.id().same_client_as(&s.id()))
-            {
-                if down {
-                    keyboard.focused_presses[i / 64] |= mask;
-                }
-
-                if held {
-                    continue;
-                }
-
-                k.key(
-                    self.serial,
-                    time,
-                    key,
-                    if down {
-                        KeyState::Pressed
-                    } else {
-                        KeyState::Released
-                    },
-                );
-
-                #[cfg(feature = "input-trace")]
-                if down {
-                    self.trace.keyboard_queued(key);
-                }
-            }
-        }
+        self.deliver_key(time, key, down, dispatch.as_ref());
     }
 }

@@ -61,7 +61,13 @@ impl Trace {
     }
 
     pub fn push(&mut self, event: Event) {
+        stilra_trace::profile::observe(false, || profile_event(&event));
         self.events.push(event);
+    }
+
+    // The corresponding key-dispatch span already records this in the profiler.
+    pub(crate) fn key(&mut self, key: u32, down: bool) {
+        self.events.push(Event::Key(key, down));
     }
 
     pub fn write(&self) -> io::Result<()> {
@@ -121,5 +127,63 @@ impl Trace {
                 if *started { "start" } else { "end" }
             ),
         })
+    }
+}
+
+fn profile_event(event: &Event) -> Option<(&'static str, [u64; 4])> {
+    match event {
+        Event::Number(name, value) => Some((name, [*value, 0, 0, 0])),
+        Event::Key(key, down) => Some(("key_in", [u64::from(*key), u64::from(*down), 0, 0])),
+        Event::Capture(crate::capture::CaptureEvent::Frame {
+            id,
+            seq,
+            copy_ns,
+            worker_ns,
+            ..
+        }) => Some((
+            "capture-frame",
+            [u64::from(*id), *seq, *copy_ns, *worker_ns],
+        )),
+        _ => None,
+    }
+}
+
+impl crate::State {
+    pub(crate) fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool) {
+        if stilra_trace::profile::enabled() {
+            for head in self
+                .outputs
+                .iter()
+                .filter(|head| output.is_none_or(|id| id == head.id))
+            {
+                for surface in self
+                    .surfaces
+                    .iter()
+                    .filter(|surface| surface.entered & crate::state::output_bit(head.id) != 0)
+                {
+                    stilra_trace::profile::instant!(
+                        "frame-surface",
+                        [
+                            sequence,
+                            u64::from(head.id),
+                            u64::from(surface.id),
+                            surface.commit_generation,
+                        ]
+                    );
+                }
+
+                stilra_trace::profile::instant!(
+                    "output-frame",
+                    [
+                        sequence,
+                        u64::from(head.id),
+                        head.refresh_period_ns(),
+                        u64::from(awaits_flip),
+                    ]
+                );
+            }
+        }
+
+        self.trace.events.push(Event::Number("frame", sequence));
     }
 }

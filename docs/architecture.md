@@ -24,6 +24,7 @@ packages/<component>/<crate>/
                      `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
                      `packages/wm/wm-bench/src/surface_probe.rs`: pending frame callback workload
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
+    stilra-profile/  bin `stilra-profile`: desktop capture and offline report command
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
       src/picker/host_configure.rs  picker surface configure handling
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
@@ -92,12 +93,14 @@ libs/                shared libraries
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
   support/
     log/             lib `stilra-log`: component diagnostics, app append files, shared rotation and crash reports
-    trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
+    trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
+    profile/         Python stdlib profile library: capture lifecycle, procfs sampling, Perfetto merge, analysis
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           host and guest case workers, each with a private headless login
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
+    profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
@@ -124,6 +127,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - `wm-core/src/focus/tiling.rs` selects workspace layouts and updates tile geometry. The compositor supplies the output's logical size separately from its usable canvas area.
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
+- `input/key_delivery.rs` delivers focused key events and tracks held presses.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
 - The editor's `raster` module positions and shades captured frames.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
@@ -137,6 +141,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
+- [Desktop profiling](profiling.md): capture and report guide
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order

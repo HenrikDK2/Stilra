@@ -3,11 +3,17 @@ use crate::diagnostics::{Frames, VulkanStages};
 use crate::{state::State, trace::Event};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
+use stilra_sys::vk::Uploads;
 use wm_core::layout::Rect;
 
 impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     pub(super) fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
+        let _compose = stilra_trace::profile::span!("compose");
+        self.publish_gpu_profile();
+        let profiling = stilra_trace::profile::enabled();
+        self.canvas.profile_gpu(profiling);
+        self.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
         let warning_start = Frames::start(state.presentation_clock);
         let trace_enabled = state.trace.enabled();
         let trace = self.trace_stages && trace_enabled;
@@ -64,6 +70,7 @@ impl Renderer {
         state: &mut State,
         prepared: Option<&mut (u64, u64)>,
     ) -> Result<(OwnedFd, usize)> {
+        let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
         let capture = state.capture.reads_frame();
         uploads.capture_output(capture)?;
@@ -146,37 +153,81 @@ impl Renderer {
             }
         }
 
+        drop(upload);
+        uploads.gpu_boundary("gpu-prepare");
         let uploaded = prepared.as_ref().map(|_| monotonic_ns());
+        let blur = stilra_trace::profile::span!("blur");
         let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
+        drop(blur);
+        uploads.gpu_boundary("gpu-effects");
 
         if let (Some(prepared), Some(uploaded)) = (prepared, uploaded) {
             *prepared = (uploaded, monotonic_ns());
         }
 
-        if let Some(output) = &state.sdr_output {
-            let damage = state
-                .dirty
-                .iter()
-                .map(|r| r.clip(state.bounds()))
-                .filter(|r| scene::visible(*r))
-                .map(scene::area);
-            let fd = uploads.tuned_output(
-                color::LUT,
-                &hdr::shader(&output.transform, true),
-                damage,
-                |paint| {
-                    scene::paint(state, paint, &backdrops)?;
-                    lost::check(lost::Point::Submit)
-                },
-                scene::indicator(state, false),
-            )?;
-            return Ok((fd, refiltered));
-        }
-
-        let mut paint = uploads.paint();
-        scene::paint(state, &mut paint, &backdrops)?;
-        lost::check(lost::Point::Submit)?;
-
-        Ok((hdr::submit(state, paint)?, refiltered))
+        Ok((record_and_submit(state, uploads, &backdrops)?, refiltered))
     }
+
+    pub(super) fn publish_gpu_profile(&mut self) {
+        let Some(frame) = self.profile_frame else {
+            return;
+        };
+
+        let mut ready = false;
+        self.canvas.gpu_timings(|timing| {
+            ready = true;
+            let args = [
+                frame,
+                timing.duration_ns,
+                timing.uncertainty_ns.unwrap_or(0),
+                u64::from(timing.start_ns.is_some()),
+            ];
+
+            if let Some(start) = timing.start_ns {
+                stilra_trace::profile::interval(timing.stage, start, timing.duration_ns, args);
+            } else {
+                stilra_trace::profile::instant!(timing.stage, args);
+            }
+        });
+
+        if ready {
+            self.profile_frame = None;
+        }
+    }
+}
+
+fn record_and_submit(
+    state: &State,
+    uploads: Uploads<'_>,
+    backdrops: &effects::Backdrops,
+) -> Result<OwnedFd> {
+    if let Some(output) = &state.sdr_output {
+        let damage = state
+            .dirty
+            .iter()
+            .map(|r| r.clip(state.bounds()))
+            .filter(|r| scene::visible(*r))
+            .map(scene::area);
+        return uploads.tuned_output(
+            color::LUT,
+            &hdr::shader(&output.transform, true),
+            damage,
+            |paint| {
+                let _record = stilra_trace::profile::span!("record");
+                scene::paint(state, paint, backdrops)?;
+                lost::check(lost::Point::Submit)
+            },
+            scene::indicator(state, false),
+        );
+    }
+
+    let mut paint = uploads.paint();
+    let record = stilra_trace::profile::span!("record");
+    scene::paint(state, &mut paint, backdrops)?;
+    drop(record);
+    lost::check(lost::Point::Submit)?;
+
+    let _submit = stilra_trace::profile::span!("submit");
+
+    hdr::submit(state, paint)
 }

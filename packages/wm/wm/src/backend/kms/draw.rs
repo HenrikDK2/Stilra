@@ -54,6 +54,7 @@ impl Session<'_> {
         if self.deadline.is_none() {
             self.timer.set_at(deadline)?;
             self.deadline = Some(deadline);
+            stilra_trace::profile::instant!("repaint-scheduled", [deadline, 0, 0, 0]);
         }
 
         Ok(true)
@@ -296,7 +297,7 @@ impl Session<'_> {
         }
 
         self.cursor_moved = false;
-        s.trace.push(Event::Number("frame", s.seq));
+        s.trace_frame(Some(s.outputs[0].id), s.seq, true);
         super::timing::submit(s);
         self.pending = Some(s.seq);
 

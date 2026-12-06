@@ -9,6 +9,7 @@ from pathlib import Path
 from callback_probe import verify as verify_callbacks
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
+from profile_wrap import verify as verify_profile_wrap
 from input_devices import Pad
 from session_io import recorded_frames
 from visuals import (
@@ -159,6 +160,10 @@ def drag_with_windows(desktop):
 
 
 def windows(desktop):
+    if desktop.env.get("STILRA_SESSION_BACKEND") == "headless":
+        if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+            verify_profile_wrap(desktop)
+
     desktop.step("destroy surfaces before their pending frame callbacks commit")
     verify_callbacks("wm-bench", desktop.env, 4)
 

@@ -36,6 +36,7 @@ mod scanout;
 mod sdr;
 pub use scanout::ScanoutImage;
 mod target;
+mod timestamps;
 mod ycbcr;
 use ffi::*;
 pub use format::{Format, Modifier};
@@ -44,6 +45,7 @@ pub use pipelines::QuadPipelines;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, from_ref, null, null_mut};
 pub use target::OutputTarget;
+pub use timestamps::GpuTiming;
 pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
@@ -84,6 +86,7 @@ pub struct Device {
     queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
     family: u32,
+    timestamps: Option<timestamps::Support>,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
     copy_supported: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
@@ -134,6 +137,12 @@ impl Device {
             extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
         }
 
+        let calibrated =
+            selected.calibrated_timestamps && instance.supports_calibration(selected.physical);
+        if calibrated {
+            extensions.push(timestamps::CALIBRATED.as_ptr());
+        }
+
         // Y'CbCr sampling is optional: without it those buffers take the host copy.
         let mut ycbcr = PhysicalDeviceSamplerYcbcrConversionFeatures::default();
         let mut features = PhysicalDeviceFeatures2 {
@@ -181,6 +190,7 @@ impl Device {
                 unsafe { (instance.functions.destroy_device)(device, null()) }
             })?;
 
+        let timestamps = timestamps::Support::new(&instance, device, &selected, calibrated);
         let mut result = Self {
             modifier_fns: None,
             instance,
@@ -189,6 +199,7 @@ impl Device {
             functions,
             queue: null_mut(),
             family: selected.family,
+            timestamps,
             copy_supported: selected.copy_supported,
             ycbcr_supported,
             pool: null_mut(),

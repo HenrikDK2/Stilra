@@ -103,6 +103,24 @@ macro_rules! dispatch {
     };
 }
 
+dispatch!(TimestampFns {
+    create: "vkCreateQueryPool"(Handle, *const QueryPoolInfo, Alloc, *mut Handle) -> i32,
+    destroy: "vkDestroyQueryPool"(Handle, Handle, Alloc) -> (),
+    reset: "vkCmdResetQueryPool"(Handle, Handle, u32, u32) -> (),
+    stamp: "vkCmdWriteTimestamp"(Handle, u32, Handle, u32) -> (),
+    read: "vkGetQueryPoolResults"(Handle, Handle, u32, u32, usize, *mut c_void, u64, u32) -> i32,
+});
+
+dispatch!(TimeDomainFns {
+    get: "vkGetPhysicalDeviceCalibrateableTimeDomainsEXT"(Handle, *mut u32, *mut u32) -> i32,
+});
+
+dispatch!(CalibrationFns {
+    get: "vkGetCalibratedTimestampsEXT"(
+        Handle, u32, *const CalibrationInfo, *mut u64, *mut u64
+    ) -> i32,
+});
+
 dispatch!(Global {
     create: "vkCreateInstance"(*const InstanceCreateInfo, Alloc, *mut Handle) -> i32,
 });

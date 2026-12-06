@@ -30,6 +30,9 @@ def run(root, binaries, renderer, cases, wide=False):
         scale = "1.2" if "lock" in cases else "1.15"
         env = environment(root, binaries, renderer, scale=scale)
 
+        if "terminal" in cases:
+            env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
+
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
 

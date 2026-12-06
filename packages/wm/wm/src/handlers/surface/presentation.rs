@@ -261,6 +261,15 @@ impl Frame {
                 flags,
             );
             trace.push(Event::Number("presentation-presented", surface.id.into()));
+            stilra_trace::profile::instant!(
+                "surface-feedback",
+                [
+                    u64::from(surface.id),
+                    self.ns,
+                    self.seq,
+                    u64::from(surface.output.unwrap_or(0)),
+                ]
+            );
         }
     }
 }

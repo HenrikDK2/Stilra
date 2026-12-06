@@ -112,6 +112,7 @@ requests!(
                 let top = init.init(id, super::toplevel::Toplevel::new(surface.clone()));
 
                 if let Some(surf) = s.prepare(surface) {
+                    crate::profile::remember_app_id(surf.id, surf.app_id.as_deref());
                     surf.app_id = None;
                     surf.tag = None;
                     surf.title.clear();

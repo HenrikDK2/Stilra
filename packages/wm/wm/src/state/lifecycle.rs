@@ -86,6 +86,7 @@ impl State {
             pending_drag_offset: None,
             mapped: false,
             commit_generation: 0,
+            profile_received_ns: 0,
             traced_map: false,
             rect: None,
             visual: None,
@@ -286,6 +287,7 @@ impl State {
                 }
 
                 s.pass_combos.clear();
+                crate::profile::remember_app_id(s.id, s.app_id.as_deref());
                 s.app_id = None;
                 s.tag = None;
                 s.title.clear();

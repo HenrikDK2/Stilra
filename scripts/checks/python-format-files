@@ -155,6 +155,7 @@ scripts/journey/network_secrets.py
 scripts/journey/panel_cases.py
 scripts/journey/polkit_cases.py
 scripts/journey/portal_cases.py
+scripts/journey/profile_wrap.py
 scripts/journey/pulse_case.py
 scripts/journey/screenshot.py
 scripts/journey/session_env.py
@@ -171,3 +172,15 @@ scripts/checks/check-journey.py
 scripts/dev/start.py
 scripts/dev/layout.py
 scripts/journey/failure_report.py
+libs/support/profile/stilra_profile/__init__.py
+libs/support/profile/stilra_profile/analysis.py
+libs/support/profile/stilra_profile/metadata.py
+libs/support/profile/stilra_profile/perf.py
+libs/support/profile/stilra_profile/proc.py
+libs/support/profile/stilra_profile/record.py
+libs/support/profile/stilra_profile/report.py
+libs/support/profile/stilra_profile/resources.py
+libs/support/profile/stilra_profile/session.py
+libs/support/profile/stilra_profile/trace.py
+packages/wm/stilra-profile/cli.py
+scripts/journey/profile_case.py

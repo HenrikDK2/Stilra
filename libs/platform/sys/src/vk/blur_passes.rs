@@ -47,6 +47,7 @@ impl Uploads<'_> {
             &push,
             Stage::Discard,
         );
+        canvas.slot.gpu_boundary("gpu-blur-vertical");
 
         Ok(Blurred {
             source: Cells::Pool(image),
@@ -121,6 +122,7 @@ impl Uploads<'_> {
         let push = vertical(cache.cells, first, size, spec);
 
         record(canvas, &cache.image, area, source, &push, stage);
+        canvas.slot.gpu_boundary("gpu-blur-vertical");
         canvas.effects.cached_mut(id).unwrap().written = true;
 
         Ok(())
@@ -175,6 +177,7 @@ impl Uploads<'_> {
             &push,
             Stage::Discard,
         );
+        canvas.slot.gpu_boundary("gpu-blur-horizontal");
 
         Ok(image)
     }
@@ -221,6 +224,7 @@ impl Uploads<'_> {
             &push,
             Stage::Discard,
         );
+        canvas.slot.gpu_boundary("gpu-blur-downsample");
 
         Ok((canvas.effects.get(image).set, origin, cells))
     }
