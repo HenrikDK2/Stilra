@@ -15,10 +15,19 @@ use std::path::PathBuf;
 use std::{io, rc::Rc, time::Duration};
 use stilra_sys::event::Timer;
 use stilra_sys::inotify::DirectoryWatch;
-use stilra_wlclient::{ClientWait, Poll, Source, Wake};
+use stilra_wlclient::{ClientWait, Error as WaylandError, Poll, Source, Wake};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Callback<'a, M> = Box<dyn FnMut(&mut M, u32) -> Result<bool> + 'a>;
+
+fn connection_closed(error: WaylandError) -> Result<()> {
+    if error.compositor_disconnected() {
+        stilra_log::info!("app", "compositor disconnected: {error}");
+        Ok(())
+    } else {
+        Err(error.into())
+    }
+}
 
 /// Reset or cancel a callback registered with [`Runtime::after`].
 ///
@@ -246,7 +255,10 @@ impl<'a, M: 'static> Runtime<'a, M> {
         mut update: impl FnMut(&mut M) -> Result<ControlFlow<(), Option<u64>>>,
     ) -> Result<bool> {
         loop {
-            self.wait.dispatch_pending(model)?;
+            if let Err(error) = self.wait.dispatch_pending(model) {
+                return connection_closed(error).map(|()| false);
+            }
+
             let ControlFlow::Continue(deadline) = update(model)? else {
                 return Ok(false);
             };
@@ -258,7 +270,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                         return Ok(false);
                     }
                 }
-                Wake::Disconnected(error) => return Err(error.into()),
+                Wake::Disconnected(error) => return connection_closed(error).map(|()| false),
                 _ => {}
             }
         }
@@ -271,7 +283,10 @@ impl<'a, M: 'static> Runtime<'a, M> {
         mut idle: impl FnMut(&mut M) -> Result<()>,
     ) -> Result<()> {
         loop {
-            self.wait.dispatch_pending(model)?;
+            if let Err(error) = self.wait.dispatch_pending(model) {
+                return connection_closed(error);
+            }
+
             let ControlFlow::Continue((deadline, pending_idle)) = update(model)? else {
                 return Ok(());
             };
@@ -283,7 +298,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                         return Ok(());
                     }
                 }
-                Wake::Disconnected(_) => return Ok(()),
+                Wake::Disconnected(error) => return connection_closed(error),
                 _ => {}
             }
         }

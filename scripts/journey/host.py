@@ -19,6 +19,7 @@ from greeter_cases import exchange, greeter
 from log_guard import LogGuard
 from pulse_case import pulse
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
+from visuals import first_map
 
 
 def child(stack, argv, env, *, stderr=None):
@@ -183,6 +184,13 @@ def run(root, binaries, renderer, cases):
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )
+
+        if "lock" in cases:
+            (logs.directories[0] / "wm.log.1").write_text(
+                "wall=1.000000000 mono_ns=1 pid=1 level=Warn component=wm "
+                "category=config msg=old session config warning\n"
+            )
+
         prepare(root, env)
         start_buses(stack, root, env)
         start_audio_video(stack, env, child)
@@ -223,6 +231,14 @@ def run(root, binaries, renderer, cases):
             finally:
                 print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
 
+        files = None
+
+        if "lock" in cases:
+            logs.begin("open Files before logout")
+            started = time.monotonic_ns()
+            files = child(stack, ["files", root], env)
+            first_map(desktop, rb'app_id=Some\("files"\)', started)
+
         logs.begin("log out")
 
         with (root / "keyboard").open("wb", buffering=0) as keyboard:
@@ -232,6 +248,15 @@ def run(root, binaries, renderer, cases):
             keyboard.write(struct.pack("<qqHHi", 2, 0, 0, 0, 0))
 
         assert session.wait() == 0
+
+        if files is not None:
+            assert files.wait() == 0
+            logs.begin("check logout diagnostics")
+            cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
+            problems = desktop.run("bash", cli, "--problems")
+            assert problems.startswith(f"Session {display} |".encode()), problems
+            assert b"level=Warn" not in problems and b"level=Error" not in problems, problems
+
         calls = [row.split() for row in (root / "activation").read_text().splitlines()]
         imported = calls[0][2:]
         assert {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME"} <= set(imported)

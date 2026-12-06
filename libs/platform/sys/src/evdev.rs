@@ -18,6 +18,8 @@ use std::{
     path::Path,
 };
 
+const ENODEV: i32 = 19;
+
 // linux/input.h ioctl type and request numbers. Read requests encode the
 // caller's buffer length, so they are built per call with `io_read`.
 const EVDEV_IOCTL_TYPE: u8 = b'E';
@@ -226,6 +228,11 @@ impl Device {
         (&self.0).write_all(bytes)?;
 
         self.num_lock_led()
+    }
+
+    /// An evdev read reports ENODEV after device removal or client revocation.
+    pub fn disconnected(error: &io::Error) -> bool {
+        error.raw_os_error() == Some(ENODEV)
     }
 
     /// Fill `events` with whole records and return how many were read.

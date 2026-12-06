@@ -49,6 +49,11 @@ pub struct SignalWatch {
 }
 
 impl SignalWatch {
+    /// Signals that request an orderly stop, including direct delivery to the child.
+    pub fn is_stop_signal(signal: i32) -> bool {
+        matches!(signal, SIGHUP | SIGINT | SIGTERM)
+    }
+
     pub fn new() -> io::Result<Self> {
         let mut blocked = SignalSet::default();
         let mut previous_mask = SignalSet::default();

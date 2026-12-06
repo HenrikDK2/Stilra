@@ -607,7 +607,10 @@ approximate p50/p99 over slow calls. The next frame that paints a surface
 samples surface paint time and reports the most expensive paint call in that
 sample. Vulkan compose time measures CPU recording and submission.
 The greeter records its remembered and chosen sessions and greetd handoff.
-The Stilra session launcher records its exit status.
+The Stilra session launcher logs successful exits and SIGHUP, SIGTERM and
+SIGINT termination at info level. Other unsuccessful exits are warnings.
+Wayland clients report compositor socket closure at info level. KMS reports
+removed or revoked input devices at info level.
 
 `stilra-logs` shows recent records. From a checkout, `just logs` runs the same
 tool. `--follow` follows rotation of current files,
@@ -617,7 +620,9 @@ includes current and rotated component and app logs, crash files, and system
 information.
 `--problems` scans current and rotated component logs in the selected directory.
 It prints the latest Wayland session, build commit, renderer and outputs,
-then groups warnings and errors by category with newest records first.
+then groups warnings and errors since that compositor started by category
+with newest records first. If the startup record is missing, it uses the
+retained history.
 
 ## Trace contract
 
