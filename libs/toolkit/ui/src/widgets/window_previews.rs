@@ -103,7 +103,7 @@ impl WindowPreviews {
 
         let close = Self::close(card);
         let label = Rect::new(icon.right() + 5, card.y, close.x - icon.right() - 9, HEADER);
-        brush.label_ellipsized(title, Style::new(13, 500), label, brush.theme.text1);
+        brush.label_left(title, Style::new(13, 500), label, brush.theme.text1);
 
         if let Some(hover) = hover {
             IconButton::new(close, IconKind::Close).paint(
