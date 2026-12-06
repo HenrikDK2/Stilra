@@ -69,6 +69,7 @@ pub fn render(
     render_with_workers(image, w, h, mode, color, usize::MAX)
 }
 
+#[cfg(feature = "slideshow")]
 pub(crate) fn render_owned(
     mut image: Image,
     width: usize,
