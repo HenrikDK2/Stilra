@@ -4,7 +4,7 @@
 
 use super::resample::{Area, Source};
 use super::surface::Placement;
-use stilra_sys::bilinear::HorizontalFilter;
+use stilra_sys::bilinear::{HorizontalFilter, blend_rows};
 
 /// Weight bits; weights run 0..=256.
 const WEIGHT_BITS: u32 = 8;
@@ -183,15 +183,7 @@ fn enlarge_rows(
             let upper = &filtered[row.index % 2][..bytes];
             let lower = &filtered[row.next % 2][..bytes];
             let out = &mut out[left..left + bytes];
-            let lower_weight = row.weight as u16;
-
-            // A wrapped product retains the high byte of the correction
-            // modulo 256. The sum fits in one byte before taking that modulus.
-            for ((pixel, &first), &second) in out.iter_mut().zip(upper).zip(lower) {
-                let difference = u16::from(second).wrapping_sub(u16::from(first));
-                let correction = (difference.wrapping_mul(lower_weight) >> WEIGHT_BITS) as u8;
-                *pixel = first.wrapping_add(correction);
-            }
+            blend_rows(out, upper, lower, row.weight as u8);
         }
     }
 }
