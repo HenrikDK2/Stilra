@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 from statistics import median
 import subprocess as sp
@@ -21,7 +22,7 @@ import bench_session as bench
 from bench_deadline import claim_timed, phase
 from bench_drag import GRAB_SCENARIOS, drag_latency
 from bench_compare import comparison, measure_pair, round_report
-from bench_suite import MINIMAL_SAMPLES, area_arguments
+from bench_suite import MINIMAL_SAMPLES, area_arguments, scenario_names
 from desktop import EFFECTS, commit_frames
 from driver import latency
 
@@ -30,6 +31,7 @@ COMMIT_HDR_SDR = "client-commit-hdr-sdr"
 COMMIT_PQ = "client-commit-hdr-pq"
 COMMIT = (COMMIT_SDR, COMMIT_HDR_SDR, COMMIT_PQ)
 SIDE_LETTERS = "AB"
+MIN_PAIR_SAMPLES = 16
 OUTPUT_SIZE_PATTERN = r"[1-9]\d{0,3}x[1-9]\d{0,3}"
 MIN_OUTPUT_DIMENSION = 5
 WIDE_OUTPUT_WIDTH = 5120
@@ -243,6 +245,13 @@ def parse_args():
     )
     parser.add_argument("-n", "--pairs", type=int)
     parser.add_argument("--iterations", type=int)
+    parser.add_argument("--report-dir", type=Path, help="save area reports to a new directory")
+    parser.add_argument(
+        "--only",
+        action="append",
+        choices=scenario_names("game"),
+        help="repeat to select game workloads",
+    )
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
     parser.add_argument(
@@ -262,7 +271,9 @@ def parse_args():
         args.pairs = 8 if args.area else 5
 
     if args.iterations is None:
-        args.iterations = (1000 if args.full else MINIMAL_SAMPLES) if args.area else 100
+        args.iterations = (
+            (1000 if args.full else max(MIN_PAIR_SAMPLES, MINIMAL_SAMPLES)) if args.area else 100
+        )
 
     if bool(args.area) == bool(args.scenario):
         parser.error("provide a scenario or --area")
@@ -270,10 +281,19 @@ def parse_args():
     if args.full and not args.area:
         parser.error("--full requires --area")
 
+    if args.report_dir and not args.area:
+        parser.error("--report-dir requires --area")
+
+    if args.report_dir and args.report_dir.exists():
+        parser.error("--report-dir must be a new directory")
+
+    if args.only and args.area != "game":
+        parser.error("--only requires --area game")
+
     if args.area and (not Path(args.a).is_dir() or not Path(args.b).is_dir()):
         parser.error("--area requires two prepared release directories")
 
-    if args.area and (args.pairs < 3 or args.iterations < 16):
+    if args.area and (args.pairs < 3 or args.iterations < MIN_PAIR_SAMPLES):
         parser.error("--area requires at least three pairs of sixteen samples")
 
     if min(args.pairs, args.iterations) < 1:
@@ -289,7 +309,24 @@ def parse_args():
 
 
 def main():
+    sandboxed = sys.argv[1:2] == ["--sandboxed"]
+
+    if sandboxed:
+        del sys.argv[1]
+
     args = parse_args()
+
+    if not sandboxed:
+        if args.area:
+            from bench_build import git_revision
+            from bench_stage2 import claim_stage2
+
+            claim_stage2()
+            os.environ["WM_BENCH_REVISION"] = git_revision()
+
+        return sp.call(
+            [ROOT / "scripts/dev/sandbox", __file__, "--sandboxed", *sys.argv[1:]], cwd=ROOT
+        )
 
     with ExitStack() as stack:
         directory = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="wm-bench-ab-")))
@@ -304,7 +341,15 @@ def main():
                 full=args.full,
                 repeats=args.pairs,
                 count=args.iterations,
+                only=args.only,
             )
+
+            if args.report_dir:
+                args.report_dir.mkdir()
+
+                for path in paths:
+                    shutil.copy2(path, args.report_dir / path.name)
+
             round_report(list(comparison(*paths, [], args.area)))
         else:
             compare(args, directory, stack)
@@ -316,4 +361,4 @@ def terminate(signum, _):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, terminate)
-    main()
+    sys.exit(main())

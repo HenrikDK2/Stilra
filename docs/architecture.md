@@ -17,6 +17,7 @@ packages/<component>/<crate>/
       tests/support/  Wayland flow client fixtures, including packed RGBA dma-buf import and feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
+      src/desktop_game.py  fixed-refresh input-to-flip workload
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
       src/picker/host_configure.rs  picker surface configure handling

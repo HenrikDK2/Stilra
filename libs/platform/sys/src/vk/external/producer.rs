@@ -53,10 +53,16 @@ pub fn export_image_as(
     }
 
     work.begin()?;
-    work.record_fill(&functions, width, height, content)?;
+    work.bind_export_image()?;
+    work.record_fill(&functions, width, height, content, false);
     let written = work.submit(None)?;
-    export_planes(&work, &functions, modifier, written)
+    let (fd, planes) = export_planes(&work, &functions, modifier)?;
+    import_sync_file(fd.as_fd(), Access::Write, written.as_fd())?;
+    Ok((fd, planes))
 }
+
+mod reusable;
+pub use reusable::ClearImage;
 
 /// Reject empty or oversized images and modifiers the device cannot export.
 fn check_export_support(
@@ -151,20 +157,42 @@ impl Work {
         Ok(())
     }
 
-    /// Bind image memory and record: initialize the layout, write `content`,
-    /// release the image to a foreign consumer.
+    fn bind_export_image(&self) -> Result<()> {
+        // SAFETY: this image and its dedicated allocation belong to the same device.
+        unsafe {
+            check(
+                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
+                "vkBindImageMemory",
+            )
+        }
+    }
+
+    /// Record a full image write and release the image to a foreign consumer.
     fn record_fill(
         &self,
         functions: &ProducerFns,
         width: u32,
         height: u32,
         content: Content,
-    ) -> Result<()> {
+        reused: bool,
+    ) {
         let range = record::color_subresource_range();
         let init = ImageMemoryBarrier {
-            src_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            dst_queue_family_index: VK_QUEUE_FAMILY_IGNORED,
-            old_layout: VK_IMAGE_LAYOUT_UNDEFINED,
+            src_queue_family_index: if reused {
+                VK_QUEUE_FAMILY_FOREIGN_EXT
+            } else {
+                VK_QUEUE_FAMILY_IGNORED
+            },
+            dst_queue_family_index: if reused {
+                self.dev.family
+            } else {
+                VK_QUEUE_FAMILY_IGNORED
+            },
+            old_layout: if reused {
+                VK_IMAGE_LAYOUT_GENERAL
+            } else {
+                VK_IMAGE_LAYOUT_UNDEFINED
+            },
             new_layout: WRITE_LAYOUT,
             dst_access_mask: VK_ACCESS_TRANSFER_WRITE_BIT,
             image: self.image,
@@ -182,14 +210,9 @@ impl Work {
             ..init
         };
 
-        // SAFETY: dedicated memory bound at offset zero; `begin` started recording.
-        // The transitions enclose a full-image write from a sized host buffer.
+        // SAFETY: memory is bound and recording has started. The transfer covers
+        // the full image and the source buffer, when used, holds all its pixels.
         unsafe {
-            check(
-                (self.functions.bind_image)(self.dev.device, self.image, self.image_mem, 0),
-                "vkBindImageMemory",
-            )?;
-
             let init_stages = record::Stages {
                 source: VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                 destination: VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -214,18 +237,15 @@ impl Work {
 
             self.pipeline_barrier(release_stages, None, &release);
         }
-
-        Ok(())
     }
 }
 
-/// Export the image memory as a dma-buf fenced by `written` and query each
+/// Export the image memory as a dma-buf and query each
 /// memory plane's `(offset, stride)`.
 fn export_planes(
     work: &Work,
     functions: &ProducerFns,
     modifier: Modifier,
-    written: OwnedFd,
 ) -> Result<(OwnedFd, Vec<(u64, u32)>)> {
     let dev = &work.dev;
     let get = MemoryGetFdInfoKHR {
@@ -244,8 +264,6 @@ fn export_planes(
         )?;
         OwnedFd::from_raw_fd(raw)
     };
-
-    import_sync_file(fd.as_fd(), Access::Write, written.as_fd())?;
 
     let mut planes = Vec::new();
 

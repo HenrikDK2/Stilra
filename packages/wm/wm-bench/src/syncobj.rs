@@ -1,12 +1,12 @@
 //! Explicit sync for bench dma-buf commits (`WM_BENCH_SYNCOBJ=1`).
 //!
-//! Each commit carries an acquire point the client signals before the commit, as a GPU
-//! that finished rendering would: the row measures wm's per-commit syncobj cost. Release
-//! points go to one timeline; buffer reuse still follows `wl_buffer.release`.
+//! Each commit publishes an acquire point and a release point on its slot's timeline.
+//! A rendered slot publishes a GPU completion fence and waits for its release before reuse.
 use std::error::Error;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 
 use stilra_sys::drm::syncobj::{SyncDevice, Timeline};
+use stilra_sys::event::Poll;
 use wayland_client::{
     Dispatch, QueueHandle, delegate_noop, globals::GlobalList, protocol::wl_surface,
 };
@@ -39,7 +39,8 @@ struct Shared {
 pub(crate) struct ExplicitSync {
     surface: WpLinuxDrmSyncobjSurfaceV1,
     acquire: Shared,
-    release: Shared,
+    releases: [Shared; 2],
+    submitted: [u64; 2],
     point: u64,
 }
 
@@ -67,21 +68,44 @@ impl ExplicitSync {
         Ok(Self {
             surface: manager.get_surface(surface, queue_handle, ()),
             acquire: share(device.create()?)?,
-            release: share(device.create()?)?,
+            releases: [share(device.create()?)?, share(device.create()?)?],
+            submitted: [0; 2],
             point: 0,
         })
     }
 
-    /// Signals the next acquire point and sets the points of the commit about to be sent.
-    pub(crate) fn points(&mut self) -> Result<()> {
+    /// Wait only if the previous consumer still holds the selected slot.
+    pub(crate) fn wait_release(&self, slot: usize) -> Result<()> {
+        let point = self.submitted[slot];
+        let timeline = &self.releases[slot].timeline;
+
+        if point != 0 && !timeline.signaled(point)? {
+            let poll = Poll::new()?;
+            let _event = timeline.watch_point(point, &poll, 1)?;
+            poll.wait()?;
+        }
+
+        Ok(())
+    }
+
+    /// Attach the GPU completion fence, or signal an already finished update.
+    pub(crate) fn points(&mut self, slot: usize, fence: Option<OwnedFd>) -> Result<()> {
         self.point += 1;
-        self.acquire.timeline.signal(self.point)?;
+
+        match fence {
+            Some(fence) => self
+                .acquire
+                .timeline
+                .signal_with(self.point, fence.as_fd())?,
+            None => self.acquire.timeline.signal(self.point)?,
+        }
 
         let (high, low) = ((self.point >> 32) as u32, self.point as u32);
         self.surface
             .set_acquire_point(&self.acquire.object, high, low);
         self.surface
-            .set_release_point(&self.release.object, high, low);
+            .set_release_point(&self.releases[slot].object, high, low);
+        self.submitted[slot] = self.point;
 
         Ok(())
     }

@@ -69,7 +69,7 @@ def fixed_frames(trace, starts):
     }
 
 
-def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=False):
+def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=False, mapped=False):
     """Commit-to-frame latency, compose time and present path of a fullscreen video client.
 
     `compose` forces the composition path; otherwise the opaque output-sized buffer is
@@ -77,7 +77,7 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
     images, the game path). `kms` adds plane scanout against the fake KMS device.
     `syncobj` commits with explicit sync points (dma-buf kinds only).
     """
-    environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer)
+    environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer, WM_BENCH_SHM_MAPPED=str(int(mapped)))
 
     if buffer == "gpu":
         environment.update(GPU_ENV)
@@ -128,14 +128,14 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
     }
 
 
-def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=False):
+def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=False, mapped=False):
     """Game row: fullscreen opaque client commit -> present, direct or composed."""
     result = fullscreen_frames(
-        count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj, load=load
+        count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj, load=load, mapped=mapped
     )
 
     if kms == "clock":
-        suffix = " (CPU load)" if load else ""
+        suffix = (" (mapped SHM)" if mapped else "") + (" (CPU load)" if load else "")
         return {
             "Fixed game commit->flip" + suffix: result["flip"],
             "Fixed game flip interval" + suffix: result["interval"],
@@ -151,128 +151,6 @@ def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=Fal
     name = "Game commit->present (CPU load)" if load else "Game commit->present"
 
     return {name: result["latency"]}
-
-
-def game_fixed_input(count, load=True, damage="full"):
-    """Split each virtual key response at the queue, client and fake scanout boundaries."""
-    environment = dict(
-        FULLSCREEN_ENV, WM_BENCH_KMS_FAKE="clock", WM_BENCH_BUFFER="shm", WM_BENCH_DAMAGE=damage
-    )
-
-    with patch.dict(os.environ, environment), session(trace=count + WARMUP) as s:
-        if load:
-            s.workers()
-
-        client = s.process([s.bench, "surface", "key-frames", "fullscreen"], stdout=sp.PIPE)
-        receive(client, "shown")
-        presses = []
-        commits = []
-        receipts = []
-        callbacks = []
-
-        for _ in s.trials(count):
-            presses.append(s.send("a"))
-            stamps = dict(receive(client).split() for _ in range(2))
-            receipts.append(int(stamps["received"]))
-            commits.append(int(stamps["commit"]))
-            marker, stamp = receive(client).split()
-
-            if marker != "callback":
-                raise ValueError(f"expected frame callback, got {marker}")
-
-            callbacks.append(int(stamp))
-            receive(client, "shown")
-
-        end = time.monotonic_ns()
-        trace = list(events(s))
-
-    presses = presses[WARMUP:]
-    flips = fixed_flips(trace, presses + [end])
-    period = 1_000_000_000 // 120
-    missed = [
-        (commit, flip - (flip - key - 1) // period * period)
-        for key, commit, flip in zip(presses, commits[WARMUP:], flips)
-        if flip - key > period
-    ]
-    ready = [(commit, grid) for commit, grid in missed if commit < grid]
-    deadlines = [int(arg) for _, event, arg in trace if event == "kms-repaint-deadline"]
-    prepared = [t for t, name, _ in trace if name == "kms-ready"]
-    armed = sum(
-        bisect_left(deadlines, commit) < bisect_left(deadlines, grid) for commit, grid in ready
-    )
-    early_commits = sum(grid - commit > 1_000_000 for commit, grid in ready)
-    print(
-        f"missed next refresh {len(missed)}/{count}, "
-        f"client commit after first missed vblank {len(missed) - len(ready)}, "
-        f"timer targeting missed vblank {armed}, "
-        f"commit over 1 ms before missed vblank {early_commits}",
-        file=sys.stderr,
-    )
-
-    if prepared:
-        available = sum(
-            bisect_left(prepared, commit) < bisect_left(prepared, grid) for commit, grid in ready
-        )
-        print(f"wm ready at first missed vblank {available}/{len(missed)}", file=sys.stderr)
-
-    def matching(event, argument=None):
-        stamps = [
-            t
-            for t, name, arg in trace
-            if name == event and (argument is None or arg == argument) and presses[0] <= t < end
-        ]
-
-        if len(stamps) != len(presses) or any(
-            not a <= t < b for t, a, b in zip(stamps, presses, presses[1:] + [end])
-        ):
-            raise ValueError(f"unmatched {event} in key response")
-
-        return stamps
-
-    traced = any(name == "kms-latch" for _, name, _ in trace)
-    forwarding = (
-        [("queued", matching("keyboard-queued", "30")), ("flush", matching("keyboard-flush"))]
-        if traced
-        else []
-    )
-    scanout = (
-        [("ready", matching("kms-ready")), ("latch", matching("kms-latch"))]
-        if traced
-        else [("frame", matching("frame"))]
-    )
-    commit_stage = ("commit", commits[WARMUP:])
-    stages = [
-        ("virtual key", presses),
-        ("dispatch", matching("key_in", "30:1")),
-        *forwarding,
-        ("received", receipts[WARMUP:]),
-        commit_stage,
-        *scanout,
-        ("flip", flips),
-    ]
-    suffix = (" (cell)" if damage == "cell" else "") + (" (CPU load)" if load else "")
-
-    def elapsed(a, b, target):
-        # Kernel flip timestamps discard sub-microsecond precision.
-        if target == "flip" and -1000 < b - a < 0:
-            return 0
-
-        if b < a:
-            raise ValueError(f"{target} precedes its input by {a - b} ns")
-
-        return b - a
-
-    return {
-        f"Fixed game {source}->{target}{suffix}": [
-            elapsed(a, b, target) for a, b in zip(begin, finish)
-        ]
-        for (source, begin), (target, finish) in [
-            *zip(stages, stages[1:]),
-            *([(commit_stage, scanout[-1])] if traced else []),
-            (stages[0], stages[-1]),
-            (stages[-1], ("callback", callbacks[WARMUP:])),
-        ]
-    }
 
 
 def output_write(count, buffer="shm"):

@@ -6,8 +6,8 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{
-        wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_registry, wl_seat, wl_shm,
-        wl_shm_pool, wl_surface,
+        wl_buffer, wl_callback, wl_compositor, wl_registry, wl_seat, wl_shm, wl_shm_pool,
+        wl_surface,
     },
 };
 
@@ -18,6 +18,8 @@ use wayland_protocols::wp::tearing_control::v1::client::{
 
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+
+mod keyboard;
 
 delegate_noop!(Surface: ignore WpTearingControlManagerV1);
 delegate_noop!(Surface: ignore WpTearingControlV1);
@@ -42,12 +44,17 @@ pub(crate) struct Surface {
     progress_frames: u32,
     /// Bound when `WM_BENCH_SYNCOBJ=1`: commits carry syncobj points.
     sync: Option<crate::syncobj::ExplicitSync>,
+    pub(crate) presentation: Option<crate::presentation::Presentation>,
 }
 
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        self.waiting_for_release = !self.buffers.attach(&self.surface, queue_handle);
+        self.waiting_for_release = self
+            .buffers
+            .attach(&self.surface, queue_handle, self.sync.as_mut())
+            .expect("update frame buffer")
+            .is_none();
 
         if self.waiting_for_release {
             return;
@@ -60,8 +67,10 @@ impl Surface {
             self.surface.frame(queue_handle, ());
         }
 
-        if let Some(sync) = self.sync.as_mut() {
-            sync.points().expect("syncobj points");
+        if let Some(presentation) = &self.presentation {
+            presentation
+                .manager
+                .feedback(&self.surface, queue_handle, ());
         }
 
         let commit_stamp = matches!(self.mode, Mode::Commits | Mode::KeyFrames)
@@ -157,6 +166,11 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         _: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
+        if let Some(presentation) = &mut state.presentation {
+            presentation.callback();
+            return;
+        }
+
         if state.mode.report_driven_frame() {
             return;
         }
@@ -248,37 +262,6 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
     }
 }
 
-impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
-    fn event(
-        state: &mut Self,
-        _: &wl_keyboard::WlKeyboard,
-        event: wl_keyboard::Event,
-        _: &(),
-        _: &Connection,
-        queue_handle: &QueueHandle<Self>,
-    ) {
-        match event {
-            wl_keyboard::Event::Key {
-                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
-                ..
-            } if state.mode == Mode::KeyFrames => {
-                let received = stilra_sys::time::monotonic_ns();
-                state.frame(queue_handle);
-                println!("received {received}");
-            }
-            wl_keyboard::Event::Key {
-                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
-                ..
-            } if state.mode.stamps_keys() => {
-                println!("key {}", stilra_sys::time::monotonic_ns());
-            }
-            wl_keyboard::Event::Leave { .. } => println!("leave"),
-            wl_keyboard::Event::Enter { .. } => println!("enter"),
-            _ => {}
-        }
-    }
-}
-
 /// Run the surface client. `args` are the arguments after `surface`: mode, then
 /// the progress frame count.
 pub(super) fn run(args: &[String]) -> Result<()> {
@@ -312,9 +295,19 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         dmabuf.as_ref(),
     )?;
     let surface = compositor.create_surface(queue_handle, ());
-    let sync = crate::syncobj::requested()
+    let game = crate::gpu::renders();
+    let sync = (game || crate::syncobj::requested())
         .then(|| crate::syncobj::ExplicitSync::new(&globals, queue_handle, &surface))
         .transpose()?;
+    let presentation = if game {
+        Some(crate::presentation::Presentation::new(globals.bind(
+            queue_handle,
+            2..=2,
+            (),
+        )?))
+    } else {
+        None
+    };
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
@@ -346,6 +339,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),
         progress_frames,
         sync,
+        presentation,
     };
 
     loop {

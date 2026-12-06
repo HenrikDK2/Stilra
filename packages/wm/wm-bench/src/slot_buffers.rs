@@ -1,7 +1,10 @@
 //! Makes the `wl_buffer` of each bench slot: a range of the shm pool, a udmabuf over
 //! that range, or a GPU device image (`WM_BENCH_BUFFER=shm|udmabuf|gpu`).
 use crate::{Result, gpu, surface::Surface, udmabuf};
-use std::{fs::File, os::fd::AsFd};
+use std::{
+    fs::File,
+    os::fd::{AsFd, OwnedFd},
+};
 
 use wayland_client::{
     QueueHandle,
@@ -72,13 +75,19 @@ impl<'a> SlotBuffers<'a> {
 
         let buffer = match &self.exporter {
             Exporter::Gpu(manager, exporter) => {
-                let image = exporter.image(&packed(initial, layout), layout)?;
+                let image = if gpu::renders() {
+                    exporter.render_image(index, layout)?
+                } else {
+                    exporter.image(&packed(initial, layout), layout)?
+                };
                 let buffer = image.buffer(manager, self.queue_handle)?;
                 let reimport = std::env::var("WM_BENCH_GPU_REIMPORT").as_deref() == Ok("1");
                 return Ok(Slot {
                     buffer,
                     busy: false,
-                    reimport: reimport.then(|| (image, (*manager).clone())),
+                    image: (reimport || gpu::renders()).then_some(image),
+                    rendered: gpu::renders(),
+                    reimport: reimport.then(|| (*manager).clone()),
                 });
             }
             Exporter::Udmabuf(manager, exporter) if udmabuf::yuv_requested() => {
@@ -101,6 +110,8 @@ impl<'a> SlotBuffers<'a> {
         Ok(Slot {
             buffer,
             busy: false,
+            image: None,
+            rendered: false,
             reimport: None,
         })
     }
@@ -110,16 +121,24 @@ impl<'a> SlotBuffers<'a> {
 pub(crate) struct Slot {
     pub(crate) buffer: wl_buffer::WlBuffer,
     pub(crate) busy: bool,
-    reimport: Option<(gpu::Image, ZwpLinuxDmabufV1)>,
+    pub(crate) rendered: bool,
+    image: Option<gpu::Image>,
+    reimport: Option<ZwpLinuxDmabufV1>,
 }
 
 impl Slot {
     /// Exercise a new compositor import over the slot's existing device storage.
-    pub(crate) fn refresh(&mut self, queue: &QueueHandle<Surface>) {
-        if let Some((image, manager)) = &self.reimport {
+    pub(crate) fn refresh(&mut self, queue: &QueueHandle<Surface>) -> Result<Option<OwnedFd>> {
+        let Some(image) = &mut self.image else {
+            return Ok(None);
+        };
+
+        if let Some(manager) = &self.reimport {
             self.buffer.destroy();
-            self.buffer = image.buffer(manager, queue).expect("recreate GPU buffer");
+            self.buffer = image.buffer(manager, queue)?;
         }
+
+        image.draw()
     }
 }
 

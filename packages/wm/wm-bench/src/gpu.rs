@@ -1,18 +1,17 @@
 //! Client buffers rendered by the GPU: device images exported as linux-dmabuf buffers.
 //!
-//! This is the path a game takes: its swapchain images live in device memory, usually
-//! tiled, and have no CPU mapping. The bench fills each image once on the render node;
-//! later frames only reattach them, as a game would after rendering on the GPU.
+//! Static rows fill each image once. The game row submits a clear to a persistent
+//! slot each frame and forwards its GPU completion fence.
 use crate::{Result, surface::Surface, udmabuf::Layout};
 use std::{
-    os::fd::{AsFd, OwnedFd},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
     rc::Rc,
     sync::OnceLock,
 };
 
 use stilra_sys::vk::{
     Device, Format, Modifier,
-    external::producer::{Content, export_image},
+    external::producer::{ClearImage, Content, export_image},
 };
 
 use wayland_client::{Connection, Dispatch, QueueHandle, globals::GlobalList, protocol::wl_buffer};
@@ -21,7 +20,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_dmabuf_v1::{Event, ZwpLinuxDmabufV1},
 };
 
-/// Environment variable that selects the buffer kind; the value `gpu` enables this module.
+/// Environment variable selecting static (`gpu`) or rendered (`gpu-game`) slots.
 const BUFFER_KIND_VARIABLE: &str = "WM_BENCH_BUFFER";
 
 /// Render node the images are allocated on, like a game on the default GPU.
@@ -36,7 +35,10 @@ static ADVERTISED: OnceLock<Vec<u64>> = OnceLock::new();
 
 /// True when the environment asks for GPU-rendered buffers.
 pub(crate) fn requested() -> bool {
-    std::env::var(BUFFER_KIND_VARIABLE).as_deref() == Ok("gpu")
+    matches!(
+        std::env::var(BUFFER_KIND_VARIABLE).as_deref(),
+        Ok("gpu" | "gpu-game")
+    )
 }
 
 /// Collects the compositor's advertised AR24 modifiers (linux-dmabuf version 3
@@ -93,10 +95,18 @@ pub(crate) struct Exporter {
 
 /// Device storage that can be presented as a fresh Wayland buffer after release.
 pub(crate) struct Image {
-    fd: OwnedFd,
-    planes: Vec<(u64, u32)>,
+    storage: Storage,
     modifier: u64,
     layout: Layout,
+}
+
+enum Storage {
+    Static(OwnedFd, Vec<(u64, u32)>),
+    Dynamic(Box<ClearImage>),
+}
+
+pub(crate) fn renders() -> bool {
+    std::env::var(BUFFER_KIND_VARIABLE).as_deref() == Ok("gpu-game")
 }
 
 impl Exporter {
@@ -126,8 +136,28 @@ impl Exporter {
         let (fd, planes) = export_image(&self.device, self.modifier, width, height, content)?;
 
         Ok(Image {
-            fd,
-            planes,
+            storage: Storage::Static(fd, planes),
+            modifier: self.modifier.value,
+            layout,
+        })
+    }
+
+    pub(crate) fn render_image(&self, index: i32, layout: Layout) -> Result<Image> {
+        let color = if index == 0 {
+            [0.2, 0.4, 0.8, 1.0]
+        } else {
+            [0.8, 0.4, 0.2, 1.0]
+        };
+        let image = ClearImage::new(
+            &self.device,
+            self.modifier,
+            layout.width as u32,
+            layout.height as u32,
+            color,
+        )?;
+
+        Ok(Image {
+            storage: Storage::Dynamic(Box::new(image)),
             modifier: self.modifier.value,
             layout,
         })
@@ -135,6 +165,13 @@ impl Exporter {
 }
 
 impl Image {
+    pub(crate) fn draw(&mut self) -> Result<Option<OwnedFd>> {
+        match &mut self.storage {
+            Storage::Static(..) => Ok(None),
+            Storage::Dynamic(image) => Ok(Some(image.draw()?)),
+        }
+    }
+
     pub(crate) fn buffer(
         &self,
         manager: &ZwpLinuxDmabufV1,
@@ -144,15 +181,13 @@ impl Image {
         let (high, low) = ((self.modifier >> 32) as u32, self.modifier as u32);
         let layout = self.layout;
 
-        for (index, &(offset, stride)) in self.planes.iter().enumerate() {
-            request.add(
-                self.fd.as_fd(),
-                index as u32,
-                offset.try_into()?,
-                stride,
-                high,
-                low,
-            );
+        let (fd, planes): (BorrowedFd<'_>, &[_]) = match &self.storage {
+            Storage::Static(fd, planes) => (fd.as_fd(), planes),
+            Storage::Dynamic(image) => (image.fd(), image.planes()),
+        };
+
+        for (index, &(offset, stride)) in planes.iter().enumerate() {
+            request.add(fd, index as u32, offset.try_into()?, stride, high, low);
         }
 
         let format = if layout.alpha { ARGB8888 } else { XRGB8888 };

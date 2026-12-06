@@ -5,6 +5,7 @@ mod damage;
 mod gpu;
 mod keyboard;
 mod pointer;
+mod presentation;
 mod slot_buffers;
 mod surface;
 mod surface_mode;

@@ -10,7 +10,8 @@ import bench_session as bench
 from desktop import keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
-from desktop_zero_copy import game_fixed_input, game_latency
+from desktop_game import game_fixed_input
+from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland
 from icc_fixture import P3, lut_profile
 
@@ -41,6 +42,11 @@ DEFAULT_GAME_ROWS = {
     "Fixed game flip interval (CPU load)",
     "Fixed game virtual key->flip (CPU load)",
 }
+DEFAULT_GAME_ROWS.update(
+    f"Fixed game {operation} (GPU DMA-BUF){load}"
+    for operation in ("virtual key->flip", "commit->flip", "flip interval")
+    for load in ("", " (CPU load)")
+)
 
 
 def area_name(name):
@@ -95,6 +101,26 @@ def game_input_cell(count):
 
 def game_input_cell_loaded(count):
     return game_fixed_input(count, damage="cell")
+
+
+def game_fixed_mapped_loaded(count):
+    return game_latency(count, direct=True, kms="clock", load=True, mapped=True)
+
+
+def game_input_mapped_loaded(count):
+    return game_fixed_input(count, mapped=True)
+
+
+def game_gpu_idle(count):
+    return game_fixed_input(count, load=False, gpu=True)
+
+
+def game_gpu_loaded(count):
+    return game_fixed_input(count, gpu=True)
+
+
+GPU_GAME_WORKLOADS = (game_gpu_idle, game_gpu_loaded)
+GAME_DIAGNOSTICS = (game_fixed_mapped_loaded, game_input_mapped_loaded, *GPU_GAME_WORKLOADS)
 
 
 def workloads(renderer):
@@ -222,12 +248,37 @@ def workload_area(scenario, effects):
     }[scenario]
 
 
+def scenario_names(area=None):
+    scenarios = list(workloads("software"))
+    scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
+
+    return sorted(
+        {
+            scenario.__name__
+            for scenario, effects in scenarios
+            if area is None or workload_area(scenario, effects) == area
+        }
+    )
+
+
 def selected_workloads(size, renderer, full, area, only):
+    if area == "game" and not only and Path("/dev/dri/renderD128").exists():
+        for scenario in GPU_GAME_WORKLOADS:
+            yield scenario, "off", "game"
+
+        if not full:
+            return
+
     if area == "input":
         yield keys, "off", area
         yield motion_delivery, "off", area
         yield short_idle, "off", area
         return
+
+    if only and area in (None, "game"):
+        for scenario in GAME_DIAGNOSTICS:
+            if scenario.__name__ in only:
+                yield scenario, "off", "game"
 
     if only or full:
         for scenario, effects in workloads(renderer):

@@ -7,6 +7,7 @@ use crate::slot_buffers::{Slot, SlotBuffers};
 use crate::surface::Surface;
 use crate::{MAX_DIMENSION, Result, content, udmabuf};
 use std::{env, fs, os::unix::fs::FileExt, rc::Rc};
+use stilra_sys::memory::OutputMemory;
 
 use wayland_client::{
     QueueHandle,
@@ -92,6 +93,7 @@ fn draw_shadow(frame: &mut [u8], stride_pixels: usize, (width, height): (i32, i3
 /// Two release-paced buffers plus the atlas that scrolls through them.
 pub struct Buffers {
     file: fs::File,
+    mapped: Option<OutputMemory>,
     slots: Vec<Slot>,
     pub(crate) atlas: Rc<Atlas>,
     /// Atlas row offsets, one per animation frame.
@@ -125,8 +127,6 @@ impl Buffers {
         previous: Option<&Rc<Atlas>>,
         dmabuf: Option<&ZwpLinuxDmabufV1>,
     ) -> Result<Self> {
-        let file = stilra_sys::memory::anonymous_file()?;
-
         let (width, height) = size;
         let kind = env::var("WM_BENCH_CONTENT")
             .unwrap_or_else(|_| if animate { "video" } else { "terminal" }.into());
@@ -138,6 +138,14 @@ impl Buffers {
         let damage_mode = DamageMode::from_env()?;
 
         let buffer_bytes = stride as i32 * height;
+        let map_shm = dmabuf.is_none() && env::var("WM_BENCH_SHM_MAPPED").as_deref() == Ok("1");
+
+        let (mapped, file) = if map_shm {
+            let (mapping, file) = OutputMemory::wayland_pool(2 * buffer_bytes as usize)?;
+            (Some(mapping), file)
+        } else {
+            (None, stilra_sys::memory::anonymous_file()?)
+        };
         let shadow = env::var("WM_BENCH_SHADOW").as_deref() == Ok("1");
 
         // Newly extended SHM is zero-filled, which already represents black XRGB.
@@ -184,6 +192,7 @@ impl Buffers {
 
         Ok(Self {
             file,
+            mapped,
             slots,
             atlas,
             offsets,
@@ -204,17 +213,18 @@ impl Buffers {
         }
     }
 
-    /// Update and attach the next free slot. Returns false when both are busy.
+    /// Update and attach the next free slot. Returns None when both are busy.
     pub fn attach(
         &mut self,
         surface: &wl_surface::WlSurface,
         queue: &QueueHandle<Surface>,
-    ) -> bool {
+        sync: Option<&mut crate::syncobj::ExplicitSync>,
+    ) -> Result<Option<()>> {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
         else {
-            return false;
+            return Ok(None);
         };
 
         let patch = self.patch();
@@ -226,14 +236,25 @@ impl Buffers {
             self.write_patch(slot_index, &patch);
         }
 
-        self.slots[slot_index].refresh(queue);
+        if self.slots[slot_index].rendered {
+            sync.as_ref()
+                .expect("GPU game needs explicit sync")
+                .wait_release(slot_index)?;
+        }
+
+        let fence = self.slots[slot_index].refresh(queue)?;
+
+        if let Some(sync) = sync {
+            sync.points(slot_index, fence)?;
+        }
+
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
         self.damage(surface, &patch);
         self.frame = self.frame.wrapping_add(1);
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
 
-        true
+        Ok(Some(()))
     }
 
     /// Rectangle that changes between animated frames.
@@ -264,21 +285,27 @@ impl Buffers {
     }
 
     /// Copy the current scroll offset's pixels for `patch` into slot `slot_index`.
-    fn write_patch(&self, slot_index: usize, patch: &Patch) {
+    fn write_patch(&mut self, slot_index: usize, patch: &Patch) {
         let width = self.size.0;
         let slot_base = slot_index * self.stride * self.size.1 as usize;
         let source = self.offsets[self.frame % self.offsets.len()] * self.stride;
+        let mut write = |start, end| {
+            let bytes = &self.atlas.pixels[source + start..source + end];
+            let target = slot_base + start;
+
+            if let Some(mapped) = &mut self.mapped {
+                mapped.copy(target, bytes)
+            } else {
+                self.file.write_all_at(bytes, target as u64)
+            }
+            .expect("write benchmark patch");
+        };
 
         // A full-width patch is contiguous: copy it with one write.
         if patch.right == width {
             let start = patch.top as usize * self.stride;
             let end = patch.bottom as usize * self.stride;
-            self.file
-                .write_all_at(
-                    &self.atlas.pixels[source + start..source + end],
-                    (slot_base + start) as u64,
-                )
-                .expect("write benchmark frame");
+            write(start, end);
             return;
         }
 
@@ -286,12 +313,7 @@ impl Buffers {
             let row = y as usize * self.stride;
             let start = row + patch.left as usize * 4;
             let end = row + patch.right as usize * 4;
-            self.file
-                .write_all_at(
-                    &self.atlas.pixels[source + start..source + end],
-                    (slot_base + start) as u64,
-                )
-                .expect("write benchmark patch");
+            write(start, end);
         }
     }
 
