@@ -46,6 +46,47 @@ impl SecretAgent {
         Ok(())
     }
 
+    pub(super) fn clear_dialog(&mut self) -> io::Result<()> {
+        if self.dialog.take().is_some() {
+            self.timer.set(0)?;
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn dialog_ready(&mut self) -> io::Result<()> {
+        let Some(dialog) = &mut self.dialog else {
+            return Ok(());
+        };
+
+        let Request::Get(get) = &mut self.active.as_mut().unwrap().request else {
+            unreachable!();
+        };
+
+        match dialog.ready(get.fresh) {
+            Ok(None) => return Ok(()),
+            Ok(Some(fields)) => {
+                get.fields.set_dialog_fields(fields.required);
+
+                for (key, value) in fields.values {
+                    get.values.entry(key).or_insert(value);
+                }
+
+                get.challenge = fields.challenge;
+                get.echo_challenge = fields.echo_challenge;
+            }
+            Err(_) => {
+                self.clear_dialog()?;
+
+                return self.finish_error(NO_SECRETS, "OpenVPN authentication helper failed");
+            }
+        }
+
+        self.clear_dialog()?;
+
+        self.finish_or_prompt()
+    }
+
     pub(super) fn clear_store(&mut self) -> io::Result<()> {
         if self.store.take().is_some() {
             self.timer.set(0)?;
@@ -68,14 +109,26 @@ impl SecretAgent {
                     }));
                 }
 
-                if get.fields.missing(&get.values).is_none() {
-                    if get.values.is_empty() {
-                        self.finish_error(NO_SECRETS, "No secrets available")?;
-                    } else {
-                        self.finish_get()?;
+                if let Some(mut openvpn) = get.openvpn.take() {
+                    if !get.fresh {
+                        let supplied = std::mem::take(&mut openvpn.supplied);
+                        get.values
+                            .extend(supplied.into_iter().filter(|(key, value)| {
+                                !value.is_empty() && key != super::openvpn::RESPONSE
+                            }));
                     }
-                } else if !get.interactive {
-                    self.finish_error(NO_SECRETS, "No stored secrets")?;
+
+                    match openvpn.start(&job.uuid, &job.name, &get.hints, &get.values, get.flags) {
+                        Ok(dialog) => {
+                            self.dialog = Some(dialog);
+                            self.timer.set(KEYRING_TIMEOUT_NS)?;
+                        }
+                        Err(_) => {
+                            self.finish_error(NO_SECRETS, "Could not start OpenVPN auth dialog")?;
+                        }
+                    }
+                } else {
+                    self.finish_or_prompt()?;
                 }
             }
             Request::Change(_) if values.is_none() => {
@@ -83,8 +136,22 @@ impl SecretAgent {
             }
             Request::Change(_) => {
                 let job = self.active.take().unwrap();
-                self.bus.send(job.call.reply(vec![]))?;
+                self.bus.send(job.calls[0].reply(vec![]))?;
             }
+        }
+
+        Ok(())
+    }
+
+    fn finish_or_prompt(&mut self) -> io::Result<()> {
+        let Request::Get(get) = &self.active.as_ref().unwrap().request else {
+            unreachable!();
+        };
+
+        if get.fields.missing(&get.values).is_none() && !get.values.is_empty() {
+            self.finish_get()?;
+        } else if !get.interactive || get.fields.missing(&get.values).is_none() {
+            self.finish_error(NO_SECRETS, "No secrets available")?;
         }
 
         Ok(())
@@ -119,15 +186,21 @@ impl SecretAgent {
             unreachable!();
         };
 
-        self.bus
-            .send(job.call.reply(profile::reply(get.setting, get.values)))?;
+        let reply = profile::reply(get.setting, get.values);
+
+        for call in job.calls {
+            self.bus.send(call.reply(reply.clone()))?;
+        }
 
         Ok(())
     }
 
     pub(super) fn finish_error(&mut self, name: &str, message: &str) -> io::Result<()> {
         let job = self.active.take().unwrap();
-        self.bus.send(job.call.error(name, message))?;
+
+        for call in job.calls {
+            self.bus.send(call.error(name, message))?;
+        }
 
         Ok(())
     }

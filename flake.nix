@@ -75,6 +75,7 @@
           python3Packages.jeepney
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+        STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
         JOURNEY_FONTS = "${pkgs.noto-fonts}/share/fonts";
         FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.noto-fonts ]; };
         XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";

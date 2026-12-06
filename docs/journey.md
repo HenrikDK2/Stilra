@@ -104,6 +104,7 @@ overrides the wide default.
 | `bug/pending-frame-callback-destruction` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |
+| `bug/openvpn-secret-loop` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |

@@ -24,6 +24,7 @@ enum Action {
 struct Dialog {
     title: String,
     field: String,
+    echo: bool,
     answer: SecretInput,
     action: Action,
     dirty: bool,
@@ -35,12 +36,15 @@ impl Dialog {
     fn new(prompt: Prompt<'_>) -> Self {
         Self {
             title: format!("Connect to {}", prompt.connection),
-            field: match prompt.field {
-                "password" | "psk" => "Password".into(),
-                "cert-pass" | "private-key-password" => "Private key password".into(),
-                "pin" => "PIN".into(),
-                key => key.replace(['-', '_'], " "),
+            field: match (prompt.field, prompt.challenge) {
+                ("challenge-response", Some(text)) => text.to_owned(),
+                ("challenge-response", None) => "Challenge response".into(),
+                ("password" | "psk", _) => "Password".into(),
+                ("cert-pass" | "private-key-password", _) => "Private key password".into(),
+                ("pin", _) => "PIN".into(),
+                (key, _) => key.replace(['-', '_'], " "),
             },
+            echo: prompt.echo,
             answer: SecretInput::new(2048),
             action: Action::Edit,
             dirty: true,
@@ -135,7 +139,7 @@ impl Dialog {
             brush,
             field,
             self.answer.text(),
-            false,
+            self.echo,
             false,
             self.focus == 0,
         );
@@ -193,7 +197,7 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool
 
 pub fn run() -> io::Result<()> {
     stilra_sys::secret::disable_dumps()?;
-    let signals = SignalWatch::new()?;
+    let signals = SignalWatch::shutdown_only()?;
 
     let mut agent = match SecretAgent::connect() {
         Ok(agent) => agent,

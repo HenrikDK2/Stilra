@@ -421,6 +421,7 @@ name = "stilra-network"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-desktop",
  "stilra-sys",
 ]
 

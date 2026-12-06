@@ -244,7 +244,7 @@ impl Network {
                 bench_milestone("network_snapshot");
                 self.objects.body(msg).expect("snapshot call")
             }
-            "Register" if msg.interface.as_deref() == Some(AGENT_MANAGER) => {
+            "RegisterWithCapabilities" if msg.interface.as_deref() == Some(AGENT_MANAGER) => {
                 bench_milestone("nm_registered");
                 vec![]
             }

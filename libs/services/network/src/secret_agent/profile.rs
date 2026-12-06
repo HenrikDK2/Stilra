@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use stilra_dbus::{Type, Value};
 
+use super::openvpn;
+
 pub(super) const VPN: &str = "vpn";
 const WIFI: &str = "802-11-wireless-security";
 const EAP: &str = "802-1x";
@@ -134,6 +136,29 @@ impl<'a> Profile<'a> {
         })
     }
 
+    pub fn openvpn(&self, setting: &str) -> Option<openvpn::OpenVpn> {
+        let props = self.settings.get(setting)?;
+
+        if setting != VPN || string(props.get("service-type")?)? != openvpn::SERVICE {
+            return None;
+        }
+
+        let entries = |key| {
+            props
+                .get(key)
+                .and_then(|value| strings(value))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect()
+        };
+
+        Some(openvpn::OpenVpn {
+            data: entries("data"),
+            supplied: entries("secrets"),
+        })
+    }
+
     pub fn saved(&self) -> Vec<(String, String, String)> {
         let mut saved = Vec::new();
 
@@ -177,8 +202,14 @@ pub(super) struct Fields {
 
 impl Fields {
     pub fn persist(&self, key: &str) -> bool {
-        self.flags.get(key).copied().unwrap_or(0) & (AGENT_OWNED | NOT_SAVED | NOT_REQUIRED)
-            == AGENT_OWNED
+        key != openvpn::RESPONSE
+            && self.flags.get(key).copied().unwrap_or(0) & (AGENT_OWNED | NOT_SAVED | NOT_REQUIRED)
+                == AGENT_OWNED
+    }
+
+    pub fn set_dialog_fields(&mut self, required: Vec<String>) {
+        self.required = required;
+        self.allow_other_vpn_keys = false;
     }
 
     pub fn missing(&self, values: &Secrets) -> Option<&str> {
@@ -194,13 +225,16 @@ impl Fields {
 
     pub fn accepts_storage(&self, setting: &str, key: &str) -> bool {
         supported_key(setting, key)
+            && key != openvpn::RESPONSE
             && self.flags.get(key).copied().unwrap_or(0) & (NOT_SAVED | NOT_REQUIRED) == 0
     }
 }
 
 fn supported_key(setting: &str, key: &str) -> bool {
     match setting {
-        VPN => !key.is_empty() && !key.starts_with("x-vpn-"),
+        VPN => {
+            !key.is_empty() && !key.starts_with("x-vpn-") && !key.starts_with("x-dynamic-challenge")
+        }
         WIFI => matches!(
             key,
             "psk" | "leap-password" | "wep-key0" | "wep-key1" | "wep-key2" | "wep-key3"

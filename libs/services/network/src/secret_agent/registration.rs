@@ -1,6 +1,6 @@
 use super::{
     AGENT, AGENT_CANCELED, ALLOW_INTERACTION, Get, INVALID, Job, MANAGER, MANAGER_PATH, NO_SECRETS,
-    Operation, PATH, Profile, REQUEST_NEW, Request, SecretAgent, Secrets,
+    ONLY_SYSTEM, Operation, PATH, Profile, REQUEST_NEW, Request, SecretAgent, Secrets, VPN_HINTS,
 };
 
 use std::io;
@@ -9,22 +9,17 @@ use stilra_dbus::{Kind, Message, Value};
 impl SecretAgent {
     pub(super) fn message(&mut self, mut call: Message) -> io::Result<()> {
         if let Some(change) = self.watch.handle(&mut self.bus, &call)? {
-            self.clear_store()?;
-            self.queue.clear();
-            self.active = None;
-            self.owner = change.owner;
+            return self.register(change.owner);
+        }
 
-            if let Some(owner) = &self.owner {
-                self.bus.send(Message::call(
-                    owner,
-                    MANAGER_PATH,
-                    MANAGER,
-                    "Register",
-                    vec![Value::String("org.stilra.NetworkAgent".into())],
-                ))?;
+        if self.registering.is_some() && self.registering == call.reply_serial {
+            self.registering = None;
+
+            if call.kind == Kind::Error {
+                return Err(io::Error::other(
+                    "NetworkManager rejected secret agent registration",
+                ));
             }
-
-            return Ok(());
         }
 
         if call.kind != Kind::Call {
@@ -52,9 +47,15 @@ impl SecretAgent {
                     Value::U32(flags),
                 ],
             ) => {
-                self.cancel(path, setting)?;
+                if flags & ONLY_SYSTEM != 0 {
+                    self.bus
+                        .send(call.error(NO_SECRETS, "Only system secrets requested"))?;
+
+                    return Ok(());
+                }
+
                 Profile::parse(settings).and_then(|profile| {
-                    let request = Request::Get(Get {
+                    let request = Request::Get(Box::new(Get {
                         path: path.clone(),
                         setting: setting.clone(),
                         fields: profile.request(setting, hints)?,
@@ -62,7 +63,12 @@ impl SecretAgent {
                         fresh: flags & REQUEST_NEW != 0,
                         values: Secrets::new(),
                         entered: Vec::new(),
-                    });
+                        flags: *flags,
+                        hints: hints.clone(),
+                        openvpn: profile.openvpn(setting),
+                        challenge: None,
+                        echo_challenge: false,
+                    }));
                     Some((profile.uuid.to_owned(), profile.name.to_owned(), request))
                 })
             }
@@ -100,14 +106,59 @@ impl SecretAgent {
         };
 
         call.body.clear();
-        self.queue.push_back(Job {
-            call,
+        self.enqueue(Job {
+            calls: vec![call],
             uuid,
             name,
             request,
         });
 
         Ok(())
+    }
+
+    fn register(&mut self, owner: Option<String>) -> io::Result<()> {
+        self.clear_store()?;
+        self.clear_dialog()?;
+        self.queue.clear();
+        self.active = None;
+        self.owner = owner;
+        self.registering = None;
+
+        if let Some(owner) = &self.owner {
+            self.registering = Some(self.bus.send(Message::call(
+                owner,
+                MANAGER_PATH,
+                MANAGER,
+                "RegisterWithCapabilities",
+                vec![
+                    Value::String("org.stilra.NetworkAgent".into()),
+                    Value::U32(VPN_HINTS),
+                ],
+            ))?);
+        }
+
+        Ok(())
+    }
+
+    fn enqueue(&mut self, mut job: Job) {
+        if let Request::Get(get) = &job.request {
+            let existing = self.active.iter_mut().chain(self.queue.iter_mut()).find(|pending| {
+                pending.uuid == job.uuid
+                    && pending.matches(&get.path, &get.setting)
+                    && matches!(
+                        &pending.request,
+                        Request::Get(other) if other.flags == get.flags && other.hints == get.hints
+                    )
+            });
+
+            if let Some(pending) = existing {
+                pending.calls.append(&mut job.calls);
+
+                return;
+            }
+        }
+
+        self.queue.push_back(job);
     }
 
     fn cancel(&mut self, path: &str, setting: &str) -> io::Result<()> {
@@ -117,13 +168,17 @@ impl SecretAgent {
             .is_some_and(|job| job.matches(path, setting))
         {
             self.clear_store()?;
+            self.clear_dialog()?;
             self.finish_error(AGENT_CANCELED, "Canceled by NetworkManager")?;
         }
 
         while let Some(index) = self.queue.iter().position(|job| job.matches(path, setting)) {
             let job = self.queue.remove(index).unwrap();
-            self.bus
-                .send(job.call.error(AGENT_CANCELED, "Canceled by NetworkManager"))?;
+
+            for call in job.calls {
+                self.bus
+                    .send(call.error(AGENT_CANCELED, "Canceled by NetworkManager"))?;
+            }
         }
 
         Ok(())
