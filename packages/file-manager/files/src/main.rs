@@ -3,6 +3,10 @@ mod app;
 use std::{env, io, path::PathBuf};
 
 fn main() {
+    if !stilra_log::in_session() && env::args_os().skip(1).any(|arg| arg == "--dbus-activate") {
+        std::process::exit(1);
+    }
+
     let _logs = stilra_log::init("files");
 
     stilra_app::command("files", run);

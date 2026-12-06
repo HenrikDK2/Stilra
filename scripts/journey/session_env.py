@@ -3,7 +3,60 @@
 import os
 import pwd
 import shutil
+import subprocess
 from pathlib import Path
+
+from private_bus import private_bus
+
+
+def reject_foreign_activation(root, binaries, env):
+    foreign = root / "kde"
+    services = foreign / "services"
+    services.mkdir(parents=True)
+    name = "org.freedesktop.impl.portal.desktop.wm"
+    source = Path(__file__).resolve().parents[2] / "packages/wm/wm-portal/data"
+    service = name + ".service"
+    (services / service).write_text(
+        (source / service).read_text().replace("@bindir@", str(binaries.resolve()))
+    )
+    address = f"unix:path={foreign}/bus"
+    config = foreign / "bus.conf"
+    config.write_text(
+        f"<busconfig><type>session</type><listen>{address}</listen>"
+        f"<auth>EXTERNAL</auth><servicedir>{services}</servicedir>"
+        '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
+        '<allow own="*"/></policy></busconfig>'
+    )
+    state = foreign / "state"
+    foreign_env = env | {
+        "XDG_CURRENT_DESKTOP": "KDE",
+        "XDG_STATE_HOME": str(state),
+        "DBUS_SESSION_BUS_ADDRESS": address,
+        "WM_TEST_TIME_SCALE": "20",
+    }
+    foreign_env.pop("STILRA_SESSION", None)
+    bus = [
+        "dbus-send",
+        "--session",
+        "--print-reply",
+        "--dest=org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+    ]
+
+    with private_bus(foreign, address, config=config, env=foreign_env):
+        result = subprocess.run(
+            [*bus, "org.freedesktop.DBus.StartServiceByName", f"string:{name}", "uint32:0"],
+            env=foreign_env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        owner = subprocess.check_output(
+            [*bus, "org.freedesktop.DBus.NameHasOwner", f"string:{name}"], env=foreign_env
+        )
+
+    assert result.returncode != 0 and b"boolean false" in owner, (result, owner)
+    assert not list(state.rglob("*")), f"Portal activation wrote Stilra state in {state}"
 
 
 def environment(root, binaries, renderer, *, scale="1.15"):

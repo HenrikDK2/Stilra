@@ -5,6 +5,10 @@
 use stilra_app::command_status;
 
 fn main() {
+    if !stilra_log::in_session() {
+        std::process::exit(1);
+    }
+
     let _logs = stilra_log::init("wm-portal");
 
     let arguments: Vec<String> = std::env::args().skip(1).collect();

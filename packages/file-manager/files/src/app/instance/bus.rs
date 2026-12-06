@@ -10,6 +10,7 @@ use stilra_sys::event::Poll;
 use super::{BUS, STARTUP_DEADLINE, WindowRequest, request::Action};
 
 const NAME: &str = "org.freedesktop.FileManager1";
+const STANDALONE_NAME: &str = "org.stilra.Files";
 const PATH: &str = "/org/freedesktop/FileManager1";
 const SHOW_FOLDERS: &str = "ShowFolders";
 
@@ -24,14 +25,20 @@ pub(super) struct Service {
 }
 
 pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Result<Startup> {
+    let name = if stilra_log::in_session() {
+        NAME
+    } else {
+        STANDALONE_NAME
+    };
+
     let requests = Rc::new(RefCell::new(VecDeque::new()));
     let launch = SessionInstance::start(
         poll,
         BUS,
         STARTUP_DEADLINE,
-        NAME,
+        name,
         || request_server(&requests),
-        first.map(|request| move || folder_call(request)),
+        first.map(|request| move || folder_call(name, request)),
     )?;
 
     Ok(match launch {
@@ -41,10 +48,10 @@ pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Resu
     })
 }
 
-fn folder_call(request: &WindowRequest) -> Message {
+fn folder_call(destination: &str, request: &WindowRequest) -> Message {
     let uri = format!("file://{}", file_uri::encode_path(&request.directory));
     Message::call(
-        NAME,
+        destination,
         PATH,
         NAME,
         SHOW_FOLDERS,

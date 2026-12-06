@@ -22,7 +22,6 @@ in {
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];
-    services.dbus.packages = lib.optional cfg.components.files stilraPackages.files;
     xdg.portal = lib.mkIf cfg.components.portal {
       enable = true;
       extraPortals = [ stilraPackages.portal ];

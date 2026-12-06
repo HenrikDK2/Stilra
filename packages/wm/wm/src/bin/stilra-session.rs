@@ -22,7 +22,7 @@ const PROFILE_ENV: &[&str] = &[
 
 fn main() -> ExitCode {
     let signals = SignalWatch::new();
-    let _logs = stilra_log::init("stilra-session");
+    let _logs = stilra_log::init_session("stilra-session");
 
     match signals.and_then(launch) {
         Ok(status) => {
@@ -81,6 +81,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
         .to_string();
     let cursor_path = std::env::var("XCURSOR_PATH").ok();
     let mut environment: Vec<_> = [
+        stilra_log::SESSION_MARKER,
         ("XDG_SESSION_TYPE", "wayland"),
         ("XDG_CURRENT_DESKTOP", "wm"),
         ("XDG_SESSION_DESKTOP", "stilra"),

@@ -139,7 +139,12 @@ def idle_companions(session):
     wallpaper = session.start_wallpaper()
     session.wait_layer(wallpaper)
     address = session.stack.enter_context(private_bus(session.path, env=session.env))
-    env = dict(session.env, DBUS_SESSION_BUS_ADDRESS=address, DBUS_SYSTEM_BUS_ADDRESS=address)
+    env = dict(
+        session.env,
+        DBUS_SESSION_BUS_ADDRESS=address,
+        DBUS_SYSTEM_BUS_ADDRESS=address,
+        STILRA_SESSION="1",
+    )
     bus = session.stack.enter_context(closing(Bus(address)))
     portal = session.process([session.bench.with_name("wm-portal")], env=env)
     bus.wait_owner("org.freedesktop.impl.portal.desktop.wm")

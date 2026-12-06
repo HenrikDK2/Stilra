@@ -16,7 +16,7 @@ from greeter_cases import child, greeter, login
 from input_devices import Fake
 from log_guard import LogGuard
 from pulse_case import pulse
-from session_env import environment
+from session_env import environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import TIMEOUT_SCALE, first_map
@@ -66,6 +66,10 @@ def run(root, binaries, renderer, cases, wide=False):
 
         prepare(root, env)
 
+        if "greeter-login" in cases:
+            logs.begin("reject Stilra activation in a KDE environment")
+            reject_foreign_activation(root, binaries, env)
+
         if "wallpaper" in cases:
             env["STILRA_HEADLESS_OUTPUTS"] = "2"
             config = Path(env["XDG_CONFIG_HOME"]) / "stilra/config"
@@ -104,6 +108,7 @@ def run(root, binaries, renderer, cases, wide=False):
         display = session.stdout.readline().decode().strip()
         assert display == f"wayland-stilra-{session.pid}", display
         env["WAYLAND_DISPLAY"] = display
+        env["STILRA_SESSION"] = "1"
         start_frontend(stack, env, child)
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio
@@ -200,7 +205,8 @@ def run(root, binaries, renderer, cases, wide=False):
 
         calls = [row.split() for row in (root / "activation").read_text().splitlines()]
         imported = calls[0][2:]
-        assert {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME"} <= set(imported)
+        expected = {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME", "STILRA_SESSION"}
+        assert expected <= set(imported)
         assert calls == [
             ["dbus-update-activation-environment", "--systemd", *imported],
             ["systemctl", "--user", "start", "stilra-session.target"],
