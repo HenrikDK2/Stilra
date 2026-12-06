@@ -16,6 +16,7 @@ from panel_icons_flow import CENTER_X, DOCK, center, fixture
 from session_io import log_lines
 
 
+STARTUP_SAMPLES = 4
 APPLICATIONS = (
     ("Files", ("files",), rb'app_id=Some\("files"\)'),
     ("calibrate", ("wm-calibrate", "--dry-run"), rb'app_id=Some\("wm-calibrate"\)'),
@@ -186,6 +187,19 @@ def cache_samples(results, label, stages, measure, count):
                     results.setdefault(f"{mode} {label} to {stage}", []).append(duration)
 
 
+def cold_start(_count):
+    """Time fresh compositor processes through their first headless frame."""
+    samples = []
+
+    for _ in range(STARTUP_SAMPLES):
+        with bench.session(trace=True) as session:
+            trace = events(session)
+            first = next(stamp for stamp, name, _ in trace if name == "frame")
+            samples.append(first - session.started_ns)
+
+    return {"Cold first frame": samples}
+
+
 def startup_timeline(count):
     """Split fresh process startup at socket readiness and the first client callback."""
 
@@ -233,3 +247,9 @@ def panel_startup(count):
     )
 
     return results
+
+
+def startup_workloads():
+    from bench_startup_desktop import desktop_startup
+
+    return (cold_start, startup_timeline, desktop_startup, app_startup, panel_startup)

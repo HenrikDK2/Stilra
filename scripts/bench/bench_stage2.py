@@ -114,8 +114,10 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     with phase("row"), patch.dict(os.environ, environment):
                         results = window.workload(scenario, count) if window else scenario(count)
 
-                    rows = window.rows(results) if window else (
-                        (operation, samples, {}) for operation, samples in results.items()
+                    rows = (
+                        window.rows(results)
+                        if window
+                        else ((operation, samples, {}) for operation, samples in results.items())
                     )
 
                     for operation, samples, resources in rows:
@@ -271,7 +273,8 @@ def main(*, sandbox=False):
     parser.add_argument(
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
-    scenarios = sorted(set(scenario_names()) | set(scenario_names("color")))
+    startup_scenarios = set(scenario_names("startup"))
+    scenarios = sorted(set(scenario_names()) | set(scenario_names("color")) | startup_scenarios)
     parser.add_argument(
         "--only",
         action="append",
@@ -305,6 +308,9 @@ def main(*, sandbox=False):
 
     if args.only and args.area and not area_accepts_selection(args.area, args.only):
         parser.error("--only with --area requires workloads from the selected area")
+
+    if args.only and not args.area and startup_scenarios.intersection(args.only):
+        parser.error("startup scenarios require --area startup")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")

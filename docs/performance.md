@@ -42,9 +42,9 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 ## Measuring honestly
 
 - Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
-- Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both sizes. Profile misses.
+- At both sizes report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets. Profile misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
-- Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
+- Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
 - Time startup through the first usable frame with fresh or primed private caches.
 - Separate CPU submission, GPU execution and presentation on the same worst frame.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
@@ -59,7 +59,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Feature slices run hot-path smoke rows only and answer checklist.
 - Optimize after feature commit on a fixed SHA. Remeasure after rebase only when measured paths change. Commit wins with numbers. Report rejects.
 - Stop single-topic areas below 5% summed gains (latency, CPU, RAM, GPU, wakes). Exclude size. +16 KB per slice is pre-approved with a clean gate.
-- Measure and rank every component in cross-cutting areas such as startup. Below 5% in a round, advance to the next component. Close after testing each major cost.
+- Rank cross-cutting areas like startup by component cost. Below 5% per round, advance to the next component. Close after testing every major cost.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.

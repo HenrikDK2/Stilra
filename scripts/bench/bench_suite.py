@@ -4,12 +4,13 @@ import os
 from pathlib import Path
 from shutil import which
 import subprocess as sp
-import time
 from unittest.mock import patch
 
 import bench_session as bench
 from bench_color import COLOR_WORKLOADS
 from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
+from bench_startup import STARTUP_SAMPLES as STARTUP_SAMPLES
+from bench_startup import cold_start, startup_workloads
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
@@ -22,7 +23,6 @@ from bench_energy import blink, cursor, typing, video
 from bench_energy_idle import idle_desktop, idle_slideshow
 
 MINIMAL_SAMPLES = 8
-STARTUP_SAMPLES = 4
 NARROW = "1920x1080"
 WIDE = "5120x1440"
 AREA_ALIASES = {"blur": "effects", "icc": "color"}
@@ -138,19 +138,6 @@ def workloads(renderer):
     yield game_input_cell_loaded, "off"
 
 
-def cold_start(_count):
-    """Time fresh compositor processes through their first headless frame."""
-    samples = []
-
-    for _ in range(STARTUP_SAMPLES):
-        with bench.session(trace=True) as session:
-            trace = events(session)
-            first = next(stamp for stamp, name, _ in trace if name == "frame")
-            samples.append(first - session.started_ns)
-
-    return {"Cold first frame": samples}
-
-
 def capture_copy(count, kind="shm"):
     """Time the compositor copy for full-output SHM sharing."""
     with patch.dict(os.environ, {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"}):
@@ -238,13 +225,6 @@ def workload_area(scenario, effects):
         keys: "input",
         resize: "resize",
     }[scenario]
-
-
-def startup_workloads():
-    from bench_startup import app_startup, panel_startup, startup_timeline
-    from bench_startup_desktop import desktop_startup
-
-    return (cold_start, startup_timeline, desktop_startup, app_startup, panel_startup)
 
 
 def scenario_names(area=None):
