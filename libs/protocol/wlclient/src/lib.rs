@@ -81,6 +81,7 @@ mod delegate;
 mod error;
 mod frame;
 mod globals;
+pub use wayland_protocols::wp::cursor_shape::v1::client as cursor_shapes;
 pub mod layer;
 pub mod lock;
 mod output;

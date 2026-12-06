@@ -60,6 +60,10 @@ mod event;
 mod keyboard;
 mod pointer;
 
+use wayland_protocols::wp::cursor_shape::v1::client::{
+    wp_cursor_shape_device_v1, wp_cursor_shape_manager_v1,
+};
+
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
     protocol::{
@@ -226,6 +230,8 @@ impl SeatBuilder {
             wants: self,
             seat: None,
             pointer: None,
+            cursor: None,
+            pointer_enter: 0,
             keyboard: None,
             pointer_focus: None,
             keyboard_focus: None,
@@ -253,6 +259,8 @@ pub struct Seat<K> {
     wants: SeatBuilder,
     seat: Option<WlSeat>,
     pointer: Option<WlPointer>,
+    cursor: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
+    pointer_enter: u32,
     keyboard: Option<WlKeyboard>,
     pointer_focus: Option<K>,
     keyboard_focus: Option<K>,
@@ -268,6 +276,28 @@ impl<K> Default for Seat<K> {
 }
 
 impl<K> Seat<K> {
+    /// Change the cursor on the focused surface if the compositor supports named cursors.
+    pub fn set_text_cursor<D>(
+        &mut self,
+        shapes: Option<&wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+        queue: &QueueHandle<D>,
+        text: bool,
+    ) where
+        D: Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> + 'static,
+    {
+        use wp_cursor_shape_device_v1::Shape;
+
+        if let (Some(shapes), Some(pointer), Some(_)) = (shapes, &self.pointer, &self.pointer_focus)
+        {
+            self.cursor
+                .get_or_insert_with(|| shapes.get_pointer(pointer, queue, ()))
+                .set_shape(
+                    self.pointer_enter,
+                    if text { Shape::Text } else { Shape::Default },
+                );
+        }
+    }
+
     /// Declare the wanted devices; nothing opens until [`attach`](Self::attach).
     pub fn builder() -> SeatBuilder {
         SeatBuilder::default()
@@ -372,6 +402,10 @@ fn drop_pointer<H: SeatHandler>(app: &mut H) {
     let seat = app.seat();
 
     seat.pointer_focus = None;
+
+    if let Some(cursor) = seat.cursor.take() {
+        cursor.destroy();
+    }
 
     if let Some(pointer) = seat.pointer.take()
         && pointer.version() >= 3

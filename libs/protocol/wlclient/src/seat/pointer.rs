@@ -22,14 +22,15 @@ where
         match event {
             wl_pointer::Event::Enter {
                 surface,
+                serial,
                 surface_x: x,
                 surface_y: y,
-                ..
             } => {
                 let key = app.focus_key(&surface);
                 let seat = app.seat();
 
                 seat.pointer_focus = key;
+                seat.pointer_enter = serial;
                 seat.position = (x, y);
 
                 if let Some(key) = key {

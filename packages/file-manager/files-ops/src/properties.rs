@@ -37,10 +37,11 @@ pub struct Entry {
     pub link: Option<PathBuf>,
 }
 
-#[derive(Default)]
 pub struct Accounts {
     pub users: Vec<(u32, String)>,
     pub groups: Vec<(u32, String)>,
+    pub login_uids: std::ops::RangeInclusive<u32>,
+    pub interactive_users: Vec<u32>,
 }
 
 pub struct Storage {
@@ -144,14 +145,17 @@ impl Properties {
             || (Vec::new(), None),
             |(path, choices)| details::read(path, &choices.mime),
         );
+        let (users, interactive_users) = details::users();
 
         Ok(Self {
             entries,
             choices,
             mime_description,
             accounts: Accounts {
-                users: details::accounts("passwd"),
+                users,
                 groups: details::accounts("group"),
+                login_uids: details::login_uids(),
+                interactive_users,
             },
             details,
             preview,

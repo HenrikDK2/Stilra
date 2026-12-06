@@ -158,9 +158,8 @@ def start_cast(desktop, cast, source, token):
         if source == WINDOW:
             click(desktop, 1190, 550)
             click(desktop, 535, 820)
-            golden = Frame.parse(Path(__file__).with_name("picker-share.ppm").read_bytes())
             # The dialog outside the opaque button shows the desktop underneath.
-            button = golden.crop(35, 14, 133, 24)
+            button = Frame.parse(Path(__file__).with_name("picker-share.ppm").read_bytes())
             desktop.golden((1435, 930, button.width, button.height), button, tolerance=2)
         else:
             desktop.golden((1449, 939, 6, 6), Frame.solid(6, 6, (245, 165, 36)), tolerance=2)

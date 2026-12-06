@@ -234,6 +234,17 @@ impl<'a> Painter<'a> {
         }
     }
 
+    pub(crate) fn horizontal_rule(&mut self, rect: Rect, rgba: Rgba) {
+        let rect = rect.scaled(self.scale);
+        self.canvas.hairline(
+            rect.x,
+            rect.y,
+            rect.width.max(0) as u32,
+            false,
+            Color::from(rgba),
+        );
+    }
+
     /// Dashed one pixel border along the edges of `rect`.
     pub fn dashed(&mut self, rect: Rect, rgba: Rgba) {
         let rect = rect.scaled(self.scale);

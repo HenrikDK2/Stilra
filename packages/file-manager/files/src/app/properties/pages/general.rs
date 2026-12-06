@@ -1,40 +1,36 @@
 use stilra_app::ui::{
     IconKind, Rect,
-    widgets::{Brush, LabeledInput},
+    widgets::{Brush, TextField},
 };
 
-use super::{BODY, CAPTION, Page, TITLE};
+use super::{CAPTION, NAME, Page};
 use crate::app::{list::bytes, properties::State};
 use files_ops::properties::Entry;
 
 impl State {
-    pub(super) fn general(
-        &self,
-        brush: &mut Brush,
-        page: Page,
-        zone: &stilra_time::TimeZone,
-        focused: bool,
-    ) {
-        let entry = self
-            .data
-            .as_ref()
-            .and_then(|data| match data.entries.as_slice() {
-                [entry] => Some(entry),
-                _ => None,
-            });
-
-        self.identity(brush, page, entry, focused);
+    pub(super) fn general(&self, brush: &mut Brush, page: Page, zone: &stilra_time::TimeZone) {
+        let entry = self.entry();
         self.location(brush, page, entry);
         self.usage(brush, page, entry);
         self.timestamps(brush, page, zone, entry);
     }
 
-    fn identity(&self, brush: &mut Brush, page: Page, entry: Option<&Entry>, focused: bool) {
-        let identity = page.row(0, 84);
-        let preview = Rect {
-            width: 126,
-            ..identity
+    pub(in super::super) fn entry(&self) -> Option<&Entry> {
+        let [entry] = self.data.as_ref()?.entries.as_slice() else {
+            return None;
         };
+
+        Some(entry)
+    }
+
+    pub(super) fn identity(
+        &self,
+        brush: &mut Brush,
+        page: Page,
+        entry: Option<&Entry>,
+        focused: bool,
+    ) {
+        let preview = Rect::new(page.0.x, page.0.y - 131, 64, 64);
 
         let data = self.data.as_deref();
 
@@ -51,7 +47,7 @@ impl State {
                 .painter
                 .image(fitted, 10, (image.width, image.height), &image.pixels);
         } else {
-            brush.painter.fill(preview, 10, brush.theme.soft);
+            brush.painter.fill(preview, 12, brush.theme.card);
 
             let kind = if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) {
                 IconKind::Folder
@@ -60,28 +56,34 @@ impl State {
             };
             brush
                 .painter
-                .file_symbol(kind, preview, 46, brush.theme.accent_text);
+                .file_symbol(kind, preview, 35, brush.theme.text2);
         }
 
         let name = page.name();
 
-        if self.paths.len() == 1 {
-            LabeledInput::new(
-                Rect {
-                    y: name.y - 20,
-                    height: name.height + 20,
-                    ..name
-                },
-                "Name",
-            )
-            .paint_text(brush, &self.name, focused && self.name_active());
+        if self.name_active() {
+            TextField::new(name)
+                .style(NAME)
+                .paint(brush, &self.name, focused);
+        } else {
+            if self.name_hover && self.can_edit_name() {
+                brush.painter.fill(name, 6, brush.theme.hover);
+            }
 
+            let label = Rect {
+                x: name.x + 6,
+                width: name.width - 12,
+                ..name
+            };
+
+            brush.label_left(self.name.value(), NAME, label, brush.theme.text1);
+        }
+
+        if self.paths.len() == 1 {
             let description = if let Some(choices) = data.and_then(|data| data.choices.as_ref()) {
                 data.and_then(|data| data.mime_description.as_ref())
-                    .map_or_else(
-                        || choices.mime.clone(),
-                        |label| format!("{label} · {}", choices.mime),
-                    )
+                    .cloned()
+                    .unwrap_or_else(|| choices.mime.clone())
             } else if let Some(entry) = entry {
                 if entry.directory {
                     "Folder"
@@ -94,43 +96,47 @@ impl State {
             } else {
                 "Loading…".into()
             };
+
+            let subtitle = if entry.is_some_and(|entry| entry.regular) {
+                format!("{description} · {}", bytes(self.usage.bytes))
+            } else {
+                description
+            };
             brush.label_left(
-                &description,
+                &subtitle,
                 CAPTION,
                 Rect {
-                    y: name.bottom() + 2,
+                    x: name.x + 6,
+                    y: name.bottom(),
                     height: 24,
                     ..name
                 },
                 brush.theme.text2,
-            );
-        } else {
-            brush.label_left(
-                &format!("{} selected items", self.paths.len()),
-                TITLE,
-                name,
-                brush.theme.text1,
             );
         }
     }
 
     fn location(&self, brush: &mut Brush, page: Page, entry: Option<&Entry>) {
         let data = self.data.as_deref();
-        page.line(brush, 99);
         let location = self.paths[0].parent().unwrap_or(&self.paths[0]);
         let same_location = self
             .paths
             .iter()
             .all(|path| path.parent() == self.paths[0].parent());
-        page.form(105, 48).paint(
+        let extra = data.is_some_and(|data| data.choices.is_some())
+            || entry.is_some_and(|entry| entry.link.is_some());
+        let group = page.group(0, 1 + usize::from(extra));
+        group.paint(brush, "Location");
+        group.path(
             brush,
-            "Location",
+            0,
+            "Containing folder",
             &if same_location {
                 location.to_string_lossy()
             } else {
                 "Multiple folders".into()
             },
-            (same_location && self.paths[0].parent().is_some()).then_some("Open containing folder"),
+            (same_location && self.paths[0].parent().is_some()).then_some("Open"),
         );
 
         if let Some(choices) = data.and_then(|data| data.choices.as_ref()) {
@@ -138,17 +144,19 @@ impl State {
                 .default
                 .as_ref()
                 .map_or("None", |app| app.name.as_str());
-            page.form(153, 48)
-                .paint(brush, "Opens with", app, Some("Change…"));
+            group.value(brush, 1, "Opens with", app, Some("Change…"));
         } else if let Some(target) = entry.and_then(|entry| entry.link.as_ref()) {
-            page.form(153, 48)
-                .paint(brush, "Link target", &target.to_string_lossy(), None);
+            group.value(brush, 1, "Link target", &target.to_string_lossy(), None);
         }
     }
 
     fn usage(&self, brush: &mut Brush, page: Page, entry: Option<&Entry>) {
-        page.line(brush, 206);
         let usage = self.usage;
+        let show_count = self.paths.len() > 1
+            || entry.is_some_and(|entry| entry.directory)
+            || self.work.scanning;
+        let group = page.group(128, 2 + usize::from(show_count));
+        group.paint(brush, "Size");
 
         let status = if self.work.scanning {
             " so far"
@@ -159,24 +167,26 @@ impl State {
         } else {
             ""
         };
-        page.form(213, 30).paint(
+        group.value(
             brush,
+            0,
             "Size",
             &format!("{}{status}", bytes(usage.bytes)),
             None,
         );
-        page.form(243, 30).paint(
+        group.value(
             brush,
+            1,
             "Size on disk",
             &format!("{}{status}", bytes(usage.allocated)),
             None,
         );
 
-        if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) || self.work.scanning
-        {
+        if show_count {
             let contains = format!("{} files and {} folders", usage.files, usage.folders);
-            page.form(273, 34).paint(
+            group.value(
                 brush,
+                2,
                 "Contains",
                 &contains,
                 self.work.scanning.then_some("Stop scan"),
@@ -192,40 +202,35 @@ impl State {
         entry: Option<&Entry>,
     ) {
         if let Some(entry) = entry {
-            page.line(brush, 314);
-
-            for (index, (label, timestamp)) in [
+            let dates = [
                 ("Created", entry.created),
                 ("Modified", Some(entry.modified)),
                 ("Accessed", Some(entry.accessed)),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let text = timestamp.map_or_else(
-                    || "Unavailable".into(),
-                    |seconds| {
-                        let local = zone.local_time(seconds);
-                        format!(
-                            "{:04}-{:02}-{:02} {:02}:{:02}",
-                            local.date.year,
-                            local.date.month,
-                            local.date.day,
-                            local.hour,
-                            local.minute
-                        )
-                    },
-                );
-                page.form(321 + 28 * index as i32, 28)
-                    .paint(brush, label, &text, None);
-            }
-        } else if self.data.is_none() {
-            brush.label_left(
-                "Reading selection…",
-                BODY,
-                page.row(321, 28),
-                brush.theme.text2,
+            ];
+
+            let offset = if entry.directory || self.work.scanning {
+                300
+            } else {
+                256
+            };
+            let group = page.group(
+                offset,
+                dates.iter().filter(|(_, stamp)| stamp.is_some()).count(),
             );
+            group.paint(brush, "Dates");
+
+            for (index, (label, seconds)) in dates
+                .into_iter()
+                .filter_map(|(label, timestamp)| Some((label, timestamp?)))
+                .enumerate()
+            {
+                let local = zone.local_time(seconds);
+                let text = format!(
+                    "{:04}-{:02}-{:02} {:02}:{:02}",
+                    local.date.year, local.date.month, local.date.day, local.hour, local.minute
+                );
+                group.value(brush, index, label, &text, None);
+            }
         }
     }
 }

@@ -68,9 +68,9 @@ fn media(file: fs::File) -> Vec<String> {
             "-analyzeduration",
             "500000",
             "-show_entries",
-            "format=duration:stream=codec_name",
+            "format=duration,bit_rate:stream=codec_name,codec_type,width,height",
             "-of",
-            "default=nw=1",
+            "compact=p=1:nk=0",
             "-i",
             "pipe:0",
         ])
@@ -81,18 +81,48 @@ fn media(file: fs::File) -> Vec<String> {
         return Vec::new();
     };
 
-    String::from_utf8_lossy(&result.stdout)
-        .lines()
-        .filter_map(|line| {
-            let (field, value) = line.split_once('=')?;
+    let output = String::from_utf8_lossy(&result.stdout);
+    let mut details = Vec::new();
 
-            match field {
-                "codec_name" => Some(format!("Codec  {value}")),
-                "duration" if value != "N/A" => Some(format!("Duration  {value} s")),
-                _ => None,
-            }
-        })
-        .collect()
+    for line in output.lines() {
+        let fields = line
+            .split('|')
+            .skip(1)
+            .filter_map(|field| field.split_once('='));
+        let field = |key| {
+            fields.clone().find_map(|(name, value)| {
+                (name == key && !value.is_empty() && value != "N/A").then_some(value)
+            })
+        };
+
+        if let Some(duration) = field("duration") {
+            details.push(format!("Duration  {duration} s"));
+        }
+
+        if let (Some(width), Some(height)) = (field("width"), field("height"))
+            && width != "0"
+            && height != "0"
+        {
+            details.push(format!("Resolution  {width} × {height}"));
+        }
+
+        if let Some(codec) = field("codec_name") {
+            let label = match field("codec_type") {
+                Some("video") => "Video codec",
+                Some("audio") => "Audio codec",
+                Some("subtitle") => "Subtitle codec",
+                _ => "Codec",
+            };
+
+            details.push(format!("{label}  {codec}"));
+        }
+
+        if let Some(rate) = field("bit_rate") {
+            details.push(format!("Bitrate  {rate} bit/s"));
+        }
+    }
+
+    details
 }
 
 pub(super) fn checksum(path: &Path, algorithm: Checksum) -> io::Result<String> {
@@ -116,12 +146,30 @@ pub(super) fn checksum(path: &Path, algorithm: Checksum) -> io::Result<String> {
         .ok_or_else(|| io::Error::other("Checksum output unavailable"))
 }
 
-pub(super) fn accounts(database: &str) -> Vec<(u32, String)> {
-    let Ok(output) = Command::new("getent").arg(database).output() else {
-        return Vec::new();
+pub(super) fn login_uids() -> std::ops::RangeInclusive<u32> {
+    let configuration = fs::read_to_string("/etc/login.defs").unwrap_or_default();
+    let limit = |name| {
+        configuration.lines().find_map(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.next()? == name)
+                .then(|| fields.next()?.parse().ok())
+                .flatten()
+        })
     };
 
-    String::from_utf8_lossy(&output.stdout)
+    limit("UID_MIN").unwrap_or(1000).max(1)..=limit("UID_MAX").unwrap_or(60000)
+}
+
+fn account_records(database: &str) -> String {
+    let Ok(output) = Command::new("getent").arg(database).output() else {
+        return String::new();
+    };
+
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+pub(super) fn accounts(database: &str) -> Vec<(u32, String)> {
+    account_records(database)
         .lines()
         .filter_map(|line| {
             let mut fields = line.split(':');
@@ -131,6 +179,30 @@ pub(super) fn accounts(database: &str) -> Vec<(u32, String)> {
             Some((id, name.to_owned()))
         })
         .collect()
+}
+
+pub(super) fn users() -> (Vec<(u32, String)>, Vec<u32>) {
+    let mut users = Vec::new();
+    let mut interactive = Vec::new();
+
+    for line in account_records("passwd").lines() {
+        let mut fields = line.split(':');
+        let Some(name) = fields.next() else { continue };
+        let Some(id) = fields.nth(1).and_then(|value| value.parse().ok()) else {
+            continue;
+        };
+
+        let shell = fields.nth(3).unwrap_or_default();
+        let shell = shell.rsplit('/').next().unwrap_or_default();
+
+        if !matches!(shell, "nologin" | "false") {
+            interactive.push(id);
+        }
+
+        users.push((id, name.to_owned()));
+    }
+
+    (users, interactive)
 }
 
 pub(super) fn storage(paths: &[PathBuf]) -> Vec<Storage> {

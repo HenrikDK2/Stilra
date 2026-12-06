@@ -26,7 +26,7 @@ use stilra_os::file_usage::Usage;
 
 use super::{App, menu::PopupMenu, window::Role};
 
-const SIZE: Size = Size::new(622, 688);
+const SIZE: Size = Size::new(568, 648);
 const TABS: &[&str] = &["General", "Permissions", "Details", "Storage"];
 
 pub(super) struct Dialog {
@@ -34,6 +34,7 @@ pub(super) struct Dialog {
     pub role: wl::Window,
     target: DamageSurface,
     size: Size,
+    normal_height: u32,
     configured: bool,
     damage: Damage,
     state: State,
@@ -51,11 +52,14 @@ struct State {
     tab: usize,
     name: TextEdit,
     editing_name: bool,
+    name_hover: bool,
     changed_mask: u32,
     mode: u32,
     recursive: bool,
     picker: Option<picker::Picker>,
-    checksum: String,
+    account_picker: Option<picker::AccountPicker>,
+    checksums: [Option<String>; 2],
+    checksum_pending: Option<usize>,
     storage_index: usize,
     error: Option<String>,
 }
@@ -91,11 +95,14 @@ impl State {
             tab: 0,
             name: TextEdit::new(name, 0),
             editing_name: false,
+            name_hover: false,
             changed_mask: 0,
             mode: 0,
             recursive: false,
             picker: None,
-            checksum: String::new(),
+            account_picker: None,
+            checksums: Default::default(),
+            checksum_pending: None,
             storage_index: 0,
             error: None,
         }
@@ -160,13 +167,12 @@ impl Dialog {
         deadline
     }
 
-    pub(super) fn blur(&mut self) {
-        self.state.name.stop_caret();
-        self.invalidate();
-    }
-
     fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.size.width as i32, self.size.height as i32)
+    }
+
+    fn frame(&self) -> DialogFrame {
+        DialogFrame::new(self.bounds()).with_header(76)
     }
 
     fn invalidate(&mut self) {
@@ -216,13 +222,14 @@ impl App {
             .parent(&window.role)
             .app_id("files")
             .title(&title)
-            .min_size(Size::new(460, 620));
+            .min_size(Size::new(460, 220));
         let (role, scale) = window.shell.window(builder, Role::Properties(id));
         self.properties = Some(Dialog {
             id,
             role,
             target: DamageSurface::new(Some(scale)),
             size: SIZE,
+            normal_height: SIZE.height,
             configured: false,
             damage: Damage::default(),
             state,
@@ -238,8 +245,8 @@ impl App {
                 dialog.size.width = size.width;
             }
 
-            if size.height > 0 {
-                dialog.size.height = size.height;
+            if size.height > 0 && dialog.state.tab != 2 {
+                dialog.normal_height = size.height;
             }
 
             dialog.invalidate();
@@ -269,7 +276,13 @@ impl App {
 
         let focused =
             self.seat.keyboard_focus() == Some(super::window::Role::Properties(dialog.id));
-        let frame = DialogFrame::new(dialog.bounds());
+        dialog.size.height = if dialog.state.tab == 2 {
+            let error_height = if dialog.state.error.is_some() { 24 } else { 0 };
+            (205 + dialog.state.details_height() + error_height) as u32
+        } else {
+            dialog.normal_height
+        };
+        let frame = dialog.frame();
         let state = &dialog.state;
         let window = &mut self.window;
         let widgets = Widgets::new(

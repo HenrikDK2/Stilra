@@ -145,8 +145,10 @@ impl Shaper {
 
         for glyph in line.glyphs {
             let face = layout.face(glyph.face)?;
-            let bitmap = self.glyphs.get(face, glyph.id, 0, true)?;
-            let left = 1 + glyph.x.round() as i32 + bitmap.left;
+            let quarter = (glyph.x * 4.).round() as i32;
+            let phase = quarter.rem_euclid(4) as u8;
+            let bitmap = self.glyphs.get(face, glyph.id, phase, false)?;
+            let left = 1 + quarter.div_euclid(4) + bitmap.left;
             let top = style.px + bitmap.top;
 
             blend_glyph(&mut mask, &bitmap.mask, left, top);

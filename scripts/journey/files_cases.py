@@ -269,11 +269,12 @@ def files(desktop):
     install_run_app(desktop.home)
     fixture_icon_theme(desktop.home / ".icons/Papirus-Dark")
     config = desktop.home / "files-journey.conf"
-    config.write_text(
-        "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
+    options = "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
+    fixture_theme = (
         "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n"
         f" separator = #715a8b\n card = #315677\n focus = #{FOCUS.hex()}\n}}\n"
     )
+    config.write_text(options + fixture_theme)
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {
         "WM_FILES_TRACE": "1",
@@ -323,7 +324,11 @@ def files(desktop):
             trace(b"files-config-reloaded")
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
+            config.write_text(options)
+            trace(b"files-config-reloaded")
             inspect_properties(desktop, target, sample, listed, trace, open_row)
+            config.write_text(options + fixture_theme)
+            trace(b"files-config-reloaded")
             install_mime_apps(desktop)
             inspect_zoom(desktop)
             inspect_details(desktop, target, listed, open_row)

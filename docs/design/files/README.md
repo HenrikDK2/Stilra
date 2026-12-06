@@ -20,7 +20,7 @@ Drops default to Move on the same volume and Copy across volumes or into another
 
 ## Properties
 
-Properties opens a transient window with General, Permissions, Details and Storage tabs. General places the thumbnail beside the name field and aligns location and default application actions in one column. Permissions groups owner and group pickers above access rows. See [Files behavior](../../behavior.md#files).
+Properties uses an opaque neutral surface with a file icon or thumbnail, an editable name and a type and size subtitle. An accent underline marks the active tab. Shared SettingsGroup cards align labels with values and controls and use hairlines only inside cards. Actions use shared regular-weight Inter captions. Containing folder paths use a middle ellipsis when space is limited. Searchable owner and group dropdowns open below their fields with matching edges. Details shows available metadata and per-row checksum controls. The titlebar contains the window title. The footer appears only for pending permission changes. See [Files behavior](../../behavior.md#files).
 
 ## Files behavior
 

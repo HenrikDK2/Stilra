@@ -1,28 +1,30 @@
-use std::{path::PathBuf, sync::atomic::Ordering};
-
-use files_ops::{
-    lanes::PropertyTask,
-    properties::{Checksum, Edit},
+use std::{
+    path::{Path, PathBuf},
+    sync::atomic::Ordering,
 };
+
+use files_ops::{lanes::PropertyTask, properties::Edit};
 
 use stilra_app::{
     keymap, text_field,
-    ui::widgets::{DialogFrame, Tabs},
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
 use super::{
     App, State, TABS, filename,
-    pages::{Page, footer_button, permissions::permission_bit},
-    picker::Kind,
+    pages::{Page, details::ALGORITHMS},
 };
 
 use crate::app::navigation::Direction;
+
+mod click;
 
 enum Action {
     Close,
     Containing(PathBuf),
     Edit(Edit),
+    Calculate(usize),
+    Copy(usize),
 }
 
 impl App {
@@ -31,12 +33,11 @@ impl App {
             return;
         };
 
-        let frame = DialogFrame::new(dialog.bounds());
+        let frame = dialog.frame();
+        let page = Page(frame.content());
+        let state = &mut dialog.state;
 
-        if dialog.state.can_edit_name()
-            && text_field::pointer(&mut dialog.state.name, &mut self.text, event)
-        {
-            dialog.state.editing_name = true;
+        if state.name_active() && text_field::pointer(&mut state.name, &mut self.text, event) {
             dialog.invalidate();
             return;
         }
@@ -47,12 +48,38 @@ impl App {
                 pressed: true,
                 x,
                 y,
-            } => dialog.state.click(frame, x as i32, y as i32),
+            } => state.click(frame, x as i32, y as i32),
             PointerEvent::Scroll { vertical } => {
-                let state = &mut dialog.state;
-
                 if let Some(picker) = &mut state.picker {
                     picker.list.step(if vertical > 0. { 3 } else { -3 });
+                }
+
+                if let (Some(picker), Some(data)) = (&mut state.account_picker, &state.data) {
+                    picker.scroll(data, if vertical > 0. { 3 } else { -3 });
+                }
+
+                None
+            }
+            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
+                let hover = state.can_edit_name() && page.name().contains(x as i32, y as i32);
+
+                if hover != state.name_hover || matches!(event, PointerEvent::Enter { .. }) {
+                    self.seat.set_text_cursor(
+                        self.window.cursor_shapes.as_ref(),
+                        &self.window.shell.queue,
+                        hover,
+                    );
+                }
+
+                if std::mem::replace(&mut state.name_hover, hover) == hover {
+                    return;
+                }
+
+                None
+            }
+            PointerEvent::Leave => {
+                if !std::mem::take(&mut state.name_hover) {
+                    return;
                 }
 
                 None
@@ -60,6 +87,17 @@ impl App {
             _ => return,
         };
 
+        dialog.invalidate();
+        self.property_action(id, action);
+    }
+
+    pub(in super::super) fn blur_properties(&mut self, id: u64) {
+        let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) else {
+            return;
+        };
+
+        dialog.state.account_picker = None;
+        let action = dialog.state.commit_name();
         dialog.invalidate();
         self.property_action(id, action);
     }
@@ -78,11 +116,20 @@ impl App {
         self.property_action(id, action);
     }
 
-    fn property_action(&mut self, id: u64, action: Option<Action>) {
+    fn property_action(&mut self, id: u64, mut action: Option<Action>) {
+        if let Some(Action::Calculate(index)) = action
+            && let Some(dialog) = self.properties.as_mut()
+        {
+            dialog.state.checksum_pending = Some(index);
+            action = Some(Action::Edit(Edit::Checksum(
+                dialog.state.paths[0].clone(),
+                ALGORITHMS[index].1,
+            )));
+        }
+
         match action {
             Some(Action::Close) => self.close_properties(id),
             Some(Action::Containing(path)) => {
-                self.close_properties(id);
                 self.navigate(path, Direction::Visit);
             }
             Some(Action::Edit(edit)) => {
@@ -96,11 +143,22 @@ impl App {
                 state.work.editing = self.lanes.property(state.token, PropertyTask::Edit(edit));
 
                 if !state.work.editing {
+                    state.checksum_pending = None;
                     state.error = Some("Properties worker is busy".into());
                 }
 
                 dialog.invalidate();
             }
+            Some(Action::Copy(index)) => {
+                if let Some(value) = self
+                    .properties
+                    .as_ref()
+                    .and_then(|dialog| dialog.state.checksums[index].clone())
+                {
+                    self.copy_clipboard_text(&value);
+                }
+            }
+            Some(Action::Calculate(_)) => {}
             None => {}
         }
     }
@@ -108,165 +166,68 @@ impl App {
 
 impl State {
     pub(super) fn can_edit_name(&self) -> bool {
-        self.tab == 0 && self.paths.len() == 1 && self.picker.is_none() && !self.work.editing
+        self.paths.len() == 1
+            && self.picker.is_none()
+            && self.account_picker.is_none()
+            && !self.work.editing
     }
 
     pub(super) fn name_active(&self) -> bool {
         self.editing_name && self.can_edit_name()
     }
 
-    fn click(&mut self, frame: DialogFrame, x: i32, y: i32) -> Option<Action> {
-        if frame.close().contains(x, y) || footer_button(frame, false).contains(x, y) {
-            return Some(Action::Close);
-        }
-
-        if let Some(tab) = Tabs::new(frame.tabs(), TABS, self.tab).hit(x, y) {
-            self.tab = tab;
-            self.editing_name = false;
-            self.picker = None;
-            return None;
-        }
-
-        if self.work.editing {
-            return None;
-        }
-
-        let page = Page(frame.content());
-
-        if let Some(picker) = &self.picker {
-            let edit = picker.click(self, page, x, y)?;
-            self.picker = None;
-            return edit.map(Action::Edit);
-        }
-
-        if footer_button(frame, true).contains(x, y) {
-            return self.apply();
-        }
-
-        match self.tab {
-            0 => self.click_general(page, x, y),
-            1 => {
-                self.click_permissions(page, x, y);
-                None
-            }
-            2 => self.click_details(page, x, y),
-            _ => {
-                if let Some(data) = self.data.as_ref()
-                    && data.storage.len() > 1
-                    && page.form(0, 40).action().contains(x, y)
-                {
-                    self.storage_index = (self.storage_index + 1) % data.storage.len();
-                }
-
-                None
-            }
-        }
-    }
-
-    fn click_general(&mut self, page: Page, x: i32, y: i32) -> Option<Action> {
-        if self.paths.len() == 1 && page.name().contains(x, y) {
-            self.focus_name();
-            return None;
-        }
-
-        self.editing_name = false;
-        let location = self.paths[0].parent();
-
-        if page.form(105, 48).action().contains(x, y)
-            && self.paths.iter().all(|path| path.parent() == location)
-        {
-            return location.map(|path| Action::Containing(path.to_owned()));
-        }
-
-        if page.form(153, 48).action().contains(x, y)
-            && self
-                .data
-                .as_ref()
-                .is_some_and(|data| data.choices.is_some())
-        {
-            self.open_picker(Kind::Application);
-        }
-
-        if self.work.scanning && page.form(273, 34).action().contains(x, y) {
-            self.stop.store(true, Ordering::Relaxed);
-        }
-
-        None
-    }
-
-    fn click_permissions(&mut self, page: Page, x: i32, y: i32) {
-        let Some(data) = &self.data else { return };
-
-        for (group, kind) in [(false, Kind::Owner), (true, Kind::Group)] {
-            if page.owner(group).contains(x, y) {
-                self.open_picker(kind);
-                return;
-            }
-        }
-
-        if data.entries.iter().all(|entry| entry.link.is_some()) {
-            return;
-        }
-
-        if page.row(314, 54).contains(x, y) {
-            if data.entries.iter().any(|entry| entry.directory) {
-                self.recursive = !self.recursive;
-            } else if data.entries.iter().all(|entry| entry.regular) {
-                self.toggle(0o100);
-            }
-
-            return;
-        }
-
-        for class in 0..3 {
-            for right in 0..3 {
-                if page.permission(class, right).contains(x, y) {
-                    self.toggle(permission_bit(class, right));
-                    return;
-                }
-            }
-        }
-    }
-
-    fn click_details(&self, page: Page, x: i32, y: i32) -> Option<Action> {
-        let data = self.data.as_ref()?;
-        let [entry] = data.entries.as_slice() else {
-            return None;
-        };
-
-        if !entry.regular {
-            return None;
-        }
-
-        [(244, Checksum::Sha256), (288, Checksum::Md5)]
-            .into_iter()
-            .find_map(|(offset, algorithm)| {
-                page.form(offset, 44)
-                    .action()
-                    .contains(x, y)
-                    .then(|| Action::Edit(Edit::Checksum(self.paths[0].clone(), algorithm)))
-            })
-    }
-
     fn focus_name(&mut self) {
         if !self.editing_name {
-            self.name.select_all();
+            let value = filename(&self.paths[0]);
+
+            let stem = if self.entry().is_some_and(|entry| entry.directory) {
+                value.len()
+            } else {
+                Path::new(&value)
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .map_or(value.len(), str::len)
+            };
+            self.name = stilra_app::ui::TextEdit::new(value, stem);
             self.name.restart_caret(stilra_app::wl::monotonic_ns());
             self.editing_name = true;
         }
     }
 
+    fn commit_name(&mut self) -> Option<Action> {
+        if !std::mem::take(&mut self.editing_name) {
+            return None;
+        }
+
+        self.name.stop_caret();
+
+        (self.name.value() != filename(&self.paths[0])).then(|| {
+            Action::Edit(Edit::Rename(
+                self.paths[0].clone(),
+                self.name.value().to_owned(),
+            ))
+        })
+    }
+
     fn key(&mut self, event: KeyEvent) -> Option<Action> {
         if event.sym == keymap::ESC {
-            if self.picker.take().is_none() {
-                return Some(Action::Close);
+            if std::mem::take(&mut self.editing_name) {
+                self.name = stilra_app::ui::TextEdit::new(filename(&self.paths[0]), 0);
+                return None;
             }
 
-            return None;
+            return (self.account_picker.take().is_none() && self.picker.take().is_none())
+                .then_some(Action::Close);
         }
 
         if self.work.editing {
             return None;
+        }
+
+        if let (Some(picker), Some(data)) = (&mut self.account_picker, &self.data) {
+            let account = picker.key(data, event)?;
+            let picker = self.account_picker.take()?;
+            return Some(Action::Edit(picker.edit(self, account)));
         }
 
         if self.picker.is_some() {
@@ -298,9 +259,10 @@ impl State {
                         1
                     })
                     % TABS.len();
-                self.editing_name = false;
+                return self.commit_name();
             }
-            keymap::F2 if self.tab == 0 && self.paths.len() == 1 => self.focus_name(),
+            keymap::F2 if self.can_edit_name() => self.focus_name(),
+            keymap::ENTER if self.editing_name => return self.commit_name(),
             key if self.tab == 0
                 && event.mods.alt()
                 && key == b'c' as u32
@@ -309,7 +271,7 @@ impl State {
                     .as_ref()
                     .is_some_and(|data| data.choices.is_some()) =>
             {
-                self.open_picker(Kind::Application)
+                self.open_picker()
             }
 
             key if self.tab == 1
@@ -337,9 +299,6 @@ impl State {
         self.data.as_ref()?;
 
         let edit = match self.tab {
-            0 if self.paths.len() == 1 && self.name.value() != filename(&self.paths[0]) => {
-                Edit::Rename(self.paths[0].clone(), self.name.value().to_owned())
-            }
             1 if self.changed_mask != 0 => Edit::Mode {
                 paths: self.paths.clone(),
                 mask: self.changed_mask,

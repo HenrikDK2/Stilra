@@ -265,7 +265,7 @@ def inspect_size_labels(desktop):
             for x in range(label.width)
             if any(min(label.pixel(x, y)) > 85 for y in range(label.height))
         ]
-        assert 33 <= ink[-1] - ink[0] <= 40, ink
+        assert 39 <= ink[-1] - ink[0] <= 45, ink
 
     desktop.until_frame(
         lambda frame: labels(frame)[0] != before[0] and labels(frame)[1] == before[0],

@@ -88,7 +88,8 @@ def assert_rail_rhythm(frame):
 
     ink = []
 
-    for row in range(frame.height - 110, frame.height - 39):
+    # End between the hour and minute lines, even when a minute glyph has ink at -40.
+    for row in range(frame.height - 110, frame.height - 45):
         backdrop = frame.pixel(10, row)[0]
 
         if any(min(frame.pixel(x, row)) > backdrop + 12 for x in range(24, 59)):
@@ -97,10 +98,12 @@ def assert_rail_rhythm(frame):
 
             ink[-1].append(row)
 
+    assert len(ink) == 3, ink
     chevron, divider, hour = ink
     above = divider[0] - chevron[-1] - 1
     below = hour[0] - divider[-1] - 1
-    assert abs(above - below) <= 2, (above, below)
+    # The hour's first covered row varies by digit and fractional pixel rounding.
+    assert abs(above - below) <= 3, (above, below)
 
 
 def tray_layouts(desktop):
@@ -207,7 +210,9 @@ def tray(desktop):
             lambda frame: frame.crop(*area).max_difference(shown.crop(*area)) > 30,
         )
         assert_opaque_menu(opened, shown, y)
-        click(desktop, 140, y)
+        # The menu anchors to the tile's top edge, above the first row.
+        row_y = y + 20
+        click(desktop, 140, row_y)
 
         about = receive(connection, "AboutToShow")
         assert about.body == (3,)
@@ -216,16 +221,14 @@ def tray(desktop):
         assert layout.body[:2] == (3, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (3, {}, [ROW]))))
         child_x = 321
-        probe = (child_x, y - 45, 1, 120)
-        child = desktop.until_frame(
+        # The submenu aligns its Back row with the parent row. The action is
+        # one 32-logical-pixel row lower at 1.15 scale.
+        child_y = row_y + 37
+        probe = (child_x, child_y - 4, 8, 8)
+        desktop.until_frame(
             lambda frame: frame.crop(*probe).max_difference(shown.crop(*probe)) > 30,
         )
-        child_top = next(
-            row
-            for row in range(y - 45, y + 75)
-            if child.pixel(child_x, row) != shown.pixel(child_x, row)
-        )
-        click(desktop, child_x + 5, child_top + 64)
+        click(desktop, child_x + 5, child_y)
         event = receive(connection, "Event")
         assert event.body[:2] == (7, "clicked")
         connection.send(new_method_return(event))

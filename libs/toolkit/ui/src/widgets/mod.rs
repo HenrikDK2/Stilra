@@ -41,6 +41,7 @@ mod picker;
 mod pulse_glow;
 mod row;
 mod section_list;
+mod settings_group;
 mod slider;
 mod text_field;
 #[cfg(feature = "timed")]
@@ -63,7 +64,7 @@ pub use dialog_controls::{DialogActions, DialogHeading};
 pub use dialog_form::FormRow;
 pub use disclosure::Disclosure;
 pub use drag_feedback::{drag_icon, drop_highlight};
-pub use dropdown::Dropdown;
+pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row};
 pub use icon_button::IconButton;
 pub use indicator::Indicator;
@@ -71,6 +72,7 @@ pub use picker::PickerList;
 pub use pulse_glow::PulseGlow;
 pub use row::Row;
 pub use section_list::SectionList;
+pub use settings_group::SettingsGroup;
 pub use slider::Slider;
 pub use text_field::TextField;
 #[cfg(feature = "timed")]

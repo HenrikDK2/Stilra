@@ -1,6 +1,9 @@
 use super::{Brush, Button, Row};
 use crate::{IconKind, Rect, interact::State, text::Style};
 
+mod search;
+pub use search::DropdownSearch;
+
 /// A choice button and its anchored list. The caller supplies the value and focused item.
 /// ```
 /// use stilra_ui::{Rect, widgets::Dropdown};

@@ -3,7 +3,7 @@ use stilra_app::ui::{
     widgets::{Brush, Checkbox, Dropdown},
 };
 
-use super::{BODY, CAPTION, Page, TITLE};
+use super::{BODY, CAPTION, Page};
 use crate::app::properties::{State, picker};
 
 impl State {
@@ -12,7 +12,8 @@ impl State {
             return;
         };
 
-        brush.label_left("Ownership", TITLE, page.row(0, 23), brush.theme.text1);
+        let ownership = page.group(0, 2);
+        ownership.paint(brush, "Ownership");
 
         for group in [false, true] {
             let (label, kind) = if group {
@@ -22,29 +23,24 @@ impl State {
             };
             let area = page.owner(group);
             let text = kind.identity(data);
-            brush.label_left(
-                label,
-                CAPTION,
-                Rect {
-                    y: area.y - 21,
-                    height: 18,
-                    ..area
-                },
-                brush.theme.text2,
-            );
+            ownership.label(brush, usize::from(group), label);
             Dropdown::new(area, kind.len(data)).paint(
                 brush,
                 &text,
                 stilra_app::ui::interact::State {
                     disabled: self.work.editing,
+                    selected: self
+                        .account_picker
+                        .as_ref()
+                        .is_some_and(|picker| picker.group() == group),
                     ..Default::default()
                 },
             );
         }
 
-        page.line(brush, 105);
-        brush.label_left("Access", TITLE, page.row(117, 24), brush.theme.text1);
-        brush.label_left("Who", CAPTION, page.row(144, 30), brush.theme.text2);
+        let access = page.group(128, 4);
+        access.paint(brush, "Access");
+        access.label(brush, 0, "Who");
         let directory = data.entries.iter().all(|entry| entry.directory);
         let symlinks = data.entries.iter().all(|entry| entry.link.is_some());
 
@@ -61,8 +57,8 @@ impl State {
                 label,
                 CAPTION,
                 Rect {
-                    y: cell.y - 32,
-                    height: 30,
+                    y: access.row(0).y,
+                    height: access.row(0).height,
                     ..cell
                 },
                 brush.theme.text2,
@@ -70,13 +66,7 @@ impl State {
         }
 
         for (class, label) in ["Owner", "Group", "Others"].into_iter().enumerate() {
-            page.line(brush, 176 + class as i32 * 46);
-            brush.label_left(
-                label,
-                BODY,
-                page.row(176 + class as i32 * 46, 46),
-                brush.theme.text1,
-            );
+            access.label(brush, class + 1, label);
 
             for right in 0..3 {
                 let mask = permission_bit(class, right);
@@ -89,6 +79,10 @@ impl State {
         }
 
         self.permission_scope(brush, page, symlinks);
+
+        if let Some(picker) = &self.account_picker {
+            picker.paint(brush, data, page);
+        }
     }
 
     fn permission_scope(&self, brush: &mut Brush, page: Page, symlinks: bool) {
@@ -96,23 +90,21 @@ impl State {
             return;
         };
 
-        page.line(brush, 314);
-
         if symlinks {
             brush.label_left(
                 "Symbolic link access follows its target",
                 BODY,
-                page.row(314, 48),
+                page.row(336, 48),
                 brush.theme.text2,
             );
         } else if data.entries.iter().any(|entry| entry.directory) {
-            Checkbox::new(page.row(320, 38), self.recursive)
+            Checkbox::new(page.row(336, 34), self.recursive)
                 .label("Apply to enclosed items")
                 .paint(brush, Default::default());
             let inset = Rect {
                 x: page.0.x + 29,
                 width: page.0.width - 29,
-                ..page.row(357, 19)
+                ..page.row(370, 19)
             };
 
             brush.label_left(
@@ -122,10 +114,9 @@ impl State {
                 brush.theme.text2,
             );
         } else if data.entries.iter().all(|entry| entry.regular) {
-            checkbox(page.row(314, 48), self.bit(0o100))
+            checkbox(page.row(336, 48), self.bit(0o100))
                 .label("Allow executing as program")
                 .paint(brush, Default::default());
-            page.line(brush, 362);
         }
     }
 }
