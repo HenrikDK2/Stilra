@@ -103,6 +103,11 @@ impl Canvas {
         })
     }
 
+    /// Counts cached textures and retired textures held for the in-flight frame.
+    pub fn texture_counts(&self) -> (usize, usize) {
+        (self.textures.len(), self.retired.len())
+    }
+
     /// Confirms the last submitted frame finished on the device. Call after its
     /// sync_file signals: a lost device or failed submission reports
     /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.

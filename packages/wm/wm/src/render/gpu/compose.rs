@@ -9,7 +9,8 @@ impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     pub(super) fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
         let warning_start = Frames::start(state.presentation_clock);
-        let trace = self.trace_stages && state.trace.enabled();
+        let trace_enabled = state.trace.enabled();
+        let trace = self.trace_stages && trace_enabled;
         let start = warning_start.or_else(|| trace.then(monotonic_ns));
         let mut prepared = (0, 0);
 
@@ -46,6 +47,13 @@ impl Renderer {
             if trace && let (Some(stages), Ok((_, refiltered))) = (stages, &result) {
                 state.trace.push(Event::VulkanCompose(stages, *refiltered));
             }
+        }
+
+        if trace_enabled && result.is_ok() {
+            let (cached, retired) = self.canvas.texture_counts();
+            state
+                .trace
+                .push(Event::Text(format!("vk-textures cached={cached} retired={retired}").into()));
         }
 
         result
