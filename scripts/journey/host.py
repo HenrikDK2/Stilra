@@ -15,6 +15,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from desktop import CASES, Desktop
+from failure_report import report
 from greeter_cases import exchange, greeter
 from log_guard import LogGuard
 from pulse_case import pulse
@@ -330,12 +331,9 @@ def suite(binaries, cases):
             elapsed = time.monotonic() - started
 
             if result.returncode:
-                for stream, sink in ((progress, sys.stdout), (logs, sys.stderr)):
-                    stream.seek(0)
-                    sink.buffer.write(stream.read())
-                    sink.flush()
-
-                print(f"{renderer} {case} FAILED ({result.returncode})", flush=True)
+                progress.seek(0)
+                logs.seek(0)
+                report(renderer, case, result.returncode, progress.read(), logs.read())
 
             return result.returncode, renderer, case, elapsed
 
