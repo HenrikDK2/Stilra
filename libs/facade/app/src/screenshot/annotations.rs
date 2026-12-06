@@ -146,7 +146,7 @@ impl Annotations {
 
             if mark.tool == Tool::Text {
                 let (x, y) = mark.points[0];
-                painter.label_ellipsized(
+                painter.label_left(
                     text,
                     &mark.text,
                     Style::new(mark.width + 14, 600),
