@@ -10,7 +10,9 @@ from session_io import log_lines
 
 EDGE = (1600, 130, 24, 24)
 CENTER = (760, 340, 400, 360)
+LOCK_ANSWER = (780, 560, 360, 48)
 INDICATOR = (780, 850, 360, 170)
+SIMULATED_DEVICE_LOSS = "Vulkan device lost: simulated VK_ERROR_DEVICE_LOST"
 
 
 def wallpaper_pixel(desktop):
@@ -81,8 +83,34 @@ def lock(desktop):
     )
     helper.chmod(0o700)
 
-    def unlock(baseline):
-        desktop.text("journey")
+    def unlock(baseline, device_loss=None):
+        empty_answer = desktop.until_frame(lambda _: True).crop(*LOCK_ANSWER)
+
+        if device_loss is None:
+            desktop.step("show a masked character on the fractional-scale lock screen")
+        else:
+            desktop.step(
+                "show a masked character after Vulkan device loss",
+                [
+                    (
+                        "renderer",
+                        SIMULATED_DEVICE_LOSS,
+                        "The test injects one failed Vulkan submit",
+                    ),
+                ],
+            )
+            device_loss.touch()
+
+        desktop.text("j")
+        first_answer = changed(desktop, LOCK_ANSWER, empty_answer, 35)
+
+        if device_loss is not None:
+            message = f"msg={SIMULATED_DEVICE_LOSS}\n".encode()
+            next(row for row in log_lines(desktop.log, stack) if row.endswith(message))
+
+        desktop.text("o")
+        changed(desktop, LOCK_ANSWER, first_answer, 35)
+        desktop.text("urney")
         desktop.key("Return")
         desktop.golden(CENTER, baseline, tolerance=2)
 
@@ -104,7 +132,8 @@ def lock(desktop):
             desktop.key("Super+l")
             next(drawn)
             changed(desktop, CENTER, baseline, 55)
-            unlock(baseline)
+
+        unlock(baseline)
 
         desktop.step("idle lock and unlock")
 
@@ -113,7 +142,10 @@ def lock(desktop):
                 next(drawn)
                 changed(desktop, CENTER, baseline, 55)
 
-            unlock(baseline)
+            device_loss = (
+                desktop.home / "lose-vulkan" if "WM_TEST_DEVICE_LOST" in desktop.env else None
+            )
+            unlock(baseline, device_loss)
         finally:
             helper.unlink()
 

@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 
-def environment(root, binaries, renderer):
+def environment(root, binaries, renderer, *, scale="1.15"):
     env = {
         key: os.environ[key]
         for key in (
@@ -76,7 +76,7 @@ def environment(root, binaries, renderer):
     pictures.mkdir()
     (pictures / "blue.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
     config.write_text(
-        "terminal = alacritty\noutput {\n scale = 1.15\n}\npanel {\n dock = files\n}\n"
+        f"terminal = alacritty\noutput {{\n scale = {scale}\n}}\npanel {{\n dock = files\n}}\n"
         + f"wallpaper {{\n path = {pictures}\n mode = fill\n interval = 1h\n}}\n"
     )
     alacritty = config.parents[1] / "alacritty"

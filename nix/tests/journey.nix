@@ -33,15 +33,20 @@ let
   };
   python = pkgs.python3.withPackages (p: [ p.jeepney ]);
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python launcher consumer bubblewrap alacritty firefox foot fuzzel wl-clipboard zenity kdePackages.kdialog
-    bash coreutils gnutar gzip gawk dbus pipewire wireplumber libarchive glib
+    python launcher consumer bubblewrap alacritty firefox foot fuzzel grim wl-clipboard zenity kdePackages.kdialog
+    bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive glib vulkan-tools
   ]);
 in pkgs.writeShellScript "guest-journey" ''
   set -eu
+  if [ "''${1-}" = presentation ]; then
+    exec ${bins}/bin/examples/flow-client 120 presentation kms
+  fi
+
   root=$(mktemp -d "$HOME/guest-journey.XXXXXXXX")
   trap 'rm -rf "$root"' EXIT
   cd "$root"
   cp -r ${source}/scripts ${source}/packages .
+  chmod -R u+w scripts packages
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
@@ -52,5 +57,14 @@ in pkgs.writeShellScript "guest-journey" ''
   export XDG_DATA_DIRS=${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.gsettings-desktop-schemas}/share
   export XDG_DESKTOP_PORTAL_LIBEXEC=${pkgs.xdg-desktop-portal}/libexec
   export JOURNEY_WORKERS=1 JOURNEY_GPU=cpu
+  export JOURNEY_RENDERERS=software
+  if scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \
+      vulkaninfo --summary >"$root/vulkan.log" 2>&1 &&
+      grep -q 'deviceName.*llvmpipe' "$root/vulkan.log"; then
+    export JOURNEY_RENDERERS=software,vulkan
+  else
+    echo "SKIP Vulkan guest cases: lavapipe device unavailable"
+    cat "$root/vulkan.log"
+  fi
   python3 scripts/journey/host.py ${bins}/bin
 ''

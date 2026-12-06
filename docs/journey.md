@@ -11,7 +11,9 @@ PipeWire dimensions and that frames resume after renegotiation.
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.
 
-`lock` keeps Files open through logout and waits for it to exit under the log
+`lock` checks that masked password characters appear at fractional scale before
+submitting the password, including after Vulkan falls back to software on device
+loss. It keeps Files open through logout and waits for it to exit under the log
 guard. The problem summary must omit an older rotated warning.
 
 `dmabuf-rgba` checks the AB24 path used by Paseo 0.19.1 against system memory
@@ -153,3 +155,15 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | windows |
 | `wm/reload` | reload |
+
+## NixOS VM
+
+| Guest coverage | Subtest |
+| --- | --- |
+| Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
+| Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
+| Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |
+| The virtio display delivers presentation feedback after a commit with no new damage | present without surface damage |
+| The lock takes keyboard focus and the user's password unlocks it | lock and unlock session |
+| Logout clears the session and the greeter starts the selected Weston session (session-teardown) | start Weston after logout |
+| Shared desktop cases run in private headless sessions on software and on Vulkan when lavapipe is available | shared desktop cases |
