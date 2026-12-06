@@ -3,13 +3,15 @@
 
 mod cache;
 mod fit;
+mod label;
 mod shaper;
 
 use crate::{Look, Rect, Rgba};
 use cache::Lru;
 use fit::{fit_label, fit_middle, line_end};
+pub use label::Label;
 use shaper::Shaper;
-use stilra_raster::{Canvas, Color, Mask};
+use stilra_raster::Canvas;
 use stilra_scale::Scale;
 
 /// Shaped labels kept; the least recently drawn goes first.
@@ -78,59 +80,6 @@ impl Style {
             px: scale.physical(self.px.min(height)),
             ..self
         }
-    }
-}
-
-/// One shaped line: coverage mask with a one pixel margin left and right and the
-/// baseline `px` rows below its top.
-pub struct Label {
-    mask: Mask,
-    px: i32,
-    advance: i32,
-}
-
-impl Label {
-    /// Mask width in buffer pixels, margins included.
-    pub fn width(&self) -> i32 {
-        self.mask.width as i32
-    }
-
-    /// Advance width of the text in buffer pixels, rounded up.
-    pub fn advance(&self) -> i32 {
-        self.advance
-    }
-
-    /// Draws centered in the logical `rect`, baseline at its optical middle.
-    pub fn draw(&self, canvas: &mut Canvas<'_>, rect: Rect, rgba: Rgba, scale: impl Into<Scale>) {
-        let scale = scale.into();
-        let (x, width) = scale.physical_span(rect.x, rect.width);
-        let (y, height) = scale.physical_span(rect.y, rect.height);
-        let left = x + (width - self.width()) / 2;
-        let baseline = y + (height + self.px * 3 / 4) / 2;
-
-        canvas.composite(&self.mask, left, baseline - self.px, Color::from(rgba));
-    }
-
-    /// Draws with the top-left corner of its line box at buffer pixel `(x, y)`.
-    pub fn draw_at(&self, canvas: &mut Canvas<'_>, (x, y): (i32, i32), rgba: Rgba) {
-        canvas.composite(&self.mask, x, y + self.px / 8, Color::from(rgba));
-    }
-
-    pub(crate) fn draw_left(
-        &self,
-        canvas: &mut Canvas<'_>,
-        rect: Rect,
-        scroll: i32,
-        rgba: Rgba,
-        scale: Scale,
-    ) {
-        let (y, height) = scale.physical_span(rect.y, rect.height);
-        canvas.composite(
-            &self.mask,
-            scale.physical(rect.x) - scroll,
-            y + (height + self.px * 3 / 4) / 2 - self.px,
-            Color::from(rgba),
-        );
     }
 }
 
@@ -222,6 +171,23 @@ impl Text {
         scale: Scale,
     ) -> Option<Label> {
         self.shaper.shape(text, style.at(height, scale))
+    }
+
+    pub(crate) fn transient_fitted_label(
+        &mut self,
+        value: &str,
+        style: Style,
+        height: i32,
+        width: i32,
+        scale: Scale,
+    ) -> Option<Label> {
+        fit_label(
+            &mut self.shaper,
+            &mut self.ends,
+            value,
+            style.at(height, scale),
+            (width, scale),
+        )
     }
 
     /// Like [`Text::label`], cut with an ellipsis to fit `rect`'s width.

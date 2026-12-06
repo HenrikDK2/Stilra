@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_breadcrumb import inspect_breadcrumb
 from files_drag_trash import (
     FOCUS,
     click,
@@ -315,6 +316,7 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             trace(b"files-symbols-ready")
+            inspect_breadcrumb(desktop, listed)
             edit_path(desktop, trace, FOCUS)
             original_config = config.read_text()
             dialog_config = original_config.replace("translucent = yes", "translucent = no")

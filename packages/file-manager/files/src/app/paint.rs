@@ -27,6 +27,10 @@ impl ScrollPaint {
             Self::Copy { pending: false }
         }
     }
+
+    fn copying(&self, drop: Option<Rect>) -> bool {
+        drop.is_none() && matches!(self, Self::Copy { .. })
+    }
 }
 
 impl App {
@@ -48,6 +52,7 @@ impl App {
         let translucent = self.settings.translucent;
         let background = Brush::solid_window_color(theme, translucent);
         let drop_highlight = self.drop_highlight();
+        let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
@@ -73,16 +78,12 @@ impl App {
                 && drop_highlight.is_none(),
         };
 
-        let viewport = window.paint_list_viewport(view, text, &mut self.damage)?;
-
-        if viewport && self.damage.is_empty() {
-            self.damage.add(Rect::new(0, 0, 1, 1));
-        } else if !viewport
-            && drop_highlight.is_none()
-            && matches!(self.scroll_paint, ScrollPaint::Copy { .. })
-        {
-            window.scroll_list(layout, list);
-        }
+        let viewport = window.prepare_list_paint(
+            view,
+            text,
+            &mut self.damage,
+            self.scroll_paint.copying(drop_highlight),
+        )?;
 
         let separate_dialog = window.paint_confirmations(&self.ops, layout, text, theme)?;
 
@@ -100,7 +101,8 @@ impl App {
 
                 if layout.header.intersects(clip) {
                     header(brush, layout, available, view_toggle, start);
-                    pathbar.paint(brush, layout.path, query, self.input.keyboard_active);
+                    let path = (layout.path, query, self.input.keyboard_active);
+                    pathbar.paint(brush, path, (start, drop_highlight));
                 }
 
                 sidebar.paint(brush, layout.sidebar, current, &self.input);
@@ -134,7 +136,7 @@ impl App {
                     paint_footer(brush, layout, &footer, gauge.as_ref());
                 }
 
-                if let Some(area) = drop_highlight {
+                if let Some(area) = body_drop {
                     stilra_app::ui::widgets::drop_highlight(brush, area);
                 }
 
@@ -162,6 +164,10 @@ impl App {
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
+        }
+
+        if let Some(area) = self.pathbar.advance() {
+            self.damage.add(area);
         }
 
         if let Some((index, id, click)) = self.list.click

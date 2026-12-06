@@ -97,6 +97,8 @@ libs/                shared libraries
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
       src/text/fit.rs  cached line limits and ellipsis fitting
+      src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
+      src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls

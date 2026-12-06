@@ -141,10 +141,15 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let rect = rect.scaled(self.scale);
-        let mask = self
-            .shapes
-            .rounded(rect.width, rect.height, self.scale.physical(radius), 0);
+        self.fill_pixels(rect.scaled(self.scale), self.scale.physical(radius), rgba);
+    }
+
+    pub(crate) fn fill_pixels(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
+        if rgba.alpha == 0 || !self.clip.scaled(self.scale).intersects(rect) {
+            return;
+        }
+
+        let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
 
         self.canvas
             .composite(mask, rect.x, rect.y, Color::from(rgba));
@@ -160,12 +165,20 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let rect = rect.scaled(self.scale);
+        self.ring_pixels(
+            rect.scaled(self.scale),
+            self.scale.physical(radius),
+            self.scale.physical(width),
+            rgba,
+        );
+    }
+
+    pub(crate) fn ring_pixels(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
         // Coverage exists only in the four corner squares and along the edges
         // between them; blend those disjoint parts so the empty interior is
         // never scanned. Rects too small for that are blended whole.
-        let corner = self.scale.physical(radius.max(width)) + 1;
-        let edge = self.scale.physical(width) + 1;
+        let corner = radius.max(width) + 1;
+        let edge = width + 1;
         let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
         let clip = self.clip.scaled(self.scale);
         let whole = [rect];
@@ -192,12 +205,7 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let mask = self.shapes.rounded(
-            rect.width,
-            rect.height,
-            self.scale.physical(radius),
-            self.scale.physical(width),
-        );
+        let mask = self.shapes.rounded(rect.width, rect.height, radius, width);
         let color = Color::from(rgba);
 
         for part in visible {
@@ -292,6 +300,10 @@ impl<'a> Painter<'a> {
         let size = size.min(rect.width).min(rect.height);
         let square = rect.place(size, size, 0.5, 0.5).scaled(self.scale);
 
+        self.glyph_pixels(slot, kind, square, rgba);
+    }
+
+    pub(crate) fn glyph_pixels(&mut self, slot: usize, kind: IconKind, square: Rect, rgba: Rgba) {
         self.shapes.glyph(slot, kind).paint(
             &mut self.canvas,
             kind,
