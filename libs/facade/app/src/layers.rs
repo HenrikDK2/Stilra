@@ -123,6 +123,20 @@ impl<V: OutputModel> LayerViews<V> {
             .map(|(layer, _)| layer)
     }
 
+    /// Look up the output behind a view.
+    pub fn output(&self, id: OutputId) -> Option<&Output> {
+        self.outputs.get(id)
+    }
+
+    /// Destroy the visible roles and recreate them on the next update.
+    pub fn hide(&mut self) {
+        for entry in self.screens.values_mut() {
+            entry.surface = None;
+            entry.logical = Size::default();
+            entry.reset();
+        }
+    }
+
     /// Update configured views in output order. Create roles on first use.
     pub fn update<D, E>(
         &mut self,

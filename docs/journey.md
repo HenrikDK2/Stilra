@@ -275,6 +275,8 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/cancel` | screenshot-region |
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
+| `screenshot/first-press-after-map` | screenshot-region |
+| `screenshot/options` | screenshot-region |
 | `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |

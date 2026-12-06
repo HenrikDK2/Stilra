@@ -100,7 +100,7 @@ libs/                shared libraries
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
-      src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
+      src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog actions, expanders, choice lists and grouped toolbar actions
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
@@ -178,7 +178,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `input/key_delivery.rs` delivers focused key events and tracks held presses.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
-- The editor's `raster` module positions and shades captured frames.
+- The editor's `raster` module positions and shades captured frames. The capture controller owns the target and delay. The toolbar places shared controls and anchors the annotation settings.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 

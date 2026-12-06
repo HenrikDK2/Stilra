@@ -5,6 +5,7 @@ use stilra_wlclient::still::Still;
 
 use super::{Point, Result, Size};
 
+#[derive(Clone)]
 pub(super) struct Window {
     pub area: Rect,
     pub id: String,

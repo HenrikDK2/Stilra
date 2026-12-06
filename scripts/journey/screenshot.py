@@ -46,11 +46,11 @@ def exported(folder, expected=None, *, expected_bytes=None):
 
 
 @contextmanager
-def editor(desktop, *, check_live=False):
+def editor(desktop, *, check_live=False, ready=True):
     with ExitStack() as stack:
         prior = desktop.log.read_bytes().count(b"\n")
         rows = islice(log_lines(desktop.log, stack), prior, None)
-        modes = (880, 22, 210, 20)
+        modes = (834, 1010, 130, 23)
         idle = desktop.until_frame(lambda _: True).crop(*modes)
         frames = (
             stack.enter_context(closing(recorded_frames(desktop.frames))) if check_live else None
@@ -67,7 +67,9 @@ def editor(desktop, *, check_live=False):
                 client = re.search(rb"InnerClientId \{[^}]+\}", row)[0]
                 break
 
-        if frames is None:
+        if not ready:
+            pass
+        elif frames is None:
             desktop.region(modes, lambda frame: frame.max_difference(idle) > 24)
         else:
             for frame in map(Frame.parse, frames):
@@ -85,17 +87,74 @@ def editor(desktop, *, check_live=False):
                 break
 
 
+def capture_region(desktop):
+    drag(desktop, 230, 230, 690, 480)
+    desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
+    crop_for_review(desktop, "selection", (195, 190, 540, 330))
+    crop_for_review(desktop, "selection-toolbar", (786, 980, 355, 84))
+    click(desktop, 1064, 1022)
+    desktop.region((604, 1010, 28, 24), lambda frame: max(frame.data) > 160)
+
+
+def first_drags(desktop, folder, size):
+    desktop.step("send first press and drag immediately after each screenshot map")
+
+    for _ in range(8):
+        desktop.pointer("move 230 230")
+
+        with editor(desktop, ready=False), exported(folder, size):
+            desktop.pointer("button left down", "move 690 480", "button left up")
+            desktop.key("Ctrl+s")
+
+    desktop.step("screenshot hover works on map under a stationary pointer")
+    label = (831, 974, 74, 26)
+    desktop.pointer("move 230 230")
+
+    with editor(desktop):
+        neutral = desktop.until_frame(lambda _: True).crop(*label)
+        desktop.key("Escape")
+
+    desktop.pointer("move 865 1022")
+
+    with editor(desktop):
+        desktop.region(label, lambda frame: frame.max_difference(neutral) > 32)
+        desktop.key("Escape")
+
+
+def crop_for_review(desktop, name, rect, predicate=None):
+    destination = desktop.env.get("WM_PROFILE")
+
+    if destination or predicate:
+        frame = desktop.until_frame(predicate or (lambda _: True))
+
+    if destination:
+        from pathlib import Path
+
+        crop = frame.crop(*rect)
+        path = Path(destination) / f"screenshot-{name}.ppm"
+        path.write_bytes(f"P6\n{crop.width} {crop.height}\n255\n".encode() + crop.data)
+
+
 def annotations(desktop):
-    # The toolbar sits below the region, anchored to its left edge.
+    toolbar = (555, 950, 815, 114)
+    crop_for_review(desktop, "editor-rest", toolbar)
+    click(desktop, 645, 1022)
+    edge = (699, 270, 7, 170)
+    outside = desktop.until_frame(lambda _: True).crop(*edge)
+    drag(desktop, 689, 230, 713, 230)
+    desktop.region(edge, lambda frame: frame.max_difference(outside) > 24)
+    drag(desktop, 713, 230, 690, 230)
+    desktop.golden(edge, outside)
+    click(desktop, 605, 1022)
     tools = (
-        ("arrow", 338),
-        ("rectangle", 408),
-        ("ellipse", 480),
-        ("pen", 547),
-        ("highlighter", 625),
-        ("text", 706),
-        ("blur", 767),
-        ("pixelate", 837),
+        ("arrow", 765),
+        ("rectangle", 685),
+        ("ellipse", 725),
+        ("pen", 805),
+        ("highlighter", 845),
+        ("text", 886),
+        ("blur", 926),
+        ("pixelate", 966),
     )
 
     for index, (tool, tool_x) in enumerate(tools):
@@ -109,7 +168,20 @@ def annotations(desktop):
 
         area = (x, y, 65, 40)
         old = desktop.until_frame(lambda _: True).crop(*area)
-        click(desktop, tool_x, 504)
+        click(desktop, tool_x, 1022)
+
+        if index == 0:
+            desktop.step("use annotation color and width controls")
+            swatches = (696, 914, 164, 24)
+            desktop.region(swatches, live_chip)
+            crop_for_review(desktop, "editor-context", (555, 910, 815, 154))
+
+            for swatch in (706, 733, 759, 786, 812, 838, 733):
+                click(desktop, swatch, 926)
+
+            click(desktop, 772, 965)
+        elif tool in {"blur", "pixelate"}:
+            click(desktop, tool_x + 16, 965)
 
         if tool == "text":
             prompt = (780, 68, 208, 22)
@@ -126,10 +198,18 @@ def annotations(desktop):
 
         annotated = desktop.region(area, lambda frame: frame.max_difference(old) > 16)
 
+        if index == 0:
+            crop_for_review(desktop, "editor-selected", toolbar)
+
     desktop.step("undo and redo the last annotation")
-    desktop.key("Ctrl+z")
+    desktop.pointer("move 1027 1022")
+    tip = (981, 960, 92, 40)
+    crop_for_review(
+        desktop, "editor-tooltip", toolbar, lambda frame: max(frame.crop(*tip).data) > 175
+    )
+    click(desktop, 1027, 1022)
     desktop.golden(area, old)
-    desktop.key("Ctrl+Shift+z")
+    click(desktop, 1067, 1022)
     desktop.golden(area, annotated)
 
 
@@ -137,37 +217,43 @@ def exercise_editor(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     # Fractional-scale projection rounds the two drag edges separately.
     region_size = (460, 251)
+    first_drags(desktop, folder, region_size)
     desktop.step("Print opens the editor without showing the LIVE chip")
 
     desktop.pointer("move 100 150")
 
     with editor(desktop, check_live=True):
         desktop.step("click Copy and close the screenshot surface")
-        drag(desktop, 230, 230, 690, 480)
-        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
-        click(desktop, 1232, 512)
+        capture_region(desktop)
+        click(desktop, 1157, 1022)
 
     desktop.step("paste the PNG after close and compare it with a saved copy")
     copied = desktop.run("wl-paste", "--type", "image/png")
     desktop.pointer("move 100 150")
 
     with editor(desktop):
-        drag(desktop, 230, 230, 690, 480)
-        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
+        capture_region(desktop)
+
+        desktop.step("click Save, verify PNG in configured folder, and close editor")
+
+        with exported(folder, region_size, expected_bytes=copied):
+            click(desktop, 1251, 1022)
+
+    with editor(desktop):
+        capture_region(desktop)
 
         with exported(folder, region_size, expected_bytes=copied):
             desktop.step("right-click Save and choose Save as from the menu")
-            menu = (1306, 525, 140, 27)
+            menu = (1260, 1031, 120, 25)
             idle = desktop.until_frame(lambda _: True).crop(*menu)
-            desktop.pointer("move 1300 512", "button right down", "button right up")
+            desktop.pointer("move 1251 1022", "button right down", "button right up")
             desktop.region(menu, lambda frame: frame.max_difference(idle) > 24)
-            click(desktop, 1340, 539)
+            click(desktop, 1315, 1045)
             desktop.key("Return")
 
     with editor(desktop):
         desktop.step("annotate a region, undo, redo, then close with Ctrl+C")
-        drag(desktop, 230, 230, 690, 480)
-        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
+        capture_region(desktop)
         annotations(desktop)
         desktop.key("Ctrl+c")
 
@@ -178,11 +264,12 @@ def exercise_editor(desktop):
     desktop.step("select a real window and save to its own folder")
 
     with desktop.launch(["files"], rb'app_id=Some\("files"\)'), editor(desktop):
-        click(desktop, 959, 32)
+        click(desktop, 865, 1022)
         click(desktop, 930, 390)
         path_row = (710, 380, 500, 35)
         idle = desktop.until_frame(lambda _: True).crop(*path_row)
-        desktop.key("Ctrl+Shift+s")
+        desktop.step("click the Save As chevron and verify the folder dialog opens")
+        click(desktop, 1313, 1022)
         opened = desktop.region(path_row, lambda frame: frame.max_difference(idle) > 24)
         desktop.key("BackSpace")
         desktop.region(path_row, lambda frame: frame.max_difference(opened) > 24)
@@ -194,7 +281,7 @@ def exercise_editor(desktop):
     prior = set(folder.parent.rglob("*.png"))
 
     with editor(desktop):
-        click(desktop, 1045, 32)
+        click(desktop, 902, 1022)
         click(desktop, 950, 390)
         desktop.key("Escape")
 
@@ -202,3 +289,26 @@ def exercise_editor(desktop):
         desktop.key("Shift+Print")
 
     assert set(folder.parent.rglob("*.png")) == prior
+
+    desktop.step("open capture Options and choose delay, cursor and save location")
+
+    with editor(desktop):
+        click(desktop, 829, 1022)
+        click(desktop, 969, 1022)
+        options = (939, 834, 176, 142)
+        initial = desktop.region(options, lambda frame: max(frame.data) > 160)
+        crop_for_review(desktop, "options", (795, 812, 344, 246))
+        click(desktop, 1010, 854)
+        desktop.region(options, lambda frame: frame.max_difference(initial) > 15)
+        click(desktop, 1010, 854)
+        click(desktop, 1010, 854)
+        click(desktop, 1010, 889)
+        click(desktop, 1010, 889)
+        click(desktop, 1010, 924)
+        path_row = (710, 380, 500, 35)
+        desktop.region(path_row, lambda frame: max(frame.data) > 128)
+        desktop.key("BackSpace", "Return")
+        capture_region(desktop)
+
+        with exported(folder.parent, region_size):
+            click(desktop, 1251, 1022)

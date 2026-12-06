@@ -5,6 +5,7 @@ use super::DESIGN_SIZE;
 use super::IconKind::{self, *};
 use crate::Path;
 
+mod editing;
 mod interface;
 mod menus;
 
@@ -31,6 +32,8 @@ fn rounded_rect(path: &mut Path, x: f32, y: f32, width: f32, height: f32, radius
 /// Append the geometry of `kind` to the outline, solid, and dim paths.
 pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &mut Path) {
     match kind {
+        Pointer | Crop | Rectangle | Ellipse | ArrowUpRight | Pen | Highlighter | Text
+        | Droplet | Pixelate | Undo | Redo | Save => editing::build(kind, outline),
         Wifi(level) => wifi(level, outline, solid, dim),
         WifiOff => {
             wifi(0, outline, solid, dim);

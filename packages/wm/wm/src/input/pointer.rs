@@ -9,6 +9,12 @@ use stilra_trace::profile::Span;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
+    pub(crate) fn layer_pointer_mapped(&mut self) {
+        if self.pointer_focus.buttons_held == 0 && self.drag.is_none() && self.drag_drop.is_none() {
+            self.route_pointer(0, false);
+        }
+    }
+
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
         let down = value == server_pointer::ButtonState::Pressed;
         let dispatch = stilra_trace::profile::span!(

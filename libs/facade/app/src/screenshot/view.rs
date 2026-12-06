@@ -3,9 +3,34 @@ use stilra_wlclient::{
     layer::{Anchor, KeyboardInteractivity, Layer},
 };
 
-use super::{Editor, Result, extent, paint};
+use super::{
+    Editor, Result, Tool, extent, paint,
+    toolbar::{Controls, Stage},
+};
 
 impl Editor {
+    pub(super) fn controls_on(&self, id: u32) -> Controls {
+        let mut controls = self.controls;
+
+        if self
+            .selection
+            .as_ref()
+            .is_none_or(|selection| selection.output != id)
+        {
+            controls.stage = Stage::Selection;
+        }
+
+        controls
+    }
+
+    pub(super) fn style_tool(&self, id: u32) -> Tool {
+        self.selection
+            .as_ref()
+            .filter(|selection| selection.output == id)
+            .and_then(|selection| selection.marks.selected().map(|(_, tool)| tool))
+            .unwrap_or(self.tool)
+    }
+
     pub(super) fn update(
         &mut self,
         queue: &stilra_wlclient::wayland_client::QueueHandle<Self>,
@@ -15,7 +40,7 @@ impl Editor {
         }
 
         if let Some(selection) = &self.selection
-            && self.displays.layer(selection.output).is_none()
+            && self.displays.output(selection.output).is_none()
         {
             return Ok(None);
         }
@@ -29,6 +54,10 @@ impl Editor {
             width: self.width,
             selection: self.selection.as_ref(),
             pointer: self.pointer,
+            target: self.target,
+            controls: self.controls,
+            can_capture: self.can_capture(),
+            choosing_destination: self.choosing_destination,
             focus: self.focus,
             context: self.context,
             picker: self.picker.as_ref(),

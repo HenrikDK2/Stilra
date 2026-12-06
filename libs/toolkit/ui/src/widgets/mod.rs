@@ -78,7 +78,9 @@ pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
+pub use toolbar_button::ToolbarButton;
 pub use tooltip::Tooltip;
+mod toolbar_button;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;

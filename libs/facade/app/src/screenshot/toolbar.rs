@@ -1,140 +1,237 @@
-use stilra_ui::{Brush, Rect, Rgba, interact::State, text, widgets::Button};
+use stilra_ui::{IconKind, Rect, Rgba, widgets::IconSegmented};
 
 use super::{Mode, Tool, annotations::Point};
 
-pub(super) const COLORS: [Rgba; 6] = [
-    Rgba::opaque(255, 181, 71),
-    Rgba::opaque(255, 97, 105),
-    Rgba::opaque(94, 210, 149),
-    Rgba::opaque(116, 179, 255),
-    Rgba::opaque(255, 255, 255),
-    Rgba::BLACK,
+mod context;
+mod paint;
+pub(super) use context::COLORS;
+use context::Context;
+
+const SIZE: i32 = 31;
+const MODES: [Mode; 3] = [Mode::Region, Mode::Window, Mode::Output];
+const MODE_ICONS: [IconKind; 3] = [IconKind::Expand, IconKind::Floating, IconKind::Monitor];
+const TOOLS: [Action; 10] = [
+    Action::Tool(Tool::Select),
+    Action::Crop,
+    Action::Tool(Tool::Rectangle),
+    Action::Tool(Tool::Ellipse),
+    Action::Tool(Tool::Arrow),
+    Action::Tool(Tool::Pen),
+    Action::Tool(Tool::Highlighter),
+    Action::Tool(Tool::Text),
+    Action::Tool(Tool::Blur),
+    Action::Tool(Tool::Pixelate),
 ];
-const WIDGET_HEIGHT: i32 = 30;
-const GAP: i32 = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
     Mode(Mode),
     Tool(Tool),
-    Color,
-    Width,
+    Crop,
+    Color(usize),
+    Width(i32),
     Undo,
     Redo,
     Copy,
     Save,
     SaveAs,
+    Capture,
+    Options,
+    Delay,
+    Pointer,
+    Destination,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Controls {
+    pub stage: Stage,
+    pub options: bool,
+    pub style: bool,
+    pub delay: u8,
+    pub pointer: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Stage {
+    #[default]
+    Selection,
+    Annotation,
+    Crop,
+}
+
+impl Controls {
+    pub fn editing(self) -> bool {
+        self.stage != Stage::Selection
+    }
+
+    pub fn cropping(self) -> bool {
+        self.stage == Stage::Crop
+    }
 }
 
 pub(super) struct Toolbar {
-    groups: Vec<(Rect, std::ops::Range<usize>)>,
     items: Vec<(Rect, Action)>,
     bounds: Rect,
+    bar: Rect,
+    popup: Option<Rect>,
+    context: Option<Context>,
+    mode_area: Rect,
+    dividers: [Option<Rect>; 2],
 }
 
 impl Toolbar {
-    pub fn new(bounds: Rect, crop: Option<Rect>) -> Self {
+    pub fn new(bounds: Rect, controls: Controls, tool: Tool) -> Self {
+        let bar = Self::bar(bounds, controls.editing());
         let mut toolbar = Self {
-            groups: Vec::new(),
-            items: Vec::new(),
+            items: Vec::with_capacity(15),
             bounds,
+            bar,
+            popup: None,
+            context: None,
+            mode_area: Rect::default(),
+            dividers: [None, None],
         };
 
-        let modes = [
-            (Action::Mode(Mode::Region), 64),
-            (Action::Mode(Mode::Window), 70),
-            (Action::Mode(Mode::Output), 66),
-        ];
-        let mode_width = row_width(&modes).min(bounds.width);
-        toolbar.group(bounds, (bounds.width - mode_width) / 2, 8, &modes);
-
-        if let Some(crop) = crop {
-            let mut tools = [
-                (Action::Tool(Tool::Select), 60),
-                (Action::Tool(Tool::Arrow), 58),
-                (Action::Tool(Tool::Rectangle), 54),
-                (Action::Tool(Tool::Ellipse), 62),
-                (Action::Tool(Tool::Pen), 44),
-                (Action::Tool(Tool::Highlighter), 80),
-                (Action::Tool(Tool::Text), 48),
-                (Action::Tool(Tool::Blur), 48),
-                (Action::Tool(Tool::Pixelate), 66),
-                (Action::Color, 58),
-                (Action::Width, 86),
-                (Action::Undo, 54),
-                (Action::Redo, 54),
-                (Action::Copy, 58),
-                (Action::Save, 58),
-            ];
-
-            if bounds.width < 600 {
-                for (action, width) in &mut tools {
-                    *width = match action {
-                        Action::Tool(Tool::Select) | Action::Copy | Action::Save => 48,
-                        _ => 34,
-                    };
-                }
-            }
-
-            let width = row_width(&tools).min(bounds.width - 8).max(1);
-            let height = rows(width, &tools) * (WIDGET_HEIGHT + GAP) + GAP;
-            let x = crop.x.clamp(4, (bounds.width - width - 4).max(4));
-            let below = crop.bottom() + 8;
-            let above = crop.y - height - 8;
-            let bottom = (bounds.bottom() - height - 4).max(0);
-
-            let y = if below <= bottom {
-                below
-            } else if above >= 48 {
-                above
-            } else {
-                bottom
-            };
-            toolbar.group(Rect::new(0, 0, width, bounds.height), x, y, &tools);
+        if controls.editing() {
+            toolbar.editor(controls, tool);
+        } else {
+            toolbar.selection(controls);
         }
 
         toolbar
     }
 
-    fn group(&mut self, bounds: Rect, x: i32, y: i32, commands: &[(Action, i32)]) {
-        let width = row_width(commands).min(bounds.width).max(1);
-        let start = self.items.len();
-        let mut left = GAP;
-        let mut top = GAP;
+    fn bar(bounds: Rect, editing: bool) -> Rect {
+        let width = if editing { 668 } else { 279 }.min(bounds.width);
+        let height = if editing && width < 668 { 84 } else { 51 };
 
-        for &(command, wanted) in commands {
-            let item_width = wanted.min((width - GAP * 2).max(1));
+        Rect::new(
+            bounds.x + (bounds.width - width) / 2,
+            bounds.bottom() - 24 - height,
+            width,
+            height,
+        )
+    }
 
-            if left > GAP && left + item_width + GAP > width {
-                left = GAP;
-                top += WIDGET_HEIGHT + GAP;
-            }
+    fn options(bar: Rect) -> Rect {
+        Rect::new(bar.right() - 160, bar.y - 143, 160, 136)
+    }
 
+    pub fn over_selection(bounds: Rect, controls: Controls, (x, y): Point) -> bool {
+        let bar = Self::bar(bounds, false);
+        bar.contains(x, y) || controls.options && Self::options(bar).contains(x, y)
+    }
+
+    fn selection(&mut self, controls: Controls) {
+        let row = self.bar.inset(10);
+        let cell = row.width / 8;
+        self.mode_area = Rect::new(row.x, row.y, 3 * cell, row.height);
+
+        for (index, mode) in MODES.into_iter().enumerate() {
             self.items.push((
-                Rect::new(x + left, y + top, item_width, WIDGET_HEIGHT),
-                command,
+                Rect::new(row.x + index as i32 * cell, row.y, cell, row.height),
+                Action::Mode(mode),
             ));
-            left += item_width + GAP;
         }
 
-        self.groups.push((
-            Rect::new(x, y, width, top + WIDGET_HEIGHT + GAP),
-            start..self.items.len(),
+        let x = self.mode_area.right() + 4;
+        let width = (row.right() - x - 4) / 2;
+        self.items
+            .push((Rect::new(x, row.y, width, row.height), Action::Options));
+        self.items.push((
+            Rect::from_edges(x + width + 4, row.y, row.right(), row.bottom()),
+            Action::Capture,
         ));
+
+        if controls.options {
+            let popup = Self::options(self.bar);
+            self.popup = Some(popup);
+
+            for (index, action) in [Action::Delay, Action::Pointer, Action::Destination]
+                .into_iter()
+                .enumerate()
+            {
+                self.items.push((
+                    Rect::new(
+                        popup.x + 8,
+                        popup.y + 8 + index as i32 * 30,
+                        popup.width - 16,
+                        28,
+                    ),
+                    action,
+                ));
+            }
+        }
+    }
+
+    fn editor(&mut self, controls: Controls, tool: Tool) {
+        let compact = self.bar.width < 668;
+        let row = self.bar.inset(10);
+        let step = (row.width / 10).min(SIZE + 4);
+        let cell = (step - 4).max(1);
+
+        for (index, action) in TOOLS.into_iter().enumerate() {
+            self.items.push((
+                Rect::new(row.x + index as i32 * step, row.y, cell, SIZE),
+                action,
+            ));
+        }
+
+        let mut x = if compact {
+            row.right() - 280
+        } else {
+            row.x + 9 * step + cell + 22
+        };
+        let y = if compact { row.bottom() - SIZE } else { row.y };
+        let history = Rect::new(x, y, SIZE, SIZE);
+        self.dividers[0] = (!compact).then_some(Rect::new(x - 11, y, 1, SIZE));
+        self.items.push((history, Action::Undo));
+        self.items
+            .push((Rect::new(x + 35, y, SIZE, SIZE), Action::Redo));
+        x += 35 + SIZE + 22;
+        self.dividers[1] = Some(Rect::new(x - 11, y, 1, SIZE));
+        self.items.push((Rect::new(x, y, 80, SIZE), Action::Copy));
+        self.items
+            .push((Rect::new(x + 84, y, 77, SIZE), Action::Save));
+        self.items
+            .push((Rect::new(x + 161, y, SIZE, SIZE), Action::SaveAs));
+
+        if controls.style
+            && tool != Tool::Select
+            && let Some((anchor, _)) = self
+                .items
+                .iter()
+                .find(|(_, action)| *action == Action::Tool(tool))
+        {
+            self.context = Some(Context::new(*anchor, self.bar, self.bounds, tool.effect()));
+        }
     }
 
     pub fn hit(&self, point: Point) -> Option<(usize, Action)> {
+        if let Some(action) = self.context.and_then(|context| context.hit(point)) {
+            return Some((self.items.len(), action));
+        }
+
+        if let Some(index) = IconSegmented::new(MODE_ICONS, 0).hit(self.mode_area, point.0, point.1)
+        {
+            return Some((index, Action::Mode(MODES[index])));
+        }
+
         self.items
             .iter()
             .enumerate()
-            .find(|(_, (rect, _))| rect.contains(point.0, point.1))
-            .map(|(index, (_, action))| (index, *action))
+            .find_map(|(index, (rect, action))| {
+                (rect.contains(point.0, point.1) && !matches!(action, Action::Mode(_)))
+                    .then_some((index, *action))
+            })
     }
 
-    pub fn covers(&self, point: Point) -> bool {
-        self.groups
-            .iter()
-            .any(|(rect, _)| rect.contains(point.0, point.1))
+    pub fn covers(&self, (x, y): Point) -> bool {
+        self.bar.contains(x, y)
+            || self.popup.is_some_and(|rect| rect.contains(x, y))
+            || self
+                .context
+                .is_some_and(|context| context.area().contains(x, y))
     }
 
     pub fn at(&self, index: usize) -> Option<Action> {
@@ -144,84 +241,6 @@ impl Toolbar {
     pub fn len(&self) -> usize {
         self.items.len()
     }
-
-    pub fn paint(&self, brush: &mut Brush, model: Style) {
-        let mut tooltip = None;
-
-        for (frame, range) in &self.groups {
-            brush.popover(*frame, 10, true);
-
-            for index in range.clone() {
-                let (rect, action) = self.items[index];
-                let (label, selected, disabled) = action.appearance(&model);
-
-                let short = if rect.width <= 34 {
-                    action.short(&label)
-                } else {
-                    &label
-                };
-                let hovered = model.pointer.is_some_and(|(x, y)| rect.contains(x, y));
-                let mut button = Button::new(rect, short).radius(6);
-
-                if hovered && short != label {
-                    tooltip = Some((*frame, rect, label.clone()));
-                }
-
-                if action == Action::Save || selected {
-                    button = button.primary();
-                }
-
-                button.paint(
-                    brush,
-                    State {
-                        hover: hovered,
-                        focus: model.focus == Some(index),
-                        selected,
-                        disabled,
-                        ..State::default()
-                    },
-                );
-
-                if action == Action::Color && !disabled {
-                    brush
-                        .painter
-                        .fill(Rect::new(rect.x + 5, rect.y + 6, 8, 8), 4, model.color);
-                }
-            }
-        }
-
-        if let Some((frame, rect, label)) = tooltip {
-            let width = self.bounds.width.min(108);
-            let area = Rect::new(
-                rect.x.min(self.bounds.right() - width),
-                (frame.y - 27).max(self.bounds.y),
-                width,
-                23,
-            );
-            brush.popover(area, 5, true);
-            brush.label(&label, text::Style::new(12, 550), area, brush.theme.text1);
-        }
-    }
-}
-
-fn row_width(commands: &[(Action, i32)]) -> i32 {
-    commands.iter().map(|(_, width)| width + GAP).sum::<i32>() + GAP
-}
-
-fn rows(width: i32, commands: &[(Action, i32)]) -> i32 {
-    let mut left = GAP;
-    let mut rows = 1;
-
-    for &(_, item) in commands {
-        if left > GAP && left + item + GAP > width {
-            left = GAP;
-            rows += 1;
-        }
-
-        left += item + GAP;
-    }
-
-    rows
 }
 
 pub(super) struct Style {
@@ -232,66 +251,6 @@ pub(super) struct Style {
     pub pointer: Option<Point>,
     pub focus: Option<usize>,
     pub history: (bool, bool),
-    pub selected_tool: Option<Tool>,
-}
-
-impl Action {
-    fn short(self, full: &str) -> &str {
-        match self {
-            Self::Tool(Tool::Arrow) => "→",
-            Self::Tool(Tool::Rectangle) => "□",
-            Self::Tool(Tool::Ellipse) => "○",
-            Self::Tool(Tool::Highlighter) => "Hi",
-            Self::Tool(Tool::Text) => "T",
-            Self::Tool(Tool::Pixelate) => "Pix",
-            Self::Color => "●",
-            Self::Width => "±",
-            Self::Undo => "↶",
-            Self::Redo => "↷",
-            _ => full,
-        }
-    }
-
-    fn appearance(self, model: &Style) -> (String, bool, bool) {
-        let effect = model.selected_tool.unwrap_or(model.tool).effect();
-
-        let (label, selected, disabled) = match self {
-            Self::Mode(mode) => (
-                match mode {
-                    Mode::Region => "Region",
-                    Mode::Window => "Window",
-                    Mode::Output => "Output",
-                },
-                mode == model.mode,
-                false,
-            ),
-            Self::Tool(tool) => (
-                match tool {
-                    Tool::Select => "Move",
-                    Tool::Arrow => "Arrow",
-                    Tool::Rectangle => "Rect",
-                    Tool::Ellipse => "Ellipse",
-                    Tool::Pen => "Pen",
-                    Tool::Highlighter => "Highlight",
-                    Tool::Text => "Text",
-                    Tool::Blur => "Blur",
-                    Tool::Pixelate => "Pixelate",
-                },
-                tool == model.tool,
-                false,
-            ),
-            Self::Color => ("Color", false, effect),
-            Self::Width => {
-                let label = if effect { "Strength" } else { "Width" };
-                return (format!("{label} {}", model.width), false, false);
-            }
-            Self::Undo => ("Undo", false, !model.history.0),
-            Self::Redo => ("Redo", false, !model.history.1),
-            Self::Copy => ("Copy", false, false),
-            Self::Save => ("Save", false, false),
-            Self::SaveAs => ("Save As…", false, false),
-        };
-
-        (label.into(), selected, disabled)
-    }
+    pub controls: Controls,
+    pub can_capture: bool,
 }

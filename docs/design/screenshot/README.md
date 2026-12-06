@@ -1,13 +1,13 @@
 # Screenshot tool
 
-Print freezes the desktop and opens the editor. Drag a Region crop or select a Window or Output. The editor dims pixels outside the crop and shows its dimensions in physical pixels. Move or resize the crop with the handles or keyboard.
+Print freezes the desktop and opens the selection overlay. The frosted toolbar groups Region, Window and Screen beside Capture. Options holds the delay, cursor and destination settings. The overlay dims pixels outside the crop and shows its physical dimensions.
 
-The annotation strip sits beside the confirmed crop. It offers arrow, rectangle, ellipse, pen, highlighter, text, blur and pixelate, with undo and redo. Export clips annotations to the crop.
+The editor uses one frosted toolbar for the annotation tools, history and export. Flat vector buttons use a soft selected fill. Thin dividers separate the groups. Tool settings anchor above the selected icon. Crop mode moves or resizes the capture. Export clips annotations to the crop.
 
-![Region crop with annotations and the tool strip](region.png)
+![Region selection with its dimensions and resize handles](region.png)
 
-**Copy** or Ctrl+C puts the PNG on the clipboard and closes the editor. **Save** or Ctrl+S writes to the Screenshots folder and closes the editor. Ctrl+Shift+S chooses a folder. Escape dismisses the folder picker or cancels editing. Shift+Print saves the output under the pointer directly.
+**Copy** or Ctrl+C puts the PNG on the clipboard and closes the editor. **Save** or Ctrl+S writes to the configured destination and closes the editor. The square Save chevron and Ctrl+Shift+S open the folder picker. Escape dismisses an open popover or picker, then cancels editing. Shift+Print saves the output under the pointer directly.
 
-![Copy and Save at the end of the screenshot toolbar](actions.png)
+![Editor toolbar with annotation tools, history, Copy and split Save](actions.png)
 
 See [screenshot shortcuts and export behavior](../../behavior.md#screenshots).

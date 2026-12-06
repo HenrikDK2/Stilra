@@ -58,4 +58,13 @@ impl<'a> Tooltip<'a> {
             brush.label_left(self.detail, self.style, detail, theme.text2);
         }
     }
+
+    /// Fit a one-line shortcut hint above its anchor, with equal label insets.
+    pub fn above(self, brush: &mut Brush, anchor: Rect, bounds: Rect) {
+        let width = (brush.text.measure(self.title, self.style) + 28).min(bounds.width);
+        let x = (anchor.x + (anchor.width - width) / 2).clamp(bounds.x, bounds.right() - width);
+        let area = Rect::new(x, (anchor.y - 44).max(bounds.y), width, 28);
+        brush.popover(area, 7, false);
+        brush.label(self.title, self.style, area, brush.theme.text1);
+    }
 }

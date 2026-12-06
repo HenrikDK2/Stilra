@@ -32,6 +32,14 @@ impl State {
         }
     }
 
+    pub(super) fn arrange_after_commit(&mut self, mapped_layer: bool) {
+        self.arrange();
+
+        if mapped_layer {
+            self.layer_pointer_mapped();
+        }
+    }
+
     pub fn arrange(&mut self) {
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
