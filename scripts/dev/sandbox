@@ -172,6 +172,7 @@ def run():
         "WM_APPS_MESA",
         "WM_BENCH_REVISION",
         "WM_BENCH_SLOT_ACTIVE",
+        "WM_MULTIMONITOR_MIXED",
         "XDG_DESKTOP_PORTAL_LIBEXEC",
         "GST_PLUGIN_SYSTEM_PATH_1_0",
         "RUST_TEST_THREADS",

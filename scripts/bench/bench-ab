@@ -250,6 +250,7 @@ def parse_args():
             *scenario_names("color"),
             *scenario_names("components"),
             *scenario_names("energy-idle"),
+            *scenario_names("multimonitor"),
         ),
         help="repeat to select workloads from the chosen area",
     )

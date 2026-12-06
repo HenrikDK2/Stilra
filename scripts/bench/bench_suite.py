@@ -9,6 +9,7 @@ from unittest.mock import patch
 import bench_session as bench
 from bench_color import COLOR_WORKLOADS
 from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
+from bench_multimonitor import cadence, drag, replug, single_busy
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
@@ -42,6 +43,7 @@ AREAS = (
     "churn",
     "energy",
     "energy-idle",
+    "multimonitor",
     *EXTERNAL_AREAS,
 )
 
@@ -239,7 +241,13 @@ def workload_area(scenario, effects):
     }[scenario]
 
 
+MULTIMONITOR_WORKLOADS = (cadence, single_busy, drag, replug)
+
+
 def scenario_names(area=None):
+    if area == "multimonitor":
+        return sorted(scenario.__name__ for scenario in MULTIMONITOR_WORKLOADS)
+
     if area == "components":
         return COMPONENT_SCENARIOS
 
@@ -263,12 +271,18 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    return area in ("game", "color", "components", "energy-idle") and set(names).issubset(
-        scenario_names(area)
-    )
+    selectable = ("game", "color", "components", "energy-idle", "multimonitor")
+    return area in selectable and set(names).issubset(scenario_names(area))
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "multimonitor":
+        for scenario in MULTIMONITOR_WORKLOADS:
+            if not only or scenario.__name__ in only:
+                yield scenario, "off", area
+
+        return
+
     if area == "components":
         yield from component_workloads(only)
 

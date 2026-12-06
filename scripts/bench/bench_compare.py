@@ -144,6 +144,10 @@ def load(path):
             # The CPU/event row owns the mixed run's shared resource window.
             if operation not in ("Xwayland idle", "Xwayland Vulkan XCB frame interval"):
                 metrics = {name: latency[name] for name in LATENCY}
+        elif areas[key] == "multimonitor":
+            if operation != "WM-1 cadence with WM-2 idle":
+                for metric in RESOURCE_METRICS:
+                    metrics.pop(metric)
         elif (
             report["schema"] == 2
             and not report.get("expanded")
