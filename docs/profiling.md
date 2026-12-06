@@ -27,10 +27,15 @@ configuration paths and perf symbols. Review it before sharing.
   deadlines. Missing observations appear as null or an em dash. Stage times
   can overlap. A reported latency reaches observed presentation, with hardware
   input and panel scanout outside that measurement.
-- With the rolling producer, a new capture clears its history and export
-  snapshots the ring while it keeps recording. `overwritten_events` counts
-  the oldest events replaced in the ring. `dropped_events` counts other
-  producer losses.
+- Set `STILRA_PROFILE=1` before login to record continuously. Each producer
+  retains up to 32,768 events per thread lane with up to 16 lanes per process.
+  The producer writes its trace on request. A raw `dump` on
+  `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.profile` snapshots retained events while
+  recording continues. Starting a new capture clears its history.
+  `overwritten_events` counts older events replaced in each ring.
+  `dropped_events` counts other producer losses.
+- Nested presentation uses timestamps from the host's Wayland presentation
+  protocol when the host uses `CLOCK_MONOTONIC`.
 - Commit rates count compositor-applied generations. Commit latency uses
   generations with observed presentation. The report groups a surface under
   its app when a frame supplies the app ID.

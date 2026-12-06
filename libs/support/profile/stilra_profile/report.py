@@ -195,7 +195,7 @@ def report(directory):
     session_file = directory / "session.json"
     session = json.loads(session_file.read_text()) if session_file.exists() else {}
     ticks = capture["clock_ticks"]
-    dropped, applied = atomic(
+    dropped, overwritten, applied = atomic(
         directory, "trace.json", lambda path: merge(directory, samples, ticks, path)
     )
     data = {
@@ -208,6 +208,7 @@ def report(directory):
         },
         "capture": capture,
         "dropped_events": dropped,
+        "overwritten_events": overwritten,
         **summarize_frames(frames, applied, capture["duration_ns"] / 1e9),
         **summarize_resources(samples, frames, ticks),
         "hot_functions": hot_functions(directory),

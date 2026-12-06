@@ -21,7 +21,9 @@ def verify(desktop):
     def capture(folder):
         assert command(f"dump {folder}") == f"ok {folder}"
         session = json.loads((folder / "session.json").read_text())
-        events = json.loads((folder / "wm.trace.json").read_text())["traceEvents"]
+        trace = json.loads((folder / "wm.trace.json").read_text())
+        assert trace["overwrittenEvents"] == session["overwritten_events"]
+        events = trace["traceEvents"]
         keys = [event for event in events if event["name"] == "key-dispatch"]
         assert session["overwritten_events"] > 0 and keys, session
         process = Path(f"/proc/{keys[-1]['pid']}/smaps_rollup")

@@ -51,10 +51,13 @@ def counters(samples, ticks):
             yield counter("Process activity", end, process["pid"], stats)
 
 
-def exports(paths, dropped, applied):
+def exports(paths, dropped, overwritten, applied):
     for path in paths:
         data = json.loads(path.read_text())
         dropped[path.name] = data.get("droppedEvents", 0)
+
+        if "overwrittenEvents" in data:
+            overwritten[path.name] = data["overwrittenEvents"]
 
         for event in data["traceEvents"]:
             if path.name == "wm.trace.json" and event.get("name") == "surface-applied":
@@ -70,8 +73,9 @@ def exports(paths, dropped, applied):
 def merge(directory, samples, ticks, target):
     paths = sorted(directory.glob("*.trace.json"))
     dropped = {}
+    overwritten = {}
     applied = {}
-    events = chain(exports(paths, dropped, applied), counters(samples, ticks))
+    events = chain(exports(paths, dropped, overwritten, applied), counters(samples, ticks))
 
     with target.open("w") as stream:
         stream.write('{"displayTimeUnit":"ns","traceEvents":[')
@@ -83,4 +87,4 @@ def merge(directory, samples, ticks, target):
 
         stream.write("]}")
 
-    return dropped, applied
+    return dropped, overwritten, applied

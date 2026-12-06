@@ -132,12 +132,6 @@ def capture(session, duration, responses, *, ready, perf):
             try:
                 session.request(f"dump {directory}")
             except (OSError, ValueError) as error:
-                # If export fails, still release the producer's active capture.
-                try:
-                    session.request("stop")
-                except (OSError, ValueError):
-                    pass
-
                 raise ValueError(f"{error}; capture directory is {directory}") from error
 
         stacks.close()
