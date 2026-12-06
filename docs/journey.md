@@ -8,6 +8,11 @@ PipeWire dimensions and that frames resume after renegotiation.
 `lock` keeps Files open through logout and waits for it to exit under the log
 guard. The problem summary must omit an older rotated warning.
 
+`dmabuf-rgba` checks the AB24 path used by Paseo 0.19.1 against system memory
+and, on a render node, the exportable modifier with the most planes. The
+fixture targets that layout because Chromium 158 can display the same local
+page on the old compositor and Paseo is outside the journey shell.
+
 | Surface | Journey case |
 | --- | --- |
 | `action/Close` | windows |
@@ -45,6 +50,7 @@ guard. The problem summary must omit an older rotated warning.
 | `bug/Print` | screenshot-region |
 | `bug/app-stderr` | logs |
 | `bug/dark-cursor-pointer-size` | windows |
+| `bug/electron-dmabuf` | dmabuf-rgba |
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
 | `bug/greetd-command` | authenticate at the greeter |

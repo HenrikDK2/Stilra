@@ -13,10 +13,6 @@ pub(super) const VK_QUEUE_FAMILY_IGNORED: u32 = u32::MAX;
 /// `VK_QUEUE_FAMILY_FOREIGN_EXT`: owned by an external producer or consumer.
 pub(super) const VK_QUEUE_FAMILY_FOREIGN_EXT: u32 = u32::MAX - 2;
 
-/// `VK_FORMAT_B8G8R8A8_UNORM`, the Vulkan view of DRM `AR24`/`XR24`.
-#[cfg(any(test, feature = "flow-client"))]
-pub(super) const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
-
 /// Bytes per pixel of packed 8-bit RGB formats.
 #[cfg(any(test, feature = "flow-client"))]
 pub(super) const PACKED_RGB_BYTES_PER_PIXEL: usize = 4;

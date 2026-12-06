@@ -2,7 +2,7 @@ use super::*;
 use std::{os::fd::OwnedFd, rc::Rc};
 use stilra_sys::vk::{
     Device, Format, Modifier,
-    external::producer::{Content, export_image},
+    external::producer::{Content, export_image, export_image_as},
 };
 
 #[path = "dmabuf_tiled_client.rs"]
@@ -21,8 +21,7 @@ fn buffer(
     Ok(buffer)
 }
 
-/// A device image shared as a `wl_buffer` of `fourcc` (same memory layout as AR24),
-/// and its dma-buf.
+/// A device image shared as a `wl_buffer` of `fourcc`, and its dma-buf.
 pub(super) fn export(
     dev: &Rc<Device>,
     (fourcc, modifier): (&[u8; 4], Modifier),
@@ -32,7 +31,8 @@ pub(super) fn export(
     content: Content,
 ) -> Result<(wl_buffer::WlBuffer, OwnedFd)> {
     let (width, height) = size;
-    let (fd, layouts) = export_image(dev, modifier, width, height, content)?;
+    let format = Format::from_fourcc(*fourcc).ok_or("unsupported export fourcc")?;
+    let (fd, layouts) = export_image_as(dev, (format, modifier), width, height, content)?;
     let params = manager.create_params(handle, ());
     let (high, low) = ((modifier.value >> 32) as u32, modifier.value as u32);
 

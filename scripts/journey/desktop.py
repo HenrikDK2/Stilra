@@ -181,6 +181,10 @@ def browser(desktop):
     apps.browser(desktop)
 
 
+def dmabuf_rgba(desktop):
+    apps.dmabuf_rgba(desktop)
+
+
 def launcher(desktop):
     apps.launcher(desktop)
 
@@ -208,6 +212,7 @@ CASES = {
     "files-trash": files_trash,
     "windows": windows,
     "firefox": browser,
+    "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,
     "webrtc-share": webrtc_share,
     "portal": portal,

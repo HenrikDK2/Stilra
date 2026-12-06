@@ -16,8 +16,8 @@ from visuals import blur_backdrop, config_edit, deadline, edge_is_blurred, first
 
 
 @contextmanager
-def application(desktop, argv):
-    child = subprocess.Popen(argv, env=desktop.env)
+def application(desktop, argv, **streams):
+    child = subprocess.Popen(argv, env=desktop.env, **streams)
 
     try:
         yield child
@@ -25,6 +25,12 @@ def application(desktop, argv):
         if child.poll() is None:
             child.terminate()
             child.wait(timeout=5)
+
+        if child.stdin:
+            child.stdin.close()
+
+        if child.stdout:
+            child.stdout.close()
 
 
 def green_output(frame):
@@ -174,6 +180,43 @@ def browser(desktop):
 
             with deadline("Firefox mapped but content stayed black or missed the page color", 8):
                 desktop.region((400, 400, 12, 12), lambda area: area.pixel(5, 5) == (37, 160, 65))
+
+
+def dmabuf_rgba(desktop):
+    fixture = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
+    buffers = []
+
+    if Path("/dev/udmabuf").exists():
+        buffers.append(("dma-rgba", (0, 0, 255)))
+    else:
+        print("dmabuf-rgba LINEAR skipped: no /dev/udmabuf", flush=True)
+
+    if desktop.env["WM_VK_RENDER_NODE"] != "0":
+        buffers.append(("dma-gpu-rgba", (255, 0, 0)))
+
+    for mode, color in buffers:
+        desktop.step(f"map {mode} and verify the AB24 pixel channels")
+        started = time.monotonic_ns()
+
+        argv = ["env", "VK_LOADER_LAYERS_DISABLE=*", fixture, "1", mode, mode]
+
+        with application(desktop, argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+            if mode == "dma-gpu-rgba":
+                with deadline("GPU fixture did not report its AB24 modifier"):
+                    report = child.stdout.readline().strip()
+
+                if report == b"gpu skip":
+                    print("dmabuf-rgba GPU skipped: no exportable AB24 modifier", flush=True)
+                    continue
+
+                assert report.startswith(b"gpu planes "), report
+                print(f"dmabuf-rgba {report.decode()}", flush=True)
+
+            with deadline(f"{mode} did not map"):
+                first_map(desktop, rb'app_id=Some\("' + mode.encode() + rb'"\)', started)
+
+            with deadline(f"{mode} did not draw the expected color"):
+                desktop.region((100, 100, 1, 1), lambda area: area.pixel(0, 0) == color)
 
 
 def launcher(desktop):
