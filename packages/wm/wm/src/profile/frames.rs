@@ -174,7 +174,7 @@ fn row(
     optional(out, flip.map(|event| event.args[2]))?;
     out.write_all(br#","duration_ns":"#)?;
     optional(out, stages.get("compose"))?;
-    surfaces.write(out, frame, output, flip.map(|event| event.args[1]), state)?;
+    surfaces.write(out, frame, output, flip.map(|event| event.args[1]))?;
     out.write_all(br#","stages_ns":{"#)?;
 
     for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
@@ -244,7 +244,6 @@ impl<'a> Surfaces<'a> {
         frame: u64,
         output: u64,
         presented_ns: Option<u64>,
-        state: &State,
     ) -> io::Result<()> {
         out.write_all(br#","input_to_photon_ns":null,"surfaces":["#)?;
         let mut longest = None;
@@ -267,15 +266,10 @@ impl<'a> Surfaces<'a> {
                 r#"{{"surface_id":{id},"commit_sequence":{generation},"app_id":"#
             )?;
 
-            match state
-                .surfaces
-                .iter()
-                .find(|surface| u64::from(surface.id) == id)
-                .and_then(|surface| surface.app_id.as_deref())
-            {
-                Some(app_id) => json_string(out, app_id)?,
-                None => out.write_all(b"null")?,
-            }
+            super::APP_IDS.with_borrow(|ids| match ids.get(&id) {
+                Some(app_id) => json_string(out, app_id),
+                None => out.write_all(b"null"),
+            })?;
 
             out.write_all(br#","commit_to_photon_ns":"#)?;
             let latency = presented_ns

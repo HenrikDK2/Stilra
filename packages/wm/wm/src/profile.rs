@@ -2,6 +2,8 @@ mod frames;
 
 use crate::State;
 use std::{
+    cell::RefCell,
+    collections::HashMap,
     fs,
     io::{self, BufWriter, Write},
     os::fd::AsFd,
@@ -14,6 +16,30 @@ use stilra_sys::event::Poll;
 use stilra_trace::profile;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 2;
+
+thread_local! {
+    static APP_IDS: RefCell<HashMap<u64, String>> = RefCell::default();
+}
+
+pub(crate) fn remember_app_id(id: u32, app_id: Option<&str>) {
+    if profile::enabled()
+        && let Some(app_id) = app_id
+    {
+        APP_IDS.with_borrow_mut(|ids| {
+            if ids.len() < 32_768 || ids.contains_key(&u64::from(id)) {
+                ids.insert(u64::from(id), app_id.to_owned());
+            }
+        });
+    }
+}
+
+fn remember_live_app_ids(state: &State) {
+    if profile::enabled() {
+        for surface in &state.surfaces {
+            remember_app_id(surface.id, surface.app_id.as_deref());
+        }
+    }
+}
 
 pub(crate) struct Control {
     socket: profile::Endpoint,
@@ -99,10 +125,12 @@ fn run_command(
 ) -> io::Result<String> {
     match command {
         "start" => {
+            APP_IDS.with_borrow_mut(HashMap::clear);
             profile::start();
             *test_stall_ns = headless.then(test_stall).flatten();
         }
         "stop" => {
+            remember_live_app_ids(state);
             profile::stop();
             *test_stall_ns = None;
         }
@@ -143,6 +171,7 @@ fn dump(directory: Option<&Path>, state: &State) -> io::Result<String> {
         }
     };
 
+    remember_live_app_ids(state);
     let snapshot = profile::stop();
     fs::create_dir_all(&directory)?;
     write_file(directory.join("wm.trace.json"), |out| {

@@ -286,6 +286,7 @@ impl State {
                 }
 
                 s.pass_combos.clear();
+                crate::profile::remember_app_id(s.id, s.app_id.as_deref());
                 s.app_id = None;
                 s.tag = None;
                 s.title.clear();
