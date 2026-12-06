@@ -1,6 +1,6 @@
 use files_core::Kind;
 use stilra_app::ui::{
-    Brush, IconKind,
+    Brush,
     widgets::{GridItem, GridView, ListView},
 };
 
@@ -32,24 +32,5 @@ impl Grid {
 
                 (entries.selected(id), item)
             });
-    }
-
-    pub fn paint_switch(self, brush: &mut Brush, layout: Layout) {
-        let views = [
-            (6, IconKind::List, !self.active),
-            (7, IconKind::GridLauncher, self.active),
-        ];
-
-        for (index, icon, active) in views {
-            let area = layout.header_button(index);
-
-            let (fill, text) = if active {
-                (brush.theme.soft, brush.theme.accent_text)
-            } else {
-                (brush.theme.card, brush.theme.text2)
-            };
-            brush.painter.fill(area, 7, fill);
-            brush.painter.file_symbol(icon, area, 18, text);
-        }
     }
 }

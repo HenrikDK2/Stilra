@@ -54,7 +54,7 @@ pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};
 pub use capacity::{capacity_bar, capacity_outline};
 pub use checkbox::Checkbox;
-pub use choice::{Segmented, Tab, Tabs, segments};
+pub use choice::{IconSegmented, Segmented, Tab, Tabs, segments};
 pub use confirm::{ConfirmDialog, Decision};
 pub use dialog::{DialogCard, DialogFrame, progress_bar};
 pub use dialog_controls::{DialogActions, DialogHeading};

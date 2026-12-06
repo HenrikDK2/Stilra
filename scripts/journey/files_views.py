@@ -55,27 +55,39 @@ def edit_path(desktop, trace, focus):
 
 
 def inspect_views(desktop, trace):
+    def click(x, y):
+        desktop.pointer(f"move {x} {y}", "button left down", "button left up")
+
     def show_grid():
-        desktop.key("Ctrl+2", "Home")
+        click(grid_x, toggle_y)
+        desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
     desktop.step("see selection bands and separators across the details view")
-    bounds = (0, 0, 1000, 445)
     list_frame = desktop.until_frame(
         lambda frame: frame.pixel(600, 114) == SELECTION,
         trigger=lambda: desktop.key("Home"),
-    ).crop(*bounds)
+    )
+    list_x, toggle_y = next(
+        (620 + offset // 3 + 10, y)
+        for y in range(14, 58)
+        if (offset := list_frame.row(y)[3 * 620 :].find(bytes(SELECTION) * 20)) >= 0
+        and offset % 3 == 0
+    )
+    grid_x = list_x + 37
 
     row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
 
-    desktop.step("see one grid highlight behind folder art and filename")
+    desktop.step("click the grid segment and see the icon view")
     grid_frame = desktop.until_frame(
         lambda frame: (
             frame.pixel(850, 114) != SELECTION
+            and frame.pixel(grid_x, toggle_y) == SELECTION
+            and frame.pixel(list_x, toggle_y) != SELECTION
             and bytes(SELECTION) * 32 in frame.crop(235, 65, 690, 145).data
         ),
         trigger=show_grid,
-    ).crop(*bounds)
+    ).crop(0, 0, 1000, 445)
     top = next(y for y in range(65, 145) if bytes(SELECTION) * 32 in grid_frame.row(y)[705:])
     icon_line = top + 50
     left = next(x for x in range(235, 560) if grid_frame.pixel(x, top + 14) == SELECTION)
@@ -87,7 +99,15 @@ def inspect_views(desktop, trace):
     assert grid_frame.pixel(left + 18, top + 140) == SELECTION
     assert grid_frame.pixel(left + 18, top + 195) != SELECTION
     assert bytes(FOLDER_RGB) * 55 in grid_frame.row(icon_line)
-    desktop.key("Ctrl+1")
+    desktop.step("click the details segment and see the rows return")
+    desktop.until_frame(
+        lambda frame: (
+            row_pitch(frame) in (48, 49)
+            and frame.pixel(list_x, toggle_y) == SELECTION
+            and frame.pixel(grid_x, toggle_y) != SELECTION
+        ),
+        trigger=lambda: click(list_x, toggle_y),
+    )
 
 
 def row_pitch(frame):

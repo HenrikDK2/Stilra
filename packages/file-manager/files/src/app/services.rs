@@ -81,6 +81,7 @@ pub(super) fn window(
 
     let mut app = App {
         window,
+        view_toggle: settings.grid.view_toggle(),
         settings,
         config: config.to_owned(),
         instance: WindowRequests::new(shared, request),
@@ -325,6 +326,7 @@ impl App {
 
     fn reload(&mut self, mut settings: Settings) {
         settings.grid.apply_zoom(self.instance.zoom());
+        self.view_toggle = settings.grid.view_toggle();
 
         if self.settings.hidden_mounts != settings.hidden_mounts
             && let Ok(mut file) = File::open("/proc/self/mountinfo")

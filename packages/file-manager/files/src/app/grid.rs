@@ -4,9 +4,14 @@ mod thumbnails;
 pub(super) use thumbnails::Thumbnails;
 
 use files_ops::thumb::{Limits, Scope};
-use stilra_app::ui::{Rect, ViewportGrid, widgets::GridView};
+use stilra_app::ui::{
+    IconKind, Rect, ViewportGrid,
+    widgets::{GridView, IconSegmented},
+};
 
-use super::App;
+use stilra_sys::time::monotonic_ns;
+
+use super::{App, theme::Animations};
 
 const DEFAULT_STEP: usize = 2;
 const GRID_WIDTHS: [i32; 4] = [96, 144, 192, 224];
@@ -39,6 +44,13 @@ impl Default for Grid {
 }
 
 impl Grid {
+    pub fn view_toggle(self) -> IconSegmented<2> {
+        IconSegmented::new(
+            [IconKind::List, IconKind::GridLauncher],
+            usize::from(self.active),
+        )
+    }
+
     pub fn setting(&mut self, key: &str, value: &str) -> bool {
         match (key, value) {
             ("view", "list") => self.active = false,
@@ -126,6 +138,11 @@ impl App {
     pub fn set_grid(&mut self, active: bool) {
         if self.settings.grid.active != active {
             self.settings.grid.active = active;
+            self.view_toggle.select(
+                usize::from(active),
+                monotonic_ns(),
+                self.settings.animations == Animations::On,
+            );
             self.grid_changed();
         }
     }

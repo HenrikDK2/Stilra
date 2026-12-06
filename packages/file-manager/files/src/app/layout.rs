@@ -44,11 +44,14 @@ impl Layout {
     pub fn header_button(self, index: usize) -> Rect {
         let x = match index {
             0..=2 => 10 + 36 * index as i32,
-            6..=7 => self.full.right() - 186 + 36 * (index - 6) as i32,
             _ => self.full.right() - 114 + 36 * (index - 3) as i32,
         };
 
         Rect::new(x, 10, 32, 32)
+    }
+
+    pub fn view_toggle(self) -> Rect {
+        Rect::new(self.full.right() - 186, 10, 68, 32)
     }
 
     pub fn fields(self, row: Rect) -> [Rect; 4] {

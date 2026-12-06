@@ -1,7 +1,17 @@
 use super::{BUTTON, Brush};
-use crate::{Rect, interact::State, text::Style};
+use crate::{IconKind, Rect, interact::State, text::Style};
 
 const SMALL: Style = Style::new(12, 500);
+
+fn row_cell(area: Rect, offset: i32, width: i32) -> Rect {
+    Rect::new(area.x + offset, area.y, width, area.height)
+}
+
+fn label_cells(area: Rect, count: usize, max_width: i32) -> impl Iterator<Item = Rect> {
+    let width = max_width.min(area.width / count.max(1) as i32);
+
+    (0..count).map(move |index| row_cell(area, width * index as i32, width))
+}
 
 /// Tab with a soft pill highlight while selected.
 ///
@@ -74,12 +84,7 @@ impl<'a> Tab<'a> {
 /// assert_eq!(segments(Rect::new(0, 0, 90, 20), 3)[2].x, 60);
 /// ```
 pub fn segments(rect: Rect, count: usize) -> Vec<Rect> {
-    let count = count.max(1) as i32;
-    let width = rect.width / count;
-
-    (0..count)
-        .map(|index| Rect::new(rect.x + index * width, rect.y, width, rect.height))
-        .collect()
+    label_cells(rect, count.max(1), i32::MAX).collect()
 }
 
 /// Row of mutually exclusive segments.
@@ -120,7 +125,9 @@ impl<'a> Segmented<'a> {
         brush.painter.fill(self.rect, 9, theme.card);
         brush.painter.ring(self.rect, 9, 1, theme.border);
 
-        for (index, (label, cell)) in self.labels.iter().zip(self.cells()).enumerate() {
+        let cells = label_cells(self.rect, self.labels.len(), i32::MAX);
+
+        for (index, (label, cell)) in self.labels.iter().zip(cells).enumerate() {
             let on = index == self.selected;
 
             if on {
@@ -161,30 +168,130 @@ impl<'a> Tabs<'a> {
         }
     }
 
-    fn cell(&self, index: usize) -> Rect {
-        let width = 112.min(self.area.width / self.labels.len().max(1) as i32);
-        Rect::new(
-            self.area.x + width * index as i32,
-            self.area.y,
-            width,
-            self.area.height,
-        )
+    fn cells(&self) -> impl Iterator<Item = Rect> {
+        label_cells(self.area, self.labels.len(), 112)
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
-        (0..self.labels.len()).find(|&index| self.cell(index).contains(x, y))
+        self.cells().position(|cell| cell.contains(x, y))
     }
 
     pub fn paint(&self, brush: &mut Brush) {
-        for (index, label) in self.labels.iter().enumerate() {
+        for (index, (label, cell)) in self.labels.iter().zip(self.cells()).enumerate() {
             let state = State {
                 selected: index == self.selected,
                 ..State::default()
             };
 
-            Tab::new(self.cell(index), label)
-                .underline()
-                .paint(brush, state);
+            Tab::new(cell, label).underline().paint(brush, state);
         }
+    }
+}
+
+/// Icon segments with one sliding selection highlight.
+///
+/// ```
+/// use stilra_ui::{IconKind, Rect, widgets::IconSegmented};
+///
+/// let mut views = IconSegmented::new([IconKind::List, IconKind::GridLauncher], 0);
+/// let area = Rect::new(0, 0, 68, 32);
+/// let segment = views.hit(area, 50, 16).unwrap();
+/// views.select(segment, 0, true);
+/// assert!(views.needs_frame());
+/// ```
+pub struct IconSegmented<const N: usize> {
+    icons: [IconKind; N],
+    selected: usize,
+    slide: Option<(f32, u64)>,
+}
+
+impl<const N: usize> IconSegmented<N> {
+    const SLIDE_NS: u64 = 150_000_000;
+
+    pub fn new(icons: [IconKind; N], selected: usize) -> Self {
+        assert!(selected < N);
+        Self {
+            icons,
+            selected,
+            slide: None,
+        }
+    }
+
+    pub fn hit(&self, area: Rect, x: i32, y: i32) -> Option<usize> {
+        if !area.contains(x, y) {
+            return None;
+        }
+
+        (0..N).find(|&index| {
+            let right = if index + 1 == N {
+                area.right()
+            } else {
+                Self::cell(area, index).right()
+            };
+            x < right
+        })
+    }
+
+    /// Retarget from the current highlight position. With motion off, snap to the segment.
+    pub fn select(&mut self, selected: usize, now: u64, animate: bool) {
+        assert!(selected < N);
+
+        if !animate {
+            self.slide = None;
+        } else if selected != self.selected {
+            self.slide = Some((self.position(now), now));
+        }
+
+        self.selected = selected;
+    }
+
+    /// Keep requesting compositor frames until the final position has been painted.
+    pub fn needs_frame(&self) -> bool {
+        self.slide.is_some()
+    }
+
+    pub fn paint(&mut self, brush: &mut Brush, area: Rect, now: u64) {
+        let theme = brush.theme;
+        let position = self.position(now);
+        let mut highlight = Self::cell(area, self.selected);
+        let first = Self::cell(area, 0);
+        highlight.x = first.x + (position * area.inset(2).width as f32 / N as f32) as i32;
+
+        brush.painter.fill(area, 9, theme.card);
+        brush.painter.fill(highlight, 7, theme.soft);
+
+        for (index, &icon) in self.icons.iter().enumerate() {
+            let weight = 1.0 - (index as f32 - position).abs().min(1.0);
+            let ink = theme.text2.lerp(theme.accent_text, weight);
+            brush
+                .painter
+                .file_symbol(icon, Self::cell(area, index), 18, ink);
+        }
+
+        if self
+            .slide
+            .is_some_and(|(_, start)| now.saturating_sub(start) >= Self::SLIDE_NS)
+        {
+            self.slide = None;
+        }
+    }
+
+    fn position(&self, now: u64) -> f32 {
+        let target = self.selected as f32;
+        let Some((origin, start)) = self.slide else {
+            return target;
+        };
+
+        let progress = now.saturating_sub(start).min(Self::SLIDE_NS) as f32 / Self::SLIDE_NS as f32;
+
+        origin + (target - origin) * progress * progress * (3.0 - 2.0 * progress)
+    }
+
+    fn cell(area: Rect, index: usize) -> Rect {
+        let inner = area.inset(2);
+        let left = inner.width * index as i32 / N as i32;
+        let right = inner.width * (index + 1) as i32 / N as i32;
+
+        row_cell(inner, left, right - left)
     }
 }

@@ -234,7 +234,12 @@ impl App {
     }
 
     fn header_click(&mut self, x: i32, y: i32) {
-        let button = (0..8).find(|&index| self.layout.header_button(index).contains(x, y));
+        if let Some(view) = self.view_toggle.hit(self.layout.view_toggle(), x, y) {
+            self.set_grid(view == 1);
+            return;
+        }
+
+        let button = (0..6).find(|&index| self.layout.header_button(index).contains(x, y));
 
         match button {
             Some(0) => self.relative_navigation(Direction::Back),
@@ -243,8 +248,6 @@ impl App {
             Some(3) => self.perform(Action::Filter),
             Some(4) => self.window.role.toplevel().set_minimized(),
             Some(5) => self.window.closed = true,
-            Some(6) => self.set_grid(false),
-            Some(7) => self.set_grid(true),
             _ if self.layout.path.contains(x, y) => {
                 if self.filter.query.is_none()
                     && let Some(path) = self.pathbar.target(x, y)

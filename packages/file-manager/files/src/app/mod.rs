@@ -44,6 +44,7 @@ struct App {
     instance: instance::WindowRequests,
     view_size: Size,
     layout: Layout,
+    view_toggle: stilra_app::ui::widgets::IconSegmented<2>,
     damage: Damage,
     text: Text,
     zone: stilra_time::TimeZone,
