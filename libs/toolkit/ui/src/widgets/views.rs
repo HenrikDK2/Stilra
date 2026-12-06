@@ -4,8 +4,10 @@ use crate::{Rect, ViewportGrid, text::Style};
 
 use super::Brush;
 
+mod columns;
 mod selection;
 
+pub use columns::{ColumnHeading, ListColumns, column_headers};
 pub use selection::{ItemClick, ItemSelection};
 
 /// Paints visible rows of a borrowed item model using the caller's row delegate.
@@ -334,44 +336,5 @@ impl GridView {
         }
 
         brush.painter.set_clip(original);
-    }
-}
-
-/// Paints a list heading with an optional ascending or descending marker.
-///
-/// ```
-/// # use stilra_ui::{Brush, Rect, widgets::column_headers};
-/// # fn draw(brush: &mut Brush, heading: Rect) {
-/// column_headers(brush, heading, [(heading, "Name", Some(false))]);
-/// # }
-/// ```
-pub fn column_headers<'a>(
-    brush: &mut Brush,
-    area: Rect,
-    columns: impl IntoIterator<Item = (Rect, &'a str, Option<bool>)>,
-) {
-    if !area.intersects(brush.painter.clip()) {
-        return;
-    }
-
-    brush.painter.line(
-        Rect::new(area.x, area.bottom() - 1, area.width, 1),
-        brush.theme.separator,
-    );
-
-    for (column, title, descending) in columns {
-        let label = column.inset(6);
-        brush.label_left(title, Style::new(12, 550), label, brush.theme.text3);
-
-        if let Some(descending) = descending {
-            let marker = Rect::new(label.right() - 17, column.y, 17, column.height);
-
-            let icon = if descending {
-                crate::IconKind::ChevronDown
-            } else {
-                crate::IconKind::ChevronUp
-            };
-            brush.painter.glyph(0, icon, marker, 14, brush.theme.text2);
-        }
     }
 }

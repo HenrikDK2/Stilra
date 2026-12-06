@@ -75,7 +75,7 @@ pub(super) fn window(
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
-    let layout = Layout::new(window::DEFAULT_SIZE, 240, settings.grid);
+    let layout = Layout::initial(window::DEFAULT_SIZE, 240, settings.grid);
     let config_watch = WatchedConfig::open(config).ok();
     let mut mounts = File::open("/proc/self/mountinfo")?;
 
@@ -94,6 +94,7 @@ pub(super) fn window(
         layout,
         damage: Default::default(),
         zone: TimeZone::utc(),
+        details: Default::default(),
         sidebar: Default::default(),
         mounts: Default::default(),
         list: Default::default(),

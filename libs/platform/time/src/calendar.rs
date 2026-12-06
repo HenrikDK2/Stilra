@@ -93,6 +93,11 @@ impl Date {
         MONTH_NAMES[usize::from(self.month - 1)]
     }
 
+    /// A compact date, such as `6 Dec 2026`.
+    pub fn day_month_year(self) -> String {
+        format!("{} {} {}", self.day, &self.month_name()[..3], self.year)
+    }
+
     /// English weekday name, such as `Saturday`.
     pub fn weekday_name(self) -> &'static str {
         WEEKDAY_NAMES[self.weekday()]

@@ -363,6 +363,8 @@ files {
 
 See [Files behavior](design/files/README.md#files-behavior).
 
+- Details shows modified times as `Today HH:MM` for the current local day and `6 Dec 2026` for other dates. The Modified column fits both forms at the default window size. Clicking Modified sorts by timestamp and clicking again reverses it.
+
 - Grid rows keep the same spacing around artwork and captions at every zoom level. Columns use a 16-logical-pixel gutter and center the leftover space in the pane. Captions wrap to two lines and longer names end with an ellipsis. Selecting one item shows its name in the footer.
 - Grid selection uses a subtle rounded backing behind the artwork and an accent pill behind the filename. Details uses a rounded soft fill across each selected row, including drag sources, with a radius of 8 logical pixels and a 4-logical-pixel inset from the list edges. Artwork and labels keep their regular appearance. A pointer press scales down the artwork. Release restores its size and fades in new selection over 150 ms. With animations disabled, selection appears instantly.
 - Details view aligns columns under sortable headers, shows sort direction with a chevron, and draws a separator between rows. Hover spans the row width. Labels use the shared Inter default with system font fallback. Size and date use tabular digits.

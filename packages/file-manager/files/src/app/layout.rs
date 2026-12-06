@@ -1,11 +1,17 @@
-use stilra_app::ui::{Rect, ViewportGrid, widgets::GridView};
-use stilra_app::wl::Size;
+use stilra_app::{
+    ui::{
+        Rect, ViewportGrid,
+        widgets::{GridView, ListColumns},
+    },
+    wl::Size,
+};
 
 use super::grid::Grid;
 
 const HEADER: i32 = 52;
 const COLUMNS: i32 = 32;
 const FOOTER: i32 = 30;
+const COLUMN_GAP: i32 = 28;
 
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
@@ -18,10 +24,15 @@ pub(super) struct Layout {
     pub items: Rect,
     pub list: ViewportGrid,
     pub list_icon_size: i32,
+    pub details: ListColumns<3>,
 }
 
 impl Layout {
-    pub fn new(size: Size, sidebar: i32, grid: Grid) -> Self {
+    pub fn initial(size: Size, sidebar: i32, grid: Grid) -> Self {
+        Self::new(size, sidebar, grid, super::list::DEFAULT_DETAILS_WIDTHS)
+    }
+
+    pub fn new(size: Size, sidebar: i32, grid: Grid, details_widths: [i32; 3]) -> Self {
         let width = size.width as i32;
         let height = size.height as i32;
         let footer = (height - FOOTER).max(HEADER + COLUMNS);
@@ -38,6 +49,7 @@ impl Layout {
             items: list,
             list: grid.viewport(list),
             list_icon_size: grid.list_icon_size(),
+            details: ListColumns::new(details_widths, COLUMN_GAP),
         }
     }
 
@@ -55,22 +67,11 @@ impl Layout {
     }
 
     pub fn fields(self, row: Rect) -> [Rect; 4] {
-        let width = row.width;
-        let name = (width * 47 / 100).max(140).min(width - 1);
-        let size = (width - name) / 4;
-        let modified = (width - name) * 2 / 5;
+        let available = Rect::from_edges(row.x, row.y, row.right() - 8, row.bottom());
+        let name_limit = (row.width * 40 / 100).max(72);
+        let (name, [size, modified, kind]) = self.details.fields(available, name_limit);
 
-        [
-            Rect::new(row.x, row.y, name, row.height),
-            Rect::new(row.x + name, row.y, size, row.height),
-            Rect::new(row.x + name + size, row.y, modified, row.height),
-            Rect::new(
-                row.x + name + size + modified,
-                row.y,
-                width - name - size - modified,
-                row.height,
-            ),
-        ]
+        [name, size, modified, kind]
     }
 
     pub fn name_edit(self, row: Rect) -> Rect {

@@ -40,10 +40,10 @@ impl App {
         }
 
         let (start, available) = (monotonic_ns(), self.navigation_buttons());
-        let layout = self.layout;
+        let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
-        let (grid, thumbs) = (self.settings.grid, &self.thumbnails);
+        let (layout, grid, thumbs) = (self.layout, self.settings.grid, &self.thumbnails);
         let (count, query) = (
             self.list.entries.visible().len(),
             self.filter.query.as_ref(),
@@ -58,14 +58,14 @@ impl App {
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let item_animation = list.click.map(|_| start);
-        let (zone, cut) = (&self.zone, self.ops.cut_names(current));
+        let cut = self.ops.cut_names(current);
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let view = super::viewport::View {
             layout,
             list,
             theme,
             background,
-            zone,
+            dates,
             settled: !grid.active
                 && !(translucent && theme.frost)
                 && !thumbs.tiles.has_tiles()
@@ -116,7 +116,7 @@ impl App {
                         grid.paint(brush, layout, list, thumbs, item_animation);
                     } else {
                         let tiles = (&thumbs.tiles, item_animation);
-                        list.paint_rows(brush, layout, row_labels, zone, tiles);
+                        list.paint_rows(brush, layout, row_labels, dates, tiles);
                     }
 
                     if let Some(names) = cut {

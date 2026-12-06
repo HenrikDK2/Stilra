@@ -48,6 +48,7 @@ struct App {
     damage: Damage,
     text: Text,
     zone: stilra_time::TimeZone,
+    details: list::DetailsState,
     sidebar: Sidebar,
     mounts: Mounts,
     list: List,
@@ -138,7 +139,12 @@ impl App {
     }
 
     fn relayout(&mut self) {
-        self.layout = Layout::new(self.view_size, self.sidebar.width, self.settings.grid);
+        self.layout = Layout::new(
+            self.view_size,
+            self.sidebar.width,
+            self.settings.grid,
+            self.details.widths,
+        );
         self.list.scroll = self.list.scroll.clamp(
             0,
             self.layout

@@ -58,6 +58,7 @@ packages/<component>/<crate>/
   file-manager/
     files/           bin `files`: standalone file manager
       src/app/input/item_click.rs  pointer press and animation damage for file items
+      src/app/list/details.rs  Files details column sizing and local date policy
       src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/field.rs  active file operation text field routing
@@ -109,6 +110,7 @@ libs/                shared libraries
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
       src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
+      src/widgets/views/columns.rs  Details column fitting and sortable headings
       src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog headings and actions, expanders, choice lists and grouped toolbar actions
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
@@ -160,6 +162,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_launch.py  run scripts, AppImages and a real terminal from Files
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
+    files_details.py  Files detail column text and sort probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     visuals.py       wallpaper, frame predicates and config reload
