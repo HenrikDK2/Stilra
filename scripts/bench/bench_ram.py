@@ -3,12 +3,12 @@
 import argparse
 from contextlib import ExitStack, closing
 import json
-import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event, Thread
 import time
 from unittest.mock import patch
 
@@ -20,13 +20,15 @@ sys.dont_write_bytecode = True
 from bench_paths import SCRIPTS
 from bench_deadline import scenario_deadline
 from bench_session import wallpaper_image
-from bench_proc_memory import snapshot
+from bench_proc_memory import process_peak, sample_tree, snapshot
 
 sys.path.insert(0, str(SCRIPTS / "journey"))
 import host
 from desktop import Desktop
 from files_fixture import fixture_png
+from panel_cases import notify
 from polkit_cases import AUTHORITY, LOGIN
+from screenshot import dimensions
 from session_env import environment
 from sharing import prepare, start_audio_video, start_buses, start_frontend
 
@@ -47,6 +49,12 @@ COMPONENTS = {
     "files",
     "screenshot",
     "wm-calibrate",
+    "Xwayland",
+    "dbus-daemon",
+    "pipewire",
+    "wireplumber",
+    "xdg-desktop-portal",
+    "xdg-permission-store",
 }
 
 
@@ -104,7 +112,14 @@ def measure(root, binaries, renderer, size):
         start_audio_video(stack, env, host.child)
         peer = host.child(stack, [binaries / "examples/panel-fixtures", "nm"], env)
         assert peer.stdout.readline().strip() == b"ready nm"
-        roots = []
+        # Include D-Bus services reparented to the private PID namespace's init.
+        roots = [1]
+        stop_tree = Event()
+        peaks = {}
+        monitor = Thread(target=sample_tree, args=(roots, COMPONENTS, stop_tree, peaks))
+        monitor.start()
+        stack.callback(monitor.join)
+        stack.callback(stop_tree.set)
 
         def capture(phase, **timings):
             logs.begin(phase)
@@ -115,9 +130,7 @@ def measure(root, binaries, renderer, size):
                 time.sleep(SETTLE_SECONDS)
                 settled = snapshot(roots, COMPONENTS)
 
-                if phase == "greeter" or [
-                    row["state"] for row in settled if row["name"] == "wm"
-                ] == ["S"]:
+                if [row["state"] for row in settled if row["name"] == "wm"] == ["S"]:
                     break
 
             return dict(phase=phase, active=active, settled=settled, **timings)
@@ -133,16 +146,13 @@ def measure(root, binaries, renderer, size):
             start = time.monotonic_ns()
             process = real_greeter(session_stack, session_env, renderer, sized_child)
             drawn = time.monotonic_ns() - start
-            roots.append(process.pid)
             rows.append(capture("greeter", greeter_drawn_ns=drawn))
-            roots.clear()
 
             return process
 
         with patch.object(host, "greeter", greeter):
             session = host.login(root, stack, env, renderer)
 
-        roots.append(session.pid)
         env["WAYLAND_DISPLAY"] = session.stdout.readline().decode().strip()
         assert env["WAYLAND_DISPLAY"] == f"wayland-stilra-{session.pid}"
         wait_for_authentication_agent(authority, "RegisterAuthenticationAgent")
@@ -166,7 +176,6 @@ def measure(root, binaries, renderer, size):
         files = host.child(
             stack, ["files", pictures], env | {"WM_FILES_TRACE": "1"}, stderr=subprocess.PIPE
         )
-        roots.append(files.pid)
         desktop.mapped(rb'app_id=Some\("files"\)')
         desktop.key("Ctrl+2")
 
@@ -177,14 +186,24 @@ def measure(root, binaries, renderer, size):
             raise RuntimeError("Files exited before filling thumbnails")
 
         rows.append(capture("thumbnails"))
+
+        with closing(open_dbus_connection(env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+            for _ in range(3):
+                assert notify(bus) > 0
+
+        rows.append(capture("notifications"))
         desktop.key("Super+n")
         rows.append(capture("panel-popup"))
         desktop.key("Escape")
         start = time.monotonic_ns()
         desktop.key("Print")
         desktop.mapped(b'namespace="screenshot"')
-        rows.append(capture("screenshot", screenshot_map_ns=time.monotonic_ns() - start))
-        desktop.pointer("drag left 230 230", "move 460 460", "button left up")
+        shot = capture("screenshot", screenshot_map_ns=time.monotonic_ns() - start)
+        rows.append(shot)
+        pid = next(row["pid"] for row in shot["settled"] if row["name"] == "screenshot")
+        width, height = map(int, size.split("x"))
+        desktop.pointer(f"move {width // 2 + 85} 32", "button left down", "button left up")
+        desktop.pointer(f"move {width // 2} {height // 2}", "button left down", "button left up")
         paste = host.child(
             stack,
             [
@@ -198,11 +217,16 @@ def measure(root, binaries, renderer, size):
             ],
             env,
         )
-        desktop.key("Ctrl+c")
-        assert paste.stdout.readline() == b"copied\n"
-        assert desktop.run("wl-paste", "--type", "image/png").startswith(b"\x89PNG\r\n\x1a\n")
+
+        with process_peak(pid) as peak:
+            start = time.monotonic_ns()
+            desktop.key("Ctrl+c")
+            assert paste.stdout.readline() == b"copied\n"
+            export_ns = time.monotonic_ns() - start
+
+        assert dimensions(desktop.run("wl-paste", "--type", "image/png")) == (width, height)
         desktop.key("Escape")
-        copied = capture("screenshot-clipboard")
+        copied = capture("screenshot-clipboard", export_ns=export_ns, screenshot_peak=peak)
         assert any(row["name"] == "screenshot" for row in copied["settled"])
         rows.append(copied)
         paste.terminate()
@@ -216,6 +240,12 @@ def measure(root, binaries, renderer, size):
 
         desktop.key("Super+2", "Super+1")
         rows.append(capture("five-windows"))
+        (authority_file,) = root.glob("wm-X*-*.auth")
+        compositor = authority_file.stem.rsplit("-", 1)[1]
+        xclient = host.child(stack, ["wm-bench", "xsurface", compositor, "keys", "0"], env)
+        assert xclient.stdout.readline().startswith(b"connect ")
+        assert xclient.stdout.readline().startswith(b"enter")
+        rows.append(capture("xwayland"))
         desktop.key("Super+d")
 
         for name, args, label in (
@@ -223,15 +253,12 @@ def measure(root, binaries, renderer, size):
             ("wm-calibrate", [], b"wm-calibrate"),
         ):
             process = host.child(stack, [name, *args], env)
-            roots.append(process.pid)
             desktop.mapped(label)
             rows.append(capture(name))
             desktop.key("Escape")
             process.wait(timeout=10)
-            roots.pop()
 
         lock = host.child(stack, ["lock"], env | {"LOCK_HELPER": shutil.which("true")})
-        roots.append(lock.pid)
         assert b"drawn\n" in iter(lock.stdout.readline, b"")
         rows.append(capture("lock"))
         desktop.key("a", "Return")
@@ -246,7 +273,10 @@ def measure(root, binaries, renderer, size):
 
         wait_for_authentication_agent(authority, "UnregisterAuthenticationAgent")
         assert session.wait(timeout=10) == 0
-        return rows
+        stop_tree.set()
+        monitor.join()
+
+        return rows, list(peaks.values())
 
 
 def scenarios(pairs, versions):
@@ -273,6 +303,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resume", action="store_true", help="continue a matching JSONL run")
     args = parser.parse_args()
+
+    if not shutil.which("Xwayland"):
+        parser.error("Xwayland is required on the sandbox PATH")
+
     versions = [("base", args.base.resolve())]
 
     if args.candidate:
@@ -291,6 +325,7 @@ def main():
 
     with args.output.open("a" if args.resume else "x") as output:
         for scenario in pending:
+            started_at_ns = time.time_ns()
             print(
                 *(scenario[key] for key in ("pair", "size", "renderer", "version")),
                 file=sys.stderr,
@@ -301,14 +336,21 @@ def main():
                 tempfile.TemporaryDirectory(prefix="ram-") as directory,
                 scenario_deadline(90, label="RAM session"),
             ):
-                rows = measure(
+                rows, peaks = measure(
                     Path(directory),
                     Path(scenario["binaries"]),
                     scenario["renderer"],
                     scenario["size"],
                 )
 
-            print(json.dumps(dict(**scenario, rows=rows)), file=output, flush=True)
+            result = dict(
+                **scenario,
+                rows=rows,
+                peaks=peaks,
+                started_at_ns=started_at_ns,
+                finished_at_ns=time.time_ns(),
+            )
+            print(json.dumps(result), file=output, flush=True)
 
 
 if __name__ == "__main__":
