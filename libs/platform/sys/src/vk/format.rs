@@ -5,6 +5,7 @@ use std::ptr::{from_mut, from_ref};
 
 /// `VK_FORMAT_B8G8R8A8_UNORM`, memory layout of DRM `XRGB8888` / `ARGB8888`.
 const VK_FORMAT_B8G8R8A8_UNORM: u32 = 44;
+const VK_FORMAT_R8G8B8A8_UNORM: u32 = 37;
 
 /// `VK_FORMAT_A2R10G10B10_UNORM_PACK32`, layout of DRM `XRGB2101010` / `ARGB2101010`.
 const VK_FORMAT_A2R10G10B10_UNORM_PACK32: u32 = 58;
@@ -53,6 +54,8 @@ const VK_ERROR_FORMAT_NOT_SUPPORTED: i32 = -11;
 pub enum Format {
     XR24,
     AR24,
+    XB24,
+    AB24,
     XR30,
     AR30,
     /// Y'CbCr 4:2:0: a luma plane and an interleaved CbCr plane, 8 bits.
@@ -124,6 +127,7 @@ impl Format {
     pub(super) fn raw(self) -> u32 {
         match self {
             Format::XR24 | Format::AR24 => VK_FORMAT_B8G8R8A8_UNORM,
+            Format::XB24 | Format::AB24 => VK_FORMAT_R8G8B8A8_UNORM,
             Format::XR30 | Format::AR30 => VK_FORMAT_A2R10G10B10_UNORM_PACK32,
             Format::NV12 => VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
             Format::P010 => VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16,
@@ -138,6 +142,8 @@ impl Format {
         Some(match &code {
             b"XR24" => Format::XR24,
             b"AR24" => Format::AR24,
+            b"XB24" => Format::XB24,
+            b"AB24" => Format::AB24,
             b"XR30" => Format::XR30,
             b"AR30" => Format::AR30,
             b"NV12" => Format::NV12,
@@ -156,7 +162,7 @@ impl Format {
     /// Plane geometry; host copies store the planes tightly packed, in order.
     pub(super) fn planes(self) -> &'static [PlaneShape] {
         match self {
-            Format::XR24 | Format::AR24 | Format::XR30 | Format::AR30 => &PACKED,
+            Self::XR24 | Self::AR24 | Self::XB24 | Self::AB24 | Self::XR30 | Self::AR30 => &PACKED,
             Format::NV12 => &NV12,
             Format::P010 => &P010,
             Format::YUYV => &YUYV,
