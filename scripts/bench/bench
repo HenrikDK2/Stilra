@@ -81,8 +81,7 @@ def run_report(quick, release, competitors):
         out = Path(directory)
         snapshot = build_snapshot(out, release=release)
         os.environ["WM_BENCH_WALLPAPER_CACHE"] = str(out / "wallpapers")
-        # The baseline's 5120x1440 compose rows drift under neighbours; quick stays slot-pinned.
-        claim_timed(exclusive=not quick)
+        claim_timed()
         report(quick, out, snapshot, competitors=competitors)
 
 

@@ -13,7 +13,6 @@ Fixed content: text, ui and photo windows.
 """
 
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -23,6 +22,7 @@ import time
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_slot import claim
 from bench_stats import counters, pss, stats
 from flow_session import BIN, line, session
 
@@ -176,13 +176,12 @@ def main():
     args = parse_args()
     sizes = ["640x480"] if args.smoke else [args.size] if args.size else SIZES
 
-    with open("/tmp/wm-bench.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    claim()
 
-        for size in sizes:
-            for scenario in (args.scenario,) if args.scenario else SCENARIOS:
-                for animated in (True, False):
-                    report(args, size, scenario, animated)
+    for size in sizes:
+        for scenario in (args.scenario,) if args.scenario else SCENARIOS:
+            for animated in (True, False):
+                report(args, size, scenario, animated)
 
 
 if __name__ == "__main__":

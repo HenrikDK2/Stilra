@@ -22,15 +22,15 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 
 ## Slots
 
-- `scripts/lib/bench_slot.py`: each slot is one physical core with both SMT siblings, intersected with the current CPU affinity mask. The lowest core stays free for the desktop. Stage 2 claims the slot on the host before entering the sandbox.
-- Claims queue in arrival order for each slot. A claim for a disjoint slot can proceed while an earlier claim waits. Exclusive claims queue against every slot. Claims drop abandoned tickets and report elapsed wait time.
+- `scripts/lib/bench_slot.py` assigns each slot one physical core with both SMT siblings, intersected with the current CPU affinity mask. The lowest core stays free for the desktop. Use `scripts/dev/sandbox --bench COMMAND` to claim on the host and pass the pinned slot into the sandbox.
+- Claims queue in arrival order for each slot. A claim for a disjoint slot can proceed while an earlier claim waits. Claims drop abandoned tickets, skip machine-wide tickets from older runners, and report elapsed wait time.
 - Slot IDs come from the full topology. Restricting CPU affinity can shrink or hide a slot while preserving its ID and lock path.
-- `WM_BENCH_SLOT=<n>` picks slot n. `WM_BENCH_SLOT=none`: exclusive, waits for every slot bench and blocks new ones (final quiet runs). `WM_BENCH_LOCK_DIR` moves the lock files.
+- `WM_BENCH_SLOT=<n>` picks slot n. Leave it unset to take an available slot. `WM_BENCH_LOCK_DIR` moves the lock files.
 - GPU, memory bandwidth and L3 stay shared between slots. On the 5800X3D, each slot has its own L2 cache and all slots share the same 96 MiB L3.
 - Machine (5800X3D, owner keeps core 0, mask CPUs 1-7,9-15): slots 0–5 cover cores 2–7 in order. Slot 6 covers core 1 (CPUs 1,9). Pin builds to keep them off active benchmark slots.
 - Older runners use a separate queue. Slots on previously available cores share their legacy two-core group lock, so an older runner holding that lock can block both cores until it exits.
 
-Use `WM_BENCH_SLOT=none` for absolute baselines. Match neighbour load for slot-pinned comparisons.
+Alternate A/B and B/A runs on the same slot and match neighbour load for comparisons, including wide outputs.
 
 ## Scenarios
 

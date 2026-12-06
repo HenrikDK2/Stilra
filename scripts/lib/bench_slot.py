@@ -7,7 +7,6 @@ GPU, memory bandwidth and L3 stay shared between slots.
 
     WM_BENCH_SLOT unset   take the first free slot when no earlier request needs it
     WM_BENCH_SLOT=<n>     claim slot n
-    WM_BENCH_SLOT=none    exclusive whole-machine mode: waits for every slot bench, blocks new ones
 
 Example:
 
@@ -24,17 +23,15 @@ import sys
 import time
 
 LOCK_DIRECTORY = os.environ.get("WM_BENCH_LOCK_DIR", "/tmp")
-MACHINE_LOCK = f"{LOCK_DIRECTORY}/wm-bench.lock"
 SLOT_LOCK = f"{LOCK_DIRECTORY}/wm-bench-slot-{{}}.lock"
 PAIR_LOCK = f"{LOCK_DIRECTORY}/wm-bench-pair-{{}}.lock"
 QUEUE_LOCK = f"{LOCK_DIRECTORY}/wm-bench-queue.lock"
-# Old runners use a separate FIFO with blank tickets. Their machine and group locks still apply.
+# Old runners can use a separate FIFO with blank tickets.
 QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-slot-queue"
 QUEUE_POLL_SECONDS = 0.05
 LEGACY_CORES_PER_SLOT = 2
 ACTIVE = "WM_BENCH_SLOT_ACTIVE"
 SELECTOR = "WM_BENCH_SLOT"
-EXCLUSIVE = "none"
 TOPOLOGY = "/sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list"
 
 # Open lock files; closing one would release it, so they live until the process exits.
@@ -110,7 +107,7 @@ def ticket(candidates):
         sequence = max((int(path.name) for path in QUEUE_DIRECTORY.iterdir()), default=0) + 1
         path = QUEUE_DIRECTORY / str(sequence)
         owner = lock(path, fcntl.LOCK_EX)
-        requested = " ".join(map(str, candidates)) or EXCLUSIVE
+        requested = " ".join(map(str, candidates))
         owner.write(f"{os.getpid()} {requested}\n")
         owner.flush()
 
@@ -128,8 +125,7 @@ def eligible_slots(own, candidates):
 
     for path in sorted(QUEUE_DIRECTORY.iterdir(), key=lambda entry: int(entry.name)):
         if path == own:
-            available = tuple(index for index in candidates if index not in blocked)
-            return available if not candidates or available else None
+            return tuple(index for index in candidates if index not in blocked)
 
         if stale := lock(path, fcntl.LOCK_EX | fcntl.LOCK_NB):
             with stale:
@@ -137,14 +133,19 @@ def eligible_slots(own, candidates):
 
             continue
 
-        pid, *requested = path.read_text().split()
+        record = path.read_text().split()
+
+        if not record:
+            continue
+
+        pid, *requested = record
 
         if not Path(f"/proc/{pid}").exists():
             path.unlink()
             continue
 
-        if not candidates or requested == [EXCLUSIVE]:
-            return None
+        if requested == ["none"]:
+            continue  # Older runners can still own machine-wide tickets.
 
         blocked.update(map(int, requested))
 
@@ -152,16 +153,6 @@ def eligible_slots(own, candidates):
 
 
 def try_claim(candidates):
-    mode = fcntl.LOCK_SH if candidates else fcntl.LOCK_EX
-    machine = lock(MACHINE_LOCK, mode | fcntl.LOCK_NB)
-
-    if machine is None:
-        return None
-
-    if not candidates:
-        held.append(machine)
-        return EXCLUSIVE
-
     for index in candidates:
         # Older worktrees lock both cores exclusively. Share their group lock while
         # independently locking one core so old and new runners can safely coexist.
@@ -172,12 +163,10 @@ def try_claim(candidates):
             continue
 
         if slot := lock(PAIR_LOCK.format(index), fcntl.LOCK_EX | fcntl.LOCK_NB):
-            held.extend((machine, group, slot))
+            held.extend((group, slot))
             return index
 
         group.close()
-
-    machine.close()
 
     return None
 
@@ -191,7 +180,7 @@ def claim_queued(candidates):
             with lock(QUEUE_LOCK, fcntl.LOCK_EX):
                 eligible = eligible_slots(own, candidates)
 
-                if eligible is not None and (index := try_claim(eligible)) is not None:
+                if (index := try_claim(eligible)) is not None:
                     return index, time.monotonic() - start
 
             if not announced:
@@ -201,22 +190,24 @@ def claim_queued(candidates):
             time.sleep(QUEUE_POLL_SECONDS)
 
 
-def claim(exclusive=False):
-    """Claim a slot and pin to it, or take the whole machine; call after builds, before wm starts.
+def claim():
+    """Claim a slot and pin to it. Call after builds, before wm starts.
 
     Idempotent: a bench started by another bench inherits the parent's claim.
-    Pass `exclusive=True` for scenarios too shared-resource heavy to measure beside others.
     """
-    if os.environ.get(ACTIVE):
+    if os.environ.get(ACTIVE) not in (None, "", "none"):
         return
 
     selector = os.environ.get(SELECTOR, "")
     available = slots()
 
-    if exclusive or selector == EXCLUSIVE:
-        candidates = ()
-    elif selector:
-        choice = int(selector)
+    if selector:
+        try:
+            choice = int(selector)
+        except ValueError:
+            raise SystemExit(
+                f"invalid benchmark slot {selector!r}; use a numeric slot or unset WM_BENCH_SLOT"
+            ) from None
 
         if choice not in available:
             raise SystemExit(f"bench slot {choice} unavailable in current CPU affinity")
@@ -225,12 +216,11 @@ def claim(exclusive=False):
     else:
         candidates = tuple(available)
 
+    if not candidates:
+        raise SystemExit("no CPU slots in current affinity; use sandbox --bench on the host")
+
     index, elapsed = claim_queued(candidates)
     os.environ[ACTIVE] = str(index)
-
-    if index == EXCLUSIVE:
-        print(f"bench slot: exclusive, waited {elapsed:.3f}s", file=sys.stderr, flush=True)
-        return
 
     os.sched_setaffinity(0, available[index])
     cpus = format_cpu_list(available[index])

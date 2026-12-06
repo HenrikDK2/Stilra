@@ -6,7 +6,7 @@ import signal
 import sys
 import time
 
-from bench_slot import SELECTOR, claim
+from bench_slot import ACTIVE, SELECTOR, claim
 
 
 @contextmanager
@@ -20,13 +20,16 @@ def phase(label):
         print(f"bench {label}: {time.monotonic() - start:.3f}s", file=sys.stderr, flush=True)
 
 
-def claim_timed(*, exclusive=False):
+def claim_timed():
     """Announce the request before blocking and print the elapsed wait after acquiring."""
-    selector = "none" if exclusive else os.environ.get(SELECTOR) or "auto"
+    if os.environ.get(ACTIVE) not in (None, "", "none"):
+        return
+
+    selector = os.environ.get(SELECTOR) or "auto"
     print(f"bench pid {os.getpid()} waiting for slot {selector}", file=sys.stderr, flush=True)
 
     with phase("slot wait"):
-        claim(exclusive=exclusive)
+        claim()
 
 
 @contextmanager

@@ -65,7 +65,7 @@ def parse_options():
 
 
 def run_locked(case, size, fullscreen):
-    """Run one measurement; `main` holds the exclusive bench claim.
+    """Run one measurement on the slot held by `main`.
 
     Returns the result row and whether it failed; a failure carries an `error` field.
     """
@@ -150,8 +150,7 @@ def main():
         return
 
     options = parse_options()
-    # Other compositors use every core and the whole GPU: only a quiet machine is a fair race.
-    claim(exclusive=True)
+    claim()
     rows = collect_pairs(options) if options.pairs else collect_rows(options)
     write_report(options.output, rows)
 

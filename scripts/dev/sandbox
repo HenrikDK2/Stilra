@@ -43,8 +43,13 @@ def host_state_paths(home):
 
 
 def run():
+    bench = sys.argv[1:2] == ["--bench"]
+
+    if bench:
+        del sys.argv[1]
+
     if not sys.argv[1:]:
-        sys.exit("usage: sandbox COMMAND [ARG ...]")
+        sys.exit("usage: sandbox [--bench] COMMAND [ARG ...]")
 
     bwrap = shutil.which("bwrap")
 
@@ -56,6 +61,12 @@ def run():
 
     if target != repo / ".target":
         sys.exit("sandbox requires build output in the worktree .target")
+
+    if bench:
+        sys.path.insert(0, str(repo / "scripts/lib"))
+        from bench_slot import claim
+
+        claim()
 
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     state_paths = host_state_paths(home)

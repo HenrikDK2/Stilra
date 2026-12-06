@@ -34,7 +34,6 @@ SIDE_LETTERS = "AB"
 MIN_PAIR_SAMPLES = 16
 OUTPUT_SIZE_PATTERN = r"[1-9]\d{0,3}x[1-9]\d{0,3}"
 MIN_OUTPUT_DIMENSION = 5
-WIDE_OUTPUT_WIDTH = 5120
 MAX_OUTPUT_DIMENSION = 8192
 
 
@@ -212,9 +211,6 @@ def compare(args, directory, stack):
     # Alternate which side runs first in each pair to cancel drift.
     pairs = [[], []]
 
-    # Compose at 5120x1440 drifts under neighbours (docs/benchmarks/README.md, Slots).
-    claim_timed(exclusive=int(args.size.split("x")[0]) >= WIDE_OUTPUT_WIDTH)
-
     for pair in range(args.pairs):
         order = (0, 1) if pair % 2 == 0 else (1, 0)
 
@@ -329,6 +325,8 @@ def main():
 
             claim_stage2()
             os.environ["WM_BENCH_REVISION"] = git_revision()
+        else:
+            claim_timed()
 
         return sp.call(
             [ROOT / "scripts/dev/sandbox", __file__, "--sandboxed", *sys.argv[1:]], cwd=ROOT

@@ -172,7 +172,7 @@ def main():
         parser.error("pairs and count must be positive")
 
     signal.signal(signal.SIGALRM, deadline)
-    claim(exclusive=True)
+    claim()
     base, trial = args.base.resolve(), args.trial.resolve()
     versions = (("base", base), ("trial", trial))
 
