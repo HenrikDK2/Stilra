@@ -87,6 +87,7 @@ guard. The problem summary must omit an older rotated warning.
 | `files/properties` | files-trash |
 | `files/removable` | files-trash |
 | `files/rename` | files-trash |
+| `files/run` | files-trash |
 | `files/thumbnails` | files-trash |
 | `files/trash` | files-trash |
 | `files/undo` | files-trash |

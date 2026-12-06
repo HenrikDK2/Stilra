@@ -9,7 +9,7 @@ use files_ops::{
     extract::Placement,
     fileops::{Job, Progress},
     lanes::Priority,
-    loader::Task,
+    loader::{FileAction, Task},
 };
 
 use stilra_app::{ui::TextEdit, wl::KeyEvent};
@@ -87,42 +87,57 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn probe_archive(&mut self, path: PathBuf, intent: ArchiveIntent) {
+    pub(in crate::app) fn probe_file_action(&mut self, path: PathBuf, intent: ArchiveIntent) {
         let generation = self.navigation.generation;
 
         if self.lanes.load(
             generation,
             self.mounts.device(&path),
             Priority::Visible,
-            Task::ArchiveProbe(path.clone()),
+            Task::FileAction {
+                path: path.clone(),
+                archive_only: matches!(intent, ArchiveIntent::Folder),
+            },
         ) {
             self.ops.archive.probe = Some((generation, path, intent));
         }
     }
 
-    pub(in crate::app) fn archive_probe_reply(&mut self, token: u64, path: PathBuf, archive: bool) {
+    pub(in crate::app) fn file_action_reply(
+        &mut self,
+        token: u64,
+        path: PathBuf,
+        action: FileAction,
+    ) {
         if token != self.navigation.generation
             || !self
                 .ops
                 .archive
                 .probe
                 .as_ref()
-                .is_some_and(|(generation, pending, _)| *generation == token && *pending == path)
+                .is_some_and(|(generation, pending, intent)| {
+                    *generation == token
+                        && *pending == path
+                        && matches!(intent, ArchiveIntent::Folder)
+                            == matches!(action, FileAction::ArchiveOnly(_))
+                })
         {
             return;
         }
 
         let (_, _, intent) = self.ops.archive.probe.take().expect("matching probe");
 
-        match intent {
-            ArchiveIntent::Open if archive => self.begin_extract(path, false),
-            ArchiveIntent::Open => self.open_with_default(path),
-            ArchiveIntent::Folder if archive => self.begin_extract(path, true),
-            ArchiveIntent::Folder => {}
-            ArchiveIntent::Menu(at, serial) => {
+        match (intent, action) {
+            (ArchiveIntent::Open, FileAction::Run) => self.run_file(&path),
+            (ArchiveIntent::Open, FileAction::Extract) => self.begin_extract(path, false),
+            (ArchiveIntent::Open, FileAction::OpenWith) => self.open_with_default(path),
+            (ArchiveIntent::Folder, FileAction::ArchiveOnly(true)) => {
+                self.begin_extract(path, true);
+            }
+            (ArchiveIntent::Menu(at, serial), action) => {
                 let enabled = self.ops.archive.available;
 
-                let kind = if archive {
+                let kind = if matches!(action, FileAction::Extract) {
                     self.trace
                         .emit(format_args!("files-archive-menu enabled={enabled}"));
 
@@ -134,10 +149,11 @@ impl App {
 
                     MenuKind::Archive(enabled, serial)
                 } else {
-                    MenuKind::Context(serial)
+                    MenuKind::Context(serial, matches!(action, FileAction::Run))
                 };
                 self.show_menu(kind, at, Some(path));
             }
+            _ => {}
         }
     }
 

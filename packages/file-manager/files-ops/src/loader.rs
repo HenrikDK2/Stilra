@@ -25,6 +25,13 @@ use crate::{
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
 
+pub enum FileAction {
+    Run,
+    Extract,
+    OpenWith,
+    ArchiveOnly(bool),
+}
+
 pub struct PlaceWatch {
     pub id: WatchId,
     name: Option<OsString>,
@@ -57,7 +64,7 @@ impl PlaceWatch {
 }
 
 pub enum Task {
-    ArchiveProbe(PathBuf),
+    FileAction { path: PathBuf, archive_only: bool },
     Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Applications(PathBuf, bool),
@@ -78,7 +85,7 @@ pub enum Task {
 }
 
 pub enum Loaded {
-    ArchiveProbe(PathBuf, bool),
+    FileAction(PathBuf, FileAction),
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
     Applications(PathBuf, bool, Box<crate::apps::Choices>),
@@ -105,9 +112,17 @@ impl Task {
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
         match self {
-            Self::ArchiveProbe(path) => {
-                let archive = crate::archiver::probe(&path).is_some();
-                Loaded::ArchiveProbe(path, archive)
+            Self::FileAction { path, archive_only } => {
+                let action = if archive_only {
+                    FileAction::ArchiveOnly(crate::archiver::probe(&path).is_some())
+                } else if stilra_desktop::is_runnable_file(&path) {
+                    FileAction::Run
+                } else if crate::archiver::probe(&path).is_some() {
+                    FileAction::Extract
+                } else {
+                    FileAction::OpenWith
+                };
+                Loaded::FileAction(path, action)
             }
             Self::Archiver(command) => {
                 let found = crate::archiver::executable(command.as_ref()).is_some();
