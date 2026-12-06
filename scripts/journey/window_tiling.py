@@ -26,6 +26,15 @@ def normal_default(desktop, baseline):
         desktop.key("Super+Right")
         outline(desktop, "first window did not take the right half", lambda box: box == right_tile)
 
+    desktop.key("Super+2")
+
+    try:
+        with ExitStack() as stack:
+            client(stack, desktop, FOOT, FOOT_MAP)
+            center_drop(desktop, baseline, ((left - 1, top + 32),))
+    finally:
+        desktop.key("Super+1")
+
 
 def wide_default(desktop, stack):
     desktop.step("measure the usable area with an explicit one-column layout")
@@ -53,6 +62,7 @@ def wide_default(desktop, stack):
     with config_edit(desktop, lambda config: config + "\ngaps {\n inner = 11\n outer = 11\n}\n"):
         client(stack, desktop, FOOT, FOOT_MAP)
         outline(desktop, "wide master did not reserve empty columns", lambda box: box == master)
+        center_drop(desktop, master, ((master[0] - 1, top + gap + 32),))
 
         with ExitStack() as sides_stack:
             for expected in sides:
@@ -65,6 +75,60 @@ def wide_default(desktop, stack):
 
             desktop.key("Super+Right")
             outline(desktop, "wide master moved after opening sides", lambda box: box == master)
+            desktop.key("Super+Right")
+            outline(desktop, "right tile did not take focus", lambda box: box == sides[0])
+
+            left, top, right, bottom = master
+            lower = top + (bottom - top + 1 - gap) // 2 + gap
+            center_drop(
+                desktop,
+                (left, lower, right, bottom),
+                ((left + 32, top + 32), (left - 1, lower + 32), (right + 1, lower + 32)),
+                start=((sides[0][0] + sides[0][2]) // 2, (top + bottom) // 2),
+            )
+
+
+def center_drop(desktop, target, outside, *, start=None):
+    desktop.step("highlight the center drop slot and tile foot into that exact rectangle")
+    left, top, right, bottom = target
+    center = ((left + right) // 2, (top + bottom) // 2)
+
+    with held_drag(desktop, "left", start or center) as send:
+        if start:
+            send(f"move {center[0]} {center[1]}")
+
+        outline(
+            desktop,
+            "foot did not float over the drop slot",
+            lambda box: box[2] - box[0] < 900 and box[0] < center[0] < box[2],
+        )
+        before = desktop.until_frame(lambda frame: True)
+
+        with deadline("center preview did not match the final tile"):
+            desktop.until_frame(
+                lambda frame: preview_matches(frame, target, outside, before),
+                trigger=lambda: send("key 42 down"),
+            )
+
+        send("key 42 up")
+
+    outline(desktop, "center drop did not match the highlighted tile", lambda box: box == target)
+
+
+def preview_matches(frame, target, outside, before=None):
+    left, top, right, bottom = target
+    inside = ((left, top + 32), (right, top + 32), (left + 32, bottom))
+
+    def original(x, y):
+        return before.pixel(x, y) if before else BLUE
+
+    return all(
+        all(
+            abs(value - channel * 0.55) <= 2
+            for value, channel in zip(frame.pixel(x, y), original(x, y), strict=True)
+        )
+        for x, y in inside
+    ) and all(frame.pixel(x, y) == original(x, y) for x, y in outside)
 
 
 def client(stack, desktop, argv, label):
@@ -89,12 +153,13 @@ def tile_zones(desktop, baseline):
 
 
 def check_zones(desktop, baseline):
-    desktop.step("show all three zones during a Shift drag and drop into the empty right zone")
+    desktop.step("highlight only the empty right zone and drop into it")
     gap = 13  # 11 logical pixels at scale 1.15.
     left, top, right, bottom = baseline
     available = right - left + 1 - 4 * gap
     starts = (left + gap, left + 2 * gap + available // 4, left + 3 * gap + 3 * available // 4)
     target = (starts[2], top + gap, right - gap, bottom - gap)
+    outside = tuple((x, top + gap + 32) for x in (*starts[:2], starts[2] - 1))
     center = ((left + right) // 2, (top + bottom) // 2)
 
     with config_edit(
@@ -121,15 +186,8 @@ gaps {
             send("key 42 up")
             send(f"move {(starts[2] + right) // 2} {(top + 3 * bottom) // 4}")
 
-            def preview(frame):
-                y = top + gap + 32
-
-                return all(
-                    frame.pixel(x, y) != BLUE and frame.pixel(x - 1, y) == BLUE for x in starts
-                )
-
-            with deadline("Shift drag did not show all three zone outlines"):
-                desktop.until_frame(preview)
+            with deadline("Shift drag did not highlight only the empty right zone"):
+                desktop.until_frame(lambda frame: preview_matches(frame, target, outside))
 
         outline(desktop, "drop did not reserve the 25% right zone", lambda box: box == target)
 

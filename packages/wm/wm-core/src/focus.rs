@@ -6,7 +6,7 @@ mod navigation;
 mod stack;
 mod tile_drop;
 mod tiling;
-pub use tile_drop::{TileDrop, TileZones};
+pub use tile_drop::TileDrop;
 
 use crate::config::App;
 use crate::floating::bounded;

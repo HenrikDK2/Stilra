@@ -10,7 +10,6 @@ mod hooks;
 mod path;
 mod preview;
 mod workspace_swipe;
-pub(crate) use preview::Highlight;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
@@ -95,10 +94,7 @@ impl Animations {
 
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
-        !self.tracks.is_empty()
-            || !self.ghosts.is_empty()
-            || !self.fades.is_empty()
-            || self.preview.active()
+        !self.tracks.is_empty() || !self.ghosts.is_empty() || !self.fades.is_empty()
     }
 
     /// Windows are drawn away from their committed geometry; shortcuts that
