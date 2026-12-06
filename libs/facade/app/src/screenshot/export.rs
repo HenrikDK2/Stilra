@@ -7,7 +7,7 @@ use std::{
 };
 
 use stilra_dbus::{Connection, Message, Type, Value};
-use stilra_image::{Image, Png};
+use stilra_image::Png;
 use stilra_os::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
@@ -68,19 +68,11 @@ impl Editor {
 pub(super) fn png(pixels: &[u32], stride: usize, crop: Rect) -> io::Result<Vec<u8>> {
     let width = crop.width as usize;
     let height = crop.height as usize;
-    let pixels = (crop.y..crop.bottom())
-        .flat_map(|y| {
-            let start = y as usize * stride + crop.x as usize;
-            pixels[start..start + width].iter().copied()
-        })
-        .collect();
+    let start = crop.y as usize * stride + crop.x as usize;
 
-    Png::encode(&Image {
-        width,
-        height,
-        pixels,
-    })
-    .map_err(io::Error::other)
+    Png::default()
+        .write_rows(&pixels[start..], width, height, stride)
+        .map_err(io::Error::other)
 }
 
 pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
