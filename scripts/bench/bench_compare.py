@@ -43,6 +43,11 @@ PRIMARY = {
 }
 RESOURCE_METRICS = ("cpu_ns", "rss_kib", "pss_kib", "wakeups", "gpu_ns")
 MINIMAL_RESOURCE_AREAS = {"idle", "files", "panel", "swipe", "churn", "energy", "energy-idle"}
+SHARED_COMPONENT_WINDOW = {
+    "Editor configure to commit",
+    "Editor save to publish",
+    "Power menu hide",
+}
 
 
 def row_area(operation, effects):
@@ -129,6 +134,8 @@ def load(path):
                 del metrics[name]
 
             metrics["cpu_ns_per_event"] = latency["p50"]
+        elif operation in SHARED_COMPONENT_WINDOW:
+            metrics = {name: latency[name] for name in LATENCY}
         elif areas[key] == "xwayland":
             # The CPU/event row owns the mixed run's shared resource window.
             if operation not in ("Xwayland idle", "Xwayland Vulkan XCB frame interval"):

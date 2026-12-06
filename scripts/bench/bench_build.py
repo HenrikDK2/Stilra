@@ -18,6 +18,7 @@ COMPONENT_CLIENTS = {
     "editor_frames": "screenshot",
     "calibrate_frames": "wm-calibrate",
     "osd_frames": "osd",
+    "lock_frames": "lock",
 }
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
 COMPANIONS = {

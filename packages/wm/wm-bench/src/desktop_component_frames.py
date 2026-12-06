@@ -3,10 +3,13 @@
 from collections import deque
 import os
 import re
+import shutil
 import struct
 import subprocess as sp
 
+import bench_session as bench
 from bench_drag import PointerClient
+from bench_stats import counters
 from bench_session import CLOCK, TIMEOUT, WARMUP, receive, session
 from desktop_wallpaper import wallpaper
 from directory_events import DirectoryEvents, MOVED_TO
@@ -165,7 +168,34 @@ def osd_frames(count):
     return {"Power menu show commit": show[WARMUP:], "Power menu hide": hide[WARMUP:]}
 
 
-FRAME_SCENARIOS = (wallpaper, editor_frames, calibrate_frames, osd_frames)
+def lock_frames(count):
+    latency, cpu = [], []
+
+    with session() as desktop:
+        image = bench.wallpaper_image(desktop.bench, desktop.path, bench.SIZE)
+        env = desktop.env | {"LOCK_WALLPAPER": str(image), "LOCK_HELPER": shutil.which("true")}
+
+        for _ in desktop.trials(count):
+            start = CLOCK()
+            client = desktop.process([desktop.bench.with_name("lock")], env=env, stdout=sp.PIPE)
+            receive(client, "drawn")
+            latency.append(CLOCK() - start)
+            cpu.append(counters(client.pid).cpu_ns)
+            desktop.send("a")
+            desktop.send("Return")
+
+            if client.wait(timeout=TIMEOUT):
+                raise RuntimeError("lock failed to unlock")
+
+        desktop.finish()
+
+    return {
+        "Lock launch to drawn": latency[WARMUP:],
+        "Lock startup CPU/event": [sum(cpu[WARMUP:]) // count],
+    }
+
+
+FRAME_SCENARIOS = (wallpaper, editor_frames, calibrate_frames, osd_frames, lock_frames)
 COMPONENT_SCENARIOS = (
     *(scenario.__name__ for scenario in FRAME_SCENARIOS),
     "wallpaper_kernels",
