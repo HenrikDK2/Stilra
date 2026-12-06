@@ -48,6 +48,7 @@ struct probe {
 
 struct consumer {
 	int webrtc;
+	int hash;
 	struct pw_main_loop *loop;
 	struct pw_context *context;
 	struct pw_core *core;
@@ -238,7 +239,7 @@ static void on_process(void *data)
 		printf(" crop=none");
 	}
 
-	if (self->webrtc && pixels && stride > 0 && buffer->datas[0].chunk->size > 0) {
+	if ((self->hash || self->webrtc) && pixels && stride > 0 && buffer->datas[0].chunk->size > 0) {
 		uint32_t hash = 2166136261u;
 		for (uint32_t y = 0; y < size.height; y++)
 			for (uint32_t x = 0; x < size.width * 4; x++)
@@ -449,6 +450,13 @@ int main(int argc, char **argv)
 	uint32_t param_count = 0;
 	int fd;
 
+	if (argc > 1 && strcmp(argv[1], "--hash") == 0) {
+		self.hash = 1;
+		argv[1] = argv[0];
+		argv++;
+		argc--;
+	}
+
 	if (argc > 1 && (strcmp(argv[1], "--dmabuf") == 0 || strcmp(argv[1], "--webrtc") == 0)) {
 		self.webrtc = strcmp(argv[1], "--webrtc") == 0;
 		self.dmabuf = 1;
@@ -458,7 +466,7 @@ int main(int argc, char **argv)
 	}
 
 	if (argc < 3 || parse_probes(&self, argc, argv) < 0) {
-		fprintf(stderr, "usage: %s [--dmabuf] FD TARGET [X,Y ...]\n", argv[0]);
+		fprintf(stderr, "usage: %s [--hash] [--dmabuf|--webrtc] FD TARGET [X,Y ...]\n", argv[0]);
 		return 2;
 	}
 

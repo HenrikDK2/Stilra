@@ -66,6 +66,8 @@ pub struct Canvas {
     pub(super) hdr: Option<OutputStage>,
     pub(super) sdr: Option<super::layers::EffectImage>,
     pub(super) capture: Option<Staging>,
+    /// Region written to the persistent capture mappings by this submission.
+    pub(super) capture_area: Option<Area>,
     pub(super) capture_ready: bool,
     pub(super) capture_codes: Option<Staging>,
     pub(super) codes_recorded: bool,
@@ -89,6 +91,7 @@ impl Canvas {
             hdr: None,
             sdr: None,
             capture: None,
+            capture_area: None,
             capture_ready: false,
             capture_codes: None,
             codes_recorded: false,
@@ -122,6 +125,7 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+        self.capture_area = None;
         self.capture_ready = false;
         self.codes_recorded = false;
 
@@ -325,7 +329,7 @@ impl Canvas {
 
         let (waits, stages) = self.dmabufs.waits();
         let fd = self.slot.submit_waiting(waits, stages)?;
-        self.capture_ready = self.capture.is_some();
+        self.capture_ready = self.capture_area.is_some();
         self.dmabufs.publish(fd.as_fd());
         self.created.clear();
 

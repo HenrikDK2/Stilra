@@ -9,7 +9,7 @@ use super::texture::{
     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
 
-use super::{Canvas, Uploads};
+use super::{Area, Canvas, Uploads};
 
 use std::io::{Error, Result};
 use std::ptr::null;
@@ -24,24 +24,45 @@ const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 const BYTES_PER_CODE: usize = 4;
 
 impl Uploads<'_> {
-    /// Include a tightly packed copy of the scene in the ordinary frame submission.
-    pub fn capture_output(&mut self, enabled: bool) -> Result<()> {
+    /// Download the changed scene region at its output offset in a persistent mapping.
+    /// The first download initializes the full image and returns its area.
+    pub fn capture_output(&mut self, enabled: bool, damage: Option<Area>) -> Result<Option<Area>> {
         let canvas = &mut self.canvas;
 
         if !enabled {
             canvas.capture = None;
             canvas.capture_codes = None;
-        } else if canvas.capture.is_none() {
-            let extent = canvas.target.extent;
-            let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
-            canvas.capture = Some(Staging::new(
+            return Ok(None);
+        }
+
+        let Some(mut area) = damage else {
+            return Ok(None);
+        };
+
+        let extent = canvas.target.extent;
+
+        if area.x < 0
+            || area.y < 0
+            || area.width == 0
+            || area.height == 0
+            || area.width > extent.width.saturating_sub(area.x as u32)
+            || area.height > extent.height.saturating_sub(area.y as u32)
+        {
+            return Err(Error::other("readback damage outside the output"));
+        }
+
+        if canvas.capture.is_none() {
+            area = canvas.full_readback_area();
+            canvas.capture = Some(Staging::readback(
                 canvas.target.graphics.clone(),
-                size,
+                extent.width as usize * extent.height as usize * BYTES_PER_CODE,
                 VK_BUFFER_USAGE_TRANSFER_DST_BIT,
             )?);
         }
 
-        Ok(())
+        canvas.capture_area = Some(area);
+
+        Ok(Some(area))
     }
 }
 
@@ -56,7 +77,7 @@ impl Canvas {
 
         let extent = self.target.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
-        let staging = Staging::new(
+        let staging = Staging::readback(
             self.target.graphics.clone(),
             size,
             VK_BUFFER_USAGE_TRANSFER_DST_BIT,
@@ -68,7 +89,12 @@ impl Canvas {
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         );
-        self.record_download(&staging);
+        self.record_download(
+            self.target.image,
+            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            &staging,
+            self.full_readback_area(),
+        );
         self.transition(
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -83,30 +109,48 @@ impl Canvas {
         Ok(staging.dump_bytes().to_vec())
     }
 
-    /// Records a copy of the whole attachment into `staging`, tightly packed.
-    /// The attachment must be in `TRANSFER_SRC_OPTIMAL` layout.
-    fn record_download(&self, staging: &Staging) {
+    fn full_readback_area(&self) -> Area {
         let extent = self.target.extent;
+
+        Area {
+            x: 0,
+            y: 0,
+            width: extent.width,
+            height: extent.height,
+        }
+    }
+
+    fn record_download(&self, image: Handle, layout: u32, staging: &Staging, area: Area) {
+        let pitch = self.target.extent.width;
+        let offset = area.y as u64 * u64::from(pitch) + area.x as u64;
         let copy = BufferImageCopy {
+            buffer_offset: offset * BYTES_PER_CODE as u64,
+            buffer_row_length: pitch,
             image_subresource: ImageSubresourceLayers {
                 aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
                 layer_count: 1,
                 ..Default::default()
             },
+            image_offset: Offset3D {
+                x: area.x,
+                y: area.y,
+                z: 0,
+            },
             image_extent: Extent3D {
-                width: extent.width,
-                height: extent.height,
+                width: area.width,
+                height: area.height,
                 depth: 1,
             },
-            ..Default::default()
+            buffer_image_height: 0,
         };
 
-        // SAFETY: staging has exactly enough space for tightly packed BGRA8, mip zero.
+        // SAFETY: image is in a transfer-readable layout. The selected rectangle
+        // is within both the image and the full-size tightly packed staging buffer.
         unsafe {
             (self.target.graphics.functions.download)(
                 self.slot.command,
-                self.target.image,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                image,
+                layout,
                 staging.buffer,
                 1,
                 &copy,
@@ -115,9 +159,9 @@ impl Canvas {
     }
 
     pub(super) fn record_capture(&self) {
-        if let Some(staging) = &self.capture {
+        if let (Some(staging), Some(area)) = (&self.capture, self.capture_area) {
             if let Some(scene) = &self.sdr {
-                self.record_codes(scene.image, staging);
+                self.record_codes(scene.image, staging, area);
                 self.record_host_read_barrier();
                 return;
             }
@@ -126,7 +170,12 @@ impl Canvas {
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             );
-            self.record_download(staging);
+            self.record_download(
+                self.target.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                staging,
+                area,
+            );
             self.transition(
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -158,11 +207,11 @@ impl Canvas {
         let extent = self.target.extent;
         let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
         let graphics = self.target.graphics.clone();
-        let staging = Staging::new(graphics.clone(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+        let staging = Staging::readback(graphics.clone(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
 
         self.slot.begin()?;
         self.acquire_pq();
-        self.record_codes(image, &staging);
+        self.record_codes(image, &staging, self.full_readback_area());
         self.record_host_read_barrier();
         self.release_pq();
         let submission = self.slot.submit();
@@ -184,25 +233,27 @@ impl Canvas {
     }
 
     pub(super) fn record_capture_codes(&mut self) -> Result<()> {
-        if let (Some(staging), Some(image)) = (&self.capture, self.code_image()) {
+        if let (Some(staging), Some(image), Some(mut area)) =
+            (&self.capture, self.code_image(), self.capture_area)
+        {
             if self.capture_codes.is_none() {
-                self.capture_codes = Some(Staging::new(
+                area = self.full_readback_area();
+                self.capture_codes = Some(Staging::readback(
                     self.target.graphics.clone(),
                     staging.len(),
                     VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                 )?);
             }
 
-            self.record_codes(image, self.capture_codes.as_ref().unwrap());
+            self.record_codes(image, self.capture_codes.as_ref().unwrap(), area);
             self.codes_recorded = true;
         }
 
         Ok(())
     }
 
-    fn record_codes(&self, image: Handle, staging: &Staging) {
+    fn record_codes(&self, image: Handle, staging: &Staging, area: Area) {
         let graphics = &self.target.graphics;
-        let extent = self.target.extent;
 
         let barrier = ImageMemoryBarrier {
             src_access_mask: VK_ACCESS_MEMORY_WRITE_BIT,
@@ -216,33 +267,12 @@ impl Canvas {
             ..Default::default()
         };
 
-        let copy = BufferImageCopy {
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_extent: Extent3D {
-                width: extent.width,
-                height: extent.height,
-                depth: 1,
-            },
-            ..Default::default()
-        };
-
-        // SAFETY: recording outside any pass; the code image stays in GENERAL,
-        // and staging holds exactly its tightly packed words.
+        // SAFETY: recording outside any pass; the code image stays in GENERAL.
         unsafe {
             record_image_barrier(graphics, self.slot.command, &barrier);
-            (graphics.functions.download)(
-                self.slot.command,
-                image,
-                VK_IMAGE_LAYOUT_GENERAL,
-                staging.buffer,
-                1,
-                &copy,
-            );
         }
+
+        self.record_download(image, VK_IMAGE_LAYOUT_GENERAL, staging, area);
     }
 
     /// Records a barrier making transfer writes visible to host reads.

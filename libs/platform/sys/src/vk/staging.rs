@@ -6,6 +6,8 @@ use std::rc::Rc;
 
 /// `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
 const HOST_VISIBLE_COHERENT: u32 = 0x2 | 0x4;
+/// `VK_MEMORY_PROPERTY_HOST_CACHED_BIT`.
+const HOST_CACHED: u32 = 0x8;
 
 /// Persistently mapped host-coherent buffer for image uploads and readback.
 pub(super) struct Staging {
@@ -20,6 +22,20 @@ pub(super) struct Staging {
 impl Staging {
     /// Creates a mapped buffer of `size` bytes with `VkBufferUsageFlags` `usage`.
     pub fn new(graphics: Rc<QuadPipelines>, size: usize, usage: u32) -> Result<Self> {
+        Self::mapped(graphics, size, usage, HOST_VISIBLE_COHERENT)
+    }
+
+    /// Readbacks prefer cached reads while uploads retain write-combined memory.
+    pub fn readback(graphics: Rc<QuadPipelines>, size: usize, usage: u32) -> Result<Self> {
+        Self::mapped(graphics, size, usage, HOST_VISIBLE_COHERENT | HOST_CACHED)
+    }
+
+    fn mapped(
+        graphics: Rc<QuadPipelines>,
+        size: usize,
+        usage: u32,
+        preferred: u32,
+    ) -> Result<Self> {
         if size == 0 || size > isize::MAX as usize {
             return Err(Error::other("invalid staging length"));
         }
@@ -32,14 +48,14 @@ impl Staging {
             size,
         };
 
-        staging.allocate(usage)?;
+        staging.allocate(usage, preferred)?;
 
         Ok(staging)
     }
 
     /// Creates, binds and maps the buffer. Handles stay null after a failure so
     /// `Drop` releases only what exists.
-    fn allocate(&mut self, usage: u32) -> Result<()> {
+    fn allocate(&mut self, usage: u32, preferred: u32) -> Result<()> {
         let dev = self.graphics.device.device;
         let functions = &self.graphics.functions;
         let info = BufferCreateInfo {
@@ -59,9 +75,12 @@ impl Staging {
             (functions.buffer_requirements)(dev, self.buffer, &mut requirements);
         }
 
-        self.memory = self
-            .graphics
-            .allocate_memory(requirements, HOST_VISIBLE_COHERENT, null())?;
+        self.memory = self.graphics.allocate_memory_preferred(
+            requirements,
+            HOST_VISIBLE_COHERENT,
+            preferred,
+            null(),
+        )?;
 
         let mut ptr = null_mut();
 
@@ -108,7 +127,8 @@ impl Staging {
 
     /// Whole mapped buffer, read after a completed readback.
     pub fn dump_bytes(&self) -> &[u8] {
-        // SAFETY: callers wait for the full image transfer and host barrier before reading.
+        // SAFETY: callers wait for the initial full download and each subsequent
+        // partial transfer and host barrier before reading.
         unsafe { std::slice::from_raw_parts(self.address, self.size) }
     }
 }

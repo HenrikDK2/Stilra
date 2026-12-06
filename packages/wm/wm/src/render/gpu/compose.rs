@@ -72,9 +72,8 @@ impl Renderer {
     ) -> Result<(OwnedFd, usize)> {
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
-        let capture = state.capture.reads_frame();
-        uploads.capture_output(capture)?;
-        self.capture.record(state, capture);
+        self.capture
+            .prepare(&mut uploads, state.capture.reads_frame())?;
         let mapped = |id| {
             state
                 .surfaces

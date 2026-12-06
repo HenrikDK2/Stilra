@@ -170,13 +170,14 @@ def start_cast(desktop, cast, source, token):
 
 
 @contextmanager
-def consumer(desktop, cast, node, props, *, webrtc=True):
+def consumer(desktop, cast, node, props, *, webrtc=True, frame_hash=False):
     fd = cast.remote()
 
     try:
         process = subprocess.Popen(
             [
                 "share-consumer",
+                *(["--hash"] if frame_hash else []),
                 *(["--webrtc"] if webrtc else []),
                 str(fd),
                 str(props.get("pipewire-serial", ("u", node))[1]),
@@ -231,13 +232,17 @@ def frame_value(lines, field, previous=None, *, size=None):
     raise AssertionError(f"PipeWire consumer exited waiting for {field}")
 
 
-def exercise_window(desktop, lines, size):
-    desktop.step("redraw the shared Files window")
+def redraw_files(desktop, lines):
     initial = frame_value(lines, "hash")
     desktop.key("Ctrl+l")
     changed = frame_value(lines, "hash", initial)
     desktop.key("Escape")
     frame_value(lines, "hash", changed)
+
+
+def exercise_window(desktop, lines, size):
+    desktop.step("redraw the shared Files window")
+    redraw_files(desktop, lines)
 
     desktop.step("resize the shared window and wait for its new PipeWire format")
     desktop.key("Super+f")
@@ -314,16 +319,20 @@ def share_window(desktop):
                 expected = props["size"][1]
                 assert props["source_type"] == ("u", source), props
 
-                # The restored window exercises a modifierless consumer after
-                # the first session offered LINEAR with a MemFd fallback.
-                with consumer(desktop, cast, node, props, webrtc=not restore) as lines:
+                # The first window offers LINEAR. The restored window and
+                # monitor exercise modifierless MemFd consumers.
+                webrtc = source == WINDOW and not restore
+
+                with consumer(
+                    desktop, cast, node, props, webrtc=webrtc, frame_hash=source == MONITOR
+                ) as lines:
                     size, modifier = stream_format(lines)
                     print(f"PipeWire {size[0]}x{size[1]} modifier={modifier}", flush=True)
                     assert all(
                         abs(pixels - logical * 1.15) <= 5
                         for pixels, logical in zip(size, expected, strict=True)
                     ), (size, expected)
-                    assert modifier in (("none",) if restore else ("none", "0x0")), modifier
+                    assert modifier in (("none", "0x0") if webrtc else ("none",)), modifier
 
                     if not restore and source == WINDOW:
                         if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
@@ -334,7 +343,8 @@ def share_window(desktop):
                     if source == WINDOW and not restore:
                         exercise_window(desktop, lines, size)
                     elif not restore:
-                        frame_value(lines, "hash")
+                        desktop.step("redraw Files while sharing the monitor")
+                        redraw_files(desktop, lines)
                     else:
                         frame_value(lines, "size", "0")
 
