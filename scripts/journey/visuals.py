@@ -196,13 +196,12 @@ def visible_cursor(desktop):
     activation = (desktop.home / "activation").read_text().splitlines()[0]
     assert {"XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE"} <= set(activation.split())
     assert (Path(desktop.env["XCURSOR_PATH"]) / "Sunity-cursors/cursors/left_ptr").is_file()
+    width, height = map(int, desktop.env["WM_BENCH_SIZE"].split("x"))
+    x, y = round(400 * width / 1920), round(400 * height / 1080)
 
     def capture():
         with deadline("grim did not capture the output with its cursor"):
             frame = Frame.parse(desktop.run("grim", "-c", "-t", "ppm", "-"))
-
-        x = round(400 * frame.width / 1920)
-        y = round(400 * frame.height / 1080)
 
         return frame.crop(x - 4, y - 4, 36, 36)
 
@@ -210,7 +209,7 @@ def visible_cursor(desktop):
     baseline = capture()
 
     try:
-        desktop.pointer("move 400 400")
+        desktop.pointer(f"move {x} {y}")
         visible = capture()
         assert visible.max_difference(baseline) > 40, "captured pointer did not become visible"
         assert any(

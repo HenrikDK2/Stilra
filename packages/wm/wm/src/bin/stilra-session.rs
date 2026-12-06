@@ -158,10 +158,28 @@ fn run(
     compositor
         .args(["--backend", backend, "--socket", display])
         .envs(environment.iter().copied());
-    if backend == "headless"
-        && let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER")
-    {
-        compositor.arg("--renderer").arg(renderer);
+    if backend == "headless" {
+        if let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER") {
+            compositor.arg("--renderer").arg(renderer);
+        }
+
+        if let Some(size) = env::var_os("STILRA_HEADLESS_SIZE") {
+            compositor.arg("--size").arg(size);
+        }
+
+        if let Some(trace) = env::var_os("WM_TEST_KMS_TRACE") {
+            compositor
+                .args([
+                    "--planes",
+                    "tiled",
+                    "--kms-fake",
+                    "clock",
+                    "--vrr",
+                    "off",
+                    "--trace",
+                ])
+                .arg(trace);
+        }
     }
 
     signals.restore_in_child(&mut compositor);
