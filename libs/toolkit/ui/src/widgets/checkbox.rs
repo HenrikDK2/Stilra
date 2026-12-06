@@ -74,7 +74,7 @@ impl<'a> Checkbox<'a> {
                 (self.area.width - 29).max(0),
                 self.area.height,
             );
-            brush.label_ellipsized(
+            brush.label_left(
                 label,
                 Style::new(14, 450),
                 area,

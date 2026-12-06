@@ -101,12 +101,40 @@ impl<R: Send + 'static> WorkerPool<R> {
         capacity: usize,
         mut perform: impl FnMut(J) -> R + Send + 'static,
     ) -> io::Result<Lane<J>> {
+        self.reporting_lane(name, capacity, move |job, _| perform(job))
+    }
+
+    /// Start a lane whose work can send intermediate updates on the completion fd.
+    /// Updates are dropped when the consumer is behind. The final reply is delivered.
+    ///
+    /// ```no_run
+    /// # fn main() -> std::io::Result<()> {
+    /// let replies = stilra_app::Completions::new(4)?;
+    /// let lane = replies.workers().reporting_lane("count", 1, |total: u32, report| {
+    ///     report(total / 2);
+    ///     total
+    /// })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn reporting_lane<J: Send + 'static>(
+        &self,
+        name: &str,
+        capacity: usize,
+        mut perform: impl FnMut(J, &dyn Fn(R)) -> R + Send + 'static,
+    ) -> io::Result<Lane<J>> {
         let (sender, jobs) = mpsc::sync_channel(capacity.max(1));
         let output = self.output.clone();
         let wake = self.wake.clone();
         thread::Builder::new().name(name.into()).spawn(move || {
             for job in jobs {
-                if output.send(perform(job)).is_err() || wake.signal(1).is_err() {
+                let result = perform(job, &|update| {
+                    if output.try_send(update).is_ok() {
+                        let _ = wake.signal(1);
+                    }
+                });
+
+                if output.send(result).is_err() || wake.signal(1).is_err() {
                     break;
                 }
             }

@@ -16,11 +16,21 @@ const SMALL: Style = Style::new(12, 500);
 pub struct Tab<'a> {
     rect: Rect,
     label: &'a str,
+    underline: bool,
 }
 
 impl<'a> Tab<'a> {
     pub fn new(rect: Rect, label: &'a str) -> Self {
-        Self { rect, label }
+        Self {
+            rect,
+            label,
+            underline: false,
+        }
+    }
+
+    pub fn underline(mut self) -> Self {
+        self.underline = true;
+        self
     }
 
     pub fn rect(&self) -> Rect {
@@ -30,7 +40,10 @@ impl<'a> Tab<'a> {
     pub fn paint(&self, brush: &mut Brush, state: State) {
         let theme = brush.theme;
 
-        if state.selected {
+        if state.selected && self.underline {
+            let line = Rect::new(self.rect.x, self.rect.bottom() - 2, self.rect.width, 2);
+            brush.painter.line(line, theme.accent);
+        } else if state.selected {
             brush.painter.fill(self.rect, 10, theme.soft);
         } else if state.hover && !state.disabled {
             brush.painter.hover(self.rect, 10, theme);
@@ -122,6 +135,56 @@ impl<'a> Segmented<'a> {
             if focus == Some(index) {
                 brush.painter.focus_ring(cell, 8, theme);
             }
+        }
+    }
+}
+
+/// Underline tabs with shared paint and hit bounds.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::Tabs};
+/// let tabs = Tabs::new(Rect::new(0, 0, 400, 40), &["General", "Details"], 0);
+/// assert_eq!(tabs.hit(115, 10), Some(1));
+/// ```
+pub struct Tabs<'a> {
+    area: Rect,
+    labels: &'a [&'a str],
+    selected: usize,
+}
+
+impl<'a> Tabs<'a> {
+    pub fn new(area: Rect, labels: &'a [&'a str], selected: usize) -> Self {
+        Self {
+            area,
+            labels,
+            selected,
+        }
+    }
+
+    fn cell(&self, index: usize) -> Rect {
+        let width = 112.min(self.area.width / self.labels.len().max(1) as i32);
+        Rect::new(
+            self.area.x + width * index as i32,
+            self.area.y,
+            width,
+            self.area.height,
+        )
+    }
+
+    pub fn hit(&self, x: i32, y: i32) -> Option<usize> {
+        (0..self.labels.len()).find(|&index| self.cell(index).contains(x, y))
+    }
+
+    pub fn paint(&self, brush: &mut Brush) {
+        for (index, label) in self.labels.iter().enumerate() {
+            let state = State {
+                selected: index == self.selected,
+                ..State::default()
+            };
+
+            Tab::new(self.cell(index), label)
+                .underline()
+                .paint(brush, state);
         }
     }
 }

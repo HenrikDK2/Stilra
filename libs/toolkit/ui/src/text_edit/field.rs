@@ -58,13 +58,14 @@ impl TextEdit {
         self.paint_form_field(brush, field, style, true);
     }
 
-    pub(crate) fn paint_form_field(
-        &self,
-        brush: &mut Brush,
-        field: Rect,
-        style: Style,
-        focused: bool,
-    ) {
+    /// Paint a form field with its focused or idle border and text.
+    ///
+    /// ```
+    /// # fn draw(edit: &stilra_ui::TextEdit, brush: &mut stilra_ui::Brush, area: stilra_ui::Rect) {
+    /// edit.paint_form_field(brush, area, stilra_ui::text::Style::new(14, 500), false);
+    /// # }
+    /// ```
+    pub fn paint_form_field(&self, brush: &mut Brush, field: Rect, style: Style, focused: bool) {
         let border = if focused {
             brush.theme.focus
         } else {

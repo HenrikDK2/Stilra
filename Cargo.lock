@@ -439,6 +439,9 @@ dependencies = [
 [[package]]
 name = "stilra-os"
 version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
 
 [[package]]
 name = "stilra-panel-protocol"

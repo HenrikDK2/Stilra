@@ -1,6 +1,6 @@
 use crate::{Rect, text::Style};
 
-use super::Brush;
+use super::{Brush, Button};
 
 /// A centered modal with common title, row, footer and progress geometry.
 /// ```
@@ -93,4 +93,61 @@ pub fn progress_bar(brush: &mut Brush, track: Rect, fraction: f64) {
     brush
         .painter
         .fill(fill, track.height / 2, brush.theme.accent);
+}
+
+/// Chrome and content bounds for a dialog in its own window.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::DialogFrame};
+/// let frame = DialogFrame::new(Rect::new(0, 0, 620, 680));
+/// assert_eq!(frame.content().x, 22);
+/// ```
+#[derive(Clone, Copy)]
+pub struct DialogFrame(Rect);
+
+impl DialogFrame {
+    pub fn new(bounds: Rect) -> Self {
+        Self(bounds)
+    }
+
+    pub fn close(self) -> Rect {
+        Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32)
+    }
+
+    pub fn tabs(self) -> Rect {
+        Rect::new(self.0.x + 22, self.0.y + 50, (self.0.width - 44).max(0), 42)
+    }
+
+    pub fn content(self) -> Rect {
+        Rect::new(
+            self.0.x + 22,
+            self.0.y + 105,
+            (self.0.width - 44).max(0),
+            (self.0.height - 185).max(0),
+        )
+    }
+
+    pub fn footer(self) -> Rect {
+        Rect::new(
+            self.0.x + 22,
+            self.0.bottom() - 47,
+            (self.0.width - 44).max(0),
+            34,
+        )
+    }
+
+    pub fn paint(self, brush: &mut Brush, title: &str) {
+        brush.popover(self.0, 14, true);
+
+        for offset in [50, 92, self.0.height - 60] {
+            brush.painter.line(
+                Rect::new(self.0.x, self.0.y + offset, self.0.width, 1),
+                brush.theme.separator,
+            );
+        }
+
+        let title_area = Rect::new(self.0.x + 22, self.0.y + 8, (self.0.width - 90).max(0), 34);
+        brush.label_ellipsized(title, Style::new(15, 650), title_area, brush.theme.text1);
+        Button::new(self.close(), "×").paint(brush, Default::default());
+    }
 }
