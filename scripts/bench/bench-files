@@ -83,7 +83,9 @@ def measure(size, floating, mode, check_pixels, suite_samples=None):
             app_previous = cpu_time(app.pid)
             start_scroll = time.perf_counter_ns()
             pointer(display, size, "scroll", "down")
-            frame = line(app.stderr, rb"files-frame n=10000 scroll=[1-9][0-9]*\b")
+            # Late metadata or hover repaints can repeat the previous scroll offset.
+            advanced = rf"files-frame n=10000 scroll=(?!{offset}\b)[1-9][0-9]*\b"
+            frame = line(app.stderr, advanced.encode())
             position = int(frame.split(b"scroll=")[1].split()[0])
             assert position > offset, (size, mode, position, offset)
             offset = position
