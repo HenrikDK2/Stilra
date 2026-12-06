@@ -10,7 +10,7 @@ use super::{
     annotations::Point,
     extent,
     input::context_menu,
-    raster::{blit, shade},
+    raster::{blit, copy_shaded, shade},
     selection::{logical_rect, pixel_rect},
     toolbar::{self, Toolbar},
 };
@@ -111,19 +111,24 @@ impl Model<'_> {
         });
 
         if let Some(frame) = self.frames.get(name) {
-            blit(
-                pixels,
-                size,
-                extent(size),
-                frame,
-                &frame.pixels,
-                extent(size),
-            );
             let visible = candidate
                 .unwrap_or_default()
                 .scaled(scale)
                 .intersection(extent(size));
-            shade(pixels, size, visible);
+
+            if frame.size == size {
+                copy_shaded(pixels, &frame.pixels, size, visible);
+            } else {
+                blit(
+                    pixels,
+                    size,
+                    extent(size),
+                    frame,
+                    &frame.pixels,
+                    extent(size),
+                );
+                shade(pixels, size, visible);
+            }
 
             if let (Some(selection), Some(crop)) = (selection, crop) {
                 let (area, source) = selection.source(bounds, frame);
