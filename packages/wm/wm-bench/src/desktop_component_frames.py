@@ -17,6 +17,7 @@ from directory_events import DirectoryEvents, MOVED_TO
 OBJECT = r"[#@]"
 SURFACE_ROLE = re.compile(r"\.(?:get_layer_surface|get_xdg_surface)\(.*?wl_surface[#@](\d+)")
 STAMP = re.compile(r"^\[\s*([\d.]+)\]")
+PROTOCOL = re.compile(r"(?:^|\])\s*(?:<-|->) \w+[#@]\d+\.")
 CONFIGURE = r"\.ack_configure\("
 EVENT_ARGUMENTS = r"(?:,\s*)?\("
 KEYBOARD_ENTER = rf"wl_keyboard{OBJECT}\d+\.enter{EVENT_ARGUMENTS}"
@@ -35,6 +36,7 @@ class ClientFrames:
         )
         self.recent = deque(maxlen=12)
         self.focused = False
+        self.pending_stamp = None
         surface = self.wait(SURFACE_ROLE, timed=False)[1]
         self.surface = rf"wl_surface{OBJECT}{surface}"
 
@@ -48,16 +50,24 @@ class ClientFrames:
                 break
 
             self.recent.append(line)
+            stamp = STAMP.match(line)
+
+            if stamp:
+                # The backend prints the stamp and message in separate writes.
+                self.pending_stamp = round(float(stamp[1]) * 1e6)
+
+            if not PROTOCOL.search(line):
+                continue
+
+            ns = self.pending_stamp
+            self.pending_stamp = None
             self.focused |= bool(re.search(KEYBOARD_ENTER, line))
             match = re.search(pattern, line)
 
             if match:
-                stamp = STAMP.match(line)
-
-                if timed and not stamp:
+                if timed and ns is None:
                     raise ValueError(f"{self.client.args}: missing Wayland timestamp: {line}")
 
-                ns = round(float(stamp[1]) * 1e6) if stamp else None
                 return ns, match[1] if match.lastindex else None
 
         raise TimeoutError(f"{self.client.args}: missing {pattern}\n" + "\n".join(self.recent))
