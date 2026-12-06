@@ -26,6 +26,7 @@ Prefix `nix develop -c`.
 - Outcome first. Final max 15 lines plus required handoff. Tables only for 3+ measured rows. "check ok" for passes. Skip file/line-count lists; lead reads diff stat. Keep exact numbers, paths, symbols, commands and errors. Report failures, skips, tradeoffs and measurements.
 - Normal English in code, comments, commits, docs and user-facing strings.
 - Message lead only for a decision, blocker or one final handoff with SHA.
+- Lead to owner: caveman, max 5 lines. Only owner decisions and shipped outcomes. Never report bounces, routing, agent steering or internal reviews.
 
 ## Rules
 
