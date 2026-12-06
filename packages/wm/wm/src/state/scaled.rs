@@ -209,6 +209,7 @@ impl State {
         };
 
         for &area in &areas {
+            let _scale = stilra_trace::profile::span!("scale");
             resample(&source, &placement, &mut target, area);
         }
 

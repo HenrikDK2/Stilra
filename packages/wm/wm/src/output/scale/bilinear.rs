@@ -12,8 +12,8 @@ const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
 /// The even bytes stay in the low word; the odd bytes move to the high word.
 const EVEN: u32 = 0x00ff_00ff;
 const ODD: u32 = 0xff00_ff00;
-/// Two horizontal rows and their taps fit in L1 at this tile width.
-const TILE_COLUMNS: usize = 512;
+/// Limit the scratch footprint while writing contiguous runs of destination rows.
+const TILE_COLUMNS: usize = 1024;
 
 /// One destination column or row: the first source index and the weight of
 /// the next one.
@@ -43,11 +43,12 @@ fn taps(
                 (2 * i64::from(index) + 1) * i64::from(crop_len) * one / (2 * i64::from(target));
             let position = (i64::from(crop_start) * one + center - one / 2).max(0);
             let first = (position >> WEIGHT_BITS).min(last);
+            let weight = (position & (one - 1)) as u32;
 
             Tap {
                 index: first as usize,
-                next: (first + 1).min(last) as usize,
-                weight: (position & (one - 1)) as u32,
+                next: (first + i64::from(weight != 0)).min(last) as usize,
+                weight,
             }
         })
         .collect()
@@ -183,7 +184,12 @@ fn enlarge_rows(
             let upper = &filtered[row.index % 2][..bytes];
             let lower = &filtered[row.next % 2][..bytes];
             let out = &mut out[left..left + bytes];
-            blend_rows(out, upper, lower, row.weight as u8);
+
+            if row.index == row.next {
+                out.copy_from_slice(upper);
+            } else {
+                blend_rows(out, upper, lower, row.weight as u8);
+            }
         }
     }
 }
