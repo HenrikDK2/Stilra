@@ -128,6 +128,7 @@ scripts/journey/apps.py
 scripts/journey/drag_cadence.py
 scripts/journey/files_cases.py
 scripts/journey/files_fixture.py
+scripts/journey/files_scroll.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
 scripts/journey/network_secrets.py

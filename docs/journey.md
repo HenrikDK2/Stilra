@@ -129,6 +129,7 @@ overrides the wide default.
 | `files/removable` | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |
+| `files/scroll-retained-rows` | files-trash |
 | `files/thumbnails` | files-trash |
 | `files/trash` | files-trash |
 | `files/undo` | files-trash |

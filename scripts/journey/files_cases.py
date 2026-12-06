@@ -16,6 +16,7 @@ from files_fixture import (
     fixture_icon_theme,
     fixture_png,
 )
+from files_scroll import scroll_retained_rows
 from shell_cases import changed
 
 
@@ -352,3 +353,5 @@ def files(desktop):
         finally:
             process.terminate()
             process.wait(timeout=10)
+
+    scroll_retained_rows(desktop, target / "scroll", config)
