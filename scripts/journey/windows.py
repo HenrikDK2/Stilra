@@ -63,9 +63,8 @@ def workspace_cycle(desktop):
         )
 
 
-def move_and_resize(desktop):
+def move_and_resize(desktop, tiled):
     desktop.step("float, move, resize, tile and fullscreen foot")
-    tiled = outline(desktop, "foot has no tiled outline")
     floating = outline(
         desktop,
         "float did not shrink foot",
@@ -100,8 +99,12 @@ def move_and_resize(desktop):
     )
     elapsed = ", ".join(f"{elapsed:.2f} ms" for elapsed in timings)
     print(f"drag input-to-frame {elapsed}", flush=True)
-    desktop.key("Super+t")
-    outline(desktop, "floating foot did not retile", lambda box: box == tiled)
+    outline(
+        desktop,
+        f"floating foot did not retile to {tiled}",
+        lambda box: box == tiled,
+        trigger=lambda: desktop.key("Super+t"),
+    )
     desktop.key("Super+f")
 
     with deadline("fullscreen foot did not fill the output"):
@@ -251,7 +254,8 @@ gestures {
 
                     with config_edit(desktop, lambda config: config + layout):
                         client(stack, desktop, FOOT, FOOT_MAP)
-                        move_and_resize(desktop)
+                        tiled = outline(desktop, "foot has no tiled outline")
+                        move_and_resize(desktop, tiled)
                         drag_with_windows(desktop)
 
                 return
@@ -281,7 +285,8 @@ gestures {
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             workspace_switch_geometry(desktop, tiled)
-            move_and_resize(desktop)
+            outline(desktop, "closing second foot did not restore tile", lambda box: box == tiled)
+            move_and_resize(desktop, tiled)
             desktop.step("float and retile foot by changing workspace mode")
             # The panel displays modes but has no control for the set_mode request.
             fixture = (
