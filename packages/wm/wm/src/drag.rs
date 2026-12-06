@@ -225,10 +225,17 @@ impl State {
         let new = wanted.map(|r| s.tile(r, true, s.border));
 
         if s.rect == new {
-            // A resize the client has not answered yet moves no pixels, but its
-            // configure still has to go out.
-            if d.resize && wanted != before {
-                self.arrange();
+            if d.resize
+                && let Some(wanted) = wanted.filter(|_| wanted != before)
+            {
+                // A wanted size change can leave the committed tile untouched.
+                // On one output only the toplevel configure then needs updating.
+                if self.outputs.len() == 1 && s.top.is_some() && s.border {
+                    s.queue_arranged_toplevel(wanted, true, false);
+                    self.cancel_workspace_swipe();
+                } else {
+                    self.arrange();
+                }
             }
         } else {
             self.panel.dirty = true;
