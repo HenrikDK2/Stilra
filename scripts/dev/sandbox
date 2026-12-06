@@ -189,7 +189,9 @@ def run():
             "--",
             sys.executable,
             "-c",
-            "import os,sys,time; " + entry_timing + "os.execv('/bin/sh',['sh','-ec',*sys.argv[2:]])",
+            "import os,sys,time; "
+            + entry_timing
+            + "os.execv('/bin/sh',['sh','-ec',*sys.argv[2:]])",
             str(start),
             setup,
             "sandbox",
