@@ -43,6 +43,7 @@ Prefix `nix develop -c`.
 - Follow `docs/code-style.md`. Prose limits stop at code. Quality beats size/token limits: descriptive names, one statement per line, logical blank lines, comments for unclear intent.
 - Lint caps files at 300 code lines (exclude blanks/comments), one concern. Split over-limit files by concern this session in separate behavior-preserving commit. Never cram, join statements, shorten names or strip blanks/comments to fit. `scripts/checks/line-limit-exempt` files may only shrink.
 - Behavior change: read relevant `docs/behavior.md` section; update it when specified behavior changes.
+- Visual/design change: first send lead mockup screenshots (crop ≤1000 px), then wait. Owner approval precedes build-out, polish and handoff.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.
