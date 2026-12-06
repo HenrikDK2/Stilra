@@ -81,6 +81,7 @@ def load(path):
         elif (
             report["schema"] == 2
             and not report.get("expanded")
+            and operation != "Idle"
             and areas[key] not in ("idle", "files", "panel", "swipe")
         ):
             for metric in ("cpu_ns", "rss_kib", "pss_kib", "wakeups"):
