@@ -13,6 +13,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     let tmp = path.with_added_extension("tmp");
     let mut out = BufWriter::new(File::create(&tmp)?);
     let (w, h) = (s.w, s.h);
+    let mut rgb = Vec::new();
 
     if s.outputs
         .iter()
@@ -48,16 +49,16 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 row.fill(0);
             }
 
-            for p in row.as_chunks::<4>().0 {
-                if ten_bit {
+            if ten_bit {
+                for p in row.as_chunks::<4>().0 {
                     let word = u32::from_ne_bytes(*p);
 
                     for shift in [20, 10, 0] {
                         out.write_all(&(((word >> shift) & 1023) as u16).to_be_bytes())?;
                     }
-                } else {
-                    out.write_all(&[p[2], p[1], p[0]])?;
                 }
+            } else {
+                write_rgb(&mut out, &row, &mut rgb)?;
             }
         }
     } else if s.output_color.is_some() {
@@ -99,14 +100,29 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         let displayed = s.dump_gpu()?.or_else(|| shaded_dump(s));
         let pixels = displayed.as_deref().unwrap_or(s.shown_frame());
 
-        for p in pixels.as_chunks::<4>().0 {
-            out.write_all(&[p[2], p[1], p[0]])?
+        for row in pixels.chunks_exact(w as usize * 4) {
+            write_rgb(&mut out, row, &mut rgb)?;
         }
     }
 
     out.flush()?;
 
     std::fs::rename(tmp, path)
+}
+
+fn write_rgb(out: &mut impl Write, bgra: &[u8], rgb: &mut Vec<u8>) -> io::Result<()> {
+    rgb.resize(bgra.len() / 4 * 3, 0);
+
+    for (destination, source) in rgb
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .zip(bgra.as_chunks::<4>().0)
+    {
+        *destination = [source[2], source[1], source[0]];
+    }
+
+    out.write_all(rgb)
 }
 
 fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {

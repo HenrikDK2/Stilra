@@ -85,7 +85,8 @@ in pkgs.testers.nixosTest {
     programs.stilra.settings.output.scale = 1.15;
     hardware.graphics.enable = true;
     documentation.man.enable = false;
-    virtualisation = { memorySize = 3072; cores = 2; qemu.options = [ "-vga virtio" "-device virtio-keyboard-pci" "-device virtio-mouse-pci" ]; };
+    # Headless frame recordings use tmpfs, including 5120x1440 PPMs.
+    virtualisation = { memorySize = 6144; cores = 2; qemu.options = [ "-vga virtio" "-device virtio-keyboard-pci" "-device virtio-mouse-pci" ]; };
     # Under TCG, greetd can reach logind before udev has assigned the guest devices to the seat.
     systemd.services.greetd = {
       after = [ "systemd-udev-trigger.service" ];
@@ -105,6 +106,7 @@ in pkgs.testers.nixosTest {
   };
 
   testScript = ''
+    import os
     import re
     import shlex
     from datetime import timedelta
@@ -265,9 +267,10 @@ in pkgs.testers.nixosTest {
             machine.succeed("pgrep -u alice -x weston")
     # Each headless worker guards its own logs and reports failures through the suite status.
     with subtest("shared desktop cases"):
+        cases = shlex.join(os.environ.get("STILRA_VM_JOURNEY_CASES", "").split())
         status, _ = machine.execute(
             "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
-            "runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite}", timeout=timedelta(hours=1)
+            f"runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite} {cases}", timeout=timedelta(hours=1)
         )
         assert status == 0, "shared desktop cases failed"
   '';

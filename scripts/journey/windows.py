@@ -14,6 +14,8 @@ from input_devices import Pad
 from session_io import recorded_frames
 from visuals import (
     BLUE,
+    TEST_TIME_SCALE,
+    TIMEOUT_SCALE,
     config_edit,
     deadline,
     desktop_color,
@@ -165,7 +167,7 @@ def windows(desktop):
             verify_profile_wrap(desktop)
 
     desktop.step("destroy surfaces before their pending frame callbacks commit")
-    verify_callbacks("wm-bench", desktop.env, 4)
+    verify_callbacks("wm-bench", desktop.env, 4 * TIMEOUT_SCALE)
 
     def settings(config):
         if re.search(r"(?m)^\s*outline-active\s*=", config):
@@ -280,13 +282,14 @@ gestures {
                     wm_event(desktop, command + rb".*msg=exit status: 0", started)
 
             desktop.step("watch foot fade out with the configured close animation")
+            close_duration = 480 * TEST_TIME_SCALE
 
             with (
                 config_edit(
                     desktop,
                     lambda config: config.replace(
                         "animations {\n enabled = no",
-                        "animations {\n enabled = yes\n close = linear 480ms",
+                        f"animations {{\n enabled = yes\n close = linear {close_duration}ms",
                     ),
                 ),
                 closing(recorded_frames(desktop.frames)) as frames,
@@ -295,7 +298,7 @@ gestures {
                     *point
                 )
                 desktop.key("Super+d")
-                foot.wait(timeout=4)
+                foot.wait(timeout=4 * TIMEOUT_SCALE)
 
                 with deadline("closing foot showed no intermediate opacity"):
                     assert any(

@@ -105,8 +105,16 @@ journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"
 
 # Run the guest with real greetd and PAM before pushing.
-vm-test:
-    nix build -L .#checks.x86_64-linux.session
+[positional-arguments]
+vm-test *cases:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    driver=$(nix build -L --no-link --print-out-paths .#checks.x86_64-linux.session.driver)
+    output=$(mktemp -d)
+    trap 'rm -rf "$output"' EXIT
+    # Keep the caller's CPU affinity for the VM.
+    env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$output" LOGFILE=/dev/null \
+        STILRA_VM_JOURNEY_CASES="$*" "$driver/bin/nixos-test-driver" -o "$output"
 
 # Show direct workspace users of a crate without building.
 [positional-arguments]
