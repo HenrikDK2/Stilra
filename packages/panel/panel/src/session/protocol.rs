@@ -41,7 +41,7 @@ impl State {
         let mut state = Self {
             blur: Default::default(),
             desktop: Default::default(),
-            live: Default::default(),
+            live: live::Capture::new(),
             panel: None,
             color: Default::default(),
             session_actions: Default::default(),

@@ -336,7 +336,7 @@ def share_window(desktop):
                         frame_value(lines, "size", "0")
 
                     if restore:
-                        desktop.step("stop the restored share from the panel")
+                        desktop.step("stop the restored share from the panel across a clock tick")
                         stop_from_panel(desktop, cast)
                     elif source == MONITOR:
                         desktop.step("stop the monitor share with the global shortcut")
