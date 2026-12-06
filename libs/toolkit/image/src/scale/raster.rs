@@ -14,6 +14,16 @@ pub(super) struct Axis {
 }
 
 impl Axis {
+    /// Tent taps whose weights are exact multiples of 2^-20.
+    fn exact_tent(&self) -> bool {
+        const GRID: f64 = (1_u32 << 20) as f64;
+
+        // The pixel center shift halves the ratio. Offsets already include the crop.
+        self.ratio < 1.
+            && (self.ratio * (GRID * 0.5)).fract() == 0.
+            && (self.offset * GRID).fract() == 0.
+    }
+
     /// Input pixels and weights contributing to output pixel `out`.
     ///
     /// Each tap's weight is its share of a box for reduction, or a linear tent for enlargement.
@@ -95,15 +105,21 @@ struct FilteredRows<'a> {
 impl FilteredRows<'_> {
     #[inline]
     fn row(&mut self, raster: &Raster<'_>, taps: &TapTable, source_y: usize) -> &[[f64; 3]] {
+        let slot = self.load(source_y, |row| raster.filter_row(source_y, taps, row));
+
+        self.pixels[slot]
+    }
+
+    #[inline]
+    fn load(&mut self, source_y: usize, filter: impl FnOnce(&mut [[f64; 3]])) -> usize {
         let slot = source_y % self.pixels.len();
-        let row = &mut self.pixels[slot];
 
         if self.indices[slot] != Some(source_y) {
-            raster.filter_row(source_y, taps, row);
+            filter(self.pixels[slot]);
             self.indices[slot] = Some(source_y);
         }
 
-        row
+        slot
     }
 }
 
@@ -122,6 +138,10 @@ fn accumulate(sums: &mut [f64; 3], pixel: u32, weight: f64) {
 }
 
 impl Raster<'_> {
+    pub(super) fn exact_tents(&self) -> bool {
+        self.x_axis.exact_tent() && self.y_axis.exact_tent()
+    }
+
     /// Computes one output pixel directly from the 2D kernel.
     fn exact(&self, x: usize, y: usize) -> u32 {
         let mut rgb = [0.; 3];
@@ -171,15 +191,64 @@ impl Raster<'_> {
         }
     }
 
+    /// Filter one source row when every column has two taps.
+    fn filter_tents(&self, source_y: usize, taps: &TapTable, horizontal: &mut [[f64; 3]]) {
+        let src = &self.source.pixels[source_y * self.source.width..][..self.source.width];
+        let (pairs, _) = taps.taps.as_chunks::<2>();
+
+        for (sample, pair) in horizontal.iter_mut().zip(pairs) {
+            let [(left, left_weight), (right, right_weight)] = *pair;
+            let left = composite(src[left], self.background);
+            let right = composite(src[right], self.background);
+
+            for (channel, value) in sample.iter_mut().enumerate() {
+                let shift = channel * 8;
+                *value = f64::from(left >> shift & 255) * left_weight
+                    + f64::from(right >> shift & 255) * right_weight;
+            }
+        }
+    }
+
+    /// Fuse the two vertical taps with the output store. With 20 fractional bits
+    /// per axis, the 8-bit color products and sums fit in the 53-bit mantissa.
+    fn rows_exact_tents(
+        &self,
+        band: &mut [u32],
+        first_y: usize,
+        taps: &TapTable,
+        filtered: &mut FilteredRows<'_>,
+    ) {
+        let left = (self.stride - self.scaled_width) / 2;
+
+        for (index, destination) in band.chunks_exact_mut(self.stride).enumerate() {
+            let mut vertical = self.y_axis.taps(first_y + index);
+            let (top, top_weight) = vertical.next().unwrap();
+            let (bottom, bottom_weight) = vertical.next().unwrap();
+            let top = filtered.load(top, |row| self.filter_tents(top, taps, row));
+            let bottom = filtered.load(bottom, |row| self.filter_tents(bottom, taps, row));
+
+            for (pixel, (top, bottom)) in destination[left..].iter_mut().zip(
+                filtered.pixels[top]
+                    .iter()
+                    .zip(filtered.pixels[bottom].iter()),
+            ) {
+                *pixel = pack(std::array::from_fn(|channel| {
+                    top[channel] * top_weight + bottom[channel] * bottom_weight
+                }));
+            }
+        }
+    }
+
     /// Paints scaled rows starting at output row `first_y` into `band`.
     ///
-    /// `scratch` holds `3 * scaled_width` entries.
+    /// `scratch` holds two filtered rows and, for the general path, one row of sums.
     pub(super) fn rows(
         &self,
         band: &mut [u32],
         first_y: usize,
         taps: &TapTable,
         scratch: &mut [[f64; 3]],
+        exact_tents: bool,
     ) {
         let (even, rest) = scratch.split_at_mut(self.scaled_width);
         let (odd, sums) = rest.split_at_mut(self.scaled_width);
@@ -187,6 +256,11 @@ impl Raster<'_> {
             pixels: [even, odd],
             indices: [None; 2],
         };
+
+        if exact_tents {
+            self.rows_exact_tents(band, first_y, taps, &mut filtered);
+            return;
+        }
 
         // A different addition order can affect rounding only near half a unit.
         // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.
@@ -235,6 +309,51 @@ impl Raster<'_> {
             } else {
                 pack(rgb)
             };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exact_tents_match_direct_kernel_at_edges_and_rounding_ties() {
+        let source = Image {
+            width: 3,
+            height: 2,
+            pixels: vec![
+                0x003572b0, 0x7f13559b, 0xff020406, 0xff010305, 0xff020406, 0xffbacdef,
+            ],
+        };
+
+        for ratio in [0.5, 0.375, 0.5 + 2_f64.powi(-19)] {
+            let raster = Raster {
+                source: &source,
+                background: 0x112233,
+                x_axis: Axis {
+                    input: 3,
+                    ratio,
+                    offset: 0.125,
+                },
+                y_axis: Axis {
+                    input: 2,
+                    ratio,
+                    offset: -0.5,
+                },
+                stride: 11,
+                scaled_width: 9,
+            };
+
+            assert!(raster.exact_tents());
+
+            let mut reference = [0; 11 * 7];
+            raster.paint_exact(&mut reference);
+            let taps = TapTable::new(&raster.x_axis, raster.scaled_width);
+            let mut output = [0; 11 * 7];
+            raster.rows(&mut output, 0, &taps, &mut [[0.; 3]; 18], true);
+
+            assert_eq!(output, reference);
         }
     }
 }

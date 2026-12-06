@@ -254,12 +254,12 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
     let taps = TapTable::new(&raster.x_axis, width);
 
     let workers = worker_count(width * rows, limit);
-    // Each part needs two filtered input rows and one row of vertical sums.
-    let scratch_per_part = 3 * width;
+    let exact_tents = raster.exact_tents();
+    let scratch_per_part = (2 + usize::from(!exact_tents)) * width;
 
     if workers == 1 {
         let mut scratch = vec![[0.; 3]; scratch_per_part];
-        raster.rows(band, 0, &taps, &mut scratch);
+        raster.rows(band, 0, &taps, &mut scratch, exact_tents);
         return;
     }
 
@@ -274,7 +274,7 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
 
     let complete = std::thread::scope(|scope| {
         let paint = |part: &mut [u32], first_y, scratch: &mut [[f64; 3]]| {
-            raster.rows(part, first_y, &taps, scratch);
+            raster.rows(part, first_y, &taps, scratch, exact_tents);
         };
 
         for (index, (part, scratch)) in parts.enumerate() {
@@ -292,6 +292,12 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
 
     // Thread creation failed: paint everything on this thread.
     if !complete {
-        raster.rows(band, 0, &taps, &mut scratch[..scratch_per_part]);
+        raster.rows(
+            band,
+            0,
+            &taps,
+            &mut scratch[..scratch_per_part],
+            exact_tents,
+        );
     }
 }

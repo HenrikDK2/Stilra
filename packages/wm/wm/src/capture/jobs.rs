@@ -32,6 +32,7 @@ pub(crate) enum Owner {
 }
 
 /// How a job ended.
+#[derive(Clone, Copy)]
 pub(crate) enum Outcome {
     Copied,
     /// The main thread reclaimed the frame first; nothing was delivered.
@@ -65,7 +66,10 @@ struct Job {
 
 impl Job {
     fn run(self) -> Finished {
-        let start = stilra_sys::time::monotonic_ns();
+        let start = match &self.work {
+            Work::Stream(write) if !write.trace => None,
+            _ => Some(stilra_sys::time::monotonic_ns()),
+        };
 
         let result = match self.work {
             Work::Stream(write) => write.run().map(|()| None),
@@ -81,7 +85,7 @@ impl Job {
         Finished {
             owner: self.owner,
             outcome,
-            worker_ns: stilra_sys::time::monotonic_ns() - start,
+            worker_ns: start.map_or(0, |start| stilra_sys::time::monotonic_ns() - start),
             ring,
         }
     }

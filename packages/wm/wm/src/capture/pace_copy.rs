@@ -9,7 +9,7 @@ use crate::capture::{
     hdr_stream::{self, XR30},
     jobs::{Finished, Jobs, Outcome},
     slot_write::{self, Picture},
-    stream::{Placement, Stream},
+    stream::{Placement, Purpose, Stream},
     stream_cursor::{self, Mode},
     target::Target,
 };
@@ -26,6 +26,9 @@ use stilra_sys::{event::Poll, memory::PixelLease, time::monotonic_ns};
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
+
+/// Bound the bytes and row writes performed on the compositor per dispatch.
+pub(super) const INLINE_BYTES: usize = 4096;
 
 fn embedded_cursor(
     mode: Mode,
@@ -70,7 +73,7 @@ pub(crate) struct StreamCopy {
     crop: Rect,
     composed_ns: u64,
     /// Main-thread time spent submitting the write.
-    submit_ns: u64,
+    submit_ns: Option<u64>,
 }
 
 /// Owned source and destination for a portal slot write on the capture worker.
@@ -84,6 +87,7 @@ pub(in crate::capture) struct StreamWrite {
     stride: usize,
     offset: usize,
     protected: bool,
+    pub(in crate::capture) trace: bool,
 }
 
 impl StreamWrite {
@@ -120,6 +124,8 @@ impl StreamWrite {
 pub(super) fn deliver(
     stream: &mut Stream,
     delivery: Delivery<'_>,
+    inline_bytes: &mut usize,
+    trace: &crate::trace::Trace,
 ) -> Result<Option<CaptureEvent>, ()> {
     if stream.copying.is_some() || stream.fence.is_some() {
         return Ok(None);
@@ -169,7 +175,9 @@ pub(super) fn deliver(
         return Ok(stream.traced().then_some(CaptureEvent::Busy { id }));
     }
 
-    let start = monotonic_ns();
+    let start = (stream.purpose == Purpose::Stream
+        && (trace.enabled() || stilra_trace::profile::enabled()))
+    .then(monotonic_ns);
     let damage = ring.begin_write(index);
     let target = ring.slots[index].target.clone();
     let dmabuf = ring.slots[index].dmabuf.clone();
@@ -193,6 +201,24 @@ pub(super) fn deliver(
     };
 
     let hdr = ring.fourcc == XR30;
+    let mut copy = StreamCopy {
+        masked: false,
+        live: stream.shown == Shown::Live,
+        index,
+        target: target.clone(),
+        damage,
+        crop: stream.crop(),
+        composed_ns: delivery.composed_ns,
+        submit_ns: None,
+    };
+
+    if !hdr && dmabuf.is_none() && picture.reserve_inline(&damage, inline_bytes) {
+        write_inline(&delivery, &target, &damage, &picture).map_err(|_| ())?;
+        stream.protect = false;
+        copy.submit_ns = start.map(|start| monotonic_ns() - start);
+        return complete(stream, copy, Outcome::Copied, 0);
+    }
+
     let pq = hdr.then(|| delivery.pq.cloned()).flatten();
     let lease = (!hdr).then(|| {
         delivery
@@ -202,13 +228,14 @@ pub(super) fn deliver(
     let write = StreamWrite {
         lease,
         pq,
-        target: target.clone(),
+        target,
         damage,
         picture,
         dmabuf,
         stride: delivery.stride,
         offset: delivery.offset,
         protected: std::mem::take(&mut stream.protect),
+        trace: start.is_some(),
     };
 
     delivery
@@ -216,18 +243,30 @@ pub(super) fn deliver(
         .write_stream(delivery.poll, stream.id, write)
         .map_err(|_| ())?;
 
-    stream.copying = Some(StreamCopy {
-        masked: false,
-        live: stream.shown == Shown::Live,
-        index,
-        target,
-        damage,
-        crop: stream.crop(),
-        composed_ns: delivery.composed_ns,
-        submit_ns: monotonic_ns() - start,
-    });
+    copy.submit_ns = start.map(|start| monotonic_ns() - start);
+    stream.copying = Some(copy);
 
     Ok(None)
+}
+
+fn write_inline(
+    delivery: &Delivery<'_>,
+    target: &Target,
+    damage: &FrameDamage,
+    picture: &Picture,
+) -> io::Result<()> {
+    let pixels = delivery
+        .window_pixels
+        .as_ref()
+        .map_or(&**delivery.frame, PixelLease::bytes);
+    let source = Source {
+        frame: &pixels[delivery.offset..],
+        stride: delivery.stride,
+        pool: None,
+        lease: None,
+    };
+
+    slot_write::write_sdr(target, damage, picture, &source, None)
 }
 
 /// Finish the stream's worker write: `ready` for the slot. `Err` means the stream must stop.
@@ -239,7 +278,16 @@ pub(in crate::capture) fn finish(
         return Ok(None);
     };
 
-    let start = monotonic_ns();
+    complete(stream, copy, done.outcome, done.worker_ns)
+}
+
+fn complete(
+    stream: &mut Stream,
+    copy: StreamCopy,
+    outcome: Outcome,
+    worker_ns: u64,
+) -> Result<Option<CaptureEvent>, ()> {
+    let start = copy.submit_ns.map(|_| monotonic_ns());
     let index = copy.index;
 
     // The pool was replaced meanwhile: the new ring is fully damaged already.
@@ -251,13 +299,13 @@ pub(in crate::capture) fn finish(
         return Ok(None);
     };
 
-    if copy.masked && matches!(done.outcome, Outcome::Copied) {
+    if copy.masked && matches!(outcome, Outcome::Copied) {
         ring.restore(index, &copy.damage);
         ring.slots[index].cursor = None;
         return Ok(None);
     }
 
-    match done.outcome {
+    match outcome {
         Outcome::Copied => {}
         Outcome::Revoked => {
             ring.restore(index, &copy.damage);
@@ -292,15 +340,17 @@ pub(in crate::capture) fn finish(
 
     stream.idle_traced = false;
 
-    let event = stream.traced().then_some(CaptureEvent::Frame {
-        id: stream.id,
-        seq: u64::from(stream.seq),
-        rects: copy.damage.rects().len(),
-        width: crop.w,
-        height: crop.h,
-        copy_ns: copy.submit_ns + (monotonic_ns() - start),
-        worker_ns: done.worker_ns,
-    });
+    let event = start
+        .zip(copy.submit_ns)
+        .map(|(start, submit_ns)| CaptureEvent::Frame {
+            id: stream.id,
+            seq: u64::from(stream.seq),
+            rects: copy.damage.rects().len(),
+            width: crop.w,
+            height: crop.h,
+            copy_ns: submit_ns + (monotonic_ns() - start),
+            worker_ns,
+        });
 
     Ok(event)
 }
