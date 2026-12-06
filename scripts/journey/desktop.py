@@ -13,10 +13,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
 from frame_pixels import Frame
 from session_io import log_lines, recorded_frames
-from directory_events import DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
+from directory_events import MOVED_TO, DirectoryEvents
 
 
 from sharing import share_window
+import files_cases
+import greeter_cases
+import panel_cases
+import polkit_cases
+import shell_cases
 
 
 class Desktop:
@@ -124,37 +129,7 @@ def screenshot_region(desktop):
 
 
 def files_trash(desktop):
-    png = save_region(desktop)
-    folder = png.parent
-    content = png.read_bytes()
-    desktop.step("open Files from dock")
-    desktop.pointer("move 50 135", "button left down", "button left up")
-    desktop.mapped(rb'app_id=Some\("files"\)')
-    desktop.step("navigate to Screenshots")
-    desktop.key("Super+f", "Ctrl+l", "Ctrl+a")
-    desktop.text(str(folder))
-    desktop.key("Return", "Home")
-    rect = (720, 430, 420, 350)
-    desktop.step("inspect Files context menu")
-    baseline = desktop.until_frame(lambda _: True).crop(*rect)
-    desktop.pointer("move 800 500", "button right down", "button right up")
-    desktop.region(rect, lambda crop: crop.max_difference(baseline) > 40)
-    desktop.key("Escape")
-    desktop.pointer("move 120 380")
-    desktop.golden(rect, baseline, tolerance=2)
-    desktop.step("move screenshot to Trash")
-
-    with DirectoryEvents(folder, DELETE | MOVED_FROM) as events:
-        desktop.key("Home", "code111")
-        next(name for name in events.names() if name == os.fsencode(png.name))
-
-    with DirectoryEvents(folder, MOVED_TO) as events:
-        desktop.key("Ctrl+z")
-        next(name for name in events.names() if name == os.fsencode(png.name))
-
-    assert png.read_bytes() == content
-    desktop.key("Ctrl+w")
-    png.unlink()
+    files_cases.files(desktop)
 
 
 def known_map_issue(call, name):
@@ -177,20 +152,11 @@ def wallpaper(desktop):
 
 
 def panel_dashboard(desktop):
-    desktop.step("open calendar and dashboard")
-    for binding in ("Super+n", "Super+s"):
-        rect = (80, 90, 460, 420)
-        original = desktop.until_frame(lambda _: True).crop(*rect)
-        desktop.key(binding)
-        desktop.region(rect, lambda area: area.max_difference(original) > 40)
-        desktop.key("Escape")
+    panel_cases.desktop_panel(desktop)
 
 
 def power_menu(desktop):
-    desktop.step("open and cancel power menu")
-    desktop.key("Super+Escape")
-    desktop.mapped(b"osd")
-    desktop.key("Escape")
+    shell_cases.osd(desktop)
 
 
 def launcher(desktop):
@@ -201,9 +167,19 @@ def launcher(desktop):
 
 
 def calibrate(desktop):
-    desktop.step("adjust calibration then discard")
-    with desktop.launch(["wm-calibrate"], b"calibrat"):
-        desktop.key("Right", "Return", "Left", "Escape")
+    shell_cases.calibrate(desktop)
+
+
+def lock(desktop):
+    shell_cases.lock(desktop)
+
+
+def polkit(desktop):
+    polkit_cases.polkit(desktop)
+
+
+def greeter_choices(desktop):
+    greeter_cases.greeter_choices(desktop)
 
 
 def terminal(desktop):
@@ -315,4 +291,7 @@ CASES = {
     "osd-power": power_menu,
     "launcher": launcher,
     "calibrate": calibrate,
+    "lock": lock,
+    "polkit": polkit,
+    "greeter-choices": greeter_choices,
 }
