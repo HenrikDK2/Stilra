@@ -14,9 +14,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Owner live trial of the desktop | owner |
-| VM journey green (`just vm-test`) | s2-vm-test |
-| Stage 2: matrix re-measure, game cadence + key-to-flip, compose round 2 (live RADV stages), browser resize, wide drag blur | s2-remeasure, s2-game, s2-compose, s2-resize, s2-drag-blur |
-| Tooling speed (bench slots per CPU pair done) | tool-speed |
+| VM journey green (`just vm-test`): Alacritty, LookApp, zenity mapping, Vulkan Firefox pixels, wide windows cap | vm-test-apps |
+| Profiler: in-process trace ring + IPC + Perfetto export; `stilra-profile` collector and report | profile-core, profile-collector |
 
 ## Next (unblocked, not started)
 
@@ -29,6 +28,17 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - NetworkManager agent: KWallet secret import (Plasma-saved VPN secrets must be re-entered once).
 - Flash to drive: security review (Polkit prompt flow, device identity during authorization, protected-disk detection on real hardware).
 - Stage 2 later areas: wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
+- Stage 2 open after the 2026-12-06 stop round (resume with the profiler's live data first):
+  - Software paths over 8.33 ms: wide drag 23.0 ms p99, wide 1.5x video 13.5 ms, animations at both sizes, ICC 23 ms at 1080p (three LUT trials lost).
+  - Vulkan output cadence p99 about 9 ms on both outputs (multi-output); a shared canvas/fence and full 10240x1440 canvas resize on replug.
+  - RAM: compositor software canvas and SHM, KMS/nested texture retirement, greeter/lock/Files/polkit PSS; Vulkan churn PSS above the 3 MiB retention gate.
+  - Energy: wide slideshow trial held (+68% PSS), long-period panel/service wakeups, opaque callback occlusion gate (covered/expose + capture-pacing steps).
+  - Startup: Firefox 1.39 s and launcher 0.76 s cold; editor, lock and greeter top component starts.
+  - Capture: GPU-native export without the ring copy; wide Vulkan capture latency.
+  - Panel/Files/swipe: Files redraw attribution, default viewport cost, panel hover variance, swipe Vulkan cadence (round 1 rejected).
+  - Components: editor on merged PNG path, then lock and greeter; MPRIS bus batching.
+  - Cadence: real RTKit grant and the host-starved credit lack a positive live sample.
+  - Tooling: five-pair cold gate baseline.
 
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
 - Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
@@ -54,6 +64,19 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - Shared APIs: shell client facade, GUI, services, platform and protocol libraries; component crates own app policy.
 - Tooling: scoped lint, cached builds, named headless flows, parser robustness and paired benchmark gate.
 - Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur, Chromium RGBA dma-bufs, local KMS swapchain repair damage (drag lag), square edge-flush panel, aspect-based default layouts (3-column on 32:9), PipeWire buffer reset on window resize, journey load flakes, Files executable/AppImage launch, informational session teardown logs, panel presses kept through clock ticks, KMS page flips for callback-only frames without standalone vblank, NixOS-driver VM journey up to fractional lock, screenshots leave LIVE off, any XKB layout (dk) with system default, instant discrete workspace switches, Shift-drag zone-only preview and layout drop slot, private test/dev state (no owner log writes), dual-protocol blur fix, NetworkManager secret agent (Secret Service + native prompt), Files AppImage icons, windows retile journey race.
+- Stage 2 stop round (2026-12-06), p99 before -> after:
+  - Drag blur: 1080p software drag 58 -> 11.7 ms, wide 72 -> 23 ms (4 rounds).
+  - Video: software 1.5x scale 22.0 -> 7.0 ms at 1080p, 25.9 -> 13.5 ms wide; exact SIMD with runtime dispatch.
+  - Capture: wide software screenshot PNG 1017 -> 382 ms; wide Vulkan share 136 -> 66 ms.
+  - Wallpaper decode 33 -> 3.2 ms (124 -> 9.4 ms wide); MPRIS dispatch about 5x faster; editor annotate 12.3 -> 8.6 ms.
+  - RAM: screenshot peak PSS -12 to -49 MiB; greeter 39 -> 32 MiB.
+  - Latency: Vulkan cursor GPU time -88% with fake KMS cursor-plane flips.
+  - Multi-output: per-output headless clocks, mixed 120/60 Hz, wallpaper replug mode fix.
+  - Animations: fewer missed periods, wide swipe CPU -24%.
+  - Drag cadence: RTKit SCHED_RR request with nice fallback; journey credits only host-starved misses across all wm threads.
+  - Fixes: frame callbacks released on surface death; screenshot Save As race; Vulkan close-surface upload.
+  - Bench and tooling: per-pair-only slot claims, XWayland/color/idle/energy/churn/startup/components/shell/multimonitor rows, refreshed cost ranking.
+  - Closed below the stop rule: game, compose, resize, input, xwayland, color, idle, shell apps, tooling.
 - Stage 2 compose round 1: wide software workspace compose p99 42.4 -> 4.9 ms, 1080p 8.0 -> 1.6 ms, pixels unchanged, -1.8 KB.
 - Stage 2: [cost ranking](benchmarks/cost-ranking.md) and [renderer baseline](benchmarks/2026-12-05-s2-renderer-comparison.md).
 
