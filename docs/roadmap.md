@@ -18,7 +18,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 ## Next (unblocked, not started)
 
 - API leftovers: remaining native D-Bus callers (wm logind), full flow fixture unification, MPRIS growth, shared Runtime dispatch clones messages per listener, panel layer-popup setup, toolkit rectangle adoption, login lease lifecycle.
-- Tooling leftovers: Cargo feature keys without a matching donor, historical rebase/timestamp validation, cold Clippy cost, leaf-edit rebuild variance.
+- Tooling leftovers: gate per-package feature builds (workspace feature unification hid osd/panel breakage that only `nix build` caught), Cargo feature keys without a matching donor, historical rebase/timestamp validation, cold Clippy cost, leaf-edit rebuild variance.
 - Files: existing 1080p viewport checksum mismatch in `bench-files`.
 - File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar.
 - Stage 2 input (closed at -1.63%): wide key p99 65 us and motion p99 71 us vs sway-pixman 34 / 40 us; 1080p at parity.
