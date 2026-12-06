@@ -156,8 +156,6 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
     }
 }
 
-#[cfg(feature = "drm-monitor")]
 mod monitor;
-#[cfg(feature = "drm-monitor")]
 pub use monitor::DrmMonitor;
 pub mod vt;

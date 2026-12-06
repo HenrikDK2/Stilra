@@ -55,7 +55,7 @@ fn wait_for_output(
 
     // Subscribe before the first scan so that devices arriving during discovery
     // also cause a rescan.
-    let mut monitor = DrmMonitor::new()?;
+    let monitor = DrmMonitor::subscribe()?;
 
     if let Some(plan) = devices.discover(options)? {
         return Ok(Some(plan));
@@ -67,9 +67,9 @@ fn wait_for_output(
     stilra_log::info!("kms", "waiting for a connected DRM output");
 
     while poll.wait()? == HOTPLUG {
-        monitor.drain();
-
-        if let Some(plan) = devices.discover(options)? {
+        if monitor.changed()?
+            && let Some(plan) = devices.discover(options)?
+        {
             return Ok(Some(plan));
         }
     }
