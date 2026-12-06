@@ -1,4 +1,4 @@
-use crate::{Rect, interact::State, text::Style};
+use crate::{IconKind, Rect, interact::State, text::Style};
 
 use super::Brush;
 
@@ -59,12 +59,12 @@ impl<'a> Checkbox<'a> {
             } else {
                 theme.ink
             };
-            brush.label(
-                if self.checked.is_none() { "−" } else { "✓" },
-                Style::new(14, 700),
-                box_area,
-                ink,
-            );
+
+            if self.checked.is_none() {
+                brush.painter.fill(box_area.place(9, 2, 0.5, 0.5), 1, ink);
+            } else {
+                brush.painter.glyph(1, IconKind::Check, box_area, 13, ink);
+            }
         }
 
         if let Some(label) = self.label {

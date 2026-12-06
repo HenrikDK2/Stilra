@@ -34,8 +34,9 @@ def desktop_entry(desktop):
         "Exec=true %f\nMimeType=image/png;\n"
     )
     mime = apps.parent / "mime"
-    mime.mkdir(exist_ok=True)
+    (mime / "image").mkdir(parents=True, exist_ok=True)
     (mime / "globs2").write_text("50:image/png:*.png\n")
+    (mime / "image/png.xml").write_text("<mime-type><comment>PNG image</comment></mime-type>\n")
 
 
 def inspect_properties(desktop, root, image, listed, trace, open_row):

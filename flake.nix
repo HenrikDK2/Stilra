@@ -74,6 +74,7 @@
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
           dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
+          glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
