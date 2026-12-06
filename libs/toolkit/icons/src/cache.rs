@@ -36,6 +36,17 @@ pub enum Lookup<'a> {
 }
 
 impl Cache {
+    pub fn remove(&mut self, app_id: &str) {
+        self.entries.retain(|entry| {
+            if entry.key.app_id != app_id {
+                return true;
+            }
+
+            self.bytes -= entry.raster.as_ref().map_or(0, Raster::bytes);
+            false
+        });
+    }
+
     pub fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Lookup<'_> {
         self.clock += 1;
         let clock = self.clock;

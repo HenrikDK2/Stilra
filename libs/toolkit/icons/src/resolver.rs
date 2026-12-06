@@ -42,9 +42,21 @@ impl Resolver {
     }
 
     /// Starts loading the icon for `app_id` at logical `size` and `scale`.
-    pub fn start(&self, app_id: &str, size: u32, scale: u32) -> Load {
+    pub fn start(&self, app_id: &str, window_name: Option<&str>, size: u32, scale: u32) -> Load {
+        let mut names = Vec::new();
+        names.extend(
+            window_name
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned),
+        );
+        names.extend(self.applications.icon_name(app_id));
+        let appimage = names.len();
+        names.push(app_id.to_owned());
+        names.push(app_id.to_lowercase());
+
         Load {
-            names: self.names(app_id),
+            names,
+            appimage,
             name: 0,
             size,
             scale,
@@ -53,8 +65,21 @@ impl Resolver {
     }
 
     /// Continues `load` within `budget`; `Some` once the icon is decoded or known missing.
-    pub fn advance(&mut self, load: &mut Load, budget: &mut u32) -> Option<Option<Raster>> {
+    pub fn advance(
+        &mut self,
+        load: &mut Load,
+        image: Option<&[u8]>,
+        budget: &mut u32,
+    ) -> Option<Option<Raster>> {
         while let Some(name) = load.names.get(load.name) {
+            if load.name == load.appimage
+                && load.search.is_none()
+                && let Some(raster) =
+                    image.and_then(|bytes| load::decode(bytes, load.size * load.scale))
+            {
+                return Some(Some(raster));
+            }
+
             let search = load
                 .search
                 .get_or_insert_with(|| Search::new(strip_extension(name), load.size, load.scale));
@@ -86,21 +111,12 @@ impl Resolver {
         path.is_absolute()
             .then(|| path.is_file().then(|| path.to_path_buf()))
     }
-
-    /// Icon names to try: the desktop entry's, then the app ID itself.
-    fn names(&self, app_id: &str) -> Vec<String> {
-        let mut names: Vec<String> = self.applications.icon_name(app_id).into_iter().collect();
-        names.push(app_id.to_owned());
-        names.push(app_id.to_lowercase());
-        names.dedup();
-
-        names
-    }
 }
 
 /// An icon being loaded: the names still to try and the search for the current one.
 pub struct Load {
     names: Vec<String>,
+    appimage: usize,
     name: usize,
     size: u32,
     scale: u32,

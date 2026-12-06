@@ -25,6 +25,8 @@ after enabling the secondary, then checks the primary again after disabling it.
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
+It checks dock pixels for an unintegrated AppImage's embedded icon and for a
+window-supplied icon that takes priority over that embedded icon.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
@@ -200,6 +202,7 @@ overrides the wide default.
 | `panel/calendar` | panel-dashboard |
 | `panel/dashboard` | panel-dashboard |
 | `panel/dock` | panel-dashboard |
+| `panel/dock-icons` | panel-dashboard |
 | `panel/media` | panel-dashboard |
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |

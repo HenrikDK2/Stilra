@@ -1,7 +1,7 @@
 //! `xdg_toplevel_icon_v1`: per-toplevel icons, by theme name and/or pixels.
 //!
 //! Pixels are copied out of the client's shm buffers at `add_buffer`, so the
-//! client may release them at once. The panel hookup is not built yet.
+//! client may release them at once.
 
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
@@ -20,10 +20,6 @@ const MAX_SIDE: i32 = 512;
 const MAX_IMAGES: usize = 8;
 
 /// One square image: premultiplied ARGB8888 rows, `size * size` long.
-#[expect(
-    dead_code,
-    reason = "read by the panel task list hookup, not built yet"
-)]
 pub struct IconImage {
     pub size: i32,
     pub scale: i32,
@@ -72,16 +68,12 @@ impl ToplevelIcons {
     }
 }
 
-#[expect(
-    dead_code,
-    reason = "read by the panel task list hookup, not built yet"
-)]
 impl ToplevelIcons {
-    pub fn get(&self, surface: u32) -> Option<&ToplevelIcon> {
+    pub fn get(&self, surface: u32) -> Option<&Arc<ToplevelIcon>> {
         self.icons
             .iter()
             .find(|(id, _)| *id == surface)
-            .map(|(_, icon)| &**icon)
+            .map(|(_, icon)| icon)
     }
 }
 
@@ -219,5 +211,7 @@ impl State {
         }
 
         self.trace.push(Event::Protocol(event));
+        self.foreign.changed();
+        self.panel.icons_dirty = true;
     }
 }

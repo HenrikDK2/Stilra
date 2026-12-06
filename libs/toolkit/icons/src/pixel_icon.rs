@@ -25,6 +25,36 @@ impl PartialEq for PixelIcon {
 }
 
 impl PixelIcon {
+    /// Read a packed square of native-endian, premultiplied ARGB pixels.
+    pub fn read_argb(side: u32, file: std::fs::File) -> Option<Self> {
+        use std::os::unix::fs::FileExt;
+
+        if !(1..=512).contains(&side) {
+            return None;
+        }
+
+        let mut bytes = vec![0; (side * side * 4) as usize];
+        file.read_exact_at(&mut bytes, 0).ok()?;
+        let pixels = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| {
+                let pixel = u32::from_ne_bytes(*bytes);
+                let alpha = pixel >> 24;
+
+                if alpha == 0 || alpha == 255 {
+                    return pixel;
+                }
+
+                let channel = |shift: u32| (((pixel >> shift) & 255) * 255 / alpha).min(255);
+                alpha << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
+            })
+            .collect();
+
+        Self::argb(side as usize, side as usize, pixels)
+    }
+
     pub fn argb(width: usize, height: usize, pixels: Vec<u32>) -> Option<Self> {
         (width > 0 && height > 0 && width <= 512 && height <= 512 && pixels.len() == width * height)
             .then(|| {

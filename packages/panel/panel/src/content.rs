@@ -101,7 +101,7 @@ impl Content {
     /// Starts an empty icon cache when the configured theme changes.
     pub(crate) fn use_icon_theme(&mut self, theme: &str) {
         if theme != self.config.icon_theme {
-            self.icons = stilra_icons::Icons::new(theme);
+            self.icons.set_theme(theme);
         }
     }
 }

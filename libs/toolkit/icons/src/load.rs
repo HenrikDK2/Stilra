@@ -27,18 +27,20 @@ pub fn load(path: &Path, side: u32) -> Option<Raster> {
 
     let bytes = fs::read(path).ok()?;
 
-    if path.extension().is_some_and(|extension| extension == "svg") {
-        let pixmap = stilra_svg::render(std::str::from_utf8(&bytes).ok()?, side, side).ok()?;
+    decode(&bytes, side)
+}
 
-        return Some(Raster {
-            side,
-            pixels: pixmap.pixels,
-        });
+pub(super) fn decode(bytes: &[u8], side: u32) -> Option<Raster> {
+    if let Ok(image) = stilra_image::decode(bytes) {
+        return Some(scale_image(&image, side));
     }
 
-    let image = stilra_image::decode(&bytes).ok()?;
+    let pixmap = stilra_svg::render(std::str::from_utf8(bytes).ok()?, side, side).ok()?;
 
-    Some(scale_image(&image, side))
+    Some(Raster {
+        side,
+        pixels: pixmap.pixels,
+    })
 }
 
 /// Fits a straight-alpha image into a `side` square, keeping its aspect ratio.

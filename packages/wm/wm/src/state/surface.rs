@@ -31,6 +31,7 @@ pub struct Surface {
     /// `_GTK_FRAME_EXTENTS` of the X11 window (left, right, top, bottom, X units).
     pub xextents: Option<[i32; 4]>,
     pub xowner: u32,
+    pub xpid: u32,
     pub xpressed: [u64; 4],
     pub blur: crate::effects::BackgroundBlur,
     pub opaque: crate::effects::Region,

@@ -134,13 +134,14 @@ impl Screen {
                         .into_iter()
                         .flat_map(Tray::items)
                         .find(|item| item.handle == id)
-                    && [&item.icon, &item.attention, &item.overlay]
-                        .into_iter()
-                        .any(|icon| {
-                            icon.names()
-                                .chain(icon.symbolic_names())
-                                .any(|key| key == name)
-                        })
+                    && (item.id == name
+                        || [&item.icon, &item.attention, &item.overlay]
+                            .into_iter()
+                            .any(|icon| {
+                                icon.names()
+                                    .chain(icon.symbolic_names())
+                                    .any(|key| key == name)
+                            }))
                 {
                     self.dirty[index + 1] = true;
                 }

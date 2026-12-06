@@ -78,7 +78,7 @@ pub struct Lists {
 
 impl Lists {
     pub fn changed(&mut self) {
-        self.dirty = !self.subscriptions.is_empty();
+        self.dirty = true;
     }
 }
 
@@ -156,6 +156,8 @@ impl State {
     }
 
     pub fn flush_foreign(&mut self, display: &DisplayHandle) {
+        self.flush_panel_icons(display, self.foreign.dirty);
+
         if !std::mem::take(&mut self.foreign.dirty) {
             return;
         }

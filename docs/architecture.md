@@ -78,7 +78,7 @@ libs/                shared libraries
     image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
       examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
-    icons/           lib `stilra-icons`: freedesktop icon themes including NixOS profiles, PNG/SVG loading, cached app icon paint and worker-loaded file symbols
+    icons/           lib `stilra-icons`: cached window and freedesktop app icons, AppImage icon worker, PNG/SVG loading, worker-loaded file symbols
       src/pixel_icon.rs  bounded per-size cache for embedded icon pixels
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout

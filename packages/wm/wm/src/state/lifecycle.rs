@@ -40,6 +40,7 @@ impl State {
             xoverride: false,
             xextents: None,
             xowner: 0,
+            xpid: 0,
             xpressed: [0; 4],
             blur: Default::default(),
             opaque: Default::default(),

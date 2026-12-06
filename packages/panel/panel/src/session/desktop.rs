@@ -55,6 +55,7 @@ pub struct Desktop {
     committed: [Option<Workspace>; 10],
     pending_windows: HashMap<ObjectId, Toplevel>,
     windows: HashMap<ObjectId, Toplevel>,
+    pub(crate) window_icons: panel_events::WindowIcons,
     pending_modes: [bool; 10],
     pub modes: [bool; 10],
     pending_workspace: usize,
@@ -231,6 +232,7 @@ impl Dispatch<Window, ()> for State {
             window::Event::Done => {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
                 let committed = desktop.windows.entry(handle.id()).or_default();
+                desktop.window_icons.changed |= committed.app != pending.app;
                 committed.app.clone_from(&pending.app);
                 committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
@@ -240,6 +242,7 @@ impl Dispatch<Window, ()> for State {
                 desktop.changed = true;
             }
             window::Event::Closed => {
+                desktop.window_icons.changed = true;
                 desktop.pending_windows.remove(&handle.id());
                 desktop.windows.remove(&handle.id());
                 desktop.changed = true;
@@ -266,7 +269,7 @@ pub fn bind(
             registry.bind::<WindowManager, _, _>(name, version.min(3), queue, ());
         }
         "wm_panel_v1" => {
-            state.panel = Some(registry.bind::<WmPanelV1, _, _>(name, version.min(7), queue, ()));
+            state.panel = Some(registry.bind::<WmPanelV1, _, _>(name, version.min(8), queue, ()));
         }
         _ => {}
     }

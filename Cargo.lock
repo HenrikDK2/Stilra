@@ -378,6 +378,7 @@ dependencies = [
  "stilra-os",
  "stilra-raster",
  "stilra-svg",
+ "stilra-sys",
 ]
 
 [[package]]

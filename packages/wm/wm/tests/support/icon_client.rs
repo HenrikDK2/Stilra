@@ -11,6 +11,30 @@ use wayland_protocols::xdg::toplevel_icon::v1::client::{
 type Queue = wayland_client::EventQueue<Probe>;
 type Error = Box<dyn std::error::Error>;
 
+pub(super) fn dock(
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+    advertise: bool,
+) -> Result<(), Error> {
+    let (_surface, toplevel, _file) = map_window(globals, queue, probe)?;
+
+    if advertise {
+        let q = &queue.handle();
+        let icons: manager::XdgToplevelIconManagerV1 = globals.bind(q, 1..=1, ())?;
+        let (buffer, _pixels) =
+            harness::solid_buffer(globals, q, 32, 32, wl_shm::Format::Argb8888, 0xffe6_29a5)?;
+        let icon = icons.create_icon(q, ());
+        icon.add_buffer(&buffer, 1);
+        icons.set_icon(&toplevel, Some(&icon));
+        icon.destroy();
+    }
+
+    loop {
+        queue.blocking_dispatch(probe)?;
+    }
+}
+
 pub(super) fn run(
     conn: &Connection,
     globals: &GlobalList,

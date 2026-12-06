@@ -1,6 +1,98 @@
 //! `wm_panel_v1` events: layout sketches, urgency, the show request and capture state.
 
 use super::*;
+use std::collections::BTreeMap;
+use stilra_icons::{PixelIcon, WindowIcon};
+
+#[derive(Default)]
+pub(crate) struct WindowIcons {
+    windows: BTreeMap<u32, (String, WindowIcon)>,
+    pub(crate) changed: bool,
+}
+
+impl WindowIcons {
+    fn apply(&mut self, event: panel::Event) -> Option<panel::Event> {
+        match event {
+            panel::Event::WindowIcon {
+                window,
+                app_id,
+                pid,
+                name,
+            } => {
+                self.windows.insert(
+                    window,
+                    (
+                        app_id,
+                        WindowIcon {
+                            pid,
+                            name,
+                            pixels: None,
+                        },
+                    ),
+                );
+            }
+            panel::Event::WindowIconPixels {
+                window,
+                side,
+                pixels,
+            } => {
+                if let Some((_, icon)) = self.windows.get_mut(&window) {
+                    icon.pixels = PixelIcon::read_argb(side, pixels.into());
+                }
+            }
+            panel::Event::WindowIconRemoved { window } => {
+                self.windows.remove(&window);
+            }
+            other => return Some(other),
+        }
+
+        self.changed = true;
+
+        None
+    }
+
+    pub(crate) fn for_groups(
+        &mut self,
+        groups: &[stilra_desktop::AppGroup],
+    ) -> Option<HashMap<String, WindowIcon>> {
+        if !std::mem::take(&mut self.changed) {
+            return None;
+        }
+
+        let mut sources = HashMap::new();
+
+        for app in groups {
+            let mut candidates = self.windows.values().filter(|(id, _)| app.ids.contains(id));
+            let Some((_, first)) = candidates.next() else {
+                continue;
+            };
+
+            let mut source = first.clone();
+
+            for (_, candidate) in candidates {
+                if source.pixels.is_none() {
+                    source.pixels.clone_from(&candidate.pixels);
+                }
+
+                if source.name.is_empty() {
+                    source.name.clone_from(&candidate.name);
+                }
+
+                if source.pid == 0 {
+                    source.pid = candidate.pid;
+                }
+            }
+
+            for id in app.ids.iter().filter(|id| **id != app.key) {
+                sources.insert(id.clone(), source.clone());
+            }
+
+            sources.insert(app.key.clone(), source);
+        }
+
+        Some(sources)
+    }
+}
 
 impl Dispatch<WmPanelV1, ()> for State {
     fn event(
@@ -105,7 +197,10 @@ impl Dispatch<WmPanelV1, ()> for State {
                 state.desktop.modes = state.desktop.pending_modes;
                 state.desktop.changed = true;
             }
-            event => state.live.handle(object, event),
+            event => match state.desktop.window_icons.apply(event) {
+                Some(event) => state.live.handle(object, event),
+                None => state.desktop.changed = true,
+            },
         }
     }
 }

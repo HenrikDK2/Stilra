@@ -17,15 +17,17 @@ mod resolver;
 mod root;
 mod theme;
 mod theme_cache;
+mod window;
 
 use cache::{Cache, Key, Lookup};
 use load::Raster;
 use resolver::{Load, Resolver};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use stilra_raster::Canvas;
 
 pub use file_symbols::FileSymbols;
 pub use pixel_icon::PixelIcon;
+pub use window::{ProcessIcons, WindowIcon};
 
 /// Theme used when the config names none; its fallbacks follow.
 pub const DEFAULT_THEME: &str = "Papirus-Dark";
@@ -52,6 +54,8 @@ pub struct Icons {
     requests: VecDeque<Key>,
     /// The request being loaded, which a few steps may span.
     loading: Option<(Key, Load)>,
+    windows: HashMap<String, WindowIcon>,
+    processes: HashMap<u32, Option<Vec<u8>>>,
 }
 
 impl Default for Icons {
@@ -61,6 +65,14 @@ impl Default for Icons {
 }
 
 impl Icons {
+    /// Discard theme lookups while retaining artwork from running windows and processes.
+    pub fn set_theme(&mut self, theme: &str) {
+        let mut replacement = Self::new(theme);
+        std::mem::swap(&mut self.windows, &mut replacement.windows);
+        std::mem::swap(&mut self.processes, &mut replacement.processes);
+        *self = replacement;
+    }
+
     pub fn new(theme: &str) -> Self {
         Self {
             theme: theme.to_owned(),
@@ -68,6 +80,8 @@ impl Icons {
             cache: Cache::default(),
             requests: VecDeque::new(),
             loading: None,
+            windows: HashMap::new(),
+            processes: HashMap::new(),
         }
     }
 
@@ -80,6 +94,18 @@ impl Icons {
         scale: u32,
         (x, y): (i32, i32),
     ) -> bool {
+        if let Some(icon) = self
+            .windows
+            .get(app_id)
+            .and_then(|source| source.pixels.as_ref())
+        {
+            let extent = (size * scale).clamp(1, 512);
+            icon.with_raster(extent, |pixels| {
+                canvas.draw_premultiplied(pixels, extent as usize, extent as usize, x, y);
+            });
+            return true;
+        }
+
         let Some(raster) = self.get(app_id, size, scale) else {
             return false;
         };
@@ -166,13 +192,24 @@ impl Icons {
 
         if self.loading.is_none() {
             let key = self.requests.pop_front()?;
-            let load = resolver.start(&key.app_id, key.size, key.scale);
+            let source = self.windows.get(&key.app_id);
+            let load = resolver.start(
+                &key.app_id,
+                source.map(|source| source.name.as_str()),
+                key.size,
+                key.scale,
+            );
             self.loading = Some((key, load));
         }
 
-        let (_, load) = self.loading.as_mut()?;
+        let (key, load) = self.loading.as_mut()?;
+        let image = self
+            .windows
+            .get(&key.app_id)
+            .and_then(|source| self.processes.get(&source.pid))
+            .and_then(Option::as_deref);
         let mut budget = STEP_BUDGET;
-        let raster = resolver.advance(load, &mut budget)?;
+        let raster = resolver.advance(load, image, &mut budget)?;
         let (key, _) = self.loading.take()?;
         let loaded = raster.is_some().then(|| key.app_id.clone());
 

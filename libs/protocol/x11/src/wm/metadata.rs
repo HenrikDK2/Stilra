@@ -121,7 +121,7 @@ impl Atoms {
     }
 
     /// Window properties `metadata` decodes and a window manager tracks.
-    pub fn window_properties(&self) -> [u32; 12] {
+    pub fn window_properties(&self) -> [u32; 13] {
         [
             self.class,
             self.net_name,
@@ -135,6 +135,7 @@ impl Atoms {
             self.gtk_frame_extents,
             self.net_frame_extents,
             self.state,
+            self.pid,
         ]
     }
 
