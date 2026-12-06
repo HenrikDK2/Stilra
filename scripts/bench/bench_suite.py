@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 from shutil import which
 import subprocess as sp
-import tempfile
 import time
 from unittest.mock import patch
 
@@ -152,34 +151,6 @@ def cold_start(_count):
     return {"Cold first frame": samples}
 
 
-def startup_timeline(count):
-    """Split fresh process startup at socket readiness and the first client callback."""
-    results = {}
-
-    def sample(cache):
-        with bench.session(trace=True, cache=cache) as session:
-            client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
-            bench.receive(client, "shown")
-            callback = bench.CLOCK() - session.started_ns
-            trace = events(session)
-            first = next(stamp for stamp, name, _ in trace if name == "frame")
-
-            return session.startup_ns, first - session.started_ns, callback
-
-    stages = ("socket ready", "first compositor frame", "first client callback")
-
-    with tempfile.TemporaryDirectory(prefix="wm-startup-cache-") as directory:
-        cache = Path(directory)
-        sample(cache)
-
-        for mode, directory in (("Cold", None), ("Warm", cache)):
-            for _ in range(count):
-                for stage, duration in zip(stages, sample(directory), strict=True):
-                    results.setdefault(f"{mode} startup to {stage}", []).append(duration)
-
-    return results
-
-
 def capture_copy(count, kind="shm"):
     """Time the compositor copy for full-output SHM sharing."""
     with patch.dict(os.environ, {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"}):
@@ -269,12 +240,22 @@ def workload_area(scenario, effects):
     }[scenario]
 
 
+def startup_workloads():
+    from bench_startup import app_startup, panel_startup, startup_timeline
+    from bench_startup_desktop import desktop_startup
+
+    return (cold_start, startup_timeline, desktop_startup, app_startup, panel_startup)
+
+
 def scenario_names(area=None):
     if area == "components":
         return COMPONENT_SCENARIOS
 
     if area == "color":
         return sorted(scenario.__name__ for scenario in COLOR_WORKLOADS)
+
+    if area == "startup":
+        return sorted(scenario.__name__ for scenario in startup_workloads())
 
     if area == "energy-idle":
         return ["idle_desktop", "idle_slideshow"]
@@ -293,9 +274,8 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    return area in ("game", "color", "components", "energy-idle") and set(names).issubset(
-        scenario_names(area)
-    )
+    selectable = ("game", "color", "components", "energy-idle", "startup")
+    return area in selectable and set(names).issubset(scenario_names(area))
 
 
 def selected_workloads(size, renderer, full, area, only):
@@ -361,12 +341,10 @@ def selected_workloads(size, renderer, full, area, only):
         return
 
     if area == "startup":
-        from bench_startup import app_startup, panel_startup
-        from bench_startup_desktop import desktop_startup
-
-        for scenario in (cold_start, startup_timeline, desktop_startup, app_startup, panel_startup):
+        for scenario in startup_workloads():
             if not only or scenario.__name__ in only:
                 yield scenario, "off", area
+
         return
 
     if area == "input":

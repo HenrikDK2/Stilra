@@ -174,6 +174,7 @@ class Session:
         self.stack = stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = private_environment(path)
+
         if cache is not None:
             self.env["XDG_CACHE_HOME"] = str(cache)
 

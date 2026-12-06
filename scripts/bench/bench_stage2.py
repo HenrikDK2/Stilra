@@ -97,7 +97,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         settings = f"wallpaper = off\n{settings}"
 
                     config.write_text(settings)
-                    window = ResourceWindow(rapl=owner == "energy")
+                    window = ResourceWindow(rapl=owner == "energy") if owner != "startup" else None
 
                     environment = {}
 
@@ -112,9 +112,13 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         environment.update(WM_BENCH_CONTENT="video", WM_BENCH_DAMAGE="full")
 
                     with phase("row"), patch.dict(os.environ, environment):
-                        results = window.workload(scenario, count)
+                        results = window.workload(scenario, count) if window else scenario(count)
 
-                    for operation, samples, resources in window.rows(results):
+                    rows = window.rows(results) if window else (
+                        (operation, samples, {}) for operation, samples in results.items()
+                    )
+
+                    for operation, samples, resources in rows:
                         expected = STARTUP_SAMPLES if scenario is cold_start else count
 
                         if scenario is churn:

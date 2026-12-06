@@ -114,6 +114,7 @@ def sample(command, role, cache):
 
             connect, commit, mapped = first_surface(log, logs, role, start)
             capture = session.process(["grim", "-g", "0,0 1x1", "-"], stdout=sp.DEVNULL)
+
             if capture.wait(timeout=bench.TIMEOUT):
                 raise RuntimeError(f"{label} frame capture failed")
 
@@ -185,6 +186,23 @@ def cache_samples(results, label, stages, measure, count):
                     results.setdefault(f"{mode} {label} to {stage}", []).append(duration)
 
 
+def startup_timeline(count):
+    """Split fresh process startup at socket readiness and the first client callback."""
+
+    def sample(cache):
+        with bench.session(trace=True, cache=cache) as session:
+            callback(session)
+            acknowledged = bench.CLOCK() - session.started_ns
+            first = next(stamp for stamp, name, _ in events(session) if name == "frame")
+            return session.startup_ns, first - session.started_ns, acknowledged
+
+    results = {}
+    stages = ("socket ready", "first compositor frame", "first client callback")
+    cache_samples(results, "startup", stages, sample, count)
+
+    return results
+
+
 def app_startup(count):
     results = {}
     stages = ("Wayland connect", "first commit", "first map", "first compositor frame")
@@ -196,6 +214,7 @@ def app_startup(count):
     cache_samples(results, "XWayland", stages, xwayland_sample, count)
     cache_samples(results, "panel tooltip", ("first client callback",), panel_sample, count)
     cache_samples(results, "lock screen", ("first draw acknowledgment",), lock_sample, count)
+
     return results
 
 
@@ -212,4 +231,5 @@ def panel_startup(count):
         lambda cache: panel_sample(cache, "Super+s", b"drawer-glass"),
         count,
     )
+
     return results

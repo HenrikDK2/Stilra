@@ -49,6 +49,7 @@ def services(connection, ready):
 
             if member == "GetSessionByPID":
                 pid = message.body[0]
+
                 try:
                     command = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
                 except FileNotFoundError:
@@ -148,7 +149,6 @@ def desktop_sample(cache):
             raise RuntimeError(f"session socket absent: {env['WAYLAND_DISPLAY']}")
 
         observe("wm socket ready")
-        bench.resource_observer.get()(session.pid, "start")
         stamps["wm exec"] = next(
             int(STAMP.search(row)[1])
             for row in log_lines(logs / "stilra-session.log", stack)
@@ -182,7 +182,6 @@ def desktop_sample(cache):
 
         sp.run(["grim", "-g", "0,0 1x1", "-"], env=env, stdout=sp.DEVNULL, check=True)
         observe("notification toast frame")
-        bench.resource_observer.get()(session.pid, "end")
         return tuple(stamps[end] - stamps[start] for start, end in DESKTOP_STAGES)
 
 
@@ -226,4 +225,5 @@ def desktop_startup(count):
     results = {}
     stages = tuple(f"{start} to {end}" for start, end in DESKTOP_STAGES)
     cache_samples(results, "desktop timeline", stages, desktop_sample, count)
+
     return results

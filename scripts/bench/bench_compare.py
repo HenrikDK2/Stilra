@@ -16,7 +16,8 @@ sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
 from bench_build import git_revision
 from bench_churn import MAX_CYCLES
-from bench_suite import STARTUP_SAMPLES, area_arguments
+from bench_stage2_host import claim_stage2
+from bench_suite import STARTUP_SAMPLES, area_arguments, scenario_names
 
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")
@@ -98,6 +99,7 @@ def load(path):
         and report["samples"] >= 1
         and all(row.get("area") == "startup" for row in report["rows"])
     )
+
     if not startup_pairs and (
         minimum is None or report["repeats"] < 3 or report["samples"] < minimum
     ):
@@ -136,8 +138,10 @@ def load(path):
         if latency and latency["n"] != count:
             raise ValueError(f"{path}: wrong sample count for {key}")
 
-        metrics = {name: row[name] for name in RESOURCE_METRICS}
-        metrics.update({name: latency[name] for name in LATENCY} if latency else {})
+        metrics = {name: latency[name] for name in LATENCY} if latency else {}
+
+        if areas[key] != "startup":
+            metrics.update({name: row[name] for name in RESOURCE_METRICS})
 
         if areas[key] == "components" and renderer == "client":
             # Standalone kernel subprocesses have no compositor or GPU window.
@@ -155,15 +159,12 @@ def load(path):
             # The CPU/event row owns the mixed run's shared resource window.
             if operation not in ("Xwayland idle", "Xwayland Vulkan XCB frame interval"):
                 metrics = {name: latency[name] for name in LATENCY}
-        elif areas[key] == "startup":
-            # One resource snapshot covers the whole scenario, including setup.
-            for metric in RESOURCE_METRICS:
-                metrics.pop(metric)
         elif (
             report["schema"] == 2
             and not report.get("expanded")
             and operation != "Idle"
             and areas[key] not in MINIMAL_RESOURCE_AREAS
+            and areas[key] != "startup"
         ):
             for metric in ("cpu_ns", "rss_kib", "pss_kib", "wakeups"):
                 metrics.pop(metric)
@@ -321,15 +322,21 @@ def main(*, sandbox=False):
         command.add_argument(
             "--row", action="append", default=[], help="exact row label, repeatable"
         )
+        command.add_argument("--only", action="append", help="repeatable startup scenario filter")
 
     args = parser.parse_args()
 
     if (args.software_only or args.full) and not args.release_dirs:
         parser.error("--software-only and --full require --release-dirs")
 
-    if sandbox and args.release_dirs:
-        from bench_stage2 import claim_stage2
+    if args.only and (
+        not args.release_dirs
+        or args.area != "startup"
+        or set(args.only).difference(scenario_names(args.area))
+    ):
+        parser.error("--only requires --release-dirs, --area startup and valid startup scenarios")
 
+    if sandbox and args.release_dirs:
         claim_stage2()
         return subprocess.call(
             ["scripts/dev/sandbox", sys.executable, __file__, *sys.argv[1:]],
@@ -342,7 +349,12 @@ def main(*, sandbox=False):
 
             if directory is not None:
                 paths = measure_pair(
-                    *paths, Path(directory), args.software_only, full=args.full, area=args.area
+                    *paths,
+                    Path(directory),
+                    args.software_only,
+                    full=args.full,
+                    area=args.area,
+                    only=args.only,
                 )
 
             metrics = list(comparison(*paths, args.row, args.area))

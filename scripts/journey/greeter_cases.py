@@ -35,6 +35,7 @@ def child(stack, argv, env, *, stderr=None):
         process.wait(timeout=10)
 
     stack.callback(stop)
+
     return process
 
 
@@ -99,6 +100,7 @@ def login(root, stack, env, renderer, *, size="800x600", observe=lambda _: None,
     assert command == ["stilra-session"], command
     environment = env | (session_env or {}) | dict(item.split("=", 1) for item in request["env"])
     observe("session exec")
+
     return child(stack, command, environment)
 
 
