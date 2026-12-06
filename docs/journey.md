@@ -21,6 +21,9 @@ page on the old compositor and Paseo is outside the journey shell.
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
 and scale 1.15.
 
+`windows` checks equal physical gaps between tiles, output edges and the
+panel at scale 1.15, then checks the full Shift-drag preview and empty-zone drop.
+
 | Surface | Journey case |
 | --- | --- |
 | `action/Close` | windows |

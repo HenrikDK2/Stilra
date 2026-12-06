@@ -2,29 +2,30 @@ use crate::{animation::Highlight, scale::Scale};
 use wm_core::layout::Rect;
 
 pub(super) fn paint_tile_preview(
-    highlight: Option<Highlight>,
+    highlights: Option<impl Iterator<Item = Highlight>>,
     scale: Scale,
     target: (&mut [u8], usize),
     damage: Rect,
     painted: &mut Option<Rect>,
     background: [u8; 4],
 ) {
-    let Some(highlight) = highlight else { return };
-    let area = highlight.rect.clip(damage);
+    for highlight in highlights.into_iter().flatten() {
+        let area = highlight.rect.clip(damage);
 
-    if area.w == 0 || area.h == 0 {
-        return;
+        if area.is_empty() {
+            continue;
+        }
+
+        let (frame, stride) = (&mut *target.0, target.1);
+        let under = super::animated::beneath(frame, stride, damage, *painted, background);
+        let result: Result<(), std::convert::Infallible> =
+            spans(highlight, scale, area, |rect, color| {
+                super::fill::blend_rect(frame, stride, rect, color);
+                Ok(())
+            });
+        result.unwrap();
+        *painted = Some(under.union(area));
     }
-
-    let (frame, stride) = target;
-    let under = super::animated::beneath(frame, stride, damage, *painted, background);
-    let result: Result<(), std::convert::Infallible> =
-        spans(highlight, scale, area, |rect, color| {
-            super::fill::blend_rect(frame, stride, rect, color);
-            Ok(())
-        });
-    result.unwrap();
-    *painted = Some(under.union(area));
 }
 
 /// Draw the rounded interior and outline as disjoint spans shared by both renderers.

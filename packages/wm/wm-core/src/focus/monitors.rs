@@ -87,9 +87,15 @@ impl Desktop {
         if let Some(monitor) = self.monitor_of_workspace(workspace) {
             self.focused = monitor;
         } else {
-            let area = self.monitors[self.focused].area;
-            self.monitors[self.focused].workspace = workspace;
-            self.fit(workspace, area);
+            let monitor = &mut self.monitors[self.focused];
+            monitor.workspace = workspace;
+            let area = monitor.area;
+
+            if self.spaces[workspace].area != area {
+                self.fit(workspace, area);
+            } else if self.spaces[workspace].gap_scale != monitor.gap_scale {
+                self.retile(workspace);
+            }
         }
 
         let destination = &mut self.spaces[workspace];
@@ -119,6 +125,7 @@ impl Desktop {
             .expect("focused window is on the active workspace");
         let old = self.spaces[active].area;
         let destination = &mut self.spaces[workspace];
+        window.column = None;
         window.floating |= destination.floating_mode;
 
         if window.floating && destination.area != old {

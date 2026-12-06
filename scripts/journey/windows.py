@@ -6,7 +6,6 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from apps import application
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from input_devices import Pad
@@ -22,16 +21,7 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
-
-
-def client(stack, desktop, argv, label):
-    started = time.monotonic_ns()
-    process = stack.enter_context(application(desktop, argv))
-
-    with deadline(f"{argv[0]} never mapped"):
-        first_map(desktop, label, started)
-
-    return process
+from window_tiling import client, tile_gaps, tile_zones
 
 
 def workspace_cycle(desktop):
@@ -258,29 +248,8 @@ gestures {
                     )
                 )
 
-            desktop.step("reload a two-column layout with a vacant column and outer gaps")
-
-            with config_edit(
-                desktop,
-                lambda config: (
-                    config
-                    + """
-layout journey {
- columns = 50% 50%
- empty = keep
-}
-gaps {
- outer = 32
-}
-"""
-                ),
-            ):
-                outline(
-                    desktop,
-                    "layout and gaps did not inset foot in the left half",
-                    lambda box: box[1] > tiled[1] + 25 and box[2] < tiled[2] * 0.6,
-                )
-
+            tile_zones(desktop, tiled)
+            tile_gaps(desktop, tiled)
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             move_and_resize(desktop)

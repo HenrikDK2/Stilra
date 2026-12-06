@@ -5,7 +5,7 @@ mod monitors;
 mod navigation;
 mod stack;
 mod tile_drop;
-pub use tile_drop::TileDrop;
+pub use tile_drop::{TileDrop, TileZones};
 
 use crate::config::App;
 use crate::floating::bounded;
@@ -24,6 +24,8 @@ struct Window {
     slot: usize,
     /// Last floating rectangle, restored when the window floats again.
     saved: Option<Rect>,
+    /// Column chosen by a manual drop on this workspace's layout.
+    column: Option<usize>,
     /// Current outer rectangle in output coordinates.
     rect: Rect,
 }
@@ -46,8 +48,9 @@ struct Workspace {
     /// shown, kept while hidden. Window rectangles are canvas coordinates.
     area: Rect,
     tile_revision: u64,
-    /// A manual first tile fills even layouts that reserve empty columns.
-    full_tile: Option<u32>,
+    /// A manual drop reserves the full layout until the layout changes.
+    reserved: bool,
+    zones: crate::layout::Zones,
     /// Gap scale (120ths) the workspace was last tiled with: its monitor's.
     gap_scale: u32,
 }
@@ -111,7 +114,7 @@ impl Desktop {
             space.gap_scale = 120;
         }
 
-        Self {
+        let mut desktop = Self {
             spaces,
             monitors: vec![Monitor {
                 area,
@@ -121,7 +124,13 @@ impl Desktop {
             focused: 0,
             layouts,
             gap_scale: 120,
+        };
+
+        for workspace in 0..desktop.spaces.len() {
+            desktop.retile(workspace);
         }
+
+        desktop
     }
 
     /// Workspace shown on the focused monitor.
@@ -187,11 +196,17 @@ impl Desktop {
     pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
         // Workspaces keep their layout by name, else fall back to the first.
         for space in &mut self.spaces {
-            let name = &self.layouts[space.layout].name;
+            let previous = &self.layouts[space.layout];
             space.layout = layouts
                 .iter()
-                .position(|layout| &layout.name == name)
+                .position(|layout| layout.name == previous.name)
                 .unwrap_or(0);
+
+            if layouts[space.layout].name != previous.name
+                || layouts[space.layout].column_count() != previous.column_count()
+            {
+                space.reset_zones();
+            }
         }
 
         self.layouts = layouts;
@@ -212,32 +227,38 @@ impl Desktop {
         let area = space.area;
         let layout = &self.layouts[space.layout];
 
-        if space.tiled() == 1 && space.full_tile == Some(space.windows[0].id) {
-            space.windows[0].rect = layout.full_tile(area, space.gap_scale);
+        let count = space.tiled();
+        let tiles = &mut space.windows[..count];
+        let column =
+            |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));
+        space.zones.rebuild(
+            layout,
+            area,
+            space.gap_scale,
+            tiles
+                .iter()
+                .enumerate()
+                .map(|(slot, window)| column(slot, window)),
+        );
+
+        if space.reserved {
+            for (slot, window) in tiles.iter_mut().enumerate() {
+                window.rect = space.zones.next_row(column(slot, window));
+            }
+
             return;
         }
 
-        space.full_tile = None;
-        layout.arrange(
-            area.w,
-            area.h,
-            space.tiled(),
-            space.gap_scale,
-            |i, mut rect| {
-                rect.x += area.x;
-                rect.y += area.y;
-                space.windows[i].rect = rect;
-            },
-        );
+        layout.arrange(area.w, area.h, count, space.gap_scale, |i, mut rect| {
+            rect.x += area.x;
+            rect.y += area.y;
+            space.windows[i].rect = rect;
+        });
     }
 
     /// Rectangle a new tiled window would get on the active workspace.
     pub fn next_window(&self) -> Rect {
-        self.new_tile_rect(self.active(), 0)
-    }
-
-    fn new_tile_rect(&self, workspace: usize, slot: usize) -> Rect {
-        let space = &self.spaces[workspace];
+        let space = &self.spaces[self.active()];
         let area = space.area;
         let layout = &self.layouts[space.layout];
         let mut rect = Rect::default();
@@ -245,9 +266,9 @@ impl Desktop {
             area.w,
             area.h,
             space.tiled() + 1,
-            self.monitors[self.focused].gap_scale,
+            space.gap_scale,
             |i, tile| {
-                if i == slot {
+                if i == 0 {
                     rect = tile
                 }
             },
@@ -261,8 +282,14 @@ impl Desktop {
 
     pub fn cycle_layout(&mut self, forward: bool) {
         let n = self.layouts.len();
+
+        if n == 1 {
+            return;
+        }
+
         let space = &mut self.spaces[self.active()];
         space.layout = (space.layout + if forward { 1 } else { n - 1 }) % n;
+        space.reset_zones();
         self.retile(self.active());
     }
 
@@ -312,6 +339,7 @@ impl Desktop {
                 floating: geometry.is_some(),
                 slot: 0,
                 saved: None,
+                column: None,
                 rect: geometry.map(|rect| bounded(rect, area)).unwrap_or_default(),
             },
         );

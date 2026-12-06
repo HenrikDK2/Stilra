@@ -48,7 +48,7 @@ Top level:
 - `bell-flash`: `on` flashes the output on a system bell. Default `off`. See Small protocols.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, `xwayland-scale = native | upscale` (default `native`), see Scale. `output NAME { enabled = yes|no }`: one output, see Outputs.
-- `gaps { }`: `inner` and `outer` in px, default 0. `inner` separates neighboring tiled windows (and kept-empty columns); `outer` insets the tiled area from every screen edge. Fullscreen ignores gaps; floating windows are unaffected. A `layout` block may hold its own `gaps { }`, overriding these for that layout.
+- `gaps { }`: `inner` and `outer` are non-negative whole logical pixels, default 0, and apply on reload. `inner` separates neighboring columns and stacked windows. `outer` insets the usable area inside output edges and layer-shell exclusive zones. Each value rounds once to physical pixels per output. Tight layouts can shrink gaps to leave room for tiles. Fullscreen and floating windows ignore gaps. A `layout` block can override either value with its own `gaps { }`.
 - `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
@@ -60,7 +60,7 @@ Top level:
 - `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
 - `fill`: column for window 1, 2, ...; default left to right. Names: `left`, `right` (2 columns), plus `middle` (3 columns); any count: `1st`, `2nd`, `3rd`, `4th`... or `1`, `2`.... A column may repeat or be absent (absent and not `extra`: a spacer).
 - `extra`: column that stacks all further windows; default the last in `fill`.
-- `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank.
+- `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank. A manual tile drop reserves all columns on its workspace until the workspace changes layout.
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
 
 `keybinds`:
@@ -158,7 +158,7 @@ Tooling:
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
-- The preview uses the workspace shown on the output under the cursor. It inserts next to the nearest tile on the cursor’s left or right half, or top or bottom half when the two slots share a column. An empty tiled workspace uses the full usable area with outer gaps, even with kept-empty columns. The highlight glides and fades beneath floating windows, with a translucent accent fill, 6 logical px corners and a 2 logical px outline in the active outline color.
+- The preview shows every configured column on the output under the cursor, including empty columns. The nearest column receives the drop. The window fills an empty column or joins the bottom of its stack. The active highlight glides and fades beneath floating windows. Zones use a translucent accent fill, 6 logical px corners and a 2 logical px outline in the active outline color.
 - Set `tile-drag-key` in the `window` block. `Shift` (either Shift key) is the default. Named keys and evdev `code<N>` work. Escape always cancels.
 - Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.

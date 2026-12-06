@@ -136,6 +136,7 @@ scripts/journey/screenshot.py
 scripts/journey/shell_cases.py
 scripts/journey/visuals.py
 scripts/journey/windows.py
+scripts/journey/window_tiling.py
 scripts/journey/desktop.py
 scripts/journey/log_guard.py
 scripts/journey/portal_cases.py

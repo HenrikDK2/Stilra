@@ -170,7 +170,7 @@ impl State {
 
         planner.layers.clear();
 
-        let highlight = self.tile_highlight();
+        let highlight = self.tile_preview_bounds();
         let split = highlight.is_some();
 
         for stage in -2..=3 + i8::from(split) {
@@ -180,8 +180,8 @@ impl State {
                 planner.layers.push(Layer {
                     yuv: None,
                     id: 0,
-                    rect: highlight.rect,
-                    source: (highlight.rect.w, highlight.rect.h),
+                    rect: highlight,
+                    source: (highlight.w, highlight.h),
                     format: Format::linear(b"AR24"),
                     opaque: false,
                     plain: false,

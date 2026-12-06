@@ -1,6 +1,8 @@
 //! Column layouts: named column weights, slot order and tile rectangles.
 
 pub use stilra_scale::{Rect, Remainder};
+mod zones;
+pub(crate) use zones::Zones;
 
 /// Window border width in logical pixels on each side of a tile.
 pub const BORDER: i32 = 2;
@@ -77,8 +79,8 @@ pub struct Layout {
     pub(crate) gaps: Gaps,
     pub name: String,
     columns: Vec<Column>,
-    /// Number of slots placed by the layout definition.
-    explicit_slots: usize,
+    /// Column of each explicit slot.
+    slot_columns: Vec<usize>,
     /// Column index receiving slots past `explicit_slots`.
     overflow: usize,
     /// Keep width for columns without windows instead of collapsing them.
@@ -118,10 +120,14 @@ struct ColumnSpan {
 impl Layout {
     /// Column occupied by a slot, including overflow rows.
     pub(super) fn slot_column(&self, slot: usize) -> usize {
-        self.columns
-            .iter()
-            .position(|column| column.slots.binary_search(&slot).is_ok())
+        self.slot_columns
+            .get(slot)
+            .copied()
             .unwrap_or(self.overflow)
+    }
+
+    pub(crate) fn column_count(&self) -> usize {
+        self.columns.len()
     }
 
     /// `weights` holds one entry per column; `order[slot]` is the column of
@@ -148,7 +154,7 @@ impl Layout {
             gaps: Gaps::default(),
             name,
             columns,
-            explicit_slots: order.len(),
+            slot_columns: order,
             overflow,
             keep_empty,
         }
@@ -173,24 +179,10 @@ impl Layout {
         }
     }
 
-    /// The usable tile when manually placing the first window on a workspace.
-    pub(super) fn full_tile(&self, area: Rect, gap_scale: u32) -> Rect {
-        let gaps = self.scaled_gaps(gap_scale);
-        let horizontal = spacing(area.w, 1, gaps);
-        let vertical = spacing(area.h, 1, gaps);
-
-        Rect::new(
-            area.x + horizontal.edge,
-            area.y + vertical.edge,
-            horizontal.usable,
-            vertical.usable,
-        )
-    }
-
     fn scaled_gaps(&self, gap_scale: u32) -> GapSizes {
         let scaled = |gap: Option<i32>| {
             let gap = i64::from(gap.unwrap_or(0));
-            ((gap * i64::from(gap_scale) + 60) / 120) as i32
+            ((gap * i64::from(gap_scale) + 60) / 120).min(i64::from(i32::MAX)) as i32
         };
 
         GapSizes {
@@ -200,7 +192,7 @@ impl Layout {
     }
 
     fn rows(&self, index: usize, column: &Column, count: usize) -> ColumnRows {
-        let extra = count.saturating_sub(self.explicit_slots);
+        let extra = count.saturating_sub(self.slot_columns.len());
         ColumnRows {
             explicit: column.slots.partition_point(|&slot| slot < count),
             overflow: if index == self.overflow { extra } else { 0 },
@@ -208,7 +200,7 @@ impl Layout {
     }
 
     /// Columns that get width for `count` windows, with their rows.
-    fn visible_columns(&self, count: usize) -> impl Iterator<Item = (&Column, ColumnRows)> {
+    fn visible_columns(&self, count: usize) -> impl Iterator<Item = (&Column, ColumnRows)> + Clone {
         self.columns
             .iter()
             .enumerate()
@@ -230,36 +222,52 @@ impl Layout {
             return;
         }
 
-        // Scaling before summing also accepts very large finite weights.
-        let max_weight = self
-            .visible_columns(count)
-            .map(|(column, _)| column.weight)
-            .fold(0.0, f64::max);
-        let total: f64 = self
-            .visible_columns(count)
-            .map(|(column, _)| column.weight / max_weight)
-            .sum();
-
-        let mut remaining = 0;
-        let mut max_rows = 1;
-
-        if GAPPED {
-            for (_, rows) in self.visible_columns(count) {
-                remaining += 1;
-                max_rows = max_rows.max(rows.total());
-            }
-        }
-
-        let horizontal = if GAPPED {
-            spacing(w, remaining, gaps)
-        } else {
-            Spacing::flush(w)
-        };
-
         let vertical = if GAPPED {
+            let max_rows = self
+                .visible_columns(count)
+                .map(|(_, rows)| rows.total())
+                .max()
+                .unwrap_or(1);
             spacing(h, max_rows as i32, gaps)
         } else {
             Spacing::flush(h)
+        };
+
+        self.column_spans::<GAPPED, _>(
+            w,
+            gaps,
+            self.visible_columns(count)
+                .map(|(column, rows)| (column.weight, (column, rows))),
+            |(column, rows), span| {
+                self.place_rows::<GAPPED>(column, rows, span, &vertical, place);
+            },
+        );
+    }
+
+    fn column_spans<const GAPPED: bool, T>(
+        &self,
+        width: i32,
+        gaps: GapSizes,
+        columns: impl Iterator<Item = (f64, T)> + Clone,
+        mut place: impl FnMut(T, ColumnSpan),
+    ) {
+        // Scaling before summing also accepts very large finite weights.
+        let max_weight = columns
+            .clone()
+            .map(|(weight, _)| weight)
+            .fold(0.0, f64::max);
+        let total: f64 = columns.clone().map(|(weight, _)| weight / max_weight).sum();
+
+        let mut remaining = if GAPPED {
+            columns.clone().count() as i32
+        } else {
+            0
+        };
+
+        let horizontal = if GAPPED {
+            spacing(width, remaining, gaps)
+        } else {
+            Spacing::flush(width)
         };
 
         let minimum = if GAPPED {
@@ -272,8 +280,8 @@ impl Layout {
         let mut prefix = 0.0;
         let mut left = 0;
 
-        for (column, rows) in self.visible_columns(count) {
-            prefix += column.weight / max_weight;
+        for (weight, column) in columns {
+            prefix += weight / max_weight;
             let mut right = (f64::from(horizontal.usable) * (prefix / total)) as i32;
 
             if GAPPED {
@@ -286,7 +294,7 @@ impl Layout {
                 width: right - left,
             };
 
-            self.place_rows::<GAPPED>(column, rows, span, &vertical, place);
+            place(column, span);
 
             left = right;
 
@@ -309,7 +317,7 @@ impl Layout {
         let slots = column.slots[..rows.explicit]
             .iter()
             .copied()
-            .chain(self.explicit_slots..self.explicit_slots + rows.overflow);
+            .chain(self.slot_columns.len()..self.slot_columns.len() + rows.overflow);
         let height = if GAPPED && row_count > 0 {
             vertical.length - 2 * vertical.edge - vertical.between * (row_count as i32 - 1)
         } else {
@@ -319,10 +327,26 @@ impl Layout {
         let mut top = 0;
 
         for (row, slot) in slots.enumerate() {
-            let bottom = (i64::from(height) * (row + 1) as i64 / row_count as i64) as i32;
-            let y = top + vertical.edge + row as i32 * vertical.between;
-            place(slot, Rect::new(span.x, y, span.width, bottom - top));
-            top = bottom;
+            place(
+                slot,
+                row_rect(span, vertical, height, row_count, row, &mut top),
+            );
         }
     }
+}
+
+fn row_rect(
+    span: ColumnSpan,
+    vertical: &Spacing,
+    height: i32,
+    rows: usize,
+    row: usize,
+    top: &mut i32,
+) -> Rect {
+    let bottom = (i64::from(height) * (row + 1) as i64 / rows as i64) as i32;
+    let y = *top + vertical.edge + row as i32 * vertical.between;
+    let rect = Rect::new(span.x, y, span.width, bottom - *top);
+    *top = bottom;
+
+    rect
 }

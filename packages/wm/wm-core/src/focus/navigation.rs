@@ -65,6 +65,9 @@ impl Desktop {
         // Swapped windows trade stacking positions and rectangles.
         if swap {
             let destination = space.windows[target].rect;
+            let from_column = space.windows[space.index].column;
+            space.windows[space.index].column = space.windows[target].column;
+            space.windows[target].column = from_column;
             space.windows.swap(space.index, target);
             space.windows[target].rect = destination;
             space.windows[space.index].rect = focused.rect;

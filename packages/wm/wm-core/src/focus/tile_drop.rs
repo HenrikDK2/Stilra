@@ -1,72 +1,69 @@
-use super::Desktop;
+use super::{Desktop, Workspace};
 use crate::layout::Rect;
 
-/// Insertion point in the tiled layout shown on an output.
+/// One version of the complete layout on an output.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct TileDrop {
+pub struct TileZones {
     monitor: usize,
     workspace: usize,
-    hover: Option<(usize, bool)>,
     revision: u64,
 }
 
-impl TileDrop {
-    fn slot(self) -> usize {
-        self.hover
-            .map_or(0, |(slot, after)| slot + usize::from(after))
+/// Column chosen in the tiled layout shown on an output.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct TileDrop {
+    pub zones: TileZones,
+    column: usize,
+    pub rect: Rect,
+}
+
+impl Workspace {
+    pub(super) fn reset_zones(&mut self) {
+        self.reserved = false;
+
+        for window in &mut self.windows {
+            window.column = None;
+        }
     }
 }
 
 impl Desktop {
-    /// Picks the nearest tile across gaps and inserts before or after its midpoint.
-    pub fn tile_drop_at(&self, monitor: usize, x: i32, y: i32) -> Option<TileDrop> {
+    /// Picks the closest configured column, including columns without windows.
+    pub fn tile_drop_at(&self, monitor: usize, x: i32) -> Option<TileDrop> {
         let workspace = self.workspace_on(monitor)?;
         let space = &self.spaces[workspace];
-        let tiles = &space.windows[..space.tiled()];
-        let hover = tiles
-            .iter()
-            .enumerate()
-            .min_by_key(|(_, window)| {
-                let rect = window.rect;
-                let dx = (rect.x - x).max(x - (rect.x + rect.w - 1)).max(0);
-                let dy = (rect.y - y).max(y - (rect.y + rect.h - 1)).max(0);
-                i64::from(dx).pow(2) + i64::from(dy).pow(2)
-            })
-            .map(|(slot, window)| {
-                let rect = window.rect;
-                let layout = &self.layouts[space.layout];
-                let first = layout.slot_column(slot);
-                let second = layout.slot_column(slot + 1);
-
-                let after = if first == second {
-                    y >= rect.y + rect.h / 2
-                } else {
-                    let right_half = x >= rect.x + rect.w / 2;
-                    right_half == (second > first)
-                };
-                (slot, after)
-            });
+        let (column, rect) = space.zones.closest(x)?;
 
         Some(TileDrop {
-            monitor,
-            workspace,
-            hover,
-            revision: space.tile_revision,
+            zones: TileZones {
+                monitor,
+                workspace,
+                revision: space.tile_revision,
+            },
+            column,
+            rect,
         })
     }
 
-    /// Uses the same layout as retile, with one extra occupied slot.
-    pub fn tile_drop_rect(&self, target: TileDrop) -> Rect {
-        if target.hover.is_none() {
-            let space = &self.spaces[target.workspace];
-            return self.layouts[space.layout].full_tile(space.area, space.gap_scale);
-        }
-
-        self.new_tile_rect(target.workspace, target.slot())
+    fn zones_current(&self, zones: TileZones) -> bool {
+        self.workspace_on(zones.monitor) == Some(zones.workspace)
+            && self.spaces[zones.workspace].tile_revision == zones.revision
     }
 
-    /// Moves a floating window directly to the chosen slot and focuses it.
+    /// Enumerates the rectangles from the same layout revision as the target.
+    pub fn tile_zones(&self, zones: TileZones) -> impl Iterator<Item = Rect> + '_ {
+        self.zones_current(zones)
+            .then(|| self.spaces[zones.workspace].zones.rects())
+            .into_iter()
+            .flatten()
+    }
+
+    /// Appends a floating window to the chosen column and keeps every column reserved.
     pub fn tile_drop(&mut self, id: u32, target: TileDrop) -> bool {
+        if !self.zones_current(target.zones) {
+            return false;
+        }
+
         let Some(source) = self.workspace_of(id).filter(|_| self.floating(id)) else {
             return false;
         };
@@ -74,16 +71,19 @@ impl Desktop {
         let mut window = self.spaces[source].remove(id).unwrap();
         window.floating = false;
         window.saved = Some(window.rect);
-        let space = &mut self.spaces[target.workspace];
+        window.column = Some(target.column);
+        let workspace = target.zones.workspace;
+        let space = &mut self.spaces[workspace];
+        space.reserved = true;
+        space.index = space.tiled();
+        space.windows.insert(space.index, window);
+        self.focused = target.zones.monitor;
 
-        if target.hover.is_none() {
-            space.full_tile = Some(id);
+        if source != workspace {
+            self.retile(source);
         }
 
-        space.index = target.slot();
-        space.windows.insert(space.index, window);
-        self.focused = target.monitor;
-        self.retile(target.workspace);
+        self.retile(workspace);
 
         true
     }

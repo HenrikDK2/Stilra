@@ -12,7 +12,7 @@ impl Placement {
     pub(super) fn new(key_held: bool) -> Self {
         Self {
             target: None,
-            enabled: false,
+            enabled: key_held,
             key_held,
         }
     }
@@ -57,7 +57,7 @@ impl State {
     }
 
     pub(crate) fn refresh_tile_preview(&mut self) {
-        let Some(drag) = self.drag.filter(|drag| !drag.resize) else {
+        let Some(drag) = self.drag.filter(|drag| !drag.resize && drag.button == 272) else {
             self.show_tile_preview(None);
             return;
         };
@@ -71,15 +71,14 @@ impl State {
             && !self.session_lock.locked()
             && self.model.floating(drag.id)
         {
-            self.model
-                .tile_drop_at(self.output_at((x, y)), x as i32, y as i32)
+            self.model.tile_drop_at(self.output_at((x, y)), x as i32)
         } else {
             None
         };
         self.drag.as_mut().unwrap().placement.target = target;
 
         if target != drag.placement.target {
-            self.show_tile_preview(target.map(|target| self.model.tile_drop_rect(target)));
+            self.show_tile_preview(target);
         }
     }
 
