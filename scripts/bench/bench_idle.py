@@ -1,15 +1,67 @@
-"""Start idle desktop components in a private headless benchmark session."""
+"""Measure settled idle windows in private headless benchmark sessions."""
 
-import subprocess as sp
 from contextlib import closing
+import os
+import subprocess as sp
+import time
+from unittest.mock import patch
 
 from jeepney import HeaderFields, MessageType, message_bus, new_method_return
 
 import bench_session as bench
+from bench_deadline import scenario_deadline
+from bench_xwayland import XWaylandRun
 
 LOGIN = "org.freedesktop.login1"
 AUTHORITY = "org.freedesktop.PolicyKit1"
 NETWORK_MANAGER = "org.freedesktop.NetworkManager"
+IDLE_SETTLE_SECONDS = 0.1
+IDLE_SECONDS = 2
+
+
+def idle(_count, seconds=IDLE_SECONDS, *, x11=False, desktop=False):
+    """Measure a settled, mapped client with no input or updates."""
+    with bench.session(wallpaper=not desktop) as session:
+        with scenario_deadline(20, label="idle desktop startup"):
+            companions = idle_companions(session) if desktop else {}
+
+        if x11:
+            XWaylandRun(session, 0, {}).x_client()
+        else:
+            client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
+            bench.receive(client, "shown")
+
+        # The first callback can reach the client before startup has drained.
+        session.mark("idle-gap")
+        time.sleep(IDLE_SETTLE_SECONDS)
+        window = bench.resource_observer.get()
+        window(session.wm.pid, "start")
+
+        for name, process in companions.items():
+            window(process.pid, "start", name)
+
+        session.mark("measured")
+        time.sleep(seconds)
+
+        for name, process in companions.items():
+            window(process.pid, "end", name)
+
+        session.finish()
+
+    return {"Xwayland idle" if x11 else "Idle": []}
+
+
+def xwayland_idle(count):
+    return idle(count, seconds=1, x11=True)
+
+
+def short_idle(count):
+    return idle(count, seconds=1)
+
+
+def desktop_idle(count):
+    with patch.dict(os.environ, {"WM_BENCH_IDLE_STAGES": "1"}):
+        return idle(count, desktop=True)
 
 
 def reply(connection, member, signature="", body=()):

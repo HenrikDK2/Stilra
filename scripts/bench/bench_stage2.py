@@ -99,7 +99,9 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     environment = {}
 
                     if scenario in GPU_GAME_WORKLOADS or not (
-                        full or only or owner in ("color", "idle", "effects", "startup", "components")
+                        full
+                        or only
+                        or owner in ("color", "idle", "effects", "startup", "components")
                     ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
 
@@ -114,11 +116,11 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         ):
                             expected = 1
 
-                        idle = operation in ("Idle", "Xwayland idle") or operation.startswith("Idle ")
+                        idle = operation in ("Idle", "Xwayland idle") or operation.startswith(
+                            "Idle "
+                        )
 
-                        if not idle and (
-                            len(samples) != expected or min(samples) < 0
-                        ):
+                        if not idle and (len(samples) != expected or min(samples) < 0):
                             raise ValueError(f"{operation}: invalid sample count or latency")
 
                         if owner == "game" and not (full or only or operation in DEFAULT_GAME_ROWS):

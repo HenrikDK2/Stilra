@@ -4,23 +4,19 @@ import os
 from pathlib import Path
 from shutil import which
 import subprocess as sp
-import time
 from unittest.mock import patch
 
 import bench_session as bench
 from bench_color import COLOR_WORKLOADS
-from bench_deadline import scenario_deadline
-from bench_idle import idle_companions
+from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_game import game_fixed_input
 from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
-from bench_xwayland import XWaylandRun, xwayland, xwayland_cadence
+from bench_xwayland import xwayland, xwayland_cadence
 
-IDLE_SETTLE_SECONDS = 0.1
-IDLE_SECONDS = 2
 MINIMAL_SAMPLES = 8
 STARTUP_SAMPLES = 4
 NARROW = "1920x1080"
@@ -63,47 +59,6 @@ def area_arguments(parser):
     parser.add_argument("--area", type=area_name, choices=AREAS)
     parser.add_argument("--full", action="store_true", help="use the expanded workloads")
     parser.add_argument("--list-areas", action="version", version=" ".join((*AREAS, *AREA_ALIASES)))
-
-
-def idle(_count, seconds=IDLE_SECONDS, *, x11=False, desktop=False):
-    """Measure a settled, mapped client with no input or updates."""
-    with bench.session(wallpaper=not desktop) as session:
-        with scenario_deadline(20, label="idle desktop startup"):
-            companions = idle_companions(session) if desktop else {}
-
-        if x11:
-            XWaylandRun(session, 0, {}).x_client()
-        else:
-            client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
-            bench.receive(client, "shown")
-
-        # The first callback can reach the client before startup has drained.
-        session.mark("idle-gap")
-        time.sleep(IDLE_SETTLE_SECONDS)
-        window = bench.resource_observer.get()
-        window(session.wm.pid, "start")
-
-        for name, process in companions.items():
-            window(process.pid, "start", name)
-
-        session.mark("measured")
-        time.sleep(seconds)
-
-        for name, process in companions.items():
-            window(process.pid, "end", name)
-
-        session.finish()
-
-    return {"Xwayland idle" if x11 else "Idle": []}
-
-
-def xwayland_idle(count):
-    return idle(count, seconds=1, x11=True)
-
-
-def desktop_idle(count):
-    with patch.dict(os.environ, {"WM_BENCH_IDLE_STAGES": "1"}):
-        return idle(count, desktop=True)
 
 
 def game(count):
@@ -174,10 +129,6 @@ def workloads(renderer):
     yield game_input_idle, "off"
     yield game_input_cell, "off"
     yield game_input_cell_loaded, "off"
-
-
-def short_idle(count):
-    return idle(count, seconds=1)
 
 
 def cold_start(_count):
