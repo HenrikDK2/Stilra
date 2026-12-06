@@ -31,6 +31,7 @@ from bench_suite import (
     scenario_names,
     selected_workloads,
     short_idle,
+    xwayland_idle,
 )
 import bench_session as bench
 from desktop_core import EFFECTS, OUTPUT_SIZES
@@ -107,10 +108,12 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     for operation, samples in results.items():
                         expected = STARTUP_SAMPLES if scenario is cold_start else count
 
-                        if operation.endswith("CPU/frame"):
+                        if operation.endswith(("CPU/frame", "CPU/event")) or operation == (
+                            "Xwayland cold connect/frame"
+                        ):
                             expected = 1
 
-                        if scenario not in (idle, short_idle) and (
+                        if scenario not in (idle, short_idle, xwayland_idle) and (
                             len(samples) != expected or min(samples) < 0
                         ):
                             raise ValueError(f"{operation}: invalid sample count or latency")

@@ -116,8 +116,8 @@ def stop(proc):
     proc.wait()
 
 
-def receive(proc, expected=None, timeout=TIMEOUT):
-    """Read stdout lines until one equals `expected` (any line when None)."""
+def receive(proc, expected=None, timeout=TIMEOUT, *, prefix=False):
+    """Read stdout until a line matches the expected text or prefix."""
     deadline = time.monotonic() + timeout
 
     while True:
@@ -133,7 +133,7 @@ def receive(proc, expected=None, timeout=TIMEOUT):
 
         value = line.decode().strip()
 
-        if expected is None or value == expected:
+        if expected is None or (value.startswith(expected) if prefix else value == expected):
             return value
 
 

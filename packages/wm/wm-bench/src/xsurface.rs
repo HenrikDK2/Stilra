@@ -310,6 +310,8 @@ impl Client {
             return Ok(());
         }
 
+        let mut configure_times = Vec::with_capacity(self.property_updates);
+
         for update in 0..self.property_updates {
             let class = WM_CLASS_VALUES[update % WM_CLASS_VALUES.len()];
 
@@ -323,10 +325,12 @@ impl Client {
                 class,
             )?;
             self.conn.configure_window(window, CONFIGURE_WIDTH, &[17])?;
+            let sent = monotonic_ns();
             self.wait_for_configure_response()?;
+            configure_times.push(monotonic_ns() - sent);
         }
 
-        println!("done");
+        println!("done {configure_times:?}");
 
         Ok(())
     }
