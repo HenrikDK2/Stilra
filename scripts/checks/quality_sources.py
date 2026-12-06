@@ -3,6 +3,8 @@
 from pathlib import Path
 import subprocess
 
+PYTHON_SHEBANGS = (b"#!/usr/bin/env python", b"#!/usr/bin/env -S python")
+
 
 def source_files(names=None):
     """Use the same working tree as lint, including new, untracked source."""
@@ -16,7 +18,7 @@ def source_files(names=None):
             yield path
         elif path.parts[0] == "scripts" and not path.suffix and path.is_file():
             with path.open("rb") as stream:
-                if stream.readline().startswith(b"#!/usr/bin/env python"):
+                if stream.readline().startswith(PYTHON_SHEBANGS):
                     yield path
 
 
