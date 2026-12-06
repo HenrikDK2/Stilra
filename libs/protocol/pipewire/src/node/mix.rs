@@ -2,10 +2,12 @@
 //! (`client_node_port_set_io` and `client_node_port_set_mix_info` in
 //! `src/modules/module-client-node/remote-node.c`).
 
+use super::cycle::mapped;
 use super::graph::{Area, AreaRequest};
 use super::{ClientNode, Event, Memory};
 use crate::abi::{io_buffers, io_type};
 use crate::protocol::ID_INVALID;
+use crate::shm;
 use crate::{Error, Result};
 
 /// Most extra consumers tracked at once.
@@ -38,6 +40,12 @@ impl ClientNode {
         let area = self.optional_area(request, io_buffers::SIZE, memory)?;
 
         if let Some(mix) = &mut self.graph.mix {
+            // PipeWire detaches the mix during renegotiation and can reattach
+            // the same area with HAVE_DATA for a buffer from the old pool.
+            if let Some(io) = area.filter(|_| area != mix.io) {
+                shm::io_buffers::reset(mapped(memory, io)?, io.offset)?;
+            }
+
             mix.io = area;
         }
 

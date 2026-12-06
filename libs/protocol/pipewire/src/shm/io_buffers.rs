@@ -7,6 +7,7 @@
 use super::SharedWords;
 use crate::Result;
 use crate::abi::{io_buffers, status};
+use crate::protocol::ID_INVALID;
 
 /// Snapshot of a port's `spa_io_buffers`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +43,16 @@ pub fn publish<M: SharedWords + ?Sized>(
 
     words.store_u32(id_offset, buffer_id)?;
     words.store_u32(status_offset, status::HAVE_DATA)
+}
+
+/// Clears the exchange area before a new buffer set starts using it.
+pub(crate) fn reset<M: SharedWords + ?Sized>(words: &mut M, offset: usize) -> Result<()> {
+    let id_offset = field(offset, io_buffers::BUFFER_ID)?;
+    let status_offset = field(offset, io_buffers::STATUS)?;
+
+    words.store_u32(id_offset, ID_INVALID)?;
+
+    words.store_u32(status_offset, status::OK)
 }
 
 /// Reads the `spa_io_buffers` at `offset`.

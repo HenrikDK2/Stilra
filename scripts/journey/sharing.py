@@ -205,14 +205,20 @@ def parse_format(line):
     return (int(match[1]), int(match[2])), match[4]
 
 
-def frame_value(lines, field, previous=None):
+def frame_value(lines, field, previous=None, *, size=None):
     line = None
+    crop = re.compile(rf" crop=-?\d+,-?\d+,{size[0]},{size[1]} ") if size else None
 
     try:
         for line in lines:
             match = re.search(rf" {field}=([^ \n]+)", line)
 
-            if line.startswith("frame ") and match and match[1] != previous:
+            if (
+                line.startswith("frame ")
+                and match
+                and match[1] != previous
+                and (crop is None or crop.search(line))
+            ):
                 return match[1]
     except TimeoutError as error:
         last = line.rstrip() if line else None
@@ -240,7 +246,7 @@ def exercise_window(desktop, lines, size):
     print(f"PipeWire resized to {resized[0]}x{resized[1]} modifier={modifier}", flush=True)
 
     try:
-        frame_value(lines, "hash")
+        frame_value(lines, "hash", size=resized)
     except TimeoutError as error:
         error.add_note(f"No PipeWire picture after negotiating {resized} modifier={modifier}")
         raise
