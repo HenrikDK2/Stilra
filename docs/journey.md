@@ -210,6 +210,7 @@ overrides the wide default.
 | `screenshot/cancel` | screenshot-region |
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
+| `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` | screenshot-region |

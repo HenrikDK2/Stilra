@@ -26,7 +26,7 @@ Render [mockup.html](mockup.html) at 1000 × 640 with `?state=region`, `window`,
 
 ## Export
 
-- **Copy** (Ctrl+C) is secondary and puts the PNG on the clipboard as `image/png`. **Save** (Ctrl+S or Enter after confirming the selection) is the accent action and writes to `~/Pictures/Screenshots`. Copy leaves the editor open for further edits or a later save. Successful Save closes the editor. Disable both actions until a nonempty selection exists.
+- **Copy** (Ctrl+C) is secondary and puts the PNG on the clipboard as `image/png`. **Save** (Ctrl+S or Enter after confirming the selection) is the accent action and writes to `~/Pictures/Screenshots`. Both actions close the editor on success. Disable both actions until a nonempty selection exists.
 - Ctrl+Shift+S or **Save As…** in the Save button’s context menu opens a folder picker for this export. The dialog shows the current path and folders with Cancel and Save here. Escape closes the folder picker or inline editor first. Escape from the capture overlay discards the session.
 - Use local time in the filename and add a suffix on collision. Notify after successful export. On failure, keep the edit open and report which action failed.
 

@@ -30,15 +30,17 @@ def dimensions(png):
 
 
 @contextmanager
-def exported(folder, expected=None):
+def exported(folder, expected=None, *, expected_bytes=None):
     folder.mkdir(parents=True, exist_ok=True)
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         yield
         path = folder / os.fsdecode(next(name for name in events.names() if name.endswith(b".png")))
 
-    size = dimensions(path.read_bytes())
+    png = path.read_bytes()
+    size = dimensions(png)
     assert expected is None or size == expected, size
+    assert expected_bytes is None or png == expected_bytes, "clipboard PNG differs from saved PNG"
     assert path.stat().st_mode & 0o777 == 0o600
     path.unlink()
 
@@ -135,25 +137,35 @@ def exercise_editor(desktop):
     region_size = (460, 251)
     desktop.step("Print opens the editor without showing the LIVE chip")
 
+    desktop.pointer("move 100 150")
+
     with editor(desktop, check_live=True):
-        desktop.step("annotate a region, undo, redo, copy and save")
+        desktop.step("click Copy and close the screenshot surface")
+        drag(desktop, 230, 230, 690, 480)
+        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
+        click(desktop, 1232, 512)
+
+    desktop.step("paste the PNG after close and compare it with a saved copy")
+    copied = desktop.run("wl-paste", "--type", "image/png")
+    desktop.pointer("move 100 150")
+
+    with editor(desktop):
+        drag(desktop, 230, 230, 690, 480)
+        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
+
+        with exported(folder, region_size, expected_bytes=copied):
+            desktop.key("Ctrl+s")
+
+    with editor(desktop):
+        desktop.step("annotate a region, undo, redo, then close with Ctrl+C")
         drag(desktop, 230, 230, 690, 480)
         desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
         annotations(desktop)
-        desktop.step("copy and save the annotated PNG")
-        toast = (775, 63, 130, 16)
-        before = desktop.until_frame(lambda _: True).crop(*toast)
         desktop.key("Ctrl+c")
-        desktop.region(toast, lambda frame: frame.max_difference(before) > 24)
-        copied = desktop.run("wl-paste", "--type", "image/png")
-        copied_size = dimensions(copied)
-        assert copied_size == region_size, copied_size
 
-        with exported(folder, region_size):
-            desktop.key("Ctrl+s")
-
-    desktop.step("paste the same PNG after the editor closes")
-    assert desktop.run("wl-paste", "--type", "image/png") == copied
+    annotated = desktop.run("wl-paste", "--type", "image/png")
+    assert dimensions(annotated) == region_size
+    assert annotated != copied, "Ctrl+C did not replace the clipboard image"
 
     desktop.step("select a real window and save to its own folder")
 
