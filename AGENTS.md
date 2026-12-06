@@ -1,12 +1,12 @@
 # wm
 
-Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/behavior.md`. Lead: [lead](docs/lead.md). No private agent memory; durable facts go in repo docs.
+Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/behavior.md`. Lead reads [lead](docs/lead.md). No private agent memory; durable facts go in repo docs.
 
 ## Commands
 
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
-- `just journey [case...]`: run touched cases on both renderers. Lead runs all cases.
+- `just journey [case...]`: run touched cases on both renderers.
 - `just journey-list [hint]`: list cases and coverage without building.
 - `just vm-test`: run guest login and session interactions before pushing.
 - `just dependents <crate>`: list direct workspace users, including build and dev edges, without building.
@@ -26,11 +26,10 @@ Prefix `nix develop -c`.
 - Outcome first. Final max 15 lines plus required handoff. Tables only for 3+ measured rows. "check ok" for passes. Skip file/line-count lists; lead reads diff stat. Keep exact numbers, paths, symbols, commands and errors. Report failures, skips, tradeoffs and measurements.
 - Normal English in code, comments, commits, docs and user-facing strings.
 - Message lead only for a decision, blocker or one final handoff with SHA.
-- Lead to owner: caveman, max 5 lines. Only owner decisions and shipped outcomes. Never report bounces, routing, agent steering or internal reviews.
 
 ## Rules
 
-- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Lead's batch merge runs the full gate; fix failures it routes back. Merge conflict only in docs: lead resolves, runs `just check-docs` only; next merge gate covers code.
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Fix merge-gate failures routed back.
 - One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
@@ -47,13 +46,13 @@ Prefix `nix develop -c`.
 - Behavior change: read relevant `docs/behavior.md` section; update it when specified behavior changes.
 - Visual/design change: first send lead mockup screenshots (crop ≤1000 px), then wait. Owner approval precedes build-out, polish and handoff.
 - Designs and crops use only theme tokens from config defaults (`Theme`, orange accent); never hardcoded colors or journey fixture colors (blue wallpaper, pink `#fd13b7` outline). Backdrops from real current UI. Polish matches GNOME/KDE/Windows 11: settings as menu rows (label left, value/control right), regular-weight Inter, no stacked outlined buttons, no "Label · Value" buttons, no heavy accent blocks.
-- Before sending any mockup or visual handoff, research real DEs, then inspect own crops at 2× and fix: off-center fills/text/icons, uneven padding/spacing (4/8 px grid), clipping at 1.15, mismatched sizes/weights, Unicode or tofu glyphs as icons (use shared vector icon set), heavy boxes/outlines, fallback fonts. Inside compound controls: split/icon+label padding L/R, icon-label gap, gaps both sides of dividers, square chevron segment; label-to-shortcut gap ≥24 px; primary buttons same height and weight as peers; sparing accent. Every visible control works (click it in a journey). Report measured audit (padding/gaps px per side). Lead re-checks every crop at 2× and bounces failures; never forwards unchecked.
+- Before sending any mockup or visual handoff, research real DEs, then inspect own crops at 2× and fix: off-center fills/text/icons, uneven padding/spacing (4/8 px grid), clipping at 1.15, mismatched sizes/weights, Unicode or tofu glyphs as icons (use shared vector icon set), heavy boxes/outlines, fallback fonts. Inside compound controls: split/icon+label padding L/R, icon-label gap, gaps both sides of dividers, square chevron segment; label-to-shortcut gap ≥24 px; primary buttons same height and weight as peers; sparing accent. Every visible control works (click it in a journey). Report measured audit (padding/gaps px per side).
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.
 - End feature report with optimization handoff before roadmap line, max 15 handoff lines: files, entry points, repo run/measure commands, known slow spots.
-- End slice report with `roadmap:` (one-line Done text, leftovers for Next/Blocked). Lead alone applies updates after merge and clears Now.
-- At ≥200k context (~150 calls without meter), finish step, commit, report done/leftovers/handoff, stop. No new tries late. Lead stops agents past 250k; on lead stop, commit and report done/leftovers. Lead re-cuts remainder for fresh agents.
+- End slice report with `roadmap:` (one-line Done text, leftovers for Next/Blocked). Never edit roadmap.md.
+- At ≥200k context (~150 calls without meter), finish step, commit, report done/leftovers/handoff, stop. No new tries late. If stopped, commit and report done/leftovers.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
@@ -69,7 +68,7 @@ Prefix `nix develop -c`.
 
 - Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.
 - Every bug, from any source, adds a real interaction step to the journey that fails before the fix. Never a function test as the regression test; no new standalone flows.
-- Every new feature or behavior change adds or updates real journey steps in the same branch; keep the journey coverage map current. Lead rejects feature merges without them.
+- Every new feature or behavior change adds or updates real journey steps in the same branch; keep the journey coverage map current.
 - Unit tests minimal: only pure parsers, codecs and math hard to reach by interaction; for those, cover edge cases (empty, max, malformed, boundary, odd encodings) to catch weird bugs.
 - Synthetic clients only for protocol paths no real app reaches; say why. Assert order/exact traces only if specified.
 - No sleeps, fixed waits, polling or retries. Block on socket readiness, protocol event or exit; timeout only to fail hangs. Scale product timeouts with `WM_TEST_TIME_SCALE`.

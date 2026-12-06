@@ -4,6 +4,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Owner
 
+- Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - "Run X phase" = skill `perf-phase`, `tooling-speed` or `token-optimizer`. Ask agent count first; fold lessons into the skill after.
@@ -28,15 +29,15 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
 - Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual → mockup first.
 - `send_agent_prompt` with `notifyOnFinish: false`. Wait for notifications; never poll or send status-only messages. Rule change hitting in-flight work: one-line steer quoting the rule.
-- Claude agents: read `contextWindowUsedTokens` on notification; >250k interrupt "commit, report, stop".
+- Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
 - Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
 
 ## Merge
 
-- Pin `git branch -f <b>-a <SHA>`; `scripts/dev/lead-merge <b>-a [more-a]` with run_in_background, one gate at a time. Never commit on main during a gate.
+- Lead alone merges. Pin `git branch -f <b>-a <SHA>`; `scripts/dev/lead-merge <b>-a [more-a]` with run_in_background (runs all journey cases), one gate at a time. Never commit on main during a gate.
 - FAIL → `git reset --keep <last green>`, route failure to agent. Code conflict → agent rebases, or lead resolves + full `just check`. Docs-only conflict → `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
-- Roadmap: apply agents' `roadmap:` lines once per merge wave.
+- Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
 - Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself, checks default theme colors; bounces silently. Judge taste, not only metrics: any doubt → bounce. Auto-reject crude UI: stacked outlined buttons as settings, "Label · Value" button text, heavy bold or fallback fonts, oversized accent blocks, loose unaligned text, columns floating apart.
 
 ## State
