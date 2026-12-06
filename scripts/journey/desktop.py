@@ -174,6 +174,26 @@ def greeter_login(desktop):
     activation = (desktop.home / "activation").read_text().splitlines()
     assert activation[0].startswith("dbus-update-activation-environment --systemd ")
     assert activation[1:] == ["systemctl --user start stilra-session.target"], activation
+    desktop.step("open an X11 dialog and check Xwayland startup diagnostics")
+    dialog = "env GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none zenity --info"
+
+    with visuals.config_edit(
+        desktop,
+        lambda config: config.replace("terminal = alacritty", f"terminal = {dialog}"),
+    ):
+        with visuals.deadline("the X11 dialog did not map"):
+            frame = desktop.until_frame(lambda _: True)
+            center = (frame.width // 4, frame.height // 4, frame.width // 2, frame.height // 2)
+            background = frame.crop(*center)
+            desktop.until_frame(
+                lambda frame: frame.crop(*center).max_difference(background) > 40,
+                trigger=lambda: desktop.key("Super+Return"),
+            )
+
+        desktop.key("Escape")
+
+    diagnostics = (desktop.home / "session.stderr").read_text(errors="replace")
+    assert "the -nolock option can only be used by root" not in diagnostics, diagnostics[-4000:]
 
 
 def terminal(desktop):

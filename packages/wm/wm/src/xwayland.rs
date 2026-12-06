@@ -190,7 +190,6 @@ impl Server {
             &self.display,
             "-rootless",
             "-terminate",
-            "-nolock",
             "-shm",
             "-nolisten",
             "tcp",

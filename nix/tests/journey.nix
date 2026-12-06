@@ -60,7 +60,7 @@ let
     exec ${launcher}/bin/lookapp "$@"
   '';
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog
+    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland
     bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools
   ]);
 in pkgs.writeShellScript "guest-journey" ''
@@ -73,7 +73,7 @@ in pkgs.writeShellScript "guest-journey" ''
   trap 'rm -rf "$root"' EXIT
   cd "$root"
   cp -r ${source}/scripts ${source}/packages ${source}/libs .
-  chmod -R u+w scripts packages
+  chmod -R u+w scripts packages libs
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
