@@ -9,7 +9,9 @@ use crate::IconKind;
 #[derive(Clone, Copy)]
 pub enum PopupIcon<'a> {
     Symbol(IconKind),
+    /// Application artwork, with the file glyph as a fallback.
     Application(&'a str),
+    #[cfg(feature = "icons")]
     Image(&'a stilra_icons::PixelIcon),
 }
 

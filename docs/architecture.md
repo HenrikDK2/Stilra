@@ -98,6 +98,7 @@ libs/                shared libraries
       src/text/fit.rs  cached line limits and ellipsis fitting
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
+      src/widgets/menu/popup/item.rs  context menu item and icon types
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
@@ -164,6 +165,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     bench_startup_desktop.py  greeter, login, desktop frame and session service measurements
   lib/               shared script helpers
   checks/            lint policies and caches
+    check-packages.py  isolated Cargo checks for binary crates and shared libraries, run by `just check`
   hooks/             agent and git hooks
   dev/               development, review, merge and session helpers
     stilra-logs      log reader and support bundler installed by the wm package

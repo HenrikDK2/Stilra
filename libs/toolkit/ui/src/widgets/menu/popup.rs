@@ -1,7 +1,9 @@
 //! Shared context menu layout and interaction.
 
 use super::{KEY_END, KEY_ENTER, KEY_HOME, KEY_RIGHT, KEY_SPACE, Menu, MenuAction, ROW_HEIGHT};
-use crate::{IconKind, Rect, Scale, Text, icon::Icons, text::Style, widgets::Brush};
+#[cfg(feature = "icons")]
+use crate::icon::Icons;
+use crate::{IconKind, Rect, Scale, Text, text::Style, widgets::Brush};
 
 const INSET: i32 = 8;
 const SHADOW: i32 = 4;
@@ -155,11 +157,14 @@ impl Menu {
     }
 
     /// Paint one rounded glass surface and its visible content.
+    /// Pass `None` to use glyphs for application icons, including in builds
+    /// without icon theme support.
     pub fn paint_popup<'a>(
         &self,
         brush: &mut Brush,
         area: Rect,
-        icons: Option<&mut Icons>,
+        #[cfg(feature = "icons")] icons: Option<&mut Icons>,
+        #[cfg(not(feature = "icons"))] _icons: Option<&mut ()>,
         count: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) {
@@ -172,6 +177,7 @@ impl Menu {
             .chain(0..self.focus.min(count))
             .find(|&index| items(index).enabled && items(index).kind != Kind::Separator);
         let mut y = inner.y - self.scroll;
+        #[cfg(feature = "icons")]
         let mut icons = icons;
 
         for index in 0..count {
@@ -197,7 +203,15 @@ impl Menu {
 
             if row.intersects(inner) {
                 let selected = item.enabled && self.hover.or(focus) == Some(index);
-                draw_row(brush, row, item, selected, leading, icons.as_deref_mut());
+                draw_row(
+                    brush,
+                    row,
+                    item,
+                    selected,
+                    leading,
+                    #[cfg(feature = "icons")]
+                    icons.as_deref_mut(),
+                );
             }
         }
 
@@ -224,7 +238,7 @@ fn draw_row(
     item: PopupItem<'_>,
     selected: bool,
     leading: bool,
-    icons: Option<&mut Icons>,
+    #[cfg(feature = "icons")] icons: Option<&mut Icons>,
 ) {
     if selected {
         brush.painter.fill(row, 8, brush.theme.hover);
@@ -241,11 +255,13 @@ fn draw_row(
 
     match item.icon {
         Some(PopupIcon::Symbol(icon)) => brush.painter.glyph(0, icon, icon_rect, ICON, ink),
-        Some(PopupIcon::Application(id)) => {
-            if !icons.is_some_and(|icons| brush.painter.app_icon(icons, id, icon_rect, ICON)) {
-                brush.painter.glyph(0, IconKind::File, icon_rect, ICON, ink);
-            }
+        #[cfg(feature = "icons")]
+        Some(PopupIcon::Application(id))
+            if icons.is_some_and(|icons| brush.painter.app_icon(icons, id, icon_rect, ICON)) => {}
+        Some(PopupIcon::Application(_)) => {
+            brush.painter.glyph(0, IconKind::File, icon_rect, ICON, ink);
         }
+        #[cfg(feature = "icons")]
         Some(PopupIcon::Image(icon)) => brush.painter.pixel_icon(icon, icon_rect),
         None => {}
     }
