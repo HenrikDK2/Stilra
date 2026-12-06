@@ -57,8 +57,9 @@ impl Default for Frames {
 }
 
 impl Frames {
-    pub(crate) fn start() -> Option<u64> {
-        stilra_log::enabled(stilra_log::Level::Warn, "frame").then(monotonic_ns)
+    pub(crate) fn start(presentation_clock: bool) -> Option<u64> {
+        (presentation_clock && stilra_log::enabled(stilra_log::Level::Warn, "frame"))
+            .then(monotonic_ns)
     }
 
     pub(crate) fn time_surface(&self, id: u32) -> Option<SurfaceTimer<'_>> {

@@ -84,7 +84,7 @@ impl Renderer {
 
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
-        let start = crate::diagnostics::Frames::start();
+        let start = crate::diagnostics::Frames::start(state.presentation_clock);
         let result = self.draw_scene(state);
         state.log_compose(start);
 

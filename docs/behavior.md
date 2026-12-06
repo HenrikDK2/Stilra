@@ -599,7 +599,7 @@ and scale, client lifecycle and protocol errors, buffer failures and config
 reload results. Client app IDs arrive after connection and share the same client
 identifier as the connection record. Toplevel and layer roles record their
 first commit and map. A toplevel still waiting five seconds after its first
-commit emits one warning. Slow compose calls are grouped into ten-second
+commit emits one warning. On KMS and nested outputs, slow compose calls are grouped into ten-second
 windows against the fastest active output's refresh budget. The summary gives
 approximate p50/p99 over slow calls. The next frame that paints a surface
 samples surface paint time and reports the most expensive paint call in that
