@@ -12,10 +12,18 @@ pub(super) fn submit(state: &mut State) {
 
 /// A fence can finish several frames between two refresh ticks.
 pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
-    let frame = Frame::software(&mut state.presentation_seq, refresh);
+    let mut frame = Frame::software(&mut state.presentation_seq, refresh);
     let mut callbacks = false;
 
     for surface in &mut state.surfaces {
+        if refresh.is_some() && surface.submitted_feedback() {
+            let output = state
+                .outputs
+                .iter()
+                .find(|output| Some(output.id) == surface.output);
+            frame.set_period(output.unwrap_or(&state.outputs[0]).refresh_period_ns());
+        }
+
         frame.complete_on(surface, &state.wl_outputs, surface.output, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.completed_callbacks = surface.completed_callbacks.max(count);
@@ -26,6 +34,77 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
 }
 
 impl State {
+    pub(crate) fn pending_headless_outputs(&self) -> u32 {
+        use crate::state::output_bit;
+
+        let busy = self.gpu_busy();
+        let primary = self.outputs[0].id;
+        let mut pending = 0;
+
+        for surface in self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.rect.is_some())
+        {
+            if surface.completed_callbacks != 0
+                || !busy
+                    && (surface.committed_callbacks != 0
+                        || surface.ready_feedback()
+                        || surface.timing.ready)
+            {
+                pending |= output_bit(surface.output.unwrap_or(primary));
+            }
+        }
+
+        if !busy
+            && (self.dma_release.pending()
+                || self.anim.active()
+                || self.night.fading()
+                || self.idle.veil.fading())
+        {
+            let fastest = self
+                .outputs
+                .iter()
+                .max_by_key(|output| output.refresh_mhz)
+                .unwrap();
+            pending |= output_bit(fastest.id);
+        }
+
+        pending
+    }
+
+    pub(crate) fn headless_tick_output(&mut self, index: usize) {
+        let output = &self.outputs[index];
+        let id = output.id;
+        let primary = self.outputs[0].id;
+        let frame = Frame::software_period(&mut self.presentation_seq, output.refresh_period_ns());
+        let now = (frame.ns / 1_000_000) as u32;
+        let busy = self.gpu_busy();
+        let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+
+        for surface in &mut self.surfaces {
+            if surface.rect.is_none() || surface.output.unwrap_or(primary) != id {
+                continue;
+            }
+
+            let completed = std::mem::take(&mut surface.completed_callbacks);
+
+            let count = if busy {
+                surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(completed);
+                surface.committed_callbacks -= completed;
+                completed
+            } else {
+                surface.submit_feedback(direct && surface.held.is_some());
+                frame.complete_on(surface, &self.wl_outputs, surface.output, &mut self.trace);
+                std::mem::take(&mut surface.committed_callbacks)
+            };
+
+            for callback in surface.callbacks.drain(..count) {
+                callback.done(now);
+            }
+        }
+    }
+
     pub fn needs_headless_tick(&self) -> bool {
         self.gpu.as_ref().is_some_and(|gpu| gpu.completed_callbacks)
             || !self.gpu_busy() && self.pending_callbacks()

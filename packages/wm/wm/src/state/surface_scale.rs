@@ -150,6 +150,21 @@ impl State {
         }
     }
 
+    /// Only the dragged tree changes output while its grab is moving.
+    pub(crate) fn assign_dragged_surface_scales(&mut self, id: u32) {
+        let Some(root) = self.surfaces.iter().position(|surface| surface.id == id) else {
+            return;
+        };
+
+        self.sync_surface_scale(root);
+
+        for index in 0..self.surfaces.len() {
+            if self.surfaces[index].is_child() && self.root_of(index) == root {
+                self.sync_surface_scale(index);
+            }
+        }
+    }
+
     /// Moves surface `index` to `scale`: resamples its image, recomputes its
     /// window geometry, resends the preferred scale and forgets the last
     /// configure, whose size was in the old logical units.

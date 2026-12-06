@@ -167,6 +167,10 @@ fn run(
             compositor.arg("--size").arg(size);
         }
 
+        if let Some(outputs) = env::var_os("STILRA_HEADLESS_OUTPUTS") {
+            compositor.arg("--outputs").arg(outputs);
+        }
+
         if let Some(trace) = env::var_os("WM_TEST_KMS_TRACE") {
             compositor
                 .args([

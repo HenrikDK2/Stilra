@@ -2,6 +2,9 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
+`wallpaper` checks that a fractional-scale 60 Hz output draws wallpaper when enabled and
+that the primary wallpaper survives disabling it.
+
 `panel-dashboard` first checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.

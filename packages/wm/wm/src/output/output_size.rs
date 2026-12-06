@@ -68,15 +68,20 @@ impl State {
     /// Resends output state, damages the canvas, gives every output its
     /// monitor and relayouts.
     pub(super) fn outputs_changed(&mut self) {
-        self.announce_scale();
+        self.damage_output_layout(self.bounds());
+        self.refresh_output_layout();
+    }
 
-        let bounds = self.bounds();
-        self.dirty.add(bounds);
+    pub(super) fn damage_output_layout(&mut self, area: wm_core::layout::Rect) {
+        self.dirty.add(area);
 
         for surface in &self.surfaces {
-            self.backdrop.damage(surface.id, bounds, &mut self.dirty);
+            self.backdrop.damage(surface.id, area, &mut self.dirty);
         }
+    }
 
+    pub(super) fn refresh_output_layout(&mut self) {
+        self.announce_scale();
         self.sync_output_monitors();
         self.arrange();
     }

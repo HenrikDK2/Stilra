@@ -18,6 +18,20 @@ impl State {
     ) {
         self.outputs[0].refresh_mhz = refresh_mhz;
         self.add_outputs(count - 1);
+
+        if backend == "headless" {
+            for output in &mut self.outputs {
+                let mode = config
+                    .named_output(&output.name)
+                    .and_then(|output| output.mode);
+
+                if let Some(mode) = mode {
+                    output.set_native_size((mode.width, mode.height));
+                    output.refresh_mhz = mode.refresh_mhz.unwrap_or(refresh_mhz);
+                }
+            }
+        }
+
         self.apply_output_states(&config.named_outputs);
         self.output_transforms = backend != "kms";
         self.set_output_scales(
@@ -26,6 +40,8 @@ impl State {
             config.xwayland_scale,
             true,
         );
+        self.dirty.add(self.bounds());
+        self.trace_outputs();
         crate::handlers::output::register(display, self);
     }
 
@@ -44,7 +60,8 @@ impl State {
                 break;
             };
 
-            let output = self.outputs.remove(index);
+            let mut output = self.outputs.remove(index);
+            output.headless_deadline_ns = 0;
             self.forget_output_power(output.id);
             self.model.remove_monitor(index);
 

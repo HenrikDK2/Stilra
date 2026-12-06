@@ -28,6 +28,9 @@ impl State {
 
         let fallback = self.host.output_scale();
         let nested = self.host.has_windows();
+        let scope_damage = !startup && !self.presentation_clock && self.outputs.len() > 1;
+        let prior_canvas = self.bounds();
+        let mut previous = Vec::new();
 
         for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
             let settings = named.iter().find(|o| o.name == output.name);
@@ -41,8 +44,15 @@ impl State {
                 stilra_scale::Transform::Normal
             };
 
-            changed |= scale != output.scale || position != output.configured_position;
-            changed |= transform != output.transform;
+            let output_changed = scale != output.scale
+                || position != output.configured_position
+                || transform != output.transform;
+            changed |= output_changed;
+
+            if scope_damage && output.global.is_some() {
+                previous.push((output.id, output.canvas, output_changed));
+            }
+
             output.scale = scale;
             output.configured_position = position;
 
@@ -78,7 +88,28 @@ impl State {
         }
 
         self.trace_outputs();
-        self.outputs_changed();
+
+        if scope_damage && prior_canvas == self.bounds() {
+            for (id, before, changed) in previous {
+                let Some(after) = self.outputs.iter().find(|output| output.id == id) else {
+                    continue;
+                };
+
+                let after = after.canvas;
+
+                if before != after || changed {
+                    self.damage_output_layout(after);
+                }
+
+                if before != after {
+                    self.damage_output_layout(before);
+                }
+            }
+
+            self.refresh_output_layout();
+        } else {
+            self.outputs_changed();
+        }
     }
 
     /// Applies named HDR switches on the headless backend. The backend default

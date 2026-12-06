@@ -72,6 +72,10 @@ impl Surface {
         !self.presentation.ready.is_empty()
     }
 
+    pub(crate) fn submitted_feedback(&self) -> bool {
+        !self.presentation.submitted.is_empty()
+    }
+
     pub(crate) fn submit_feedback(&mut self, zero_copy: bool) {
         if self.rect.is_some() {
             self.timing.submitted |= std::mem::take(&mut self.timing.ready);
@@ -136,13 +140,21 @@ pub struct Frame {
 
 impl Frame {
     pub fn software(seq: &mut u64, headless_hz: Option<u32>) -> Self {
+        Self::software_period(seq, headless_hz.map_or(0, |hz| SECOND / u64::from(hz)))
+    }
+
+    pub(crate) fn software_period(seq: &mut u64, period: u64) -> Self {
         *seq += 1;
         Self {
             ns: stilra_sys::time::monotonic_ns(),
             seq: *seq,
-            refresh: headless_hz.map_or(0, |hz| (SECOND / u64::from(hz)) as u32),
+            refresh: period as u32,
             flags: Kind::empty(),
         }
+    }
+
+    pub(crate) fn set_period(&mut self, period: u64) {
+        self.refresh = period as u32;
     }
 
     /// A frame outside the display's refresh sequence (hidden captured surfaces).

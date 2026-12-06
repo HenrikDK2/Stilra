@@ -7,6 +7,7 @@ pub struct Events {
     timer: stilra_sys::event::Timer,
     tick: u64,
     period: u64,
+    independent_clocks: bool,
     dump: Option<std::path::PathBuf>,
     requested: bool,
     /// `WM_TEST_ANIMATION_FRAMES`: directory that receives every completed frame.
@@ -21,6 +22,7 @@ impl Events {
         refresh: u32,
         dump: Option<std::path::PathBuf>,
         mut clock: Option<fake_clock::Clock>,
+        independent_clocks: bool,
     ) -> io::Result<Self> {
         let timer = stilra_sys::event::Timer::registered(poll, 5)?;
 
@@ -33,6 +35,7 @@ impl Events {
             timer,
             tick: 0,
             period: 1_000_000_000 / u64::from(refresh),
+            independent_clocks,
             dump,
             requested: false,
             record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
@@ -52,7 +55,22 @@ impl Events {
             .trace
             .push(crate::trace::Event::Number("callback-tick", self.tick));
         self.tick = 0;
-        state.headless_tick(refresh);
+
+        if self.independent_clocks {
+            let now = stilra_sys::time::monotonic_ns();
+
+            for index in 0..state.outputs.len() {
+                let output = &mut state.outputs[index];
+                let deadline = output.headless_deadline_ns;
+
+                if deadline != 0 && deadline <= now {
+                    output.headless_deadline_ns = 0;
+                    state.headless_tick_output(index);
+                }
+            }
+        } else {
+            state.headless_tick(refresh);
+        }
 
         Ok(())
     }
@@ -97,13 +115,50 @@ impl Events {
         Ok(())
     }
 
-    pub fn arm(&mut self, state: &crate::State) -> io::Result<()> {
+    fn arm(&mut self, state: &mut crate::State) -> io::Result<()> {
+        if self.independent_clocks {
+            return self.arm_outputs(state);
+        }
+
         arm_callbacks(
             &self.timer,
             &mut self.tick,
             self.period,
             state.needs_headless_tick(),
         )
+    }
+
+    fn arm_outputs(&mut self, state: &mut crate::State) -> io::Result<()> {
+        use crate::state::output_bit;
+
+        let pending = state.pending_headless_outputs();
+        let mut now = None;
+        let mut earliest = None;
+
+        for output in &mut state.outputs {
+            if pending & output_bit(output.id) == 0 {
+                output.headless_deadline_ns = 0;
+                continue;
+            }
+
+            if output.headless_deadline_ns == 0 {
+                let stamp = *now.get_or_insert_with(stilra_sys::time::monotonic_ns);
+                let period = output.refresh_period_ns();
+                output.headless_deadline_ns = stamp + period - stamp % period;
+            }
+
+            let deadline = output.headless_deadline_ns;
+            earliest = Some(earliest.map_or(deadline, |other: u64| other.min(deadline)));
+        }
+
+        let next = earliest.unwrap_or(0);
+
+        if next != self.tick {
+            self.timer.set_at(next)?;
+            self.tick = next;
+        }
+
+        Ok(())
     }
 
     pub fn request_dump(&mut self) {

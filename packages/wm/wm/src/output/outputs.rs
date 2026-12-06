@@ -23,6 +23,8 @@ pub struct Output {
     /// Native panel coordinates to the upright composition canvas.
     pub transform: Transform,
     pub refresh_mhz: i32,
+    /// Next callback deadline for this headless output, zero when parked.
+    pub(crate) headless_deadline_ns: u64,
     pub hdr: bool,
     /// The `wl_output` global, once registered.
     pub global: Option<GlobalId>,
@@ -40,6 +42,7 @@ impl Output {
             scale: Scale::ONE,
             transform: Transform::Normal,
             refresh_mhz: 60_000,
+            headless_deadline_ns: 0,
             hdr: false,
             global: None,
         }
@@ -47,6 +50,10 @@ impl Output {
 
     pub fn native_size(&self) -> (i32, i32) {
         self.transform.size((self.canvas.w, self.canvas.h))
+    }
+
+    pub(crate) fn refresh_period_ns(&self) -> u64 {
+        1_000_000_000_000 / self.refresh_mhz as u64
     }
 
     pub fn set_native_size(&mut self, size: (i32, i32)) {
@@ -198,10 +205,6 @@ impl crate::state::State {
             output.refresh_mhz = refresh;
             self.outputs.push(output);
         }
-
-        self.repack_outputs();
-        self.trace_outputs();
-        self.outputs_changed();
     }
 
     /// One trace line per output: canvas and logical rectangles and scale.

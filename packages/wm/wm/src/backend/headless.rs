@@ -231,9 +231,17 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
         s.backdrop.build_ns = 0;
     }
 
-    s.prepare_present();
-    s.scan_out_fake();
-    let changed = s.compose();
+    let changed = if s.outputs.len() > 1
+        && s.dirty.is_empty()
+        && s.scanout.is_none()
+        && s.present_path == Some(crate::render::direct::PresentPath::Compose)
+    {
+        false
+    } else {
+        s.prepare_present();
+        s.scan_out_fake();
+        s.compose()
+    };
 
     if !s.fake_kms_clock {
         s.dma_release.submit();

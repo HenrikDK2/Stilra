@@ -112,6 +112,16 @@ def run(root, binaries, renderer, cases, wide=False):
                 env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"
 
         prepare(root, env)
+
+        if "wallpaper" in cases:
+            env["STILRA_HEADLESS_OUTPUTS"] = "2"
+            config = Path(env["XDG_CONFIG_HOME"]) / "stilra/config"
+
+            with config.open("a") as source:
+                source.write(
+                    "\noutput WM-2 {\n enabled = no\n mode = 960x1080@60\n scale = 1.5\n}\n"
+                )
+
         start_buses(stack, root, env)
         start_audio_video(stack, env, child)
         fixtures = binaries / "examples/panel-fixtures"

@@ -5,7 +5,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 ## Architecture
 
 - One thread and epoll loop for events, protocol, state and input. Zero idle wakes.
-- Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by monotonic grid (`--refresh`, default 120) or nested host callbacks.
+- Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by each output’s monotonic grid (`--refresh`, default 120) or nested host callbacks.
 - Directly present client buffers when geometry, overlays, effects and color allow. Hold until replacement and release, then repaint fully.
 - Keep composed pixels for next frame. Restore borrowed pixels before reuse.
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).
