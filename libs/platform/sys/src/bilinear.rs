@@ -193,12 +193,14 @@ pub fn blend_rows(target: &mut [u8], first: &[u8], next: &[u8], weight: u8) {
 
         // SAFETY: detected AVX2. All three group slices have the same length.
         unsafe {
-            blend_avx2(
-                target,
-                first.as_chunks::<32>().0,
-                next.as_chunks::<32>().0,
-                weight,
-            );
+            let first = first.as_chunks::<32>().0;
+            let next = next.as_chunks::<32>().0;
+
+            if weight == 128 {
+                blend_avx2::<true>(target, first, next, weight);
+            } else {
+                blend_avx2::<false>(target, first, next, weight);
+            }
         }
 
         target.len() * 32
@@ -218,7 +220,12 @@ pub fn blend_rows(target: &mut [u8], first: &[u8], next: &[u8], weight: u8) {
 }
 
 #[target_feature(enable = "avx2")]
-fn blend_avx2(target: &mut [[u8; 32]], first: &[[u8; 32]], next: &[[u8; 32]], weight: u8) {
+fn blend_avx2<const MIDPOINT: bool>(
+    target: &mut [[u8; 32]],
+    first: &[[u8; 32]],
+    next: &[[u8; 32]],
+    weight: u8,
+) {
     let weights = _mm256_set1_epi16(i16::from(weight));
 
     for ((out, first), next) in target.iter_mut().zip(first).zip(next) {
@@ -226,7 +233,14 @@ fn blend_avx2(target: &mut [[u8; 32]], first: &[[u8; 32]], next: &[[u8; 32]], we
         unsafe {
             let first = _mm256_loadu_si256(first.as_ptr().cast());
             let next = _mm256_loadu_si256(next.as_ptr().cast());
-            let pixels = mix_avx2(first, next, weights, weights);
+
+            let pixels = if MIDPOINT {
+                // AVX2 averages round up. Remove the carry where the sum is odd.
+                let odd = _mm256_and_si256(_mm256_xor_si256(first, next), _mm256_set1_epi8(1));
+                _mm256_sub_epi8(_mm256_avg_epu8(first, next), odd)
+            } else {
+                mix_avx2(first, next, weights, weights)
+            };
             _mm256_storeu_si256(out.as_mut_ptr().cast(), pixels);
         }
     }
