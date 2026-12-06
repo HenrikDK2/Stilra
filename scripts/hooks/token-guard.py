@@ -31,7 +31,19 @@ BROAD_LIST = re.compile(
 LIST_FILTER = re.compile(r"\s*\|\s*(?:rg|grep|wc)\b")
 OUTPUT_SINK = re.compile(r"\s*(?:\|\s*(?:head|tail)(?:\s|$)|(?:[12]?>)?>(?!&))")
 GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
+COMMIT_MESSAGE = re.compile(r"(?:-m|--message)(?:=|\s+)(?:\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
+# Flags that make `git branch` list every branch; a pattern or action word bounds it.
+BRANCH_LIST_FLAGS = {"-a", "-r", "-v", "-vv", "-av", "-rv", "--all", "--remotes", "--verbose"}
+# Options that bound `git log` by count, range, date or selection (a `..` range counts).
+LOG_BOUND = re.compile(
+    r"-\d+|-n\d*|--max-count|--since|--after|--grep|--author|-S|-G|-L|--|.*\.\..*"
+)
 GIT_SUMMARIES = {"--stat", "--name-only", "--name-status", "--shortstat", "--numstat"}
+
+
+def without_messages(command: str) -> str:
+    """Blank commit and tag messages so words inside them are not read as git commands."""
+    return COMMIT_MESSAGE.sub("-m ''", command)
 
 
 def block(reason: str) -> None:
@@ -175,6 +187,39 @@ def broad_git_read(command: str, cwd: pathlib.Path) -> str | None:
     return None
 
 
+def broad_git_listing(command: str) -> str | None:
+    """Name a git command that lists every branch, worktree or commit without a bound."""
+    for match in GIT_SEGMENT.finditer(command):
+        if OUTPUT_SINK.match(command, match.end()) or LIST_FILTER.match(command, match.end()):
+            continue
+
+        try:
+            words = shlex.split(match.group(1), comments=True)
+        except ValueError:
+            continue
+
+        while len(words) > 1 and words[0] in {"-C", "-c"}:
+            words = words[2:]
+
+        if not words:
+            continue
+
+        subcommand, *args = words
+
+        if subcommand == "worktree" and args[:1] == ["list"]:
+            return "git worktree list"
+
+        if subcommand == "branch" and all(arg in BRANCH_LIST_FLAGS for arg in args):
+            return "git branch"
+
+        options = [arg.partition("=")[0] for arg in args]
+
+        if subcommand == "log" and not any(LOG_BOUND.fullmatch(option) for option in options):
+            return "git log"
+
+    return None
+
+
 def main() -> None:
     event = json.load(sys.stdin)
     command = event.get("tool_input", {}).get("command", "")
@@ -186,12 +231,22 @@ def main() -> None:
     if "# allow-read" in command:
         return
 
-    git_read = broad_git_read(command, cwd)
+    git_command = without_messages(command)
+    git_read = broad_git_read(git_command, cwd)
 
     if git_read:
         block(
             f"unbounded `{git_read}`. Use `just review [paths...]`, pass a path or limit, "
             "or add `# allow-read` when the full output is needed"
+        )
+
+    git_listing = broad_git_listing(git_command)
+
+    if git_listing:
+        block(
+            f"unbounded `{git_listing}` (hundreds of rows). Use `git branch --list 'pattern*'`, "
+            "`git worktree list | rg name`, `git log -N` or a `A..B` range, "
+            "or add `# allow-read` when the full list is needed"
         )
 
     targets = read_targets(command, cwd)
