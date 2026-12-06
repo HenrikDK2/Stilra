@@ -11,17 +11,11 @@ import tempfile
 from bench_build import git_revision
 from bench_deadline import claim_timed
 from bench_report import write_report
-from bench_slot import ACTIVE
 
 
 def claim_stage2():
     os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-
-    if not os.environ.get(ACTIVE):
-        claim_timed()
-
-    if os.environ.get(ACTIVE) in (None, "none"):
-        sys.exit("Stage 2 benchmarks require a pinned CPU slot")
+    claim_timed()
 
 
 def run_sandboxed(destination, entrypoint):
