@@ -17,7 +17,7 @@ from directory_events import MOVED_TO, DirectoryEvents
 import apps
 import visuals
 import windows as window_cases
-from portal_cases import portal
+import portal_cases
 from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
@@ -137,6 +137,10 @@ def files_trash(desktop):
 
 def panel_dashboard(desktop):
     panel_cases.desktop_panel(desktop)
+
+
+def portal(desktop):
+    portal_cases.portal(desktop)
 
 
 def power_menu(desktop):

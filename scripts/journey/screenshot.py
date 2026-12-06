@@ -15,9 +15,7 @@ def click(desktop, x, y):
 
 
 def drag(desktop, x, y, end_x, end_y):
-    desktop.pointer(
-        f"move {x} {y}", "button left down", f"move {end_x} {end_y}", "button left up"
-    )
+    desktop.pointer(f"move {x} {y}", "button left down", f"move {end_x} {end_y}", "button left up")
 
 
 def dimensions(png):

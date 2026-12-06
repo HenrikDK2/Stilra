@@ -7,7 +7,8 @@ from itertools import islice
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from jeepney import MatchRule
+from jeepney import DBusAddress, MatchRule, new_method_call
+from jeepney.low_level import MessageType
 from session_io import log_lines
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -88,6 +89,16 @@ def portal(desktop):
 
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
         register_app(bus)
+        desktop.step("hold and release the portal idle inhibitor")
+        (handle,) = bus.call(
+            "Inhibit",
+            "sua{sv}",
+            ("", 8, {"reason": ("s", "Presentation")}),
+            "org.freedesktop.portal.Inhibit",
+        )
+        request = DBusAddress(handle, DESKTOP, "org.freedesktop.portal.Request")
+        reply = bus.connection.send_and_get_reply(new_method_call(request, "Close"), timeout=5)
+        assert reply.header.message_type == MessageType.method_return, reply.body
 
         with (
             ThreadPoolExecutor(max_workers=1) as worker,

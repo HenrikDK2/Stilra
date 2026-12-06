@@ -113,7 +113,7 @@ def osd(desktop):
     wallpaper_pixel(desktop)
     base = desktop.until_frame(lambda _: True)
     desktop.step("volume key changes volume and shows the indicator")
-    with pulse(desktop) as events:
+    with pulse(desktop.env) as events:
         desktop.key("code115")
         assert events.readline() == b"volume 36044\n"
         changed(desktop, INDICATOR, base.crop(*INDICATOR))

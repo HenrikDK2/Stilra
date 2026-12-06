@@ -1,6 +1,5 @@
 """Use the panel on the private desktop and observe its service requests."""
 
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
 from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
@@ -9,9 +8,9 @@ from jeepney.io.blocking import open_dbus_connection
 
 from directory_events import MODIFY, DirectoryEvents
 from files_cases import appearance, click
-from pulse_case import pulse
+from portal_cases import register_app
 from shell_cases import changed, wallpaper_pixel
-from sharing import Bus, Cast, click as click_logical
+from sharing import MONITOR, Bus, Cast, click as click_logical, start_cast
 
 
 RAIL_DOCK = (12, 118, 70, 56)
@@ -35,8 +34,7 @@ def notify(connection):
 
 
 def desktop_panel(desktop):
-    with pulse(desktop) as events:
-        panel_interactions(desktop, events)
+    panel_interactions(desktop, desktop.audio)
 
 
 def panel_interactions(desktop, audio):
@@ -159,26 +157,20 @@ def sharing_indicator(desktop):
     desktop.step("show panel sharing indicator during a monitor share")
     rail = (12, 520, 70, 260)
     baseline = appearance(desktop, rail)
+    border = (960, 0, 4, 4)
+    unshared = appearance(desktop, border)
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
-        (interfaces,) = bus.call("Introspect", "", (), "org.freedesktop.DBus.Introspectable")
-        if '<interface name="org.freedesktop.portal.ScreenCast">' not in interfaces:
-            print("XFAIL panel sharing: private portal frontend omitted ScreenCast", flush=True)
-            return
-        bus.call(
-            "Register", "sa{sv}", ("org.stilra.Journey", {}), "org.freedesktop.host.portal.Registry"
-        )
+        register_app(bus)
         cast = Cast(bus)
         try:
-            selections = {"types": ("u", 1), "multiple": ("b", False), "cursor_mode": ("u", 2)}
-            bus.request("SelectSources", "oa{sv}", (cast.session,), selections)
-            with ThreadPoolExecutor(max_workers=1) as worker:
-                pending = worker.submit(bus.request, "Start", "osa{sv}", (cast.session, ""), {})
-                desktop.mapped(rb'namespace="wm-share"')
-                click_logical(desktop, 550, 385)
-                click_logical(desktop, 535, 820)
-                click_logical(desktop, 1310, 820)
-                assert pending.result()["streams"]
+            assert start_cast(desktop, cast, MONITOR, None)["streams"]
             changed(desktop, rail, baseline)
+            desktop.step("toggle capture privacy and restore the monitor sharing border")
+            active = changed(desktop, border, unshared)
+            desktop.key("Super+Shift+p")
+            desktop.golden(border, unshared)
+            desktop.key("Super+Shift+p")
+            desktop.golden(border, active)
         finally:
             cast.close()
         desktop.golden(rail, baseline, tolerance=2)

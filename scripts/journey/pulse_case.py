@@ -75,10 +75,10 @@ class Client(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def pulse(desktop):
-    socket_path = desktop.home / "pulse"
+def pulse(env):
+    socket_path = Path(env["HOME"]) / "pulse"
     command = [sys.executable, Path(__file__).resolve(), socket_path]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, env=desktop.env) as peer:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as peer:
         try:
             assert peer.stdout.readline() == b"ready\n"
             yield peer.stdout

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from desktop import CASES, Desktop
 from log_guard import LogGuard
+from pulse_case import pulse
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 
 
@@ -82,7 +83,7 @@ def environment(root, binaries, renderer):
         PATH=f"{shims}:{binaries}:{env['PATH']}",
         GREETD_SOCK=str(root / "greetd"),
         STILRA_GREETER_USERS=user,
-        WM_TEST_EVDEV=f"keyboard:journey:{root}/keyboard",
+        WM_TEST_EVDEV=f"keyboard:journey:{root}/keyboard,touchpad:Journey Pad:{root}/touchpad",
         STILRA_SESSION_BACKEND="headless",
         STILRA_HEADLESS_RENDERER=renderer,
         WM_TEST_ANIMATIONS="off",
@@ -132,6 +133,7 @@ def environment(root, binaries, renderer):
 
     print(f"{renderer} render node {node}", flush=True)
     os.mkfifo(root / "keyboard")
+    os.mkfifo(root / "touchpad")
 
     return env
 
@@ -210,6 +212,8 @@ def run(root, binaries, renderer, cases):
 
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
+        if "windows" in cases:
+            del env["WM_TEST_ANIMATIONS"]
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )
@@ -227,12 +231,14 @@ def run(root, binaries, renderer, cases):
             if sorted(ready) == [b"bluez", b"mpris", b"nm", b"power", b"power"]:
                 break
 
+        audio = stack.enter_context(pulse(env)) if "panel-dashboard" in cases else None
         session = login(root, stack, env, renderer)
         display = session.stdout.readline().decode().strip()
         assert display == f"wayland-stilra-{session.pid}", display
         env["WAYLAND_DISPLAY"] = display
         start_frontend(stack, env, child)
         desktop = Desktop(env, stack, logs)
+        desktop.audio = audio
         desktop.mapped(b'namespace="panel"')
         selection = f'category=renderer renderer="{renderer}" backend="headless"'
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)

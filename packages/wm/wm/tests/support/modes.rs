@@ -76,6 +76,10 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
         return Some(panel_client::run());
     }
 
+    if matches!(mode, "panel-float" | "panel-tile") {
+        return Some(panel_client::set_mode(mode == "panel-float"));
+    }
+
     if mode.starts_with("proto-") {
         return Some(protocols_client::run(mode));
     }

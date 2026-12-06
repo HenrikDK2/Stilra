@@ -11,11 +11,13 @@ let
     inherit buildInputs;
     nativeBuildInputs = [ pkgs.pkg-config ];
     cargoLock.lockFile = ../../Cargo.lock;
-    cargoBuildFlags = [ "--workspace" "--bins" "--example" "panel-fixtures" ];
+    cargoBuildFlags = [ "--workspace" "--bins" "--example" "panel-fixtures" "--example" "flow-client" ];
     doCheck = false;
     postInstall = ''
       install -Dm755 "$(find target -path '*/release/examples/panel-fixtures' -print -quit)" \
         "$out/bin/examples/panel-fixtures"
+      install -Dm755 "$(find target -path '*/release/examples/flow-client' -print -quit)" \
+        "$out/bin/examples/flow-client"
     '';
   };
   consumer = pkgs.runCommandCC "journey-share-consumer" {

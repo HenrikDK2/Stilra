@@ -106,16 +106,25 @@ def terminal(desktop):
             finally:
                 desktop.key("Super+d")
 
-        desktop.step("type a shell command in foot")
+        desktop.step("spawn foot from a custom shortcut and type a shell command")
 
         with config_edit(
-            desktop, lambda text: re.sub(r"(?m)^terminal\s*=.*$", "terminal = foot", text)
+            desktop,
+            lambda text: (
+                re.sub(r"(?m)^terminal\s*=.*$", "terminal = foot", text)
+                + "\nkeybinds {\n Mod+F8 = spawn foot\n}\n"
+            ),
         ):
             started = time.monotonic_ns()
             desktop.key("Super+Return")
+            with deadline("foot never mapped after changing the terminal setting"):
+                first_map(desktop, rb'app_id=Some\("foot"\)', started)
+            desktop.key("Super+d")
+            started = time.monotonic_ns()
+            desktop.key("Super+F8")
 
             try:
-                with deadline("foot never mapped after changing the terminal setting"):
+                with deadline("foot never mapped after the configured spawn shortcut"):
                     first_map(desktop, rb'app_id=Some\("foot"\)', started)
 
                 shell_command(desktop, proof)

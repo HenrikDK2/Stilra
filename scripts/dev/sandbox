@@ -8,19 +8,22 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 
-def snapshot(home):
-    found = {}
-    for relative in ("Pictures/Screenshots", ".local/state/stilra", ".config/stilra", ".local/share/Trash"):
-        root = home / relative
-        if root.exists():
-            for entry in (root, *root.rglob("*")):
-                try:
-                    found[entry] = entry.lstat().st_mtime_ns
-                except FileNotFoundError:
-                    continue
-    return found
+def host_paths(home, runtime):
+    host_runtime = Path(os.environ.get("XDG_RUNTIME_DIR", runtime))
+    paths = [
+        home,
+        host_runtime / "bus",
+        host_runtime / os.environ.get("WAYLAND_DISPLAY", "wayland-0"),
+    ]
+    for address in os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").split(";"):
+        if address.startswith("unix:"):
+            for field in address[5:].split(","):
+                if field.startswith("path="):
+                    paths.append(Path(unquote(field[5:])))
+    return paths
 
 
 def run():
@@ -36,17 +39,53 @@ def run():
     target.mkdir(exist_ok=True)
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
     runtime = f"/run/user/{os.getuid()}"
-    args = [bwrap, "--unshare-all", "--die-with-parent", "--new-session", "--cap-drop", "ALL",
-            "--clearenv", "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", repo, repo,
-            "--bind", target, target, "--proc", "/proc", "--tmpfs", "/tmp",
-            "--tmpfs", "/home/journey", "--tmpfs", runtime, "--chmod", "0700", runtime,
-            "--dev", "/dev", "--tmpfs", "/dev/shm", "--chdir", repo]
+    args = [
+        bwrap,
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--cap-drop",
+        "ALL",
+        "--clearenv",
+        "--ro-bind",
+        "/nix/store",
+        "/nix/store",
+        "--ro-bind",
+        repo,
+        "/workspace",
+        "--bind",
+        target,
+        "/workspace/.target",
+        "--proc",
+        "/proc",
+        "--tmpfs",
+        "/tmp",
+        "--tmpfs",
+        "/home",
+        "--dir",
+        "/home/journey",
+        "--tmpfs",
+        runtime,
+        "--chmod",
+        "0700",
+        runtime,
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/dev/shm",
+        "--chdir",
+        "/workspace",
+    ]
     args.extend(("--dev-bind-try", "/dev/udmabuf", "/dev/udmabuf"))
     nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
     if nodes and os.environ.get("JOURNEY_GPU") != "cpu":
         for node in nodes:
             args.extend(("--dev-bind", node, node))
-        for path in (Path("/sys/dev/char"), Path("/sys/class/drm"), *Path("/sys/devices").glob("pci*")):
+        for path in (
+            Path("/sys/dev/char"),
+            Path("/sys/class/drm"),
+            *Path("/sys/devices").glob("pci*"),
+        ):
             args.extend(("--ro-bind", path, path))
     for path in ("/bin/sh", "/usr/bin/env", "/etc/passwd", "/etc/group", "/etc/os-release"):
         args.extend(("--ro-bind", path, path))
@@ -60,17 +99,36 @@ def run():
         if cache.is_dir():
             args.extend(("--ro-bind", cache, "/tmp/cargo/registry/" + component))
     clean = {
-        "HOME": "/home/journey", "USER": pwd.getpwuid(os.getuid()).pw_name, "SHELL": shell,
-        "XDG_RUNTIME_DIR": runtime, "XDG_CONFIG_HOME": "/home/journey/.config",
-        "XDG_DATA_HOME": "/home/journey/.local/share", "XDG_STATE_HOME": "/home/journey/.local/state",
-        "XDG_CACHE_HOME": "/home/journey/.cache", "XDG_PICTURES_DIR": "/home/journey/Pictures",
-        "CARGO_HOME": "/tmp/cargo", "CARGO_NET_OFFLINE": "true", "CARGO_TARGET_DIR": str(target),
+        "HOME": "/home/journey",
+        "USER": pwd.getpwuid(os.getuid()).pw_name,
+        "SHELL": shell,
+        "XDG_RUNTIME_DIR": runtime,
+        "XDG_CONFIG_HOME": "/home/journey/.config",
+        "XDG_DATA_HOME": "/home/journey/.local/share",
+        "XDG_STATE_HOME": "/home/journey/.local/state",
+        "XDG_CACHE_HOME": "/home/journey/.cache",
+        "XDG_PICTURES_DIR": "/home/journey/Pictures",
+        "CARGO_HOME": "/tmp/cargo",
+        "CARGO_NET_OFFLINE": "true",
+        "CARGO_TARGET_DIR": "/workspace/.target",
         "PATH": ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/")),
-        "TMPDIR": "/tmp", "PYTHONDONTWRITEBYTECODE": "1",
+        "TMPDIR": "/tmp",
+        "PYTHONDONTWRITEBYTECODE": "1",
     }
-    for key in ("LD_LIBRARY_PATH", "PKG_CONFIG_PATH", "FONTCONFIG_FILE", "WM_APPS_MESA",
-                "XDG_DESKTOP_PORTAL_LIBEXEC", "GST_PLUGIN_SYSTEM_PATH_1_0", "RUST_TEST_THREADS",
-                "DBUS_TEST_SESSION_CONFIG", "STILRA_ROBUSTNESS_ITERATIONS", "XDG_DATA_DIRS", "PYTHONPATH", "LANG"):
+    for key in (
+        "LD_LIBRARY_PATH",
+        "PKG_CONFIG_PATH",
+        "FONTCONFIG_FILE",
+        "WM_APPS_MESA",
+        "XDG_DESKTOP_PORTAL_LIBEXEC",
+        "GST_PLUGIN_SYSTEM_PATH_1_0",
+        "RUST_TEST_THREADS",
+        "DBUS_TEST_SESSION_CONFIG",
+        "STILRA_ROBUSTNESS_ITERATIONS",
+        "XDG_DATA_DIRS",
+        "PYTHONPATH",
+        "LANG",
+    ):
         if key in os.environ:
             clean[key] = os.environ[key]
     clean["XDG_DATA_DIRS"] = "/usr/share:" + clean.get("XDG_DATA_DIRS", "")
@@ -83,25 +141,41 @@ def run():
             clean[key] = os.environ[key]
     for key, value in clean.items():
         args.extend(("--setenv", key, value))
-    before = snapshot(home)
     start = time.monotonic_ns()
     setup = (
+        'while [ "$1" != -- ]; do\n'
+        '  if [ -e "$1" ] || [ -L "$1" ]; then echo "sandbox exposed $1" >&2; exit 1; fi\n'
+        "  shift\n"
+        "done\nshift\n"
+        "for card in /dev/dri/card*; do\n"
+        '  if [ -e "$card" ] || [ -L "$card" ]; then echo "sandbox exposed $card" >&2; exit 1; fi\n'
+        "done\n"
         'mkdir -p "$HOME/Pictures/Screenshots" "$XDG_DATA_HOME/Trash" "$XDG_CONFIG_HOME" '
         '"$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$CARGO_HOME" || exit 1\n'
         'exec "$@"'
     )
-    args.extend(("--", sys.executable, "-c",
-                 "import os,sys,time; print('sandbox entry %.1f ms' % "
-                 "((time.monotonic_ns()-int(sys.argv[1]))/1e6),file=sys.stderr,flush=True); "
-                 "os.execv('/bin/sh',['sh','-ec',*sys.argv[2:]])",
-                 str(start), setup, "sandbox", *sys.argv[1:]))
-    try:
-        return subprocess.run(args).returncode
-    finally:
-        after = snapshot(home)
-        changed = sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
-        if changed:
-            sys.exit("real HOME changed during sandbox run: " + ", ".join(map(str, changed)))
+    args.extend(
+        (
+            "--",
+            sys.executable,
+            "-c",
+            "import os,sys,time; print('sandbox entry %.1f ms' % "
+            "((time.monotonic_ns()-int(sys.argv[1]))/1e6),file=sys.stderr,flush=True); "
+            "os.execv('/bin/sh',['sh','-ec',*sys.argv[2:]])",
+            str(start),
+            setup,
+            "sandbox",
+            *host_paths(home, runtime),
+            "--",
+            *(
+                str(Path("/workspace") / Path(arg).relative_to(repo))
+                if Path(arg).is_relative_to(repo)
+                else arg
+                for arg in sys.argv[1:]
+            ),
+        )
+    )
+    return subprocess.run(args).returncode
 
 
 if __name__ == "__main__":

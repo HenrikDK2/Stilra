@@ -94,7 +94,7 @@ robustness target="" iterations="20000":
 [positional-arguments]
 journey *cases:
     @cargo flow-build --quiet --locked --workspace --bins
-    @cargo flow-build --quiet --locked -p panel --example panel-fixtures
+    @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
     @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
     @python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 

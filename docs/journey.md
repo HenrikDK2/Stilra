@@ -19,13 +19,13 @@ PipeWire dimensions and that frames resume after renegotiation.
 | `action/PanelStatus` | panel-dashboard |
 | `action/Screenshot` | screenshot-region |
 | `action/Send` | windows |
-| `action/SharePrivate` | Pending |
+| `action/SharePrivate` | panel-dashboard |
 | `action/ShareStop` | webrtc-share |
-| `action/Spawn` | Pending |
+| `action/Spawn` | terminal |
 | `action/Swap` | windows |
 | `action/Terminal` | terminal |
 | `action/Workspace` | windows |
-| `action/WorkspaceMode` | Pending |
+| `action/WorkspaceMode` | windows |
 | `bin/files` | files-trash |
 | `bin/lock` | lock |
 | `bin/osd` | osd-power |
@@ -57,21 +57,21 @@ PipeWire dimensions and that frames resume after renegotiation.
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
 | `bug/wallpaper-fill` | wallpaper |
-| `config/animations` | Pending |
+| `config/animations` | windows |
 | `config/app` | windows |
-| `config/files` | Pending |
-| `config/gaps` | Pending |
-| `config/gestures` | Pending |
+| `config/files` | files-trash |
+| `config/gaps` | windows |
+| `config/gestures` | windows |
 | `config/idle` | lock |
 | `config/input` | windows |
-| `config/keybinds` | Pending |
-| `config/layout` | Pending |
+| `config/keybinds` | terminal |
+| `config/layout` | windows |
 | `config/output` | wallpaper |
 | `config/panel` | wallpaper |
-| `config/screenshare` | Pending |
+| `config/screenshare` | windows |
 | `config/theme` | windows |
 | `config/wallpaper` | wallpaper |
-| `config/window` | Pending |
+| `config/window` | windows |
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
@@ -109,7 +109,7 @@ PipeWire dimensions and that frames resume after renegotiation.
 | `panel/workspaces` | panel-dashboard |
 | `portal/GlobalShortcuts` | portal |
 | `portal/Access` | portal |
-| `portal/Inhibit` | Pending |
+| `portal/Inhibit` | portal |
 | `portal/PickColor` | portal |
 | `portal/ScreenCast` | webrtc-share |
 | `portal/Screenshot` | portal |
@@ -125,8 +125,5 @@ PipeWire dimensions and that frames resume after renegotiation.
 | `screenshot/window` | screenshot-region |
 | `tool/stilra-logs` | logs |
 | `wallpaper/advance` | wallpaper |
-| `wm/gestures` | Pending |
+| `wm/gestures` | windows |
 | `wm/reload` | reload |
-
-The panel sharing step is expected to fail when the private portal frontend omits
-`org.freedesktop.portal.ScreenCast`. It checks the live indicator when the interface is available.
