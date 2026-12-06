@@ -14,6 +14,15 @@ CARD = (73, 51, 102)
 ACCENT = (18, 102, 170)
 
 
+def context_menu(desktop, row, trace):
+    x, y = row
+    bounds = (x + 12, y + 14, 312, 180)
+    baseline = desktop.until_frame(lambda _: True).crop(*bounds)
+    click(desktop, x, y, "right")
+    trace(b"files-menu-ready")
+    changed(desktop, bounds, baseline)
+
+
 def inspect_menu(desktop, row, trace):
     desktop.step("see rounded menu rows, neutral hover and an adjacent Open With surface")
     x, y = row

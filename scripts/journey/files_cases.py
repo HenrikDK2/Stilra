@@ -30,6 +30,7 @@ from files_launch import install_mime_apps, verify_default, install_run_app, kee
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
+    context_menu,
     inspect_details,
     inspect_grid_pitch,
     inspect_menu,
@@ -168,18 +169,9 @@ def operate(desktop, folder, image, target, listed, trace):
     listed(folder)
 
 
-def context_menu(desktop, trace):
-    x, y = ROW
-    bounds = (x + 12, y + 14, 312, 180)
-    baseline = appearance(desktop, bounds)
-    click(desktop, x, y, "right")
-    trace(b"files-menu-ready")
-    changed(desktop, bounds, baseline)
-
-
 def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.step("compress a screenshot and extract it in a different folder")
-    context_menu(desktop, trace)
+    context_menu(desktop, ROW, trace)
     before = appearance(desktop, DIALOG)
     desktop.key("End", "Return")
     trace(b"files-compress-dialog")
@@ -238,7 +230,7 @@ def removable(desktop, images, listed, trace):
             changed(desktop, SIDEBAR, baseline)
             desktop.step("open flash dialog and cancel before choosing a drive")
             before = appearance(desktop, DIALOG)
-            context_menu(desktop, trace)
+            context_menu(desktop, ROW, trace)
             desktop.key("End", "Return")
             trace(b"files-flash-image bytes=1024")
             changed(desktop, DIALOG, before)
