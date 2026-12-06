@@ -207,6 +207,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
 - [Desktop profiling](profiling.md): capture and report guide
+- [Profiler gap audit](research/2026-12-07-profiler-gap-audit.md)
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
