@@ -21,7 +21,15 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
-from window_tiling import client, tile_gaps, tile_zones
+from window_tiling import (
+    FOOT,
+    FOOT_MAP,
+    client,
+    normal_default,
+    tile_gaps,
+    tile_zones,
+    wide_default,
+)
 
 
 def workspace_cycle(desktop):
@@ -112,9 +120,6 @@ def move_and_resize(desktop):
 
     desktop.key("Super+f")
     outline(desktop, "leaving fullscreen did not restore the tile", lambda box: box == tiled)
-
-    if "WM_TEST_KMS_TRACE" in desktop.env:
-        drag_with_windows(desktop)
 
 
 def drag_with_windows(desktop):
@@ -232,8 +237,26 @@ gestures {
 
     try:
         with config_edit(desktop, settings), ExitStack() as stack:
-            foot = client(stack, desktop, ["foot", "-w", "640x360"], rb'app_id=Some\("foot"\)')
+            if desktop.env["WM_BENCH_SIZE"] == "5120x1440":
+                with ExitStack() as wide_stack:
+                    wide_default(desktop, wide_stack)
+
+                if "WM_TEST_KMS_TRACE" in desktop.env:
+                    layout = "\nlayout cadence {\n columns = 1 1\n}\n"
+
+                    with config_edit(desktop, lambda config: config + layout):
+                        client(stack, desktop, FOOT, FOOT_MAP)
+                        move_and_resize(desktop)
+                        drag_with_windows(desktop)
+
+                return
+
+            foot = client(stack, desktop, FOOT, FOOT_MAP)
             tiled = outline(desktop, "foot did not tile")
+
+            if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+                normal_default(desktop, tiled)
+
             desktop.step("change foot opacity and check the wallpaper behind it")
             point = (850, 480)
             opaque = desktop.until_frame(lambda frame: frame.pixel(*point) != BLUE).pixel(*point)

@@ -8,6 +8,65 @@ from drag_cadence import held_drag
 from visuals import BLUE, config_edit, deadline, first_map, outline
 
 
+FOOT = ["foot", "-w", "640x360"]
+FOOT_MAP = rb'app_id=Some\("foot"\)'
+
+
+def normal_default(desktop, baseline):
+    desktop.step("split the 1920×1080 usable area when a second window opens")
+    left, top, right, bottom = baseline
+    assert baseline == (83, 0, 1919, 1079), baseline
+    middle = left + (right - left + 1) // 2
+    left_tile = (left, top, middle - 1, bottom)
+    right_tile = (middle, top, right, bottom)
+
+    with ExitStack() as stack:
+        client(stack, desktop, FOOT, FOOT_MAP)
+        outline(desktop, "second window did not take the left half", lambda box: box == left_tile)
+        desktop.key("Super+Right")
+        outline(desktop, "first window did not take the right half", lambda box: box == right_tile)
+
+
+def wide_default(desktop, stack):
+    desktop.step("measure the usable area with an explicit one-column layout")
+
+    with (
+        config_edit(desktop, lambda config: config + "\nlayout journey {\n columns = 1\n}\n"),
+        ExitStack() as explicit_stack,
+    ):
+        client(explicit_stack, desktop, FOOT, FOOT_MAP)
+        left, top, right, bottom = outline(
+            desktop, "explicit layout did not fill the wide output", lambda box: box[2] == 5119
+        )
+
+    desktop.step("keep the wide master centered and open windows in the right and left columns")
+    gap = 13  # 11 logical pixels at scale 1.15.
+    available = right - left + 1 - 4 * gap
+    middle = left + 2 * gap + available // 4
+    right_column = left + 3 * gap + 3 * available // 4
+    master = (middle, top + gap, right_column - gap - 1, bottom - gap)
+    sides = (
+        (right_column, top + gap, right - gap, bottom - gap),
+        (left + gap, top + gap, middle - gap - 1, bottom - gap),
+    )
+
+    with config_edit(desktop, lambda config: config + "\ngaps {\n inner = 11\n outer = 11\n}\n"):
+        client(stack, desktop, FOOT, FOOT_MAP)
+        outline(desktop, "wide master did not reserve empty columns", lambda box: box == master)
+
+        with ExitStack() as sides_stack:
+            for expected in sides:
+                client(sides_stack, desktop, FOOT, FOOT_MAP)
+                outline(
+                    desktop,
+                    "new window did not take the next side column",
+                    lambda box: box == expected,
+                )
+
+            desktop.key("Super+Right")
+            outline(desktop, "wide master moved after opening sides", lambda box: box == master)
+
+
 def client(stack, desktop, argv, label):
     started = time.monotonic_ns()
     process = stack.enter_context(application(desktop, argv))

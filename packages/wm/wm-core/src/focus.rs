@@ -5,6 +5,7 @@ mod monitors;
 mod navigation;
 mod stack;
 mod tile_drop;
+mod tiling;
 pub use tile_drop::{TileDrop, TileZones};
 
 use crate::config::App;
@@ -42,6 +43,10 @@ struct Workspace {
     index: usize,
     /// Position in `Desktop::layouts`.
     layout: usize,
+    /// A layout chosen with the cycle action overrides the output default.
+    layout_selected: bool,
+    /// Aspect class of the output the workspace was last fitted to.
+    aspect: OutputAspect,
     /// New and arriving windows float instead of tiling.
     floating_mode: bool,
     /// Usable area the workspace was last tiled for: its monitor's while
@@ -99,8 +104,16 @@ pub struct Desktop {
 struct Monitor {
     area: Rect,
     workspace: usize,
+    aspect: OutputAspect,
     /// Output scale in 120ths; configured gaps are logical and grow with it.
     gap_scale: u32,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum OutputAspect {
+    #[default]
+    Standard,
+    Wide,
 }
 
 impl Desktop {
@@ -108,8 +121,11 @@ impl Desktop {
         assert!(!layouts.is_empty());
         let area = Rect::new(0, 0, w, h);
         let mut spaces: [Workspace; WORKSPACES] = Default::default();
+        let aspect = OutputAspect::for_size((w, h));
 
         for space in &mut spaces {
+            space.aspect = aspect;
+            space.use_default_layout(&layouts);
             space.area = area;
             space.gap_scale = 120;
         }
@@ -119,6 +135,7 @@ impl Desktop {
             monitors: vec![Monitor {
                 area,
                 workspace: 0,
+                aspect,
                 gap_scale: 120,
             }],
             focused: 0,
@@ -193,106 +210,6 @@ impl Desktop {
             .map(|w| (w.id, w.rect))
     }
 
-    pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
-        // Workspaces keep their layout by name, else fall back to the first.
-        for space in &mut self.spaces {
-            let previous = &self.layouts[space.layout];
-            space.layout = layouts
-                .iter()
-                .position(|layout| layout.name == previous.name)
-                .unwrap_or(0);
-
-            if layouts[space.layout].name != previous.name
-                || layouts[space.layout].column_count() != previous.column_count()
-            {
-                space.reset_zones();
-            }
-        }
-
-        self.layouts = layouts;
-
-        for i in 0..self.spaces.len() {
-            self.retile(i)
-        }
-    }
-
-    fn retile(&mut self, workspace: usize) {
-        // Shown workspaces take their monitor's gap scale; hidden ones keep theirs.
-        if let Some(monitor) = self.monitor_of_workspace(workspace) {
-            self.spaces[workspace].gap_scale = self.monitors[monitor].gap_scale;
-        }
-
-        let space = &mut self.spaces[workspace];
-        space.tile_revision = space.tile_revision.wrapping_add(1);
-        let area = space.area;
-        let layout = &self.layouts[space.layout];
-
-        let count = space.tiled();
-        let tiles = &mut space.windows[..count];
-        let column =
-            |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));
-        space.zones.rebuild(
-            layout,
-            area,
-            space.gap_scale,
-            tiles
-                .iter()
-                .enumerate()
-                .map(|(slot, window)| column(slot, window)),
-        );
-
-        if space.reserved {
-            for (slot, window) in tiles.iter_mut().enumerate() {
-                window.rect = space.zones.next_row(column(slot, window));
-            }
-
-            return;
-        }
-
-        layout.arrange(area.w, area.h, count, space.gap_scale, |i, mut rect| {
-            rect.x += area.x;
-            rect.y += area.y;
-            space.windows[i].rect = rect;
-        });
-    }
-
-    /// Rectangle a new tiled window would get on the active workspace.
-    pub fn next_window(&self) -> Rect {
-        let space = &self.spaces[self.active()];
-        let area = space.area;
-        let layout = &self.layouts[space.layout];
-        let mut rect = Rect::default();
-        layout.arrange(
-            area.w,
-            area.h,
-            space.tiled() + 1,
-            space.gap_scale,
-            |i, tile| {
-                if i == 0 {
-                    rect = tile
-                }
-            },
-        );
-
-        rect.x += area.x;
-        rect.y += area.y;
-
-        rect
-    }
-
-    pub fn cycle_layout(&mut self, forward: bool) {
-        let n = self.layouts.len();
-
-        if n == 1 {
-            return;
-        }
-
-        let space = &mut self.spaces[self.active()];
-        space.layout = (space.layout + if forward { 1 } else { n - 1 }) % n;
-        space.reset_zones();
-        self.retile(self.active());
-    }
-
     pub fn reserve(&mut self, total: usize) {
         for space in &mut self.spaces {
             space
@@ -304,7 +221,8 @@ impl Desktop {
     /// Adds a window to the rule's workspace, else the active one.
     ///
     /// With `geometry` the window floats there; otherwise it takes the first
-    /// tiled slot. A silent rule keeps the active workspace and focus: its
+    /// tiled slot for configured layouts, or the next slot in the built-in
+    /// centered layout. A silent rule keeps the active workspace and focus: its
     /// floating windows go below the floating stack instead of on top.
     pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&App>, geometry: Option<Rect>) {
         let target = rule.and_then(|app| app.workspace).unwrap_or(self.active());
@@ -317,9 +235,10 @@ impl Desktop {
         let active = self.active();
         let space = &mut self.spaces[target];
         let area = space.area;
+        let opening_slot = self.layouts[space.layout].opening_slot(space.tiled());
 
         let slot = match (geometry.is_some(), silent) {
-            (false, _) => 0,
+            (false, _) => opening_slot,
             (true, true) => space.tiled(),
             (true, false) => space.windows.len(),
         };
@@ -337,7 +256,7 @@ impl Desktop {
                 id,
                 fullscreen: false,
                 floating: geometry.is_some(),
-                slot: 0,
+                slot: opening_slot,
                 saved: None,
                 column: None,
                 rect: geometry.map(|rect| bounded(rect, area)).unwrap_or_default(),

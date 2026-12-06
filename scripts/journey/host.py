@@ -173,7 +173,7 @@ def login(root, stack, env, renderer):
     return child(stack, command, env | dict(item.split("=", 1) for item in request["env"]))
 
 
-def run(root, binaries, renderer, cases):
+def run(root, binaries, renderer, cases, wide=False):
     setup = time.monotonic()
 
     with ExitStack() as stack:
@@ -182,10 +182,11 @@ def run(root, binaries, renderer, cases):
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
 
-            if renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
+            if wide:
+                env.update(STILRA_HEADLESS_SIZE="5120x1440", WM_BENCH_SIZE="5120x1440")
+
+            if wide and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
                 env.update(
-                    STILRA_HEADLESS_SIZE="5120x1440",
-                    WM_BENCH_SIZE="5120x1440",
                     WM_BENCH_COMPOSE="1",
                     WM_TEST_KMS_TRACE=str(root / "trace"),
                     WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
@@ -303,12 +304,12 @@ def timeout(*_):
     raise TimeoutError("journey event deadline expired")
 
 
-def worker(binaries, renderer, case):
+def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
         signal.alarm(90)
-        run(Path(home), binaries, renderer, [case])
+        run(Path(home), binaries, renderer, [case], wide="--wide" in options)
         signal.alarm(0)
 
 
@@ -325,7 +326,7 @@ def suite(binaries, cases):
     if set(renderers) - {"software", "vulkan"}:
         sys.exit(f"unknown renderers: {renderers}")
 
-    def isolate(case, renderer):
+    def isolate(case, renderer, *options):
         argv = [
             "scripts/dev/sandbox",
             sys.executable,
@@ -334,6 +335,7 @@ def suite(binaries, cases):
             binaries,
             renderer,
             case,
+            *options,
         ]
 
         with tempfile.TemporaryFile() as logs:
@@ -348,6 +350,12 @@ def suite(binaries, cases):
 
     with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:
         jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
+
+        if "windows" in cases:
+            jobs.extend(
+                pool.submit(isolate, "windows", renderer, "--wide") for renderer in renderers
+            )
+
         return int(any([job.result() for job in jobs]))
 
 

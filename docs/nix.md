@@ -71,6 +71,9 @@ while running. Make changes in Nix when using a managed config.
 
 `theme` maps shared color tokens to `#rrggbb` or `#rrggbbaa` strings.
 
+Omit layout entries to use the output's [aspect-based default](behavior.md#config).
+The first explicit layout entry sets the default for all outputs.
+
 `output`, `outputs`, `keybinds`, `panel`, `wallpaper` and `theme` have
 typed options. Unset fields inherit the Stilra defaults. The freeform settings
 use the names and values from [the config grammar](behavior.md#config).

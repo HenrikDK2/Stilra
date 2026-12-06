@@ -73,7 +73,7 @@ fn spacing(length: i32, parts: i32, gaps: GapSizes) -> Spacing {
 ///
 /// Slots are window positions in stacking order. The first `explicit_slots`
 /// slots belong to the column chosen in the layout definition; later slots
-/// stack in the `overflow` column.
+/// stack in the overflow columns.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Layout {
     pub(crate) gaps: Gaps,
@@ -83,6 +83,8 @@ pub struct Layout {
     slot_columns: Vec<usize>,
     /// Column index receiving slots past `explicit_slots`.
     overflow: usize,
+    /// Second overflow column for the built-in centered layout.
+    pub(crate) alternate: Option<usize>,
     /// Keep width for columns without windows instead of collapsing them.
     keep_empty: bool,
 }
@@ -102,6 +104,8 @@ struct ColumnRows {
     explicit: usize,
     /// Overflow slots stacked under the explicit ones.
     overflow: usize,
+    first_extra: usize,
+    stride: usize,
 }
 
 impl ColumnRows {
@@ -118,12 +122,21 @@ struct ColumnSpan {
 }
 
 impl Layout {
+    pub(crate) fn opening_slot(&self, tiled: usize) -> usize {
+        if self.alternate.is_some() { tiled } else { 0 }
+    }
+
     /// Column occupied by a slot, including overflow rows.
     pub(super) fn slot_column(&self, slot: usize) -> usize {
-        self.slot_columns
-            .get(slot)
-            .copied()
-            .unwrap_or(self.overflow)
+        if let Some(&column) = self.slot_columns.get(slot) {
+            return column;
+        }
+
+        if !(slot - self.slot_columns.len()).is_multiple_of(2) {
+            self.alternate.unwrap_or(self.overflow)
+        } else {
+            self.overflow
+        }
     }
 
     pub(crate) fn column_count(&self) -> usize {
@@ -156,6 +169,7 @@ impl Layout {
             columns,
             slot_columns: order,
             overflow,
+            alternate: None,
             keep_empty,
         }
     }
@@ -192,10 +206,26 @@ impl Layout {
     }
 
     fn rows(&self, index: usize, column: &Column, count: usize) -> ColumnRows {
-        let extra = count.saturating_sub(self.slot_columns.len());
+        let stride = 1 + usize::from(self.alternate.is_some());
+        let first_extra = self.slot_columns.len() + usize::from(self.alternate == Some(index));
+
+        let overflow = if index == self.overflow || self.alternate == Some(index) {
+            let extra = count.saturating_sub(first_extra);
+
+            if self.alternate.is_some() {
+                extra.div_ceil(2)
+            } else {
+                extra
+            }
+        } else {
+            0
+        };
+
         ColumnRows {
             explicit: column.slots.partition_point(|&slot| slot < count),
-            overflow: if index == self.overflow { extra } else { 0 },
+            overflow,
+            first_extra,
+            stride,
         }
     }
 
@@ -317,7 +347,7 @@ impl Layout {
         let slots = column.slots[..rows.explicit]
             .iter()
             .copied()
-            .chain(self.slot_columns.len()..self.slot_columns.len() + rows.overflow);
+            .chain((0..rows.overflow).map(|row| rows.first_extra + row * rows.stride));
         let height = if GAPPED && row_count > 0 {
             vertical.length - 2 * vertical.edge - vertical.between * (row_count as i32 - 1)
         } else {

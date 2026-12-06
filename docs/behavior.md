@@ -5,7 +5,7 @@ Expected behavior and configuration for Stilra components.
 ## Behavior
 
 - Each workspace tiles using its current layout.
-- New window: focused, takes slot 1. Close: focus the next.
+- A new window gets focus. In the automatic centered layout it takes the next slot, keeping the master in the middle. Other layouts put new windows in slot 1. Closing a window focuses the next window.
 - Border 2 logical px (`round(2 * scale)` physical, at least 1): `outline-active` when focused, `outline-inactive` otherwise (see Animations). It surrounds the window geometry: `xdg_surface.set_window_geometry` (applied on commit, size > 0 else `invalid_size`, clamped to the buffer) marks the window inside the buffer, so CSD shadows lie outside the border and are never drawn. Layout, focus outline, hit testing (pointer enters only inside the border), animations, snapshots and popup placement use the geometry; surface-local pointer and subsurface coordinates still count from the buffer corner. Without a geometry the whole buffer is the window.
 - Layout never waits for the client: a new window maps on its first buffer (configured for its predicted slot); a retiled window shows its last buffer in its new tile at once, cropped, and until it commits after acking the new size, its edge pixels repeat to fill the tile (never a blank area).
 - Focus: prefer perpendicular overlap and nearest facing edge in the arrow's direction; otherwise nearest center. No wraparound.
@@ -49,7 +49,7 @@ Top level:
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
 - `output { }`: `reference-white` in whole nits, 80–1000 (default 203), `vividness`, `brightness`, `night-*`, `icc`, see HDR; `scale`, `xwayland-scale = native | upscale` (default `native`), see Scale. `output NAME { enabled = yes|no }`: one output, see Outputs.
 - `gaps { }`: `inner` and `outer` are non-negative whole logical pixels, default 0, and apply on reload. `inner` separates neighboring columns and stacked windows. `outer` insets the usable area inside output edges and layer-shell exclusive zones. Each value rounds once to physical pixels per output. Tight layouts can shrink gaps to leave room for tiles. Fullscreen and floating windows ignore gaps. A `layout` block can override either value with its own `gaps { }`.
-- `layout <name> { }`: any number; the first is the default. Defining any layout replaces the built-ins (`master-stack`, `centered`).
+- `layout <name> { }`: omit all layout blocks to select the built-in default from the output's logical aspect ratio. Defining any layout replaces the built-ins and makes the first configured layout the default.
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
 - `screenshare { }`: one block; see [screen sharing configuration](design/screenshare/README.md#configuration).
@@ -62,6 +62,9 @@ Top level:
 - `extra`: column that stacks all further windows; default the last in `fill`.
 - `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank. A manual tile drop reserves all columns on its workspace until the workspace changes layout.
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
+- At a logical width at least three times the logical height, the built-in default is `centered`. The first window takes the middle 50%, the second takes the right 25% and the third takes the left 25%. Further windows alternate right and left, stacking vertically. Empty columns keep their width and appear as Shift-drag zones. Gaps apply before splitting the available width.
+- Other outputs default to `master-stack`. One window fills the usable area. Two split it evenly. With more windows, the master stays on the left and the others stack on the right.
+- Automatic layout selection follows the output when a workspace is shown there and when its logical size changes. Cycling layouts selects a layout for the workspace until it is removed from the config.
 
 `keybinds`:
 - `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share private|stop`, `screenshot region|output`, `none`.
@@ -85,7 +88,7 @@ Top level:
 Tooling:
 - Report all errors with `file:line:column`, underlined source and expected or nearest valid name.
 - `wm --check-config [file]` (alias `--check`): validate and exit 0/1. Starts nothing and writes nothing.
-- Reload on save (inotify, no polling): a valid save or replacement of the config symlink applies at once. Workspaces keep their layout by name; a removed layout falls back to the first.
+- Reload on save (inotify, no polling): a valid save or replacement of the config symlink applies at once. Workspaces keep their configured or selected layout by name when available. A removed layout falls back to the current default.
 - Invalid file at startup: wm starts with the embedded default file. Validation mode exits with a failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.

@@ -82,8 +82,11 @@ impl State {
     }
 
     pub(super) fn sync_output_monitors(&mut self) {
-        let areas: Vec<_> = self.outputs.iter().map(|output| output.canvas).collect();
-        self.model.set_monitors(&areas);
+        self.model.set_monitors(
+            self.outputs
+                .iter()
+                .map(|output| (output.canvas, output.logical_size())),
+        );
         self.sync_output_gap_scales();
     }
 }
