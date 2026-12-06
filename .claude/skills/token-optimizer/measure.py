@@ -2,7 +2,7 @@
 """Token audit measurements for Claude Code transcripts and Codex rollouts.
 
 Usage:
-    python3 -I measure.py --since 2026-12-05T21:29 --paths /tmp/token-audit-paths.txt
+    python3 -I measure.py --since 2026-12-05T21:29 --paths /tmp/token-optimizer-paths.txt
     python3 -I measure.py --since 2026-12-05T21:29 file1.jsonl file2.jsonl
 
 `--paths` reads lines of "<size> <path>" or bare paths. `--since` is a UTC ISO prefix;
