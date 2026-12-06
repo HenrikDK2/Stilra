@@ -4,6 +4,7 @@
 //! `panel-fixtures [nm] [bluez] [mpris] [notify] [power[:percent]]` runs the named
 //! fixtures (all when none is named) on the buses named by `DBUS_SYSTEM_BUS_ADDRESS`
 //! and `DBUS_SESSION_BUS_ADDRESS`.
+//! Use `battery` for UPower without the logind fixture.
 //! Stdout gets one line per event, so a flow blocks on what the panel did:
 //! `ready <fixture>` once the fixture serves, then `nm ...`, `bluez ...`, `mpris ...`,
 //! `notify ...` lines for every command and signal the panel causes.
@@ -15,6 +16,7 @@ use stilra_sys::event::Poll;
 mod bluez;
 mod mpris;
 mod network;
+mod network_profiles;
 mod notify;
 mod power;
 mod wire;
@@ -39,6 +41,12 @@ pub trait Service {
 /// Prints one event line.
 pub fn log(label: &str, event: impl std::fmt::Display) {
     println!("{label} {event}");
+}
+
+pub fn bench_milestone(name: &str) {
+    if std::env::var_os("WM_BENCH_WATCHERS").is_some() {
+        log(name, stilra_sys::time::monotonic_ns());
+    }
 }
 
 struct Peer {
@@ -87,7 +95,12 @@ fn selected(arguments: &[String]) -> Vec<Box<dyn Service>> {
     }
 
     all.into_iter()
-        .filter(|service| arguments.is_empty() || arguments.iter().any(|a| *a == service.label()))
+        .filter(|service| {
+            let label = service.label();
+            arguments.is_empty()
+                || arguments.contains(&label)
+                || (label == "power" && arguments.contains(&"battery"))
+        })
         .collect()
 }
 

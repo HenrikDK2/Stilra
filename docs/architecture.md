@@ -17,6 +17,7 @@ packages/<component>/<crate>/
       tests/support/  Wayland flow client fixtures, including packed RGBA dma-buf import and feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
+      src/desktop_component_frames.py  editor, calibration, power menu and lock workloads
       src/desktop_game.py  fixed-refresh input-to-flip workload
                      `scripts/bench/bench_{churn,energy,energy_idle}.py`: Stage 2 lifecycle, light-load and per-process idle rows
                      `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
@@ -27,6 +28,7 @@ packages/<component>/<crate>/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
+      examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   polkit-auth/
@@ -101,6 +103,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
     bench_color.py   matched ICC, night-light and uncorrected output workloads
     bench_ram.py     paired private desktop workloads and per-process memory reports
+    bench_ram_services.py  private service reply milestones for desktop trials
     bench_components.py  Stage 2 wallpaper kernel rows
     bench_idle.py    private desktop companion setup for settled process counters
     bench_stage2_host.py  host CPU slot and sandbox report publication
@@ -119,6 +122,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
+- The editor's `raster` module positions and shades captured frames.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 

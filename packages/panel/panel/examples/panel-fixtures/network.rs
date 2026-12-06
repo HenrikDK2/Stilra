@@ -1,9 +1,11 @@
 //! NetworkManager fixture: Wi-Fi access points, one VPN profile, one wired device.
+use crate::network_profiles::{SAVED_PROFILE, VPN_PROFILE, settings, ssid_bytes};
 use crate::wire::*;
-use crate::{Service, log};
+use crate::{Service, bench_milestone, log};
 use stilra_dbus::{Connection, Kind, Message, Type, Value, testing::FixtureObjects};
 
 const NM: &str = "org.freedesktop.NetworkManager";
+const AGENT_MANAGER: &str = "org.freedesktop.NetworkManager.AgentManager";
 const ROOT: &str = "/org/freedesktop/NetworkManager";
 const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
 const WIRED: &str = "org.freedesktop.NetworkManager.Device.Wired";
@@ -11,8 +13,6 @@ const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const PROFILE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
-const VPN_PROFILE: &str = "/vpn";
-const SAVED_PROFILE: &str = "/saved";
 const VPN_ACTIVE: &str = "/active/vpn";
 const WIFI_ACTIVE: &str = "/active/wifi";
 const ETHERNET_ACTIVE: &str = "/active/ethernet";
@@ -50,10 +50,6 @@ fn paths(items: &[&str]) -> Value {
         Type::Basic('o'),
         items.iter().map(|item| path(item)).collect(),
     )
-}
-
-fn ssid_bytes(ssid: &str) -> Value {
-    Value::Array(Type::Basic('y'), ssid.bytes().map(Value::Byte).collect())
 }
 
 /// The `psk` a new-connection settings dictionary carries.
@@ -190,19 +186,6 @@ impl Network {
             .unwrap();
     }
 
-    fn settings(&self, profile: &str) -> Value {
-        let (section, fields) = if profile == SAVED_PROFILE {
-            ("802-11-wireless", vec![("ssid", ssid_bytes("Home"))])
-        } else {
-            (
-                "connection",
-                vec![("type", string("vpn")), ("id", string("office"))],
-            )
-        };
-
-        dictionary("a{sa{sv}}", vec![(string(section), props(fields))])
-    }
-
     fn set_wifi(&mut self, bus: &mut Connection, enabled: bool) {
         self.enabled = enabled;
         log(
@@ -257,8 +240,15 @@ impl Network {
         };
 
         Ok(match msg.member.as_deref().unwrap_or("") {
-            "GetManagedObjects" => self.objects.body(msg).expect("snapshot call"),
-            "GetSettings" => vec![self.settings(msg.path.as_deref().unwrap_or(""))],
+            "GetManagedObjects" => {
+                bench_milestone("network_snapshot");
+                self.objects.body(msg).expect("snapshot call")
+            }
+            "Register" if msg.interface.as_deref() == Some(AGENT_MANAGER) => {
+                bench_milestone("nm_registered");
+                vec![]
+            }
+            "GetSettings" => vec![settings(msg.path.as_deref().unwrap_or(""))],
             "Set" => {
                 let Some(Value::Variant(value)) = msg.body.get(2) else {
                     return Err("Set needs a value".into());
