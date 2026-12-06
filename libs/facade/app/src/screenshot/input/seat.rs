@@ -3,7 +3,8 @@ use stilra_wlclient::{
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
-use super::{Action, Editor};
+use super::{Action, Editor, SAVE_AS};
+use stilra_ui::widgets::{Menu, MenuAction};
 
 impl SeatHandler for Editor {
     type Key = u32;
@@ -54,7 +55,14 @@ impl SeatHandler for Editor {
                             .and_then(|toolbar| toolbar.hit(point))
                             .is_some_and(|(_, action)| action == Action::Save) =>
                     {
-                        self.context = Some((id, point));
+                        if let Some((_, display)) =
+                            self.displays.iter().find(|(output, _)| *output == id)
+                        {
+                            let size =
+                                Menu::popup_size(&mut self.text, display.scale, 1, |_| SAVE_AS);
+                            self.context =
+                                Some((id, Menu::place_popup(display.bounds, point, size)));
+                        }
                     }
 
                     _ => {}
@@ -76,6 +84,20 @@ impl SeatHandler for Editor {
     }
 
     fn key_event(&mut self, id: u32, event: KeyEvent) {
+        if let Some((_, menu)) = self.context {
+            match Menu::default().key_popup(menu, event.key, 1, |_| SAVE_AS) {
+                MenuAction::Activate(_) => {
+                    self.context = None;
+                    self.action(Action::SaveAs);
+                }
+                MenuAction::Close => self.context = None,
+                _ => return,
+            }
+
+            self.change();
+            return;
+        }
+
         if let Some(edit) = &mut self.typing
             && let Some(clipboard) = &mut self.text_clipboard
             && clipboard.key(&self.queue, self.seat.serial(), edit, event, true)

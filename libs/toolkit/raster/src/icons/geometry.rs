@@ -6,6 +6,7 @@ use super::IconKind::{self, *};
 use crate::Path;
 
 mod interface;
+mod menus;
 
 /// Diagonal slash drawn over an icon to mark its "off" state.
 const SLASH: [(f32, f32); 2] = [(3., 3.), (21., 21.)];
@@ -102,6 +103,10 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         Restart => restart(outline),
         Home | Folder | File | Executable | Download | Picture | Trash | Drive | Search | List
         | Minus | Close | Eject | Monitor => interface::build(kind, outline),
+        Archive | Bookmark | Clipboard | Copy | Cut | Edit | Keyboard | NewFolder | NewWindow
+        | Pin | Properties | Run | Sort | Terminal | Window | WindowMinimize => {
+            menus::build(kind, outline)
+        }
     }
 }
 

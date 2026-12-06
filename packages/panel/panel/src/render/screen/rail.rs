@@ -34,6 +34,15 @@ impl Screen {
             }
         }
 
+        if self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.shows_icon(app_id))
+            && let Some(popup) = &mut self.popup
+        {
+            popup.dirty = true;
+        }
+
         if self.drawer.is_some()
             && self
                 .options

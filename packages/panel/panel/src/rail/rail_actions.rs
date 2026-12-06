@@ -106,7 +106,7 @@ impl State {
         signals: &Signals,
     ) {
         match action {
-            MenuAction::NewWindow(key) => {
+            MenuAction::NewWindow(key) | MenuAction::Launch(key) => {
                 self.launch_dock(dock, &key, signals);
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),

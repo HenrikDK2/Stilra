@@ -10,6 +10,12 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if self.pending_menu.is_some()
+            && matches!(event, PointerEvent::Button { pressed: true, .. })
+        {
+            self.hide_menu();
+        }
+
         if self.text_pointer(event) {
             return;
         }

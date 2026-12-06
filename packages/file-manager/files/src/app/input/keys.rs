@@ -16,11 +16,29 @@ impl App {
             return;
         }
 
-        if let Some(menu) = self.menu.as_mut() {
-            let action = menu.key(event, self.settings.hidden);
+        if let Some(root) = self.menu.as_mut() {
+            let menu = if let Some(child) = root.child.as_deref_mut() {
+                child
+            } else {
+                root
+            };
+            let action = if event.key == 105
+                && matches!(
+                    menu.data.kind,
+                    super::super::menu::MenuKind::Applications | super::super::menu::MenuKind::Sort
+                ) {
+                stilra_app::ui::widgets::MenuAction::Close
+            } else {
+                menu.key(event, self.settings.hidden)
+            };
             menu.damage.add(menu.area);
-            self.menu_action(action);
+            let token = menu.token;
+            self.menu_action(token, action);
             return;
+        }
+
+        if self.pending_menu.is_some() {
+            self.hide_menu();
         }
 
         if self.flash_key(event) || self.operation_key(event) {

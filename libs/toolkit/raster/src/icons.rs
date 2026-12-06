@@ -62,6 +62,22 @@ pub enum IconKind {
     Minus,
     Close,
     Eject,
+    Archive,
+    Bookmark,
+    Clipboard,
+    Copy,
+    Cut,
+    Edit,
+    Keyboard,
+    NewFolder,
+    NewWindow,
+    Pin,
+    Properties,
+    Run,
+    Sort,
+    Terminal,
+    Window,
+    WindowMinimize,
 }
 
 /// Side length of the grid that `geometry` draws icons on.

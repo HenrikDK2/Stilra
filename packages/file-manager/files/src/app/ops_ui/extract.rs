@@ -21,8 +21,6 @@ use super::{
 
 use paint::{edit_buttons, pick_buttons};
 
-pub(in crate::app) use paint::paint_archiver_hint;
-
 pub(in crate::app) enum ArchiveIntent {
     Open,
     Folder,
@@ -142,8 +140,9 @@ impl App {
 
         match (intent, action) {
             (ArchiveIntent::Open, FileAction::Run) => self.run_file(&path),
-            (ArchiveIntent::Open, FileAction::Extract) => self.begin_extract(path, false),
-            (ArchiveIntent::Open, FileAction::OpenWith) => self.open_with_default(path),
+            (ArchiveIntent::Open, FileAction::Extract | FileAction::OpenWith) => {
+                self.open_with_default(path, action)
+            }
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(true)) => {
                 self.begin_extract(path, true);
             }

@@ -26,6 +26,7 @@ after enabling the secondary, then checks the primary again after disabling it.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
+It checks that dock and tray menus conceal a high-contrast background.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
 It measures equal tray row pitch, horizontal centering, and equal space on both
@@ -210,7 +211,9 @@ renderers must suppress the stripe energy inside each surface.
 | Show hidden files, size label typography and sort marker | files-trash |
 | `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
+| `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
+| `files/open-default-and-change-default` | files-trash |
 | `files/operation-error` | files-trash |
 | `files/properties` | files-trash |
 | `files/properties-aggregate` | files-trash |
@@ -241,6 +244,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/calendar` | panel-dashboard |
 | `panel/dashboard` | panel-dashboard |
 | `panel/dock` | panel-dashboard |
+| `panel/dock-menu-launch` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
@@ -251,6 +255,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/running-indicator` | panel-dashboard |
 | `panel/share-indicator` | panel-dashboard |
 | `panel/tray` | panel-dashboard |
+| `panel/tray-adjacent-submenu` | panel-dashboard |
 | `panel/workspaces` | panel-dashboard |
 | `portal/GlobalShortcuts` | portal |
 | `portal/Access` | portal |
@@ -269,6 +274,7 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` | screenshot-region |
 | `screenshot/save-as` | screenshot-region |
+| `screenshot/save-context-menu` | screenshot-region |
 | `screenshot/undo-redo` | screenshot-region |
 | `screenshot/window` | screenshot-region |
 | `tool/stilra-logs` | logs |

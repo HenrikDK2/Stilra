@@ -25,3 +25,9 @@ Properties opens a transient window with General, Permissions, Details and Stora
 ## Files behavior
 
 The shared theme supplies the panel, selection and focus colors. Files uses an opaque window by default and draws compact Frost confirmations on a child surface. Trash shows an item count and offers Empty when the count is positive. See [settings and keyboard bindings](../../behavior.md#files) and [operation lanes](../../decisions/0005-files-worker-lanes.md).
+
+## Context menus
+
+Files uses the shared Inter context menu. Rows are 32 logical px tall with a menu inset of 8 px, 16 px icons, an 8 px icon-to-label gap, and a 16 px right inset for shortcuts. The menu grows to keep at least 24 logical px between the label and its shortcut. Parent and child panels use opaque theme popover fill, a 1 px theme border and a 4 px shadow margin. Separators group related actions and distinguish Other application from installed handlers. Pointer hover and keyboard focus use the theme's neutral hover fill. Destructive actions use the danger color.
+
+Open With and grid Sort by open alongside their parent menu. Left and Escape close the submenu. Files uses symbolic icons for commands and application artwork for MIME handlers.

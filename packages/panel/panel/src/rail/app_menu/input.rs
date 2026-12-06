@@ -1,0 +1,162 @@
+use super::{Kind, MenuAction, MenuInput, RailAction, Screen};
+use crate::popup::Detail;
+
+impl Screen {
+    /// Closes the menu when its tile is gone or replaced; call after the rail changes.
+    pub fn check_app_menu(&mut self) {
+        let Some(menu) = &self.app_menu else { return };
+
+        let same = if let Some((id, _)) = menu.tray {
+            self.rail
+                .as_ref()
+                .and_then(|rail| rail.widgets.get(menu.widget))
+                .is_some_and(|widget| widget.kind == Kind::Tray(id))
+        } else {
+            self.rail
+                .as_ref()
+                .and_then(|rail| rail.app_at(menu.widget))
+                .is_some_and(|app| app.key == menu.key)
+        };
+
+        if !same {
+            self.close_app_menu();
+        }
+    }
+
+    pub fn close_app_menu(&mut self) {
+        if matches!(self.detail, Some(Detail::AppMenu(_))) {
+            self.detail = None;
+        }
+
+        self.app_menu = None;
+    }
+
+    /// Runs the menu row `row` when enabled, then closes the menu.
+    pub fn run_menu_row(&mut self, row: usize) {
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
+
+        if let Some(index) = menu.hovered_page.take() {
+            let page = menu.parent_pages.remove(index);
+            menu.parent_pages.truncate(index);
+            menu.rows = page.rows;
+            menu.view = page.view;
+            menu.measured = None;
+
+            if let Some((_, parents)) = menu.tray.as_mut() {
+                parents.truncate(index);
+            }
+        }
+
+        let Some(item) = menu.rows.get(row).filter(|item| item.enabled) else {
+            return;
+        };
+
+        if let MenuAction::Tray(action) = item.action {
+            menu.opening =
+                matches!(action, crate::tray::MenuAction::Page(_, Some(_))).then_some(row);
+            self.tray_commands.push(crate::tray::Command::Menu(action));
+
+            if matches!(action, crate::tray::MenuAction::Click(..)) {
+                self.close_app_menu();
+            }
+
+            return;
+        }
+
+        self.rail_actions
+            .push(RailAction::Menu(item.action.clone()));
+        self.close_app_menu();
+    }
+
+    /// Pointer over the menu popup at popup coordinates `position`.
+    pub fn hover_app_menu(&mut self, position: Option<(f64, f64)>) {
+        let Some(popup) = &mut self.popup else { return };
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
+
+        let position = position.map(|(x, y)| (x as i32, y as i32));
+        menu.hovered_page = position.and_then(|(x, y)| {
+            menu.parent_pages
+                .iter()
+                .position(|page| page.bounds.contains(x, y))
+        });
+        let mut changed = menu
+            .view
+            .hover_popup(menu.bounds, position, menu.rows.len(), |index| {
+                menu.rows[index].popup()
+            });
+
+        for page in &mut menu.parent_pages {
+            changed |= page
+                .view
+                .hover_popup(page.bounds, position, page.rows.len(), |index| {
+                    page.rows[index].popup()
+                });
+        }
+
+        if changed {
+            popup.dirty = true;
+        }
+    }
+
+    /// A key press while the menu is open.
+    pub fn app_menu_key(&mut self, key: u32) {
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
+
+        menu.hovered_page = None;
+        let back = !menu.parent_pages.is_empty() && matches!(key, 1 | 105);
+
+        if back {
+            let Some((id, _)) = menu.tray else { return };
+            menu.opening = None;
+            self.tray_commands
+                .push(crate::tray::Command::Menu(crate::tray::MenuAction::Page(
+                    id, None,
+                )));
+            return;
+        }
+
+        match menu
+            .view
+            .key_popup(menu.bounds, key, menu.rows.len(), |index| {
+                menu.rows[index].popup()
+            }) {
+            MenuInput::Activate(row) => self.run_menu_row(row),
+            MenuInput::Close => self.close_app_menu(),
+            MenuInput::Redraw => {
+                if let Some(popup) = &mut self.popup {
+                    popup.dirty = true;
+                }
+            }
+            MenuInput::Keep | MenuInput::Toggle(..) | MenuInput::Slide(..) => {}
+        }
+    }
+
+    /// Queues the menu of the keyboard-focused app tile; `false` when focus is elsewhere.
+    pub fn menu_for_focus(&mut self, serial: u32) -> bool {
+        let Some(index) = self.rail.as_ref().and_then(|rail| rail.focus.current()) else {
+            return false;
+        };
+
+        if !self.is_app_tile(index) {
+            return false;
+        }
+
+        self.rail_actions
+            .push(RailAction::OpenMenu { index, serial });
+
+        true
+    }
+
+    /// Whether widget `index` is an app tile that can open a menu.
+    pub fn is_app_tile(&self, index: usize) -> bool {
+        self.rail
+            .as_ref()
+            .is_some_and(|rail| matches!(rail.widgets[index].kind, Kind::Dock(_)))
+    }
+}

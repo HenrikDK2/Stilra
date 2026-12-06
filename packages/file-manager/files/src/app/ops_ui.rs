@@ -20,7 +20,7 @@ use stilra_app::ui::{Brush, Rect, text::Style};
 
 use super::{App, bindings::Action, layout::Layout};
 use dialog::Dialog;
-pub(super) use extract::{ArchiveIntent, paint_archiver_hint};
+pub(super) use extract::ArchiveIntent;
 use names::NameEdit;
 
 const QUEUE_LIMIT: usize = 64;

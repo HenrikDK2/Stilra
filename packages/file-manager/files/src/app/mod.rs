@@ -57,6 +57,8 @@ struct App {
     input: Input,
     filter: Filter,
     menu: Option<PopupMenu>,
+    pending_menu: Option<menu::PendingMenu>,
+    menu_icons: stilra_app::ui::icon::Icons,
     properties: Option<properties::Dialog>,
     flash: flash::Flash,
     property_watch: Option<Arc<files_ops::properties::PropertyWatch>>,

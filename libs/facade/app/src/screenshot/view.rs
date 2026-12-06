@@ -48,6 +48,7 @@ impl Editor {
             },
             |output, display, mut view| -> Result<()> {
                 display.bounds = extent(view.logical_size());
+                display.scale = view.scale();
 
                 let caret = self.caret_damage.filter(|_| {
                     self.selection

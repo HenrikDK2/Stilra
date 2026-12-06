@@ -1,9 +1,98 @@
 """Verify Files launches scripts, AppImages and a terminal."""
 
 import os
+from pathlib import Path
 
-from directory_events import CREATE, DirectoryEvents
+from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
+from files_drag_trash import click
+
+
+def install_mime_apps(desktop):
+    apps = Path(desktop.env["XDG_DATA_HOME"]) / "applications"
+    config = Path(desktop.env["XDG_CONFIG_HOME"])
+    config.mkdir(exist_ok=True)
+
+    for app in ("open", "alternate"):
+        command = desktop.home / f".{app}-command"
+        command.write_text(f'echo "$1" > "{desktop.home}/.{app}"\nexec /bin/sh\n')
+        (apps / f"journey-{app}.desktop").write_text(
+            "[Desktop Entry]\nType=Application\n"
+            f"Name=Journey {app.title()}\n"
+            f"Exec=foot -a journey-{app} -- /bin/sh {command} %f\n"
+            "MimeType=image/png;\n"
+        )
+
+    (config / "mimeapps.list").write_text(
+        "[Default Applications]\nimage/png=journey-open.desktop;\n"
+        "[Added Associations]\nimage/png=journey-open.desktop;journey-alternate.desktop;\n"
+        "[Removed Associations]\nimage/png=journey-properties.desktop;\n"
+    )
+
+
+def verify_default(desktop, image, trace):
+    desktop.step("double-click, press Enter, and click the first row to open the default app")
+
+    def double_click():
+        desktop.pointer(
+            "move 600 113",
+            "button left down",
+            "button left up",
+            "button left down",
+            "button left up",
+        )
+
+    def first_row():
+        click(desktop, 600, 113, "right")
+        trace(b"files-menu-ready", b"child=false")
+        click(desktop, 644, 142)
+
+    marker = desktop.home / ".open"
+
+    for trigger in (double_click, lambda: desktop.key("Home", "Return"), first_row):
+        with DirectoryEvents(desktop.home, CREATE) as events:
+            with launched_foot(desktop, "journey-open", trigger):
+                assert os.fsencode(marker.name) in events.names(timeout=5)
+                assert marker.read_text().strip() == str(image)
+
+        marker.unlink()
+
+    def open_submenu():
+        before = desktop.until_frame(lambda _: True)
+        click(desktop, 600, 113, "right")
+        root = trace(b"files-menu-ready", b"child=false")
+        click(desktop, 680, 173)
+        child = trace(b"files-menu-ready", b"child=true")
+        width = round(int(root.split(b"width=")[1].split()[0]) * 1.15)
+        height = round(int(child.split(b"height=")[1].split()[0]) * 1.15)
+        region = (620 + width, 165, 55, 55)
+        desktop.region(region, lambda area: area.max_difference(before.crop(*region)) > 30)
+
+        return width, height
+
+    desktop.step("click another application in the adjacent menu")
+    width, height = open_submenu()
+
+    alternate = desktop.home / ".alternate"
+
+    with DirectoryEvents(desktop.home, CREATE) as events:
+        with launched_foot(desktop, "journey-alternate", lambda: click(desktop, 630 + width, 180)):
+            assert os.fsencode(alternate.name) in events.names(timeout=5)
+            assert alternate.read_text().strip() == str(image)
+
+    desktop.step("choose Other application, search and click Set as default")
+    width, height = open_submenu()
+    click(desktop, 630 + width, 151 + height - 23)
+    trace(b"files-menu-ready", b"child=false")
+    click(desktop, 675, 139)
+    desktop.text("journey alternate")
+    click(desktop, 635, 177)
+    mimeapps = Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list"
+
+    with DirectoryEvents(mimeapps.parent, MODIFY | MOVED_TO) as events:
+        with launched_foot(desktop, "journey-alternate", lambda: click(desktop, 691, 219)):
+            assert os.fsencode(mimeapps.name) in events.names(timeout=5)
+            assert "image/png=journey-alternate.desktop;" in mimeapps.read_text()
 
 
 def run_files(desktop, folder, listed, trace):

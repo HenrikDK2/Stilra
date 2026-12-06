@@ -172,6 +172,19 @@ def assert_frost(frame, backdrop, area, *, limit=16):
     assert result < limit, f"sharp backdrop at {area}: squared high-frequency energy {result:.2f}"
 
 
+def assert_opaque_menu(frame, backdrop, y):
+    padding = (88, y - 8, 24, 16)
+    foreground = frame.crop(*padding).data
+    background = backdrop.crop(*padding).data
+    fill = bytes((20, 22, 28))
+    covered = [
+        background[index]
+        for index in range(0, len(foreground), 3)
+        if foreground[index : index + 3] == fill
+    ]
+    assert len(covered) >= 24 and min(covered) < 25 and max(covered) > 230, padding
+
+
 def desktop_color(desktop, color, *, trigger=None):
     return desktop.until_frame(
         lambda frame: all(

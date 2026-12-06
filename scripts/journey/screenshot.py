@@ -156,7 +156,13 @@ def exercise_editor(desktop):
         desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
 
         with exported(folder, region_size, expected_bytes=copied):
-            desktop.key("Ctrl+s")
+            desktop.step("right-click Save and choose Save as from the menu")
+            menu = (1306, 525, 140, 27)
+            idle = desktop.until_frame(lambda _: True).crop(*menu)
+            desktop.pointer("move 1300 512", "button right down", "button right up")
+            desktop.region(menu, lambda frame: frame.max_difference(idle) > 24)
+            click(desktop, 1340, 539)
+            desktop.key("Return")
 
     with editor(desktop):
         desktop.step("annotate a region, undo, redo, then close with Ctrl+C")

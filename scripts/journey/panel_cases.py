@@ -24,7 +24,14 @@ from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
 from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
-from visuals import assert_frost, config_edit, deadline, first_map, frost_backdrop
+from visuals import (
+    assert_frost,
+    assert_opaque_menu,
+    config_edit,
+    deadline,
+    first_map,
+    frost_backdrop,
+)
 
 
 RAIL_DOCK = (3, 109, 70, 56)
@@ -121,9 +128,25 @@ def window_after_panel(desktop):
 
 def panel_interactions(desktop, audio):
     panel_flush(desktop)
-    desktop.step("launch Files from dock and see its running indicator")
+    desktop.step("see the dock menu cover a high-contrast backdrop")
+    menu = (90, 112, 137, 65)
+
+    with frost_backdrop(desktop) as backdrop:
+        opened = desktop.until_frame(
+            lambda frame: frame.crop(*menu).max_difference(backdrop.crop(*menu)) > 30,
+            trigger=lambda: click(desktop, 50, 126, "right"),
+        )
+        assert_opaque_menu(opened, backdrop, 126)
+        desktop.key("Escape")
+        desktop.golden(menu, backdrop.crop(*menu), tolerance=2)
+
+    wallpaper_pixel(desktop)
+    desktop.step("launch Files from its dock menu and see its running indicator")
     dock = appearance(desktop, RAIL_DOCK)
-    click(desktop, 50, 126)
+    idle = appearance(desktop, menu)
+    click(desktop, 50, 126, "right")
+    changed(desktop, menu, idle)
+    click(desktop, 120, 134)
     desktop.mapped(rb'app_id=Some\("files"\)')
     changed(desktop, RAIL_DOCK, dock)
     window_after_panel(desktop)

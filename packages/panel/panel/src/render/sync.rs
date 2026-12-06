@@ -125,7 +125,7 @@ impl State {
                     &self.xdg,
                     (&self.compositor, &self.scaling),
                     queue,
-                    &mut self.live,
+                    (&mut self.live, &mut content.text),
                 );
                 screen.paint_popup(
                     &self.shm,

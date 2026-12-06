@@ -26,11 +26,19 @@ use crate::{
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
 
+#[derive(Clone, Copy)]
 pub enum FileAction {
     Run,
     Extract,
     OpenWith,
     ArchiveOnly(bool),
+}
+
+#[derive(Clone, Copy)]
+pub enum ApplicationIntent {
+    Menu,
+    Open,
+    OpenArchive,
 }
 
 pub struct PlaceWatch {
@@ -68,7 +76,7 @@ pub enum Task {
     FileAction { path: PathBuf, archive_only: bool },
     Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
-    Applications(PathBuf, bool),
+    Applications(PathBuf, ApplicationIntent),
     Clipboard(Clipboard, Request),
     TimeZone,
     PrepareText(String, String, &'static str, Style),
@@ -90,7 +98,7 @@ pub enum Loaded {
     FileAction(PathBuf, FileAction),
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
-    Applications(PathBuf, bool, Box<crate::apps::Choices>),
+    Applications(PathBuf, ApplicationIntent, Box<crate::apps::Choices>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     PreparedText(String, String, Box<Text>),

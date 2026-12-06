@@ -69,7 +69,7 @@ impl App {
         self.damage.add(self.layout.footer);
     }
 
-    fn sort_by(&mut self, column: Column) {
+    pub(super) fn sort_by(&mut self, column: Column) {
         let sort = &mut self.settings.sort;
         sort.descending = sort.column == column && !sort.descending;
         sort.column = column;
@@ -80,7 +80,29 @@ impl App {
 
     pub(super) fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
         self.hide_menu();
-        self.menu = Some(PopupMenu::new(self, kind, at, target));
+
+        if let Some(path) = target
+            .as_ref()
+            .filter(|_| matches!(kind, MenuKind::Context(..) | MenuKind::Archive(..)))
+        {
+            let token = PopupMenu::next_token();
+
+            if self.load_choices(
+                token,
+                path.clone(),
+                files_ops::loader::ApplicationIntent::Menu,
+            ) {
+                self.pending_menu = Some(super::menu::PendingMenu {
+                    kind,
+                    at,
+                    token,
+                    generation: self.navigation.generation,
+                });
+                return;
+            }
+        }
+
+        self.menu = Some(PopupMenu::new(self, kind, at, target, None));
     }
 
     fn show_shortcuts(&mut self) {
@@ -89,13 +111,15 @@ impl App {
     }
 
     pub(super) fn hide_menu(&mut self) {
-        if let Some(menu) = self.menu.take() {
-            self.lanes.cancel(menu.token);
+        self.menu = None;
+
+        if let Some(pending) = self.pending_menu.take() {
+            self.lanes.cancel(pending.token);
         }
     }
 
-    pub fn popup_pointer(&mut self, event: PointerEvent) {
-        let Some(menu) = self.menu.as_mut() else {
+    pub fn popup_pointer(&mut self, token: u64, event: PointerEvent) {
+        let Some(menu) = self.menu.as_mut().and_then(|menu| menu.for_token(token)) else {
             return;
         };
 
@@ -108,9 +132,9 @@ impl App {
 
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                menu.hover(Some((x as i32, y as i32)));
+                menu.hover(Some((x as i32, y as i32)), self.settings.hidden);
             }
-            PointerEvent::Leave => menu.hover(None),
+            PointerEvent::Leave => menu.hover(None, self.settings.hidden),
             _ => {}
         }
 
@@ -123,11 +147,18 @@ impl App {
         {
             let action = menu.click(x as i32, y as i32, self.settings.hidden);
             menu.damage.add(menu.area);
-            self.menu_action(action);
+            self.menu_action(token, action);
         }
     }
 
-    fn menu_action(&mut self, action: MenuAction) {
+    fn menu_action(&mut self, token: u64, action: MenuAction) {
+        let child = self.menu.as_ref().is_some_and(|menu| menu.token != token);
+
+        if child {
+            self.child_menu_action(action);
+            return;
+        }
+
         if self.choose_application(action) {
             return;
         }
@@ -136,14 +167,23 @@ impl App {
             return;
         }
 
-        let command = self.menu.as_ref().and_then(|menu| menu.command(action));
+        let command = self
+            .menu
+            .as_ref()
+            .and_then(|menu| menu.data.command(action));
+
+        if let Some(Command::OpenWith(_) | Command::SortMenu) = command {
+            self.show_submenu(command, action);
+            return;
+        }
+
         self.hide_menu();
 
         match command {
             Some(Command::NewWindow) => self.new_window(),
             Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
             Some(Command::Shortcuts) => self.show_shortcuts(),
-            Some(Command::SortMenu) => self.show_menu(MenuKind::Sort, self.input.at, None),
+            Some(Command::SortMenu | Command::OpenWith(_)) => {}
             Some(Command::Sort(column)) => self.sort_by(column),
             Some(Command::Terminal(path)) => {
                 self.terminal(path.unwrap_or_else(|| self.current().to_owned()))
@@ -160,6 +200,7 @@ impl App {
                 }
             }
             Some(Command::Run(path)) => self.run_file(&path),
+            Some(Command::Launch(app, path)) => self.launch_file(&app, &path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::EmptyTrash) => self.confirm_empty_trash(),
@@ -168,7 +209,6 @@ impl App {
             Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Flash(path)) => self.start_flash(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
-            Some(Command::OpenWith(path)) => self.show_open_with(path),
             Some(Command::Properties(path)) => self.show_context_properties(path),
             Some(Command::DeviceProperties(path)) => self.show_device_properties(path),
             None => {}

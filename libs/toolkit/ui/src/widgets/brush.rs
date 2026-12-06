@@ -228,7 +228,7 @@ impl<'a, 'p> Brush<'a, 'p> {
         }
     }
 
-    /// Paint a popover with a soft edge extending into its transparent margin.
+    /// Paint an opaque popover with a soft edge in its transparent margin.
     pub fn shadowed_popover(&mut self, area: Rect, radius: i32, margin: i32) {
         let strength = self.theme.shadow;
 
@@ -243,7 +243,12 @@ impl<'a, 'p> Brush<'a, 'p> {
             );
         }
 
-        self.popover(area, radius, true);
+        self.frame(
+            area,
+            radius,
+            Self::solid_window_color(self.theme, false),
+            Some(self.theme.border),
+        );
     }
 
     /// Paint a rounded fill and an optional one-pixel stroke.

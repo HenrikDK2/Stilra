@@ -2,16 +2,6 @@ use stilra_app::ui::{Brush, Rect, interact::State, text::Style, widgets::Button}
 
 use super::{Layout, Operations};
 
-pub(in crate::app) fn paint_archiver_hint(brush: &mut Brush, hint: Rect) {
-    brush.painter.fill(hint, 6, brush.theme.popover);
-    brush.label_left(
-        "Install libarchive (bsdtar)",
-        Style::new(13, 450),
-        Rect::new(hint.x + 8, hint.y, hint.width - 16, hint.height),
-        brush.theme.text1,
-    );
-}
-
 impl Operations {
     pub(in crate::app) fn picking_extract_folder(&self) -> bool {
         self.archive.edit.as_ref().is_some_and(|edit| edit.browsing)

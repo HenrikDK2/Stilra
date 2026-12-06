@@ -1,6 +1,11 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
-use files_ops::{apps::Choices, lanes::Priority, loader::Task};
+use files_ops::{
+    apps::Choices,
+    lanes::Priority,
+    loader::{ApplicationIntent, FileAction, Task},
+};
+
 use stilra_app::{
     ui::{
         TextEdit,
@@ -13,13 +18,12 @@ use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
     App,
-    menu::{MenuKind, PopupMenu},
+    menu::{Command, MenuKind, PopupMenu, rows::DEFAULT},
 };
 
 #[derive(Default)]
 pub(super) struct OpenWith {
-    choices: Option<Choices>,
-    other: bool,
+    choices: Option<Arc<Choices>>,
     query: TextEdit,
     matches: Vec<usize>,
     make_default: bool,
@@ -43,7 +47,7 @@ impl OpenWith {
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
-        if !self.other || !stilra_app::text_field::key(&mut self.query, event) {
+        if !stilra_app::text_field::key(&mut self.query, event) {
             return false;
         }
 
@@ -53,7 +57,7 @@ impl OpenWith {
     }
 
     pub fn active_edit(&mut self) -> Option<&mut TextEdit> {
-        self.other.then_some(&mut self.query)
+        self.choices.as_ref().map(|_| &mut self.query)
     }
 
     pub fn items(&self, focused: bool) -> Vec<MenuItem<'_>> {
@@ -61,50 +65,34 @@ impl OpenWith {
             return vec![MenuItem::Label("Loading…")];
         };
 
-        if self.other {
-            let mut rows = vec![
-                MenuItem::Field(&self.query, "Search", focused),
-                MenuItem::Toggle("Make default", self.make_default),
-            ];
-            rows.extend(
-                self.matches
-                    .iter()
-                    .map(|&index| MenuItem::Row(&choices.all[index].name)),
-            );
-
-            if self.matches.is_empty() {
-                rows.push(MenuItem::Label("No matching applications"));
-            }
-
-            rows
-        } else {
-            choices
-                .handlers
+        let mut rows = vec![
+            MenuItem::Field(&self.query, "Search", focused),
+            MenuItem::Toggle("Set as default", self.make_default),
+        ];
+        rows.extend(
+            self.matches
                 .iter()
-                .map(|app| MenuItem::Row(app.name.as_str()))
-                .chain([MenuItem::Row("Other application…")])
-                .collect()
+                .map(|&index| MenuItem::Row(&choices.all[index].name)),
+        );
+
+        if self.matches.is_empty() {
+            rows.push(MenuItem::Label("No matching applications"));
         }
+
+        rows
     }
 
     fn choose(&mut self, action: MenuAction) -> Option<(DesktopEntry, Option<String>)> {
         let choices = self.choices.as_ref()?;
 
         match action {
-            MenuAction::Toggle(1, value) if self.other => self.make_default = value,
-            MenuAction::Activate(index) if self.other => {
+            MenuAction::Toggle(1, value) => self.make_default = value,
+            MenuAction::Activate(index) => {
                 let app = self.matches.get(index.checked_sub(2)?)?;
                 return Some((
                     choices.all[*app].clone(),
                     self.make_default.then(|| choices.mime.clone()),
                 ));
-            }
-            MenuAction::Activate(index) if index == choices.handlers.len() => {
-                self.other = true;
-                self.filter();
-            }
-            MenuAction::Activate(index) => {
-                return Some((choices.handlers.get(index)?.clone(), None));
             }
             _ => {}
         }
@@ -114,72 +102,184 @@ impl OpenWith {
 }
 
 impl App {
-    pub(super) fn open_with_default(&mut self, path: PathBuf) {
-        self.load_choices(self.navigation.generation, path, true);
+    pub(super) fn paint_menus(&mut self) -> Result<(), stilra_app::wl::Error> {
+        if let Some(menu) = self.menu.as_mut() {
+            if self.menu_icons.has_pending() && self.menu_icons.load_next().is_some() {
+                menu.damage_menu();
+            }
+
+            menu.paint(
+                &self.window,
+                &mut self.text,
+                &self.settings,
+                &mut self.menu_icons,
+            )?;
+        }
+
+        Ok(())
     }
 
-    pub(super) fn show_open_with(&mut self, path: PathBuf) {
-        let popup = PopupMenu::new(
-            self,
-            MenuKind::OpenWith,
-            self.input.position(),
-            Some(path.clone()),
-        );
-        let token = popup.token;
-        self.menu = Some(popup);
-        self.load_choices(token, path, false);
+    pub(super) fn menu_deadline(&self, now: u64) -> Option<u64> {
+        (self.menu.is_some() && self.menu_icons.has_pending()).then_some(now)
     }
 
-    fn load_choices(&mut self, token: u64, path: PathBuf, open: bool) {
-        if !self.lanes.load(
+    pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
+        let intent = if matches!(action, FileAction::Extract) {
+            ApplicationIntent::OpenArchive
+        } else {
+            ApplicationIntent::Open
+        };
+        self.load_choices(self.navigation.generation, path, intent);
+    }
+
+    pub(super) fn load_choices(
+        &mut self,
+        token: u64,
+        path: PathBuf,
+        intent: ApplicationIntent,
+    ) -> bool {
+        let queued = self.lanes.load(
             token,
             None,
             Priority::Visible,
-            Task::Applications(path, open),
-        ) {
-            self.report("Application lookup queue is full".to_owned());
+            Task::Applications(path, intent),
+        );
 
-            if !open {
-                self.menu = None;
-            }
+        if !queued {
+            self.report("Application lookup queue is full".to_owned());
         }
+
+        queued
     }
 
     pub(super) fn choices_loaded(
         &mut self,
         token: u64,
         path: PathBuf,
-        open: bool,
+        intent: ApplicationIntent,
         choices: Choices,
     ) {
-        if open {
+        if !matches!(intent, ApplicationIntent::Menu) {
             if token != self.navigation.generation {
                 return;
             }
 
             if let Some(app) = &choices.default {
                 self.launch_file(app, &path);
-                return;
+            } else if matches!(intent, ApplicationIntent::OpenArchive) {
+                self.begin_extract(path, false);
+            } else {
+                self.show_application_chooser(path, Arc::new(choices));
             }
+        } else if self
+            .pending_menu
+            .as_ref()
+            .is_some_and(|request| request.token == token)
+        {
+            let request = self.pending_menu.take().unwrap();
 
-            self.menu = Some(PopupMenu::new(
-                self,
-                MenuKind::OpenWith,
-                self.input.position(),
-                Some(path),
-            ));
-        } else if !self.menu.as_ref().is_some_and(|popup| popup.token == token) {
+            if request.generation == self.navigation.generation {
+                if let Some(app) = &choices.default {
+                    self.trace
+                        .emit(format_args!("files-menu-default app={}", app.id));
+                }
+
+                self.menu = Some(PopupMenu::new(
+                    self,
+                    request.kind,
+                    request.at,
+                    Some(path),
+                    Some(Arc::new(choices)),
+                ));
+            }
+        }
+    }
+
+    fn show_application_chooser(&mut self, path: PathBuf, choices: Arc<Choices>) {
+        self.hide_menu();
+        let mut popup = PopupMenu::new(
+            self,
+            MenuKind::OpenWith,
+            self.input.position(),
+            Some(path),
+            None,
+        );
+        popup.open_with.choices = Some(choices);
+        popup.open_with.filter();
+        popup.model = Menu::default();
+        self.menu = Some(popup);
+    }
+
+    pub(super) fn show_submenu(&mut self, command: Option<Command>, action: MenuAction) {
+        let Some(parent) = self.menu.as_ref() else {
             return;
+        };
+
+        let top = parent.submenu_top(action, self.settings.hidden);
+
+        let (kind, path, choices) = match command {
+            Some(Command::OpenWith(path)) => {
+                let choices = parent.data.choices.clone();
+
+                if let Some(choices) = &choices {
+                    self.trace.emit(format_args!(
+                        "files-open-with mime={} handlers={}",
+                        choices.mime,
+                        choices.handlers.len()
+                    ));
+                }
+
+                (MenuKind::Applications, Some(path), choices)
+            }
+            Some(Command::SortMenu) => (MenuKind::Sort, None, None),
+            _ => return,
+        };
+
+        if let Some(parent) = self.menu.as_mut() {
+            parent.child = None;
         }
 
-        if let Some(popup) = &mut self.menu {
-            self.trace.emit(format_args!(
-                "files-open-with mime={} handlers={}",
-                choices.mime,
-                choices.handlers.len()
-            ));
-            popup.open_with.choices = Some(choices);
-            popup.damage.add(popup.area);
+        let child = PopupMenu::new(self, kind, (0, top), path, choices);
+
+        if let Some(parent) = self.menu.as_mut() {
+            parent.child = Some(Box::new(child));
+        }
+    }
+
+    pub(super) fn child_menu_action(&mut self, action: MenuAction) {
+        let Some(parent) = self.menu.as_mut() else {
+            return;
+        };
+
+        match action {
+            MenuAction::Close => parent.child = None,
+            MenuAction::Activate(index) => {
+                let Some(child) = parent.child.take() else {
+                    return;
+                };
+
+                match child.data.kind {
+                    MenuKind::Applications => {
+                        if let (Some(path), Some(choices)) = (child.data.target, child.data.choices)
+                        {
+                            if index == DEFAULT {
+                                self.show_application_chooser(path, choices);
+                            } else if let Some(app) = choices.handlers.get(index) {
+                                self.hide_menu();
+                                self.launch_file(app, &path);
+                            }
+                        }
+                    }
+                    MenuKind::Sort => {
+                        if let Some(Command::Sort(column)) = child.data.command(action) {
+                            self.hide_menu();
+                            self.sort_by(column);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
         }
     }
 
@@ -187,7 +287,7 @@ impl App {
         let Some(popup) = self
             .menu
             .as_mut()
-            .filter(|popup| matches!(popup.kind, MenuKind::OpenWith))
+            .filter(|popup| matches!(popup.data.kind, MenuKind::OpenWith))
         else {
             return false;
         };
@@ -197,15 +297,10 @@ impl App {
             return true;
         }
 
-        let was_other = popup.open_with.other;
         let choice = popup.open_with.choose(action);
 
-        if popup.open_with.other != was_other {
-            popup.model = Menu::default();
-        }
-
         if let Some((app, default)) = choice
-            && let Some(path) = popup.target.take()
+            && let Some(path) = popup.data.target.take()
         {
             self.menu = None;
 
@@ -221,7 +316,7 @@ impl App {
         true
     }
 
-    fn launch_file(&mut self, app: &DesktopEntry, path: &std::path::Path) {
+    pub(super) fn launch_file(&mut self, app: &DesktopEntry, path: &std::path::Path) {
         let Some(path_text) = path.to_str() else {
             self.report("The application cannot open this file name".to_owned());
             return;

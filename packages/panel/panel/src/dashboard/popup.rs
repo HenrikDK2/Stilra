@@ -4,7 +4,6 @@ use crate::{
     scale::ScaleTarget,
 };
 
-use crate::app_menu::AppMenu;
 use stilra_ui::{Rect, Scale};
 use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceDamage, SurfaceScale};
 
@@ -104,7 +103,7 @@ impl Screen {
         shell: &Option<xdg_wm_base::XdgWmBase>,
         (compositor, scaling): (&WlCompositor, &Scaling),
         queue: &QueueHandle<State>,
-        live: &mut crate::live::Capture,
+        (live, text): (&mut crate::live::Capture, &mut stilra_ui::Text),
     ) {
         if !matches!(self.detail, Some(Detail::AppMenu(_))) {
             self.app_menu = None;
@@ -112,7 +111,7 @@ impl Screen {
 
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
 
-        let (width, height) = self.popup_size(live);
+        let (width, height) = self.popup_size(live, text);
 
         if width == 0 {
             self.popup.take();
@@ -141,8 +140,14 @@ impl Screen {
         let position = shell.create_positioner(queue, ());
         position.set_size(width, height);
         position.set_anchor_rect(anchor.x, anchor.y, anchor.width, anchor.height);
-        position.set_anchor(xdg_positioner::Anchor::Right);
-        position.set_gravity(xdg_positioner::Gravity::Right);
+
+        if matches!(detail, Detail::AppMenu(_)) {
+            position.set_anchor(xdg_positioner::Anchor::TopRight);
+            position.set_gravity(xdg_positioner::Gravity::BottomRight);
+        } else {
+            position.set_anchor(xdg_positioner::Anchor::Right);
+            position.set_gravity(xdg_positioner::Gravity::Right);
+        }
 
         let offset_y = if matches!(detail, Detail::Workspace(_)) {
             (24 + height / 2 - anchor.y - anchor.height / 2).max(0)
