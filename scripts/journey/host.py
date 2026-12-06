@@ -1,9 +1,7 @@
 """Drive the real greeter and session on a private headless display."""
 
 import os
-import pwd
 import shlex
-import shutil
 import signal
 import socket
 import struct
@@ -21,6 +19,7 @@ from greeter_cases import exchange, greeter
 from input_devices import Fake
 from log_guard import LogGuard
 from pulse_case import pulse
+from session_env import environment
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import first_map
 
@@ -37,109 +36,6 @@ def child(stack, argv, env, *, stderr=None):
     stack.callback(stop)
 
     return process
-
-
-def environment(root, binaries, renderer):
-    env = {
-        key: os.environ[key]
-        for key in (
-            "PATH",
-            "LD_LIBRARY_PATH",
-            "FONTCONFIG_FILE",
-            "XDG_DATA_DIRS",
-            "VK_DRIVER_FILES",
-            "XCURSOR_PATH",
-        )
-        if key in os.environ
-    }
-    user = pwd.getpwuid(os.getuid()).pw_name
-    shims = root / "bin"
-    shims.mkdir()
-    proof = shims / "journeyproof"
-    proof.write_text(
-        '#!/bin/sh\nprintenv SHELL XCURSOR_THEME > "$HOME/terminal-env"\n'
-        'printf "\\033[42m    hi    \\033[0m\\n"\n'
-    )
-    proof.chmod(0o700)
-
-    for name in ("systemctl", "dbus-update-activation-environment"):
-        path = shims / name
-        path.write_text(
-            "#!/bin/sh\n"
-            'test "$DBUS_SESSION_BUS_ADDRESS" = "unix:path=$HOME/bus" || exit 75\n'
-            'printf "%s %s\\n" "${0##*/}" "$*" >> "$HOME/activation"\n'
-        )
-        path.chmod(0o700)
-
-    env.update(
-        HOME=str(root),
-        USER=user,
-        LOGNAME=user,
-        SHELL=pwd.getpwuid(os.getuid()).pw_shell,
-        XDG_RUNTIME_DIR=str(root),
-        XDG_CONFIG_HOME=str(root / "config"),
-        XDG_STATE_HOME=str(root / "state"),
-        XDG_CACHE_HOME=str(root / "cache"),
-        XDG_DATA_HOME=str(root / "data"),
-        DBUS_SYSTEM_BUS_ADDRESS=f"unix:path={root}/system-bus",
-        DBUS_SESSION_BUS_ADDRESS=f"unix:path={root}/bus",
-        PULSE_SERVER=f"unix:{root}/pulse",
-        PATH=f"{shims}:{binaries}:{env['PATH']}",
-        GREETD_SOCK=str(root / "greetd"),
-        STILRA_GREETER_USERS=user,
-        WM_TEST_EVDEV=f"keyboard:journey:{root}/keyboard,touchpad:Journey Pad:{root}/touchpad",
-        STILRA_SESSION_BACKEND="headless",
-        STILRA_HEADLESS_RENDERER=renderer,
-        WM_TEST_ANIMATIONS="off",
-        MOZ_ENABLE_WAYLAND="1",
-        GDK_BACKEND="wayland",
-        WM_BENCH_SIZE="1920x1080",
-        XDG_PICTURES_DIR=str(root / "Pictures"),
-        QT_QPA_PLATFORM="wayland",
-        WM_LAUNCHER="lookapp",
-        WM_PANEL_BACKLIGHT_ROOT=str(root / "backlight"),
-    )
-
-    for name in ("systemctl", "dbus-update-activation-environment"):
-        assert Path(shutil.which(name, path=env["PATH"])) == shims / name
-
-    config = root / "config/stilra/config"
-    config.parent.mkdir(parents=True)
-    pictures = root / "wallpapers"
-    pictures.mkdir()
-    (pictures / "blue.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
-    config.write_text(
-        "terminal = alacritty\noutput {\n scale = 1.15\n}\npanel {\n dock = files\n}\n"
-        + f"wallpaper {{\n path = {pictures}\n mode = fill\n interval = 1h\n}}\n"
-    )
-    alacritty = config.parents[1] / "alacritty"
-    alacritty.mkdir()
-    (alacritty / "alacritty.toml").write_text("[window]\nopacity = 0.7\nblur = true\n")
-    entries = root / "data/applications"
-    entries.mkdir(parents=True)
-    shutil.copy(
-        Path(__file__).resolve().parents[2] / "packages/file-manager/files/data/files.desktop",
-        entries,
-    )
-    mesa = Path(os.environ["WM_APPS_MESA"])
-    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = str(mesa / "share/glvnd/egl_vendor.d/50_mesa.json")
-    env["LIBGL_DRIVERS_PATH"] = str(mesa / "lib/dri")
-    nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
-    node = str(nodes[0]) if nodes else "0"
-    env["WM_VK_RENDER_NODE"] = node
-    drivers = mesa / "share/vulkan/icd.d"
-    env["VK_DRIVER_FILES"] = ":".join(
-        map(str, sorted(drivers.glob("*.json" if nodes else "lvp_icd*.json")))
-    )
-
-    if not nodes:
-        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-
-    print(f"{renderer} render node {node}", flush=True)
-    os.mkfifo(root / "keyboard")
-    os.mkfifo(root / "touchpad")
-
-    return env
 
 
 def login(root, stack, env, renderer):
