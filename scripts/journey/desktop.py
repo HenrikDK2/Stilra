@@ -162,6 +162,12 @@ def polkit(desktop):
 
 
 def greeter_choices(desktop):
+    desktop.step("exercise greeter choices without desktop portal services")
+
+    with closing(portal_cases.Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+        assert not bus.bus.NameHasOwner(portal_cases.DESKTOP)[0]
+
+    assert not (desktop.home / "pipewire-0").exists()
     greeter_cases.greeter_choices(desktop)
 
 

@@ -8,6 +8,9 @@ guest checks that the target is active and queries the ScreenCast portal version
 through the frontend after login. The headless run opens a GTK dialog through
 Xwayland and checks its startup diagnostics.
 
+`greeter-choices` exercises authentication, restart, and session selection
+with the public desktop portal and PipeWire absent.
+
 `windows` wraps the compositor profile with keyboard input and checks two dumps
 for fresh retained samples and flat compositor residency.
 
