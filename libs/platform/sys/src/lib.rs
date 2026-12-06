@@ -31,6 +31,7 @@ pub mod peercred;
 pub mod pool;
 pub mod process_output;
 pub mod rename;
+pub mod scheduling;
 pub mod secret;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;

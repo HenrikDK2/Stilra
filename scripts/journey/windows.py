@@ -149,7 +149,7 @@ def drag_with_windows(desktop):
                 )
                 desktop.run("grim", "-t", "ppm", "-g", "0,0 1x1", "-")
                 send = grab.enter_context(held_drag(desktop, "left", center))
-                desktop.drag_interval = drag_cadence(send, center)
+                desktop.drag_interval, desktop.drag_schedstat = drag_cadence(desktop, send, center)
 
             send(f"move {center[0] + 260} {center[1]}")
 

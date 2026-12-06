@@ -50,7 +50,7 @@ libs/                shared libraries
   platform/
     display/         lib `stilra-display`: EDID, CTA and DisplayID capabilities, luminance overrides and DRM HDR metadata encoding
     disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes and byte-for-byte verification on open descriptors
-    sys/             lib `stilra-sys`: syscall wrappers and native pixel kernels
+    sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls and native pixel kernels
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
@@ -61,7 +61,7 @@ libs/                shared libraries
     x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms and metadata
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features
-    dbus/            lib `stilra-dbus`: D-Bus wire client with optional Unix FD passing and object server
+    dbus/            lib `stilra-dbus`: D-Bus wire client, optional Unix FD passing, object server and RTKit requests
     pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
   toolkit/
