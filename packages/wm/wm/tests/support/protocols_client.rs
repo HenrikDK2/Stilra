@@ -90,6 +90,14 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut probe = Probe::default();
 
     match mode {
+        "proto-dock-appimage" | "proto-dock-icon" => {
+            probe.app_id = Some(if mode == "proto-dock-icon" {
+                "journey-dock-icon"
+            } else {
+                "journey-dock-appimage"
+            });
+            icon_client::dock(&globals, &mut queue, &mut probe, mode == "proto-dock-icon")
+        }
         "proto-cursor" => cursor(&conn, &globals, &mut queue, &mut probe),
         "proto-pointer-constraint" => duplicate_constraint(&conn, &globals, &mut queue, &mut probe),
         "proto-resize-held" => held_resize(&globals, &mut queue, &mut probe),

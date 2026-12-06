@@ -1,6 +1,8 @@
 """Use the panel on the private desktop and observe its service requests."""
 
 from contextlib import closing
+from pathlib import Path
+import shutil
 
 from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
 from jeepney.bus_messages import message_bus
@@ -9,6 +11,7 @@ from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
 from files_cases import appearance, click
+from files_fixture import APPIMAGE_RGB, fixture_appimages
 from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
@@ -38,11 +41,39 @@ def notify(connection):
 
 
 def desktop_panel(desktop):
+    dock_icons(desktop)
     tray(desktop)
     panel_interactions(desktop, desktop.audio)
     desktop.panel_peers.terminate()
     desktop.panel_peers.wait(timeout=5)
     tray_layouts(desktop)
+
+
+def dock_icons(desktop):
+    flow = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
+    image = fixture_appimages(desktop.home / "dock-appimages")
+    # AppImage runtimes exec the bundled client with APPIMAGE pointing to the archive.
+    launcher = ["/usr/bin/env", f"APPIMAGE={image}", flow]
+
+    # No desktop entry or theme name exists for either synthetic app ID.
+    # A row of flat source color rules out the letter badge.
+
+    def has_icon(frame, rgb):
+        run = bytes(rgb) * 12
+        return any(run in frame.row(y)[: RAIL_PIXELS * 3] for y in range(frame.height))
+
+    desktop.step("see the embedded icon of an unintegrated AppImage in the dock")
+
+    with desktop.launch([*launcher, "proto-dock-appimage"], rb"journey-dock-appimage"):
+        desktop.until_frame(lambda frame: has_icon(frame, APPIMAGE_RGB))
+
+    desktop.step("see a window-supplied icon take priority over the AppImage icon")
+    protocol_rgb = (230, 41, 165)
+
+    with desktop.launch([*launcher, "proto-dock-icon"], rb"journey-dock-icon"):
+        desktop.until_frame(lambda frame: has_icon(frame, protocol_rgb))
+
+    desktop.until_frame(lambda frame: not has_icon(frame, protocol_rgb))
 
 
 def panel_flush(desktop):

@@ -35,6 +35,7 @@ enum Reply {
     reason = "quality backlog: group state flags"
 )]
 struct Window {
+    pid: u32,
     serial: Option<u64>,
     legacy: Option<u32>,
     rect: Option<Rect>,

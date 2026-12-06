@@ -15,6 +15,22 @@ pub(super) fn apply_property(
         let property = reply.property()?;
 
         match atoms.metadata(atom, &property) {
+            value if atom == atoms.pid => {
+                window.pid = match value {
+                    Some(Metadata::Pid(pid)) => pid,
+                    _ => 0,
+                };
+
+                if let Some(surface) = state
+                    .surfaces
+                    .iter_mut()
+                    .find(|surface| surface.xwindow == Some(id))
+                    && surface.xpid != window.pid
+                {
+                    surface.xpid = window.pid;
+                    state.panel.icons_dirty = true;
+                }
+            }
             Some(Metadata::Protocols(list)) => {
                 window.delete = list.iter().any(|id| id == atoms.delete);
                 window.take_focus = list.iter().any(|id| id == atoms.take_focus);

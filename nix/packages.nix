@@ -109,7 +109,9 @@ let
     crates = [ "panel" ];
     # The default icon theme is installed, not part of the source tree.
     postInstall = ''
-      wrapProgram $out/bin/panel --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share
+      wrapProgram $out/bin/panel \
+        --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]}
     '';
   };
 

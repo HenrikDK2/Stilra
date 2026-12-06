@@ -61,6 +61,8 @@ def fixture_appimages(folder):
 
         (folder / "Malformed.AppImage").write_bytes(header + bytes(64))
 
+    return image
+
 
 def fixture_icon_theme(theme):
     places = theme / "48x48/places"

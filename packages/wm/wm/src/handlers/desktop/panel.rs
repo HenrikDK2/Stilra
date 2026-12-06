@@ -20,6 +20,8 @@ wayland_scanner::generate_server_code!(
 );
 use wm_panel_v1::{Mode, Origin, SessionAction, WmPanelV1};
 
+mod icons;
+
 pub(crate) mod capture;
 mod color;
 
@@ -64,6 +66,8 @@ pub struct Panel {
     pub dirty: bool,
     pub(super) groups: Vec<workspace::Subscription>,
     clients: Vec<WmPanelV1>,
+    icons: std::collections::BTreeMap<u32, icons::WindowIcon>,
+    pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
     live: capture::Live,
 }
@@ -221,7 +225,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(7, ());
+    display.create_global::<State, WmPanelV1, _>(8, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -243,7 +247,9 @@ restricted!(WmPanelV1, |state, obj| {
         );
     }
 
+    state.send_panel_icons(&obj);
     state.panel.clients.push(obj);
+    state.panel.icons_dirty = true;
 });
 impl Dispatch<WmPanelV1, ()> for State {
     fn request(
@@ -295,6 +301,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 
         if state.panel.clients.is_empty() {
             state.panel.sketches = Default::default();
+            state.panel.icons.clear();
         }
     }
 }

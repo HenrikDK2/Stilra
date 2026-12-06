@@ -86,11 +86,26 @@ impl Applications {
     }
 
     /// The entry for a window's `app_id`: exact file name, then case-insensitive, then
-    /// reverse-DNS suffix (`org.x.Name`), then a `StartupWMClass` equal to it.
+    /// reverse-DNS suffix (`org.x.Name`), then `StartupWMClass` and `Exec` basename.
     pub fn find(&self, app_id: &str) -> Option<DesktopEntry> {
         match self.find_file(app_id) {
             Some(path) => DesktopEntry::load(path, &self.locale),
-            None => self.find_by_wm_class(app_id).cloned(),
+            None => self
+                .find_by_wm_class(app_id)
+                .or_else(|| {
+                    self.entries().iter().find(|entry| {
+                        entry
+                            .command(&[])
+                            .and_then(|command| {
+                                Path::new(command.first()?)
+                                    .file_name()?
+                                    .to_str()
+                                    .map(str::to_owned)
+                            })
+                            .is_some_and(|name| name.eq_ignore_ascii_case(app_id))
+                    })
+                })
+                .cloned(),
         }
     }
 

@@ -108,6 +108,7 @@ impl Manager {
                 })
             {
                 surf.xwindow = Some(id);
+                surf.xpid = w.pid;
                 w.titles.current().clone_into(&mut surf.title);
                 surf.app_id = std::str::from_utf8(&w.class)
                     .ok()

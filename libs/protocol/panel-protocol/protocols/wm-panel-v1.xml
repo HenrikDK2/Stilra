@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="7">
+  <interface name="wm_panel_v1" version="8">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -191,6 +191,27 @@
         toasts until a later event clears the hold.
       </description>
       <arg name="held" type="uint"/>
+    </event>
+    <event name="window_icon" since="8">
+      <description summary="replace a mapped window's icon sources">
+        The window key is compositor-local. A following window_icon_pixels
+        supplies the optional image. A zero PID means no process is known.
+      </description>
+      <arg name="window" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="pid" type="uint"/>
+      <arg name="name" type="string"/>
+    </event>
+    <event name="window_icon_pixels" since="8">
+      <description summary="premultiplied native-endian ARGB8888 square">
+        The sealed file contains side times side packed pixels.
+      </description>
+      <arg name="window" type="uint"/>
+      <arg name="side" type="uint"/>
+      <arg name="pixels" type="fd"/>
+    </event>
+    <event name="window_icon_removed" since="8">
+      <arg name="window" type="uint"/>
     </event>
   </interface>
 </protocol>

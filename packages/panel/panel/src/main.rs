@@ -70,6 +70,7 @@ fn run() -> Result<()> {
     let content = RefCell::new(Content::new(config, &timer)?);
 
     let signals = Signals::new()?;
+    let icon_worker = stilra_icons::ProcessIcons::new()?;
     let (mut runtime, globals) = Runtime::connect()?;
     let handle = runtime.queue();
     let mut state = State::new(&globals, &handle)?;
@@ -84,6 +85,19 @@ fn run() -> Result<()> {
         },
     )?;
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
+    runtime.on_readable(&icon_worker, |state, worker| {
+        let mut content = content.borrow_mut();
+        let Content {
+            icons, services, ..
+        } = &mut *content;
+        worker.complete(icons, |id| {
+            for (_, screen) in state.screens.iter_mut() {
+                screen.invalidate_app_icon(id);
+                screen.invalidate_tray_icon(id, services.tray.as_ref());
+            }
+        });
+        Ok(true)
+    })?;
     runtime.on_readable(timer, |state, timer| {
         let mut content = content.borrow_mut();
         content.clock = timer.tick(&content.services.system.clock)?;
@@ -110,6 +124,7 @@ fn run() -> Result<()> {
     runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
         let mut content = content.borrow_mut();
         content.dock.reload();
+        state.desktop.window_icons.changed = true;
         state.desktop.changed = true;
 
         // Flows wait for this line: earlier repaints are not this reload's.
@@ -140,7 +155,7 @@ fn run() -> Result<()> {
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&mut content.dock, path.as_deref());
             state.arm_tooltip(&tooltip)?;
-            state.sync_desktop(&mut content);
+            state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);

@@ -22,7 +22,10 @@ impl Painter<'_> {
         let attention = item.status == Status::NeedsAttention;
         let shown = attention && self.sni_icon(icons, &item.attention, rect, colors.icon);
 
-        if !shown && !self.sni_icon(icons, &item.icon, rect, colors.icon) {
+        if !shown
+            && !self.sni_icon(icons, &item.icon, rect, colors.icon)
+            && !self.ui.app_icon(icons, &item.id, rect, rect.width)
+        {
             let label = if item.title.is_empty() {
                 &item.id
             } else {

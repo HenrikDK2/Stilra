@@ -1,4 +1,4 @@
-//! Type 2 AppImage icon extraction for thumbnail workers.
+//! Type 2 AppImage icon extraction for artwork workers.
 
 use std::{
     fs::File,
@@ -7,7 +7,8 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// Read the root `.DirIcon` from an open regular AppImage, up to `max_bytes`.
+/// Read `.DirIcon` or an installed application icon from an open regular AppImage,
+/// up to `max_bytes`.
 ///
 /// Run on a worker. Requires `unsquashfs` on PATH. It reads the archive through
 /// the open descriptor and resolves relative symlinks inside the archive.
@@ -21,6 +22,29 @@ use std::{
 /// ```
 pub fn read_app_image_icon(file: &File, max_bytes: u64) -> Option<Vec<u8>> {
     let offset = squashfs_offset(file)?;
+
+    if let Some(bytes) = squashfs(file, offset, "-cat", ".DirIcon", max_bytes) {
+        return Some(bytes);
+    }
+
+    let listing = squashfs(file, offset, "-ls", "usr/share/icons", 1 << 20)?;
+    let path = std::str::from_utf8(&listing)
+        .ok()?
+        .lines()
+        .filter_map(|line| line.strip_prefix("squashfs-root/usr/share/icons/"))
+        .filter(|path| path.ends_with(".png") || path.ends_with(".svg"))
+        .min_by_key(|path| (!path.contains("/apps/"), !path.contains("/64x64/"), *path))?;
+
+    squashfs(
+        file,
+        offset,
+        "-cat",
+        &format!("usr/share/icons/{path}"),
+        max_bytes,
+    )
+}
+
+fn squashfs(file: &File, offset: u64, mode: &str, path: &str, max_bytes: u64) -> Option<Vec<u8>> {
     let mut child = Command::new("unsquashfs")
         .args([
             "-processors",
@@ -31,7 +55,7 @@ pub fn read_app_image_icon(file: &File, max_bytes: u64) -> Option<Vec<u8>> {
             "-offset",
         ])
         .arg(offset.to_string())
-        .args(["-cat", "/proc/self/fd/0", ".DirIcon"])
+        .args([mode, "/proc/self/fd/0", path])
         .stdin(file.try_clone().ok()?)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

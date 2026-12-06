@@ -296,6 +296,8 @@ panel {
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Dock launches run the desktop entry's `Exec` directly with the panel's session environment. Launches discard the parent's private Wayland socket and activation metadata.
+- Dock app artwork uses the running window's toplevel icon first, then the desktop entry icon (app ID, `StartupWMClass`, or `Exec` basename), then the running AppImage's embedded icon, then the app ID in the icon theme. The letter badge appears when no artwork is available. AppImage extraction runs on a worker and icon results are cached.
+- Tray items with no usable StatusNotifier artwork look up their item ID in the same app icon cache.
 - The dock keeps minimized windows in its task list. Their menu titles say “minimized,” and the running indicator is hollow when all windows of an app are minimized. Click the app tile or a window title to activate and restore a window. The dock menu's Minimize window action uses `zwlr_foreign_toplevel_handle_v1.set_minimized`. The handle also accepts `unset_minimized` to restore without requesting focus.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 See [Panel behavior](design/panel/README.md#panel-behavior).
@@ -357,7 +359,7 @@ See [Files behavior](design/files/README.md#files-behavior).
 
 - Double-click or Enter runs regular files with an execute bit and regular `*.AppImage` files. The context menu starts with Run and still offers Open with. Non-executable text opens with its configured editor. Run adds owner execute permission to an AppImage with no execute bits, then launches it in a detached session with its containing directory as the working directory. Launch errors appear in the Files error dialog. Child stderr uses the application log.
 
-- List and grid views show the embedded `.DirIcon` for type 2 SquashFS AppImages. Files reads the icon with `unsquashfs` and uses the thumbnail policy and cache. The thumbnail byte limit applies to the icon data. An unavailable preview uses the generic executable icon.
+- List and grid views show the embedded `.DirIcon` or an application icon under `usr/share/icons` for type 2 SquashFS AppImages. Files reads the icon with `unsquashfs` and uses the thumbnail policy and cache. The thumbnail byte limit applies to the icon data. An unavailable preview uses the generic executable icon.
 
 `WM_FILES_TRACE=1`: trace lines on stderr, one per event.
 
@@ -572,7 +574,7 @@ Focused authentication fields show a caret after the reply or masked dots.
 
 ## Toplevel icons
 
-`xdg_toplevel_icon_manager_v1` advertises sizes 32 and 64. `add_buffer` copies a square shm buffer (side 1–512, at most 8 per icon; else `invalid_buffer`) at once. `set_icon` stores the icon (theme name and images) for the toplevel, replacing any earlier one; null removes it. An icon used by `set_icon` is immutable (`immutable` error on change). Icons of gone toplevels are dropped. Not shown by the panel yet. Trace: `toplevel-icon surface=<id> name=<name|-> sizes=<list|->` per `set_icon`.
+`xdg_toplevel_icon_manager_v1` advertises sizes 32 and 64. `add_buffer` copies a square shm buffer (side 1–512, at most 8 per icon; else `invalid_buffer`) at once. `set_icon` stores the icon (theme name and images) for the toplevel, replacing any earlier one; null removes it. An icon used by `set_icon` is immutable (`immutable` error on change). Icons of gone toplevels are dropped. The panel receives mapped windows' icon metadata and pixels through `wm_panel_v1` version 8. Trace: `toplevel-icon surface=<id> name=<name|-> sizes=<list|->` per `set_icon`.
 
 ## Presentation feedback
 

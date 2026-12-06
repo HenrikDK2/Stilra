@@ -60,7 +60,7 @@ impl State {
 
     /// Brings every rail up to date with the desktop: marks, or a new layout when pills or
     /// app tiles came or went.
-    pub fn sync_desktop(&mut self, content: &mut Content) {
+    pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
         if !self.desktop.changed {
             return;
         }
@@ -76,6 +76,17 @@ impl State {
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
             screen.layout_tray(content);
         }
+
+        let Some(sources) = self.desktop.window_icons.for_groups(&plan.apps) else {
+            return;
+        };
+
+        content.icons.update_windows(sources, worker, |id| {
+            for (_, screen) in self.screens.iter_mut() {
+                screen.invalidate_app_icon(id);
+                screen.invalidate_tray_icon(id, content.services.tray.as_ref());
+            }
+        });
     }
 
     /// Creates, updates and paints every screen's surface and popup.
