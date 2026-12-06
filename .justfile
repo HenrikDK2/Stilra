@@ -181,12 +181,12 @@ bench-ram *args:
 [no-exit-message]
 [positional-arguments]
 bench-gate +args:
-    @scripts/dev/sandbox python3 scripts/bench/bench_compare.py gate "$@"
+    @python3 scripts/bench/bench_compare.py --sandbox gate "$@"
 
 # Compute one optimization round's summed gain.
 [positional-arguments]
 bench-round +args:
-    @scripts/dev/sandbox python3 scripts/bench/bench_compare.py round "$@"
+    @python3 scripts/bench/bench_compare.py --sandbox round "$@"
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build

@@ -22,6 +22,18 @@ COMPONENT_CLIENTS = {
     "lock_frames": "lock",
 }
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
+STARTUP_BINARIES = (
+    "files",
+    "wm-calibrate",
+    "osd",
+    "panel",
+    "screenshot",
+    "stilra-session",
+    "stilra-greeter",
+    "wm-portal",
+    "stilra-polkit",
+    "lock",
+)
 COMPANIONS = {
     "capture": ("wm-portal", "screenshot"),
     "churn": ("files",),
@@ -38,6 +50,7 @@ COMPANIONS = {
     "files": ("files",),
     "panel": ("panel",),
     "idle": ("panel", "wm-portal", "stilra-polkit", "stilra-session", "osd"),
+    "startup": STARTUP_BINARIES,
 }
 
 

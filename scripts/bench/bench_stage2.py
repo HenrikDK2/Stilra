@@ -37,6 +37,7 @@ from bench_churn import MAX_CYCLES
 
 SAMPLES = 1000
 REPEATS = 3
+STARTUP_PAIRS = 8
 DIRECTORY = Path("docs/benchmarks")
 
 
@@ -96,7 +97,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         settings = f"wallpaper = off\n{settings}"
 
                     config.write_text(settings)
-                    window = ResourceWindow(rapl=owner == "energy")
+                    window = ResourceWindow(rapl=owner == "energy") if owner != "startup" else None
 
                     environment = {}
 
@@ -111,9 +112,15 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         environment.update(WM_BENCH_CONTENT="video", WM_BENCH_DAMAGE="full")
 
                     with phase("row"), patch.dict(os.environ, environment):
-                        results = window.workload(scenario, count)
+                        results = window.workload(scenario, count) if window else scenario(count)
 
-                    for operation, samples, resources in window.rows(results):
+                    rows = (
+                        window.rows(results)
+                        if window
+                        else ((operation, samples, {}) for operation, samples in results.items())
+                    )
+
+                    for operation, samples, resources in rows:
                         expected = STARTUP_SAMPLES if scenario is cold_start else count
 
                         if scenario is churn:
@@ -207,7 +214,14 @@ def paired_reports(
     out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None, only=None
 ):
     """Snapshot each release once and alternate Stage 2 repeats on one slot."""
-    count = count or (SAMPLES if full else MINIMAL_SAMPLES)
+    if area == "startup":
+        repeats = max(repeats, STARTUP_PAIRS)
+        # A complete launch is one observation. Keep the two sides close in
+        # time while covering fresh processes in all eight pairs.
+        count = count or 1
+    else:
+        count = count or (SAMPLES if full else MINIMAL_SAMPLES)
+
     directories = [out / side for side in ("a", "b")]
     snapshots = []
 
@@ -262,7 +276,8 @@ def main(*, sandbox=False):
     parser.add_argument(
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
-    scenarios = sorted(set(scenario_names()) | set(scenario_names("color")))
+    startup_scenarios = set(scenario_names("startup"))
+    scenarios = sorted(set(scenario_names()) | set(scenario_names("color")) | startup_scenarios)
     parser.add_argument(
         "--only",
         action="append",
@@ -278,6 +293,10 @@ def main(*, sandbox=False):
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     expanded = args.full or args.only or args.gpu_dmabuf
     count, repeats = (8, 1) if args.smoke else (SAMPLES if expanded else MINIMAL_SAMPLES, REPEATS)
+
+    if args.smoke and args.area == "startup":
+        count = 1
+
     suffix = "-software" if args.software_only else ""
 
     if args.gpu_dmabuf:
@@ -292,6 +311,9 @@ def main(*, sandbox=False):
 
     if args.only and args.area and not area_accepts_selection(args.area, args.only):
         parser.error("--only with --area requires workloads from the selected area")
+
+    if args.only and not args.area and startup_scenarios.intersection(args.only):
+        parser.error("startup scenarios require --area startup")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")

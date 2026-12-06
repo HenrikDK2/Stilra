@@ -2,6 +2,7 @@ libs/platform/os/generate-filename-fold.py
 packages/wm/wm-bench/src/bench_drag.py
 packages/wm/wm-bench/src/bench_proc.py
 packages/wm/wm-bench/src/bench_session.py
+packages/wm/wm-bench/src/bench_wallpaper_fixture.py
 packages/wm/wm-bench/src/bench_xwayland.py
 packages/wm/wm-bench/src/cost_ranking.py
 packages/wm/wm-bench/src/desktop.py
@@ -136,6 +137,8 @@ scripts/bench/bench_resources.py
 scripts/bench/bench_idle.py
 scripts/bench/bench_color.py
 scripts/bench/bench_suite.py
+scripts/bench/bench_startup.py
+scripts/bench/bench_startup_desktop.py
 scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
 scripts/journey/apps.py

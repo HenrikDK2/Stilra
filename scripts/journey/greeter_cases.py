@@ -25,7 +25,21 @@ def exchange(peer, stream, kind, reply):
     return message
 
 
-def greeter(stack, env, renderer, child):
+def child(stack, argv, env, *, stderr=None):
+    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=stderr)
+
+    def stop():
+        if process.poll() is None:
+            process.terminate()
+
+        process.wait(timeout=10)
+
+    stack.callback(stop)
+
+    return process
+
+
+def greeter(stack, env, renderer, child, *, size="800x600"):
     process = child(
         stack,
         [
@@ -35,7 +49,7 @@ def greeter(stack, env, renderer, child):
             "--socket",
             "journey-greeter",
             "--size",
-            "800x600",
+            size,
             "--renderer",
             renderer,
             "--greeter",
@@ -51,11 +65,11 @@ def greeter(stack, env, renderer, child):
     raise AssertionError(f"greeter exited {process.wait()}")
 
 
-def keystrokes(fifo, *codes):
+def keystrokes(fifo, *codes, seconds=3):
     with fifo.open("wb", buffering=0) as keyboard:
         for code in codes:
             for kind, key, value in ((1, code, 1), (1, code, 0), (0, 0, 0)):
-                keyboard.write(struct.pack("<qqHHi", 3, 0, kind, key, value))
+                keyboard.write(struct.pack("<qqHHi", seconds, 0, kind, key, value))
 
 
 def login_attempt(peer, stream, user, password, outcome):
@@ -68,10 +82,30 @@ def login_attempt(peer, stream, user, password, outcome):
     return exchange(peer, stream, kind, {"type": "success"})
 
 
+def login(root, stack, env, renderer, *, size="800x600", observe=lambda _: None, session_env=None):
+    server = stack.enter_context(socket.socket(socket.AF_UNIX))
+    server.bind(env["GREETD_SOCK"])
+    server.listen(1)
+    observe("greeter exec")
+    process = greeter(stack, env, renderer, child, size=size)
+    observe("greeter frame")
+    keystrokes(root / "keyboard", 20, 18, 31, 20, 28, seconds=1)  # test, Enter
+
+    with server.accept()[0] as peer, peer.makefile("rb") as stream:
+        request = login_attempt(peer, stream, env["USER"], "test", {"type": "success"})
+
+    observe("greetd start_session reply")
+    assert process.wait() == 0
+    command = shlex.split(" ".join(request["cmd"]))
+    assert command == ["stilra-session"], command
+    environment = env | (session_env or {}) | dict(item.split("=", 1) for item in request["env"])
+    observe("session exec")
+
+    return child(stack, command, environment)
+
+
 def greeter_choices(desktop):
     # This compositor reads its own virtual keyboard and has no public Wayland socket.
-    from host import child
-
     root = desktop.home / "greeter-choices"
     root.mkdir()
     fifo = root / "keyboard"

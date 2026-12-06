@@ -18,6 +18,7 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
       src/desktop_component_frames.py  editor, calibration, power menu and lock workloads
+      src/bench_wallpaper_fixture.py  immutable wallpapers for private benchmark sessions
       src/desktop_game.py  fixed-refresh input-to-flip workload
                      `scripts/bench/bench_{churn,energy,energy_idle}.py`: Stage 2 lifecycle, light-load and per-process idle rows
                      `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
@@ -107,6 +108,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     bench_components.py  Stage 2 wallpaper kernel rows
     bench_idle.py    private desktop companion setup for settled process counters
     bench_stage2_host.py  host CPU slot and sandbox report publication
+    bench_startup.py  private cache and first frame measurements for app launches
+    bench_startup_desktop.py  greeter, login, desktop frame and session service measurements
   lib/               shared script helpers
   checks/            lint policies and caches
   hooks/             agent and git hooks

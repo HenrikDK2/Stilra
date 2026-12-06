@@ -93,12 +93,15 @@ def daemon(stack, env, child, argv):
         child(stack, argv, env, stderr=stderr)
 
 
-def start_audio_video(stack, env, child):
+def start_audio_video(stack, env, child, *, observe=lambda _: None):
     with DirectoryEvents(env["PIPEWIRE_RUNTIME_DIR"], CREATE) as events:
+        observe("PipeWire exec")
         daemon(stack, env, child, ["pipewire"])
         assert b"pipewire-0" in events.names(timeout=10)
 
+    observe("PipeWire socket ready")
     daemon(stack, env, child, ["wireplumber", "--profile", "policy"])
+    observe("WirePlumber spawned")
 
 
 def start_frontend(stack, env, child):

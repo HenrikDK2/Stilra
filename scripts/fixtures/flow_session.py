@@ -6,37 +6,15 @@ import signal
 import subprocess as sp
 import sys
 import tempfile
-from collections import deque
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
 
 from frame_pixels import Frame
 from session_io import dump_frame, log_lines, phase
+from session_io import line as line
 
 BIN = Path(sys.argv[1]).resolve()
 HELPER = BIN / "examples/flow-client"
-
-
-def line(stream, pattern):
-    tail = deque(maxlen=48)
-    name = {
-        b"entered": "client_startup",
-        b"frame done": "first_frame",
-        b"panel-frame-ready": "first_frame",
-    }.get(pattern)
-
-    try:
-        with phase(name):
-            for raw in stream:
-                tail.append(raw)
-
-                if re.search(pattern, raw):
-                    return raw
-    except TimeoutError as error:
-        error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
-        raise
-
-    raise AssertionError(f"EOF waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
 
 
 def lines_with_log(stream, diagnostic, *events):
