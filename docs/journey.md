@@ -13,8 +13,9 @@ with the public desktop portal and PipeWire absent.
 
 `terminal` checks the Vulkan blur share, GPU completion markers and per-surface commit rates.
 
-`windows` wraps the compositor profile with keyboard input and checks two dumps
-for fresh retained samples and flat compositor residency.
+`windows` wraps the compositor's 1 MiB profile rings with keyboard input. It
+checks that recent keys replace older keys, dispatch spans survive that wrap,
+and compositor residency stays flat across two dumps.
 
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.

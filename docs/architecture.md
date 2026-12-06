@@ -13,6 +13,7 @@ packages/<component>/<crate>/
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
+      src/profile/retention.rs  priority events for the compositor profile ring
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
       src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing

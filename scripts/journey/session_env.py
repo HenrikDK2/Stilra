@@ -81,6 +81,9 @@ def environment(root, binaries, renderer, *, scale="1.15", cases=()):
     if "panel-dashboard" in cases:
         env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
 
+    if "windows" in cases:
+        env["STILRA_PROFILE_RING_MIB"] = "1"
+
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
     shims.mkdir()

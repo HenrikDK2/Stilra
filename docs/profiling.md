@@ -27,9 +27,14 @@ configuration paths and perf symbols. Review it before sharing.
   deadlines. Missing observations appear as null or an em dash. Stage times
   can overlap. A reported latency reaches observed presentation, with hardware
   input and panel scanout outside that measurement.
-- Set `STILRA_PROFILE=1` before login to record continuously. Each producer
-  retains up to 65,536 events per shared thread lane with up to 16 shared lanes
-  per process. The compositor's main thread has a private 1,048,576-event lane.
+- Set `STILRA_PROFILE=1` before login to record continuously. The rolling rings
+  have a 16 MiB budget per process. They reserve uninitialized storage and
+  fault in pages as samples arrive. The compositor reserves half the sample
+  slots for frame, repaint wait, dispatch and deadline evidence, a quarter for
+  other main-thread events and a quarter for up to 16 shared thread lanes.
+  Other processes divide their sample slots across the shared lanes.
+  Set `STILRA_PROFILE_RING_MIB` to an integer from 1 to 256 before login to
+  change the per-process budget. A dump also needs temporary snapshot memory.
   The producer writes its trace on request. A raw `dump` on
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.profile` snapshots retained events while
   recording continues. Starting a new capture clears its history.

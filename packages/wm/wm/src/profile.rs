@@ -1,6 +1,7 @@
 mod bisect;
 mod capture;
 mod frames;
+mod retention;
 pub(crate) mod surfaces;
 
 pub(crate) use capture::Capture;
@@ -104,8 +105,7 @@ impl Control {
             return;
         }
 
-        // The live compositor produced about 488,000 events in 30 seconds.
-        profile::register_control_thread(1_048_576.try_into().unwrap());
+        profile::register_control_thread(retention::priority);
 
         if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
             profile::start();
