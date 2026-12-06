@@ -130,46 +130,67 @@ impl Entry {
         clippy::too_many_arguments,
         reason = "quality backlog: group related parameters"
     )]
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
     pub fn blend(&self, s: &Surface, r: Rect, x: i32, y: i32, frame: &mut [u8], stride: usize) {
-        let c = s.buffer_rect();
+        let buffer = s.buffer_rect();
 
         for sy in r.y..r.y + r.h {
-            let src = self.offset(r.x - x, sy - y);
             let dst = sy as usize * stride + r.x as usize;
             let len = r.w as usize;
-            let source = ((sy - c.y) * s.image_w + r.x - c.x) as usize;
-
-            let next = if self.row_step == 1 || self.pixels.len() == TILE as usize {
-                src
-            } else {
-                src + TILE as usize
-            };
-            let weight = (((sy - y) % self.row_step) * 256 / self.row_step) as u8;
-            let solid;
-            let source =
-                if let Some(color) = s.solid_rows.get((sy - c.y) as usize).copied().flatten() {
-                    solid = [color; TILE as usize];
-                    &solid[..len]
-                } else {
-                    &s.pixels.as_chunks::<4>().0[source..source + len]
-                };
-            crate::handlers::alpha_modifier::blend(
+            self.blend_span(
+                s,
+                buffer,
+                (x, y),
+                (r.x, sy),
                 &mut frame.as_chunks_mut::<4>().0[dst..dst + len],
-                source,
-                stilra_sys::opacity::Backdrop::Rows(
-                    &self.pixels[src..src + len],
-                    &self.pixels[next..next + len],
-                    weight,
-                ),
-                s.effects.opacity,
-                s.alpha_modifier.current(),
-                s.alpha,
             );
         }
+    }
+
+    pub(super) fn blend_span(
+        &self,
+        surface: &Surface,
+        buffer: Rect,
+        (x, y): (i32, i32),
+        (column, row): (i32, i32),
+        dest: &mut [Pixel],
+    ) {
+        let len = dest.len();
+        let src = self.offset(column - x, row - y);
+
+        let next = if self.row_step == 1 || self.pixels.len() == TILE as usize {
+            src
+        } else {
+            src + TILE as usize
+        };
+        let weight = (((row - y) % self.row_step) * 256 / self.row_step) as u8;
+        let solid;
+
+        let color = surface
+            .solid_rows
+            .get((row - buffer.y) as usize)
+            .copied()
+            .flatten();
+
+        let source = if let Some(color) = color {
+            solid = [color; TILE as usize];
+            &solid[..len]
+        } else {
+            let start = ((row - buffer.y) * surface.image_w + column - buffer.x) as usize;
+            &surface.pixels.as_chunks::<4>().0[start..start + len]
+        };
+
+        crate::handlers::alpha_modifier::blend(
+            dest,
+            source,
+            Backdrop::Rows(
+                &self.pixels[src..src + len],
+                &self.pixels[next..next + len],
+                weight,
+            ),
+            surface.effects.opacity,
+            surface.alpha_modifier.current(),
+            surface.alpha,
+        );
     }
 
     pub fn pixel(&self, x: i32, y: i32) -> Pixel {

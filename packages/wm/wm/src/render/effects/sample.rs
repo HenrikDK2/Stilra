@@ -1,4 +1,6 @@
-use super::cache::Pixel;
+use std::rc::Rc;
+
+use super::{blur::TILE, cache::Pixel, tile::Entry};
 use crate::state::Surface;
 use wm_core::layout::Rect;
 pub(super) fn opaque(s: &Surface, r: Rect) -> bool {
@@ -31,30 +33,49 @@ pub(super) struct Source<'a> {
     border: Option<Pixel>,
     opaque: bool,
     filtered: bool,
+    filter_area: Rect,
+    limited: bool,
 }
 
 impl<'a> Source<'a> {
     pub fn new(surface: &'a Surface) -> Self {
+        let content = surface.content();
+        let buffer = surface.buffer_rect();
+
         Self {
             surface,
             tile: surface.rect.unwrap(),
-            content: surface.content(),
-            buffer: surface.buffer_rect(),
+            content,
+            buffer,
             border: surface
                 .border
                 .then(|| crate::render::fill::premultiplied(surface.outline.inactive)),
             opaque: surface.full_opacity(),
             filtered: surface.effects.blur != 0 || surface.effects.frost != 0,
+            filter_area: content.clip(buffer),
+            limited: surface.blur_limited(),
         }
     }
 
     pub fn filters(&self, x: i32, y: i32) -> bool {
         let surface = self.surface;
         self.filtered
-            && contains(self.content, x, y)
-            && contains(self.buffer, x, y)
+            && contains(self.filter_area, x, y)
             && (!self.opaque || surface.alpha && !opaque(surface, Rect::new(x, y, 1, 1)))
-            && surface.blurs_at(x, y)
+            && (!self.limited || surface.blurs_at(x, y))
+    }
+
+    pub fn filtered(&self) -> bool {
+        self.filtered
+    }
+
+    pub fn covers_filtered(&self, area: Rect) -> bool {
+        self.filtered
+            && !self.opaque
+            && !self.limited
+            && area.w > 0
+            && area.h > 0
+            && area.clip(self.filter_area).clip(self.tile) == area
     }
 
     pub fn sample(&self, x: i32, y: i32, out: &mut Pixel) {
@@ -120,4 +141,85 @@ impl<'a> Source<'a> {
 
 fn contains(rect: Rect, x: i32, y: i32) -> bool {
     x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h
+}
+
+pub(super) struct SampledTile {
+    pub backdrop: Rc<Entry>,
+    pub blended: Option<Rc<Vec<Pixel>>>,
+}
+
+impl SampledTile {
+    pub fn sample(&self, source: &Source<'_>, (tx, ty): (i32, i32), (x, y): (i32, i32)) -> Pixel {
+        let (column, row) = (x - tx, y - ty);
+
+        if let Some(blended) = &self.blended {
+            return blended[(row * TILE + column) as usize];
+        }
+
+        let mut out = self.backdrop.pixel(column, row);
+        source.sample(x, y, &mut out);
+
+        out
+    }
+}
+
+struct BlendTile {
+    surface: u32,
+    origin: (i32, i32),
+    backdrop: Rc<Entry>,
+    pixels: Rc<Vec<Pixel>>,
+}
+
+/// One paint visit sees immutable source buffers. Bound how many fully sampled
+/// lower tiles can be shared by neighboring filter footprints in that visit.
+#[derive(Default)]
+pub(super) struct SampleCache {
+    tiles: [Option<BlendTile>; 32],
+}
+
+impl SampleCache {
+    pub fn blended(
+        &mut self,
+        surface: &Surface,
+        source: &Source<'_>,
+        (x, y): (i32, i32),
+        backdrop: &Rc<Entry>,
+    ) -> Option<Rc<Vec<Pixel>>> {
+        // The percentage blend uses the same integer row rounding as a tap.
+        if surface.alpha
+            || surface.alpha_modifier.current() != crate::handlers::alpha_modifier::OPAQUE
+            || !source.covers_filtered(Rect::new(x, y, TILE, TILE))
+        {
+            return None;
+        }
+
+        let tile_index = (x / TILE + 3 * (y / TILE)) as u32;
+        let slot = tile_index.wrapping_add(surface.id.wrapping_mul(5));
+        let slot = &mut self.tiles[slot as usize % 32];
+
+        if let Some(tile) = slot
+            && tile.surface == surface.id
+            && tile.origin == (x, y)
+            && Rc::ptr_eq(&tile.backdrop, backdrop)
+        {
+            return Some(tile.pixels.clone());
+        }
+
+        let mut pixels = vec![[0; 4]; (TILE * TILE) as usize];
+
+        let rows = pixels.as_chunks_mut::<{ TILE as usize }>().0;
+
+        for (row, dest) in rows.iter_mut().enumerate() {
+            backdrop.blend_span(surface, source.buffer, (x, y), (x, y + row as i32), dest);
+        }
+
+        let pixels = Rc::new(pixels);
+        *slot = Some(BlendTile {
+            surface: surface.id,
+            origin: (x, y),
+            backdrop: backdrop.clone(),
+            pixels: pixels.clone(),
+        });
+        Some(pixels)
+    }
 }

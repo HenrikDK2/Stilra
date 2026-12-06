@@ -2,7 +2,12 @@
 use super::*;
 
 impl Cache {
-    pub(super) fn warm(&mut self, scene: crate::effects::Scene, s: &Surface) -> u64 {
+    pub(super) fn warm(
+        &mut self,
+        scene: crate::effects::Scene,
+        s: &Surface,
+        samples: &mut SampleCache,
+    ) -> u64 {
         // Output coordinates keep this snapshot stationary while its owner moves.
         let cols = (scene.bounds.w + TILE - 1) / TILE;
         let rows = (scene.bounds.h + TILE - 1) / TILE;
@@ -15,7 +20,7 @@ impl Cache {
 
         for ty in 0..rows {
             for tx in 0..cols {
-                built += u64::from(self.tile(scene, s, tx * TILE, ty * TILE).1);
+                built += u64::from(self.tile(scene, s, tx * TILE, ty * TILE, samples).1);
             }
         }
 
@@ -29,6 +34,7 @@ impl Cache {
         s: &Surface,
         x: i32,
         y: i32,
+        samples: &mut SampleCache,
     ) -> (std::rc::Rc<Entry>, bool) {
         let grid = Grid::new(s.effects.blur);
         let halo = grid.halo();
@@ -131,12 +137,12 @@ impl Cache {
                 .iter()
                 .map(|&surface| (surface, Source::new(surface), RecentTile::default()))
                 .collect();
-            let mut fetch = |surface: &Surface, tx, ty| {
-                nested
-                    .entry((surface.id, tx, ty))
-                    .or_insert_with(|| self.tile(scene, surface, tx, ty).0)
-                    .clone()
-            };
+            if let Some(((_, top, _), covered)) = layers.split_last()
+                && top.covers_filtered(input.clip(clamp))
+                && covered.iter().all(|(_, source, _)| !source.filtered())
+            {
+                layers.drain(..layers.len() - 1);
+            }
 
             let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
                 let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
@@ -144,13 +150,21 @@ impl Cache {
                 let mut out = scene.background;
 
                 for (surface, source, recent) in &mut layers {
-                    if source.filters(sx, sy) {
-                        let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
-                        let tile = recent.get((tx, ty), || fetch(surface, tx, ty));
-                        out = tile.pixel(sx - tx, sy - ty);
+                    if !source.filters(sx, sy) {
+                        source.sample(sx, sy, &mut out);
+                        continue;
                     }
 
-                    source.sample(sx, sy, &mut out);
+                    let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
+                    let tile = recent.get((tx, ty), || {
+                        let backdrop = nested
+                            .entry((surface.id, tx, ty))
+                            .or_insert_with(|| self.tile(scene, surface, tx, ty, samples).0)
+                            .clone();
+                        let blended = samples.blended(surface, source, (tx, ty), &backdrop);
+                        SampledTile { backdrop, blended }
+                    });
+                    out = tile.sample(source, (tx, ty), (sx, sy));
                 }
 
                 out
@@ -229,11 +243,11 @@ fn dependency_bounds<'a>(
 #[derive(Default)]
 struct RecentTile {
     coords: (i32, i32),
-    entry: Option<std::rc::Rc<Entry>>,
+    entry: Option<SampledTile>,
 }
 
 impl RecentTile {
-    fn get(&mut self, coords: (i32, i32), build: impl FnOnce() -> std::rc::Rc<Entry>) -> &Entry {
+    fn get(&mut self, coords: (i32, i32), build: impl FnOnce() -> SampledTile) -> &SampledTile {
         if self.coords != coords {
             self.coords = coords;
             self.entry = None;
