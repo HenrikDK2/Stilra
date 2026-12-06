@@ -1,162 +1,275 @@
-use std::{io, path::PathBuf};
+mod actions;
+mod pages;
+mod picker;
+mod worker;
 
-use files_ops::{lanes::Priority, loader::Task, properties::Properties};
-use stilra_app::ui::widgets::MenuItem;
-use stilra_sys::inotify::DirectoryEvent;
-
-use super::{
-    App,
-    list::bytes,
-    menu::{MenuKind, PopupMenu},
+use std::{
+    path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
-impl App {
-    pub(super) fn properties_affected(&self, event: &DirectoryEvent<'_>) -> bool {
-        event.overflow()
-            || (event.watch == self.navigation.watch
-                && self
-                    .menu
-                    .as_ref()
-                    .and_then(|popup| popup.target.as_deref())
-                    .is_some_and(|path| path.file_name() == event.name))
+use files_ops::properties::{Properties, PropertyLease};
+
+use stilra_app::{
+    DamageSurface, Size,
+    ui::{
+        Damage, Rect, TextEdit,
+        widgets::{DialogFrame, Widgets},
+    },
+    wl::{self, Error},
+};
+
+use stilra_os::file_usage::Usage;
+
+use super::{App, menu::PopupMenu, window::Role};
+
+const SIZE: Size = Size::new(622, 688);
+const TABS: &[&str] = &["General", "Permissions", "Details", "Storage"];
+
+pub(super) struct Dialog {
+    pub id: u64,
+    pub role: wl::Window,
+    target: DamageSurface,
+    size: Size,
+    configured: bool,
+    damage: Damage,
+    state: State,
+}
+
+/// A selection snapshot lives for the lifetime of its transient.
+struct State {
+    paths: Vec<PathBuf>,
+    token: u64,
+    stop: Arc<AtomicBool>,
+    lease: Option<PropertyLease>,
+    data: Option<Box<Properties>>,
+    usage: Usage,
+    work: Work,
+    tab: usize,
+    name: TextEdit,
+    editing_name: bool,
+    changed_mask: u32,
+    mode: u32,
+    recursive: bool,
+    picker: Option<picker::Picker>,
+    checksum: String,
+    storage_index: usize,
+    error: Option<String>,
+}
+
+#[derive(Default)]
+struct Work {
+    scanning: bool,
+    editing: bool,
+    refresh_pending: bool,
+}
+
+impl Drop for State {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+impl State {
+    fn new(paths: Vec<PathBuf>) -> Self {
+        let name = match paths.as_slice() {
+            [path] => filename(path),
+            _ => format!("{} items", paths.len()),
+        };
+
+        Self {
+            paths,
+            token: 0,
+            stop: Arc::default(),
+            lease: None,
+            data: None,
+            usage: Usage::default(),
+            work: Work::default(),
+            tab: 0,
+            name: TextEdit::new(name, 0),
+            editing_name: false,
+            changed_mask: 0,
+            mode: 0,
+            recursive: false,
+            picker: None,
+            checksum: String::new(),
+            storage_index: 0,
+            error: None,
+        }
     }
 
-    pub(super) fn watch_properties(
-        &self,
-        runtime: &mut stilra_app::Runtime<'_, Self>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
-        if let Some(properties) = self.property_watch.clone() {
-            runtime.on_readable(properties, |app, watch| {
-                if watch.changed()? {
-                    app.refresh_properties();
-                }
+    fn title(&self) -> String {
+        match self.paths.as_slice() {
+            [path] => format!("{} Properties", filename(path)),
+            _ => format!("{} items Properties", self.paths.len()),
+        }
+    }
 
-                Ok(true)
-            })?;
+    fn bit(&self, mask: u32) -> Option<bool> {
+        if self.changed_mask & mask == mask {
+            return Some(self.mode & mask != 0);
+        }
+
+        let data = self.data.as_ref()?;
+        let mut states = data
+            .entries
+            .iter()
+            .filter(|entry| entry.link.is_none())
+            .map(|entry| {
+                (((entry.mode & !self.changed_mask) | (self.mode & self.changed_mask)) & mask) != 0
+            });
+        let first = states.next()?;
+
+        states.all(|state| state == first).then_some(first)
+    }
+
+    fn toggle(&mut self, mask: u32) {
+        let enable = self.bit(mask) != Some(true);
+        self.changed_mask |= mask;
+        self.mode = if enable {
+            self.mode | mask
+        } else {
+            self.mode & !mask
+        };
+    }
+}
+
+fn filename(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+impl Dialog {
+    fn bounds(&self) -> Rect {
+        Rect::new(0, 0, self.size.width as i32, self.size.height as i32)
+    }
+
+    fn invalidate(&mut self) {
+        self.damage.add(self.bounds());
+    }
+}
+
+impl App {
+    pub(super) fn show_properties(&mut self, path: PathBuf) {
+        self.show_selection_properties(vec![path]);
+    }
+
+    pub(super) fn show_context_properties(&mut self, path: PathBuf) {
+        let selected = self.selected_paths();
+
+        if selected.contains(&path) {
+            self.show_selection_properties(selected);
+        } else {
+            self.show_properties(path);
+        }
+    }
+
+    pub(super) fn show_device_properties(&mut self, path: PathBuf) {
+        self.show_properties(path);
+
+        if let Some(dialog) = &mut self.properties {
+            dialog.state.tab = 3;
+        }
+    }
+
+    pub(super) fn show_selection_properties(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty()
+            || self
+                .properties
+                .as_ref()
+                .is_some_and(|dialog| dialog.state.paths == paths)
+        {
+            return;
+        }
+
+        self.menu = None;
+        let id = PopupMenu::next_token();
+        let state = State::new(paths);
+        let title = state.title();
+        let window = &self.window;
+        let builder = wl::Window::builder()
+            .parent(&window.role)
+            .app_id("files")
+            .title(&title)
+            .min_size(Size::new(460, 620));
+        let (role, scale) = window.shell.window(builder, Role::Properties(id));
+        self.properties = Some(Dialog {
+            id,
+            role,
+            target: DamageSurface::new(Some(scale)),
+            size: SIZE,
+            configured: false,
+            damage: Damage::default(),
+            state,
+        });
+        self.refresh_properties();
+    }
+
+    pub(super) fn configure_properties(&mut self, id: u64, size: Size) {
+        if let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) {
+            dialog.configured = true;
+
+            if size.width > 0 {
+                dialog.size.width = size.width;
+            }
+
+            if size.height > 0 {
+                dialog.size.height = size.height;
+            }
+
+            dialog.invalidate();
+        }
+    }
+
+    pub(super) fn damage_properties(&mut self, id: u64) {
+        if let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) {
+            dialog.invalidate();
+        }
+    }
+
+    pub(super) fn close_properties(&mut self, id: u64) {
+        if self
+            .properties
+            .as_ref()
+            .is_some_and(|dialog| dialog.id == id)
+        {
+            self.properties = None;
+        }
+    }
+
+    pub(super) fn paint_properties(&mut self) -> Result<(), Error> {
+        let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.configured) else {
+            return Ok(());
+        };
+
+        let frame = DialogFrame::new(dialog.bounds());
+        let state = &dialog.state;
+        let window = &mut self.window;
+        let widgets = Widgets::new(
+            &mut self.text,
+            &self.settings.look.theme,
+            &mut window.shapes,
+        );
+        let result = dialog.target.paint_widgets(
+            (dialog.role.surface(), dialog.size),
+            (&window.shell.shm, &window.shell.queue),
+            &mut dialog.damage,
+            widgets,
+            |brush| state.paint(brush, frame, &self.zone),
+        )?;
+
+        if result.is_some() {
+            self.trace.emit(format_args!(
+                "files-properties-frame tab={}",
+                TABS[state.tab]
+            ));
         }
 
         Ok(())
     }
-
-    pub(super) fn show_device_properties(&mut self, path: PathBuf) {
-        let Some(drive) = self
-            .sidebar
-            .drives
-            .iter()
-            .find(|drive| drive.points.contains(&path))
-        else {
-            return;
-        };
-        let mut popup = PopupMenu::new(self, MenuKind::Properties, self.input.position(), None);
-        popup.properties.push(drive.name.clone());
-        popup.properties.extend(
-            drive
-                .points
-                .iter()
-                .map(|point| format!("Mount  {}", point.display())),
-        );
-        self.menu = Some(popup);
-    }
-
-    pub(super) fn show_properties(&mut self, path: PathBuf) {
-        self.menu = Some(PopupMenu::new(
-            self,
-            MenuKind::Properties,
-            self.input.position(),
-            Some(path),
-        ));
-        self.refresh_properties();
-    }
-
-    pub(super) fn refresh_properties(&mut self) {
-        let Some(popup) = self
-            .menu
-            .as_mut()
-            .filter(|popup| matches!(popup.kind, MenuKind::Properties))
-        else {
-            return;
-        };
-        let Some(path) = popup.target.clone() else {
-            return;
-        };
-
-        self.lanes.cancel(popup.token);
-        popup.token = PopupMenu::next_token();
-
-        if !self.lanes.load(
-            popup.token,
-            self.mounts.device(&path),
-            Priority::Visible,
-            Task::Properties(path, self.property_watch.clone()),
-        ) {
-            popup.properties = vec!["Properties queue is full".to_owned()];
-            popup.damage.add(popup.area);
-        }
-    }
-
-    pub(super) fn properties_loaded(&mut self, token: u64, result: io::Result<Properties>) {
-        let Some(popup) = self.menu.as_mut().filter(|popup| popup.token == token) else {
-            return;
-        };
-
-        let mut rows = Vec::new();
-
-        if let Some(path) = &popup.target {
-            rows.push(format!("Path  {}", path.display()));
-        }
-
-        match result {
-            Ok(properties) => {
-                self.trace.emit(format_args!(
-                    "files-properties bytes={} files={} folders={} mode={:o}",
-                    properties.bytes,
-                    properties.files,
-                    properties.folders,
-                    properties.mode & 0o777,
-                ));
-                rows.push(format!(
-                    "Size  {}{}",
-                    bytes(properties.bytes),
-                    if properties.incomplete {
-                        " (partial)"
-                    } else {
-                        ""
-                    }
-                ));
-                rows.push(format!(
-                    "Items  {} files · {} folders",
-                    properties.files, properties.folders
-                ));
-                let time = self.zone.local_time(properties.modified);
-                rows.push(format!(
-                    "Modified  {:04}-{:02}-{:02} {:02}:{:02}",
-                    time.date.year, time.date.month, time.date.day, time.hour, time.minute
-                ));
-                rows.push(format!("Permissions  {}", permissions(properties.mode)));
-                rows.extend(properties.details);
-                popup.property_lease = properties.lease;
-            }
-            Err(error) => rows.push(format!("Could not read properties: {error}")),
-        }
-
-        popup.properties = rows;
-        popup.damage.add(popup.area);
-    }
-}
-
-pub(super) fn item(rows: &[String], index: usize) -> MenuItem<'_> {
-    MenuItem::Label(rows.get(index).map_or("Loading…", String::as_str))
-}
-
-fn permissions(mode: u32) -> String {
-    (0..9)
-        .rev()
-        .map(|bit| {
-            if mode & (1 << bit) == 0 {
-                '-'
-            } else {
-                ['x', 'w', 'r'][bit % 3]
-            }
-        })
-        .collect()
 }

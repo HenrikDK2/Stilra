@@ -90,7 +90,7 @@ impl PopupMenu {
                 MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
                 MenuItem::Row("Reload     F5"),
             ],
-            MenuKind::OpenWith | MenuKind::Properties => &[],
+            MenuKind::OpenWith => &[],
         };
 
         items[..values.len()].copy_from_slice(values);

@@ -15,8 +15,16 @@ use stilra_sys::inotify::DirectoryWatch;
 use crate::{
     fileops::{Engine, Job as Operation, Notice},
     loader::{Loaded, Task},
+    properties::{Edit, Edited, Properties, PropertyLease, PropertyWatch},
     thumb::Loader as Thumbnails,
 };
+
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+use stilra_os::file_usage::Usage;
 
 pub type Device = [u32; 2];
 
@@ -37,6 +45,40 @@ pub enum Reply {
     Started(io::Result<()>),
     DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
+    Property(u64, PropertyReply),
+}
+
+pub enum PropertyReply {
+    Read(io::Result<Box<Properties>>),
+    Progress(Usage),
+    Scanned(Usage, Option<PropertyLease>),
+    Edited(io::Result<Edited>),
+}
+
+pub enum PropertyTask {
+    Read(Vec<PathBuf>, Arc<AtomicBool>),
+    Scan(Vec<PathBuf>, Arc<AtomicBool>, Option<Arc<PropertyWatch>>),
+    Edit(Edit),
+}
+
+impl PropertyTask {
+    fn run(self, progress: impl FnMut(Usage)) -> PropertyReply {
+        match self {
+            Self::Read(paths, stop) => {
+                let result = if stop.load(Ordering::Relaxed) {
+                    Err(io::Error::from(io::ErrorKind::Interrupted))
+                } else {
+                    Properties::read(&paths).map(Box::new)
+                };
+                PropertyReply::Read(result)
+            }
+            Self::Scan(paths, stop, watch) => {
+                let (usage, lease) = Properties::scan(&paths, &stop, watch, progress);
+                PropertyReply::Scanned(usage, lease)
+            }
+            Self::Edit(edit) => PropertyReply::Edited(edit.run()),
+        }
+    }
 }
 
 enum Work {
@@ -50,6 +92,7 @@ pub struct Lanes {
     watch: Arc<DirectoryWatch>,
     loaders: PriorityLanes<Task, Device>,
     operations: Lane<Work>,
+    properties: Lane<(u64, PropertyTask)>,
     thumbnails: Arc<Mutex<Thumbnails>>,
 }
 
@@ -69,6 +112,15 @@ impl Lanes {
             }
         })?;
         let thumbnails = Arc::default();
+        let properties = workers.reporting_lane(
+            "files-properties",
+            4,
+            |(token, task): (u64, PropertyTask), report| {
+                let reply = task
+                    .run(|usage| report(Reply::Property(token, PropertyReply::Progress(usage))));
+                Reply::Property(token, reply)
+            },
+        )?;
         let primary = open_loader(&workers, &watch, &thumbnails, 0)?;
         let loaders = PriorityLanes::new(primary, 64, Duration::from_millis(300))
             .disconnect_message("loader disconnected");
@@ -78,6 +130,7 @@ impl Lanes {
                 workers,
                 watch,
                 operations,
+                properties,
                 loaders,
                 thumbnails,
             },
@@ -97,6 +150,10 @@ impl Lanes {
 
     pub fn cancel(&mut self, token: u64) {
         self.loaders.cancel(token);
+    }
+
+    pub fn property(&self, token: u64, task: PropertyTask) -> bool {
+        self.properties.submit((token, task)).is_ok()
     }
 
     pub fn finished(&mut self, worker: usize) {

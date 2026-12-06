@@ -22,6 +22,7 @@ pub(super) const DEFAULT_SIZE: Size = Size::new(1240, 780);
 pub(super) enum Role {
     Main,
     Menu,
+    Properties(u64),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -104,6 +105,11 @@ impl XdgHandler for App {
     type Key = Role;
 
     fn xdg_configure(&mut self, role: Role, configure: Configure) {
+        if let Role::Properties(id) = role {
+            self.configure_properties(id, configure.size);
+            return;
+        }
+
         if role == Role::Menu {
             if let Some(menu) = self.menu.as_mut() {
                 menu.configured = true;
@@ -131,6 +137,7 @@ impl XdgHandler for App {
         match role {
             Role::Main => self.window.closed = true,
             Role::Menu => self.menu = None,
+            Role::Properties(id) => self.close_properties(id),
         }
     }
 }
@@ -149,6 +156,7 @@ impl ScaleHandler for App {
                     menu.damage.add(menu.area);
                 }
             }
+            Role::Properties(id) => self.damage_properties(id),
         }
     }
 }
@@ -163,6 +171,12 @@ impl SeatHandler for App {
     fn focus_key(&self, surface: &WlSurface) -> Option<Role> {
         if self.window.role.surface() == surface {
             Some(Role::Main)
+        } else if let Some(dialog) = self
+            .properties
+            .as_ref()
+            .filter(|dialog| dialog.role.surface() == surface)
+        {
+            Some(Role::Properties(dialog.id))
         } else {
             self.menu
                 .as_ref()
@@ -175,11 +189,16 @@ impl SeatHandler for App {
         match role {
             Role::Main => self.pointer(event),
             Role::Menu => self.popup_pointer(event),
+            Role::Properties(id) => self.properties_pointer(id, event),
         }
     }
 
-    fn key_event(&mut self, _: Role, event: KeyEvent) {
-        self.key(event);
+    fn key_event(&mut self, role: Role, event: KeyEvent) {
+        if let Role::Properties(id) = role {
+            self.properties_key(id, event);
+        } else {
+            self.key(event);
+        }
     }
 
     fn modifiers_changed(&mut self, role: Role, mods: KeyMods) {

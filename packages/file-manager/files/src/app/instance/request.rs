@@ -1,12 +1,6 @@
-use std::{
-    collections::BTreeMap,
-    ffi::OsString,
-    path::{Path, PathBuf},
-    process::Command,
-};
+use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, process::Command};
 
 use super::{super::App, Shared};
-use files_core::Kind;
 
 #[derive(Clone, Copy)]
 pub(super) enum Action {
@@ -176,36 +170,15 @@ impl App {
     }
 
     fn show_requested_properties(&mut self, names: &[OsString]) {
-        let entries = &self.list.entries;
-        let mut selected = names.iter().filter_map(|name| entries.find(name));
+        let paths = names
+            .iter()
+            .map(|name| self.current().join(name))
+            .collect::<Vec<_>>();
 
-        let label = match (names, selected.next()) {
-            ([], _) => format!("Folder properties · {}", self.current().display()),
-            ([name], Some(id)) => {
-                let kind = match entries.kind(id) {
-                    Some(Kind::Directory) => "Folder",
-                    Some(Kind::Link) => "Symbolic link",
-                    Some(Kind::File) => "File",
-                    _ => "Item",
-                };
-
-                let name = Path::new(name).display();
-
-                match entries.size(id) {
-                    Some(size) if entries.kind(id) == Some(Kind::File) => {
-                        format!(
-                            "Properties · {name} · {kind} · {}",
-                            super::super::list::bytes(size)
-                        )
-                    }
-                    _ => format!("Properties · {name} · {kind}"),
-                }
-            }
-            (_, Some(_)) => format!("Properties · {} items", 1 + selected.count()),
-            _ => "Could not find the requested items".to_owned(),
-        };
-
-        self.trace.emit(format_args!("files-properties {label}"));
-        self.report(label);
+        if paths.is_empty() {
+            self.show_properties(self.current().to_owned());
+        } else {
+            self.show_selection_properties(paths);
+        }
     }
 }

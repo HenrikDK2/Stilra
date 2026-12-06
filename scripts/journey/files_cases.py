@@ -19,6 +19,7 @@ from files_fixture import (
 )
 from files_launch import install_run_app, keep_run_app, run_files
 from files_scroll import scroll_retained_rows
+from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_views import edit_path, inspect_views
 from shell_cases import changed
 
@@ -101,12 +102,8 @@ def browse(desktop, folder, thumbnail, listed):
 
 
 def operate(desktop, folder, image, target, listed, trace):
-    desktop.step("inspect properties and move screenshot to Trash")
-    before = appearance(desktop, DIALOG)
+    desktop.step("move screenshot to Trash")
     click(desktop, *ROW)
-    desktop.key("Alt+Return")
-    changed(desktop, DIALOG, before)
-    desktop.key("Escape")
 
     with DirectoryEvents(folder, DELETE | MOVED_FROM) as events:
         desktop.key("Home", "code111")
@@ -257,8 +254,8 @@ def removable(desktop, images, listed, trace):
 def files(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     folder.mkdir(parents=True, exist_ok=True)
-    target = desktop.home / "00-Copies"
-    target.mkdir()
+    target, sample = fixture_properties(desktop.home)
+    desktop_entry(desktop)
     image = folder / "shot.png"
     image.write_bytes(fixture_png())
     image.chmod(0o600)
@@ -317,6 +314,7 @@ def files(desktop):
             trash_cases(desktop, trash, listed, trace)
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
+            inspect_properties(desktop, target, sample, listed, trace, open_row)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
             open_home_folder(desktop, appimages, listed, row=3)

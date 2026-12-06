@@ -56,6 +56,7 @@ struct App {
     input: Input,
     filter: Filter,
     menu: Option<PopupMenu>,
+    properties: Option<properties::Dialog>,
     flash: flash::Flash,
     property_watch: Option<Arc<files_ops::properties::PropertyWatch>>,
     ops: ops_ui::Operations,

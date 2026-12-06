@@ -5,6 +5,7 @@ use super::{App, Direction};
 impl App {
     pub(super) fn reply(&mut self, reply: Reply) {
         match reply {
+            Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
             Reply::Started(Ok(())) => {}
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
@@ -31,7 +32,6 @@ impl App {
             Loaded::Applications(path, open, choices) => {
                 self.choices_loaded(token, path, open, *choices)
             }
-            Loaded::Properties(result) => self.properties_loaded(token, result),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::Thumbnail(result) => self.thumbnail_reply(result),
             Loaded::ThumbnailsFlushed => self.thumbnails_flushed(),

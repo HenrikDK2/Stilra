@@ -156,7 +156,7 @@ impl App {
             Some(Command::Flash(path)) => self.start_flash(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),
             Some(Command::OpenWith(path)) => self.show_open_with(path),
-            Some(Command::Properties(path)) => self.show_properties(path),
+            Some(Command::Properties(path)) => self.show_context_properties(path),
             Some(Command::DeviceProperties(path)) => self.show_device_properties(path),
             None => {}
         }
