@@ -69,6 +69,28 @@ pub fn render(
     render_with_workers(image, w, h, mode, color, usize::MAX)
 }
 
+pub(crate) fn render_owned(
+    mut image: Image,
+    width: usize,
+    height: usize,
+    mode: Mode,
+    color: u32,
+) -> Result<Vec<u32>, Error> {
+    if mode != Mode::Solid && (image.width, image.height) == (width, height) {
+        if dimensions(width, height)? != image.pixels.len() {
+            return Err("invalid source raster");
+        }
+
+        for pixel in &mut image.pixels {
+            *pixel = composite(*pixel, color);
+        }
+
+        return Ok(image.pixels);
+    }
+
+    render(Some(&image), width, height, mode, color)
+}
+
 /// Render with a cap on total workers, including the calling thread.
 /// A cap of one (or zero) keeps all scaling on the calling thread.
 pub fn render_with_workers(

@@ -148,7 +148,7 @@ impl Playlist {
                     self.last = Some(path.clone());
                     self.index += 1;
 
-                    return crate::render(Some(&image), width, height, self.mode, self.color)
+                    return crate::scale::render_owned(image, width, height, self.mode, self.color)
                         .map_err(String::from);
                 }
                 Err(error) => {
