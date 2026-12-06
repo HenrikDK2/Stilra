@@ -180,6 +180,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` | files-trash |
+| Show hidden files, size label typography and sort marker | files-trash |
 | `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
 | `files/open-with` | files-trash |

@@ -7,7 +7,7 @@ use stilra_config::{block_settings, default_path, load_block};
 const DEFAULT_THEME: &str = include_str!("default-theme.conf");
 
 /// Body font family used when the config names none.
-pub const DEFAULT_FONT: &str = "Noto Sans";
+pub const DEFAULT_FONT: &str = "Inter";
 
 /// Monospace font family used when the config names none.
 pub const DEFAULT_MONO: &str = "Noto Sans Mono";

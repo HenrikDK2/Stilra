@@ -23,7 +23,7 @@ def run_files(desktop, folder, listed, trace):
 
     with DirectoryEvents(folder, CREATE) as events:
         desktop.pointer(
-            "move 600 147",
+            "move 600 167",
             "button left down",
             "button left up",
             "button left down",

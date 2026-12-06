@@ -35,7 +35,7 @@ let
     ];
   };
   python = pkgs.python3.withPackages (p: [ p.jeepney ]);
-  fonts = [ pkgs.noto-fonts pkgs.dejavu_fonts.minimal ];
+  fonts = [ pkgs.inter pkgs.noto-fonts pkgs.dejavu_fonts.minimal ];
   fontConfig = pkgs.writeText "journey-fonts.conf" ''
     <?xml version="1.0"?>
     <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
@@ -76,7 +76,7 @@ in pkgs.writeShellScript "guest-journey" ''
   chmod -R u+w scripts packages libs
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
-  export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
+  export JOURNEY_FONTS=${pkgs.symlinkJoin { name = "stilra-journey-fonts"; paths = fonts; }}/share/fonts
   export STILRA_OPENVPN_AUTH_DIALOG=${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog
   export XCURSOR_PATH=${cursors}/share/icons
   # Workers have private caches. Reuse the read-only cache for guest store fonts.

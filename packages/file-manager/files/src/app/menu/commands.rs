@@ -28,24 +28,13 @@ impl PopupMenu {
                 delete,
                 MenuItem::Submenu("Open with"),
             ],
-            MenuKind::GridMore => &[
-                MenuItem::Row("New window"),
-                MenuItem::Toggle("Show hidden files", hidden),
-                MenuItem::Row("Keyboard shortcuts"),
-                MenuItem::Submenu("Sort by"),
-            ],
             MenuKind::Sort => &[
                 MenuItem::Row("Name"),
                 MenuItem::Row("Size"),
                 MenuItem::Row("Modified"),
                 MenuItem::Row("Type"),
             ],
-            MenuKind::More => &[
-                MenuItem::Row("New window"),
-                MenuItem::Toggle("Show hidden files", hidden),
-                MenuItem::Row("Keyboard shortcuts"),
-            ],
-            MenuKind::Context(_, runnable) if self.target.is_some() => &[
+            MenuKind::Context(_, runnable) => &[
                 MenuItem::Row(if runnable { "Run" } else { "Open" }),
                 MenuItem::Submenu("Open with"),
                 MenuItem::Row("Cut"),
@@ -55,12 +44,16 @@ impl PopupMenu {
                 delete,
                 MenuItem::Row("Properties"),
             ],
-            MenuKind::Context(..) => &[
+            MenuKind::Empty(grid) => &[
                 MenuItem::Row("New folder"),
                 paste("Paste"),
                 MenuItem::Row("Open in terminal"),
                 MenuItem::Row("Bookmark this folder"),
-            ],
+                MenuItem::Row("New window"),
+                MenuItem::Toggle("Show hidden files", hidden),
+                MenuItem::Row("Keyboard shortcuts"),
+                MenuItem::Submenu("Sort by"),
+            ][..7 + usize::from(grid)],
             MenuKind::Folder => &[
                 MenuItem::Row("Open"),
                 MenuItem::Row("Open in terminal"),
@@ -89,6 +82,9 @@ impl PopupMenu {
                 MenuItem::Row("Parent     Alt+Up"),
                 MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
                 MenuItem::Row("Reload     F5"),
+                MenuItem::Row("New window     Ctrl+N"),
+                MenuItem::Row("Show hidden files     Ctrl+H"),
+                MenuItem::Row("Zoom     Ctrl+= / Ctrl+- / Ctrl+0"),
             ],
             MenuKind::OpenWith => &[],
         };
@@ -145,19 +141,13 @@ impl PopupMenu {
             (MenuKind::Folder, MenuAction::Activate(8)) => {
                 Some(Command::Bookmark(Bookmark::Add, self.target.clone()?))
             }
-            (MenuKind::Context(..), MenuAction::Activate(3)) if self.target.is_none() => {
+            (MenuKind::Empty(_), MenuAction::Activate(3)) => {
                 Some(Command::Operation(Action::Bookmark))
             }
-            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(0)) => {
-                Some(Command::NewWindow)
-            }
-            (MenuKind::More | MenuKind::GridMore, MenuAction::Toggle(1, hidden)) => {
-                Some(Command::Hidden(hidden))
-            }
-            (MenuKind::More | MenuKind::GridMore, MenuAction::Activate(2)) => {
-                Some(Command::Shortcuts)
-            }
-            (MenuKind::GridMore, MenuAction::Activate(3)) => Some(Command::SortMenu),
+            (MenuKind::Empty(_), MenuAction::Activate(4)) => Some(Command::NewWindow),
+            (MenuKind::Empty(_), MenuAction::Toggle(5, hidden)) => Some(Command::Hidden(hidden)),
+            (MenuKind::Empty(_), MenuAction::Activate(6)) => Some(Command::Shortcuts),
+            (MenuKind::Empty(true), MenuAction::Activate(7)) => Some(Command::SortMenu),
             (MenuKind::Sort, MenuAction::Activate(index)) => {
                 [Column::Name, Column::Size, Column::Modified, Column::Type]
                     .get(index)
@@ -186,7 +176,9 @@ impl PopupMenu {
             | (MenuKind::Folder, MenuAction::Activate(9)) => {
                 self.target.clone().map(Command::Properties)
             }
-            (MenuKind::Context(..), MenuAction::Activate(index)) => self.context_operation(index),
+            (MenuKind::Context(..) | MenuKind::Empty(_), MenuAction::Activate(index)) => {
+                self.context_operation(index)
+            }
             (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
                 self.target.clone().map(Command::PasteInto)
             }

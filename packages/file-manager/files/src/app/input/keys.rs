@@ -6,7 +6,7 @@ use stilra_app::{text_field, ui::grid::Step, wl::KeyEvent};
 use super::super::{
     App,
     bindings::{self, Action, Binding},
-    layout::ROW,
+    grid::Zoom,
     navigation::Direction,
 };
 
@@ -136,8 +136,10 @@ impl App {
             Action::Close => self.window.closed = true,
             Action::ViewList => self.set_grid(false),
             Action::ViewGrid => self.set_grid(true),
-            Action::ZoomIn => self.zoom_grid(1),
-            Action::ZoomOut => self.zoom_grid(-1),
+            Action::ZoomIn => self.zoom_items(Zoom::In),
+            Action::ZoomOut => self.zoom_items(Zoom::Out),
+            Action::ZoomReset => self.zoom_items(Zoom::Reset),
+            Action::Shortcuts => self.show_shortcuts(),
             action => self.operation_action(action),
         }
     }
@@ -153,7 +155,7 @@ impl App {
                 .len()
                 .max(1) as isize
         } else {
-            (self.layout.list.area().height / ROW).max(1) as isize
+            (self.layout.list.area().height / self.layout.list.cell_height()).max(1) as isize
         };
 
         let shift = match event.sym {

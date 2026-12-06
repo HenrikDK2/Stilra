@@ -84,8 +84,11 @@
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
-        JOURNEY_FONTS = "${pkgs.noto-fonts}/share/fonts";
-        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.noto-fonts ]; };
+        JOURNEY_FONTS = "${pkgs.symlinkJoin {
+          name = "stilra-journey-fonts";
+          paths = [ pkgs.inter pkgs.noto-fonts ];
+        }}/share/fonts";
+        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts ]; };
         XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
         WM_APPS_MESA = "${pkgs.mesa}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";

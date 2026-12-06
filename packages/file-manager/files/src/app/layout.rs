@@ -6,7 +6,6 @@ use super::grid::Grid;
 const HEADER: i32 = 52;
 const COLUMNS: i32 = 32;
 const FOOTER: i32 = 30;
-pub const ROW: i32 = 34;
 
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
@@ -16,7 +15,9 @@ pub(super) struct Layout {
     pub sidebar: Rect,
     pub columns: Rect,
     pub footer: Rect,
+    pub items: Rect,
     pub list: ViewportGrid,
+    pub list_icon_size: i32,
 }
 
 impl Layout {
@@ -30,19 +31,21 @@ impl Layout {
         Self {
             full: Rect::new(0, 0, width, height),
             header: Rect::new(0, 0, width, HEADER),
-            path: Rect::new(130, 10, (width - 390).max(1), 32),
+            path: Rect::new(130, 10, (width - 354).max(1), 32),
             sidebar: Rect::from_edges(0, HEADER, sidebar, footer),
             columns: Rect::new(sidebar, HEADER, width - sidebar, columns),
             footer: Rect::from_edges(0, footer, width, height),
+            items: list,
             list: grid.viewport(list),
+            list_icon_size: grid.list_icon_size(),
         }
     }
 
     pub fn header_button(self, index: usize) -> Rect {
         let x = match index {
             0..=2 => 10 + 36 * index as i32,
-            7..=8 => self.full.right() - 222 + 36 * (index - 7) as i32,
-            _ => self.full.right() - 150 + 36 * (index - 3) as i32,
+            6..=7 => self.full.right() - 186 + 36 * (index - 6) as i32,
+            _ => self.full.right() - 114 + 36 * (index - 3) as i32,
         };
 
         Rect::new(x, 10, 32, 32)

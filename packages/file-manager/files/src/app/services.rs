@@ -58,7 +58,8 @@ pub(super) fn window(
     stilra_udisks::flash::discover_decoder();
     let trace = Trace::new();
     let path = request.directory.clone();
-    let settings = Settings::load(config);
+    let mut settings = Settings::load(config);
+    settings.grid.apply_zoom(shared.zoom());
     let (mut runtime, globals) = Runtime::<App>::connect()?;
     let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
@@ -321,7 +322,9 @@ impl App {
             .get_or_insert_with(|| monotonic_ns() + QUIET_NS);
     }
 
-    fn reload(&mut self, settings: Settings) {
+    fn reload(&mut self, mut settings: Settings) {
+        settings.grid.apply_zoom(self.instance.zoom());
+
         if self.settings.hidden_mounts != settings.hidden_mounts
             && let Ok(mut file) = File::open("/proc/self/mountinfo")
         {

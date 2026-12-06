@@ -246,7 +246,6 @@ fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
         IconKind::ChevronRight,
         IconKind::ChevronUp,
         IconKind::Search,
-        IconKind::List,
         IconKind::Minus,
         IconKind::Close,
     ];

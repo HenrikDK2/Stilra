@@ -2,7 +2,8 @@ use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 use stilra_sys::time::monotonic_ns;
 
 use super::super::{
-    App, bindings::Action, list::COLUMNS, menu::MenuKind, navigation::Direction, paint::ScrollPaint,
+    App, bindings::Action, grid::Zoom, list::COLUMNS, menu::MenuKind, navigation::Direction,
+    paint::ScrollPaint,
 };
 
 const DOUBLE_CLICK_NS: u64 = 400_000_000;
@@ -79,12 +80,15 @@ impl App {
 
         let (x, y) = self.input.at;
 
-        if !self.layout.list.area().contains(x, y) || self.menu.is_some() {
+        if !self.layout.items.contains(x, y) || self.menu.is_some() {
             return;
         }
 
-        if self.settings.grid.active && self.input.mods.ctrl() {
-            self.zoom_grid(if vertical < 0.0 { 1 } else { -1 });
+        if self.input.mods.ctrl() {
+            if vertical != 0.0 {
+                self.zoom_items(if vertical < 0.0 { Zoom::In } else { Zoom::Out });
+            }
+
             return;
         }
 
@@ -150,7 +154,7 @@ impl App {
                 MenuKind::Place
             };
             (kind, Some(path))
-        } else if self.layout.list.area().contains(x, y) {
+        } else if self.layout.items.contains(x, y) {
             self.clear_sidebar_focus();
 
             if let Some(index) = row
@@ -172,7 +176,7 @@ impl App {
                 };
                 (menu, Some(path))
             } else {
-                (MenuKind::Context(self.seat.serial(), false), None)
+                (MenuKind::Empty(self.settings.grid.active), None)
             }
         } else {
             return;
@@ -218,7 +222,7 @@ impl App {
             self.column_click(x, y);
         } else if let Some(index) = row {
             self.click_row(index);
-        } else if self.layout.list.area().contains(x, y) {
+        } else if self.layout.items.contains(x, y) {
             self.clear_sidebar_focus();
             self.list.entries.clear_selection();
             self.list_changed();
@@ -230,26 +234,17 @@ impl App {
     }
 
     fn header_click(&mut self, x: i32, y: i32) {
-        let button = (0..9).find(|&index| self.layout.header_button(index).contains(x, y));
+        let button = (0..8).find(|&index| self.layout.header_button(index).contains(x, y));
 
         match button {
             Some(0) => self.relative_navigation(Direction::Back),
             Some(1) => self.relative_navigation(Direction::Forward),
             Some(2) => self.relative_navigation(Direction::Visit),
             Some(3) => self.perform(Action::Filter),
-            Some(4) => self.show_menu(
-                if self.settings.grid.active {
-                    MenuKind::GridMore
-                } else {
-                    MenuKind::More
-                },
-                (x, self.layout.header.bottom()),
-                None,
-            ),
-            Some(5) => self.window.role.toplevel().set_minimized(),
-            Some(6) => self.window.closed = true,
-            Some(7) => self.set_grid(false),
-            Some(8) => self.set_grid(true),
+            Some(4) => self.window.role.toplevel().set_minimized(),
+            Some(5) => self.window.closed = true,
+            Some(6) => self.set_grid(false),
+            Some(7) => self.set_grid(true),
             _ if self.layout.path.contains(x, y) => {
                 if self.filter.query.is_none()
                     && let Some(path) = self.pathbar.target(x, y)

@@ -78,6 +78,19 @@ impl WindowRequests {
         }
     }
 
+    pub fn zoom(&self) -> [Option<usize>; 2] {
+        self.shared.zoom()
+    }
+
+    pub fn remember_zoom(&self, mode: usize, step: usize) {
+        let mut steps = self.shared.zoom();
+        steps[mode] = Some(step);
+        self.shared.0.zoom.set(steps);
+        let mut changed = self.shared.0.zoom_changed.get();
+        changed[mode] = true;
+        self.shared.0.zoom_changed.set(changed);
+    }
+
     pub fn open(&self, path: PathBuf) {
         self.shared
             .0

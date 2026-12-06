@@ -16,21 +16,15 @@ pub(super) const SHADOW: i32 = 8;
 const PADDING: i32 = 6;
 const HINT_HEIGHT: i32 = 32;
 
-pub(super) fn height(
-    kind: MenuKind,
-    target: bool,
-    compress: Option<MenuItem<'_>>,
-    flash: bool,
-) -> u32 {
+pub(super) fn height(kind: MenuKind, compress: Option<MenuItem<'_>>, flash: bool) -> u32 {
     let rows = match kind {
-        MenuKind::More | MenuKind::Device => 3,
-        MenuKind::GridMore | MenuKind::Sort | MenuKind::Bookmark(true, _) => 4,
-        MenuKind::Context(..) if target => 8,
-        MenuKind::Context(..) => 4,
-        MenuKind::Archive(..) => 8,
+        MenuKind::Device => 3,
+        MenuKind::Sort | MenuKind::Bookmark(true, _) => 4,
+        MenuKind::Context(..) | MenuKind::Archive(..) => 8,
+        MenuKind::Empty(grid) => 7 + usize::from(grid),
         MenuKind::Folder => 10,
         MenuKind::Place | MenuKind::Bookmark(false, _) => 2,
-        MenuKind::Shortcuts => 6,
+        MenuKind::Shortcuts => 9,
         MenuKind::OpenWith => 10,
     };
 

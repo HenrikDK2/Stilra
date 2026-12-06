@@ -52,7 +52,10 @@ impl Family {
         if !self.has_fallbacks && needs_discovery {
             let index = index.get_or_insert_with(FontIndex::discover);
 
-            if self.fonts.is_empty() && index.resolve(&self.name, "Regular").is_none() {
+            if self.fonts.is_empty()
+                && self.name != crate::look::DEFAULT_FONT
+                && index.resolve(&self.name, "Regular").is_none()
+            {
                 stilra_log::warn!("font", requested = self.name, "requested font unavailable");
             } else if !self.fonts.is_empty() {
                 stilra_log::debug!("font", requested = self.name, "using fallback glyphs");

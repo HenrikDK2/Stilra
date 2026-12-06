@@ -20,7 +20,7 @@ from files_fixture import (
 from files_launch import install_run_app, keep_run_app, run_files
 from files_scroll import scroll_retained_rows
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
-from files_views import edit_path, inspect_views
+from files_views import SELECTION, edit_path, inspect_details, inspect_views, inspect_zoom
 from shell_cases import changed
 
 
@@ -63,7 +63,7 @@ def inspect_menu(desktop):
     x, y = ROW
     rect = (x - 5, y, 317, 225)
     desktop.pointer("move 120 380")
-    baseline = appearance(desktop, rect)
+    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
     click(desktop, x, y, "right")
     card = desktop.region(rect, lambda area: area.pixel(225, 14) == CARD)
     assert card.pixel(0, 87) == baseline.pixel(0, 87)
@@ -315,11 +315,13 @@ def files(desktop):
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             inspect_properties(desktop, target, sample, listed, trace, open_row)
+            inspect_zoom(desktop)
+            inspect_details(desktop, target, listed, open_row)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
             open_home_folder(desktop, appimages, listed, row=3)
-            desktop.region((240, 97, 360, 34), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
-            desktop.region((240, 131, 360, 34), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
+            desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
+            desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
             browse(desktop, folder, image, listed)
             inspect_menu(desktop)
             operate(desktop, folder, image, target, listed, trace)

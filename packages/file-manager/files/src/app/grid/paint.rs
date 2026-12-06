@@ -36,8 +36,8 @@ impl Grid {
 
     pub fn paint_switch(self, brush: &mut Brush, layout: Layout) {
         let views = [
-            (7, IconKind::List, !self.active),
-            (8, IconKind::GridLauncher, self.active),
+            (6, IconKind::List, !self.active),
+            (7, IconKind::GridLauncher, self.active),
         ];
 
         for (index, icon, active) in views {
