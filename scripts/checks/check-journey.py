@@ -32,7 +32,7 @@ def surfaces():
         yield "config/" + block
 
 
-def steps():
+def steps(include_guest=True):
     module = ast.parse(Path("scripts/journey/desktop.py").read_text())
     functions = {item.name for item in module.body if isinstance(item, ast.FunctionDef)}
     for item in module.body:
@@ -42,6 +42,8 @@ def steps():
                     if handler.id not in functions:
                         raise ValueError(f"{key.value}: missing handler {handler.id}")
                     yield key.value
+    if not include_guest:
+        return
     guest = Path("nix/tests/session.nix").read_text()
     yield from re.findall(r'machine\.subtest\("([^"]+)"\)', guest)
 
@@ -51,7 +53,7 @@ def main():
     if sys.argv[1:2] == ["--list"]:
         hint = sys.argv[2] if len(sys.argv) > 2 else ""
         rows = Path("docs/journey.md").read_text().splitlines()
-        for case in sorted(known):
+        for case in sorted(steps(include_guest=False)):
             matches = [row.split("`")[1] for row in rows if row.endswith(f"| {case} |")]
             if hint in case or any(hint in surface for surface in matches):
                 print(f"{case}: {', '.join(matches)}")
