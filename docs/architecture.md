@@ -60,6 +60,7 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
   toolkit/
     image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
+      examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
     icons/           lib `stilra-icons`: freedesktop icon themes including NixOS profiles, PNG/SVG loading, cached app icon paint and worker-loaded file symbols
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
@@ -95,6 +96,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
     bench_ram.py     paired private desktop workloads and per-process memory reports
+    bench_components.py  Stage 2 wallpaper kernel rows
   lib/               shared script helpers
   checks/            lint policies and caches
   hooks/             agent and git hooks

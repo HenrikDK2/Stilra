@@ -12,6 +12,7 @@ from desktop import keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_game import game_fixed_input
+from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import XWaylandRun, xwayland, xwayland_cadence
 from icc_fixture import P3, lut_profile
@@ -35,6 +36,7 @@ AREAS = (
     "startup",
     "idle",
     "xwayland",
+    "components",
     *EXTERNAL_AREAS,
 )
 
@@ -274,6 +276,10 @@ def scenario_names(area=None):
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "components":
+        yield wallpaper, "off", area
+        return
+
     if area == "game" and not only and Path("/dev/dri/renderD128").exists():
         for scenario in GPU_GAME_WORKLOADS:
             yield scenario, "off", "game"

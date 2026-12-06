@@ -34,7 +34,7 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.
 - Cache repeated raster rows once when regeneration needs no extra pixel pass.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
-- Cut complexity, then hoist invariants, specialize common exact cases and use contiguous bulk fills and SIMD. Preserve exact tails, rounding and output.
+- Cut complexity, hoist invariants, skip identity filters and use contiguous bulk copies, fills and SIMD. Preserve exact tails, rounding and output.
 
 ## Measuring honestly
 

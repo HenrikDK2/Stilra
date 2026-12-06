@@ -18,3 +18,7 @@ stilra-sys = { workspace = true, optional = true }
 
 [dev-dependencies]
 stilra-test = { workspace = true }
+
+[[example]]
+name = "wallpaper-kernels"
+required-features = ["slideshow"]

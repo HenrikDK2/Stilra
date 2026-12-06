@@ -153,6 +153,20 @@ pub fn decode(mut input: &[u8]) -> Result<Image, Error> {
 
     if encoding == Encoding::Binary {
         input = binary_raster(input, pixel_count * color.channels(), max)?;
+
+        if color == Color::Rgb && max == ONE_BYTE_MAX {
+            let (rgb_pixels, _) = input[..pixel_count * 3].as_chunks::<3>();
+            let pixels = rgb_pixels
+                .iter()
+                .map(|&[red, green, blue]| u32::from_be_bytes([255, red, green, blue]))
+                .collect();
+
+            return Ok(Image {
+                width,
+                height,
+                pixels,
+            });
+        }
     }
 
     let mut samples = Samples {

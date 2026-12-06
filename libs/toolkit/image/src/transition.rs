@@ -16,7 +16,7 @@ pub enum Effect {
 #[derive(Default)]
 pub struct Transition {
     started: Option<u64>,
-    flat_rows: bool,
+    flat_rows: Option<bool>,
     edge: usize,
 }
 
@@ -48,11 +48,28 @@ impl Transition {
 
         let progress = Progress::new(elapsed, slide.duration_ns, slide.width);
 
-        if self.started.is_none()
-            && let Some(old) = slide.old
+        if let Some(old) = slide.old
+            && progress.edge == 0
+            && matches!(slide.effect, Effect::Slide | Effect::Wipe)
+        {
+            let (memory, drawn) = slot;
+
+            if drawn.is_none() {
+                memory.copy_pixels(0, old);
+                *drawn = Some(0);
+            }
+
+            self.started.get_or_insert(now);
+            self.edge = 0;
+            return 0..0;
+        }
+
+        if let Some(old) = slide.old
+            && self.flat_rows.is_none()
+            && !progress.finished
             && matches!(slide.effect, Effect::Slide | Effect::Fade)
         {
-            self.flat_rows = rows_are_flat(old, slide.new, slide.width);
+            self.flat_rows = Some(rows_are_flat(old, slide.new, slide.width));
         }
 
         let frame = Frame {
@@ -62,12 +79,17 @@ impl Transition {
             effect: slide.effect,
             progress,
             previous_edge: self.started.map_or(0, |_| self.edge),
-            flat_rows: self.flat_rows,
+            flat_rows: self.flat_rows.unwrap_or(false),
         };
 
         let damage = draw(slot.0, slot.1, &frame);
         self.edge = progress.edge;
         self.started = (!progress.finished).then(|| self.started.unwrap_or(now));
+
+        if progress.finished {
+            self.flat_rows = None;
+        }
+
         damage.left..damage.right
     }
 }

@@ -63,7 +63,7 @@ def load(path):
         if run in rows[key] or (latency is None) != (key[0] in ("Idle", "Xwayland idle")):
             raise ValueError(f"{path}: invalid repeat {run} for {key}")
 
-        operation, _, _, effects = key
+        operation, _, renderer, effects = key
         areas[key] = row.get("area", row_area(operation, effects))
         count = report["samples"]
 
@@ -80,7 +80,10 @@ def load(path):
         metrics = {name: row[name] for name in RESOURCE_METRICS}
         metrics.update({name: latency[name] for name in LATENCY} if latency else {})
 
-        if operation.endswith("CPU/frame"):
+        if areas[key] == "components" and renderer == "client":
+            # Standalone kernel subprocesses have no compositor or GPU window.
+            metrics = {name: metrics[name] for name in (*LATENCY, "cpu_ns")}
+        elif operation.endswith("CPU/frame"):
             metrics = {"cpu_ns_per_frame": latency["p50"]}
         elif operation.endswith("CPU/event"):
             for name in LATENCY:

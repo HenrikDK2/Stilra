@@ -123,6 +123,7 @@ scripts/checks/lint_rust.py
 scripts/dev/seed-target.py
 scripts/dev/sandbox
 scripts/bench/bench_area_apps.py
+scripts/bench/bench_components.py
 scripts/bench/bench_resources.py
 scripts/bench/bench_suite.py
 scripts/fixtures/icc_fixture.py
