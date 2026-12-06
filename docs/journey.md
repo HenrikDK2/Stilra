@@ -209,6 +209,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/flash` | files-trash |
 | `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
+| Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels at 1.15 | files-trash |
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
 | Show hidden files, size label typography and sort marker | files-trash |

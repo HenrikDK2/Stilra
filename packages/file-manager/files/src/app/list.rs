@@ -178,8 +178,8 @@ impl List {
                 brush,
                 |index| {
                     let id = self.entries.visible()[index];
-                    let selected = self.entries.selected(id);
-                    (selected, (id, self.selection(index, id, selected, now)))
+                    let selection = self.selection(index, id, self.entries.selected(id), now);
+                    (selection, (id, selection))
                 },
                 |brush, row, (id, selection)| {
                     self.paint_entry(

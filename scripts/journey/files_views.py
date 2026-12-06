@@ -2,7 +2,7 @@
 
 import re
 
-from files_drag_trash import click, open_path
+from files_drag_trash import LIST_SOFT, click, open_path
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
 from visuals import deadline, field_caret
@@ -112,7 +112,7 @@ def edit_path(desktop, trace, focus):
 
 
 def details_selection(frame):
-    return bytes(ACCENT) * 12 in frame.crop(250, 98, 220, 32).data
+    return LIST_SOFT * 16 in frame.crop(850, 110, 16, 6).data
 
 
 def inspect_views(desktop, trace):
@@ -121,8 +121,11 @@ def inspect_views(desktop, trace):
         desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
-    desktop.step("see the filename pill and separators in Details")
-    list_frame = desktop.until_frame(details_selection, trigger=lambda: desktop.key("Home"))
+    desktop.step("see a rounded row fill and separators in Details")
+
+    with deadline("Details keyboard selection did not fill the row"):
+        list_frame = desktop.until_frame(details_selection, trigger=lambda: desktop.key("Home"))
+
     list_x, toggle_y = next(
         (620 + offset // 3 + 10, y)
         for y in range(14, 58)
@@ -171,7 +174,6 @@ def inspect_views(desktop, trace):
 
     assert len(row_rules) >= 3, row_rules
     assert all(list_frame.pixel(850, y) == RULE for y in row_rules)
-    assert list_frame.pixel(850, 114) != SELECTION
     assert selected.pixel(icon_x - 4, icon_y) != unselected.pixel(icon_x - 4, icon_y)
     assert selected.pixel(icon_x + 30, icon_y) == FOLDER_RGB
     assert selected.pixel(icon_x - 30, icon_y) == unselected.pixel(icon_x - 30, icon_y)

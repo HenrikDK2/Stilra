@@ -48,6 +48,7 @@ impl ItemClick {
 /// ```
 #[derive(Clone, Copy)]
 pub struct ItemSelection {
+    selected: bool,
     opacity: f32,
     scale: f32,
 }
@@ -72,13 +73,14 @@ impl ItemSelection {
         };
 
         Self {
+            selected,
             opacity,
             scale: 0.93 + 0.07 * eased,
         }
     }
 
     pub(super) fn artwork(self, brush: &mut Brush, area: Rect, hovered: bool) -> Rect {
-        let artwork = area.place(self.scaled(area.width), self.scaled(area.height), 0.5, 0.5);
+        let artwork = self.scaled_artwork(area);
 
         if self.opacity > 0.0 || hovered {
             let tint = if self.opacity > 0.0 {
@@ -92,6 +94,22 @@ impl ItemSelection {
         artwork
     }
 
+    pub(super) fn selected(self) -> bool {
+        self.selected
+    }
+
+    pub(super) fn paint_row(self, brush: &mut Brush, area: Rect, radius: i32) {
+        if self.opacity > 0.0 {
+            brush
+                .painter
+                .fill(area, radius, fade(brush.theme.soft, self.opacity));
+        }
+    }
+
+    pub(super) fn scaled_artwork(self, area: Rect) -> Rect {
+        area.place(self.scaled(area.width), self.scaled(area.height), 0.5, 0.5)
+    }
+
     pub(super) fn scaled(self, size: i32) -> i32 {
         (size as f32 * self.scale).round() as i32
     }
@@ -102,31 +120,22 @@ impl ItemSelection {
         let end = brush
             .text
             .line_end(name, Style::new(13, 500), first, brush.painter.scale());
-        self.label(brush, name[..end].trim_end(), first, true);
+        self.label(brush, name[..end].trim_end(), first);
 
         if end < name.len() {
-            self.label(
-                brush,
-                name[end..].trim_start(),
-                first.offset(0, height),
-                true,
-            );
+            self.label(brush, name[end..].trim_start(), first.offset(0, height));
         }
     }
 
-    pub(super) fn label(self, brush: &mut Brush, value: &str, area: Rect, centered: bool) {
-        let style = if centered {
-            Style::new(13, 500)
-        } else {
-            Style::new(13, 400)
-        };
+    fn label(self, brush: &mut Brush, value: &str, area: Rect) {
+        let style = Style::new(13, 500);
         let scale = brush.painter.scale();
         let Some(label) = brush.text.ellipsized(value, style, area, scale) else {
             return;
         };
 
         let width = scale.logical_ceil(label.width()).min(area.width);
-        let text = area.place(width, area.height, if centered { 0.5 } else { 0.0 }, 0.5);
+        let text = area.place(width, area.height, 0.5, 0.5);
         let ink = brush.theme.text1.lerp(brush.theme.ink, self.opacity);
 
         if self.opacity > 0.0 {
@@ -137,6 +146,12 @@ impl ItemSelection {
         }
 
         label.draw(&mut brush.painter.canvas, text, ink, scale);
+    }
+}
+
+impl From<bool> for ItemSelection {
+    fn from(selected: bool) -> Self {
+        Self::new(selected, None, 0)
     }
 }
 

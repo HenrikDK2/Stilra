@@ -10,6 +10,8 @@ from visuals import deadline, first_map
 
 
 FOCUS = bytes((25, 231, 242))
+LIST_SOFT = bytes((43, 82, 125))
+LIST_ACCENT = bytes((18, 102, 170))
 EMPTY = bytes((49, 86, 119))
 RECEIVER = bytes((135, 47, 105))
 POPOVER = bytes((73, 51, 102))
@@ -249,8 +251,23 @@ def ink_size(frame):
     return max(x) - min(x) + 1, max(y) - min(y) + 1
 
 
+def list_selection_visible(frame):
+    for y in (172, 221):
+        middle = frame.crop(535, y, 12, 1)
+        end = frame.crop(frame.width - 24, y, 12, 1)
+        edge = frame.crop(frame.width - 5, y, 5, 1)
+        name = frame.crop(412, y - 9, 112, 19)
+
+        if middle.data != LIST_SOFT * 12 or end.data != LIST_SOFT * 12:
+            return False
+
+        if LIST_SOFT in edge.data or LIST_ACCENT * 8 in name.data:
+            return False
+
+    return LIST_SOFT not in frame.crop(535, 194, 12, 1).data
+
+
 def move_files(desktop, source, listed, trace):
-    desktop.step("see a neutral drag stack, count badge and highlighted accepting folder")
     folder = source / "Drop"
     folder.mkdir(parents=True)
     item = source / "drag.png"
@@ -260,9 +277,16 @@ def move_files(desktop, source, listed, trace):
     open_path(desktop, source, listed)
     thumbnail = bytes((235, 21, 161))
     desktop.region((240, 145, 300, 49), lambda shot: thumbnail * 8 in shot.data)
-    desktop.pointer("move 600 147", "button left down", "button left up")
-    desktop.key("Shift+Down")
+    desktop.step("see two inset Details selection fills span the row")
 
+    def select_two():
+        click(desktop, 600, 147)
+        desktop.key("Shift+Down")
+
+    with deadline("Details selection did not cover both rows"):
+        desktop.until_frame(list_selection_visible, trigger=select_two)
+
+    desktop.step("see a neutral drag stack, count badge and highlighted accepting folder")
     target = (400, 98, 175, 30)
     icon = (601, 114, 100, 85)
 
@@ -271,7 +295,7 @@ def move_files(desktop, source, listed, trace):
             lambda shot: (
                 FOCUS * 12 in shot.crop(*target).data
                 and thumbnail * 8 in shot.crop(*icon).data
-                and bytes((18, 102, 170)) * 12 in shot.crop(*icon).data
+                and LIST_ACCENT * 12 in shot.crop(*icon).data
             ),
             trigger=lambda: desktop.pointer(
                 "move 600 147", "button left down", "move 660 155", "move 600 113"
@@ -280,6 +304,7 @@ def move_files(desktop, source, listed, trace):
 
     # The accepting row can cross behind the drag surface. Below it, only the badge is accent.
     assert FOCUS not in frame.crop(599, 146, 90, 51).data, "Drag stack has a focus outline"
+    assert list_selection_visible(frame), "Drag sources lost their Details row selection"
     save_preview(desktop, frame, "drag", (240, 80, 550, 125))
 
     desktop.step("see Inter Regular in the Drop row and Move chip")

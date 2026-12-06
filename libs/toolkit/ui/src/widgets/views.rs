@@ -57,7 +57,7 @@ impl ListView {
         self
     }
 
-    /// Leave selected artwork and labels to the row delegate.
+    /// Use rounded, inset row selection with the item's current animation.
     pub fn item_selection(mut self) -> Self {
         self.item_selection = true;
         self
@@ -70,10 +70,10 @@ impl ListView {
             .map(move |index| (index, self.geometry.cell(index, self.scroll)))
     }
 
-    pub fn paint<T>(
+    pub fn paint<T, S: Into<ItemSelection>>(
         self,
         brush: &mut Brush,
-        mut item: impl FnMut(usize) -> (bool, T),
+        mut item: impl FnMut(usize) -> (S, T),
         mut paint: impl FnMut(&mut Brush, Rect, T),
     ) {
         let previous = brush.painter.clip();
@@ -90,17 +90,21 @@ impl ListView {
                 continue;
             }
 
-            let (selected, value) = item(index);
+            let (selection, value) = item(index);
+            let selection = selection.into();
 
-            let (area, radius) = if self.ruled {
+            let (area, radius) = if self.item_selection && selection.selected() {
+                let width = (row.width - 8).max(0);
+                let height = (row.height - 4).max(0);
+                let area = Rect::new(row.x + 4, row.y + 2, width, height);
+                (area, 8)
+            } else if self.ruled {
                 (row, 0)
             } else {
                 (row.inset(2), 8)
             };
 
-            if !self.item_selection || !selected {
-                self.highlight(brush, area, radius, index, selected);
-            }
+            self.highlight(brush, area, radius, index, selection);
 
             if self.ruled {
                 brush.painter.line(
@@ -115,9 +119,16 @@ impl ListView {
         brush.painter.set_clip(previous);
     }
 
-    fn highlight(self, brush: &mut Brush, area: Rect, radius: i32, index: usize, selected: bool) {
-        if selected {
-            brush.painter.fill(area, radius, brush.theme.soft);
+    fn highlight(
+        self,
+        brush: &mut Brush,
+        area: Rect,
+        radius: i32,
+        index: usize,
+        selection: ItemSelection,
+    ) {
+        if selection.selected() {
+            selection.paint_row(brush, area, radius);
 
             if self.cursor == Some(index) {
                 brush.painter.ring(area, radius, 1, brush.theme.accent);
@@ -173,7 +184,7 @@ impl ItemPreview<'_> {
         self.paint_item(brush, area, label, size, ItemSelection::new(false, None, 0));
     }
 
-    /// Paint a list item's artwork and filename with selection and press treatment.
+    /// Paint a list item's artwork and filename, with press scaling on the artwork.
     pub fn paint_item(
         self,
         brush: &mut Brush,
@@ -184,11 +195,11 @@ impl ItemPreview<'_> {
     ) {
         let icon = Rect::new(area.x + 7, area.y, size + 4, area.height);
         let preview = icon.place(size + 2, size + 2, 0.5, 0.5);
-        let preview = selection.artwork(brush, preview, false);
+        let preview = selection.scaled_artwork(preview);
         self.paint(brush, preview, 4, selection.scaled(size));
         let label_area =
             Rect::from_edges(icon.right() + 6, area.y, area.right() - 11, area.bottom());
-        selection.label(brush, label, label_area, false);
+        brush.label_left(label, Style::new(13, 400), label_area, brush.theme.text1);
     }
 }
 

@@ -103,7 +103,7 @@ libs/                shared libraries
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
-      src/widgets/views/selection.rs  list and grid item artwork, filename pills and press animation
+      src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)

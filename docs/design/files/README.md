@@ -8,7 +8,7 @@ Ctrl+L opens the editable path. Enter navigates and Tab completes a directory. B
 
 ## Details and grid
 
-Details view uses regular-weight labels, sortable columns, thin separators and full-row hover. Both views select the artwork with a subtle rounded backing and the filename with an accent pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
+Details view uses regular-weight labels, sortable columns, thin separators and full-row hover. Selected rows and drag source rows use the theme's soft fill with an 8-logical-pixel corner radius and 4-logical-pixel side insets. The fill spans all columns. Grid selection uses a subtle artwork backing and an accent filename pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
 
 ![Dark details view showing the sidebar, path and rows](main.png)
 
@@ -18,7 +18,7 @@ Details view uses regular-weight labels, sortable columns, thin separators and f
 
 During a file drag, the grabbed item's thumbnail, AppImage art or theme icon follows the pointer. Multiple items add a neutral stack with a soft shadow and an accent count badge. A regular-weight label shows the current action and a focus outline marks an accepting folder, sidebar row, breadcrumb or file pane. Hovering over a folder opens it after one second.
 
-![Drag feedback at 1.15 showing the thumbnail, count badge, Move label and target outline](drag.png)
+![Drag feedback at 1.15 showing the thumbnail, count badge, Move label, selected source rows and target outline](drag.png)
 
 Drops default to Move on the same volume and Copy across volumes or into another client. Ctrl requests Copy, Shift requests Move, and Ctrl+Shift requests a link within the same Files window. In Bookmarks, the plus button adds the current folder and a thin line marks the insertion point when reordering.
 
