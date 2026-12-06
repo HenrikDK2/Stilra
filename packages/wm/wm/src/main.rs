@@ -294,6 +294,8 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
         drop(handler);
 
+        profile::Control::apply_toggle(profile.as_mut(), &mut s);
+
         if let Some(x) = &mut xserver {
             x.update(&mut s, &poll, token)?;
         }

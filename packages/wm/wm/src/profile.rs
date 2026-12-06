@@ -3,7 +3,7 @@ mod frames;
 use crate::State;
 use std::{
     cell::RefCell,
-    collections::HashMap,
+    collections::BTreeMap,
     fs,
     io::{self, BufWriter, Write},
     os::fd::AsFd,
@@ -18,16 +18,25 @@ use stilra_trace::profile;
 pub(crate) const TOKEN: u64 = (1 << 57) + 2;
 
 thread_local! {
-    static APP_IDS: RefCell<HashMap<u64, String>> = RefCell::default();
+    static APP_IDS: RefCell<BTreeMap<u64, String>> = RefCell::default();
 }
 
 pub(crate) fn remember_app_id(id: u32, app_id: Option<&str>) {
     if profile::enabled()
         && let Some(app_id) = app_id
+        && app_id.len() <= 1024
     {
         APP_IDS.with_borrow_mut(|ids| {
-            if ids.len() < 32_768 || ids.contains_key(&u64::from(id)) {
-                ids.insert(u64::from(id), app_id.to_owned());
+            let id = u64::from(id);
+
+            if ids.get(&id).is_some_and(|saved| saved == app_id) {
+                return;
+            }
+
+            ids.insert(id, app_id.to_owned());
+
+            if ids.len() > 4096 {
+                ids.pop_first();
             }
         });
     }
@@ -107,6 +116,27 @@ impl Control {
         })
     }
 
+    pub(crate) fn apply_toggle(control: Option<&mut Self>, state: &mut State) {
+        if std::mem::take(&mut state.profile_toggle)
+            && let Some(control) = control
+        {
+            control.toggle(state);
+        }
+    }
+
+    fn toggle(&mut self, state: &State) {
+        let command = if profile::enabled() {
+            remember_live_app_ids(state);
+            profile::stop();
+            "stop"
+        } else {
+            APP_IDS.with_borrow_mut(BTreeMap::clear);
+            profile::start();
+            "start"
+        };
+        let _ = profile::forward_components(&self.path, command);
+    }
+
     pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &State) {
         if !state.dirty.is_empty()
             && let Some(ns) = control.and_then(|control| control.test_stall_ns.take())
@@ -125,7 +155,7 @@ fn run_command(
 ) -> io::Result<String> {
     match command {
         "start" => {
-            APP_IDS.with_borrow_mut(HashMap::clear);
+            APP_IDS.with_borrow_mut(BTreeMap::clear);
             profile::start();
             *test_stall_ns = headless.then(test_stall).flatten();
         }
@@ -172,7 +202,7 @@ fn dump(directory: Option<&Path>, state: &State) -> io::Result<String> {
     };
 
     remember_live_app_ids(state);
-    let snapshot = profile::stop();
+    let snapshot = profile::snapshot();
     fs::create_dir_all(&directory)?;
     write_file(directory.join("wm.trace.json"), |out| {
         snapshot.write_chrome(out)
@@ -195,9 +225,11 @@ fn metadata(out: &mut impl Write, state: &State, recording: &profile::Snapshot) 
     };
     write!(
         out,
-        r#"{{"version":1,"renderer":"{renderer}","dropped_events":{},"outputs":["#,
-        recording.dropped()
+        r#"{{"version":1,"renderer":"{renderer}","dropped_events":{},"overwritten_events":{},"#,
+        recording.dropped(),
+        recording.overwritten()
     )?;
+    out.write_all(br#""outputs":["#)?;
 
     for (index, output) in state.outputs.iter().enumerate() {
         if index != 0 {

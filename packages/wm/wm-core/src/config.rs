@@ -201,6 +201,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["float"] => Action::Float,
         ["fullscreen"] => Action::Fullscreen,
         ["exit"] => Action::Exit,
+        ["profile", "toggle"] => Action::ProfileToggle,
         ["close"] => Action::Close,
         ["share", "private"] => Action::SharePrivate,
         ["share", "stop"] => Action::ShareStop,

@@ -98,6 +98,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           host and guest case workers, each with a private headless login
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
+    profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers

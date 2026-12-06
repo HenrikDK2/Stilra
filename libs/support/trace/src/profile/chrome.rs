@@ -33,8 +33,9 @@ impl Snapshot {
 
         writeln!(
             output,
-            r#"],"displayTimeUnit":"ns","droppedEvents":{}}}"#,
-            self.dropped()
+            r#"],"displayTimeUnit":"ns","droppedEvents":{},"overwrittenEvents":{}}}"#,
+            self.dropped(),
+            self.overwritten()
         )
     }
 }

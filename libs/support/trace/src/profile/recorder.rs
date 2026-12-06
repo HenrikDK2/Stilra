@@ -1,11 +1,7 @@
 use super::Sample;
-use std::{
-    sync::{
-        Arc, LazyLock, Mutex, OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering::*},
-        mpsc::{Receiver, SyncSender, sync_channel},
-    },
-    thread,
+use std::sync::{
+    Arc, LazyLock, Mutex, OnceLock,
+    atomic::{AtomicBool, AtomicUsize, Ordering::*},
 };
 
 const LANES: usize = 16;
@@ -17,10 +13,32 @@ static UNREGISTERED_DROPS: AtomicUsize = AtomicUsize::new(0);
 static NEXT_THREAD: AtomicUsize = AtomicUsize::new(1);
 
 struct Ring {
-    queue: SyncSender<Sample>,
+    samples: Mutex<Lane>,
     claimed: AtomicBool,
-    writing: AtomicBool,
-    dropped: AtomicUsize,
+}
+
+struct Lane {
+    samples: Vec<Sample>,
+    overwritten: usize,
+    next: usize,
+}
+
+impl Lane {
+    fn push(&mut self, sample: Sample) {
+        if self.samples.len() < EVENTS_PER_LANE {
+            self.samples.push(sample);
+        } else {
+            self.samples[self.next] = sample;
+            self.next = (self.next + 1) % EVENTS_PER_LANE;
+            self.overwritten = self.overwritten.saturating_add(1);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.samples.clear();
+        self.next = 0;
+        self.overwritten = 0;
+    }
 }
 
 struct Producer {
@@ -40,7 +58,6 @@ thread_local! {
 
 #[derive(Default)]
 struct Control {
-    receivers: Vec<Receiver<Sample>>,
     epoch: usize,
     snapshot: Snapshot,
 }
@@ -56,6 +73,7 @@ struct Control {
 pub struct Snapshot {
     samples: Arc<[Sample]>,
     dropped: usize,
+    overwritten: usize,
 }
 
 impl Snapshot {
@@ -64,9 +82,14 @@ impl Snapshot {
         &self.samples
     }
 
-    /// Samples lost to full queues or unavailable producer lanes.
+    /// Samples lost because all producer lanes were in use.
     pub fn dropped(&self) -> usize {
         self.dropped
+    }
+
+    /// Older observations replaced by newer samples in the rolling buffer.
+    pub fn overwritten(&self) -> usize {
+        self.overwritten
     }
 }
 
@@ -84,20 +107,24 @@ pub fn enabled() -> bool {
 /// Start a fresh recording, reserving storage before enabling writers.
 pub fn start() {
     let mut control = CONTROL.lock().unwrap();
-    control.stop();
     control.snapshot = Snapshot::default();
-    RINGS.get_or_init(|| {
-        std::array::from_fn(|_| {
-            let (queue, receiver) = sync_channel(EVENTS_PER_LANE);
-            control.receivers.push(receiver);
-            Ring {
-                queue,
-                claimed: AtomicBool::new(false),
-                writing: AtomicBool::new(false),
-                dropped: AtomicUsize::new(0),
-            }
+    EPOCH.store(0, SeqCst);
+    let rings = RINGS.get_or_init(|| {
+        std::array::from_fn(|_| Ring {
+            samples: Mutex::new(Lane {
+                samples: Vec::with_capacity(EVENTS_PER_LANE),
+                overwritten: 0,
+                next: 0,
+            }),
+            claimed: AtomicBool::new(false),
         })
     });
+
+    for ring in rings {
+        ring.samples.lock().unwrap().clear();
+    }
+
+    UNREGISTERED_DROPS.store(0, Relaxed);
     control.epoch = control.epoch.wrapping_add(1).max(1);
     EPOCH.store(control.epoch, SeqCst);
 }
@@ -105,35 +132,41 @@ pub fn start() {
 /// Stop accepting observations and return the most recent recording.
 pub fn stop() -> Snapshot {
     let mut control = CONTROL.lock().unwrap();
-    control.stop();
+
+    if EPOCH.swap(0, SeqCst) != 0 {
+        control.snapshot = collect();
+    }
 
     control.snapshot.clone()
 }
 
-impl Control {
-    fn stop(&mut self) {
-        if EPOCH.swap(0, SeqCst) == 0 {
-            return;
-        }
+/// Copy the retained observations while leaving recording active.
+pub fn snapshot() -> Snapshot {
+    let control = CONTROL.lock().unwrap();
 
-        let mut samples = Vec::new();
-        let mut dropped = UNREGISTERED_DROPS.swap(0, Relaxed);
+    if enabled() {
+        collect()
+    } else {
+        control.snapshot.clone()
+    }
+}
 
-        for (ring, receiver) in RINGS.get().unwrap().iter().zip(&self.receivers) {
-            // A writer either sees the disabled epoch or finishes before we drain.
-            while ring.writing.load(SeqCst) {
-                thread::yield_now();
-            }
+fn collect() -> Snapshot {
+    let mut samples = Vec::new();
+    let mut overwritten = 0usize;
 
-            samples.extend(receiver.try_iter());
-            dropped += ring.dropped.swap(0, Relaxed);
-        }
+    for ring in RINGS.get().unwrap() {
+        let lane = ring.samples.lock().unwrap();
+        samples.extend_from_slice(&lane.samples);
+        overwritten = overwritten.saturating_add(lane.overwritten);
+    }
 
-        samples.sort_unstable_by_key(|sample| sample.timestamp_ns);
-        self.snapshot = Snapshot {
-            samples: samples.into(),
-            dropped,
-        };
+    samples.sort_by_key(|sample| sample.timestamp_ns);
+
+    Snapshot {
+        samples: samples.into(),
+        dropped: UNREGISTERED_DROPS.load(Relaxed),
+        overwritten,
     }
 }
 
@@ -165,25 +198,18 @@ pub(super) fn push(
         }
 
         if let Some(producer) = producer.get() {
-            let ring = producer.ring;
-            ring.writing.store(true, SeqCst);
+            let mut lane = producer.ring.samples.lock().unwrap();
 
-            if EPOCH.load(SeqCst) == epoch {
-                let sample = Sample {
+            if EPOCH.load(Relaxed) == epoch {
+                lane.push(Sample {
                     name,
                     timestamp_ns,
                     duration_ns,
                     args,
                     thread: producer.thread,
                     counter,
-                };
-
-                if ring.queue.try_send(sample).is_err() {
-                    ring.dropped.fetch_add(1, Relaxed);
-                }
+                });
             }
-
-            ring.writing.store(false, SeqCst);
         } else if EPOCH.load(SeqCst) == epoch {
             UNREGISTERED_DROPS.fetch_add(1, Relaxed);
         }

@@ -124,6 +124,9 @@ Tooling:
 | Mod+Shift+P | share private: toggle private mode |
 | Mod+Shift+X | share stop: stop every capture session |
 
+`profile toggle` starts or stops the rolling compositor and component
+recording. Bind it under `keybinds` to enable it. It has no default shortcut.
+
 ## XWayland
 
 - `--xwayland lazy` (default) reserves a display and starts rootless Xwayland on the first connection. `on` starts it at startup. `off` disables the display. Children inherit `DISPLAY` and `XAUTHORITY` when enabled.

@@ -68,6 +68,7 @@ impl State {
             Action::NextKeyboardLayout => self.next_keyboard_layout(),
             Action::SharePrivate | Action::ShareStop => self.share_action(action),
             Action::Exit => self.exit = true,
+            Action::ProfileToggle => self.profile_toggle = !self.profile_toggle,
             Action::Close => self.close_toplevel(),
             Action::Focus(d) | Action::Swap(d) => {
                 self.model.navigate(d, matches!(action, Action::Swap(_)));

@@ -1,0 +1,59 @@
+"""Verify rolling compositor memory through the real keyboard path."""
+
+import json
+import socket
+from pathlib import Path
+
+from visuals import config_edit
+
+
+def verify(desktop):
+    desktop.step("wrap the rolling profile twice and compare compositor residency")
+    endpoint = desktop.home / f"{desktop.env['WAYLAND_DISPLAY']}.profile"
+    first = desktop.home / "profile-first"
+    second = desktop.home / "profile-second"
+    stopped = desktop.home / "profile-stopped"
+
+    def command(message):
+        control.sendto(message.encode(), str(endpoint))
+        return control.recv(4096).decode()
+
+    def capture(folder):
+        assert command(f"dump {folder}") == f"ok {folder}"
+        session = json.loads((folder / "session.json").read_text())
+        events = json.loads((folder / "wm.trace.json").read_text())["traceEvents"]
+        keys = [event for event in events if event["name"] == "key-dispatch"]
+        assert session["overwritten_events"] > 0 and keys, session
+        process = Path(f"/proc/{keys[-1]['pid']}/smaps_rollup")
+        resident = next(
+            line for line in process.read_text().splitlines() if line.startswith("Rss:")
+        )
+
+        return session["overwritten_events"], keys[0]["ts"], int(resident.split()[1])
+
+    def binding(config):
+        return config + "\nkeybinds {\n Mod+F10 = profile toggle\n}\n"
+
+    def wrap():
+        # Each helper roundtrip drains the virtual keyboard requests before the next batch.
+        for _ in range(144):
+            desktop.key(*(("Escape",) * 128))
+
+    with config_edit(desktop, binding), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
+        control.bind(str(desktop.home / "profile-test"))
+        desktop.key("Super+F10")
+
+        try:
+            wrap()
+            assert not first.exists()
+            old_count, old_time, old_rss = capture(first)
+            wrap()
+            new_count, new_time, new_rss = capture(second)
+            assert new_count > old_count and new_time > old_time
+            assert new_rss <= old_rss + 4096, (old_rss, new_rss)
+            desktop.key("Super+F10")
+            frozen = capture(stopped)[:2]
+            desktop.key(*(("Escape",) * 32))
+            assert capture(stopped)[:2] == frozen
+        finally:
+            assert command("stop") == "ok"

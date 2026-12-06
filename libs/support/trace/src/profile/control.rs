@@ -1,4 +1,4 @@
-use super::{start, stop};
+use super::{snapshot, start, stop};
 use std::{
     cell::RefCell,
     fs,
@@ -164,7 +164,7 @@ fn dump_component(directory: &Path) -> io::Result<()> {
         return Err(io::Error::other("profile directory must be absolute"));
     }
 
-    let recording = stop();
+    let recording = snapshot();
     let executable = std::env::current_exe()?;
     let component = executable
         .file_name()
