@@ -1,0 +1,86 @@
+"""Combine Chrome Trace Event exports on CLOCK_MONOTONIC."""
+
+import json
+from itertools import chain
+
+from .resources import gpu_memory, intervals
+
+
+def counter(name, ns, pid, args):
+    return {
+        "name": name,
+        "cat": "system",
+        "ph": "C",
+        "pid": pid,
+        "tid": 0,
+        "ts": ns / 1000,
+        "args": {key: value for key, value in args.items() if value is not None},
+    }
+
+
+def counters(samples, ticks):
+    for sample in samples:
+        stamp = sample["mono_ns"]
+        system = sample["system"]
+
+        for resource, fields in system["psi"].items():
+            yield counter(f"PSI {resource}", stamp, 0, fields)
+
+        if system["cpu_freq_khz"]:
+            yield counter("CPU frequency (kHz)", stamp, 0, system["cpu_freq_khz"])
+
+        if system["load"]:
+            yield counter(
+                "System load", stamp, 0, dict(zip(("1min", "5min", "15min"), system["load"]))
+            )
+
+        for process in sample["processes"]:
+            memory = {key: process[key] for key in ("pss_kib", "uss_kib", "rss_kib", "fds")}
+            memory["gpu_memory_bytes"] = gpu_memory(process)
+            yield counter("Process resources", stamp, process["pid"], memory)
+
+    for _, end, rows in intervals(samples, ticks):
+        for process, row in rows:
+            cpu = row["cpu_seconds"]
+            stats = {
+                "cpu_percent": 100 * cpu / row["seconds"] if cpu is not None else None,
+                "gpu_ns": row["gpu_ns"],
+                "runqueue_ns": row["runqueue_ns"],
+                "voluntary_switches": row["voluntary"],
+            }
+            yield counter("Process activity", end, process["pid"], stats)
+
+
+def exports(paths, dropped, applied):
+    for path in paths:
+        data = json.loads(path.read_text())
+        dropped[path.name] = data.get("droppedEvents", 0)
+
+        for event in data["traceEvents"]:
+            if path.name == "wm.trace.json" and event.get("name") == "surface-applied":
+                args = event.get("args", {})
+                surface, commit = args.get("arg0"), args.get("arg1")
+
+                if isinstance(surface, int) and isinstance(commit, int):
+                    applied.setdefault(surface, set()).add(commit)
+
+            yield event
+
+
+def merge(directory, samples, ticks, target):
+    paths = sorted(directory.glob("*.trace.json"))
+    dropped = {}
+    applied = {}
+    events = chain(exports(paths, dropped, applied), counters(samples, ticks))
+
+    with target.open("w") as stream:
+        stream.write('{"displayTimeUnit":"ns","traceEvents":[')
+        separator = ""
+
+        for event in events:
+            stream.write(separator + json.dumps(event, separators=(",", ":"), allow_nan=False))
+            separator = ","
+
+        stream.write("]}")
+
+    return dropped, applied

@@ -83,6 +83,7 @@ overrides the wide default.
 | `bin/screenshot` | screenshot-region |
 | `bin/stilra-greeter` | greeter-choices |
 | `bin/stilra-polkit` | polkit |
+| `bin/stilra-profile` | terminal |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |
 | `bin/wm` | windows |

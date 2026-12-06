@@ -24,6 +24,7 @@ packages/<component>/<crate>/
                      `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
                      `packages/wm/wm-bench/src/surface_probe.rs`: pending frame callback workload
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
+    stilra-profile/  bin `stilra-profile`: desktop capture and offline report command
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
       src/picker/host_configure.rs  picker surface configure handling
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
@@ -94,6 +95,7 @@ libs/                shared libraries
     log/             lib `stilra-log`: component diagnostics, app append files, shared rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
+    profile/         Python stdlib profile library: capture lifecycle, procfs sampling, Perfetto merge, analysis
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           host and guest case workers, each with a private headless login
     apps.py          terminal, launcher, browser and application logs
@@ -138,6 +140,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
+- [Desktop profiling](profiling.md): capture and report guide
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order

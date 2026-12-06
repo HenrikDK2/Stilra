@@ -29,7 +29,10 @@ let
   '';
   source = pkgs.lib.fileset.toSource {
     root = ../../.;
-    fileset = pkgs.lib.fileset.unions [ ../../scripts ../../packages/wm/wm-portal/data ../../packages/file-manager/files/data ];
+    fileset = pkgs.lib.fileset.unions [
+      ../../scripts ../../packages/wm/wm-portal/data ../../packages/file-manager/files/data
+      ../../packages/wm/stilra-profile ../../libs/support/profile
+    ];
   };
   python = pkgs.python3.withPackages (p: [ p.jeepney ]);
   path = pkgs.lib.makeBinPath (with pkgs; [
@@ -45,7 +48,7 @@ in pkgs.writeShellScript "guest-journey" ''
   root=$(mktemp -d "$HOME/guest-journey.XXXXXXXX")
   trap 'rm -rf "$root"' EXIT
   cd "$root"
-  cp -r ${source}/scripts ${source}/packages .
+  cp -r ${source}/scripts ${source}/packages ${source}/libs .
   chmod -R u+w scripts packages
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
