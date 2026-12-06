@@ -29,6 +29,7 @@ mod hit;
 mod host;
 mod host_bind;
 mod host_color;
+mod host_configure;
 mod host_events;
 mod host_outcome;
 mod host_paint;

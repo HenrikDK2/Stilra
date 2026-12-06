@@ -2,7 +2,6 @@
 use super::{
     PickOutcome,
     bind::BindOutcome,
-    color_ui::ColorUi,
     consent::Decision,
     data::Catalog,
     host::Host,
@@ -10,13 +9,11 @@ use super::{
     layout::Layout,
     model::Model,
     pointer,
-    region_ui::RegionUi,
     session::Event,
-    surface::{Kind, Surface},
+    surface::Kind,
 };
 
 use crate::protocol::share::wm_share_consent_v1::Answer;
-use stilra_wlclient::{Scale, Size};
 
 impl Host {
     /// The wm connection or the timer woke the portal.
@@ -90,14 +87,7 @@ impl Host {
             }
             Event::Entered(kind) => kind == Kind::Color,
             Event::Scale => true,
-            Event::BufferScale(kind, proxy, factor) => self
-                .surface_mut(kind)
-                .filter(|surface| surface.surface() == &proxy)
-                .is_some_and(|surface| {
-                    let before = surface.scale();
-                    surface.set_fallback(Scale::from_integer(factor.max(1)));
-                    surface.scale() != before
-                }),
+            Event::BufferScale(kind, proxy, factor) => self.buffer_scale(kind, &proxy, factor),
             Event::Key(Kind::Color, key) => {
                 let reply = self
                     .active
@@ -182,85 +172,6 @@ impl Host {
                     .map(|region| region.pointer(input));
 
                 self.region_reply(reply)
-            }
-        }
-    }
-
-    fn surface_mut(&mut self, kind: Kind) -> Option<&mut Surface> {
-        match kind {
-            Kind::Picker => self
-                .active
-                .as_mut()
-                .and_then(|active| active.surface.as_mut()),
-            Kind::Region => self
-                .active
-                .as_mut()
-                .and_then(|active| active.region_surface.as_mut()),
-            Kind::Color => self
-                .active
-                .as_mut()
-                .and_then(|active| active.color_surface.as_mut()),
-            Kind::Consent => self.consent.as_mut().map(|consent| &mut consent.surface),
-            Kind::Bind => self.bind.as_mut().map(|bind| &mut bind.surface),
-            Kind::Access => self.access.as_mut().map(|dialog| &mut dialog.surface),
-        }
-    }
-
-    fn configure(&mut self, kind: Kind, size: Size) {
-        let Some(surface) = self.surface_mut(kind) else {
-            return;
-        };
-
-        surface.configure(size);
-
-        let (width, height) = (size.width as i32, size.height as i32);
-
-        match kind {
-            Kind::Picker => {
-                self.preselect();
-            }
-            Kind::Consent | Kind::Access => {}
-            Kind::Bind => {
-                if let Some(bind) = &mut self.bind {
-                    bind.ui.resize(height);
-                }
-            }
-            Kind::Color => {
-                if let Some(active) = &mut self.active {
-                    active
-                        .color
-                        .get_or_insert_with(|| ColorUi::new(width, height));
-                }
-            }
-            Kind::Region => {
-                let (Some(active), Some(link)) = (&mut self.active, &self.link) else {
-                    return;
-                };
-
-                active.region.get_or_insert_with(|| {
-                    let name = active
-                        .region_output
-                        .as_deref()
-                        .or_else(|| link.state.output_of(Kind::Picker))
-                        .unwrap_or_default();
-                    let last = link
-                        .state
-                        .feed
-                        .catalog
-                        .last_region
-                        .as_ref()
-                        .filter(|last| last.output == name)
-                        .map(|last| {
-                            stilra_ui::Rect::new(
-                                last.x,
-                                last.y,
-                                last.width as i32,
-                                last.height as i32,
-                            )
-                        });
-
-                    RegionUi::new(name.to_owned(), width, height, !active.region_only, last)
-                });
             }
         }
     }

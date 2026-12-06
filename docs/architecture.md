@@ -18,6 +18,7 @@ packages/<component>/<crate>/
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
+      src/picker/host_configure.rs  picker surface configure handling
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
