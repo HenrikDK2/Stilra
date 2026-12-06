@@ -104,14 +104,24 @@ impl FontIndex {
             return Some(path);
         }
 
-        self.records
-            .iter()
-            .filter(|(_, record)| {
-                record.family.eq_ignore_ascii_case(family_or_path)
-                    || record.aliases.eq_ignore_ascii_case(family_or_path)
-            })
-            .min_by_key(|(_, record)| style_rank(&record.style, style))
-            .map(|(path, _)| path.as_path())
+        let find = |family: &str| {
+            self.records
+                .iter()
+                .filter(|(_, record)| {
+                    record.family.eq_ignore_ascii_case(family)
+                        || record.aliases.eq_ignore_ascii_case(family)
+                })
+                .min_by_key(|(_, record)| style_rank(&record.style, style))
+                .map(|(path, _)| path.as_path())
+        };
+
+        find(family_or_path).or_else(|| {
+            if family_or_path.eq_ignore_ascii_case("Inter") {
+                find("Inter Variable")
+            } else {
+                None
+            }
+        })
     }
 
     /// Load the configured face and available panel fallback families, in order.

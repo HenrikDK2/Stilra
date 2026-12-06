@@ -1,7 +1,4 @@
-use crate::{
-    Face, Read,
-    outline::{Outline, Point},
-};
+use crate::{Face, Read, outline::Point};
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -18,12 +15,6 @@ const MAX_MASK_PIXELS: usize = 4_194_304;
 
 /// Largest pixel size that receives coverage darkening.
 const DARKEN_MAX_PX: f32 = 16.;
-
-/// Fit stems in small UI text, including 13 logical px at 2×.
-const STEM_SNAP_MAX_PX: f32 = 26.;
-
-/// Ignore short details when choosing a stem edge.
-const MIN_STEM_EDGE_PX: f32 = 3.;
 
 /// Subpixel offsets per pixel.
 const SUBPIXEL_STEPS: u8 = 4;
@@ -62,7 +53,6 @@ impl Bounds {
 
 impl Face<'_> {
     /// Offset is in quarters of a pixel. Place the bitmap at the rounded baseline.
-    /// At phase zero, small glyphs align their dominant vertical edge to the pixel grid.
     pub fn raster(&self, id: u16, quarter: u8, darken: bool) -> Option<Bitmap> {
         let mut budget = OUTLINE_GLYPH_BUDGET;
         let mut outline = self.font.outline(id, &self.coords, 0, &mut budget)?;
@@ -72,13 +62,7 @@ impl Face<'_> {
         // Scale to pixels with y pointing down, apply the horizontal offset,
         // and stretch vertically so the x-height lands on a whole pixel.
         let mut bounds = Bounds::EMPTY;
-        let phase = quarter % SUBPIXEL_STEPS;
-
-        let offset = if phase == 0 && self.px <= STEM_SNAP_MAX_PX {
-            stem_offset(&outline, scale)
-        } else {
-            f32::from(phase) * 0.25
-        };
+        let offset = f32::from(quarter % SUBPIXEL_STEPS) * 0.25;
 
         for point in &mut outline.points {
             point.x = point.x * scale + offset;
@@ -145,40 +129,6 @@ impl Face<'_> {
         } else {
             1.
         }
-    }
-}
-
-/// Translate the whole outline to sharpen one side of the dominant stem.
-/// A translation preserves stem width, counters and the layout advance.
-fn stem_offset(outline: &Outline, scale: f32) -> f32 {
-    let mut start = 0;
-    let mut longest = 0.;
-    let mut anchor: f32 = 0.;
-
-    for &end in &outline.ends {
-        let mut previous = outline.points[end];
-
-        for &point in &outline.points[start..=end] {
-            if previous.on && point.on && previous.x == point.x {
-                let length = (previous.y - point.y).abs() * scale;
-                let edge = point.x * scale;
-
-                if length > longest || (length == longest && edge < anchor) {
-                    longest = length;
-                    anchor = edge;
-                }
-            }
-
-            previous = point;
-        }
-
-        start = end + 1;
-    }
-
-    if longest >= MIN_STEM_EDGE_PX {
-        anchor.round() - anchor
-    } else {
-        0.
     }
 }
 
