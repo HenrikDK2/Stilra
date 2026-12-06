@@ -4,7 +4,8 @@ from contextlib import ExitStack
 import time
 
 from files_cases import click
-from visuals import BLUE, TIMEOUT_SCALE, config_edit, deadline, first_map, outline
+from layout_flow import FOCUS
+from visuals import BLUE, TIMEOUT_SCALE, config_edit, deadline, desktop_color, first_map, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
 
@@ -26,6 +27,41 @@ def dock_reflow(desktop, dock_x, dock_y):
 
     with deadline("trailing Foot tile did not disappear"):
         desktop.until_frame(lambda frame: not trailing_tile(frame))
+
+
+def accent_outline(desktop):
+    def expect_outline(color):
+        def matches(frame):
+            x = frame.width // 2
+            return frame.pixel(x, 0) == frame.pixel(x, frame.height - 1) == tuple(color)
+
+        with deadline(f"focused foot outline did not match accent #{color.hex()}"):
+            desktop.until_frame(matches)
+
+    desktop.step("match the default focused foot outline to the primary accent")
+
+    with ExitStack() as stack:
+        client(stack, desktop, FOOT, FOOT_MAP)
+        expect_outline(FOCUS)
+
+        custom = bytes.fromhex("22bd91")
+        desktop.step("reload only the accent and check the focused outline changes")
+
+        def custom_accent(config):
+            setting = f"    accent = #{custom.hex()}\n"
+
+            if "theme {" in config:
+                return config.replace("    accent = @default\n", setting)
+
+            return config + "\ntheme {\n" + setting + "}\n"
+
+        with config_edit(desktop, custom_accent):
+            expect_outline(custom)
+
+        expect_outline(FOCUS)
+
+    with deadline("closing foot did not reveal the desktop"):
+        desktop_color(desktop, BLUE)
 
 
 def minimize_windows(desktop, foot_tile):

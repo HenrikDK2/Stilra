@@ -26,7 +26,7 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
-from window_focus import danish_text, keyboard_focus, minimize_windows
+from window_focus import accent_outline, danish_text, keyboard_focus, minimize_windows
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -194,6 +194,9 @@ gestures {
     desktop.step("open foot in an isolated workspace")
 
     try:
+        if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+            accent_outline(desktop)
+
         if desktop.env["WM_BENCH_SIZE"] != "5120x1440":
             if desktop.env.get("XKB_DEFAULT_LAYOUT") == "dk":
                 desktop.step("type Danish letters and close foot during its opening animation")

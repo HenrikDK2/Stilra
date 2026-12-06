@@ -8,7 +8,7 @@ use stilra_config::Theme;
 /// use wm_core::config::Outline;
 ///
 /// let outline = Outline::default();
-/// assert_eq!(outline.active, [0x44, 0xa4, 0xda, 0xff]);
+/// assert_eq!(outline.active, [0xf5, 0xa5, 0x24, 0xff]);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Outline {

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from directory_events import CREATE, DirectoryEvents
 from frame_pixels import Frame
+from layout_flow import FOCUS
 from portal_cases import DESKTOP, SCRIPTS, Bus, prepare_app_entries, register_app, signals
 from private_bus import private_bus
 from share_real_portal import Cast
@@ -269,11 +270,17 @@ def exercise_window(desktop, lines, size):
         for start, end, difference in zip(before, after, (120, 70), strict=True)
     ), (before, after)
 
-    # Fullscreen changes the red window outline back to the blue tiled outline.
-    outline = (820, 1078)
-    desktop.until_frame(lambda frame: frame.pixel(*outline)[0] > 170)
-    desktop.key("Super+f")
-    desktop.until_frame(lambda frame: frame.pixel(*outline)[2] > 170)
+    # Leaving fullscreen puts the focus outline outside the recording ring.
+    edge = (820, 1078)
+
+    with deadline("fullscreen share did not show the recording ring"):
+        desktop.until_frame(lambda frame: frame.pixel(*edge) == (242, 85, 90))
+
+    with deadline("leaving fullscreen did not restore the focused outline"):
+        desktop.until_frame(
+            lambda frame: frame.pixel(*edge) == tuple(FOCUS),
+            trigger=lambda: desktop.key("Super+f"),
+        )
 
 
 def stop_from_panel(desktop, cast):

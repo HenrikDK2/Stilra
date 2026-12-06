@@ -259,7 +259,7 @@ animations {
 }
 
 theme {
-    outline-active   = #44a4da     # #rrggbb or #rrggbbaa
+    outline-active   = #f5a524     # #rrggbb or #rrggbbaa; defaults to accent
     outline-inactive = #363e44
 }
 ```

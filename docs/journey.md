@@ -83,6 +83,8 @@ After logout it checks the Vulkan compose stage records.
 Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 95% cadence assertion still fails.
 
+`windows` checks the focused foot outline against the default accent and
+checks that an accent-only config reload recolors it on both renderers at 1.15.
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks Shift-drag previews and two consecutive drops
 into empty zones. The second drag follows the pointer from the current tile.

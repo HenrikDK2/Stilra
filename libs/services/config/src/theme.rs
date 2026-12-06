@@ -83,7 +83,7 @@ palette! {
     /// Text on a `rec` fill.
     on_rec = "on-rec", 0xffffffff;
     success = "success", 0x4cc38aff;
-    outline_active = "outline-active", 0x44a4daff;
+    outline_active = "outline-active", 0xf5a524ff;
     outline_inactive = "outline-inactive", 0x363e44ff;
     banner_text = "banner-text", 0xf0ede7ff;
     banner_muted = "banner-muted", 0xaaaeb1ff;
@@ -169,6 +169,7 @@ impl Theme {
     ) {
         let mut active = None;
         let mut accent = None;
+        let mut outline = None;
 
         for (key, value) in settings {
             if key == "frost" {
@@ -201,12 +202,18 @@ impl Theme {
             match key {
                 "ws-active" => active = Some(rgba),
                 "accent" => accent = Some(rgba),
+                "outline-active" => outline = Some(rgba),
                 _ => {}
             }
         }
 
         if let Some(color) = active.or(accent) {
             self.active = color;
+        }
+
+        // The focused window outline follows the accent unless set explicitly.
+        if let Some(color) = outline.or(accent) {
+            self.outline_active = color;
         }
     }
 }
