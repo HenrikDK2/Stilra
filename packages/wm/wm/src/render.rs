@@ -56,6 +56,7 @@ impl State {
             return changed;
         }
 
+        self.ensure_software_frame();
         self.materialize_visible_scaled_pixels();
 
         if self.first_buffer.is_some()

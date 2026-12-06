@@ -1,96 +1,23 @@
 use super::canvas::{Area, Canvas, Paint};
 use super::ffi::*;
-use super::staging::Staging;
 use super::texture::{
     Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 };
 
-use super::{Format, QuadPipelines};
+use super::Format;
 
-use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::null;
-use std::rc::Rc;
 
 /// Texture pixels are 4-byte BGRA or ARGB words.
 const BYTES_PER_PIXEL: usize = 4;
-
-/// Smallest staging chunk; larger uploads round up to a power of two.
-const MIN_CHUNK_SIZE: usize = 64 * 1024;
-
-/// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
-const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
 /// `VK_IMAGE_ASPECT_COLOR_BIT`.
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
 /// `VK_IMAGE_LAYOUT_GENERAL`: textures stay in this layout after creation.
 const IMAGE_LAYOUT_GENERAL: u32 = 1;
-
-/// One persistent staging buffer and the bytes reserved in it this frame.
-struct Chunk {
-    staging: Staging,
-    used: usize,
-}
-
-/// Write cursor wraps only after the previous submission completes.
-#[derive(Default)]
-pub(super) struct UploadRing {
-    chunks: Vec<Chunk>,
-    /// First chunk that may still have room; earlier chunks are full this frame.
-    index: usize,
-    /// Copies were recorded since the last `Canvas::flush_uploads`.
-    unflushed: Cell<bool>,
-    /// A pass that may sample textures was recorded this frame.
-    sampled: Cell<bool>,
-}
-
-impl UploadRing {
-    pub(super) fn capacity_bytes(&self) -> usize {
-        self.chunks.iter().map(|chunk| chunk.staging.len()).sum()
-    }
-
-    /// Empties every chunk for the next frame. Call only after the previous
-    /// submission completed.
-    pub fn rewind(&mut self) {
-        for chunk in &mut self.chunks {
-            chunk.used = 0;
-        }
-
-        self.index = 0;
-        self.unflushed.set(false);
-        self.sampled.set(false);
-    }
-
-    /// Reserves `size` bytes in the first chunk with room at or after the cursor,
-    /// appending a new chunk when none fits. Returns the chunk and the reserved offset.
-    fn reserve(
-        &mut self,
-        graphics: &Rc<QuadPipelines>,
-        size: usize,
-        alignment: usize,
-    ) -> Result<(&mut Staging, usize)> {
-        while let Some(chunk) = self.chunks.get_mut(self.index) {
-            if chunk.staging.len() - chunk.used.next_multiple_of(alignment) >= size {
-                break;
-            }
-
-            self.index += 1;
-        }
-
-        if self.index == self.chunks.len() {
-            let capacity = size.next_power_of_two().max(MIN_CHUNK_SIZE);
-            let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
-            self.chunks.push(Chunk { staging, used: 0 });
-        }
-
-        let chunk = &mut self.chunks[self.index];
-        let offset = chunk.used.next_multiple_of(alignment);
-        chunk.used = offset + size;
-        Ok((&mut chunk.staging, offset))
-    }
-}
 
 impl Canvas {
     /// Makes this frame's texture copies visible to the passes after it.

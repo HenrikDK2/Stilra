@@ -128,6 +128,18 @@ def terminal_profile(desktop):
     assert any(row["source"] == "Profiler ring entries" for row in memory["diagnostics"]), memory
     canvas = "Vulkan canvas" if result["session"]["renderer"] == "vulkan" else "Software canvas"
     assert any(row["source"] == canvas and row["peak"] > 0 for row in memory["owners"]), memory
+
+    if canvas == "Vulkan canvas":
+        desktop.step("verify Vulkan keeps only warm staging after releasing excess uploads")
+
+        for row in memory["owners"]:
+            if row["source"] == "Software canvas":
+                assert row["first"] == 0, row
+
+        staging = [row for row in memory["owners"] if row["source"] == "Vulkan upload staging"]
+        assert staging, memory
+        assert all(row["last"] == 512 * 1024 for row in staging), staging
+
     assert "## Memory" in (folder / "report.md").read_text()
     findings = result["findings"]
     assert findings and findings[0]["cause"] == "compose_over_budget", findings

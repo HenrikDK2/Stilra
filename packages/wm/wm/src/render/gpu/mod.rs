@@ -15,7 +15,9 @@ mod offscreen;
 mod options;
 mod propagation;
 mod scene;
+mod staging;
 use crate::{render::Damage, state::State, trace::Event};
+pub(crate) use staging::STAGING_IDLE;
 
 pub use options::Selection;
 use std::collections::HashMap;
@@ -31,6 +33,7 @@ pub struct Renderer {
     damage: HashMap<u32, ((i32, i32), Damage)>,
     pending: Option<OwnedFd>,
     capture: capture::Readback,
+    staging: staging::StagingIdle,
     software: bool,
     completed_callbacks: bool,
     propagation: propagation::Propagation,
@@ -98,6 +101,7 @@ impl Renderer {
             damage: HashMap::new(),
             pending: None,
             capture: capture::Readback::default(),
+            staging: staging::StagingIdle::default(),
             software: true,
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),

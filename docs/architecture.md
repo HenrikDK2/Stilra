@@ -18,6 +18,7 @@ packages/<component>/<crate>/
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
       src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing
+      src/render/gpu/staging.rs  Idle Vulkan upload staging reclamation
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain and copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
       tests/support/  Wayland flow client fixtures, including packed RGBA dma-buf import and feedback

@@ -80,7 +80,7 @@ impl Options {
             output_color::start_with_target(
                 s,
                 settings,
-                super::Pixels::Memory(vec![0; s.frame.len() / 4].into()),
+                super::Pixels::Memory(vec![0; s.frame_bytes() / 4].into()),
             );
         } else {
             let settings = Settings {

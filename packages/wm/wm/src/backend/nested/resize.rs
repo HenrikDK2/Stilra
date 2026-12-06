@@ -21,7 +21,7 @@ impl Slot {
         state: &State,
         tag: usize,
     ) -> io::Result<Self> {
-        let (memory, pool) = ShmPool::mapped(shm, queue, state.frame.len())?;
+        let (memory, pool) = ShmPool::mapped(shm, queue, state.frame_bytes())?;
         let size = (state.w, state.h);
         let buffer = pool.packed_buffer(size, wl_shm::Format::Xrgb8888, tag);
         let pq = state
