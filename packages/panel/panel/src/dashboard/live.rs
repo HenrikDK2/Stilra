@@ -61,9 +61,17 @@ pub struct Capture {
     popover: Option<Popover>,
     /// Session list or grants changed since the main loop last looked.
     pub changed: bool,
+    test_tick_on_press: bool,
 }
 
 impl Capture {
+    pub fn new() -> Self {
+        Self {
+            test_tick_on_press: std::env::var_os("WM_TEST_PANEL_CLOCK_ON_PRESS").is_some(),
+            ..Self::default()
+        }
+    }
+
     /// Applies a capture event; other events are ignored.
     pub fn handle(&mut self, panel: &WmPanelV1, event: Event) {
         match event {
@@ -142,10 +150,14 @@ impl Capture {
         self.popover.as_ref().unwrap()
     }
 
-    /// Drops the cached layout, for example after the elapsed text moved on.
+    /// Drops the cached layout and pointer state when the buttons can change.
     pub fn invalidate(&mut self) {
-        self.popover = None;
         self.pointer = Interact::default();
+        self.refresh_popover();
+    }
+
+    fn refresh_popover(&mut self) {
+        self.popover = None;
         self.changed = true;
     }
 
@@ -158,7 +170,14 @@ impl Capture {
 
     /// Left button down over a popover button. True when the popover must repaint.
     pub fn press(&mut self) -> bool {
-        self.pointer.press().is_some()
+        let pressed = self.pointer.press().is_some();
+
+        // The journey delivers the minute refresh between the two button edges.
+        if pressed && std::mem::take(&mut self.test_tick_on_press) {
+            self.tick();
+        }
+
+        pressed
     }
 
     /// Left button up: the button pressed and still hovered runs.
@@ -203,7 +222,7 @@ impl Capture {
     /// The minute tick: elapsed times in the popover move on.
     pub fn tick(&mut self) {
         if !self.sessions.is_empty() {
-            self.invalidate();
+            self.refresh_popover();
         }
     }
 }

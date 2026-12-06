@@ -77,6 +77,9 @@ def run(root, binaries, renderer, cases, wide=False):
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
 
+        if "webrtc-share" in cases:
+            env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
+
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
 
