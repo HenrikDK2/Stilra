@@ -223,6 +223,18 @@ impl State {
         }
 
         self.surfaces.retain_mut(|s| {
+            let alive = s.obj.is_alive();
+
+            if !alive
+                && !s.callbacks.is_empty()
+                && let Some(handle) = s.obj.handle().upgrade()
+            {
+                for callback in s.callbacks.drain(..) {
+                    // The client may outlive its surface and still own these IDs.
+                    let _ = handle.destroy_object::<Self>(&callback.id());
+                }
+            }
+
             if s.gone() {
                 s.cancel_map_timeout(&mut self.mapping_log);
 
@@ -283,8 +295,8 @@ impl State {
                 s.stack = 0;
             }
 
-            has_alpha |= s.obj.is_alive() && s.mapped && s.alpha;
-            s.obj.is_alive()
+            has_alpha |= alive && s.mapped && s.alpha;
+            alive
         });
 
         if !has_alpha && !self.row_scratch.is_empty() {
