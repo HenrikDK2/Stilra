@@ -352,6 +352,10 @@ impl State {
             self.backdrop.damage(id, rect, &mut self.dirty);
         }
 
+        if let Some(id) = opened {
+            self.panel.launch_surface_mapped(id);
+        }
+
         if map_change {
             self.arrange()
         } else if self.surfaces[index].ime_popup.is_some() {

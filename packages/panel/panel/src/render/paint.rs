@@ -8,6 +8,7 @@ mod card;
 mod detail;
 #[path = "../rail/paint/dock_icon.rs"]
 mod dock_icon;
+pub(crate) use dock_icon::dock_icon_rect;
 #[path = "../dashboard/paint/drawer.rs"]
 mod drawer;
 #[path = "../rail/paint/tray.rs"]
@@ -137,6 +138,7 @@ impl<'a> Painter<'a> {
         content: &mut Content,
         origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
         calendar_open: bool,
+        launching: Option<(&crate::desktop::Launches, std::time::Instant)>,
     ) {
         use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
@@ -201,8 +203,9 @@ impl<'a> Painter<'a> {
             self.app_icon(
                 rail,
                 i,
-                (&mut content.icons, &mut content.text),
+                (&mut content.icons, &mut content.text, theme),
                 colors.icon,
+                launching,
             );
 
             if let Kind::Tray(id) = widget.kind {

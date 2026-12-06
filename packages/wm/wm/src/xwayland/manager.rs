@@ -53,6 +53,7 @@ struct Window {
     states: Vec<u32>,
     titles: crate::handlers::foreign_toplevel::XTitles,
     class: Vec<u8>,
+    startup_id: Option<String>,
     class_changed: bool,
     /// WM_HINTS asks for attention.
     urgent: bool,

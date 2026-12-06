@@ -84,10 +84,14 @@ impl Content {
         let numbers = desktop.visible_workspaces();
         let running = desktop.app_ids();
 
-        let apps = match self.config.dock.as_deref() {
+        let mut apps = match self.config.dock.as_deref() {
             Some(bookmarks) => self.dock.plan(bookmarks, &running),
             None => self.dock.plan_defaults(&DEFAULT_GROUPS, &running),
         };
+
+        for key in desktop.launches.keys() {
+            self.dock.include_launch(&mut apps, key);
+        }
 
         widgets::Plan { numbers, apps }
     }

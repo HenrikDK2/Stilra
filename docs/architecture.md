@@ -14,6 +14,7 @@ packages/<component>/<crate>/
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
+      src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain and copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
@@ -35,6 +36,7 @@ packages/<component>/<crate>/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
+      src/session/desktop/launch.rs  launch feedback state, pulse and expiry
       src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
       examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
@@ -90,6 +92,7 @@ libs/                shared libraries
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
       src/widgets/  themed controls, including tooltip content, list choices, drag feedback and file removal menu rows
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
+      src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
@@ -122,6 +125,7 @@ libs/                shared libraries
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     launch_survival.py  app lifetime across Files and panel exits
+    dock_launch.py   dock launch pulse, first window settle and no-window expiry
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  run scripts, AppImages and a real terminal from Files
     files_scroll.py  retained Files rows after wheel input

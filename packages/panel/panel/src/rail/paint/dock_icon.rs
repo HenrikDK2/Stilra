@@ -1,10 +1,11 @@
 //! App tile icons: the theme icon, else the app's initial on a round badge.
 
 use super::Painter;
-use crate::text::Style;
+use crate::{desktop::Launches, text::Style};
+use std::time::Instant;
 use stilra_color::Rgba;
 use stilra_icons::Icons;
-use stilra_ui::{Rect, Text};
+use stilra_ui::{Rect, Text, Theme};
 
 /// Logical size of an app icon inside its 44 px tile.
 const DOCK_ICON_SIZE: i32 = 32;
@@ -18,19 +19,31 @@ fn icon_size(tile: Rect) -> i32 {
     DOCK_ICON_SIZE.min(inner).max(1)
 }
 
+pub(crate) fn dock_icon_rect(tile: Rect) -> Rect {
+    let side = icon_size(tile);
+    tile.place(side, side, 0.5, 0.5)
+}
+
 impl Painter<'_> {
     /// Draws the icon of rail widget `index` when it is an app tile.
     pub(super) fn app_icon(
         &mut self,
         rail: &crate::widgets::Rail,
         index: usize,
-        (icons, text): (&mut Icons, &mut Text),
+        (icons, text, theme): (&mut Icons, &mut Text, &Theme),
         glyph: Rgba,
+        launching: Option<(&Launches, Instant)>,
     ) {
         if let Some(app) = rail.app_at(index) {
             let rect = rail.widgets[index].rect;
 
             self.dock_icon(rect, &app.key, icons, text, glyph);
+
+            if let Some((launches, now)) = launching
+                && let Some(glow) = launches.glow(&app.key, now)
+            {
+                glow.paint(&mut self.ui, dock_icon_rect(rect), theme);
+            }
         }
     }
 
@@ -43,13 +56,13 @@ impl Painter<'_> {
         text: &mut Text,
         glyph: Rgba,
     ) {
-        let icon = icon_size(rect);
+        let badge = dock_icon_rect(rect);
+        let icon = badge.width;
 
         if self.ui.app_icon(icons, app_id, rect, icon) {
             return;
         }
 
-        let badge = rect.place(icon, icon, 0.5, 0.5);
         let initial: String = app_id
             .chars()
             .next()

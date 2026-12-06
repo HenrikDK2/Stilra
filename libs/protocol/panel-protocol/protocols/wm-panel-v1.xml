@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="8">
+  <interface name="wm_panel_v1" version="9">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -212,6 +212,17 @@
     </event>
     <event name="window_icon_removed" since="8">
       <arg name="window" type="uint"/>
+    </event>
+    <event name="launch_started" since="9">
+      <description summary="an application launch requested activation">
+        The launch ID correlates feedback events and cannot be used to activate a window.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+    </event>
+    <event name="launch_mapped" since="9">
+      <description summary="a window mapped with this launch's activation or startup ID"/>
+      <arg name="id" type="uint"/>
     </event>
   </interface>
 </protocol>

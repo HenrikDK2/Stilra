@@ -27,6 +27,7 @@ const RECENT_SERIALS: u32 = 64;
 /// What a client set on a token before `commit`.
 #[derive(Default)]
 pub struct TokenRequest {
+    app_id: Option<String>,
     serial: Option<u32>,
     surface: Option<wl_surface::WlSurface>,
     committed: bool,
@@ -156,10 +157,17 @@ requests!(
         match req {
             token::Request::SetSerial { serial, .. } => request.serial = Some(serial),
             token::Request::SetSurface { surface } => request.surface = Some(surface),
+            token::Request::SetAppId { app_id } => request.app_id = Some(app_id),
             token::Request::Commit => {
                 request.committed = true;
                 let valid = state.token_valid(object, &request);
-                object.done(state.activation.issue(valid));
+                let name = state.activation.issue(valid);
+
+                if valid && let Some(app_id) = &request.app_id {
+                    state.launch_started(app_id, &name);
+                }
+
+                object.done(name);
             }
             _ => {}
         }
@@ -187,11 +195,11 @@ impl State {
     }
 
     fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {
-        let Some(id) = self
+        let Some((id, mapped)) = self
             .surfaces
             .iter()
             .find(|s| s.obj == *surface && s.top.is_some())
-            .map(|s| s.id)
+            .map(|s| (s.id, s.mapped))
         else {
             return;
         };
@@ -199,6 +207,7 @@ impl State {
         let focus = self.activation.redeem(name);
 
         if focus {
+            self.panel.launch_token_used(name, id, mapped);
             self.activation.set_urgent(id, false);
             self.activate_toplevel(id);
         } else {

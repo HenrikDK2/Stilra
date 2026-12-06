@@ -72,6 +72,7 @@ pub struct Screen {
     pub rail: Option<Rail>,
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
+    launch_damage: stilra_ui::Damage,
     reflow: stilra_ui::retained::Repaint,
     shapes: Shapes,
     /// Kept across popups, which open and close on every hover change.
@@ -120,6 +121,7 @@ impl Default for Screen {
             rail: None,
             pixels: vec![],
             dirty: vec![],
+            launch_damage: Default::default(),
             reflow: Default::default(),
             shapes: Shapes::default(),
             popup_shapes: Shapes::default(),

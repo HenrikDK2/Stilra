@@ -71,7 +71,11 @@ fn run() -> Result<()> {
     let icon_worker = stilra_icons::ProcessIcons::new()?;
     let (mut runtime, globals) = Runtime::connect()?;
     let handle = runtime.queue();
-    let mut state = State::new(&globals, &handle)?;
+    let dock_launches =
+        runtime.model_mailbox(|state: &mut State, (app_id, first_window): (String, u64)| {
+            state.desktop.local_launch_started(&app_id, first_window);
+        })?;
+    let mut state = State::new(&globals, &handle, dock_launches)?;
     runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         services::ServiceEvents(&content),

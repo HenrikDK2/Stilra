@@ -214,6 +214,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dock` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
+| `panel/launch-feedback` | panel-dashboard |
 | `panel/media` | panel-dashboard |
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |

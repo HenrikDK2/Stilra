@@ -51,7 +51,10 @@ impl State {
         self.pass_activation_token();
 
         match self.programs.launch(terminal) {
-            Ok(app) => self.scoped_program(app.pid, &app.app_id, app.token.as_deref()),
+            Ok(app) => {
+                let token = if terminal { app.token.as_deref() } else { None };
+                self.scoped_program(app.pid, &app.app_id, token);
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let setting = if terminal { "terminal" } else { "launcher" };
                 let words =
@@ -92,9 +95,14 @@ impl State {
         self.show_banner(message);
     }
 
-    fn scoped_program(&mut self, pid: u32, app_id: &str, _token: Option<&str>) {
+    fn scoped_program(&mut self, pid: u32, app_id: &str, token: Option<&str>) {
         self.trace
             .push(crate::trace::Event::Number("spawn", pid.into()));
+
+        if let Some(token) = token {
+            self.launch_started(app_id, token);
+        }
+
         self.share_scope_request(pid, app_id);
     }
 

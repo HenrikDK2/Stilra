@@ -1,0 +1,103 @@
+//! Private correlation between application activation and panel launch feedback.
+
+use super::{Panel, State, wm_panel_v1::EVT_LAUNCH_STARTED_SINCE};
+use wayland_server::Resource;
+
+const CAPACITY: usize = 64;
+
+struct Launch {
+    id: u32,
+    token: String,
+    surface: Option<u32>,
+}
+
+/// Bounded by issuance. The panel owns the visible feedback lifetime.
+#[derive(Default)]
+pub(super) struct Launches {
+    items: Vec<Launch>,
+    next_id: u32,
+}
+
+impl State {
+    pub(crate) fn launch_started(&mut self, app_id: &str, token: &str) {
+        let panel = &mut self.panel;
+
+        if app_id.is_empty()
+            || app_id.len() > 255
+            || !panel
+                .clients
+                .iter()
+                .any(|obj| obj.version() >= EVT_LAUNCH_STARTED_SINCE)
+        {
+            return;
+        }
+
+        let launches = &mut panel.launches;
+        launches.next_id = launches.next_id.wrapping_add(1);
+        let id = launches.next_id;
+
+        if launches.items.len() == CAPACITY {
+            launches.items.remove(0);
+        }
+
+        launches.items.push(Launch {
+            id,
+            token: token.to_owned(),
+            surface: None,
+        });
+
+        for obj in panel
+            .clients
+            .iter()
+            .filter(|obj| obj.version() >= EVT_LAUNCH_STARTED_SINCE)
+        {
+            obj.launch_started(id, app_id.to_owned());
+        }
+    }
+}
+
+impl Panel {
+    pub(crate) fn launch_token_used(&mut self, token: &str, surface: u32, mapped: bool) {
+        let Some(index) = self
+            .launches
+            .items
+            .iter()
+            .position(|launch| launch.token == token)
+        else {
+            return;
+        };
+
+        if mapped {
+            self.finish_launch(index);
+        } else {
+            self.launches.items[index].surface = Some(surface);
+        }
+    }
+
+    pub(crate) fn launch_surface_mapped(&mut self, surface: u32) {
+        if self.launches.items.is_empty() {
+            return;
+        }
+
+        while let Some(index) = self
+            .launches
+            .items
+            .iter()
+            .position(|launch| launch.surface == Some(surface))
+        {
+            self.finish_launch(index);
+        }
+    }
+
+    fn finish_launch(&mut self, index: usize) {
+        let launch = self.launches.items.remove(index);
+
+        for obj in self
+            .clients
+            .iter()
+            .filter(|obj| obj.version() >= EVT_LAUNCH_STARTED_SINCE)
+        {
+            obj.launch_mapped(launch.id);
+        }
+    }
+}

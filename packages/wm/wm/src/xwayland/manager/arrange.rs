@@ -135,7 +135,7 @@ impl Manager {
 
             if surf.mapped
                 && let Some(w) = surf.xwindow.and_then(|id| self.windows.get_mut(&id))
-                && let Some(on) = w.requested_full.take()
+                && let Some(on) = super::properties::mapped(w, &mut s.panel, surf)
             {
                 s.model.set_fullscreen(surf.id, on);
                 mapped = true;

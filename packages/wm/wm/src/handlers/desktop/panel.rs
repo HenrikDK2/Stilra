@@ -24,6 +24,7 @@ mod icons;
 
 pub(crate) mod capture;
 mod color;
+mod launch;
 
 #[derive(Default)]
 struct Sketch {
@@ -70,6 +71,7 @@ pub struct Panel {
     pub(crate) icons_dirty: bool,
     sketches: [Sketch; 10],
     live: capture::Live,
+    launches: launch::Launches,
 }
 
 impl Panel {
@@ -225,7 +227,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(8, ());
+    display.create_global::<State, WmPanelV1, _>(9, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();

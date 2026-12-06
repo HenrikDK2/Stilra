@@ -104,6 +104,10 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            panel::Event::LaunchStarted { id, app_id } => {
+                state.desktop.launches.started(Some(id), app_id)
+            }
+            panel::Event::LaunchMapped { id } => state.desktop.launches.matched(id),
             panel::Event::NotificationHold { held } => state.notifications_held = held != 0,
             panel::Event::SessionActions { lock, power } => {
                 state.session_actions = crate::drawer::Header {

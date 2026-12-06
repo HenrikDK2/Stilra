@@ -1,5 +1,5 @@
 use crate::{Result, Screen, desktop, drawer, input, live, services};
-use stilra_app::{Frost, LayerViews};
+use stilra_app::{Frost, LayerViews, Mailbox};
 use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
@@ -24,6 +24,7 @@ pub(crate) struct State {
     pub(crate) activation: Option<stilra_wlclient::activation::Activation<State>>,
     pub(crate) frost: Frost,
     pub(crate) desktop: desktop::Desktop,
+    pub(crate) dock_launches: Mailbox<(String, u64)>,
     pub(crate) live: live::Capture,
     pub(crate) panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
     pub(crate) color: services::Color,
@@ -40,12 +41,17 @@ pub(crate) struct State {
 }
 
 impl State {
-    pub(crate) fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
+    pub(crate) fn new(
+        globals: &Globals,
+        queue: &QueueHandle<Self>,
+        dock_launches: Mailbox<(String, u64)>,
+    ) -> Result<Self> {
         let compositor = globals.bind(queue, 4)?;
         let mut state = Self {
             activation: stilra_wlclient::activation::Activation::bind(globals, queue),
             frost: Frost::bind(globals, &compositor, queue),
             desktop: Default::default(),
+            dock_launches,
             live: live::Capture::new(),
             panel: None,
             color: Default::default(),

@@ -138,10 +138,34 @@ impl Screen {
         self.sync_clock_tint();
         let moving = self.sync_card();
         self.sync_glass();
+        let launching =
+            (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
+        let mut next_glow = stilra_ui::Damage::default();
+
+        if let Some((launches, _)) = launching
+            && let Some(rail) = &self.rail
+        {
+            for (index, widget) in rail.widgets.iter().enumerate() {
+                if !widget.invisible()
+                    && let Some(app) = rail.app_at(index)
+                    && launches.contains(&app.key)
+                {
+                    let icon = crate::paint::dock_icon_rect(widget.rect);
+                    next_glow.add(stilra_ui::widgets::PulseGlow::bounds(icon));
+                }
+            }
+        }
+
+        let mut glow_damage = self.launch_damage;
+
+        for &rect in next_glow.rects() {
+            glow_damage.add(rect);
+        }
 
         if !self.dirty.iter().any(|d| *d)
             && self.reflow.clips().next().is_none()
             && self.reflow.moved().is_empty()
+            && glow_damage.is_empty()
         {
             return Ok(());
         }
@@ -156,9 +180,17 @@ impl Screen {
                     (&mut region, &surface, queue),
                     &mut shapes,
                     self.dirty[0],
-                    |shapes| self.draw(slot, queue, content, shapes),
+                    |shapes| {
+                        self.draw(
+                            slot,
+                            queue,
+                            content,
+                            shapes,
+                            (launching, glow_damage.rects()),
+                        )
+                    },
                 );
-                (SurfaceDamage::None, moving)
+                (SurfaceDamage::None, moving || !next_glow.is_empty())
             },
             |_| {},
         );
@@ -166,6 +198,8 @@ impl Screen {
         self.frost_region = region;
 
         if painted? {
+            self.launch_damage = next_glow;
+
             if let Some((start, backing_bytes)) = measurement {
                 self.report_reflow(self.dirty[0]);
                 Self::report_paint(&self.dirty, start, backing_bytes);
@@ -184,6 +218,10 @@ impl Screen {
         queue: &QueueHandle<State>,
         content: &mut Content,
         shapes: &mut Shapes,
+        (launching, glow_damage): (
+            Option<(&crate::desktop::Launches, std::time::Instant)>,
+            &[stilra_ui::Rect],
+        ),
     ) -> Option<(std::time::Instant, usize)> {
         let start = content.measure.then(std::time::Instant::now);
         let (w, h) = self.logical;
@@ -213,7 +251,10 @@ impl Screen {
             }
         }
 
-        for rect in dirty_rects.chain(self.reflow.clips()) {
+        for rect in dirty_rects
+            .chain(self.reflow.clips())
+            .chain(glow_damage.iter().copied())
+        {
             for row in rows(rect) {
                 self.pixels[row].fill(0)
             }
@@ -227,7 +268,7 @@ impl Screen {
                 shapes,
             );
             content.timed("rail", |content| {
-                painter.rail(rail, content, self.drawer, self.clock_open)
+                painter.rail(rail, content, self.drawer, self.clock_open, launching)
             });
 
             if let Some(layout) = drawer {
