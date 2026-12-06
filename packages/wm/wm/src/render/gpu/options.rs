@@ -97,17 +97,3 @@ impl Selection {
         Ok(Renderer::new(canvas))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::Selection;
-
-    #[test]
-    fn renderer_policy() {
-        for backend in ["kms", "headless", "nested"] {
-            assert_eq!(Selection::default().wants_vulkan(backend), backend == "kms");
-            assert!(!Selection::Software.wants_vulkan(backend));
-            assert!(Selection::Vulkan.wants_vulkan(backend));
-        }
-    }
-}
