@@ -27,6 +27,8 @@ READ_SEGMENT = re.compile(r"(?:^|[;&|\n]|\bthen\b|\bdo\b)\s*(cat|head|tail)\s+([
 BROAD_LIST = re.compile(
     r"(?:^|[;&|\n])\s*(?:rg\s+--files|git\s+ls-files|find\s+\.)(?=\s*(?:[;&|\n>]|$))"
 )
+# A file listing piped into a filter is bounded by the pattern.
+LIST_FILTER = re.compile(r"\s*\|\s*(?:rg|grep|wc)\b")
 OUTPUT_SINK = re.compile(r"\s*(?:\|\s*(?:head|tail)(?:\s|$)|(?:[12]?>)?>(?!&))")
 GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
 GIT_SUMMARIES = {"--stat", "--name-only", "--name-status", "--shortstat", "--numstat"}
@@ -199,7 +201,8 @@ def main() -> None:
     whole_sources = [p for p, mode, _ in targets if mode == "cat" and p.suffix in SOURCE_SUFFIXES]
 
     if sum(size for _, _, size in targets) > OUTPUT_BYTES or any(
-        not OUTPUT_SINK.match(command, match.end()) for match in BROAD_LIST.finditer(command)
+        not (OUTPUT_SINK.match(command, match.end()) or LIST_FILTER.match(command, match.end()))
+        for match in BROAD_LIST.finditer(command)
     ):
         block(
             "likely output over 8 KiB. Use `just read <file> A B`, `just outline <file>`, "
