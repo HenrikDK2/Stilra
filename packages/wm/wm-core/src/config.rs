@@ -238,19 +238,26 @@ fn action(args: &[&str]) -> Option<Action> {
 impl Config {
     /// Parses configuration text; `modifier` is the modifier bit `Mod` stands for.
     pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
+        let defaults = parser::parse(DEFAULT_CONFIG, modifier, Self::default())?;
+
         let mut config = if source == DEFAULT_CONFIG {
-            parser::parse(source, modifier, Self::default())?
+            defaults
         } else {
-            let mut defaults = parser::parse(DEFAULT_CONFIG, modifier, Self::default())?;
-            let layouts = std::mem::take(&mut defaults.layouts);
-            let mut configured = parser::parse(source, modifier, defaults)?;
-
-            if configured.layouts.is_empty() {
-                configured.layouts = layouts;
-            }
-
-            configured
+            parser::parse(source, modifier, defaults)?
         };
+
+        if config.layouts.is_empty() {
+            let master = Layout::new("master-stack".into(), vec![1.0, 1.0], vec![0, 1], 1, false);
+            let mut centered = Layout::new(
+                "centered".into(),
+                vec![1.0, 2.0, 1.0],
+                vec![1, 2, 0],
+                2,
+                true,
+            );
+            centered.alternate = Some(0);
+            config.layouts = vec![master, centered];
+        }
 
         for layout in &mut config.layouts {
             layout.gaps.inner = layout.gaps.inner.or(config.gaps.inner);

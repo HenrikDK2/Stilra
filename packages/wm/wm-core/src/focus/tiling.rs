@@ -1,0 +1,131 @@
+//! Workspace layout selection, tile geometry and initial window placement.
+
+use super::{Desktop, OutputAspect, Window, Workspace};
+use crate::layout::{Layout, Rect};
+
+pub(super) fn has_aspect_default(layouts: &[Layout]) -> bool {
+    layouts
+        .get(1)
+        .is_some_and(|layout| layout.alternate.is_some())
+}
+
+impl Workspace {
+    pub(super) fn use_default_layout(&mut self, layouts: &[Layout]) {
+        self.layout = usize::from(self.aspect == OutputAspect::Wide && has_aspect_default(layouts));
+    }
+}
+
+impl Desktop {
+    pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
+        let was_automatic = has_aspect_default(&self.layouts);
+        let automatic = has_aspect_default(&layouts);
+
+        for space in &mut self.spaces {
+            let previous = &self.layouts[space.layout];
+            let keep = space.layout_selected || (!was_automatic && !automatic);
+            let matching = keep
+                .then(|| {
+                    layouts
+                        .iter()
+                        .position(|layout| layout.name == previous.name)
+                })
+                .flatten();
+
+            if let Some(index) = matching {
+                space.layout = index;
+            } else {
+                space.layout_selected = false;
+                space.use_default_layout(&layouts);
+            }
+
+            let current = &layouts[space.layout];
+
+            if current.name != previous.name
+                || current.column_count() != previous.column_count()
+                || current.alternate != previous.alternate
+            {
+                space.reset_zones();
+            }
+        }
+
+        self.layouts = layouts;
+
+        for i in 0..self.spaces.len() {
+            self.retile(i)
+        }
+    }
+
+    pub(super) fn retile(&mut self, workspace: usize) {
+        // Shown workspaces take their monitor's gap scale; hidden ones keep theirs.
+        if let Some(monitor) = self.monitor_of_workspace(workspace) {
+            self.spaces[workspace].gap_scale = self.monitors[monitor].gap_scale;
+        }
+
+        let space = &mut self.spaces[workspace];
+        space.tile_revision = space.tile_revision.wrapping_add(1);
+        let area = space.area;
+        let layout = &self.layouts[space.layout];
+
+        let count = space.tiled();
+        let tiles = &mut space.windows[..count];
+        let column =
+            |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));
+        space.zones.rebuild(
+            layout,
+            area,
+            space.gap_scale,
+            tiles
+                .iter()
+                .enumerate()
+                .map(|(slot, window)| column(slot, window)),
+        );
+
+        if space.reserved {
+            for (slot, window) in tiles.iter_mut().enumerate() {
+                window.rect = space.zones.next_row(column(slot, window));
+            }
+
+            return;
+        }
+
+        layout.arrange(area.w, area.h, count, space.gap_scale, |i, mut rect| {
+            rect.x += area.x;
+            rect.y += area.y;
+            space.windows[i].rect = rect;
+        });
+    }
+
+    /// Rectangle a new tiled window would get on the active workspace.
+    pub fn next_window(&self) -> Rect {
+        let space = &self.spaces[self.active()];
+        let area = space.area;
+        let layout = &self.layouts[space.layout];
+        let tiled = space.tiled();
+        let opening_slot = layout.opening_slot(tiled);
+        let mut rect = Rect::default();
+        layout.arrange(area.w, area.h, tiled + 1, space.gap_scale, |i, tile| {
+            if i == opening_slot {
+                rect = tile
+            }
+        });
+
+        rect.x += area.x;
+        rect.y += area.y;
+
+        rect
+    }
+
+    pub fn cycle_layout(&mut self, forward: bool) {
+        let n = self.layouts.len();
+
+        if n == 1 {
+            return;
+        }
+
+        let space = &mut self.spaces[self.active()];
+        space.layout = (space.layout + if forward { 1 } else { n - 1 }) % n;
+        space.layout_selected = true;
+        space.reset_zones();
+        self.retile(self.active());
+    }
+}

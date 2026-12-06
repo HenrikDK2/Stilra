@@ -114,8 +114,8 @@ impl State {
         }
 
         let mut changed = imported.is_some();
-        let tile_highlight = self.tile_highlight();
-        let split = tile_highlight.is_some();
+        let tile_preview = self.tile_preview();
+        let split = tile_preview.visible();
 
         let floats = if !EFFECTS && self.model.stack().next().is_some() {
             &self.surfaces[..]
@@ -197,7 +197,7 @@ impl State {
 
             for layer in -2..=3 + i8::from(split) {
                 paint_tile_preview(
-                    tile_highlight.filter(|_| layer == 1 && !covered),
+                    (layer == 1 && !covered).then(|| tile_preview.highlights(&self.model)),
                     self.scale,
                     (&mut self.frame, stride),
                     r,

@@ -1,6 +1,9 @@
 use super::{Clock, advance::mix_color, path::mix_rect};
 use crate::state::State;
-use wm_core::layout::Rect;
+use wm_core::{
+    focus::{Desktop, TileDrop, TileZones},
+    layout::Rect,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Highlight {
@@ -14,8 +17,40 @@ struct Transition {
     clock: Clock,
 }
 
+#[derive(Clone, Copy)]
+struct ZonePreview {
+    zones: TileZones,
+    bounds: Rect,
+    color: [u8; 4],
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TilePreview {
+    zones: Option<ZonePreview>,
+    active: Option<Highlight>,
+}
+
+impl TilePreview {
+    pub(crate) fn visible(self) -> bool {
+        self.zones.is_some() || self.active.is_some()
+    }
+
+    pub(crate) fn highlights(self, model: &Desktop) -> impl Iterator<Item = Highlight> + '_ {
+        self.zones
+            .into_iter()
+            .flat_map(|preview| {
+                model.tile_zones(preview.zones).map(move |rect| Highlight {
+                    rect,
+                    color: preview.color,
+                })
+            })
+            .chain(self.active)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Preview {
+    zones: Option<ZonePreview>,
     target: Option<Rect>,
     transition: Option<Transition>,
     pub(super) drawn: Option<Highlight>,
@@ -28,15 +63,30 @@ impl Preview {
 }
 
 impl State {
-    pub(crate) fn tile_highlight(&self) -> Option<Highlight> {
+    pub(crate) fn tile_preview(&self) -> TilePreview {
         if self.session_lock.locked() {
-            return None;
+            return TilePreview::default();
         }
 
-        self.anim.preview.drawn
+        TilePreview {
+            zones: self.anim.preview.zones,
+            active: self.anim.preview.drawn,
+        }
     }
 
-    pub(crate) fn show_tile_preview(&mut self, target: Option<Rect>) {
+    pub(crate) fn tile_preview_bounds(&self) -> Option<Rect> {
+        let preview = self.tile_preview();
+
+        match (preview.zones, preview.active) {
+            (Some(zones), Some(highlight)) => Some(zones.bounds.union(highlight.rect)),
+            (Some(zones), None) => Some(zones.bounds),
+            (None, highlight) => highlight.map(|highlight| highlight.rect),
+        }
+    }
+
+    pub(crate) fn show_tile_preview(&mut self, target: Option<TileDrop>) {
+        self.show_tile_zones(target.map(|target| target.zones));
+        let target = target.map(|target| target.rect);
         let preview = &mut self.anim.preview;
 
         if preview.target == target {
@@ -80,6 +130,35 @@ impl State {
         } else {
             self.draw_tile_preview(target.map(|_| to));
         }
+    }
+
+    fn show_tile_zones(&mut self, zones: Option<TileZones>) {
+        let previous = self.anim.preview.zones;
+
+        if previous.map(|preview| preview.zones) == zones {
+            return;
+        }
+
+        let next = zones.and_then(|zones| {
+            let bounds = self.model.tile_zones(zones).reduce(Rect::union)?;
+            let [red, green, blue, alpha] = self.outline.active;
+
+            Some(ZonePreview {
+                zones,
+                bounds,
+                color: [red, green, blue, alpha / 2],
+            })
+        });
+
+        if previous.is_none() && next.is_some() {
+            self.restore_frame_image();
+        }
+
+        for preview in [previous, next].into_iter().flatten() {
+            self.dirty.add(preview.bounds);
+        }
+
+        self.anim.preview.zones = next;
     }
 
     pub(super) fn advance_tile_preview(&mut self, now: u64) {

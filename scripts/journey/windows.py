@@ -6,7 +6,6 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from apps import application
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from input_devices import Pad
@@ -22,16 +21,15 @@ from visuals import (
     visible_cursor,
     wm_event,
 )
-
-
-def client(stack, desktop, argv, label):
-    started = time.monotonic_ns()
-    process = stack.enter_context(application(desktop, argv))
-
-    with deadline(f"{argv[0]} never mapped"):
-        first_map(desktop, label, started)
-
-    return process
+from window_tiling import (
+    FOOT,
+    FOOT_MAP,
+    client,
+    normal_default,
+    tile_gaps,
+    tile_zones,
+    wide_default,
+)
 
 
 def workspace_cycle(desktop):
@@ -126,9 +124,6 @@ def move_and_resize(desktop):
 
     desktop.key("Super+f")
     outline(desktop, "leaving fullscreen did not restore the tile", lambda box: box == tiled)
-
-    if "WM_TEST_KMS_TRACE" in desktop.env:
-        drag_with_windows(desktop)
 
 
 def drag_with_windows(desktop):
@@ -246,8 +241,26 @@ gestures {
 
     try:
         with config_edit(desktop, settings), ExitStack() as stack:
-            foot = client(stack, desktop, ["foot", "-w", "640x360"], rb'app_id=Some\("foot"\)')
+            if desktop.env["WM_BENCH_SIZE"] == "5120x1440":
+                with ExitStack() as wide_stack:
+                    wide_default(desktop, wide_stack)
+
+                if "WM_TEST_KMS_TRACE" in desktop.env:
+                    layout = "\nlayout cadence {\n columns = 1 1\n}\n"
+
+                    with config_edit(desktop, lambda config: config + layout):
+                        client(stack, desktop, FOOT, FOOT_MAP)
+                        move_and_resize(desktop)
+                        drag_with_windows(desktop)
+
+                return
+
+            foot = client(stack, desktop, FOOT, FOOT_MAP)
             tiled = outline(desktop, "foot did not tile")
+
+            if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+                normal_default(desktop, tiled)
+
             desktop.step("change foot opacity and check the wallpaper behind it")
             point = (850, 480)
             opaque = desktop.until_frame(lambda frame: frame.pixel(*point) != BLUE).pixel(*point)
@@ -262,29 +275,8 @@ gestures {
                     )
                 )
 
-            desktop.step("reload a two-column layout with a vacant column and outer gaps")
-
-            with config_edit(
-                desktop,
-                lambda config: (
-                    config
-                    + """
-layout journey {
- columns = 50% 50%
- empty = keep
-}
-gaps {
- outer = 32
-}
-"""
-                ),
-            ):
-                outline(
-                    desktop,
-                    "layout and gaps did not inset foot in the left half",
-                    lambda box: box[1] > tiled[1] + 25 and box[2] < tiled[2] * 0.6,
-                )
-
+            tile_zones(desktop, tiled)
+            tile_gaps(desktop, tiled)
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             move_and_resize(desktop)

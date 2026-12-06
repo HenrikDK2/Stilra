@@ -59,8 +59,8 @@ pub(super) fn software(state: &State) -> bool {
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
-    let highlight = state.tile_highlight();
-    let split = highlight.is_some();
+    let preview = state.tile_preview();
+    let split = preview.visible();
 
     for damage in state.dirty.iter() {
         let damage = damage.clip(scene.bounds);
@@ -72,8 +72,10 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
         frame.fill(area(damage), background)?;
 
         for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
-            if layer == 1
-                && let Some(highlight) = highlight
+            for highlight in (layer == 1)
+                .then(|| preview.highlights(&state.model))
+                .into_iter()
+                .flatten()
             {
                 crate::render::tile_preview::spans(
                     highlight,

@@ -2,9 +2,19 @@
 //! switches and window moves across outputs, and output add/remove.
 
 use super::area::relocate;
-use super::{Desktop, Monitor, WORKSPACES};
+use super::{Desktop, Monitor, OutputAspect, WORKSPACES};
 use crate::action::Direction;
 use crate::layout::Rect;
+
+impl OutputAspect {
+    pub(super) fn for_size((width, height): (i32, i32)) -> Self {
+        if height > 0 && i64::from(width) >= 3 * i64::from(height) {
+            Self::Wide
+        } else {
+            Self::Standard
+        }
+    }
+}
 
 impl Desktop {
     pub fn monitor_count(&self) -> usize {
@@ -87,9 +97,9 @@ impl Desktop {
         if let Some(monitor) = self.monitor_of_workspace(workspace) {
             self.focused = monitor;
         } else {
-            let area = self.monitors[self.focused].area;
-            self.monitors[self.focused].workspace = workspace;
-            self.fit(workspace, area);
+            let monitor = &mut self.monitors[self.focused];
+            monitor.workspace = workspace;
+            self.fit(workspace, self.monitors[self.focused]);
         }
 
         let destination = &mut self.spaces[workspace];
@@ -101,8 +111,8 @@ impl Desktop {
 
     /// Moves the focused window to another workspace without following it.
     /// It lands on top of the floating stack if it floats there, else in the
-    /// first tiled slot; floating windows move along when the destination
-    /// is tiled for another area.
+    /// destination layout's next opening slot. Floating windows move along
+    /// when the destination is tiled for another area.
     pub fn send(&mut self, workspace: usize) {
         let active = self.active();
 
@@ -119,6 +129,7 @@ impl Desktop {
             .expect("focused window is on the active workspace");
         let old = self.spaces[active].area;
         let destination = &mut self.spaces[workspace];
+        window.column = None;
         window.floating |= destination.floating_mode;
 
         if window.floating && destination.area != old {
@@ -128,7 +139,7 @@ impl Desktop {
         destination.index = if window.floating {
             destination.windows.len()
         } else {
-            0
+            self.layouts[destination.layout].opening_slot(destination.tiled())
         };
         destination.windows.insert(destination.index, window);
 
@@ -228,31 +239,35 @@ impl Desktop {
         }
     }
 
-    /// Sets one usable area per output after outputs were added or removed.
+    /// Sets each output's canvas area and logical size after an output change.
     ///
     /// A new monitor shows the lowest workspace no monitor shows. Workspaces
     /// of removed monitors stay, hidden, with their windows; they fit the
     /// focused monitor when shown again.
-    pub fn set_monitors(&mut self, areas: &[Rect]) {
-        assert!(!areas.is_empty());
-        self.monitors.truncate(areas.len());
+    pub fn set_monitors(
+        &mut self,
+        outputs: impl ExactSizeIterator<Item = (Rect, (i32, i32))> + Clone,
+    ) {
+        assert!(outputs.len() != 0);
+        self.monitors.truncate(outputs.len());
 
-        while self.monitors.len() < areas.len() {
+        for (area, logical_size) in outputs.clone().skip(self.monitors.len()) {
             let workspace = (0..WORKSPACES)
                 .find(|&w| !self.shown(w))
                 .expect("more workspaces than monitors");
-            let area = areas[self.monitors.len()];
             self.monitors.push(Monitor {
                 area,
                 workspace,
+                aspect: OutputAspect::for_size(logical_size),
                 gap_scale: self.gap_scale,
             });
         }
 
         self.focused = self.focused.min(self.monitors.len() - 1);
 
-        for (monitor, &area) in areas.iter().enumerate() {
-            self.set_monitor_area(monitor, area);
+        for (index, (area, logical_size)) in outputs.enumerate() {
+            self.monitors[index].aspect = OutputAspect::for_size(logical_size);
+            self.set_monitor_area(index, area);
         }
     }
 }

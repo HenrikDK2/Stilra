@@ -1,6 +1,6 @@
 //! Usable area: each output's rectangle minus space reserved by layer surfaces.
 
-use super::Desktop;
+use super::{Desktop, Monitor};
 use crate::floating::bounded;
 use crate::layout::Rect;
 
@@ -27,29 +27,54 @@ impl Desktop {
 
         let old = shown.area;
         shown.area = area;
+        let shown = *shown;
 
         for workspace in 0..self.spaces.len() {
             let hidden_here = self.spaces[workspace].area == old && !self.shown(workspace);
 
-            if workspace == self.monitors[monitor].workspace || hidden_here {
-                self.fit(workspace, area);
+            if workspace == shown.workspace || hidden_here {
+                self.fit(workspace, shown);
             }
         }
     }
 
     /// Retiles a workspace for a new usable area and moves floating windows,
     /// including saved floating rectangles, along with it.
-    pub(super) fn fit(&mut self, workspace: usize, area: Rect) {
+    pub(super) fn fit(&mut self, workspace: usize, monitor: Monitor) {
         let space = &mut self.spaces[workspace];
+        let layout = space.layout;
 
-        if area == space.area {
-            return;
+        if space.aspect != monitor.aspect {
+            space.aspect = monitor.aspect;
+
+            if !space.layout_selected && super::tiling::has_aspect_default(&self.layouts) {
+                space.use_default_layout(&self.layouts);
+            }
         }
 
-        let old = space.area;
-        space.area = area;
+        if layout != space.layout {
+            space.reset_zones();
+        }
 
-        for window in &mut space.windows {
+        let area = monitor.area;
+        let old = space.area;
+
+        if old != area {
+            space.area = area;
+            space.relocate_windows(old, area);
+        }
+
+        let scale_changed = workspace == monitor.workspace && space.gap_scale != monitor.gap_scale;
+
+        if old != area || layout != space.layout || scale_changed {
+            self.retile(workspace);
+        }
+    }
+}
+
+impl super::Workspace {
+    fn relocate_windows(&mut self, old: Rect, area: Rect) {
+        for window in &mut self.windows {
             if window.floating {
                 window.rect = relocate(window.rect, old, area);
             }
@@ -58,8 +83,6 @@ impl Desktop {
                 *saved = relocate(*saved, old, area);
             }
         }
-
-        self.retile(workspace);
     }
 }
 
