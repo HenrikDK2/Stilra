@@ -102,15 +102,10 @@ pub fn render_with_workers(
     color: u32,
     workers: usize,
 ) -> Result<Vec<u32>, Error> {
-    let mut canvas = Canvas {
-        pixels: vec![color | OPAQUE; dimensions(w, h)?],
-        width: w,
-        height: h,
-        background: color,
-    };
+    let pixel_count = dimensions(w, h)?;
 
     if mode == Mode::Solid {
-        return Ok(canvas.pixels);
+        return Ok(vec![color | OPAQUE; pixel_count]);
     }
 
     let source = image.ok_or("missing source image")?;
@@ -118,6 +113,21 @@ pub fn render_with_workers(
     if dimensions(source.width, source.height)? != source.pixels.len() {
         return Err("invalid source raster");
     }
+
+    if source.width == w && source.height == h {
+        return Ok(source
+            .pixels
+            .iter()
+            .map(|&pixel| composite(pixel, color))
+            .collect());
+    }
+
+    let mut canvas = Canvas {
+        pixels: vec![color | OPAQUE; pixel_count],
+        width: w,
+        height: h,
+        background: color,
+    };
 
     match mode {
         Mode::Center => place_unscaled(&mut canvas, source, Placement::Center),

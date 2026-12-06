@@ -84,14 +84,15 @@ def desktop_color(desktop, color, *, trigger=None):
 
 
 def wallpaper(desktop):
-    desktop.step("show a folder slideshow and observe the next image")
+    desktop.step("show a folder slideshow and slide to the next image")
 
     with TemporaryDirectory(dir=desktop.home) as directory:
         folder = Path(directory)
         ppm(folder / "01.ppm", 1, 4, [BLUE, RED, RED, BLUE])
         ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
         settings = (
-            f"path = {folder}\nmode = fill\ninterval = 300ms\norder = sorted\ntransition = none"
+            f"path = {folder}\nmode = fill\ninterval = 300ms\norder = sorted\n"
+            "transition = slide\nduration = 70ms"
         )
 
         with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):

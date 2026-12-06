@@ -28,14 +28,14 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
 - Try known fast-path candidates before discovery. Check every condition per frame, fall back on mismatch and set thresholds so misses cost nothing.
 - Write into final storage, stream chunks and batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
-- Reuse scratch, buffers, pools, kernels and parsed data. Key caches on all relevant inputs and versions. Cache misses. Bound entries and bytes.
+- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on relevant inputs and versions. Cache misses. Bound entries and bytes.
 - Track damage bounds per source in nested caches so changes to one input invalidate only the pixels that depend on it.
 - Load optional resources lazily behind a fallback, one per idle turn. Prewarm costly static results off-thread.
 - Keep the latency thread nonblocking. Offload under revocable leases and validate on readiness without retries.
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.
 - Cache repeated raster rows once when regeneration needs no extra pixel pass.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
-- Cut complexity, then hoist invariants, specialize common exact cases and use contiguous bulk fills and SIMD. Preserve exact tails, rounding and output.
+- Cut complexity, hoist invariants, skip identity filters and use contiguous bulk copies, fills and SIMD. Preserve exact tails, rounding and output.
 
 ## Measuring honestly
 

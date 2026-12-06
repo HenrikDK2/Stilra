@@ -12,6 +12,7 @@ from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_game import game_fixed_input
+from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import XWaylandRun, xwayland, xwayland_cadence
 from icc_fixture import P3, lut_profile
@@ -35,6 +36,7 @@ AREAS = (
     "startup",
     "idle",
     "xwayland",
+    "components",
     *EXTERNAL_AREAS,
 )
 
@@ -43,6 +45,7 @@ DEFAULT_GAME_ROWS = {
     "Fixed game flip interval (CPU load)",
     "Fixed game virtual key->flip (CPU load)",
 }
+COMPONENT_SCENARIOS = ("wallpaper", "wallpaper_kernels", "mpris_events")
 DEFAULT_GAME_ROWS.update(
     f"Fixed game {operation} (GPU DMA-BUF){load}"
     for operation in ("virtual key->flip", "commit->flip", "flip interval")
@@ -263,11 +266,15 @@ def workload_area(scenario, effects):
 
 
 def scenario_names(area=None):
+    if area == "components":
+        return COMPONENT_SCENARIOS
+
     scenarios = list(workloads("software"))
     scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
 
     return sorted(
-        {
+        (set(COMPONENT_SCENARIOS) if area is None else set())
+        | {
             scenario.__name__
             for scenario, effects in scenarios
             if area is None or workload_area(scenario, effects) == area
@@ -276,6 +283,12 @@ def scenario_names(area=None):
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "components":
+        if not only or "wallpaper" in only:
+            yield wallpaper, "off", area
+
+        return
+
     if area == "game" and not only and Path("/dev/dri/renderD128").exists():
         for scenario in GPU_GAME_WORKLOADS:
             yield scenario, "off", "game"

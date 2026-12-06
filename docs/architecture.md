@@ -60,6 +60,7 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
   toolkit/
     image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
+      examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
     icons/           lib `stilra-icons`: freedesktop icon themes including NixOS profiles, PNG/SVG loading, cached app icon paint and worker-loaded file symbols
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
@@ -70,6 +71,7 @@ libs/                shared libraries
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
+      examples/mpris-events.rs  private-bus fixture for decoded property event timings
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
@@ -95,6 +97,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
     bench_ram.py     paired private desktop workloads and per-process memory reports
+    bench_components.py  Stage 2 wallpaper kernel rows
+    bench_stage2_host.py  host CPU slot and sandbox report publication
   lib/               shared script helpers
   checks/            lint policies and caches
   hooks/             agent and git hooks

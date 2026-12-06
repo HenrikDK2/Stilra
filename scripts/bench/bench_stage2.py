@@ -1,24 +1,22 @@
 """Collect repeat-based Stage 2 baselines in private headless sessions."""
 
 import argparse
-import json
 import os
 from pathlib import Path
-import shutil
-import subprocess as sp
 import sys
 import tempfile
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
-from bench_build import build_snapshot, git_revision, snapshot_argument
-from bench_deadline import claim_timed, phase
-from bench_report import hostname_hash, make_stage2_report as make_report, record_rows, write_report
-from bench_slot import ACTIVE
+from bench_build import build_snapshot, snapshot_argument
+from bench_deadline import phase
+from bench_report import hostname_hash, make_stage2_report as make_report, record_rows
+from bench_stage2_host import claim_stage2, run_sandboxed
 from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
 from bench_area_apps import app_rows
+from bench_components import mpris_rows, wallpaper_rows
 from bench_suite import (
     DEFAULT_GAME_ROWS,
     EXTERNAL_AREAS,
@@ -103,7 +101,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     environment = {}
 
                     if scenario in GPU_GAME_WORKLOADS or not (
-                        full or only or owner in ("idle", "effects", "startup")
+                        full or only or owner in ("idle", "effects", "startup", "components")
                     ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
 
@@ -180,6 +178,13 @@ def capture_rows(
         else:
             yield from measure(config, renderers, count, repeats, only, full, area, first)
 
+        if area == "components":
+            if not only or "wallpaper_kernels" in only:
+                yield from wallpaper_rows(out, snapshot, count, repeats, first)
+
+            if not only or "mpris_events" in only:
+                yield from mpris_rows(snapshot, count, repeats, first)
+
 
 def paired_reports(
     out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None, only=None
@@ -192,7 +197,7 @@ def paired_reports(
     with phase("prepare A/B binaries"):
         for directory, release in zip(directories, releases):
             directory.mkdir()
-            snapshots.append(build_snapshot(directory, release=release, area=area))
+            snapshots.append(build_snapshot(directory, release=release, area=area, only=only))
 
     claim_stage2()
     rows = [[], []]
@@ -220,56 +225,6 @@ def paired_reports(
         make_report(snapshot, renderers, count, repeats, results, expanded=bool(full or only))
         for snapshot, results in zip(snapshots, rows)
     ]
-
-
-def claim_stage2():
-    os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-
-    if not os.environ.get(ACTIVE):
-        claim_timed()
-
-    if os.environ.get(ACTIVE) in (None, "none"):
-        sys.exit("Stage 2 benchmarks require a pinned CPU slot")
-
-
-def run_sandboxed(destination):
-    # Keep the host slot lock alive while the isolated child inherits the pin.
-    claim_stage2()
-    target = Path(".target")
-    target.mkdir(exist_ok=True)
-    env = os.environ | {"WM_BENCH_REVISION": git_revision()}
-
-    directory = Path(tempfile.mkdtemp(prefix="stage2-", dir=target))
-    report = directory / "stage2.json"
-    published = False
-
-    try:
-        status = sp.call(
-            [
-                "scripts/dev/sandbox",
-                sys.executable,
-                __file__,
-                *sys.argv[1:],
-                "--keep-checkpoint",
-                "--output",
-                report,
-            ],
-            env=env,
-        )
-
-        if not status:
-            write_report(destination, json.loads(report.read_text()))
-            published = True
-
-        return status
-    finally:
-        checkpoints = list(directory.glob("*.partial.jsonl"))
-
-        if published or not checkpoints:
-            shutil.rmtree(directory)
-        else:
-            for checkpoint in checkpoints:
-                print(f"Stage 2 checkpoint retained at {checkpoint}", file=sys.stderr)
 
 
 def main(*, sandbox=False):
@@ -319,8 +274,10 @@ def main(*, sandbox=False):
         suffix += "-smoke"
 
     if args.only and args.area:
-        if args.area != "game" or set(args.only).difference(scenario_names("game")):
-            parser.error("--only with --area requires game workloads and --area game")
+        if args.area not in ("game", "components") or set(args.only).difference(
+            scenario_names(args.area)
+        ):
+            parser.error("--only requires workloads from --area game or --area components")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")
@@ -337,13 +294,17 @@ def main(*, sandbox=False):
         parser.error("--only requires --output for the partial report")
 
     if sandbox:
-        return run_sandboxed(destination)
+        return run_sandboxed(destination, __file__)
 
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
         snapshot = build_snapshot(
-            out, input_trace=args.input_trace, release=args.release_dir, area=args.area
+            out,
+            input_trace=args.input_trace,
+            release=args.release_dir,
+            area=args.area,
+            only=args.only,
         )
         claim_stage2()
         rows = capture_rows(
