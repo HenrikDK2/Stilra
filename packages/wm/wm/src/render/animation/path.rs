@@ -126,6 +126,15 @@ fn zoom(rect: Rect, fraction: f32) -> Rect {
 
 /// Maps `r`, given in `base` coordinates, into `tile` (the animated image of `base`).
 pub(crate) fn map(rect: Rect, base: Rect, tile: Rect) -> Rect {
+    if base.w == tile.w && base.h == tile.h {
+        return Rect::new(
+            tile.x + (rect.x - base.x),
+            tile.y + (rect.y - base.y),
+            rect.w,
+            rect.h,
+        );
+    }
+
     let scale_x = |x: i32| {
         tile.x + ((i64::from(x - base.x) * i64::from(tile.w)) / i64::from(base.w.max(1))) as i32
     };

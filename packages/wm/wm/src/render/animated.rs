@@ -45,21 +45,41 @@ impl<'a> Picture<'a> {
         }
     }
 
-    /// Opaque pixels a workspace swipe will overwrite, clipped to damage.
-    pub(super) fn swipe_cover(&self, visual: Visual, damage: Rect) -> Rect {
-        if visual.clip.is_none()
-            || visual.stretch
-            || visual.opacity != 100
-            || self.alpha
-            || self.multiplier != u32::MAX
-            || self.pixels.len() < self.width as usize * self.height as usize * 4
-        {
+    /// Opaque content the animated paint is guaranteed to overwrite.
+    pub(super) fn opaque_cover(&self, visual: Visual, damage: Rect) -> Rect {
+        if visual.opacity != 100 || self.alpha || self.multiplier != u32::MAX || !self.complete() {
             return Rect::default();
         }
 
-        let shown = self.buffer.clip(self.content);
+        let (source, target) = self.paint_rects(visual);
 
-        crate::animation::map(shown, visual.base, visual.tile).clip(damage)
+        if source.is_empty() {
+            return Rect::default();
+        }
+
+        target.clip(damage)
+    }
+
+    /// Image-local source and output destination for software painting.
+    fn paint_rects(&self, visual: Visual) -> (Rect, Rect) {
+        let resized = (self.width, self.height) != (self.content.w, self.content.h);
+
+        if visual.stretch && resized {
+            let source = Rect::new(0, 0, self.width, self.height);
+            let target = crate::animation::map(self.content, visual.base, visual.tile);
+            return (source, target);
+        }
+
+        let shown = self.buffer.clip(self.content);
+        let source = Rect::new(
+            shown.x - self.buffer.x,
+            shown.y - self.buffer.y,
+            shown.w,
+            shown.h,
+        );
+        let target = crate::animation::map(shown, visual.base, visual.tile);
+
+        (source, target)
     }
 
     pub(crate) fn complete(&self) -> bool {
@@ -166,36 +186,19 @@ pub(crate) fn paint(
         );
     }
 
-    let resized = (picture.width, picture.height) != (picture.content.w, picture.content.h);
-
-    let (source, target) = if visual.stretch && resized {
-        let source = Rect::new(0, 0, picture.width, picture.height);
-        let target = crate::animation::map(picture.content, visual.base, visual.tile);
-        (source, target)
-    } else {
-        let shown = picture.buffer.clip(picture.content);
-        let source = Rect::new(
-            shown.x - picture.buffer.x,
-            shown.y - picture.buffer.y,
-            shown.w,
-            shown.h,
-        );
-        let target = crate::animation::map(shown, visual.base, visual.tile);
-        (source, target)
-    };
-
+    let (source, target) = picture.paint_rects(visual);
     let area = target.clip(damage);
 
     if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || !picture.complete() {
         return;
     }
 
-    // Same width: destination columns map one to one onto source columns.
-    let one_to_one = target.w == source.w;
+    let same_width = target.w == source.w;
+    let same_height = target.h == source.h;
     let first_column = (source.x + area.x - target.x) as usize;
 
     // Nearest source column for each destination column, sampled at pixel centers.
-    if !one_to_one {
+    if !same_width {
         scratch.columns.clear();
         scratch.columns.extend((area.x..area.x + area.w).map(|x| {
             let column = sample(x - target.x, target.w, source.w);
@@ -203,16 +206,25 @@ pub(crate) fn paint(
         }));
     }
 
-    scratch.row.resize(area.w as usize, [0; 4]);
+    if !same_width || !picture.solid_rows.is_empty() {
+        scratch.row.resize(area.w as usize, [0; 4]);
+    }
 
     let source_stride = picture.width as usize;
     let pixels = picture.pixels.as_chunks::<4>().0;
+    let full = opacity == 100 && picture.multiplier == u32::MAX;
 
     // Source row held in `scratch.row`; stretched rows repeat, so each gathers once.
     let mut gathered = None;
 
     for y in area.y..area.y + area.h {
-        let source_row = (source.y + sample(y - target.y, target.h, source.h)) as usize;
+        let offset = y - target.y;
+        let source_row = (source.y
+            + if same_height {
+                offset
+            } else {
+                sample(offset, target.h, source.h)
+            }) as usize;
         let solid = picture.solid_rows.get(source_row).copied().flatten();
 
         let line: &[[u8; 4]] = if let Some(color) = solid {
@@ -225,7 +237,7 @@ pub(crate) fn paint(
         } else {
             let row = &pixels[source_row * source_stride..(source_row + 1) * source_stride];
 
-            if one_to_one {
+            if same_width {
                 &row[first_column..first_column + area.w as usize]
             } else {
                 if gathered != Some(source_row) {
@@ -244,8 +256,6 @@ pub(crate) fn paint(
         let dest = frame[start..start + area.w as usize * 4]
             .as_chunks_mut::<4>()
             .0;
-
-        let full = opacity == 100 && picture.multiplier == u32::MAX;
 
         if full && !picture.alpha {
             dest.copy_from_slice(line);

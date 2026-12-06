@@ -238,7 +238,7 @@ impl State {
                         let picture = animated::Picture::of(s, visual.base);
                         let under = painted.unwrap_or_else(|| {
                             let cover = if self.capture.exclude.is_empty() {
-                                picture.swipe_cover(visual, area)
+                                picture.opaque_cover(visual, area)
                             } else {
                                 Rect::default()
                             };
