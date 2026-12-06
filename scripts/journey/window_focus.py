@@ -2,7 +2,7 @@
 
 from contextlib import ExitStack
 
-from visuals import BLUE, deadline, outline
+from visuals import BLUE, TIMEOUT_SCALE, deadline, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
 
@@ -60,7 +60,7 @@ def keyboard_focus(desktop):
         desktop.key("Super+Shift+Tab")
         outline(desktop, "layout prev did not restore master-stack", lambda box: box in tiles[1:])
         desktop.key("Super+d")
-        qt.wait(timeout=4)
+        qt.wait(timeout=4 * TIMEOUT_SCALE)
         assert gtk.poll() is None, "Close targeted the GTK4 window instead of Qt6"
 
 
@@ -80,7 +80,7 @@ def danish_text(desktop):
             desktop.until_frame(lambda frame: center(frame) != BLUE)
 
         desktop.key("code39", "space", "code40", "space", "code26", "Return")
-        assert foot.wait(timeout=4) == 0, "Foot did not receive æ ø å"
+        assert foot.wait(timeout=4 * TIMEOUT_SCALE) == 0, "Foot did not receive æ ø å"
 
     with deadline("closing foot did not reveal the center of the desktop"):
         desktop.until_frame(lambda frame: center(frame) == BLUE)

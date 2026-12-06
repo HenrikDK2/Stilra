@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
 from session_io import log_lines
-from visuals import blur_backdrop, config_edit, deadline, edge_is_blurred, first_map
+from visuals import TIMEOUT_SCALE, blur_backdrop, config_edit, deadline, edge_is_blurred, first_map
 
 
 @contextmanager
@@ -24,7 +24,13 @@ def application(desktop, argv, **streams):
     finally:
         if child.poll() is None:
             child.terminate()
-            child.wait(timeout=5)
+
+            try:
+                child.wait(timeout=5 * TIMEOUT_SCALE)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+                raise
 
         if child.stdin:
             child.stdin.close()
@@ -48,7 +54,7 @@ def shell_command(desktop, proof):
         desktop.key("Return")
 
         if not proof.exists():
-            assert os.fsencode(proof.name) in events.names(timeout=3), (
+            assert os.fsencode(proof.name) in events.names(timeout=3 * TIMEOUT_SCALE), (
                 "terminal command did not run"
             )
 
@@ -158,10 +164,15 @@ def browser(desktop):
         page.write_text('<body style="background:#25a041"><h1>Journey</h1></body>')
         profile = root / "profile"
         profile.mkdir()
-        (profile / "user.js").write_text(
+        preferences = (
             'user_pref("browser.aboutwelcome.enabled", false);\n'
             'user_pref("browser.shell.checkDefaultBrowser", false);\n'
         )
+
+        if desktop.env["WM_VK_RENDER_NODE"] == "0":
+            preferences += 'user_pref("gfx.webrender.software", true);\n'
+
+        (profile / "user.js").write_text(preferences)
         started = time.monotonic_ns()
 
         args = [
@@ -178,8 +189,23 @@ def browser(desktop):
             with deadline("Firefox never mapped its local page", seconds=12):
                 first_map(desktop, rb'app_id=Some\("[^"]*(?i:firefox)[^"]*"\)', started)
 
-            with deadline("Firefox mapped but content stayed black or missed the page color", 8):
-                desktop.region((400, 400, 12, 12), lambda area: area.pixel(5, 5) == (37, 160, 65))
+            observed = []
+
+            def page_visible(frame):
+                pixel = frame.pixel(405, 405)
+
+                if not observed or pixel != observed[-1]:
+                    observed.append(pixel)
+
+                return pixel == (37, 160, 65)
+
+            try:
+                with deadline(
+                    "Firefox mapped but content stayed black or missed the page color", 8
+                ):
+                    desktop.until_frame(page_visible)
+            except AssertionError as error:
+                raise AssertionError(f"{error}. Recent page pixels: {observed[-8:]}") from error
 
 
 def dmabuf_rgba(desktop):

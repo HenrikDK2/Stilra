@@ -123,6 +123,11 @@ def run(root, binaries, renderer, cases, wide=False):
                 CASES[case](desktop)
             except Exception as error:
                 error.add_note(f"{renderer} {case}: {logs.step}")
+
+                for path in sorted(desktop.log.parent.glob("apps/*.log")):
+                    if contents := path.read_text(errors="replace").strip():
+                        error.add_note(f"{path.name}:\n{contents[-1500:]}")
+
                 raise
             finally:
                 print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
@@ -275,13 +280,13 @@ def suite(binaries, cases):
             started = time.monotonic()
             result = subprocess.run(argv, stdout=progress, stderr=logs)
             elapsed = time.monotonic() - started
+            variant = " wide" if "--wide" in options else ""
 
             if result.returncode:
                 progress.seek(0)
                 logs.seek(0)
-                report(renderer, case, result.returncode, progress.read(), logs.read())
+                report(renderer, case + variant, result.returncode, progress.read(), logs.read())
             elif TIMEOUT_SCALE > 1:
-                variant = " wide" if "--wide" in options else ""
                 print(f"{renderer} {case}{variant} passed in {elapsed:.1f} s", flush=True)
 
             return result.returncode, renderer, case, elapsed

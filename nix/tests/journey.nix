@@ -35,8 +35,32 @@ let
     ];
   };
   python = pkgs.python3.withPackages (p: [ p.jeepney ]);
+  fonts = [ pkgs.noto-fonts pkgs.dejavu_fonts.minimal ];
+  fontConfig = pkgs.writeText "journey-fonts.conf" ''
+    <?xml version="1.0"?>
+    <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+    <fontconfig>
+      <include>${pkgs.makeFontsConf { fontDirectories = fonts; impureFontDirectories = [ ]; }}</include>
+      <cachedir>${pkgs.makeFontsCache { fontDirectories = fonts; }}</cachedir>
+    </fontconfig>
+  '';
+  terminal = pkgs.writeShellScriptBin "alacritty" ''
+    # Avoid LLVM shader compilation inside TCG. Keep Alacritty's EGL path.
+    export GALLIUM_DRIVER=softpipe
+    exec ${pkgs.alacritty}/bin/alacritty -v "$@"
+  '';
+  dialog = pkgs.writeShellScriptBin "zenity" ''
+    # GTK can paint this text dialog directly without a second software GPU.
+    export GSK_RENDERER=cairo GTK_A11Y=none
+    exec ${pkgs.zenity}/bin/zenity "$@"
+  '';
+  look = pkgs.writeShellScriptBin "lookapp" ''
+    # Compile LookApp's first pipelines without LLVM optimization under TCG.
+    export GALLIVM_PERF=nopt
+    exec ${launcher}/bin/lookapp "$@"
+  '';
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python launcher consumer bubblewrap alacritty firefox foot fuzzel grim wl-clipboard zenity kdePackages.kdialog
+    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog
     bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools
   ]);
 in pkgs.writeShellScript "guest-journey" ''
@@ -54,14 +78,15 @@ in pkgs.writeShellScript "guest-journey" ''
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
   export XCURSOR_PATH=${cursors}/share/icons
-  export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.noto-fonts ]; }}
+  # Workers have private caches. Reuse the read-only cache for guest store fonts.
+  export FONTCONFIG_FILE=${fontConfig}
   export WM_APPS_MESA=${pkgs.mesa}
   export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath (libraries ++ [ pkgs.vulkan-loader ])}
   export XDG_DATA_DIRS=${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.gsettings-desktop-schemas}/share
   export XDG_DESKTOP_PORTAL_LIBEXEC=${pkgs.xdg-desktop-portal}/libexec
   export JOURNEY_WORKERS=1 JOURNEY_GPU=cpu
   # TCG runs both the compositor and lavapipe on emulated CPUs.
-  export JOURNEY_TIMEOUT_SCALE=4 WM_TEST_TIME_SCALE=4
+  export JOURNEY_TIMEOUT_SCALE=8 WM_TEST_TIME_SCALE=8
   if ! scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \
       vulkaninfo --summary >"$root/vulkan.log" 2>&1 ||
       ! grep -q 'deviceName.*llvmpipe' "$root/vulkan.log"; then
@@ -70,5 +95,5 @@ in pkgs.writeShellScript "guest-journey" ''
     exit 1
   fi
   export JOURNEY_RENDERERS=software,vulkan
-  python3 scripts/journey/host.py ${bins}/bin
+  python3 scripts/journey/host.py ${bins}/bin "$@"
 ''

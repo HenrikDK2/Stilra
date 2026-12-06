@@ -15,6 +15,7 @@ from session_io import log_lines
 BLUE = (34, 96, 142)
 RED = (190, 48, 36)
 TIMEOUT_SCALE = int(os.environ.get("JOURNEY_TIMEOUT_SCALE", "1"))
+TEST_TIME_SCALE = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 
 
 @contextmanager
@@ -103,22 +104,25 @@ def wallpaper(desktop):
             desktop.until_frame(lambda frame: frame.width == 1920 and frame.pixel(120, 80) == BLUE)
 
     desktop.step("show a folder slideshow and slide to the next image")
-    time_scale = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 
     with TemporaryDirectory(dir=desktop.home) as directory:
         folder = Path(directory)
         ppm(folder / "01.ppm", 1, 4, [BLUE, RED, RED, BLUE])
         ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
         settings = (
-            f"path = {folder}\nmode = fill\ninterval = {300 * time_scale}ms\n"
+            f"path = {folder}\nmode = fill\ninterval = {300 * TEST_TIME_SCALE}ms\n"
             "order = sorted\ntransition = slide\nduration = 70ms"
         )
 
         with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
-            with deadline("wallpaper did not center-crop the red slideshow image", 4 * time_scale):
+            with deadline(
+                "wallpaper did not center-crop the red slideshow image", 4 * TEST_TIME_SCALE
+            ):
                 desktop_color(desktop, RED)
 
-            with deadline("wallpaper did not advance to the blue slideshow image", 4 * time_scale):
+            with deadline(
+                "wallpaper did not advance to the blue slideshow image", 4 * TEST_TIME_SCALE
+            ):
                 desktop_color(desktop, BLUE)
 
     desktop_color(desktop, BLUE)
