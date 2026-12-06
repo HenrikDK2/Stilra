@@ -184,7 +184,10 @@ def run_frames(args, binary, size, mode, config, slides):
     if mode == MODE_VEIL:
         env.update(IDLE_ENV)
 
-    with session("--size", size, *renderer, config=config, env=env) as current:
+    # This benchmark launches its own wallpaper layer.
+    settings = f"wallpaper = off\n{config}"
+
+    with session("--size", size, *renderer, config=settings, env=env) as current:
         start_wallpaper(binary, current, slides, mode == MODE_ANIMATE, size)
 
         if mode == MODE_VEIL:

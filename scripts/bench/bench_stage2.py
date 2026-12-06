@@ -91,7 +91,12 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         file=sys.stderr,
                         flush=True,
                     )
-                    config.write_text(EFFECTS if effects == "on" else "")
+                    settings = EFFECTS if effects == "on" else ""
+
+                    if owner == "effects":
+                        settings = f"wallpaper = off\n{settings}"
+
+                    config.write_text(settings)
                     window = ResourceWindow()
 
                     environment = {}
