@@ -37,7 +37,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Scope protocol lifetimes to their owning resource. Release queued callbacks on destruction.
 - Cache repeated raster rows once when regeneration needs no extra pixel pass.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
-- Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tails, rounding and output.
+- Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tap order, tails, rounding and output.
 
 ## Measuring honestly
 

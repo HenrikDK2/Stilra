@@ -1,8 +1,18 @@
 // Separable Gaussian on an output-aligned grid. Keep fractional channels until
 // the final bilinear reconstruction into cached rows.
+use std::cell::Cell;
+
 type Pixel = [u8; 4];
 type Linear = [f32; 3];
 pub const TILE: i32 = 128;
+
+// The grid keeps sigma below 6, so ceil(3.5 * sigma) is at most 21.
+const MAX_KERNEL_WIDTH: usize = 43;
+type Weights = [f32; MAX_KERNEL_WIDTH];
+
+thread_local! {
+    static LAST_KERNEL: Cell<Option<(u32, Weights)>> = const { Cell::new(None) };
+}
 
 pub struct Grid {
     pub scale: i32,
@@ -80,20 +90,14 @@ impl Grid {
         let cols = (x + columns.end - 1 - base_x) / scale + 2;
         let height = (y + (rows - 1) * row_step - base_y) / scale + 2;
         let n = self.reach;
-        let mut kernel: Vec<_> = (-n..=n)
-            .map(|k| (-0.5 * (k as f32 / self.sigma).powi(2)).exp())
-            .collect();
-        let sum: f32 = kernel.iter().sum();
+        let weights = self.weights();
+        let kernel = &weights[..(2 * n + 1) as usize];
 
-        for weight in &mut kernel {
-            *weight /= sum;
-        }
-
-        let mut horizontal = Vec::new();
-        let mut source = Vec::new();
         let vertical = if repeated { 0..1 } else { -n..height + n };
+        let mut horizontal = vec![[0.0; 3]; vertical.len() * cols as usize];
+        let mut source = Vec::with_capacity((cols + 2 * n) as usize);
 
-        for j in vertical {
+        for (j, row) in vertical.zip(horizontal.chunks_exact_mut(cols as usize)) {
             source.clear();
 
             for i in -n..cols + n {
@@ -119,11 +123,7 @@ impl Grid {
                 source.push(p);
             }
 
-            horizontal.extend(
-                source
-                    .windows(kernel.len())
-                    .map(|samples| convolve(samples.iter(), &kernel)),
-            );
+            convolve_row(row, &source, kernel);
         }
 
         let cols = cols as usize;
@@ -151,6 +151,23 @@ impl Grid {
 
         let mut out = vec![[0; 4]; (rows * TILE) as usize];
         let center = if scale > 1 { 0.5 } else { 0.0 };
+        let columns = columns.start as usize..columns.end as usize;
+        let mut phases = [(0, 0.0); TILE as usize];
+
+        for (column, phase) in phases
+            .iter_mut()
+            .enumerate()
+            .take(columns.end)
+            .skip(columns.start)
+        {
+            let px = x - base_x + column as i32;
+            *phase = (
+                (px / scale) as usize,
+                ((px % scale) as f32 + center) / scale as f32,
+            );
+        }
+
+        let bytes = columns.start * 4..columns.end * 4;
         let mut top = [[255; 4]; TILE as usize];
         let mut bottom = top;
         let mut last = -2;
@@ -158,17 +175,10 @@ impl Grid {
             let start = row as usize * cols;
             let grid_row = &grid[start..start + cols];
 
-            for (i, dst) in dst
-                .iter_mut()
-                .enumerate()
-                .take(columns.end as usize)
-                .skip(columns.start as usize)
-            {
-                let px = x - base_x + i as i32;
-                let [a, b] = grid_row[(px / scale) as usize..]
-                    .first_chunk::<2>()
-                    .unwrap();
-                let fx = ((px % scale) as f32 + center) / scale as f32;
+            let phases = &phases[columns.clone()];
+
+            for (dst, &(index, fx)) in dst[columns.clone()].iter_mut().zip(phases) {
+                let [a, b] = grid_row[index..].first_chunk::<2>().unwrap();
 
                 for k in 0..3 {
                     dst[k] = (a[k] + (b[k] - a[k]) * fx + 0.5) as u8;
@@ -198,12 +208,10 @@ impl Grid {
 
             let fy = ((((py % scale) as f32 + center) / scale as f32) * 256.0) as u16;
 
-            let bytes = columns.start as usize * 4..columns.end as usize * 4;
-
             for ((d, &a), &b) in dest.as_flattened_mut()[bytes.clone()]
                 .iter_mut()
                 .zip(&top.as_flattened()[bytes.clone()])
-                .zip(&bottom.as_flattened()[bytes])
+                .zip(&bottom.as_flattened()[bytes.clone()])
             {
                 *d = ((u16::from(a) * (256 - fy) + u16::from(b) * fy + 128) >> 8) as u8;
             }
@@ -211,16 +219,46 @@ impl Grid {
 
         out
     }
+
+    fn weights(&self) -> Weights {
+        let sigma = self.sigma.to_bits();
+        LAST_KERNEL.with(|last| {
+            if let Some((cached_sigma, weights)) = last.get()
+                && cached_sigma == sigma
+            {
+                return weights;
+            }
+
+            let mut weights = [0.0; MAX_KERNEL_WIDTH];
+            let kernel = &mut weights[..(2 * self.reach + 1) as usize];
+
+            for (tap, weight) in (-self.reach..=self.reach).zip(kernel.iter_mut()) {
+                *weight = (-0.5 * (tap as f32 / self.sigma).powi(2)).exp();
+            }
+
+            let sum: f32 = kernel.iter().sum();
+
+            for weight in kernel {
+                *weight /= sum;
+            }
+
+            last.set(Some((sigma, weights)));
+            weights
+        })
+    }
 }
 
-fn convolve<'a>(pixels: impl Iterator<Item = &'a Linear>, weights: &[f32]) -> Linear {
-    let mut result = [0.0; 3];
+fn convolve_row(row: &mut [Linear], source: &[Linear], weights: &[f32]) {
+    let columns = row.len();
+    let row = row.as_flattened_mut();
 
-    for (p, w) in pixels.zip(weights) {
-        for k in 0..3 {
-            result[k] += p[k] * w;
+    // Accumulate in the original tap order while exposing adjacent channels
+    // and columns to the vectorizer.
+    for (offset, weight) in weights.iter().enumerate() {
+        let samples = source[offset..offset + columns].as_flattened();
+
+        for (result, sample) in row.iter_mut().zip(samples) {
+            *result += sample * weight;
         }
     }
-
-    result
 }
