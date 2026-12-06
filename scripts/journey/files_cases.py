@@ -25,7 +25,7 @@ from files_fixture import (
     fixture_icon_theme,
     fixture_png,
 )
-from files_launch import install_run_app, keep_run_app, run_files
+from files_launch import install_mime_apps, verify_default, install_run_app, keep_run_app, run_files
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
@@ -298,7 +298,7 @@ def files(desktop):
                         recent.append(line.rstrip())
 
                     if all(part in line for part in parts):
-                        return
+                        return line
             except TimeoutError as error:
                 error.add_note(f"Expected Files trace {parts!r}, recent events {list(recent)!r}")
                 raise
@@ -324,6 +324,7 @@ def files(desktop):
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             inspect_properties(desktop, target, sample, listed, trace, open_row)
+            install_mime_apps(desktop)
             inspect_zoom(desktop)
             inspect_details(desktop, target, listed, open_row)
             run_files(desktop, target, listed, trace)
@@ -332,7 +333,8 @@ def files(desktop):
             desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
             desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
             browse(desktop, folder, image, listed)
-            inspect_menu(desktop, ROW)
+            inspect_menu(desktop, ROW, trace)
+            verify_default(desktop, image, trace)
             operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)

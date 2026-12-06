@@ -103,6 +103,8 @@ pub(super) fn window(
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        pending_menu: None,
+        menu_icons: Default::default(),
         properties: None,
         flash: Default::default(),
         property_watch: files_ops::properties::PropertyWatch::new().ok(),
@@ -210,10 +212,7 @@ impl App {
             }
         }
 
-        if let Some(menu) = self.menu.as_mut() {
-            menu.paint(&self.window, &mut self.text, &self.settings)?;
-        }
-
+        self.paint_menus()?;
         self.paint_drag()?;
         self.paint_properties()?;
 
@@ -281,6 +280,7 @@ impl App {
             self.operation_deadline(now),
             caret_due,
             self.drag_deadline(now),
+            self.menu_deadline(now),
         ];
         let next = timers.into_iter().flatten().min();
         self.trace.emit(format_args!(

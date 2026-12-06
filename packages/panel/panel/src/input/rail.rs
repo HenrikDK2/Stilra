@@ -144,16 +144,20 @@ fn menu_event(screen: &mut crate::Screen, popup: bool, event: PointerEvent) -> b
             true
         }
         PointerEvent::Button {
-            button, pressed, ..
+            button,
+            pressed,
+            x,
+            y,
         } => {
             if !pressed {
                 return true;
             }
 
-            let row = screen
-                .app_menu
-                .as_ref()
-                .and_then(|menu| menu.view.hovered_action());
+            if popup {
+                screen.hover_app_menu(Some((x, y)));
+            }
+
+            let row = screen.app_menu.as_ref().and_then(|menu| menu.hit());
 
             match (popup, row) {
                 (true, Some(row)) if button == BUTTON_LEFT => screen.run_menu_row(row),

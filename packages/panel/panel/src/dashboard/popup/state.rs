@@ -3,9 +3,16 @@
 use super::*;
 
 impl Screen {
-    pub(super) fn popup_size(&self, live: &mut crate::live::Capture) -> (i32, i32) {
+    pub(super) fn popup_size(
+        &mut self,
+        live: &mut crate::live::Capture,
+        text: &mut stilra_ui::Text,
+    ) -> (i32, i32) {
         match self.detail {
-            Some(Detail::AppMenu(_)) => self.app_menu.as_ref().map_or((0, 0), AppMenu::size),
+            Some(Detail::AppMenu(_)) => self
+                .app_menu
+                .as_mut()
+                .map_or((0, 0), |menu| menu.size(text, self.scale)),
             Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| tip.widget().size()),
             Some(Detail::Previews(_)) => self
                 .previews

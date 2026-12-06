@@ -36,7 +36,7 @@ mod form;
 mod icon_button;
 mod indicator;
 mod menu;
-pub use menu::{Menu, MenuAction, MenuItem};
+pub use menu::{Menu, MenuAction, MenuItem, PopupIcon, PopupItem};
 mod picker;
 mod pulse_glow;
 mod row;

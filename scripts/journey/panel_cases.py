@@ -107,9 +107,13 @@ def window_after_panel(desktop):
 
 def panel_interactions(desktop, audio):
     panel_flush(desktop)
-    desktop.step("launch Files from dock and see its running indicator")
+    desktop.step("launch Files from its dock menu and see its running indicator")
     dock = appearance(desktop, RAIL_DOCK)
-    click(desktop, 50, 126)
+    menu = (90, 112, 137, 65)
+    idle = appearance(desktop, menu)
+    desktop.pointer("move 50 126", "button right down", "button right up")
+    changed(desktop, menu, idle)
+    click(desktop, 120, 134)
     desktop.mapped(rb'app_id=Some\("files"\)')
     changed(desktop, RAIL_DOCK, dock)
     window_after_panel(desktop)

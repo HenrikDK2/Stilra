@@ -197,10 +197,9 @@ impl App {
         }
 
         if !self.sidebar.can_empty_trash()
-            && self
-                .menu
-                .as_ref()
-                .is_some_and(|menu| matches!(menu.kind, super::super::menu::MenuKind::Place(true)))
+            && self.menu.as_ref().is_some_and(|menu| {
+                matches!(menu.data.kind, super::super::menu::MenuKind::Place(true))
+            })
         {
             self.hide_menu();
         }

@@ -12,8 +12,6 @@ use stilra_ui::widgets::Menu;
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
 pub const SLOTS: usize = 64;
-const ROW_HEIGHT: i32 = 28;
-const PADDING: i32 = 6;
 
 #[path = "tray_menu.rs"]
 mod menu;
@@ -257,6 +255,11 @@ impl Screen {
                             grab: seat.cloned().map(|seat| (seat, serial)),
                             tray: Some((id, Vec::new())),
                             tray_revision: 0,
+                            measured: None,
+                            parent_pages: Vec::new(),
+                            opening: None,
+                            bounds: stilra_ui::Rect::default(),
+                            hovered_page: None,
                         });
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;
@@ -305,12 +308,11 @@ fn menu_row(label: String, action: MenuAction) -> MenuRow {
         action: crate::app_menu::MenuAction::Tray(action),
         enabled: true,
         icon: None,
+        symbol: Some(stilra_ui::IconKind::ChevronLeft),
         separator: false,
     }
 }
 
 fn menu_view(rows: &[MenuRow]) -> Menu {
     Menu::actions(rows.len(), |index| rows[index].enabled)
-        .row_height(ROW_HEIGHT)
-        .padding(PADDING)
 }

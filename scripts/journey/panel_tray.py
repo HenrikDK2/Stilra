@@ -176,11 +176,17 @@ def tray(desktop):
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (3, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (3, {}, [ROW]))))
-        desktop.region(
-            (90, y + 22, 200, 8),
-            lambda crop: crop.max_difference(shown.crop(90, y + 22, 200, 8)) > 30,
+        child_x = 315
+        probe = (child_x, y - 45, 1, 120)
+        child = desktop.until_frame(
+            lambda frame: frame.crop(*probe).max_difference(shown.crop(*probe)) > 30,
         )
-        click(desktop, 140, y + 16)
+        child_top = next(
+            row
+            for row in range(y - 45, y + 75)
+            if child.pixel(child_x, row) != shown.pixel(child_x, row)
+        )
+        click(desktop, child_x + 5, child_top + 64)
         event = receive(connection, "Event")
         assert event.body[:2] == (7, "clicked")
         connection.send(new_method_return(event))

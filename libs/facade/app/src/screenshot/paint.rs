@@ -1,6 +1,5 @@
 use stilra_ui::{
-    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit, interact::State, text::Style,
-    widgets::Button,
+    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit, text::Style, widgets::Menu,
 };
 
 use stilra_wlclient::{SurfaceDamage, still::Still};
@@ -9,7 +8,7 @@ use super::{
     Mode, Selection, Size, Tool, Topology,
     annotations::Point,
     extent,
-    input::context_menu,
+    input::SAVE_AS,
     raster::{blit, copy_shaded, shade},
     selection::{logical_rect, pixel_rect},
     toolbar::{self, Toolbar},
@@ -27,7 +26,7 @@ pub(super) struct Model<'a> {
     pub selection: Option<&'a Selection>,
     pub pointer: Option<(u32, Point)>,
     pub focus: Option<usize>,
-    pub context: Option<(u32, Point)>,
+    pub context: Option<(u32, Rect)>,
     pub picker: Option<&'a FolderPicker>,
     pub typing: Option<&'a TextEdit>,
     pub typing_focused: bool,
@@ -203,15 +202,10 @@ impl Model<'_> {
         pointer: Option<Point>,
         selected: bool,
     ) {
-        if let Some((_, point)) = self.context.filter(|(output, _)| *output == id) {
-            let menu = context_menu(bounds, point);
-            Button::new(menu, "Save As…").paint(
-                brush,
-                State {
-                    hover: pointer.is_some_and(|(x, y)| menu.contains(x, y)),
-                    ..State::default()
-                },
-            );
+        if let Some((_, menu)) = self.context.filter(|(output, _)| *output == id) {
+            let mut view = Menu::default();
+            view.hover_popup(menu, pointer, 1, |_| SAVE_AS);
+            view.paint_popup(brush, menu, None, 1, |_| SAVE_AS);
         }
 
         if let Some(typing) = self.typing.filter(|_| selected) {

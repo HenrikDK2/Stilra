@@ -1,19 +1,27 @@
 mod commands;
 mod paint;
+pub(super) mod rows;
 
 use std::{
     path::PathBuf,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use files_core::Column;
+use files_ops::apps::Choices;
 use stilra_app::{
     DamageSurface, Size,
     ui::{
         Damage, Rect, Shapes,
         widgets::{Menu, MenuAction, MenuItem},
     },
-    wl::{KeyEvent, Popup},
+    wl::{
+        KeyEvent, Popup,
+        xdg::{Anchor, ConstraintAdjustment, Gravity},
+    },
 };
 
 use super::{App, bindings::Action, open_with::OpenWith, window::Role};
@@ -30,6 +38,7 @@ pub(super) enum MenuKind {
     Shortcuts,
     Sort,
     OpenWith,
+    Applications,
 }
 
 pub(super) enum Command {
@@ -49,23 +58,19 @@ pub(super) enum Command {
     Flash(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
     OpenWith(PathBuf),
+    Launch(stilra_desktop::DesktopEntry, PathBuf),
     Properties(PathBuf),
     DeviceProperties(PathBuf),
 }
 
 pub(super) struct PopupMenu {
+    pub child: Option<Box<Self>>,
     pub area: Rect,
-    pub kind: MenuKind,
+    pub data: MenuData,
     pub model: Menu,
-    pub target: Option<PathBuf>,
     pub token: u64,
     pub open_with: OpenWith,
     pub keyboard_focus: Option<Role>,
-    paste: bool,
-    removal: [MenuItem<'static>; 2],
-    compress: Option<MenuItem<'static>>,
-    flash_row: Option<usize>,
-    archiver_hint: bool,
     pub role: Popup,
     buffer: DamageSurface,
     shapes: Shapes,
@@ -74,13 +79,37 @@ pub(super) struct PopupMenu {
     pub damage: Damage,
 }
 
+pub(super) struct MenuData {
+    pub kind: MenuKind,
+    pub target: Option<PathBuf>,
+    pub choices: Option<Arc<Choices>>,
+    default_label: String,
+    paste: bool,
+    removal: [MenuItem<'static>; 2],
+    compress: Option<MenuItem<'static>>,
+    flash_row: Option<usize>,
+}
+
+pub(super) struct PendingMenu {
+    pub token: u64,
+    pub generation: u64,
+    pub kind: MenuKind,
+    pub at: (i32, i32),
+}
+
 impl PopupMenu {
     pub fn next_token() -> u64 {
         static NEXT: AtomicU64 = AtomicU64::new(1 << 63);
         NEXT.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub fn new(app: &App, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) -> Self {
+    pub fn new(
+        app: &mut App,
+        kind: MenuKind,
+        at: (i32, i32),
+        target: Option<PathBuf>,
+        choices: Option<Arc<Choices>>,
+    ) -> Self {
         let compress = (target.is_some()
             && matches!(
                 kind,
@@ -99,10 +128,41 @@ impl PopupMenu {
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported))
         .then_some(8 + usize::from(compress.is_some()));
-        let height = paint::height(kind, compress, flash_row.is_some());
+        let removal =
+            MenuItem::file_removal(target.is_none() || !files_ops::places::in_trash(app.current()));
+        let default_label = choices
+            .as_ref()
+            .and_then(|choices| choices.default.as_ref())
+            .map_or_else(String::new, |entry| format!("Open with {}", entry.name));
+        let paste = app.can_paste();
+        let data = MenuData {
+            kind,
+            target,
+            removal,
+            compress,
+            flash_row,
+            choices,
+            default_label,
+            paste,
+        };
 
-        let card_width = 272;
-        let size = Size::new(card_width + 2 * paint::SHADOW as u32, height);
+        let declaration = data.declaration(app.settings.hidden);
+
+        let size = if matches!(kind, MenuKind::OpenWith) {
+            Size::new(360, 368)
+        } else {
+            let rows = declaration.rows();
+            let (width, height) = Menu::popup_size(
+                &mut app.text,
+                app.window.target.scale(),
+                rows.len(),
+                |index| rows.at(index).1,
+            );
+            Size::new(
+                width as u32,
+                height.min(app.view_size.height.max(160) as i32) as u32,
+            )
+        };
         let window = &app.window;
 
         let serial = match kind {
@@ -116,31 +176,41 @@ impl PopupMenu {
             .seat
             .wl_seat()
             .filter(|_| !matches!(kind, MenuKind::OpenWith));
-        let popup =
+        let popup = if let Some(parent) = app
+            .menu
+            .as_ref()
+            .filter(|_| matches!(kind, MenuKind::Applications | MenuKind::Sort))
+        {
+            let builder = Popup::builder(parent.role.xdg_surface(), size)
+                .anchor_rect(0, at.1, Size::new(parent.area.width as u32, 1))
+                .anchor(Anchor::TopRight)
+                .gravity(Gravity::BottomRight)
+                .constraints(ConstraintAdjustment::FlipX | ConstraintAdjustment::SlideY);
+
+            if let Some(seat) = grab {
+                builder.grab(seat, serial)
+            } else {
+                builder
+            }
+        } else {
             window
                 .shell
-                .point_popup(&window.role, size, at, grab.map(|seat| (seat, serial)));
-        let (role, scale) = window.shell.popup(popup, Role::Menu);
+                .point_popup(&window.role, size, at, grab.map(|seat| (seat, serial)))
+        };
+        let token = Self::next_token();
+        let (role, scale) = window.shell.popup(popup, Role::Menu(token));
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let mut damage = Damage::default();
         damage.add(area);
 
-        let removal =
-            MenuItem::file_removal(target.is_none() || !files_ops::places::in_trash(app.current()));
-
         Self {
+            child: None,
             area,
-            kind,
+            data,
             model: Menu::popup(),
-            target,
-            token: Self::next_token(),
+            token,
             open_with: OpenWith::default(),
             keyboard_focus: app.seat.keyboard_focus(),
-            paste: app.can_paste(),
-            removal,
-            compress,
-            flash_row,
-            archiver_hint: false,
             role,
             damage,
             buffer: DamageSurface::new(Some(scale)),
@@ -151,7 +221,7 @@ impl PopupMenu {
     }
 
     pub fn key(&mut self, event: KeyEvent, hidden: bool) -> MenuAction {
-        if matches!(self.kind, MenuKind::OpenWith) {
+        if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
                 self.model = Menu::popup();
                 return MenuAction::Redraw;
@@ -163,13 +233,16 @@ impl PopupMenu {
             );
         }
 
-        let (items, count) = self.items(hidden);
+        let rows = self.data.declaration(hidden).rows();
+        let action = self
+            .model
+            .key_popup(self.area, event.key, rows.len(), |index| rows.at(index).1);
 
-        self.model.key(event.key, &items[..count])
+        rows::translate(&rows, action, hidden)
     }
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
-        if matches!(self.kind, MenuKind::OpenWith) {
+        if matches!(self.data.kind, MenuKind::OpenWith) {
             return self.model.click(
                 self.rows(),
                 &self.open_with.items(self.keyboard_focus.is_some()),
@@ -178,8 +251,58 @@ impl PopupMenu {
             );
         }
 
-        let (items, count) = self.items(hidden);
+        self.hover(Some((x, y)), hidden);
 
-        self.model.click(self.rows(), &items[..count], x, y)
+        self.model
+            .hovered_action()
+            .map_or(MenuAction::Keep, |index| {
+                let rows = self.data.declaration(hidden).rows();
+                rows::translate(&rows, MenuAction::Activate(index), hidden)
+            })
+    }
+
+    pub fn for_token(&mut self, token: u64) -> Option<&mut Self> {
+        if token == self.token {
+            Some(self)
+        } else {
+            self.child
+                .as_deref_mut()
+                .filter(|child| child.token == token)
+        }
+    }
+
+    pub fn damage_menu(&mut self) {
+        self.damage.add(self.area);
+
+        if let Some(child) = self.child.as_mut() {
+            child.damage_menu();
+        }
+    }
+
+    pub fn submenu_top(&self, action: MenuAction, hidden: bool) -> i32 {
+        let rows = self.data.declaration(hidden).rows();
+        let index = (0..rows.len())
+            .find(|&index| MenuAction::Activate(rows.at(index).0) == action)
+            .unwrap_or(0);
+
+        self.model
+            .popup_row(self.area, index, |index| rows.at(index).1)
+            .y
+            - 8
+    }
+}
+
+impl MenuData {
+    fn declaration(&self, hidden: bool) -> rows::Declaration<'_> {
+        rows::Declaration {
+            kind: self.kind,
+            removal: self.removal,
+            compress: self.compress,
+            flash: self.flash_row.is_some(),
+            choices: self.choices.as_deref(),
+            default_label: &self.default_label,
+            paste: self.paste,
+            hidden,
+        }
     }
 }

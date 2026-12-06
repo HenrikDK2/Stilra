@@ -1,4 +1,8 @@
-use stilra_ui::{Rect, TextEdit};
+use stilra_ui::{
+    IconKind, Rect, TextEdit,
+    widgets::{Menu, PopupItem},
+};
+
 use stilra_wlclient::KeyEvent;
 
 mod seat;
@@ -56,8 +60,11 @@ impl Editor {
 
         self.pointer = Some((id, point));
 
-        if let Some((output, origin)) = self.context.take() {
-            if output == id && context_menu(bounds, origin).contains(point.0, point.1) {
+        if let Some((output, menu)) = self.context.take() {
+            let mut view = Menu::default();
+            view.hover_popup(menu, Some(point), 1, |_| SAVE_AS);
+
+            if output == id && view.hovered_action().is_some() {
                 self.action(Action::SaveAs);
             }
 
@@ -259,13 +266,7 @@ impl Editor {
     }
 }
 
-pub(super) fn context_menu(bounds: Rect, point: Point) -> Rect {
-    Rect::new(
-        point.0.min(bounds.right() - 115),
-        point.1.min(bounds.bottom() - 36),
-        115,
-        36,
-    )
-}
+pub(super) const SAVE_AS: PopupItem<'static> =
+    PopupItem::new("Save As…").symbol(IconKind::Download);
 
 mod actions;

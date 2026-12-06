@@ -2,7 +2,9 @@ use super::{Brush, Row, Slider, TextField, Toggle};
 use crate::{IconKind, Rect, TextEdit, ViewportGrid, interact::State, text::Style};
 
 mod actions;
+mod popup;
 use actions::ActionRows;
+pub use popup::{PopupIcon, PopupItem};
 
 /// One menu control and its current value.
 ///

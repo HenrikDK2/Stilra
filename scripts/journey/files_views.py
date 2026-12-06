@@ -12,26 +12,34 @@ CARD = (73, 51, 102)
 ACCENT = (18, 102, 170)
 
 
-def inspect_menu(desktop, row):
-    desktop.step("inspect file context card and aligned hover")
+def inspect_menu(desktop, row, trace):
+    desktop.step("see rounded menu rows, neutral hover and an adjacent Open With surface")
     x, y = row
-    rect = (x - 5, y, 317, 225)
+    rect = (x, y, 560, 370)
     desktop.pointer("move 120 380")
     baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
     click(desktop, x, y, "right")
-    card = desktop.region(rect, lambda area: area.pixel(225, 14) == CARD)
-    assert card.pixel(0, 87) == baseline.pixel(0, 87)
-    assert card.pixel(9, 87) != baseline.pixel(9, 87)
-    assert any(card.pixel(x, y) != CARD for x in range(297, 316) for y in range(61, 80))
-    desktop.pointer("move 800 317")
-    hover = desktop.region(rect, lambda area: area.pixel(205, 204) == ACCENT)
-    assert hover.pixel(205, 34) == CARD
-    desktop.step("open and close the Open With chooser")
-    desktop.key("Home", "Down", "Return")
-    changed(desktop, rect, hover)
-    desktop.key("Escape")
+    trace(b"files-menu-default app=journey-open")
+    line = trace(b"files-menu-ready", b"child=false")
+    width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
+    card = desktop.region(rect, lambda area: area.pixel(12, 55) == CARD)
+    assert card.pixel(0, 0) == baseline.pixel(0, 0)
+    assert card.pixel(width + 4, 65) == baseline.pixel(width + 4, 65)
+    desktop.pointer(f"move {x + 80} {y + 60}")
+    hover = desktop.region(rect, lambda area: area.pixel(width - 28, 61) != CARD)
+    assert hover.pixel(width - 28, 61) != ACCENT
+    click(desktop, x + 80, y + 60)
+    line = trace(b"files-menu-ready", b"child=true")
+    height = round(int(line.split(b"height=")[1].split()[0]) * 1.15)
+    assert height >= round((16 + 32 * 2 + 8) * 1.15)
+    submenu = desktop.region(
+        rect, lambda area: area.pixel(width + 18, 88) != baseline.pixel(width + 18, 88)
+    )
+    below = (width + 24, 35 + height + 12)
+    assert submenu.pixel(*below) == baseline.pixel(*below)
+    desktop.key("Escape", "Escape")
     desktop.pointer("move 120 380")
-    clear = (rect[0], rect[1] + 45, rect[2], rect[3] - 45)
+    clear = (x, y + 45, rect[2], rect[3] - 45)
     desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
 
 

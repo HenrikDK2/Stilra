@@ -21,7 +21,7 @@ pub(super) const DEFAULT_SIZE: Size = Size::new(1240, 780);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Role {
     Main,
-    Menu,
+    Menu(u64),
     Properties(u64),
 }
 
@@ -119,10 +119,18 @@ impl XdgHandler for App {
             return;
         }
 
-        if role == Role::Menu {
-            if let Some(menu) = self.menu.as_mut() {
+        if let Role::Menu(token) = role {
+            if let Some(menu) = self.menu.as_mut().and_then(|menu| menu.for_token(token)) {
                 menu.configured = true;
-                self.trace.emit(format_args!("files-menu-ready"));
+                self.trace.emit(format_args!(
+                    "files-menu-ready width={} height={} child={}",
+                    menu.area.width,
+                    menu.area.height,
+                    matches!(
+                        menu.data.kind,
+                        super::menu::MenuKind::Applications | super::menu::MenuKind::Sort
+                    )
+                ));
             }
 
             return;
@@ -145,7 +153,19 @@ impl XdgHandler for App {
     fn xdg_close(&mut self, role: Role) {
         match role {
             Role::Main => self.window.closed = true,
-            Role::Menu => self.menu = None,
+            Role::Menu(token) => {
+                if let Some(menu) = self.menu.as_mut() {
+                    if menu.token == token {
+                        self.menu = None;
+                    } else if menu
+                        .child
+                        .as_ref()
+                        .is_some_and(|child| child.token == token)
+                    {
+                        menu.child = None;
+                    }
+                }
+            }
             Role::Properties(id) => self.close_properties(id),
         }
     }
@@ -160,8 +180,8 @@ impl ScaleHandler for App {
                 self.reset_thumbnails();
                 self.invalidate();
             }
-            Role::Menu => {
-                if let Some(menu) = self.menu.as_mut() {
+            Role::Menu(token) => {
+                if let Some(menu) = self.menu.as_mut().and_then(|menu| menu.for_token(token)) {
                     menu.damage.add(menu.area);
                 }
             }
@@ -189,15 +209,20 @@ impl SeatHandler for App {
         } else {
             self.menu
                 .as_ref()
-                .filter(|menu| menu.role.surface() == surface)
-                .map(|_| Role::Menu)
+                .and_then(|menu| {
+                    [Some(menu), menu.child.as_deref()]
+                        .into_iter()
+                        .flatten()
+                        .find(|menu| menu.role.surface() == surface)
+                })
+                .map(|menu| Role::Menu(menu.token))
         }
     }
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
         match role {
             Role::Main => self.pointer(event),
-            Role::Menu => self.popup_pointer(event),
+            Role::Menu(token) => self.popup_pointer(token, event),
             Role::Properties(id) => self.properties_pointer(id, event),
         }
     }

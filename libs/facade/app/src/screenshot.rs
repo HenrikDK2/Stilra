@@ -174,6 +174,7 @@ enum Mode {
 #[derive(Default)]
 struct Display {
     bounds: Rect,
+    scale: stilra_ui::Scale,
     revision: u64,
     pixels: Vec<u32>,
     previous: Vec<u32>,
@@ -209,7 +210,7 @@ struct Editor {
     pointer: Option<(OutputId, Point)>,
     focus: Option<usize>,
     pending: Option<Command>,
-    context: Option<(OutputId, Point)>,
+    context: Option<(OutputId, Rect)>,
     picker: Option<FolderPicker>,
     typing: Option<TextEdit>,
     typing_focused: bool,

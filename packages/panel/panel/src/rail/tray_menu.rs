@@ -1,5 +1,6 @@
 use super::{Detail, MenuAction, MenuIcon, MenuRow, Screen, State, Tray, menu_row, menu_view};
 use stilra_tray::Toggle;
+use stilra_ui::IconKind;
 
 impl State {
     pub(crate) fn prune_tray_menu(&self, tray: Option<&mut Tray>) {
@@ -38,11 +39,24 @@ impl Screen {
             && revision != menu.tray_revision
         {
             menu.tray_revision = revision;
+            menu.measured = None;
+
+            if let Some(anchor) = menu.opening.take() {
+                menu.parent_pages.push(crate::app_menu::MenuPage {
+                    rows: std::mem::take(&mut menu.rows),
+                    view: std::mem::take(&mut menu.view),
+                    bounds: menu.bounds,
+                    anchor,
+                });
+            }
+
+            menu.parent_pages.truncate(parents.len());
+            menu.hovered_page = None;
             menu.rows.clear();
 
             if !parents.is_empty() {
                 menu.rows
-                    .push(menu_row("‹ Back".into(), MenuAction::Page(*id, None)));
+                    .push(menu_row("Back".into(), MenuAction::Page(*id, None)));
             }
 
             for row in rows {
@@ -52,12 +66,10 @@ impl Screen {
                     MenuAction::Click(*id, row.id)
                 };
 
-                let marker = match row.toggle {
-                    Some(Toggle::Check(1)) => "☑ ",
-                    Some(Toggle::Check(_)) => "☐ ",
-                    Some(Toggle::Radio(1)) => "◉ ",
-                    Some(Toggle::Radio(_)) => "○ ",
-                    None => "",
+                let symbol = match row.toggle {
+                    Some(Toggle::Check(1) | Toggle::Radio(1)) => Some(IconKind::Check),
+                    Some(Toggle::Check(_) | Toggle::Radio(_)) => Some(IconKind::Window),
+                    None => None,
                 };
 
                 let label = row
@@ -65,11 +77,11 @@ impl Screen {
                     .replace("__", "\0")
                     .replace('_', "")
                     .replace('\0', "_");
-                let arrow = if row.submenu { "  ›" } else { "" };
                 menu.rows.push(MenuRow {
                     enabled: row.enabled && !row.separator,
                     separator: row.separator,
-                    label: format!("{marker}{label}{arrow}"),
+                    label,
+                    symbol,
                     icon: (!row.icon_name.is_empty() || row.icon_data.is_some()).then(|| {
                         MenuIcon {
                             name: row.icon_name.clone(),

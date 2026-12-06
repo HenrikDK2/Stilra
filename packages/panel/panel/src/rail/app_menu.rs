@@ -4,18 +4,23 @@ use crate::{
     Screen, State, desktop::WindowHandle, popup::Detail, rail_actions::RailAction, widgets::Kind,
 };
 
+#[path = "app_menu/input.rs"]
+mod input;
+
 use stilra_desktop::AppGroup;
-use stilra_ui::widgets::{Menu, MenuAction as MenuInput};
+use stilra_ui::{
+    IconKind, Rect, Scale, Text,
+    widgets::{Menu, MenuAction as MenuInput, PopupIcon, PopupItem},
+};
+
 use wayland_client::protocol::wl_seat::WlSeat;
 
 /// Window titles listed at most.
 const MAX_TITLES: usize = 8;
-const ROW_HEIGHT: i32 = 28;
-const PADDING: i32 = 6;
-const WIDTH: i32 = 240;
 
 #[derive(Clone)]
 pub enum MenuAction {
+    Launch(String),
     /// Start another instance of the app with this desktop file ID.
     NewWindow(String),
     Window(WindowHandle),
@@ -34,7 +39,54 @@ pub struct MenuRow {
     pub action: MenuAction,
     pub enabled: bool,
     pub icon: Option<crate::tray::MenuIcon>,
+    pub symbol: Option<IconKind>,
     pub separator: bool,
+}
+
+impl MenuRow {
+    fn shows_icon(&self, id: &str) -> bool {
+        matches!(&self.action, MenuAction::Launch(app) if app == id)
+            || self.icon.as_ref().is_some_and(|icon| icon.name == id)
+    }
+
+    pub fn popup(&self) -> PopupItem<'_> {
+        if self.separator {
+            return PopupItem::separator();
+        }
+
+        let mut item = PopupItem::new(&self.label).enabled(self.enabled);
+
+        if matches!(
+            self.action,
+            MenuAction::Tray(crate::tray::MenuAction::Page(_, Some(_)))
+        ) {
+            item = item.submenu();
+        }
+
+        item.section = matches!(
+            self.action,
+            MenuAction::SetBookmarks(_) | MenuAction::CloseWindow(_)
+        );
+        item.destructive = matches!(
+            self.action,
+            MenuAction::CloseWindow(_) | MenuAction::QuitAll(_)
+        );
+        item.icon = if let Some(icon) = &self.icon {
+            if icon.name.is_empty() {
+                icon.pixels.as_ref().map(PopupIcon::Image)
+            } else {
+                Some(PopupIcon::Application(&icon.name))
+            }
+        } else {
+            self.symbol.map(PopupIcon::Symbol)
+        };
+
+        if let MenuAction::Launch(id) = &self.action {
+            item = item.application(id);
+        }
+
+        item
+    }
 }
 
 pub struct AppMenu {
@@ -48,6 +100,18 @@ pub struct AppMenu {
     pub grab: Option<(WlSeat, u32)>,
     pub tray: Option<(stilra_tray::ItemId, Vec<i32>)>,
     pub tray_revision: u64,
+    pub(crate) measured: Option<(i32, i32)>,
+    pub(crate) parent_pages: Vec<MenuPage>,
+    pub(crate) opening: Option<usize>,
+    pub(crate) bounds: Rect,
+    pub(crate) hovered_page: Option<usize>,
+}
+
+pub(crate) struct MenuPage {
+    pub rows: Vec<MenuRow>,
+    pub view: Menu,
+    pub bounds: Rect,
+    pub anchor: usize,
 }
 
 impl AppMenu {
@@ -59,13 +123,7 @@ impl AppMenu {
         windows: &[crate::desktop::WindowInfo],
     ) -> Self {
         let running = !windows.is_empty();
-        let mut rows = vec![MenuRow {
-            label: "New window".into(),
-            action: MenuAction::NewWindow(app.key.clone()),
-            enabled: app.installed,
-            icon: None,
-            separator: false,
-        }];
+        let mut rows = launcher_rows(app);
 
         for window in windows.iter().take(MAX_TITLES) {
             if let Some(handle) = &window.handle {
@@ -84,6 +142,7 @@ impl AppMenu {
                     action: MenuAction::Window(handle.clone()),
                     enabled: true,
                     icon: None,
+                    symbol: Some(IconKind::Window),
                     separator: false,
                 });
             }
@@ -100,6 +159,7 @@ impl AppMenu {
                 action: MenuAction::Minimize(handle.clone()),
                 enabled: true,
                 icon: None,
+                symbol: Some(IconKind::WindowMinimize),
                 separator: false,
             });
         }
@@ -122,6 +182,7 @@ impl AppMenu {
             action: MenuAction::SetBookmarks(next),
             enabled: app.installed,
             icon: None,
+            symbol: Some(IconKind::Pin),
             separator: false,
         });
         rows.push(MenuRow {
@@ -129,6 +190,7 @@ impl AppMenu {
             action: MenuAction::CloseWindow(app.ids.clone()),
             enabled: windows.iter().any(|window| window.active),
             icon: None,
+            symbol: Some(IconKind::Close),
             separator: false,
         });
         rows.push(MenuRow {
@@ -136,12 +198,11 @@ impl AppMenu {
             action: MenuAction::QuitAll(app.ids.clone()),
             enabled: running,
             icon: None,
+            symbol: Some(IconKind::Power),
             separator: false,
         });
 
-        let view = Menu::actions(rows.len(), |index| rows[index].enabled)
-            .row_height(ROW_HEIGHT)
-            .padding(PADDING);
+        let view = Menu::actions(rows.len(), |index| rows[index].enabled);
 
         Self {
             widget,
@@ -151,17 +212,86 @@ impl AppMenu {
             grab: None,
             tray: None,
             tray_revision: 0,
+            measured: None,
+            parent_pages: Vec::new(),
+            opening: None,
+            bounds: Rect::default(),
+            hovered_page: None,
         }
     }
 
     /// Popup size.
-    pub fn size(&self) -> (i32, i32) {
+    pub fn size(&mut self, text: &mut Text, scale: Scale) -> (i32, i32) {
         if self.tray.is_some() && self.tray_revision == 0 {
             return (0, 0);
         }
 
-        (WIDTH, self.view.actions_height(self.rows.len().max(1)))
+        if let Some(size) = self.measured {
+            return size;
+        }
+
+        let mut x = 0;
+        let mut y = 0;
+        let mut bottom = 0;
+
+        for page in &mut self.parent_pages {
+            let (width, height) = Menu::popup_size(text, scale, page.rows.len(), |index| {
+                page.rows[index].popup()
+            });
+            page.bounds = Rect::new(x, y, width, height);
+            bottom = bottom.max(page.bounds.bottom());
+            x = page.bounds.right() + 4;
+            y = page
+                .view
+                .popup_row(page.bounds, page.anchor, |index| page.rows[index].popup())
+                .y
+                - 8;
+        }
+
+        let (width, height) = Menu::popup_size(text, scale, self.rows.len(), |index| {
+            self.rows[index].popup()
+        });
+        self.bounds = Rect::new(x, y, width, height);
+        let size = (self.bounds.right(), bottom.max(self.bounds.bottom()));
+        self.measured = Some(size);
+
+        size
     }
+
+    pub fn hit(&self) -> Option<usize> {
+        self.hovered_page.map_or_else(
+            || self.view.hovered_action(),
+            |page| self.parent_pages[page].view.hovered_action(),
+        )
+    }
+
+    pub fn shows_icon(&self, id: &str) -> bool {
+        self.rows
+            .iter()
+            .chain(self.parent_pages.iter().flat_map(|page| &page.rows))
+            .any(|row| row.shows_icon(id))
+    }
+}
+
+fn launcher_rows(app: &AppGroup) -> Vec<MenuRow> {
+    vec![
+        MenuRow {
+            label: app.name.clone(),
+            action: MenuAction::Launch(app.key.clone()),
+            enabled: app.installed,
+            icon: None,
+            symbol: None,
+            separator: false,
+        },
+        MenuRow {
+            label: "New window".into(),
+            action: MenuAction::NewWindow(app.key.clone()),
+            enabled: app.installed,
+            icon: None,
+            symbol: Some(IconKind::NewWindow),
+            separator: false,
+        },
+    ]
 }
 
 impl State {
@@ -190,121 +320,5 @@ impl State {
         screen.app_menu = Some(menu);
         screen.detail = Some(Detail::AppMenu(index));
         screen.tip_hover = None;
-    }
-}
-
-impl Screen {
-    /// Closes the menu when its tile is gone or replaced; call after the rail changes.
-    pub fn check_app_menu(&mut self) {
-        let Some(menu) = &self.app_menu else { return };
-
-        let same = if let Some((id, _)) = menu.tray {
-            self.rail
-                .as_ref()
-                .and_then(|rail| rail.widgets.get(menu.widget))
-                .is_some_and(|widget| widget.kind == Kind::Tray(id))
-        } else {
-            self.rail
-                .as_ref()
-                .and_then(|rail| rail.app_at(menu.widget))
-                .is_some_and(|app| app.key == menu.key)
-        };
-
-        if !same {
-            self.close_app_menu();
-        }
-    }
-
-    pub fn close_app_menu(&mut self) {
-        if matches!(self.detail, Some(Detail::AppMenu(_))) {
-            self.detail = None;
-        }
-
-        self.app_menu = None;
-    }
-
-    /// Runs the menu row `row` when enabled, then closes the menu.
-    pub fn run_menu_row(&mut self, row: usize) {
-        let Some(menu) = &self.app_menu else { return };
-        let Some(item) = menu.rows.get(row).filter(|item| item.enabled) else {
-            return;
-        };
-
-        if let MenuAction::Tray(action) = item.action {
-            self.tray_commands.push(crate::tray::Command::Menu(action));
-
-            if matches!(action, crate::tray::MenuAction::Click(..)) {
-                self.close_app_menu();
-            }
-
-            return;
-        }
-
-        self.rail_actions
-            .push(RailAction::Menu(item.action.clone()));
-        self.close_app_menu();
-    }
-
-    /// Pointer over the menu popup at popup coordinates `position`.
-    pub fn hover_app_menu(&mut self, position: Option<(f64, f64)>) {
-        let Some(popup) = &mut self.popup else { return };
-        let Some(menu) = &mut self.app_menu else {
-            return;
-        };
-
-        let position = position.map(|(x, y)| (x as i32, y as i32));
-
-        if menu
-            .view
-            .hover_action(popup.bounds(), menu.rows.len(), position, |index| {
-                menu.rows[index].enabled
-            })
-        {
-            popup.dirty = true;
-        }
-    }
-
-    /// A key press while the menu is open.
-    pub fn app_menu_key(&mut self, key: u32) {
-        let Some(menu) = &mut self.app_menu else {
-            return;
-        };
-
-        match menu
-            .view
-            .key_action(key, menu.rows.len(), |index| menu.rows[index].enabled)
-        {
-            MenuInput::Activate(row) => self.run_menu_row(row),
-            MenuInput::Close => self.close_app_menu(),
-            MenuInput::Redraw => {
-                if let Some(popup) = &mut self.popup {
-                    popup.dirty = true;
-                }
-            }
-            MenuInput::Keep | MenuInput::Toggle(..) | MenuInput::Slide(..) => {}
-        }
-    }
-
-    /// Queues the menu of the keyboard-focused app tile; `false` when focus is elsewhere.
-    pub fn menu_for_focus(&mut self, serial: u32) -> bool {
-        let Some(index) = self.rail.as_ref().and_then(|rail| rail.focus.current()) else {
-            return false;
-        };
-
-        if !self.is_app_tile(index) {
-            return false;
-        }
-
-        self.rail_actions
-            .push(RailAction::OpenMenu { index, serial });
-
-        true
-    }
-
-    /// Whether widget `index` is an app tile that can open a menu.
-    pub fn is_app_tile(&self, index: usize) -> bool {
-        self.rail
-            .as_ref()
-            .is_some_and(|rail| matches!(rail.widgets[index].kind, Kind::Dock(_)))
     }
 }

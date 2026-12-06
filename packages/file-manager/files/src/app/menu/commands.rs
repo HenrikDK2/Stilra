@@ -1,118 +1,25 @@
 use files_core::Column;
 use stilra_app::ui::widgets::{MenuAction, MenuItem};
 
-use super::{Action, Command, MenuKind, PopupMenu};
+use super::{Action, Command, MenuData, MenuKind};
 
-impl PopupMenu {
-    pub(super) fn items(&self, hidden: bool) -> ([MenuItem<'static>; 11], usize) {
-        let blank = MenuItem::Row("");
-        let mut items = [blank; 11];
-        let paste = MenuItem::Row;
-
-        let [trash, delete] = self.removal;
-
-        let extract = if matches!(self.kind, MenuKind::Archive(true, _)) {
-            MenuItem::Row
-        } else {
-            MenuItem::Disabled
-        };
-
-        let values: &[MenuItem<'static>] = match self.kind {
-            MenuKind::Archive(..) => &[
-                extract("Extract here"),
-                extract("Extract to folder…"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Submenu("Open with"),
-            ],
-            MenuKind::Sort => &[
-                MenuItem::Row("Name"),
-                MenuItem::Row("Size"),
-                MenuItem::Row("Modified"),
-                MenuItem::Row("Type"),
-            ],
-            MenuKind::Context(_, runnable) => &[
-                MenuItem::Row(if runnable { "Run" } else { "Open" }),
-                MenuItem::Submenu("Open with"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Row("Properties"),
-            ],
-            MenuKind::Empty(grid) => &[
-                MenuItem::Row("New folder"),
-                paste("Paste"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Bookmark this folder"),
-                MenuItem::Row("New window"),
-                MenuItem::Toggle("Show hidden files", hidden),
-                MenuItem::Row("Keyboard shortcuts"),
-                MenuItem::Submenu("Sort by"),
-            ][..7 + usize::from(grid)],
-            MenuKind::Folder => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                paste("Paste into"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Row("Bookmark"),
-                MenuItem::Row("Properties"),
-            ],
-            MenuKind::Place(empty_trash) => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Empty Trash"),
-            ][..2 + usize::from(empty_trash)],
-            MenuKind::Device => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Properties"),
-            ],
-            MenuKind::Bookmark(available, _) => {
-                super::super::sidebar::bookmarks::menu_items(available)
-            }
-            MenuKind::Shortcuts => &[
-                MenuItem::Row("Edit path     Ctrl+L"),
-                MenuItem::Row("Filter     Ctrl+F"),
-                MenuItem::Row("Back     Alt+Left"),
-                MenuItem::Row("Parent     Alt+Up"),
-                MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
-                MenuItem::Row("Reload     F5"),
-                MenuItem::Row("New window     Ctrl+N"),
-                MenuItem::Row("Show hidden files     Ctrl+H"),
-                MenuItem::Row("Zoom     Ctrl+= / Ctrl+- / Ctrl+0"),
-            ],
-            MenuKind::OpenWith => &[],
-        };
-
-        items[..values.len()].copy_from_slice(values);
-        let mut count = values.len();
-
-        if let Some(item) = self.compress {
-            items[count] = item;
-            count += 1;
-        }
-
-        if self.flash_row.is_some() {
-            items[count] = MenuItem::Row("Flash to drive…");
-            count += 1;
-        }
-
-        (items, count)
-    }
-
+impl MenuData {
     pub fn command(&self, action: MenuAction) -> Option<Command> {
         use super::super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
 
         match (self.kind, action) {
+            (_, MenuAction::Activate(super::rows::ARCHIVE_OPEN)) => {
+                self.target.clone().map(Command::Open)
+            }
+            (_, MenuAction::Activate(super::rows::DEFAULT))
+                if let Some(app) = self
+                    .choices
+                    .as_ref()
+                    .and_then(|choices| choices.default.clone()) =>
+            {
+                self.target.clone().map(|path| Command::Launch(app, path))
+            }
+
             (_, MenuAction::Activate(index)) if self.flash_row == Some(index) => {
                 self.target.clone().map(Command::Flash)
             }
