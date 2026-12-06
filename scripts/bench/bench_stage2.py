@@ -1,11 +1,10 @@
 """Collect repeat-based Stage 2 baselines in private headless sessions."""
 
 import argparse
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import platform
+import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -15,7 +14,7 @@ sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
 from bench_build import build_snapshot, git_revision, snapshot_argument
 from bench_deadline import claim_timed, phase
-from bench_report import hostname_hash
+from bench_report import hostname_hash, make_stage2_report as make_report, record_rows, write_report
 from bench_slot import ACTIVE
 from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
@@ -161,32 +160,14 @@ def capture_rows(
     )
 
     if area in EXTERNAL_AREAS:
-        return app_rows(out, snapshot.directory, renderers, count, repeats, full, area, first)
+        yield from app_rows(out, snapshot.directory, renderers, count, repeats, full, area, first)
+        return
 
     with patch.dict(os.environ, environment, clear=True):
         if gpu_dmabuf:
-            return list(measure_gpu(config, count, repeats))
-
-        return list(measure(config, renderers, count, repeats, only, full, area, first))
-
-
-def make_report(snapshot, renderers, count, repeats, rows, *, expanded=False):
-    machine = dict(
-        host=hostname_hash(), kernel=platform.release(), cpus=sorted(os.sched_getaffinity(0))
-    )
-    return dict(
-        schema=2,
-        expanded=expanded,
-        revision=snapshot.revision(),
-        machine=machine,
-        recorded_at=datetime.now(timezone.utc).isoformat(),
-        samples=count,
-        repeats=repeats,
-        renderers=renderers,
-        rows=rows,
-        binary_bytes=(snapshot.directory / "wm").stat().st_size,
-        binaries_sha256=snapshot.binary_hashes(),
-    )
+            yield from measure_gpu(config, count, repeats)
+        else:
+            yield from measure(config, renderers, count, repeats, only, full, area, first)
 
 
 def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None):
@@ -237,15 +218,6 @@ def claim_stage2():
         sys.exit("Stage 2 benchmarks require a pinned CPU slot")
 
 
-def write_report(destination, result):
-    with tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False) as report:
-        json.dump(result, report, indent=2, allow_nan=False)
-        report.write("\n")
-
-    Path(report.name).replace(destination)
-    print(destination, file=sys.stderr)
-
-
 def run_sandboxed(destination):
     # Keep the host slot lock alive while the isolated child inherits the pin.
     claim_stage2()
@@ -253,17 +225,37 @@ def run_sandboxed(destination):
     target.mkdir(exist_ok=True)
     env = os.environ | {"WM_BENCH_REVISION": git_revision()}
 
-    with tempfile.TemporaryDirectory(dir=target) as directory:
-        report = Path(directory) / "stage2.json"
+    directory = Path(tempfile.mkdtemp(prefix="stage2-", dir=target))
+    report = directory / "stage2.json"
+    published = False
+
+    try:
         status = sp.call(
-            ["scripts/dev/sandbox", sys.executable, __file__, *sys.argv[1:], "--output", report],
+            [
+                "scripts/dev/sandbox",
+                sys.executable,
+                __file__,
+                *sys.argv[1:],
+                "--keep-checkpoint",
+                "--output",
+                report,
+            ],
             env=env,
         )
 
         if not status:
             write_report(destination, json.loads(report.read_text()))
+            published = True
 
-    return status
+        return status
+    finally:
+        checkpoints = list(directory.glob("*.partial.jsonl"))
+
+        if published or not checkpoints:
+            shutil.rmtree(directory)
+        else:
+            for checkpoint in checkpoints:
+                print(f"Stage 2 checkpoint retained at {checkpoint}", file=sys.stderr)
 
 
 def main(*, sandbox=False):
@@ -275,6 +267,7 @@ def main(*, sandbox=False):
     )
     area_arguments(parser)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--keep-checkpoint", action="store_true", help=argparse.SUPPRESS)
     snapshot_argument(parser)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--software-only", action="store_true")
@@ -346,9 +339,8 @@ def main(*, sandbox=False):
             full=args.full,
             area=args.area,
         )
-        result = make_report(snapshot, renderers, count, repeats, rows, expanded=bool(expanded))
-
-    write_report(destination, result)
+        result = make_report(snapshot, renderers, count, repeats, [], expanded=bool(expanded))
+        record_rows(destination, result, rows, keep_checkpoint=args.keep_checkpoint)
 
 
 if __name__ == "__main__":
