@@ -1,6 +1,7 @@
 //! Bounded process profiling on the same monotonic clock as legacy traces.
 
 mod chrome;
+pub mod contract;
 mod control;
 mod recorder;
 

@@ -149,8 +149,10 @@ libs/                shared libraries
   support/
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
+      src/profile/contract.rs  versioned profiler evidence fields
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
+      stilra_profile/contract.py  profiler evidence reader and coverage predicate
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
