@@ -39,7 +39,10 @@ impl Usage {
 
         for root in roots {
             match fs::symlink_metadata(root) {
-                Ok(metadata) => usage.add(root, &metadata, &mut pending, roots.len() > 1),
+                Ok(metadata) => {
+                    let count = !metadata.is_dir() || roots.len() > 1;
+                    usage.add(root, &metadata, &mut pending, count);
+                }
                 Err(_) => usage.incomplete = true,
             }
         }
