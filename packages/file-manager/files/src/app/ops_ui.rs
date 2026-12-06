@@ -78,7 +78,7 @@ impl App {
                     && !kind.is_directory()
                     && !self.input.sidebar_focused
                 {
-                    self.probe_archive(path, ArchiveIntent::Folder);
+                    self.probe_file_action(path, ArchiveIntent::Folder);
                 }
             }
             Action::Copy | Action::Cut => {

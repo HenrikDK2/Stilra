@@ -1,4 +1,7 @@
-use std::{path::PathBuf, process::Stdio};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 
 use files_ops::fileops::clipboard::Clipboard;
 use stilra_desktop::Launch;
@@ -6,6 +9,10 @@ use stilra_desktop::Launch;
 use super::App;
 
 impl App {
+    pub fn run_file(&mut self, path: &Path) {
+        self.launch(Launch::file(path));
+    }
+
     pub fn terminal(&mut self, path: PathBuf) {
         let Some(mut launch) = Launch::from_argv(&self.settings.terminal).map(Launch::detached)
         else {

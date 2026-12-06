@@ -61,7 +61,7 @@ impl App {
     }
 
     pub fn open_file(&mut self, path: PathBuf) {
-        self.probe_archive(path, super::ops_ui::ArchiveIntent::Open);
+        self.probe_file_action(path, super::ops_ui::ArchiveIntent::Open);
     }
 
     fn list_changed(&mut self) {
@@ -147,6 +147,7 @@ impl App {
                     self.navigate(path, Direction::Visit);
                 }
             }
+            Some(Command::Run(path)) => self.run_file(&path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::PasteInto(path)) => self.paste_into(path),

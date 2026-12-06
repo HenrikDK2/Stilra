@@ -3,7 +3,7 @@
 
 use std::{
     ffi::OsStr,
-    io,
+    fs, io,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -23,6 +23,25 @@ use super::{AppChild, DesktopEntry};
 pub fn is_executable(path: &Path) -> bool {
     path.metadata()
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+fn is_app_image(path: &Path) -> bool {
+    path.extension() == Some(OsStr::new("AppImage"))
+}
+
+/// Tests whether a regular file can be offered as a desktop launch.
+///
+/// ```
+/// use std::path::Path;
+/// use stilra_desktop::is_runnable_file;
+/// let can_run = is_runnable_file(Path::new("/home/me/Desktop/Editor.AppImage"));
+/// ```
+pub fn is_runnable_file(path: &Path) -> bool {
+    if is_app_image(path) {
+        path.is_file()
+    } else {
+        is_executable(path)
+    }
 }
 
 /// Returns a command path as given, or finds an executable bare name in PATH.
@@ -80,6 +99,7 @@ const PRIVATE_ENV: [&str; 3] = [
 pub struct Launch {
     command: Command,
     app_id: Option<String>,
+    grant_app_image_execute: bool,
 }
 
 impl Launch {
@@ -96,7 +116,28 @@ impl Launch {
         Self {
             command,
             app_id: None,
+            grant_app_image_execute: false,
         }
+    }
+
+    /// Runs an absolute file path in its containing directory in a new session.
+    /// At spawn, a regular AppImage without any execute bits receives owner execute permission.
+    ///
+    /// ```no_run
+    /// use std::path::Path;
+    /// use stilra_desktop::Launch;
+    /// let child = Launch::file(Path::new("/home/me/Desktop/Editor.AppImage")).spawn()?;
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn file(path: &Path) -> Self {
+        let mut launch = Self::new(path).detached();
+        launch.grant_app_image_execute = is_app_image(path);
+
+        if let Some(directory) = path.parent() {
+            launch.command.current_dir(directory).env("PWD", directory);
+        }
+
+        launch
     }
 
     /// The program is `argv[0]`; `None` for an empty vector.
@@ -169,6 +210,25 @@ impl Launch {
     /// Start an app and capture its output when the process logger is active.
     pub fn spawn(&mut self) -> io::Result<AppChild> {
         let program = self.command.get_program();
+
+        if self.grant_app_image_execute {
+            let path = Path::new(program);
+            let metadata = path.metadata()?;
+            let mut permissions = metadata.permissions();
+
+            if !metadata.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Expected a regular AppImage",
+                ));
+            }
+
+            if permissions.mode() & 0o111 == 0 {
+                permissions.set_mode(permissions.mode() | 0o100);
+                fs::set_permissions(path, permissions)?;
+            }
+        }
+
         let fallback_id = Path::new(program)
             .file_name()
             .unwrap_or(program)

@@ -25,7 +25,7 @@ impl App {
 
     fn loaded(&mut self, token: u64, result: Loaded) {
         match result {
-            Loaded::ArchiveProbe(path, archive) => self.archive_probe_reply(token, path, archive),
+            Loaded::FileAction(path, action) => self.file_action_reply(token, path, action),
             Loaded::Archiver(command, found) => self.archiver_reply(command, found),
             Loaded::BookmarkEdited(result) => self.bookmark_edited(result),
             Loaded::Applications(path, open, choices) => {

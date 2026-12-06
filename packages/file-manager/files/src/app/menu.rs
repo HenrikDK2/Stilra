@@ -21,7 +21,7 @@ use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
     More,
-    Context(u32),
+    Context(u32, bool),
     Archive(bool, u32),
     Folder,
     Place,
@@ -42,6 +42,7 @@ pub(super) enum Command {
     Sort(Column),
     Terminal(Option<PathBuf>),
     Open(PathBuf),
+    Run(PathBuf),
     Operation(Action),
     PasteInto(PathBuf),
     Extract(PathBuf, bool),
@@ -83,7 +84,7 @@ impl PopupMenu {
         let compress = (target.is_some()
             && matches!(
                 kind,
-                MenuKind::Context(_) | MenuKind::Folder | MenuKind::Archive(..)
+                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Archive(..)
             ))
         .then(|| {
             if app.archiver_available() {
@@ -93,7 +94,7 @@ impl PopupMenu {
             }
         });
 
-        let flash_row = (matches!(kind, MenuKind::Context(_) | MenuKind::Archive(..))
+        let flash_row = (matches!(kind, MenuKind::Context(..) | MenuKind::Archive(..))
             && target
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported))
@@ -109,7 +110,7 @@ impl PopupMenu {
         let window = &app.window;
 
         let serial = match kind {
-            MenuKind::Archive(_, press) | MenuKind::Context(press) => press,
+            MenuKind::Archive(_, press) | MenuKind::Context(press, _) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
             _ => app.seat.serial(),
         };

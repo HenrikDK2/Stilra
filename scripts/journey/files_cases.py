@@ -43,6 +43,36 @@ def open_screenshots(desktop, folder, listed):
     open_row(desktop, folder, listed)
 
 
+def run_files(desktop, folder, listed, trace):
+    image = folder / "A.AppImage"
+    script = folder / "B.sh"
+    image.write_text("#!/bin/sh\n: > .image-ran\n")
+    image.chmod(0o600)
+    script.write_text("#!/bin/sh\n: > .script-ran\n")
+    script.chmod(0o700)
+    open_row(desktop, folder, listed)
+
+    desktop.step("double-click an executable script and run an AppImage from its menu")
+
+    with DirectoryEvents(folder, CREATE) as events:
+        desktop.pointer(
+            "move 600 147",
+            "button left down",
+            "button left up",
+            "button left down",
+            "button left up",
+        )
+        wait_for(events, folder / ".script-ran")
+        click(desktop, *ROW, "right")
+        trace(b"files-menu-ready")
+        desktop.key("Return")
+        wait_for(events, folder / ".image-ran")
+
+    assert image.stat().st_mode & 0o777 == 0o700
+    script.unlink()
+    image.unlink()
+
+
 def appearance(desktop, area):
     return desktop.until_frame(lambda _: True).crop(*area)
 
@@ -305,6 +335,7 @@ def files(desktop):
             desktop.mapped(rb'app_id=Some\("files"\)')
             listed(desktop.home)
             wait_for(events, marker)
+            run_files(desktop, target, listed, trace)
             browse(desktop, folder, image, listed)
             inspect_menu(desktop)
             operate(desktop, folder, image, target, listed)
