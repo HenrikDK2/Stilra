@@ -29,6 +29,29 @@ pub enum WriteFence<'a> {
     Explicit(Option<BorrowedFd<'a>>),
 }
 
+/// Draw parameters for a sampled dma-buf.
+///
+/// ```
+/// use stilra_sys::vk::{DmabufDraw, WriteFence};
+/// let draw = DmabufDraw { alpha: true, signal_gain: 1., writes: WriteFence::Implicit };
+/// assert!(draw.alpha);
+/// ```
+pub struct DmabufDraw<'a> {
+    /// Whether the source carries premultiplied alpha.
+    pub alpha: bool,
+    /// Electrical RGB gain, independent of coverage.
+    pub signal_gain: f32,
+    /// Synchronization for client writes.
+    pub writes: WriteFence<'a>,
+}
+
+struct Entry {
+    id: u32,
+    texture: DmabufTexture,
+    set: Handle,
+    signal_gain: f32,
+}
+
 /// Device objects for fence waits, created at the first dma-buf frame.
 struct Sync {
     graphics: Rc<QuadPipelines>,
@@ -42,7 +65,7 @@ struct Sync {
 pub(super) struct DmabufFrame {
     sync: Option<Sync>,
     /// Surface id, texture and the descriptor set its quads bind.
-    entries: Vec<(u32, DmabufTexture, Handle)>,
+    entries: Vec<Entry>,
     /// Semaphores of `sync` the submission waits on, from the front.
     waiting: usize,
     /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
@@ -59,11 +82,19 @@ impl DmabufFrame {
 
     /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
     /// Y'CbCr pipelines it is drawn with.
-    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>, u32)> {
+    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>, u32, f32)> {
         self.entries
             .iter()
-            .find(|(entry, _, _)| *entry == id)
-            .map(|(_, texture, set)| (*set, texture.0.ycbcr(), texture.0.height))
+            .find(|entry| entry.id == id)
+            .map(|entry| {
+                let texture = &entry.texture.0;
+                (
+                    entry.set,
+                    texture.ycbcr(),
+                    texture.height,
+                    entry.signal_gain,
+                )
+            })
     }
 
     /// Semaphores and stage masks the frame's submission waits on.
@@ -139,8 +170,8 @@ impl DmabufFrame {
     /// Records the release of every drawn dma-buf back to its foreign owner.
     /// Call outside a render pass, after the last draw.
     pub fn release(&self, graphics: &QuadPipelines, command: Handle) {
-        for (_, texture, _) in &self.entries {
-            let image = &texture.0.image;
+        for entry in &self.entries {
+            let image = &entry.texture.0.image;
             let barrier = ImageMemoryBarrier {
                 src_access_mask: VK_ACCESS_SHADER_READ_BIT,
                 old_layout: VK_IMAGE_LAYOUT_GENERAL,
@@ -168,10 +199,10 @@ impl DmabufFrame {
     /// Publishes `completion` as an implicit read fence on every drawn dma-buf,
     /// so client writes wait for the frame.
     pub fn publish(&self, completion: BorrowedFd<'_>) {
-        for (_, texture, _) in &self.entries {
+        for entry in &self.entries {
             // Best effort: the buffer stays unreleased until the frame completes,
             // so a failed import only loses protection against misbehaving clients.
-            let _ = import_sync_file(texture.0.fd(), Access::Read, completion);
+            let _ = import_sync_file(entry.texture.0.fd(), Access::Read, completion);
         }
     }
 }
@@ -209,13 +240,7 @@ impl Uploads<'_> {
     /// Draws surface `id` from `texture` this frame instead of an uploaded
     /// texture. The submission waits on the client's pending writes on the GPU,
     /// and the frame becomes the dma-buf's implicit read fence.
-    pub fn dmabuf(
-        &mut self,
-        id: u32,
-        texture: &DmabufTexture,
-        alpha: bool,
-        writes: WriteFence<'_>,
-    ) -> Result<()> {
+    pub fn dmabuf(&mut self, id: u32, texture: &DmabufTexture, draw: DmabufDraw<'_>) -> Result<()> {
         let canvas = &mut self.canvas;
 
         if let Some(uploaded) = canvas.textures.remove(&id) {
@@ -224,7 +249,9 @@ impl Uploads<'_> {
         }
 
         let graphics = canvas.target.graphics.clone();
-        canvas.dmabufs.wait_for_writes(&graphics, texture, writes)?;
+        canvas
+            .dmabufs
+            .wait_for_writes(&graphics, texture, draw.writes)?;
 
         let image = &texture.0.image;
         let barrier = ImageMemoryBarrier {
@@ -250,8 +277,12 @@ impl Uploads<'_> {
             )
         };
 
-        let set = texture.0.set(alpha);
-        canvas.dmabufs.entries.push((id, texture.clone(), set));
+        canvas.dmabufs.entries.push(Entry {
+            id,
+            texture: texture.clone(),
+            set: texture.0.set(draw.alpha),
+            signal_gain: draw.signal_gain,
+        });
 
         Ok(())
     }

@@ -70,6 +70,33 @@ impl Default for ColorDescription {
     }
 }
 
+impl ColorDescription {
+    /// Scale premultiplied electrical RGB into standard SDR when no gamut or
+    /// tone mapping is needed. Alpha stays unchanged.
+    ///
+    /// ```
+    /// use stilra_color::ColorDescription;
+    /// assert_eq!(ColorDescription::default().sdr_signal_gain(), Some(1.));
+    /// ```
+    pub fn sdr_signal_gain(&self) -> Option<f32> {
+        let white = self.luminance.reference_white;
+
+        (self.primaries == Primaries::Srgb
+            && self.transfer == Transfer::Gamma22
+            && white > 0.
+            && white <= SDR_REFERENCE_WHITE
+            && self.luminance.max <= SDR_REFERENCE_WHITE
+            && self
+                .luminance
+                .max_cll
+                .is_none_or(|peak| peak <= SDR_REFERENCE_WHITE)
+            && self
+                .mastering
+                .is_none_or(|display| display.max <= SDR_REFERENCE_WHITE))
+        .then(|| (white / SDR_REFERENCE_WHITE).powf(1. / 2.2))
+    }
+}
+
 /// Conversion preferences that are not part of either color description.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Options {

@@ -30,7 +30,7 @@ impl State {
         self.commit_cursor_surface(index);
 
         let s = &mut self.surfaces[index];
-        s.apply_color(&mut self.trace);
+        let color_changed = s.apply_color(&mut self.trace);
 
         if let Some(region) = s.pending_opaque.take() {
             s.opaque = region;
@@ -281,6 +281,14 @@ impl State {
         }
 
         if self.surfaces[index].held.is_none() {
+            let surface = &self.surfaces[index];
+            let needs_color_pixels = (surface.captured || self.output_color.is_some())
+                && *surface.current_color() != stilra_color::ColorDescription::default();
+
+            if color_changed || needs_color_pixels {
+                crate::gpu::dmabuf::refresh_color(self, index);
+            }
+
             crate::render::hdr_surface::import(self, index);
         }
 

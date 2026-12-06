@@ -25,17 +25,43 @@ pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
 
 impl State {
     pub fn surface_color<'a>(&self, surface: &'a Surface) -> &'a ColorDescription {
-        surface
-            .color
-            .as_ref()
-            .and_then(|c| c.current.as_ref())
-            .unwrap_or(&SDR)
+        surface.current_color()
     }
 }
 
 impl Surface {
-    pub fn apply_color(&mut self, trace: &mut Trace) {
-        let Some(c) = &mut self.color else { return };
+    pub(crate) fn current_color(&self) -> &ColorDescription {
+        self.color
+            .as_ref()
+            .and_then(|c| c.current.as_ref())
+            .unwrap_or(&SDR)
+    }
+
+    pub(crate) fn next_color(&self) -> ColorDescription {
+        if self.xclient.is_some() {
+            return *SDR;
+        }
+
+        let change = self.color.as_ref().and_then(|color| {
+            if self.sub.is_some() {
+                color.cached
+            } else {
+                color.pending
+            }
+        });
+
+        change.or_else(|| self.dma.queued_color()).map_or_else(
+            || *self.current_color(),
+            |description| description.unwrap_or(*SDR),
+        )
+    }
+
+    pub fn apply_color(&mut self, trace: &mut Trace) -> bool {
+        let Some(c) = &mut self.color else {
+            return false;
+        };
+
+        let mut changed = false;
 
         let change = if self.sub.is_some() {
             c.cached.take()
@@ -51,6 +77,7 @@ impl Surface {
             let new = next.unwrap_or(*SDR);
 
             if old != new {
+                changed = true;
                 trace.push(Event::Color(ColorChange(
                     self.id,
                     description::PRIMARIES
@@ -66,6 +93,8 @@ impl Surface {
         if !c.managed && c.pending.is_none() && c.cached.is_none() && c.current.is_none() {
             self.color = None;
         }
+
+        changed
     }
 }
 

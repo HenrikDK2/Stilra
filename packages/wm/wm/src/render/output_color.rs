@@ -122,6 +122,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         pixels,
     }));
     super::sdr_output::configure(s, &tuning);
+    crate::gpu::dmabuf::restore_color_pixels(s);
     s.set_output_color(description);
     s.trace.push(Event::OutputColor(white));
     s.dirty.add(s.bounds());

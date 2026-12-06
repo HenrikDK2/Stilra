@@ -11,7 +11,7 @@ from visuals import deadline, first_map
 
 
 def chromium_rgba(desktop):
-    desktop.step("animate a wide Chromium window with color-managed RGBA dma-bufs")
+    desktop.step("animate Chromium with color-managed RGBA dma-bufs")
     root = Path(desktop.env["HOME"])
     page = root / "rgba.html"
     page.write_text("""<style>
@@ -21,8 +21,13 @@ body { margin: 0; background: #246; }
 </style>
 <div id="strip"></div>
 <script>
+let frame = 0;
 addEventListener("keydown", () => {
-    let frame = 0;
+    if (frame === 25) {
+        strip.style.transform = "translateX(160px)";
+        return;
+    }
+
     function move() {
         strip.style.transform = "translateX(" + (++frame * 4) + "px)";
         if (frame === 5) console.log("stilra-animation-start");
@@ -30,7 +35,7 @@ addEventListener("keydown", () => {
         else requestAnimationFrame(move);
     }
     requestAnimationFrame(move);
-}, {once: true});
+});
 </script>""")
     mesa = Path(os.environ["WM_APPS_MESA"])
     argv = [
@@ -52,17 +57,23 @@ addEventListener("keydown", () => {
     pause = Path(desktop.env["WM_TEST_ANIMATION_FRAMES_PAUSE"])
     first = None
 
+    def page_loaded(shot):
+        strip_red, _, strip_blue = shot.pixel(100, 100)
+        page_red, _, page_blue = shot.pixel(600, 100)
+
+        return strip_red > strip_blue + 25 and page_blue > page_red + 20
+
     with (
         application(desktop, argv, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as browser,
         browser.stderr,
     ):
-        with deadline("Chromium did not map its wide window", 12):
+        with deadline("Chromium did not map its window", 12):
             mapped = first_map(desktop, rb'app_id=Some\("chrome-', started)
             surface = int(re.search(rb"\bsurface=(\d+)", mapped)[1])
 
-        # Wait for the page rather than an empty startup buffer before sending input.
+        # Wait for the strip instead of the empty startup buffer before sending input.
         with deadline("Chromium page content did not appear", 12):
-            desktop.region((100, 100, 1, 1), lambda area: area.pixel(0, 0)[0] > 70)
+            desktop.until_frame(page_loaded)
 
         pause.touch()
 
@@ -76,19 +87,30 @@ addEventListener("keydown", () => {
 
                     if b"CONSOLE" in row and b"stilra-animation-done" in row:
                         assert first is not None, "Chromium missed the animation start marker"
-                        return surface, first, time.monotonic_ns()
+                        last = time.monotonic_ns()
+                        break
+                else:
+                    raise AssertionError("Chromium exited before finishing the animation")
         finally:
             pause.unlink()
 
-    raise AssertionError("Chromium exited before finishing the animation")
+        def strip_moved(shot):
+            red, _, blue = shot.pixel(100, 100)
+            return blue > red + 20
+
+        with deadline("Chromium did not move the strip again", 12):
+            frame = desktop.until_frame(strip_moved, trigger=lambda: desktop.key("space"))
+            return surface, first, last, frame.pixel(600, 100)
 
 
 def check_chromium_cadence(trace, window):
-    surface, first, last = window
+    surface, first, last, background = window
     assert any(f" dmabuf surface={surface} fmt=AB24 " in row for row in trace), trace[-10:]
     assert any(f" color surface={surface} primaries=srgb tf=gamma22 " in row for row in trace)
     presents = []
     uploads = []
+    sampled = 0
+    copied = 0
 
     for row in trace:
         stamp, event, details = row.split(maxsplit=2)
@@ -101,6 +123,15 @@ def check_chromium_cadence(trace, window):
             presents.append(stamp)
         elif event == "gpu-compose-stages":
             uploads.append(int(details.split()[0].removeprefix("upload_ns=")))
+        elif details == str(surface):
+            sampled += event == "dmabuf-gpu-color"
+            copied += event == "dmabuf-import"
+
+    assert copied == 0 and sampled >= 12, (copied, sampled)
+    # Chromium sends #246 at 80 nits. Standard SDR uses 203 nits.
+    assert all(abs(actual - expected) <= 5 for actual, expected in zip(background, (22, 45, 67))), (
+        background
+    )
 
     assert len(presents) >= 12 and len(uploads) >= 12, (presents, uploads)
     intervals = [end - start for start, end in zip(presents, presents[1:])]

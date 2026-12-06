@@ -8,6 +8,7 @@ layout(push_constant) uniform Rounded {
     float radius;
     float width;
     float opacity;
+    float signalGain;
 } p;
 void main() {
     float r = clamp(p.radius, 0.0, min(p.size.x, p.size.y) * 0.5);
@@ -15,5 +16,9 @@ void main() {
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
     float outer = clamp(0.5 - d, 0.0, 1.0);
     float inner = clamp(0.5 - d - p.width, 0.0, 1.0);
-    pixel = (texture(source, uv) * inner + p.border * (outer - inner)) * p.opacity;
+    vec4 sampleColor = texture(source, uv);
+    if (p.signalGain != 1.0) {
+        sampleColor.rgb = min(sampleColor.rgb, vec3(sampleColor.a)) * p.signalGain;
+    }
+    pixel = (sampleColor * inner + p.border * (outer - inner)) * p.opacity;
 }

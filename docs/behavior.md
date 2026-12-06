@@ -405,6 +405,8 @@ The software renderer waits for the writer’s sync_file on epoll and brackets m
 
 Commits to role-less surfaces release their dma-bufs once any cursor pixel copy finishes, even if the client keeps the buffer attached. A new subsurface starts above its parent and siblings regardless of wl_surface creation order. Saved pixels from a prior role-less commit become visible with the parent and receive frame callbacks.
 
+Vulkan samples buffers at native size when the fractional fullscreen viewport rounds past the output. Composition clips the extra pixels at the output edge.
+
 ### Explicit sync
 
 `wp_linux_drm_syncobj_manager_v1` v1 is advertised only when a render node (`/dev/dri/renderD*`, first in name order) supports timeline syncobjs. Errors per spec: `surface_exists`, `invalid_timeline` (fd not a syncobj), `no_surface`, `unsupported_buffer` (not a dma-buf), `no_buffer`, `no_acquire_point`, `no_release_point`, `conflicting_points` (same timeline object, acquire ≥ release). Points are double-buffered; a synchronized subsurface caches them with its buffer. While the syncobj object lives, buffers with points ignore implicit fences:
@@ -416,6 +418,8 @@ Commits to role-less surfaces release their dma-bufs once any cursor pixel copy 
 ## Color management
 
 `wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
+
+On SDR outputs, Vulkan samples GPU-only packed 8-bit RGB dma-bufs in place when conversion is a gamma 2.2 reference-white adjustment. The shader scales premultiplied RGB and preserves alpha. HDR output, window captures that read surface pixels and descriptions that need gamut or tone mapping use the copier for these color-managed surfaces.
 
 `output { icc = PATH }` reads an ICC v2/v4 RGB display profile at startup and on config reload. Paths expand `~`. Matrix/TRC profiles use the measured primaries and white balance. SDR also applies the per-channel response relative to gamma 2.2. HDR keeps the PQ transfer.
 

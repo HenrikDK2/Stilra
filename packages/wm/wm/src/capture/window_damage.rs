@@ -10,7 +10,13 @@ impl State {
         for index in 0..self.surfaces.len() {
             let captured = root_of(&self.surfaces, index)
                 .is_some_and(|root| self.captures_toplevel(&self.surfaces[root]));
-            self.surfaces[index].captured = captured;
+            let surface = &mut self.surfaces[index];
+            let started = captured && !surface.captured;
+            surface.captured = captured;
+
+            if started && *surface.current_color() != stilra_color::ColorDescription::default() {
+                crate::gpu::dmabuf::refresh_color(self, index);
+            }
         }
     }
 

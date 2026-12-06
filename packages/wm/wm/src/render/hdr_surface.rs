@@ -69,6 +69,10 @@ pub(crate) fn visibility(s: &mut State) {
 pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
 
+    if crate::gpu::dmabuf::samples_current(&s.gpu, w) {
+        return;
+    }
+
     if w.hdr.is_none() && !w.ten_bit && w.color.is_none() {
         return;
     }
