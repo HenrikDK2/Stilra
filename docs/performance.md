@@ -42,6 +42,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, and deferred work from dispatch; use one clock across renderers and timestamp delivery at the receiver.
 - Record stage times for the same worst frame and distinguish CPU submission from asynchronous GPU execution and presentation.
 - Attribute each missed refresh to client commit, compositor readiness, or scanout before tuning repaint lead.
+- Measure GPU producers with real acquire fences and match presentation feedback to display-clock flips.
 - Sample idle only after the compositor parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
 - Know the limits: proxies exclude input hardware, scanout and panel; PSS splits shared pages; context switches approximate wakeups; check baseline ISA (SSE2) before trusting SIMD wins.

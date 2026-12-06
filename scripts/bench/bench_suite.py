@@ -42,6 +42,11 @@ DEFAULT_GAME_ROWS = {
     "Fixed game flip interval (CPU load)",
     "Fixed game virtual key->flip (CPU load)",
 }
+DEFAULT_GAME_ROWS.update(
+    f"Fixed game {operation} (GPU DMA-BUF){load}"
+    for operation in ("virtual key->flip", "commit->flip", "flip interval")
+    for load in ("", " (CPU load)")
+)
 
 
 def area_name(name):
@@ -114,12 +119,8 @@ def game_gpu_loaded(count):
     return game_fixed_input(count, gpu=True)
 
 
-GAME_DIAGNOSTICS = (
-    game_fixed_mapped_loaded,
-    game_input_mapped_loaded,
-    game_gpu_idle,
-    game_gpu_loaded,
-)
+GPU_GAME_WORKLOADS = (game_gpu_idle, game_gpu_loaded)
+GAME_DIAGNOSTICS = (game_fixed_mapped_loaded, game_input_mapped_loaded, *GPU_GAME_WORKLOADS)
 
 
 def workloads(renderer):
@@ -261,6 +262,13 @@ def scenario_names(area=None):
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "game" and not only and Path("/dev/dri/renderD128").exists():
+        for scenario in GPU_GAME_WORKLOADS:
+            yield scenario, "off", "game"
+
+        if not full:
+            return
+
     if area == "input":
         yield keys, "off", area
         yield motion_delivery, "off", area

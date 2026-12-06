@@ -75,7 +75,8 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
         if flip - key > period
     ]
     ready = [(commit, grid) for commit, grid in missed if commit < grid]
-    deadlines = [int(arg) for _, event, arg in trace if event == "kms-repaint-deadline"]
+    timers = [(int(arg), t) for t, name, arg in trace if name == "kms-repaint-deadline"]
+    deadlines = [deadline for deadline, _ in timers]
     prepared = [t for t, name, _ in trace if name == "kms-ready"]
     armed = sum(
         bisect_left(deadlines, commit) < bisect_left(deadlines, grid) for commit, grid in ready
@@ -94,6 +95,17 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
             bisect_left(prepared, commit) < bisect_left(prepared, grid) for commit, grid in ready
         )
         print(f"wm ready at first missed vblank {available}/{len(missed)}", file=sys.stderr)
+
+    for commit, grid in ready:
+        index = bisect_left(deadlines, commit)
+
+        if index < len(timers) and timers[index][0] < grid:
+            deadline, dispatched = timers[index]
+            print(
+                f"missed repaint timer dispatched {(dispatched - deadline) / 1e6:.3f} ms after "
+                f"deadline, {(grid - dispatched) / 1e6:.3f} ms before vblank",
+                file=sys.stderr,
+            )
 
     def matching(event, argument=None):
         stamps = [
@@ -154,6 +166,7 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
         for (source, begin), (target, finish) in [
             *zip(stages, stages[1:]),
             *([(commit_stage, scanout[-1])] if traced else []),
+            *([(commit_stage, stages[-1])] if gpu else []),
             (stages[0], stages[-1]),
             (stages[-1], ("callback", callbacks[WARMUP:])),
         ]

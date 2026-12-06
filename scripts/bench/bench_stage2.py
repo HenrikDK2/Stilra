@@ -22,6 +22,7 @@ from bench_area_apps import app_rows
 from bench_suite import (
     DEFAULT_GAME_ROWS,
     EXTERNAL_AREAS,
+    GPU_GAME_WORKLOADS,
     MINIMAL_SAMPLES,
     STARTUP_SAMPLES,
     area_arguments,
@@ -95,7 +96,9 @@ def measure(config, renderers, count, repeats, only, full, area, first):
 
                     environment = {}
 
-                    if not (full or only or owner in ("idle", "effects", "startup")):
+                    if scenario in GPU_GAME_WORKLOADS or not (
+                        full or only or owner in ("idle", "effects", "startup")
+                    ):
                         environment["WM_BENCH_WALLPAPER"] = "synthetic-none"
 
                     with phase("row"), patch.dict(os.environ, environment):
