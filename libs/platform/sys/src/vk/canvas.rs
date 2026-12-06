@@ -9,12 +9,11 @@ use super::output_stage::OutputStage;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{
-    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-    VK_IMAGE_LAYOUT_UNDEFINED, VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
+    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
+    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_UNDEFINED, VK_QUEUE_FAMILY_IGNORED,
+    color_range, record_image_barrier,
 };
 
-use super::target::Layout;
 use super::upload::{UploadRing, Uploads};
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
 use super::{Format, OutputTarget, QuadPipelines};
@@ -30,12 +29,6 @@ type YcbcrKey = (Format, u64, (Ycbcr, bool));
 
 /// `VK_SUBPASS_CONTENTS_INLINE` from vulkan_core.h.
 const VK_SUBPASS_CONTENTS_INLINE: u32 = 0;
-
-/// `VK_BUFFER_USAGE_TRANSFER_DST_BIT` from vulkan_core.h.
-const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
-
-/// Bytes per BGRA8 pixel.
-const BYTES_PER_PIXEL: usize = 4;
 
 /// Pixel coordinates. Viewports may extend beyond the output; scissors must be inside.
 #[derive(Clone, Copy)]
@@ -199,74 +192,6 @@ impl Canvas {
         // SAFETY: barriers occur outside render passes on the owning graphics
         // queue, and callers pass the attachment's current layout.
         unsafe { record_image_barrier(&self.target.graphics, self.slot.command, &barrier) };
-    }
-
-    /// Synchronous explicit dump. Normal presentation never maps the attachment.
-    pub fn dump(&mut self) -> Result<Vec<u8>> {
-        if self.target.layout == Layout::Undefined {
-            return Err(Error::other("output has no submitted frame"));
-        }
-
-        self.slot.wait()?;
-
-        let extent = self.target.extent;
-        let size = extent.width as usize * extent.height as usize * BYTES_PER_PIXEL;
-        let staging = Staging::new(
-            self.target.graphics.clone(),
-            size,
-            VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-        )?;
-
-        self.slot.begin()?;
-        self.enter_attachment();
-        self.transition(
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-        );
-        self.record_download(&staging);
-        self.transition(
-            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        );
-        self.leave_attachment();
-        self.record_host_read_barrier();
-
-        let submission = self.slot.submit();
-        self.slot.wait()?;
-        drop(submission?);
-
-        Ok(staging.dump_bytes().to_vec())
-    }
-
-    /// Records a copy of the whole attachment into `staging`, tightly packed.
-    /// The attachment must be in `TRANSFER_SRC_OPTIMAL` layout.
-    pub(super) fn record_download(&self, staging: &Staging) {
-        let extent = self.target.extent;
-        let copy = BufferImageCopy {
-            image_subresource: ImageSubresourceLayers {
-                aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
-                layer_count: 1,
-                ..Default::default()
-            },
-            image_extent: Extent3D {
-                width: extent.width,
-                height: extent.height,
-                depth: 1,
-            },
-            ..Default::default()
-        };
-
-        // SAFETY: staging has exactly enough space for tightly packed BGRA8, mip zero.
-        unsafe {
-            (self.target.graphics.functions.download)(
-                self.slot.command,
-                self.target.image,
-                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                staging.buffer,
-                1,
-                &copy,
-            )
-        };
     }
 }
 
