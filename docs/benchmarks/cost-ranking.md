@@ -1,113 +1,138 @@
 # Desktop cost ranking
 
-Baseline `25c06634` on CPUs 3,11. Software and Vulkan used matching seeded content. Vulkan used a render node. Fixed KMS was modeled at 120 Hz (8.33 ms/frame). Physical vblank, VRR, scanout and key-to-photon await hardware.
-
-Rank game and input first, then visible stalls, continuous cost and occasional effects. Use the [usage profile](usage-profile.md) for frequency. Reproduce via the [benchmark guide](README.md).
-
 ## Current baseline
 
-[Stage 2 matrix](stage2-25c06634.json): medians of three 1,000-sample sessions. See the [later renderer comparison](2026-12-05-s2-renderer-comparison.md) for wider coverage and game repeats.
+This checkpoint measures compositor `ffe9fecb693857086534179dcbc47052e5b5e97f` with the Stage 2 desktop, Xwayland, app and DMA-BUF fixtures. The measurement round ended after Panel. The remaining coverage and paired checks are listed below. [Current matrix checkpoint](stage2-ffe9fecb.json) [Usage profile](usage-profile.md) [Benchmark guide](README.md)
 
-| Workload at 5120×1440 | Software p50 / p99, ms | Vulkan p50 / p99, ms | Software misses per 1,000 | Vulkan misses per 1,000 |
-| --- | ---: | ---: | ---: | ---: |
-| Fixed-game flip interval, loaded | 16.666 / 24.999 | 16.666 / 16.666 | 748–981 | 724–920 |
-| Fixed-game key to flip, loaded, full damage | 16.592 / 16.604 | 16.592 / 24.900 | 942–973 | 903–982 |
-| Fixed-game flip interval, idle | 8.333 / 16.666 | 8.333 / 8.333 | 17–156 | 2–133 |
-| Fixed-game key to flip, idle, full damage | 8.260 / 8.273 | 8.260 / 16.588 | 8–45 | 0–188 |
-| Fixed-game key to flip, loaded, cell damage | 8.270 / 8.276 | 8.269 / 8.275 | 0–16 | 0–3 |
+The bundle contains 1,224 current result rows across 100 Stage 2 area, size, renderer and effects combinations, plus Vulkan DMA-BUF with effects on.
 
-| Desktop matrix, software unless stated | 1920×1080 p50 / p99, ms | 5120×1440 p50 / p99, ms |
-| --- | ---: | ---: |
-| Video commit to frame, stock | 1.184 / 1.626 | 4.088 / 6.529 |
-| Video commit to frame, effects | 2.547 / 4.852 | 8.911 / 16.591 |
-| Video commit to frame, stock Vulkan | 3.102 / 3.915 | 6.530 / 11.252 |
-| Video commit to frame, Vulkan effects | 2.546 / 3.874 | 7.442 / 10.085 |
-| Video commit to frame, scale 1.5 | 9.855 / 13.782 | 30.841 / 35.442 |
-| Video commit to frame, Vulkan scale 1.5 | 1.485 / 2.403 | 2.844 / 4.860 |
-| Browser resize, stock | 14.551 / 21.411 | 51.268 / 74.368 |
-| Browser resize, effects | 18.219 / 29.568 | 60.218 / 77.843 |
-| Focused key delivery | 0.025 / 0.031 | 0.025 / 0.050 |
+Every current value uses a Ryzen 7 5800X3D, CPUs `4,12` with both SMT threads on one physical core, and one software render thread. Vulkan uses Navi 31 (`1002:744c`, `/dev/dri/renderD128`) with driver threads on the same pair. Loaded game adds two CPU spin workers on `4,12`. The fixed game clock is 120 Hz, or 8.33 ms per frame.
+
+Latency cells show the median of session p50 / p99 in milliseconds. Standard rows use three 1,000-trial sessions. Per-batch counts in the JSON record exceptions, including 100-trial supplemental fixtures, four cold starts per session, and the separate color and fade controls. Idle counts voluntary context switches after the client maps and a 100 ms settling interval. The full idle window lasts two seconds and the short idle window lasts one second. The `ffe9fecb` release `wm` binary is 5,574,832 bytes.
+
+| Workload | Output | Software off | Software on | Vulkan off | Vulkan on |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Video commit to frame, native | 1920x1080 | 1.006 / 1.608 | 2.165 / 3.254 | 5.949 / 18.859 | 2.102 / 3.364 |
+| Video commit to frame, native | 5120x1440 | 3.777 / 7.746 | 4.501 / 9.656 | 5.640 / 9.666 | 3.242 / 5.215 |
+| Video commit to frame, scale 1.5 | 1920x1080 | 9.190 / 12.639 | 10.735 / 16.307 | 1.845 / 6.338 | 1.448 / 3.378 |
+| Video commit to frame, scale 1.5 | 5120x1440 | 17.420 / 24.249 | 17.496 / 22.893 | 2.418 / 4.763 | 2.420 / 3.120 |
+| Key press to client receipt | 1920x1080 | 0.027 / 0.067 | 0.051 / 0.093 | 0.026 / 0.060 | 0.025 / 0.056 |
+| Key press to client receipt | 5120x1440 | 0.026 / 0.052 | 0.051 / 0.061 | 0.026 / 0.059 | 0.030 / 0.103 |
+| Drag over committing tile | 1920x1080 | 0.438 / 1.135 | 49.582 / 74.021 | 0.244 / 0.340 | 0.503 / 1.178 |
+| Drag over committing tile | 5120x1440 | 0.605 / 1.044 | 56.673 / 68.397 | 0.320 / 1.631 | 0.665 / 2.204 |
+| Browser float resize | 1920x1080 | 16.243 / 22.827 | 22.668 / 53.449 | 23.301 / 30.457 | 24.892 / 33.167 |
+| Browser float resize | 5120x1440 | 36.815 / 86.975 | 43.169 / 72.710 | 43.714 / 56.985 | 39.320 / 55.762 |
+| Browser float resize, visible edge | 1920x1080 | 1.704 / 6.588 | 68.389 / 86.717 | 4.817 / 10.420 | 6.023 / 12.646 |
+| Browser float resize, visible edge | 5120x1440 | 3.877 / 12.427 | 88.902 / 111.521 | 4.479 / 13.054 | 4.102 / 14.862 |
+| Fixed game flip interval, loaded | 1920x1080 | 8.333 / 8.333 | — | 8.333 / 8.333 | — |
+| Fixed game flip interval, loaded | 5120x1440 | 16.666 / 16.666 | — | 8.333 / 16.666 | — |
+| Fixed game key to flip, loaded | 1920x1080 | 8.260 / 8.268 | — | 8.264 / 8.268 | — |
+| Fixed game key to flip, loaded | 5120x1440 | 16.568 / 16.598 | — | 16.582 / 16.597 | — |
+| Output share copy, SHM | 1920x1080 | 0.004 / 1.067 | 0.004 / 0.526 | 0.009 / 0.022 | 0.009 / 0.028 |
+| Output share copy, SHM | 5120x1440 | 0.011 / 1.788 | 0.007 / 0.018 | 0.010 / 0.023 | 0.008 / 1.621 |
+| ICC commit to frame | 1920x1080 | 20.406 / 27.033 | 26.494 / 38.245 | 3.283 / 5.339 | 2.960 / 5.040 |
+| ICC commit to frame | 5120x1440 | 36.144 / 43.258 | 44.875 / 67.389 | 5.644 / 9.553 | 7.572 / 12.307 |
+| Cold first frame | 1920x1080 | 70.915 / 84.672 | 64.514 / 73.784 | 104.558 / 109.639 | 91.424 / 96.547 |
+| Cold first frame | 5120x1440 | 207.063 / 267.657 | 181.814 / 194.982 | 94.139 / 109.491 | 97.370 / 104.310 |
+| Xwayland key to client receipt | 1920x1080 | 0.050 / 0.064 | 0.050 / 4.676 | 0.048 / 0.097 | 0.047 / 0.092 |
+| Xwayland key to client receipt | 5120x1440 | 0.096 / 2.378 | 0.099 / 4.153 | 0.099 / 1.783 | 0.081 / 1.461 |
+| Workspace swipe compose | 1920x1080 | 0.517 / 5.869 | 2.820 / 17.639 | 0.075 / 2.434 | 0.081 / 8.074 |
+| Workspace swipe compose | 5120x1440 | 2.118 / 15.653 | 9.607 / 16.316 | 0.076 / 4.335 | 0.084 / 4.977 |
+| Files viewport scroll | 1920x1080 | 0.111 / 1.789 | 0.094 / 1.133 | 0.110 / 1.520 | 0.095 / 1.377 |
+| Files viewport scroll | 5120x1440 | 0.177 / 7.203 | 0.186 / 9.496 | 0.172 / 6.612 | 0.150 / 4.331 |
+| Panel hover redraw, stock | 1920x1080 | 0.027 / 0.070 | 0.028 / 0.104 | 0.026 / 0.051 | 0.024 / 0.046 |
+| Panel hover redraw, stock | 5120x1440 | 0.028 / 0.077 | 0.030 / 0.062 | 0.029 / 0.082 | 0.029 / 0.058 |
+| DMA-BUF texture callback, fresh import | 1920x1080 | — | — | — | 8.332 / 9.242 |
+| DMA-BUF texture callback, fresh import | 5120x1440 | — | — | — | 8.331 / 9.294 |
+| DMA-BUF primary plane planning | 1920x1080 | — | — | — | 0.001 / 0.002 |
+| DMA-BUF primary plane planning | 5120x1440 | — | — | — | 0.002 / 0.005 |
+
+Resource counters use CPUs `4,12` with two SMT threads and one software render thread. GPU time is engine busy time. An em dash marks an unavailable counter or mode.
+
+| Output | Renderer / effects | Compose CPU ms/frame | GPU ms/frame | Active PSS MiB | Idle PSS MiB | Idle voluntary switches |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1920x1080 | software / off | 1.032 | — | 38.729 | 20.956 | 0.000 |
+| 1920x1080 | software / on | 2.247 | — | 55.271 | 37.492 | 0.000 |
+| 1920x1080 | vulkan / off | 1.722 | 0.711 | 55.986 | 38.906 | 0.000 |
+| 1920x1080 | vulkan / on | 1.437 | 0.649 | 56.968 | 38.089 | 0.000 |
+| 5120x1440 | software / off | 3.733 | — | 119.418 | 61.315 | 0.000 |
+| 5120x1440 | software / on | 4.810 | — | 148.710 | 90.603 | 0.000 |
+| 5120x1440 | vulkan / off | 4.277 | 1.338 | 123.768 | 62.155 | 0.000 |
+| 5120x1440 | vulkan / on | 2.323 | 0.958 | 136.876 | 65.365 | 0.000 |
+
+Game deadline cells show the minimum and maximum across sessions as misses / client commits arriving after the first deadline. Game uses CPUs `4,12` with two SMT threads and one software render thread. The loaded rows add two competing workers on those CPUs.
+
+| Game case | Output | Software off | Software on | Vulkan off | Vulkan on |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Idle cadence | 1920x1080 | 0–1 / 0–1 of 1000 | — | 0 / 0 of 1000 | — |
+| Idle cadence | 5120x1440 | 4–86 / 4–81 of 1000 | — | 0–14 / 0–14 of 1000 | — |
+| Loaded cadence | 1920x1080 | 0 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Loaded cadence | 5120x1440 | 261–974 / 122–971 of 1000 | — | 215–950 / 109–905 of 1000 | — |
+| Idle full damage key to flip | 1920x1080 | 0–1 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Idle full damage key to flip | 5120x1440 | 0–963 / 0–955 of 1000 | — | 3–135 / 1–122 of 1000 | — |
+| Loaded full damage key to flip | 1920x1080 | 0 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Loaded full damage key to flip | 5120x1440 | 599–976 / 420–961 of 1000 | — | 845–978 / 684–959 of 1000 | — |
+| Loaded cell damage key to flip | 1920x1080 | 0 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Loaded cell damage key to flip | 5120x1440 | 0 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Idle cell damage key to flip | 1920x1080 | 0 / 0 of 1000 | — | 0 / 0 of 1000 | — |
+| Idle cell damage key to flip | 5120x1440 | 0–8 / 0 of 1000 | — | 0 / 0 of 1000 | — |
 
 ## Remaining costs
 
-| Rank | Workload | Cost | Where to look |
+Ranks shown are from `25c06634`. Current observations use CPUs `4,12`, both SMT threads, and one software render thread. Loaded game adds two spin workers on `4,12`. A current ranking awaits the matched revision runs and the missing game configurations.
+
+| Prior rank | Workload | Current observation | Next measurement |
 | ---: | --- | --- | --- |
-| 1 | Wide fixed-refresh game cadence | Loaded 16.666 ms p50 and 724–981 misses per 1,000, idle 2–156 misses per 1,000 | Late client commits, then compositor readiness |
-| 2 | Wide game key to flip under load, full damage | 16.604 ms software / 24.900 ms Vulkan p99, 903–982 misses per 1,000 | Producer buffer work after key receipt |
-| 3 | Focused key delivery versus sway | 36.3 µs wm / 33.9 µs sway-pixman p99 at wide size | Event wait and seat dispatch |
-| 4 | Wide drag over a committing tile with software effects | 98.979 / 111.264 ms p50 / p99 | Blur invalidation on motion and underlay damage |
-| 5 | Browser resize with software effects | 29.568 ms at 1080p / 77.843 ms wide p99 | Configure, client reallocation and repaint |
-| 6 | Software video at scale 1.5 | 13.782 ms at 1080p / 35.442 ms wide p99 | Software scaling and upload |
-| 7 | Wide video at native scale | 16.591 ms software with effects / 11.252 ms stock Vulkan p99 | Blur invalidation, blending and fence readiness |
-| 8 | 1080p software composition CPU versus sway Pixman | 1.172 / 0.355 CPU ms per callback | Damage, buffer copy and repaint cost at matched cadence |
-| 9 | Wide photo fade under software blur and frost | 59.219 / 93.887 ms p50 / p99 | Backdrop rebuild and filtering during slide animation |
-| 10 | Wide software video with ICC LUT | 72.728 ms p50, 75.097 ms median run max with HDR off | Full-damage output color conversion |
+| 1 | Wide fixed-refresh game cadence | Misses per 1,000 loaded trials with effects off were software 261–974 and Vulkan 215–950. | Time client preparation and compositor readiness against the same deadline. |
+| 2 | Wide game key to flip, full damage under load | Misses per 1,000 loaded trials with effects off were software 599–976 and Vulkan 845–978. | Split client repaint from dispatch and fake KMS readiness. Repeat with a production swapchain. |
+| 3 | Focused key delivery versus sway | Peer comparison remains at `25c06634`. | Repeat with matched stimulus and presentation mode. |
+| 4 | Float drag over a committing tile | Wide software effects p99 is 68.397 ms. The 1080p p99 is 74.021 ms. | Split the effect invalidation and render spans from client commit pacing. |
+| 5 | Browser float resize | Wide software p99 is 86.975 ms stock and 111.521 ms with effects at a visible edge. | Trace configure delivery, buffer allocation, and damage-to-fence at the visible edge. |
+| 6 | Software fractional-scale video | Wide stock scale 1.5 p99 is 24.249 ms. Vulkan is 4.763 ms. | Measure resampling by changed pixels and buffer reuse. |
+| 7 | Native-scale video composition | Wide p99 is 7.746–9.656 ms software and 5.215–9.666 ms Vulkan across effect settings. | Separate CPU submission, fence signal, and headroom against the 8.33 ms frame budget. |
+| 8 | 1080p software composition CPU versus sway Pixman | Peer comparison remains at `25c06634`. | Match callback cadence and changed pixels. |
+| 9 | Photo fade under blur and frost | Wide software compose is 6.754 / 15.839 ms p50 / p99. | Count backdrop rebuilds and filter cost per changed row. |
+| 10 | Full-video software ICC | Wide ICC commit-to-frame p99 is 43.258 ms stock and 67.389 ms with effects. | Profile dirty output blocks through the LUT and compare device conversion. |
+| — | Software workspace swipe | Wide effects compose p99 is 16.316 ms. Vulkan is 4.977 ms. | Trace swipe presentation against the frame budget. |
 
-## Peer comparisons
+On the historical CPUs `3,11` with two SMT threads and one software render thread, wide key p99 was 36.3 µs for wm and 33.9 µs for sway Pixman. At 1080p with forced composition, wm used 1.172 CPU ms per callback and sway Pixman used 0.355. [Stock peers](stage2-25c06634-competitors.json) [Forced composition](stage2-25c06634-composed.json)
 
-[Stock peer pairs](stage2-25c06634-competitors.json). Stock sway uses direct scanout. KWin virtual ran near 60 Hz and exposed no virtual keyboard. Callback timing includes refresh pacing.
+## Observations and remaining runs
 
-| Stock peer and size | wm / peer Hz | wm / peer callback p99, ms | wm / peer CPU ms/callback | wm / peer mapped PSS, MiB | wm / peer key p99, µs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| sway Pixman, 1920×1080 | 120.35 / 124.78 | 8.563 / 8.159 | 1.032 / 0.040 | 36.41 / 20.60 | 36.7 / 31.5 |
-| sway Pixman, 5120×1440 | 119.37 / 124.73 | 9.891 / 9.397 | 2.311 / 0.045 | 117.13 / 38.03 | 36.3 / 33.9 |
-| sway GLES2, 1920×1080 | 120.36 / 124.74 | 9.389 / 8.692 | 1.357 / 0.593 | 36.41 / 69.69 | 37.3 / 35.0 |
-| sway GLES2, 5120×1440 | 61.68 / 97.46 | 20.539 / 14.097 | 4.110 / 3.319 | 117.13 / 89.83 | 41.2 / 36.4 |
-| sway Vulkan, 1920×1080 | 119.48 / 87.39 | 11.072 / 14.228 | 1.726 / 8.877 | 36.40 / 61.14 | 37.3 / 38.0 |
-| sway Vulkan, 5120×1440 | 55.28 / 23.47 | 26.293 / 77.514 | 5.673 / 34.127 | 117.13 / 89.80 | 34.1 / 34.6 |
-| KWin virtual, 1920×1080 | 120.15 / 59.92 | 9.720 / 19.500 | 1.621 / 1.698 | 36.40 / 197.88 | 34.8 / — |
-| KWin virtual, 5120×1440 | 61.20 / 59.99 | 21.535 / 22.443 | 5.121 / 3.862 | 117.13 / 238.77 | 35.1 / — |
+In wide loaded runs on CPUs `4,12` with two SMT threads, two spin workers and one software render thread, the share of first-deadline misses with late client commits was 47–100% for cadence and 70–98% for full-damage key-to-flip across individual sessions. The trace also records timer targeting and whether the client committed more than one millisecond before a missed vblank. Use those spans to separate late producer work from post-commit delay.
 
-The [forced-composition pairs](stage2-25c06634-composed.json) measured 0.355 CPU ms/callback for 1080p sway Pixman and 1.172 for wm near 120 Hz. Nested pairs below ran under KWin at 60 Hz and count only the nested compositor.
+The archived and current p99 measurements below use different CPU pairs. Both use two SMT threads and one software render thread. Compare the clean revisions on the same core before attributing the shifts. [Archived Stage 2 matrix](stage2-25c06634.json) [Archived controls](stage2-25c06634-audit.json)
 
-| Nested size | wm / Hyprland Hz | Callback p99, ms | CPU ms/callback | Mapped PSS, MiB | Key p99, µs |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1920×1080 | 60.00 / 59.99 | 17.989 / 18.120 | 2.334 / 0.886 | 44.38 / 109.36 | 51.4 / 242.1 |
-| 5120×1440 | 57.96 / 60.00 | 21.929 / 17.982 | 7.535 / 0.756 | 145.36 / 111.88 | 51.2 / 60.1 |
-
-## Workload controls
-
-[Audit pairs, minima and content hashes](stage2-25c06634-audit.json). Effects used seeded photos and updating clients. See the raw pairs for tail spread and timeouts.
-
-| Control | 1920×1080 | 5120×1440 |
+| Workload | `25c06634` p99, ms, CPUs `3,11` | `ffe9fecb` p99, ms, CPUs `4,12` |
 | --- | ---: | ---: |
-| Workspace switch with effects, p50 / p99 | 0.876 / 1.129 ms | 14.646 / 18.751 ms |
-| Warm layout with effects, p50 / p99 | 27.929 / 39.474 ms | 41.787 / 52.233 ms |
-| Layout with new content and effects, p50 / p99 | 27.663 / 40.094 ms | 40.908 / 49.203 ms |
-| Window map with effects, p50 / p99 | 21.978 / 25.844 ms | 37.462 / 49.539 ms |
-| Window unmap with effects, p50 / p99 | 9.646 / 13.121 ms | 39.203 / 49.933 ms |
-| Input to first frame, drag over a committing tile, p50 / p99 | 35.207 / 40.621 ms | 98.979 / 111.264 ms |
-| Pointer sweep dispatch, p50 / p99 | 70.2 / 119.7 µs | 70.1 / 152.8 µs |
-| Seeded foot output launch, p50 / p99 | 85.544 / 91.390 ms | 156.601 / 166.435 ms |
-| ARGB CSD shadow and terminal line damage, p50 / p99 | 0.124 / 0.190 ms | 0.181 / 0.384 ms |
-| X11 focused key receipt, p50 / p99 | 48.32 / 70.43 µs | 47.73 / 72.15 µs |
-| X11 mixed focus to frame, p50 / p99 | 0.052 / 0.082 ms | 0.070 / 0.106 ms |
-| X11 warm map to frame, p50 / p99 | 0.835 / 1.143 ms | 3.322 / 4.858 ms |
-| X11 cold connect to frame, median | 73.570 ms | 73.903 ms |
-| Photo wallpaper callback to commit, p50 / p99 | 1.866 / 2.331 ms | 5.364 / 6.974 ms |
-| Effects redraw composition, p50 / p99 | 1.080 / 1.720 ms | 6.096 / 7.387 ms |
-| Photo fade under blur and frost composition, p50 / p99 | 18.618 / 29.384 ms | 59.219 / 93.887 ms |
-| Full video ICC LUT, SDR, p50 / max | 31.343 / 32.028 ms | 72.728 / 75.097 ms |
-| Full video ICC LUT, HDR, p50 / max | 16.809 / 19.778 ms | 60.439 / 70.426 ms |
-| Dense PQ backdrop composition, p50 / p95 | — | 67.026 / 68.280 ms |
+| Wide software drag over a committing tile, effects on | 111.264 | 68.397 |
+| Wide software photo fade under blur and frost | 93.887 | 15.839 |
+| Wide software video, scale 1.5, effects off | 35.442 | 24.249 |
+| 1080p Vulkan native-scale video, effects off | 3.915 | 18.859 |
 
-| Isolated control | Median run p99 off / on, ms | Best run p99 off / on, ms | On wins |
-| --- | ---: | ---: | ---: |
-| Repeated backdrop detection, wide workspace switch | 4.864 / 3.807 | 3.547 / 3.558 | 5 / 8 |
-| Repeated backdrop detection, wide layout with new content | 28.481 / 30.188 | 26.968 / 25.901 | 4 / 8 |
-| Sole-source tile, 1080p drag | 89.908 / 122.711 | 41.773 / 41.056 | 5 / 8 |
-| Sole-source tile, 1080p warm layout | 89.283 / 83.775 | 34.497 / 32.455 | 6 / 8 |
-| Sole-source tile, wide drag | 121.958 / 135.652 | 106.731 / 103.760 | 4 / 7 |
-| Sole-source tile, wide warm layout | 49.017 / 44.613 | 41.150 / 28.708 | 7 / 8 |
-| ARGB row classification, 1080p shadow and text | 0.281 / 0.283 | 0.162 / 0.218 | 2 / 8 |
-| ARGB row classification, wide shadow and text | 0.500 / 0.500 | 0.431 / 0.382 | 3 / 8 |
-| Wallpaper row classification, 1080p photo fade | 5.335 / 4.331 | 3.738 / 3.722 | 6 / 8 |
-| Wallpaper row classification, wide photo fade | 16.256 / 15.737 | 10.322 / 12.642 | 2 / 8 |
-| Periodic client reuse, 1080p map | 19.503 / 21.031 | 16.759 / 17.053 | 3 / 8 |
-| Periodic client reuse, wide warm layout | 30.941 / 35.145 | 26.405 / 25.918 | 3 / 8 |
+Changes in the revision range include partial KMS damage (`d4c2f1dc`), page-flip fallback (`e70d86ec`), blur defer and prewarm (`332300e4`, `a6d4d183`), software resampling (`85d52dc1`), ICC (`b0744ab2`) and the aspect-ratio layout (`820e2949`). Use the same two-column layout for the wide paired Xwayland runs because the default layout changed.
 
-Historical comparisons still used by the roadmap:
+Run the stock Vulkan DMA-BUF supplement with effects off, the game fixtures with effects on at both sizes and renderers, and the unpaced Vulkan game rows with effects off. The JSON lists 172 flagged operation rows in 58 fixtures and eight separate fade and ICC controls. Confirm each with at least eight alternating pairs per fixture or control. Trace client preparation and compositor deadline slack first, then browser resize and software effects drag.
 
-- `6ed332bc`, 5120×1440 float resize p99: 97.616 ms effects off, 113.028 ms on.
-- `6ed332bc`, Navi 31 DMA-BUF supplement: plane planning p99 ≤ 1.30 µs at both sizes, with a render node and modeled KMS.
-- `cde3900`, 5120×1440 loaded stock drag p99: 16.723 ms.
+## Method
+
+Stage 2 uses gated seeded Wayland clients, the software and Vulkan renderers, and compositor traces inside a private sandbox. Client frame latency includes scheduling and buffer work. Vulkan record-to-fence includes device completion. DRM engine counters record aggregate busy time when exposed by the driver. CPU and wakeups cover the measured session window. PSS apportions shared pages.
+
+Run the stock suites with `taskset -c 4,12 nix develop -c just bench-stage2 --full --area AREA --release-dir RELEASE --output REPORT`. DMA-BUF uses `--gpu-dmabuf`. Supplemental rows run the existing fixtures in the missing renderer and effects configurations. Wide Xwayland selects the two-column `master-stack` layout for the fixture's directional focus. It uses Nix Xwayland on the sandbox's store-backed `PATH` and reads the tagged key message after any unsolicited focus notification. App flow fixtures use their existing test animation settings. The GPU, last-level cache and memory bandwidth remain shared with other cores.
+
+Each batch records its requested count, run count and binary hashes. Candidate rows flag a shift over 10% in comparable session medians for p50, p99, CPU, GPU, RSS, PSS, wakeups or game misses against the archived matrix and controls. Confirm each candidate with at least eight runs per revision on CPUs `4,12`, alternating clean old and current binaries with the same stimulus. The first full run failed to export because `git` was unavailable inside the sandbox. The replay uses the host revision and per-row checkpoints. Failed attempts and their exceptions are retained with the data.
+
+The stock Files capture checkpointed 22 rows before the wide copy trial rejected an unchanged scroll offset. The replay targets wide copy and reuse at the original 1,000 trials per row on CPUs `4,12`, both SMT threads and one software render thread.
+
+Each JSON row points to its `batches` entry. To use the Stage 2 gate, extract a successful stock batch with its original sample and repeat counts and normalize the machine fields to `host`, `kernel` and `cpus`.
+
+The fullscreen game uses SHM direct scanout against fake KMS. The Vulkan DMA-BUF supplement measures device-image import and plane planning. Effects-on overlays follow the composed path, so the overlay-plane assertion rejected that case. The primary plane and both composition workloads completed with effects on. Workspace, layout and lifecycle trace supplements rejected Vulkan spans without a frame before the next operation. The stock Vulkan effects coverage and successful drag and wallpaper rows remain in the matrix.
+
+## Measurement gaps
+
+- wlroots frame scheduling uses render timers and presentation feedback to reason about how late rendering can start and still meet its deadline. KWin can export target and actual flip timestamps, scheduled wakeup, render start and end, and presentation mode. Stage 2's fixed-game proxy splits client preparation from fake flip timing. For composed frames, add predicted deadline, submission, fence signal and actual flip to one trace to measure deadline slack and attribute misses. [wlroots frame scheduling](https://indico.freedesktop.org/event/4/contributions/182/attachments/165/233/GSoC%202023_%20wlroots%20frame%20scheduling.pdf) [KWin render loop](https://github.com/KDE/kwin/blob/master/src/core/renderloop.cpp)
+- Gamescope's DRM page-flip handler reads the kernel vblank timestamp and sequence and emits GPUVis markers. Stage 2 uses a clocked fake DRM device at fixed refresh. A real-game swapchain with compositor and DRM markers would cover client GPU queueing, hardware flip and VRR. Measure panel response separately with hardware input and an optical sensor. [Gamescope DRM backend](https://github.com/ValveSoftware/gamescope/blob/master/src/Backends/DRMBackend.cpp) [Gamescope tracing](https://github.com/ValveSoftware/gamescope/wiki/Tracing)
+
+## Historical comparisons
+
+The `25c06634` matrix and controls ran on CPUs `3,11`, with two SMT threads and one software render thread. The archived Stage 2 matrix records local edits. The peer comparisons remain dated to that baseline. [Stage 2 matrix](stage2-25c06634.json) [Audit](stage2-25c06634-audit.json) [Stock peers](stage2-25c06634-competitors.json) [Forced composition](stage2-25c06634-composed.json) [Later renderer comparison](2026-12-05-s2-renderer-comparison.md)
