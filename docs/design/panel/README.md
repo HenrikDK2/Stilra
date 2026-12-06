@@ -1,24 +1,13 @@
 # Panel
 
-[Mockup](mockup.html) (`?state=expanded` or `?state=rail`), [status render](dark.png), [clock render](expanded.png). See [rail](rail.md) and [dashboard](dashboard.md) for controls.
+The square, 72-logical-pixel rail runs flush with the left edge and reserves its width. Workspaces and apps sit at the top. Tray icons, system indicators, the Quick Settings chevron and the clock sit at the bottom.
 
-- Rail: 72 px wide, flush with the left edge and full height, square, no margins or shadow. Top to bottom: workspace pills, separator, app tiles, flexible gap, LIVE chip, status, clock. Hide trailing app tiles that overlap the chip or status.
-- Drawer: bottom anchored, 332 px wide, attached to the rail, height fits content. Popovers: 304 px wide, attached to the rail.
-- Spacing: 4 px grid, steps 2/4/6/8/10/12/14 px. Drawer padding 14 px, card gaps 8 px, card padding 12 px. Radii: rail, drawer and popovers 0 px, cards/tiles 14 px, buttons/cells 8–10 px.
-- Type: configured UI body face. Workspaces use the configured monospace face. Clock uses tabular numerals in the body face, 46 px in the drawer, 20 px stacked on the rail, and 17 px in the compact layout. Headings 13–14 px/650, body 12.5–13 px, secondary 11–11.5 px, labels 10–10.5 px.
-- Glass: 28 px blur, 1.5 saturation, 1 px border and inner top highlight, opacity 0.78–0.94.- States: 8–9% hover tint, 2 px focus outline with 2 px offset. Empty workspace: 3.5% fill, hairline, text-3. Occupied: 10–11% fill, text-1, 4 px dot. Active: accent fill. Toggle icons: accent on, neutral off, muted slash unavailable. Open disclosure, output selector and popup owner: accent tint and 1.5 px inset ring. Drawer trigger stays tinted.
-
-[Theme tokens](../../../libs/toolkit/ui/src/default-theme.conf).
+- [Rail and tray](rail.md)
+- [Quick Settings and calendar](dashboard.md)
+- [Theme tokens](../../../libs/toolkit/ui/src/default-theme.conf)
 
 ## Panel behavior
 
-- Surfaces: rail reserves 72 px (`exclusive_zone` 72, no margin), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets its whole surface (one rectangle) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
-- Wayland: `ext_workspace_manager_v1` supplies workspaces; `zwlr_foreign_toplevel_manager_v1` supplies windows, focus and activation; `ext_foreign_toplevel_list_v1` supplies title, app ID and stable per-map ID. Both window lists include managed XWayland windows. wm ignores minimize. Private `wm_panel_v1` supplies layout sketches, tiling modes and mode toggles.
-- Services: clock and calendar read TZif from `/etc/localtime`. In-house D-Bus clients use NetworkManager (Wi-Fi and Ethernet devices), BlueZ (adapter), UPower (aggregate battery), logind and sysfs (backlight), MPRIS (player). Panel owns `org.freedesktop.Notifications`. Volume uses a PipeWire Pulse sink. On disconnect or absent startup socket, inotify triggers reconnection and resync on appearance.
-- Hardware and service availability updates rail and dashboard controls live, with no gaps, timers or polling. Do not disturb and notification controls require the notification service. The rail dashboard chevron is always present.
-- Color control (`wm_panel_v1` v3): events `brightness(percent)` and `night_light(on, kelvin)` on bind, after a request and after a config reload; requests `set_brightness(percent 10..100)` and `set_night_light(on, kelvin 1700..6500, 0 = configured or 3400)`. Out of range requests are ignored. A request overrides the config (night light always on, no schedule) until the next config reload, which restores the config and sends the events. The dashboard slider uses logind for a hardware backlight, or wm output brightness when no backlight exists. The Night light tile shows On, Off, or Scheduled (v5 schedule event). Trace: `panel-brightness <percent>`.
-- Session actions: `wm_panel_v1` v6 advertises helper availability and accepts Lock (`lock`) and Power (`osd power`) requests.
-- Icons (`libs/toolkit/icons`): case-insensitive app ID or reverse-DNS suffix matches `<id>.desktop` in XDG data dirs. Use `Icon=` or the app ID, then theme dirs ranked by Size/Scale/Type and `pixmaps`. `icon-theme` defaults to Papirus-Dark, then Papirus, `Inherits`, hicolor. PNG and SVG (without filters, text, masks or dashes) draw at 32 px × scale inside 44 px tiles. Index on first request; active GTK caches at least as new as their roots are authoritative. Skip missing dirs. Load in batches of about 100 stats per idle turn; repaint affected widgets on completion. LRU caches hits and misses (128 entries, 4 MiB). Fallback: app initial in a round badge. Theme changes rebuild the dock live.
-- Rendering: in-house anti-aliased vector rasterizer and icon set (`libs/toolkit/raster`), in-house TrueType/OpenType text with variable-weight support (`libs/toolkit/font`). Small text on integer glyph origins aligns its dominant vertical edge to the physical pixel grid. Premultiplied ARGB8888 `wl_shm` buffers, damage per changed widget. Desktop layout changes move reusable pill and tile pixels in place and repaint changed widgets and exposed areas.
-- Idle: zero wakeups except the minute tick (clock) and service events.
-- wm keybind actions `panel clock` (Super+N) and `panel status` (Super+S) reach panel over `wm_panel_v1`. See [dashboard controls](dashboard.md) and [rail controls](rail.md).
+Quick Settings and popovers attach to the rail. Opening the drawer leaves the reserved width fixed. The rail requests background blur when the compositor supports it. Controls update as services appear or leave.
+
+See [panel configuration and behavior](../../behavior.md#panel).
