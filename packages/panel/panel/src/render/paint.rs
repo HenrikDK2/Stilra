@@ -8,7 +8,6 @@ mod card;
 mod detail;
 #[path = "../rail/paint/dock_icon.rs"]
 mod dock_icon;
-pub(crate) use dock_icon::dock_icon_rect;
 #[path = "../dashboard/paint/drawer.rs"]
 mod drawer;
 #[path = "../rail/paint/tray.rs"]
@@ -39,6 +38,14 @@ use stilra_ui::{
 pub const RAIL_WIDTH: i32 = 72;
 
 pub use stilra_ui::Shapes;
+
+pub(crate) fn dock_tile_rect(
+    preview: &crate::dock_drop::Preview,
+    index: usize,
+    rect: Rect,
+) -> Option<Rect> {
+    (preview.gap.source() != Some(index)).then(|| rect.offset(0, preview.gap.offset(index)))
+}
 
 pub struct Painter<'a> {
     ui: stilra_ui::Painter<'a>,
@@ -160,13 +167,11 @@ impl<'a> Painter<'a> {
             let mut widget = *widget;
 
             if matches!(widget.kind, Kind::Dock(_)) {
-                let index = i - rail.dock_start();
-
-                if preview.gap.source() == Some(index) {
+                let Some(rect) = dock_tile_rect(preview, i - rail.dock_start(), widget.rect) else {
                     continue;
-                }
+                };
 
-                widget.rect.y += preview.gap.offset(index);
+                widget.rect = rect;
             }
 
             if widget.invisible() || !self.clip.intersects(widget.paint_bounds()) {
@@ -185,6 +190,12 @@ impl<'a> Painter<'a> {
             }
 
             let rect = widget.rect;
+            let glow =
+                launching.and_then(|(launches, now)| launches.glow(&rail.app_at(i)?.key, now));
+
+            if let Some(glow) = &glow {
+                colors.fill = glow.fill(colors.fill, theme);
+            }
 
             let radius = match widget.kind {
                 Kind::Dock(_) | Kind::Clock => 14,
@@ -217,10 +228,13 @@ impl<'a> Painter<'a> {
 
             self.app_icon(
                 rail,
-                (i, rect),
-                (&mut content.icons, &mut content.text, theme),
+                (
+                    i,
+                    rect.offset(0, glow.as_ref().map_or(0, |glow| glow.icon_y())),
+                ),
+                (&mut content.icons, &mut content.text),
                 colors.icon,
-                launching,
+                launching.map(|(launches, _)| launches),
             );
 
             if let Kind::Tray(id) = widget.kind {

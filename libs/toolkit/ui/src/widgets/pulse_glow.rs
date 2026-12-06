@@ -1,57 +1,80 @@
-use crate::{Painter, Rect, Theme};
+use crate::Theme;
 use std::time::Duration;
+use stilra_color::Rgba;
 
 const PERIOD: Duration = Duration::from_millis(800);
-const OUTSET: i32 = 2;
+const LIFT: f32 = 4.0;
 
-/// A theme-accent ring around an icon, sampled by its caller on frame callbacks.
+/// A tile's breathing fill and icon motion, sampled on frame callbacks.
 ///
 /// ```
 /// use std::time::Duration;
-/// use stilra_ui::{Rect, widgets::PulseGlow};
+/// use stilra_ui::{Theme, widgets::PulseGlow};
 ///
-/// let icon = Rect::new(8, 8, 32, 32);
+/// let theme = Theme::default();
 /// let glow = PulseGlow::sample(Duration::from_millis(200));
-/// let damage = PulseGlow::bounds(icon);
-/// # let _ = (glow, damage);
+/// let fill = glow.fill(theme.card, &theme);
+/// let icon_y = glow.icon_y();
 /// ```
-pub struct PulseGlow(u8);
+pub struct PulseGlow {
+    strength: f32,
+    icon_y: i32,
+}
 
 impl PulseGlow {
-    /// Bounds of the painted pixels, in the same coordinates as the icon.
-    pub fn bounds(icon: Rect) -> Rect {
-        Rect::new(
-            icon.x - OUTSET,
-            icon.y - OUTSET,
-            icon.width + 2 * OUTSET,
-            icon.height + 2 * OUTSET,
-        )
-    }
-
     /// Sample the repeating pulse at the animation's elapsed time.
     pub fn sample(elapsed: Duration) -> Self {
         let cycle = (elapsed.as_secs_f32() / PERIOD.as_secs_f32()).fract();
-        let strength = 80.0 + 145.0 * (1.0 - (cycle * 2.0 - 1.0).abs());
+        let half_cycle = 1.0 - (cycle * 2.0 - 1.0).abs();
+        let strength = half_cycle * half_cycle * (3.0 - 2.0 * half_cycle);
 
-        Self(strength.round() as u8)
+        let lift = if cycle < 0.5 {
+            // Ease out from the baseline to the top of the bounce.
+            1.0 - (1.0 - half_cycle).powi(3)
+        } else {
+            // Return past the baseline and ease back to rest.
+            half_cycle * half_cycle * (3.5 * half_cycle - 2.5)
+        };
+
+        Self {
+            strength,
+            icon_y: (-LIFT * lift).round() as i32,
+        }
     }
 
-    /// Fade from this sample to clear over the given duration.
+    /// End icon motion and fade the tint back to the tile's normal backing.
     pub fn fade(self, elapsed: Duration, duration: Duration) -> Self {
-        if elapsed >= duration {
-            return Self(0);
+        let remaining = if elapsed >= duration {
+            0.0
+        } else {
+            1.0 - elapsed.as_secs_f32() / duration.as_secs_f32()
+        };
+
+        Self {
+            strength: self.strength * remaining,
+            icon_y: 0,
         }
-
-        let remaining = 1.0 - elapsed.as_secs_f32() / duration.as_secs_f32();
-
-        Self((f32::from(self.0) * remaining).round() as u8)
     }
 
-    pub fn paint(self, painter: &mut Painter<'_>, icon: Rect, theme: &Theme) {
-        if self.0 != 0 {
-            let mut accent = theme.accent;
-            accent.alpha = self.0;
-            painter.ring(Self::bounds(icon), 8, OUTSET, accent);
+    /// One backing color, interpolated in premultiplied space over the rail.
+    pub fn fill(&self, backing: Rgba, theme: &Theme) -> Rgba {
+        let accent = theme.soft;
+        let base_alpha = f32::from(backing.alpha) * (1.0 - self.strength);
+        let accent_alpha = f32::from(accent.alpha) * self.strength;
+        let alpha = base_alpha + accent_alpha;
+
+        if alpha == 0.0 {
+            return backing;
         }
+
+        let mut fill = backing.lerp(accent, accent_alpha / alpha);
+        fill.alpha = alpha.round() as u8;
+
+        fill
+    }
+
+    /// Vertical icon displacement in logical pixels relative to its resting slot.
+    pub fn icon_y(&self) -> i32 {
+        self.icon_y
     }
 }

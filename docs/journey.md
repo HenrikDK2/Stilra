@@ -36,6 +36,8 @@ It checks dock pixels for an unintegrated AppImage's embedded icon and for a
 window-supplied icon that takes priority over that embedded icon.
 It runs an AppImage from Files, holds the first window, and checks for embedded
 pixels in the pulsing launch tile before releasing the window to map.
+It holds a dock launch of foot and checks the rounded fill, stationary corners,
+and upward icon displacement in the same frame at scale 1.15.
 It drags a desktop entry and an AppImage from Files, checks three stages of the
 gap opening, verifies saved order and AppImage artwork on the rail, and launches
 both pins. It rejects a text-file drop, reorders a dock tile and pins a desktop
