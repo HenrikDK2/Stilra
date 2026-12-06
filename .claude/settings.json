@@ -1,4 +1,7 @@
 {
+  "env": {
+    "NIX_CONFIG": "warn-dirty = false"
+  },
   "permissions": {
     "deny": [
       "Workflow",
