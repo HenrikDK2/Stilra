@@ -213,17 +213,18 @@ impl Buffers {
         }
     }
 
-    /// Update and attach the next free slot. Returns false when both are busy.
+    /// Update and attach the next free slot. Returns None when both are busy.
     pub fn attach(
         &mut self,
         surface: &wl_surface::WlSurface,
         queue: &QueueHandle<Surface>,
-    ) -> bool {
+        sync: Option<&mut crate::syncobj::ExplicitSync>,
+    ) -> Result<Option<()>> {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
         else {
-            return false;
+            return Ok(None);
         };
 
         let patch = self.patch();
@@ -235,14 +236,25 @@ impl Buffers {
             self.write_patch(slot_index, &patch);
         }
 
-        self.slots[slot_index].refresh(queue);
+        if self.slots[slot_index].rendered {
+            sync.as_ref()
+                .expect("GPU game needs explicit sync")
+                .wait_release(slot_index)?;
+        }
+
+        let fence = self.slots[slot_index].refresh(queue)?;
+
+        if let Some(sync) = sync {
+            sync.points(slot_index, fence)?;
+        }
+
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
         self.damage(surface, &patch);
         self.frame = self.frame.wrapping_add(1);
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
 
-        true
+        Ok(Some(()))
     }
 
     /// Rectangle that changes between animated frames.

@@ -47,6 +47,10 @@ impl Work {
 
         self.create_completion_objects()?;
 
+        self.submit_recorded(waits_for_producer)
+    }
+
+    pub(super) fn submit_recorded(&mut self, waits_for_producer: bool) -> Result<OwnedFd> {
         let mut info = SubmitInfo {
             command_buffer_count: 1,
             p_command_buffers: &self.cmd,

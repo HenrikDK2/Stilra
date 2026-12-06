@@ -55,6 +55,7 @@ scripts/bench/bench-files-compress
 scripts/bench/bench-protocols
 scripts/fixtures/panel_audio_fixture.py
 packages/wm/wm-bench/src/desktop_commit.py
+packages/wm/wm-bench/src/desktop_game.py
 packages/wm/wm-bench/src/desktop_config.py
 packages/wm/wm-bench/src/desktop_core.py
 packages/wm/wm-bench/src/desktop_wallpaper.py

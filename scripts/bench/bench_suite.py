@@ -10,7 +10,8 @@ import bench_session as bench
 from desktop import keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
-from desktop_zero_copy import game_fixed_input, game_latency
+from desktop_game import game_fixed_input
+from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland
 from icc_fixture import P3, lut_profile
 
@@ -105,7 +106,20 @@ def game_input_mapped_loaded(count):
     return game_fixed_input(count, mapped=True)
 
 
-GAME_DIAGNOSTICS = (game_fixed_mapped_loaded, game_input_mapped_loaded)
+def game_gpu_idle(count):
+    return game_fixed_input(count, load=False, gpu=True)
+
+
+def game_gpu_loaded(count):
+    return game_fixed_input(count, gpu=True)
+
+
+GAME_DIAGNOSTICS = (
+    game_fixed_mapped_loaded,
+    game_input_mapped_loaded,
+    game_gpu_idle,
+    game_gpu_loaded,
+)
 
 
 def workloads(renderer):
