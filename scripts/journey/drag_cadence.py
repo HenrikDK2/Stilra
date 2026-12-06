@@ -68,6 +68,7 @@ def pointer_drag(desktop, button, start, positions, changes):
 
 def sched_sample(path, samples):
     before = time.monotonic_ns()
+
     try:
         _, wait, slices = map(int, path.read_text().split())
     except (OSError, ValueError):
@@ -111,6 +112,7 @@ def percentile(samples, rank):
 def starvation_windows(samples):
     for (before, _, old_wait, old_slices), (_, after, wait, slices) in zip(samples, samples[1:]):
         elapsed = wait - old_wait
+
         # A single dispatch bounds the end of one contiguous run-queue wait.
         # Count only deadlines inside the part of that wait guaranteed by both reads.
         if slices == old_slices + 1 and elapsed > REFRESH_NS and after - elapsed < before:
@@ -129,14 +131,17 @@ def attribute_gaps(presents, start, end, samples):
         gap = right - left
         periods = (gap + REFRESH_NS // 2) // REFRESH_NS
         credited = 0
+
         for offset in range(1, periods):
             # The fake clock reports microsecond timestamps. Round the gap to
             # grid intervals and keep their timestamps on the nanosecond grid.
             deadline = left + offset * REFRESH_NS
+
             if start <= deadline < end and any(lo <= deadline < hi for lo, hi in windows):
                 credited += 1
 
         host_starved += credited
+
         if start <= left and right < end:
             gaps.append(gap - credited * REFRESH_NS)
 

@@ -25,6 +25,7 @@ impl LatencyPriority {
     pub fn request() -> Self {
         if let Ok(mut bus) = Connection::system() {
             let tid = scheduling::thread_id();
+
             if let Some(Value::I64(max_us)) = property(&mut bus, "RTTimeUSecMax")
                 && let Some(max_us) = u64::try_from(max_us).ok().and_then(NonZeroU64::new)
                 && scheduling::limit_realtime_use(max_us).is_ok()

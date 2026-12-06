@@ -34,6 +34,8 @@ and scale 1.15. It attributes missed vblanks to host starvation only when the
 compositor thread's scheduler samples show a run-queue wait longer than a
 refresh covering that vblank. Other misses count against the 95% target.
 After logout it checks the Vulkan compose stage records.
+Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
+95% cadence assertion still fails.
 
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.

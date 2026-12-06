@@ -36,18 +36,21 @@ pub fn thread_id() -> u64 {
 /// Bound continuous realtime CPU use while preserving tighter inherited limits.
 pub fn limit_realtime_use(max_us: std::num::NonZeroU64) -> io::Result<()> {
     let mut limit = Limit { soft: 0, hard: 0 };
+
     // SAFETY: limit is writable storage for the Linux rlimit structure.
     if unsafe { getrlimit(RLIMIT_RTTIME, &mut limit) } != 0 {
         return Err(io::Error::last_os_error());
     }
 
     let maximum = max_us.get();
+
     if limit.hard <= maximum {
         return Ok(());
     }
 
     limit.hard = maximum;
     limit.soft = limit.soft.min(maximum);
+
     // SAFETY: limit holds initialized values with soft <= hard.
     if unsafe { setrlimit(RLIMIT_RTTIME, &limit) } != 0 {
         return Err(io::Error::last_os_error());
@@ -60,6 +63,7 @@ pub fn limit_realtime_use(max_us: std::num::NonZeroU64) -> io::Result<()> {
 pub fn raise_nice(priority: i32) -> bool {
     // SAFETY: PID zero selects the calling thread for these Linux scheduler APIs.
     let policy = unsafe { sched_getscheduler(0) };
+
     if policy < 0 || policy & !SCHED_RESET_ON_FORK != SCHED_OTHER {
         return false;
     }
@@ -70,6 +74,7 @@ pub fn raise_nice(priority: i32) -> bool {
     }
 
     let params = SchedulingParameters { priority: 0 };
+
     // SAFETY: params is initialized with the required zero priority for SCHED_OTHER.
     if unsafe { sched_setscheduler(0, policy | SCHED_RESET_ON_FORK, &params) } != 0 {
         return false;
