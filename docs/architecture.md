@@ -54,6 +54,7 @@ packages/<component>/<crate>/
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes
+      src/fileops/trash/empty.rs  mounted Trash enumeration, counts and deletion
 libs/                shared libraries
   platform/
     display/         lib `stilra-display`: EDID, CTA and DisplayID capabilities, luminance overrides and DRM HDR metadata encoding
@@ -82,6 +83,8 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
+      src/widgets/drag_feedback.rs  drag badges and drop target outlines
+      src/widgets/menu.rs  themed popup rows including file removal actions
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
@@ -103,6 +106,7 @@ libs/                shared libraries
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
+      src/drag_icon.rs  Wayland drag icon surface and repaint
       src/text_field.rs  Wayland keyboard adapter for toolkit text editing
   support/
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports

@@ -12,6 +12,8 @@ pub use minute_clock::{ClockReading, MinuteClock};
 mod cropped_surface;
 #[cfg(feature = "ui")]
 mod damage_surface;
+#[cfg(feature = "ui")]
+mod drag_icon;
 pub mod keymap;
 mod lane;
 pub mod priority_lanes;
@@ -26,6 +28,8 @@ mod widget_surface;
 pub use cropped_surface::CroppedSurface;
 #[cfg(feature = "ui")]
 pub use damage_surface::DamageSurface;
+#[cfg(feature = "ui")]
+pub use drag_icon::DragIcon;
 pub use lane::{Completions, Lane, WorkerPool};
 #[cfg(feature = "ui")]
 pub use scroll_viewport::{ScrollView, ScrollViewport};

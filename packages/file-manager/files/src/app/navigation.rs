@@ -196,6 +196,7 @@ impl App {
             &mut self.text,
         );
         self.apply_filter();
+        self.drop_layout_changed();
         self.pending_list_trace = Some(time);
         self.navigation.metadata = Some(0);
         self.navigation.metadata_start = time;

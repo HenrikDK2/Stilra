@@ -1,6 +1,18 @@
-use stilra_app::wl::{BUTTON_LEFT, PointerEvent};
+use stilra_app::{
+    ui::{IconKind, Widgets, widgets::ItemPreview},
+    wl::{BUTTON_LEFT, Error, PointerEvent},
+};
 
 use super::*;
+
+pub(super) struct ActiveDrag {
+    pub source: WlDataSource,
+    pub paths: Vec<PathBuf>,
+    pub device: Option<files_ops::lanes::Device>,
+    pub icon: DragIcon,
+    pub action: DndAction,
+    pub accepted: bool,
+}
 
 impl App {
     pub(in crate::app) fn file_drag_pointer(&mut self, event: PointerEvent) -> bool {
@@ -16,31 +28,42 @@ impl App {
                 y,
             } => {
                 let at = (x as i32, y as i32);
-                let entries = &self.list.entries;
+
+                if !pressed {
+                    if let Some(press) = clipboard.press.take()
+                        && press.click_on_release
+                        && press.generation == self.navigation.generation
+                        && self.list.hit(self.layout, at.0, at.1) == Some(press.row)
+                    {
+                        self.primary_click(at, Some(press.row));
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                let click_on_release = !self.input.mods.ctrl() && !self.input.mods.shift();
                 clipboard.press = self
                     .list
                     .hit(self.layout, at.0, at.1)
-                    .filter(|_| pressed && self.menu.is_none() && !self.ops.overlays_list())
-                    .and_then(|row| {
-                        entries.kind(entries.visible()[row]).map(|kind| Press {
-                            at,
-                            row,
-                            serial: self.seat.serial(),
-                            generation: self.navigation.generation,
-                            folder: kind.is_directory(),
-                        })
+                    .filter(|_| self.menu.is_none() && !self.ops.overlays_list())
+                    .map(|row| Press {
+                        at,
+                        row,
+                        serial: self.seat.serial(),
+                        generation: self.navigation.generation,
+                        click_on_release,
                     });
-                return false;
+                return click_on_release && clipboard.press.is_some();
             }
             PointerEvent::Move { x, y }
                 if clipboard.press.as_ref().is_some_and(|press| {
-                    !press.folder
-                        && press
-                            .at
-                            .0
-                            .abs_diff(x as i32)
-                            .max(press.at.1.abs_diff(y as i32))
-                            >= 5
+                    press
+                        .at
+                        .0
+                        .abs_diff(x as i32)
+                        .max(press.at.1.abs_diff(y as i32))
+                        >= 5
                 }) =>
             {
                 clipboard.press.take()
@@ -54,8 +77,13 @@ impl App {
         else {
             return false;
         };
-        let Some((path, _)) = self.row_path(press.row) else {
+        let Some((path, kind)) = self.row_path(press.row) else {
             return false;
+        };
+
+        let icon = match crate::app::list::preview(kind, path.file_name(), None) {
+            ItemPreview::Icon(icon, _) => icon,
+            _ => IconKind::File,
         };
 
         let mut paths = self.selected_paths();
@@ -64,24 +92,62 @@ impl App {
             paths = vec![path];
         }
 
-        let drag_device = self.mounts.device(self.current());
+        let device = self.mounts.device(self.current());
+
+        let icon = DragIcon::new(&self.window.shell, icon, paths.len());
         let clipboard = self.wayland_clipboard.as_mut().unwrap();
         let source = clipboard.source(&self.window.shell.queue, &paths, false);
-        source.set_actions(ACTIONS);
+        source.set_actions(ACTIONS | DndAction::Ask);
         clipboard.device.start_drag(
             Some(&source),
             self.window.role.surface(),
-            None,
+            Some(icon.surface()),
             press.serial,
         );
 
-        if let Some(previous) = clipboard.drag.replace(source) {
-            previous.destroy();
+        if let Some(previous) = clipboard.drag.replace(ActiveDrag {
+            source,
+            paths,
+            device,
+            icon,
+            action: DndAction::empty(),
+            accepted: false,
+        }) {
+            previous.source.destroy();
         }
 
-        clipboard.drag_device = drag_device;
+        true
+    }
 
-        // Let the normal leave handler clear hover and bookmark state.
-        !matches!(event, PointerEvent::Leave)
+    pub(in crate::app) fn paint_drag(&mut self) -> Result<(), Error> {
+        let Some(drag) = self
+            .wayland_clipboard
+            .as_mut()
+            .and_then(|clipboard| clipboard.drag.as_mut())
+        else {
+            return Ok(());
+        };
+
+        let action = if drag.accepted {
+            match drag.action {
+                DndAction::Copy => "Copy",
+                DndAction::Move => "Move",
+                DndAction::Ask if self.input.mods.ctrl() && self.input.mods.shift() => "Link",
+                DndAction::Ask => "Choose…",
+                _ => "",
+            }
+        } else {
+            ""
+        };
+
+        drag.icon.paint(
+            &self.window.shell,
+            Widgets::new(
+                &mut self.text,
+                &self.settings.look.theme,
+                &mut self.window.shapes,
+            ),
+            action,
+        )
     }
 }

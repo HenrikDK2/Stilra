@@ -23,6 +23,10 @@ pub(super) fn text_mime(offer: &WlDataOffer) -> Option<text::Mime> {
     data(offer).text
 }
 
+pub(super) fn action(offer: &WlDataOffer) -> Option<DndAction> {
+    data(offer).action.filter(|action| !action.is_empty())
+}
+
 pub(super) fn has(offer: &WlDataOffer, mime: &str) -> bool {
     let data = data(offer);
 
@@ -37,8 +41,8 @@ delegate_noop!(App: ignore WlDataDeviceManager);
 
 impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
     fn event(
-        _: &mut Self,
-        _: &WlDataOffer,
+        app: &mut Self,
+        offer: &WlDataOffer,
         event: wl_data_offer::Event,
         data: &Mutex<Offer>,
         _: &Connection,
@@ -58,7 +62,20 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
             },
             wl_data_offer::Event::Action {
                 dnd_action: WEnum::Value(action),
-            } => data.action = Some(action),
+            } => {
+                data.action = Some(action);
+                drop(data);
+
+                if let Some(hover) = app
+                    .wayland_clipboard
+                    .as_ref()
+                    .and_then(|clipboard| clipboard.hover.as_ref())
+                    && &hover.offer == offer
+                    && let Some(target) = &hover.target
+                {
+                    app.damage.add(target.area);
+                }
+            }
             _ => {}
         }
     }
@@ -95,9 +112,12 @@ impl Dispatch<WlDataSource, Payload> for App {
             wl_data_source::Event::Cancelled | wl_data_source::Event::DndFinished => {
                 source.destroy();
 
-                if clipboard.drag.as_ref() == Some(source) {
+                if clipboard
+                    .drag
+                    .as_ref()
+                    .is_some_and(|drag| &drag.source == source)
+                {
                     clipboard.drag = None;
-                    clipboard.drag_device = None;
                 }
 
                 if clipboard.owner.as_ref() == Some(source) {
@@ -106,6 +126,35 @@ impl Dispatch<WlDataSource, Payload> for App {
                     if std::mem::take(&mut clipboard.cut) {
                         app.clipboard_request(Request::CancelCut);
                     }
+                }
+            }
+            wl_data_source::Event::Target { mime_type } => {
+                if let Some(drag) = clipboard
+                    .drag
+                    .as_mut()
+                    .filter(|drag| &drag.source == source)
+                {
+                    drag.accepted = mime_type.is_some();
+                }
+            }
+            wl_data_source::Event::Action {
+                dnd_action: WEnum::Value(action),
+            } => {
+                if let Some(drag) = clipboard
+                    .drag
+                    .as_mut()
+                    .filter(|drag| &drag.source == source)
+                {
+                    drag.action = action;
+                }
+            }
+            wl_data_source::Event::DndDropPerformed => {
+                if let Some(drag) = clipboard
+                    .drag
+                    .as_mut()
+                    .filter(|drag| &drag.source == source)
+                {
+                    drag.accepted = false;
                 }
             }
             _ => {}
@@ -147,7 +196,8 @@ impl Dispatch<WlDataDevice, ()> for App {
                 y,
                 id: Some(offer),
             } => {
-                clipboard.leave();
+                app.leave_drop();
+                let clipboard = app.wayland_clipboard.as_mut().unwrap();
 
                 if &surface == app.window.role.surface() {
                     clipboard.hover = Some(Hover {
@@ -156,6 +206,8 @@ impl Dispatch<WlDataDevice, ()> for App {
                         at: (x as i32, y as i32),
                         accepted: None,
                         actions: None,
+                        target: None,
+                        scroll_due: None,
                     });
                     app.update_drop_action();
                 } else {
@@ -168,97 +220,14 @@ impl Dispatch<WlDataDevice, ()> for App {
                     app.update_drop_action();
                 }
             }
-            wl_data_device::Event::Leave => clipboard.leave(),
+            wl_data_device::Event::Leave => app.leave_drop(),
             wl_data_device::Event::Drop => app.receive_drop(),
             _ => {}
         }
     }
 }
 
-impl WaylandClipboard {
-    fn leave(&mut self) {
-        if let Some(hover) = self.hover.take() {
-            hover.offer.destroy();
-        }
-    }
-}
-
 impl App {
-    pub(in crate::app) fn update_drop_action(&mut self) {
-        let Some(clipboard) = self.wayland_clipboard.as_ref() else {
-            return;
-        };
-
-        let Some(hover) = &clipboard.hover else {
-            return;
-        };
-
-        let at = hover.at;
-        let offered = has(&hover.offer, URI_LIST);
-
-        let (destination, device_row) = if self.layout.list.area().contains(at.0, at.1) {
-            (Some(self.current()), false)
-        } else {
-            let (path, device) = self.sidebar.drop_target(self.layout.sidebar, at);
-            (path.map(PathBuf::as_path), device)
-        };
-        let same_device = destination
-            .and_then(|path| self.mounts.device(path))
-            .zip(clipboard.drag_device)
-            .is_some_and(|(target, origin)| target == origin);
-        let accepted = offered && destination.is_some();
-
-        let preferred = if !accepted {
-            DndAction::empty()
-        } else if device_row || self.input.mods.ctrl() {
-            DndAction::Copy
-        } else if self.input.mods.shift() || same_device {
-            DndAction::Move
-        } else {
-            DndAction::Copy
-        };
-        let hover = self
-            .wayland_clipboard
-            .as_mut()
-            .unwrap()
-            .hover
-            .as_mut()
-            .unwrap();
-
-        if hover.accepted != Some(accepted) {
-            hover
-                .offer
-                .accept(hover.serial, accepted.then(|| URI_LIST.into()));
-            hover.accepted = Some(accepted);
-        }
-
-        let actions = if !accepted || device_row {
-            preferred
-        } else {
-            ACTIONS
-        };
-
-        if hover.actions != Some((actions, preferred)) {
-            hover.offer.set_actions(actions, preferred);
-            hover.actions = Some((actions, preferred));
-        }
-    }
-
-    fn drop_destination(&self, at: (i32, i32)) -> Option<PathBuf> {
-        if self.layout.list.area().contains(at.0, at.1) {
-            let folder = self
-                .list
-                .hit(self.layout, at.0, at.1)
-                .and_then(|row| self.row_path(row))
-                .filter(|(_, kind)| kind.is_directory())
-                .map_or_else(|| self.current().to_owned(), |(path, _)| path);
-
-            Some(folder)
-        } else {
-            self.sidebar.target(self.layout.sidebar, at)
-        }
-    }
-
     fn receive_drop(&mut self) {
         let Some(hover) = self
             .wayland_clipboard
@@ -267,30 +236,48 @@ impl App {
         else {
             return;
         };
-        let destination = self.drop_destination(hover.at);
-        let action = data(&hover.offer).action;
+        let action = action(&hover.offer);
 
-        if let Some(folder) = destination
-            && let Some(action) =
-                action.filter(|action| matches!(*action, DndAction::Copy | DndAction::Move))
-            && hover.accepted == Some(true)
-        {
-            let clipboard = self.wayland_clipboard.as_mut().unwrap();
-            let incoming = Incoming::Drop {
-                folder,
-                action,
-                offer: hover.offer.clone(),
+        if let Some(target) = hover.target {
+            self.damage.add(target.area);
+
+            let kind = match action {
+                Some(DndAction::Copy) => Some(Kind::Copy),
+                Some(DndAction::Move) => Some(Kind::Move),
+                Some(DndAction::Ask) if hover.actions == Some((DndAction::Ask, DndAction::Ask)) => {
+                    hover.offer.set_actions(DndAction::Copy, DndAction::Copy);
+                    Some(Kind::Link)
+                }
+                _ => None,
             };
 
-            match clipboard.transfers.receive(incoming) {
-                Ok(fd) => {
-                    hover.offer.receive(URI_LIST.into(), fd.as_fd());
-                    return;
-                }
-                Err(error) => self.report(format!("Drop: {error}")),
+            if let Some(kind) = kind
+                && hover.accepted == Some(true)
+                && self.receive_drop_paths(&hover.offer, target.folder, kind)
+            {
+                return;
             }
         }
 
         hover.offer.destroy();
+    }
+
+    fn receive_drop_paths(&mut self, offer: &WlDataOffer, folder: PathBuf, kind: Kind) -> bool {
+        let clipboard = self.wayland_clipboard.as_mut().unwrap();
+        let incoming = Incoming::Drop {
+            folder,
+            kind,
+            offer: offer.clone(),
+        };
+
+        match clipboard.transfers.receive(incoming) {
+            Ok(fd) => {
+                offer.receive(URI_LIST.into(), fd.as_fd());
+                return true;
+            }
+            Err(error) => self.report(format!("Drop: {error}")),
+        }
+
+        false
     }
 }

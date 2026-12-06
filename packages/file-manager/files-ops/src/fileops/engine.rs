@@ -45,6 +45,20 @@ impl Engine {
             };
         }
 
+        if job.kind == Kind::EmptyTrash && job.total == 0 {
+            match trash::pending(&job.progress) {
+                Ok(items) => {
+                    job.total = items.len();
+                    job.progress.total.store(job.total, Ordering::Relaxed);
+                    job.pending = items.into();
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                    return Notice::Done("cancel");
+                }
+                Err(error) => return Self::failure(job.kind, None, &error),
+            }
+        }
+
         match job.prepare_extract() {
             Ok(true) => {}
             Ok(false) => return Notice::ConfirmExtract,

@@ -198,6 +198,11 @@ impl App {
         if self.layout.header.contains(x, y) {
             self.header_click(x, y);
         } else if self.layout.sidebar.contains(x, y) {
+            if self.sidebar.empty_trash_at(self.layout.sidebar, (x, y)) {
+                self.confirm_empty_trash();
+                return;
+            }
+
             self.input.sidebar_focused = true;
             self.input.sidebar_cursor = self
                 .sidebar

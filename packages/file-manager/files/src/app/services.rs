@@ -210,6 +210,8 @@ impl App {
             menu.paint(&self.window, &mut self.text, &self.settings)?;
         }
 
+        self.paint_drag()?;
+
         if (self.window.first_frame >= window::FirstFrame::Submitted
             || !self.services.places_pending)
             && let Some(slots) = self.paint()?
@@ -221,6 +223,7 @@ impl App {
             self.update_devices();
 
             if let Some(mounts) = self.services.pending_mounts.take() {
+                self.queue_places();
                 self.lanes.cancel(DEVICES_TOKEN);
                 self.lanes.load(
                     DEVICES_TOKEN,
@@ -268,6 +271,7 @@ impl App {
             self.services.space_due,
             self.operation_deadline(now),
             caret_due,
+            self.drag_deadline(now),
         ];
         let next = timers.into_iter().flatten().min();
         self.trace.emit(format_args!(

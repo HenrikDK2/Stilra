@@ -178,6 +178,12 @@ impl App {
             .map(|place| place.path.clone());
         self.sidebar.places = places;
         self.sidebar.bookmarks = bookmarks;
+        self.drop_layout_changed();
+
+        if let Some(trash) = self.sidebar.places.iter().find(|place| place.trash) {
+            self.trace
+                .emit(format_args!("files-trash label={}", trash.name));
+        }
 
         if let Some(path) = path {
             let index = self

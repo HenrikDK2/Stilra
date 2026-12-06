@@ -1,5 +1,6 @@
 mod drag;
 mod events;
+mod target;
 mod text;
 
 use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
@@ -9,7 +10,6 @@ use files_ops::fileops::{
     clipboard::{Request, Selection},
 };
 
-use stilra_app::Runtime;
 use stilra_app::wl::{
     Globals, Seat,
     data_transfer::Transfers,
@@ -23,6 +23,8 @@ use stilra_app::wl::{
         },
     },
 };
+
+use stilra_app::{DragIcon, Runtime, ui::Rect};
 
 use stilra_os::file_uri::{decode_list, encode_list};
 
@@ -46,7 +48,7 @@ enum Incoming {
     },
     Drop {
         folder: PathBuf,
-        action: DndAction,
+        kind: Kind,
         offer: WlDataOffer,
     },
 }
@@ -57,6 +59,8 @@ struct Hover {
     at: (i32, i32),
     accepted: Option<bool>,
     actions: Option<(DndAction, DndAction)>,
+    target: Option<target::Target>,
+    scroll_due: Option<u64>,
 }
 
 struct Press {
@@ -64,7 +68,7 @@ struct Press {
     serial: u32,
     row: usize,
     generation: u64,
-    folder: bool,
+    click_on_release: bool,
 }
 
 pub(in crate::app) struct WaylandClipboard {
@@ -77,8 +81,7 @@ pub(in crate::app) struct WaylandClipboard {
     cut: bool,
     pasting: bool,
     press: Option<Press>,
-    drag: Option<WlDataSource>,
-    drag_device: Option<files_ops::lanes::Device>,
+    drag: Option<drag::ActiveDrag>,
     hover: Option<Hover>,
 }
 
@@ -109,7 +112,6 @@ impl WaylandClipboard {
             pasting: false,
             press: None,
             drag: None,
-            drag_device: None,
             hover: None,
         }))
     }
@@ -264,17 +266,11 @@ impl App {
                 }
                 Incoming::Drop {
                     folder,
-                    action,
+                    kind,
                     offer,
                 } => {
                     if let Ok(data) = data {
                         let paths = decode_list(&data);
-
-                        let kind = if action == DndAction::Move {
-                            Kind::Move
-                        } else {
-                            Kind::Copy
-                        };
 
                         if !paths.is_empty() && self.enqueue(Job::new(kind, paths, Some(folder))) {
                             offer.finish();

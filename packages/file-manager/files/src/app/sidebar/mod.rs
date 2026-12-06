@@ -81,6 +81,13 @@ impl Sidebar {
         )
     }
 
+    pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
+        self.rows(area).any(|(rect, row)| {
+            matches!(row, Row::Place(place) if place.trash)
+                && places::empty_button(rect).contains(at.0, at.1)
+        })
+    }
+
     pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
         let (rect, row) = self
             .rows(area)
@@ -100,18 +107,28 @@ impl Sidebar {
     }
 
     pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
-        self.drop_target(area, at).0.cloned()
+        let (_, row) = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
+
+        match row {
+            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+            _ => None,
+        }
     }
 
-    pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> (Option<&PathBuf>, bool) {
-        let row = self.rows(area).find(|(rect, _)| rect.contains(at.0, at.1));
+    pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> Option<(Rect, &Path, bool)> {
+        let (rect, row) = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
 
-        match row.map(|(_, row)| row) {
-            Some(Row::Place(place) | Row::Bookmark(place)) => {
-                (place.available.then_some(&place.path), false)
+        match row {
+            Row::Place(place) | Row::Bookmark(place) if place.available && !place.trash => {
+                Some((rect, &place.path, false))
             }
-            Some(Row::Drive(drive)) => (devices::root(drive, &self.spaces), true),
-            _ => (None, false),
+            Row::Drive(drive) => Some((rect, devices::root(drive, &self.spaces)?, true)),
+            _ => None,
         }
     }
 

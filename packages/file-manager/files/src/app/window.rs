@@ -194,7 +194,7 @@ impl SeatHandler for App {
                 self.damage.add(self.layout.path);
             }
 
-            self.hide_operation_sheet();
+            self.blur_operation_sheet();
         }
     }
 }

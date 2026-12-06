@@ -12,6 +12,7 @@ use stilra_sys::process_output::ProcessOutput;
 /// Worker counters read by the progress sheet while it is visible.
 #[derive(Default)]
 pub struct Progress {
+    pub total: AtomicUsize,
     pub completed: AtomicUsize,
     pub bytes: AtomicU64,
     pub cancel: AtomicBool,

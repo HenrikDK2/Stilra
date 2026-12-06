@@ -140,6 +140,7 @@ impl App {
             self.navigation.history.path(),
             &mut self.text,
         );
+        self.drop_layout_changed();
         self.invalidate();
     }
 }

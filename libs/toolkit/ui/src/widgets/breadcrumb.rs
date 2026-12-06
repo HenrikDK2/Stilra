@@ -82,10 +82,14 @@ impl<T> Breadcrumb<T> {
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<&T> {
+        self.hit_region(x, y).map(|(_, item)| item)
+    }
+
+    pub fn hit_region(&self, x: i32, y: i32) -> Option<(Rect, &T)> {
         self.items
             .iter()
             .find(|(area, _)| area.contains(x, y))
-            .map(|(_, item)| item)
+            .map(|(area, item)| (*area, item))
     }
 
     pub fn paint(&self, brush: &mut Brush, label: impl Fn(&T) -> Crumb<'_>) {

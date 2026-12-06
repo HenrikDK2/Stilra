@@ -5,7 +5,7 @@ pub(super) use engine::Engine;
 pub mod extract;
 mod progress;
 mod transfer;
-mod trash;
+pub(crate) mod trash;
 mod undo;
 
 use std::{
@@ -30,6 +30,8 @@ pub enum Kind {
     Copy,
     Move,
     Trash,
+    EmptyTrash,
+    Link,
     Delete,
     Rename,
     Folder,
@@ -45,6 +47,8 @@ impl Kind {
             Self::Copy => "copy",
             Self::Move => "move",
             Self::Trash => "trash",
+            Self::EmptyTrash => "empty-trash",
+            Self::Link => "link",
             Self::Delete => "delete",
             Self::Rename => "rename",
             Self::Folder => "new-folder",
@@ -101,7 +105,7 @@ impl Job {
             .into_iter()
             .map(|source| {
                 let destination = destination.as_ref().map(|destination| match kind {
-                    Kind::Copy | Kind::Move => {
+                    Kind::Copy | Kind::Move | Kind::Link => {
                         destination.join(source.file_name().unwrap_or_default())
                     }
                     _ => destination.clone(),
@@ -154,7 +158,17 @@ impl Job {
         }
 
         match self.kind {
-            Kind::Delete => stilra_os::file_tree::remove(source)?,
+            Kind::Delete => trash::delete(source)?,
+            Kind::EmptyTrash => trash::empty_item(item)?,
+            Kind::Link => {
+                let destination = item.destination.as_deref().expect("link destination");
+                let stage = Stage::beside(destination)?;
+                let payload = stage.path().join("payload");
+                std::os::unix::fs::symlink(source, &payload)?;
+                let copied = Copied::new(&payload, destination)?;
+                stilra_sys::rename::exclusive(&payload, destination)?;
+                self.changes.push(Change::Copy(copied));
+            }
             Kind::Folder => {
                 fs::create_dir(source)?;
                 self.changes.push(Change::Directory(source.clone(), true));

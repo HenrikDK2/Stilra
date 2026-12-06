@@ -64,6 +64,7 @@ pub(super) struct PopupMenu {
     pub properties: Vec<String>,
     pub property_lease: Option<files_ops::properties::PropertyLease>,
     paste: bool,
+    removal: [MenuItem<'static>; 2],
     compress: Option<MenuItem<'static>>,
     flash_row: Option<usize>,
     archiver_hint: bool,
@@ -98,7 +99,7 @@ impl PopupMenu {
             && target
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported))
-        .then_some(7 + usize::from(compress.is_some()));
+        .then_some(8 + usize::from(compress.is_some()));
         let height = paint::height(kind, target.is_some(), compress, flash_row.is_some());
 
         let card_width = if matches!(kind, MenuKind::Properties) {
@@ -129,6 +130,9 @@ impl PopupMenu {
         let mut damage = Damage::default();
         damage.add(area);
 
+        let removal =
+            MenuItem::file_removal(target.is_none() || !files_ops::places::in_trash(app.current()));
+
         Self {
             area,
             kind,
@@ -139,6 +143,7 @@ impl PopupMenu {
             properties: Vec::new(),
             property_lease: None,
             paste: app.can_paste(),
+            removal,
             compress,
             flash_row,
             archiver_hint: false,
