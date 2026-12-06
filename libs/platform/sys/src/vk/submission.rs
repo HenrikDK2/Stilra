@@ -31,6 +31,8 @@ pub(super) struct Submission {
     semaphore: Handle,
     /// `fence` belongs to a submission that has not been waited for or reset.
     pending: bool,
+    /// The event loop has checked completion after the exported fence signaled.
+    confirmed: bool,
     timing: Option<Timing>,
     queries: Option<Queries>,
     profile_gpu: bool,
@@ -46,6 +48,7 @@ impl Submission {
             fence: null_mut(),
             semaphore: null_mut(),
             pending: false,
+            confirmed: false,
             timing: None,
             queries: None,
             profile_gpu: false,
@@ -116,19 +119,23 @@ impl Submission {
         // SAFETY: reset pool and fence only after the previous submission completes.
         unsafe {
             if self.pending {
-                let check_started = self.timing.as_ref().map(|_| crate::time::monotonic_ns());
-                let status = (dev.functions.status)(dev.device, self.fence);
+                if !self.confirmed {
+                    let check_started = self.timing.as_ref().map(|_| crate::time::monotonic_ns());
+                    let status = (dev.functions.status)(dev.device, self.fence);
 
-                if let (Some(timing), Some(started)) = (&mut self.timing, check_started) {
-                    timing.fence_check_ns = crate::time::monotonic_ns() - started;
+                    if let (Some(timing), Some(started)) = (&mut self.timing, check_started) {
+                        timing.fence_check_ns = crate::time::monotonic_ns() - started;
+                    }
+
+                    check(status, "graphics fence pending")?;
                 }
 
-                check(status, "graphics fence pending")?;
                 check(
                     (dev.functions.reset)(dev.device, 1, &self.fence),
                     "vkResetFences",
                 )?;
                 self.pending = false;
+                self.confirmed = false;
             }
 
             check(
@@ -253,7 +260,7 @@ impl Submission {
 
     /// Blocks until the pending submission, if any, completes.
     pub fn wait(&self) -> Result<()> {
-        if self.pending {
+        if self.pending && !self.confirmed {
             let dev = &self.graphics.device;
 
             // SAFETY: wait only for a fence attached to a successful submission.
@@ -264,6 +271,13 @@ impl Submission {
                 )?
             };
         }
+
+        Ok(())
+    }
+
+    pub fn confirm_completion(&mut self) -> Result<()> {
+        self.wait()?;
+        self.confirmed = self.pending;
 
         Ok(())
     }

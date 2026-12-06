@@ -234,6 +234,10 @@ impl Canvas {
 impl OutputTarget {
     /// The dma-buf, chosen modifier and memory plane layout of this image.
     fn scanout_image(&self) -> Result<ScanoutImage> {
+        if !self.shared {
+            return Err(Error::other("output target has private memory"));
+        }
+
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
         let mut properties = ImageDrmFormatModifierPropertiesEXT::default();
