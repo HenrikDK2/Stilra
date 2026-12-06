@@ -69,7 +69,11 @@ def main():
         rows = Path("docs/journey.md").read_text().splitlines()
 
         for case in sorted(steps(include_guest=False)):
-            matches = [row.split("`")[1] for row in rows if row.endswith(f"| {case} |")]
+            matches = [
+                row.split("`")[1]
+                for row in rows
+                if row.startswith("| `") and row.endswith(f"| {case} |")
+            ]
 
             if hint in case or any(hint in surface for surface in matches):
                 print(f"{case}: {', '.join(matches)}")
