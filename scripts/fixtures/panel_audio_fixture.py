@@ -38,10 +38,6 @@ def sink(volume, muted=False):
     return device(1, b"analog", b"Speakers", volume, 8, string(b"monitor"), muted)
 
 
-def source(index, name, label, volume, muted=False):
-    return device(index, name, label, volume, 0xFFFFFFFF, b"N", muted)
-
-
 def device(index, name, label, volume, related, related_name, muted=False):
     channels = b"v\x02" + struct.pack(">II", volume, volume)
     latency = b"U" + bytes(8)
@@ -63,34 +59,6 @@ def device(index, name, label, volume, related, related_name, muted=False):
             number(0),
             b"PN",
             latency,
-        ]
-    )
-
-
-def sink_input(index, app, volume, muted=False):
-    """One playing application stream named `app` at `volume` (65536 = 100 %)."""
-    channels = b"v\x02" + struct.pack(">II", volume, volume)
-    latency = b"U" + bytes(8)
-    name = app + b"\0"
-    blob = b"x" + struct.pack(">I", len(name)) + name
-    proplist = b"P" + string(b"application.name") + number(len(name)) + blob + b"N"
-
-    return b"".join(
-        [
-            number(index),
-            string(b"playback"),
-            number(0),
-            number(1),
-            number(1),
-            SAMPLE_SPEC,
-            b"m\x02\x01\x02",
-            channels,
-            latency,
-            latency,
-            string(b"speex"),
-            string(b"PipeWire"),
-            b"1" if muted else b"0",
-            proplist,
         ]
     )
 

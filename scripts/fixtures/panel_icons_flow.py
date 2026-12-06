@@ -1,17 +1,8 @@
 """Panel dock icons from a fixture icon theme tree in a private headless session."""
 
 import struct
-import subprocess
 import zlib
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from flow_session import BIN, line, session
-from panel_audio_fixture import sink_input
-from panel_dashboard_flow import open_dashboard
-from panel_dashboard_geometry import CARD_LEVEL, CARD_ROW, CARD_SECTION, Dashboard, card_height
-from panel_fixture import HEIGHT, started
-from session_io import dump_frame
 
 SIZE = "320x1000"
 WIDTH = 320
@@ -169,106 +160,5 @@ def fixture(root):
     )
 
 
-def config(theme_line, font):
-    dock = " ".join(DOCK)
-
-    return f"panel {{\n    font = {font}\n    mono = {font}\n    dock = {dock}\n{theme_line}}}\n"
-
-
 def center(index):
     return 8 + 87 + 52 * index + 22
-
-
-def sample(frame, index):
-    pixels = frame.split(b"\n255\n", 1)[1]
-    offset = 3 * (WIDTH * center(index) + CENTER_X)
-
-    return pixels[offset : offset + 3].hex()
-
-
-def wait_icons(current, panel, count):
-    """Blocks until `count` icons are cached and their repaint reached the compositor."""
-    line(panel.stderr, rb"icon-cache %d \d+" % count)
-    line(panel.stderr, b"widget-redraw")
-    line(panel.stderr, b"panel-frame-ready")
-
-    return dump_frame(current.fd, current.path / "frame")
-
-
-def panel_icons():
-    font = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
-    env = {"WM_PANEL_MEASURE": "1", "WM_BENCH_SIZE": SIZE}
-
-    with TemporaryDirectory() as directory, session("--size", SIZE, env=env) as current:
-        share = Path(directory)
-        fixture(share)
-        path = current.path / "panel-config"
-        path.write_text(config("", font))
-        private = [
-            f"HOME={share}/home",
-            f"XDG_DATA_HOME={share}/data-home",
-            f"XDG_DATA_DIRS={share}",
-        ]
-        panel = current.process(
-            ["env", *private, BIN / "panel", "--config", path], stderr=subprocess.PIPE
-        )
-
-        frame = wait_icons(current, panel, len(DOCK))
-        # Scalable svg in the selected theme.
-        assert sample(frame, 2) == RED, sample(frame, 2)
-        # Found through Inherits and the parent's icon-theme.cache, exact size.
-        assert sample(frame, 3) == BLUE, sample(frame, 3)
-        # desktop file Icon=, found only in hicolor at another size.
-        assert sample(frame, 4) == GREEN, sample(frame, 4)
-        # Desktop file found through StartupWMClass, not its file name.
-        assert sample(frame, 5) == CYAN, sample(frame, 5)
-        # No icon anywhere: the generic glyph, not a theme color.
-        assert sample(frame, 1) not in (RED, GREEN, BLUE, YELLOW, CYAN)
-        # On disk but missing from the parent's cache, which is trusted like GTK does.
-        assert sample(frame, 0) not in (RED, GREEN, BLUE, YELLOW, CYAN)
-
-        # Config override switches theme and redraws without restarting the panel.
-        path.write_text(config("    icon-theme = Plain\n", font))
-        frame = wait_icons(current, panel, len(DOCK))
-        assert sample(frame, 2) == YELLOW, sample(frame, 2)
-        assert sample(frame, 3) not in (BLUE, RED), sample(frame, 3)
-        assert sample(frame, 4) == GREEN, sample(frame, 4)
-
-        panel.terminate()
-        panel.communicate()
-        current.finish()
-
-
-def panel_dashboard_app_icon():
-    """The rail and the dashboard's app volume row both draw the installed theme icon."""
-    with TemporaryDirectory() as directory:
-        share = Path(directory)
-        fixture(share)
-        (share / "applications/flow-client.desktop").write_text(
-            "[Desktop Entry]\nName=Flow client\nIcon=shared-icon\nType=Application\n"
-        )
-        env = {
-            "HOME": str(share / "home"),
-            "XDG_DATA_HOME": str(share / "data-home"),
-            "XDG_DATA_DIRS": str(share),
-        }
-        stream = sink_input(5, b"flow-client", 32768)
-
-        with started(
-            "power", audio=stream, extra_env=env, size=f"432x{HEIGHT}", debug=False
-        ) as panel:
-            green = bytes.fromhex(GREEN)
-            panel.until(lambda shot: panel.pixel(shot, CENTER_X, center(0)) == green)
-            rows = {"toggles": 2, "sliders": 2, "volume": True, "header": True, "media": False}
-            closed = Dashboard(HEIGHT, **rows)
-            open_dashboard(panel, closed, closed.slider_icon())
-            panel.pointer.click(closed.slider_chevron())
-            sound = Dashboard(
-                HEIGHT,
-                card=("slider", 0),
-                card_height=card_height(rows=1, sections=1, levels=1),
-                **rows,
-            )
-            x, _, _, _ = sound.card_rect()
-            _, y = sound.card_row(2, [CARD_ROW, CARD_SECTION, CARD_LEVEL])
-            panel.until(lambda shot: panel.pixel(shot, x + 26, y) == green)

@@ -31,16 +31,6 @@ def profile(tags):
     return struct.pack(">I", len(data)) + data[4:]
 
 
-def xyz_tag(values):
-    return b"XYZ \0\0\0\0" + fixed(values)
-
-
-def matrix_profile(colorants):
-    names = (b"rXYZ", b"gXYZ", b"bXYZ")
-
-    return profile([(name, xyz_tag(xyz)) for name, xyz in zip(names, colorants)])
-
-
 def lut_profile(colorants, interaction=0):
     """An `A2B0` mft2 table with a 2x2x2 CLUT holding the additive colorant sums."""
     ramp = struct.pack(">HH", 0, 65535) * 3

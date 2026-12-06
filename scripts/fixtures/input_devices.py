@@ -6,7 +6,6 @@ once; flows wait on the lines the `flow-client input` window prints.
 """
 
 import os
-import re
 import struct
 import subprocess as sp
 from contextlib import contextmanager
@@ -129,18 +128,6 @@ def devices(config, *specs, window=True, outputs=1, size="320x240"):
             finally:
                 for fake in fakes.values():
                     fake.close()
-
-
-def lines_until(stream, pattern):
-    """Client lines up to and including the first one matching `pattern`."""
-    seen = []
-
-    while True:
-        text = line(stream, rb".").decode().strip()
-        seen.append(text)
-
-        if re.search(pattern, text):
-            return seen
 
 
 def pointer_to_window(client, mouse):

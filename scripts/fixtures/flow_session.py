@@ -217,18 +217,6 @@ class Session:
 
 
 @contextmanager
-def app_session(program, *args, ready, config=None, env=None, client_env=None):
-    """Start a private wm and client, yielding both after stderr matches ready."""
-    with session(config=config, env=env) as display:
-        client = display.process(
-            [BIN / program, *args], env=client_env, stdout=sp.PIPE, stderr=sp.PIPE
-        )
-        line(client.stderr, ready)
-        yield display, client
-        display.finish()
-
-
-@contextmanager
 def scratch(prefix="wm-flow-"):
     """A temporary directory (Path) for files a flow must create before its session starts."""
     with tempfile.TemporaryDirectory(prefix=prefix) as directory:
