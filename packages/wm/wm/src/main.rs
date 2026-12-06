@@ -38,10 +38,6 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let signals = stilra_sys::event::Signals::with_shutdown_deadline(
         std::time::Duration::from_secs(2) / scale,
     )?;
-    let mut startup = (options.backend == "kms" && !options.kms_options.dry)
-        .then(|| backend::kms::startup::deadline(scale))
-        .transpose()?;
-
     let Some(config::startup::Startup {
         path: config_path,
         watch,
@@ -97,14 +93,14 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let commands = |c: &Config| config::commands(c, &terminal, &launcher);
     let (term, launch) = commands(&config);
 
-    let devices = (backend == "kms")
-        .then(backend::kms::devices::Devices::new)
-        .transpose()?
-        .map(std::cell::RefCell::new);
-    let plan = devices
-        .as_ref()
-        .map(|devices| devices.borrow_mut().discover(&kms_options))
-        .transpose()?;
+    let Some(backend::kms::startup::Startup {
+        devices,
+        plan,
+        deadline: mut startup,
+    }) = backend::kms::startup::Startup::prepare(&backend, &kms_options, &signals, scale)?
+    else {
+        return Ok(());
+    };
 
     if let Some(p) = &plan {
         size = (p.mode.hdisplay.into(), p.mode.vdisplay.into())

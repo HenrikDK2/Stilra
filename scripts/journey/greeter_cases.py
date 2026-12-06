@@ -174,6 +174,11 @@ def greeter_choices(desktop):
                     frame for frame in screenshots if b"\xff\x6b\x5e" * 8 in Frame.parse(frame).data
                 )
 
+            desktop.step("restart greeter with the existing keyboard node")
+            process.terminate()
+            process.wait(timeout=10)
+            process = greeter(stack, env, env["STILRA_HEADLESS_RENDERER"], child)
+
             desktop.step("choose a different greeter session and start it")
 
             # Traverse backward from the password past the two power controls.
@@ -184,6 +189,8 @@ def greeter_choices(desktop):
                 keyboard.write(struct.pack("<qqHHi", 3, 0, 0, 0, 0))
 
             keystrokes(fifo, 28, 103, 28, 20, 18, 31, 20, 28)
+            peer = stack.enter_context(server.accept()[0])
+            stream = stack.enter_context(peer.makefile("rb"))
             request = login_attempt(peer, stream, user, "test", {"type": "success"})
             assert process.wait(timeout=10) == 0
             command = shlex.split(" ".join(request["cmd"]))

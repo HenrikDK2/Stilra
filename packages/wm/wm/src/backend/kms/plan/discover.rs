@@ -21,7 +21,7 @@ impl Plan {
     pub fn discover(
         opts: &Options,
         mut open: impl FnMut(&std::path::Path) -> io::Result<Card>,
-    ) -> Result<Self> {
+    ) -> Result<Option<Self>> {
         if !opts.dry
             && opts.named.iter().any(|output| {
                 output.enabled
@@ -47,6 +47,7 @@ impl Plan {
 
             let card = match open(&node.node) {
                 Ok(card) => card,
+                Err(error) if !opts.dry && error.kind() == io::ErrorKind::NotFound => continue,
                 Err(error) if !opts.dry && opts.card.is_none() => {
                     stilra_log::warn!("kms", "skipping {}: {error}", node.node.display());
                     continue;
@@ -71,7 +72,7 @@ impl Plan {
             for id in res.connectors {
                 let c = card.connector(id)?;
 
-                if c.connection != 1 {
+                if c.connection != 1 || (!opts.dry && c.modes.is_empty()) {
                     continue;
                 }
 
@@ -316,7 +317,7 @@ impl Plan {
                     cursor_plane = cursor.as_ref().map(|plane| plane.id),
                     "DRM mode selected"
                 );
-                return Ok(Self {
+                return Ok(Some(Self {
                     card,
                     pipe,
                     connector: id,
@@ -328,10 +329,10 @@ impl Plan {
                     mode,
                     vrr,
                     props,
-                });
+                }));
             }
         }
 
-        Err("no matching connected output".into())
+        Ok(None)
     }
 }

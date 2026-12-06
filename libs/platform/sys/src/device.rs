@@ -1,4 +1,4 @@
-//! Sysfs device discovery. For hotplug, watch /dev/dri and /dev/input with inotify and rescan.
+//! Sysfs device discovery and DRM hotplug monitoring.
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -59,21 +59,32 @@ fn entries(path: &str) -> io::Result<Vec<String>> {
 
 /// DRM cards with their connector names, such as `DP-1` for `card0-DP-1`.
 pub fn cards() -> io::Result<Vec<Card>> {
-    let names = entries(SYSFS_DRM)?;
-    Ok(names
+    let names = match entries(SYSFS_DRM) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        result => result?,
+    };
+
+    let mut cards: Vec<_> = names
         .iter()
         .filter(|name| numbered(name, "card"))
         .map(|card| {
             let prefix = format!("{card}-");
-            Card {
+            let firmware = fs::read_link(Path::new(SYSFS_DRM).join(card).join("device/driver"))
+                .is_ok_and(|driver| driver.ends_with("simple-framebuffer"));
+            let card = Card {
                 node: Path::new(DEV_DRI).join(card),
                 connectors: names
                     .iter()
                     .filter_map(|name| name.strip_prefix(&prefix).map(str::to_owned))
                     .collect(),
-            }
+            };
+
+            (firmware, card)
         })
-        .collect())
+        .collect();
+    cards.sort_by_key(|(firmware, _)| *firmware);
+
+    Ok(cards.into_iter().map(|(_, card)| card).collect())
 }
 
 /// Evdev nodes with their names and coarse capabilities. Unreadable
@@ -145,4 +156,8 @@ pub(crate) fn check_node(file: &fs::File, major: u64) -> io::Result<()> {
     }
 }
 
+#[cfg(feature = "drm-monitor")]
+mod monitor;
+#[cfg(feature = "drm-monitor")]
+pub use monitor::DrmMonitor;
 pub mod vt;

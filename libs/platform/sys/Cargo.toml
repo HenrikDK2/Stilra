@@ -7,4 +7,5 @@ edition.workspace = true
 workspace = true
 
 [features]
+drm-monitor = []
 flow-client = []

@@ -127,7 +127,16 @@ impl Seat {
             })?;
 
         if reply.kind == Kind::Error {
-            return Err(io::Error::other(reply.error_name.unwrap_or_default()));
+            let name = reply.error_name.unwrap_or_default();
+
+            let kind = match name.as_str() {
+                "System.Error.ENODEV" | "org.freedesktop.login1.DeviceNotTaken" => {
+                    io::ErrorKind::NotFound
+                }
+                _ => io::ErrorKind::Other,
+            };
+
+            return Err(io::Error::new(kind, name));
         }
 
         Ok(reply)

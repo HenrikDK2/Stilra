@@ -46,18 +46,36 @@ impl Devices {
         })
     }
 
-    pub fn discover(&mut self, options: &Options) -> Result<Plan> {
-        Plan::discover(options, |path| {
-            if let Some(previous) = self.card.take() {
-                self.seat.release(previous)?;
-            }
-
+    pub fn discover(&mut self, options: &Options) -> Result<Option<Plan>> {
+        let plan = Plan::discover(options, |path| {
+            self.release_card()?;
             let device = id(path)?;
             stilra_log::info!("logind", device = device, path = path, "TakeDevice DRM");
-            let fd = self.seat.take(device)?;
+            let fd = self.seat.take(device).inspect_err(|error| {
+                if error.kind() == io::ErrorKind::NotFound {
+                    stilra_log::info!("logind", device = device, "DRM device not ready");
+                }
+            })?;
             self.card = Some(device);
             Card::from_file(fd.into())
-        })
+        })?;
+
+        if plan.is_none() {
+            self.release_card()?;
+        }
+
+        Ok(plan)
+    }
+
+    fn release_card(&mut self) -> io::Result<()> {
+        if let Some(device) = self.card.take()
+            && let Err(error) = self.seat.release(device)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error);
+        }
+
+        Ok(())
     }
 
     pub fn resume(&self, options: &Options, fd: OwnedFd) -> Result<Plan> {
@@ -68,7 +86,8 @@ impl Devices {
             }
 
             Card::from_file(file.take().ok_or(io::ErrorKind::NotFound)?.into())
-        })
+        })?
+        .ok_or_else(|| "no matching connected output".into())
     }
 
     pub fn input(&mut self, path: &Path) -> io::Result<Device> {

@@ -53,6 +53,7 @@ libs/                shared libraries
     display/         lib `stilra-display`: EDID, CTA and DisplayID capabilities, luminance overrides and DRM HDR metadata encoding
     disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes and byte-for-byte verification on open descriptors
     sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls and native pixel kernels
+      src/device/monitor.rs  optional udev DRM readiness monitor
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
