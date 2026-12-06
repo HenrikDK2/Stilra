@@ -135,12 +135,17 @@ def operate(desktop, folder, image, target, listed, trace):
         desktop.key("Home", "code111")
         wait_for(events, image)
 
+    trace(b"files-op-done kind=trash status=ok")
+
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Ctrl+z")
         wait_for(events, image)
 
+    trace(b"files-op-done kind=undo status=ok")
     assert image.read_bytes() == fixture_png()
     assert image.stat().st_mode & 0o777 == 0o600
+    desktop.key("F5")
+    listed(folder)
 
     desktop.step("rename screenshot")
     renamed = folder / "renamed.png"
@@ -184,21 +189,26 @@ def operate(desktop, folder, image, target, listed, trace):
 
     assert renamed.read_bytes() == fixture_png()
     assert not copied.exists()
+    trace(b"files-op-done kind=move status=ok")
+    desktop.key("F5")
+    listed(folder)
 
 
-def context_menu(desktop):
+def context_menu(desktop, trace):
     x, y = ROW
     bounds = (x + 12, y + 14, 312, 180)
     baseline = appearance(desktop, bounds)
     click(desktop, x, y, "right")
+    trace(b"files-menu-ready")
     changed(desktop, bounds, baseline)
 
 
 def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.step("compress a screenshot and extract it in a different folder")
-    context_menu(desktop)
+    context_menu(desktop, trace)
     before = appearance(desktop, DIALOG)
     desktop.key("End", "Return")
+    trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
     desktop.key("Ctrl+a")
     desktop.text("bundle")
@@ -254,7 +264,7 @@ def removable(desktop, images, listed, trace):
             changed(desktop, SIDEBAR, baseline)
             desktop.step("open flash dialog and cancel before choosing a drive")
             before = appearance(desktop, DIALOG)
-            context_menu(desktop)
+            context_menu(desktop, trace)
             desktop.key("End", "Return")
             trace(b"files-flash-image bytes=1024")
             changed(desktop, DIALOG, before)
