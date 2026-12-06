@@ -104,7 +104,11 @@ def confirm_action(frame):
 
 
 def accept_confirmation(desktop, frame):
-    click(desktop, *confirm_action(frame))
+    with deadline("Files confirmation did not close after accepting"):
+        desktop.until_frame(
+            lambda shot: confirm_action(shot) is None,
+            trigger=lambda: click(desktop, *confirm_action(frame)),
+        )
 
 
 def trash_cases(desktop, trash, listed, trace):
