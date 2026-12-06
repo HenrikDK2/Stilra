@@ -1,17 +1,27 @@
+mod query;
+
 use std::path::{Path, PathBuf};
 
-use stilra_app::ui::{
-    Brush, IconKind, Rect, TextEdit,
-    text::{Style, Text},
-    widgets::{Breadcrumb, Crumb, TextField},
+use files_ops::loader::PathQuery;
+
+use stilra_app::{
+    ui::{
+        Brush, IconKind, Rect, Scale, TextEdit,
+        text::{Style, Text},
+        widgets::{Breadcrumb, Crumb, TextField},
+    },
+    wl::{BUTTON_LEFT, PointerEvent},
 };
 
-use stilra_os::xdg;
+use stilra_sys::time::monotonic_ns;
+
+use super::{navigation::Direction, theme::Animations};
 
 #[derive(Default)]
 pub(super) struct PathBar {
     pub edit: Option<TextEdit>,
     pub failed: bool,
+    pub request: u64,
     crumbs: Breadcrumb<PathBuf>,
 }
 
@@ -19,28 +29,20 @@ const ENTRY_STYLE: Style = Style::new(14, 450);
 
 impl PathBar {
     pub fn edit(&mut self, path: &Path) {
+        self.crumbs.clear_pointer();
+        self.request = self.request.wrapping_add(1);
         let mut edit = TextEdit::new(path.to_string_lossy().into_owned(), 0);
         edit.end();
         self.edit = Some(edit);
         self.failed = false;
     }
 
-    pub fn resolve(&self, current: &Path) -> Option<PathBuf> {
-        let value = self.edit.as_ref()?.value();
-
-        if value == "~" {
-            return xdg::home();
-        }
-
-        if let Some(tail) = value.strip_prefix("~/") {
-            return xdg::home().map(|home| home.join(tail));
-        }
-
-        Some(current.join(value))
-    }
-
-    pub fn target(&self, x: i32, y: i32) -> Option<PathBuf> {
-        self.crumbs.hit(x, y).cloned()
+    pub fn query_active(&self, query: &PathQuery) -> bool {
+        self.request == query.request
+            && self
+                .edit
+                .as_ref()
+                .is_some_and(|edit| edit.value() == query.value)
     }
 
     pub fn drop_target(&self, x: i32, y: i32) -> Option<(Rect, &Path)> {
@@ -53,12 +55,17 @@ impl PathBar {
             .map(|(area, path)| (area, path.as_path()))
     }
 
-    pub fn layout(&mut self, area: Rect, path: &Path, text: &mut Text) {
+    pub fn layout(&mut self, area: Rect, path: &Path, text: &mut Text, scale: Scale) {
         self.crumbs
-            .layout(area, text, path.ancestors(), crumb_label);
+            .layout(area, scale, text, path.ancestors(), crumb_label);
     }
 
-    pub fn paint(&self, brush: &mut Brush, area: Rect, filter: Option<&TextEdit>, focused: bool) {
+    pub fn paint(
+        &self,
+        brush: &mut Brush,
+        (area, filter, focused): (Rect, Option<&TextEdit>, bool),
+        (now, drop): (u64, Option<Rect>),
+    ) {
         if let Some(edit) = self.edit.as_ref().or(filter) {
             let invalid = self.failed && self.edit.is_some();
 
@@ -75,14 +82,18 @@ impl PathBar {
                 .error(invalid)
                 .paint(brush, edit, focused);
         } else {
-            self.crumbs.paint(brush, |path| crumb_label(path));
+            self.crumbs.paint(brush, now, drop);
         }
+    }
+
+    pub fn advance(&mut self) -> Option<Rect> {
+        self.crumbs.advance(monotonic_ns)
     }
 }
 
 fn crumb_label(path: &Path) -> Crumb<'_> {
     if path == Path::new("/") {
-        Crumb::Icon(IconKind::Drive)
+        Crumb::Icon(IconKind::Home)
     } else {
         Crumb::Text(
             path.file_name()
@@ -103,6 +114,72 @@ pub(super) enum EditTarget {
 }
 
 impl super::App {
+    pub(super) fn path_pointer(&mut self, event: PointerEvent) -> bool {
+        let crumbs = &mut self.pathbar.crumbs;
+
+        if self.pathbar.edit.is_some()
+            || self.filter.query.is_some()
+            || self.menu.is_some()
+            || self.flash.open()
+        {
+            for area in crumbs.hover(None, || None).into_iter().flatten() {
+                self.damage.add(area);
+            }
+
+            crumbs.clear_pointer();
+            return false;
+        }
+
+        match event {
+            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
+                let at = Some((x as i32, y as i32));
+                let animate = self.settings.animations == Animations::On;
+                let start = || animate.then(monotonic_ns);
+
+                for area in crumbs.hover(at, start).into_iter().flatten() {
+                    self.damage.add(area);
+                }
+            }
+            PointerEvent::Leave => {
+                for area in crumbs.hover(None, || None).into_iter().flatten() {
+                    self.damage.add(area);
+                }
+
+                crumbs.clear_pointer();
+            }
+            PointerEvent::Button {
+                pressed: true,
+                button: BUTTON_LEFT,
+                x,
+                y,
+            } => {
+                if let Some(area) = crumbs.press(x as i32, y as i32) {
+                    self.damage.add(area);
+                    return true;
+                }
+            }
+            PointerEvent::Button {
+                pressed: false,
+                button: BUTTON_LEFT,
+                x,
+                y,
+            } => {
+                if let Some((area, path)) = crumbs.release(x as i32, y as i32) {
+                    self.damage.add(area);
+
+                    if let Some(path) = path.cloned() {
+                        self.navigate(path, Direction::Visit);
+                    }
+
+                    return true;
+                }
+            }
+            _ => {}
+        }
+
+        false
+    }
+
     pub(super) fn focused_text_edit(&mut self) -> Option<(EditTarget, &mut TextEdit)> {
         if let Some(super::window::Role::Properties(id)) = self.seat.keyboard_focus() {
             return self

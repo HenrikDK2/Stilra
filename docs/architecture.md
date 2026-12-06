@@ -56,6 +56,8 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager
+      src/app/input/item_click.rs  pointer press and animation damage for file items
+      src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
@@ -71,7 +73,7 @@ libs/                shared libraries
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
       src/vk/memory.rs  Vulkan allocation tags and device heap budget
-    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
+    os/              lib `stilra-os`: XDG directories and path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
       src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
@@ -95,13 +97,17 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
+      src/painter/text.rs  painter label fitting and placement
       src/text/fit.rs  cached line limits and ellipsis fitting
+      src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
+      src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
+      src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
       src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog headings and actions, expanders, choice lists and grouped toolbar actions
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination

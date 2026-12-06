@@ -320,6 +320,7 @@ impl App {
     fn reload(&mut self, mut settings: Settings) {
         settings.grid.apply_zoom(self.instance.zoom());
         self.view_toggle = settings.grid.view_toggle();
+        self.list.click = None;
 
         if self.settings.hidden_mounts != settings.hidden_mounts
             && let Ok(mut file) = File::open("/proc/self/mountinfo")

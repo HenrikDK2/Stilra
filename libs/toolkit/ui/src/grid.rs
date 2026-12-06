@@ -17,7 +17,8 @@ pub struct ViewportGrid {
     area: Rect,
     columns: i32,
     height: i32,
-    gap: i32,
+    row_gap: i32,
+    column_gap: i32,
 }
 
 /// Direction of keyboard movement between cells.
@@ -42,7 +43,8 @@ impl ViewportGrid {
             area,
             columns: 1,
             height: 24,
-            gap: 0,
+            row_gap: 0,
+            column_gap: 0,
         }
     }
 
@@ -57,7 +59,15 @@ impl ViewportGrid {
     }
 
     pub fn gap(mut self, gap: i32) -> Self {
-        self.gap = gap.max(0);
+        self.row_gap = gap.max(0);
+        self.column_gap = self.row_gap;
+
+        self
+    }
+
+    /// Override horizontal spacing while retaining the row gap.
+    pub fn column_gap(mut self, gap: i32) -> Self {
+        self.column_gap = gap.max(0);
         self
     }
 
@@ -70,18 +80,18 @@ impl ViewportGrid {
     }
 
     fn cell_width(self) -> i32 {
-        (self.area.width - self.gap * (self.columns - 1)).max(0) / self.columns
+        (self.area.width - self.column_gap * (self.columns - 1)).max(0) / self.columns
     }
 
     fn pitch(self) -> i32 {
-        self.height + self.gap
+        self.height + self.row_gap
     }
 
     pub fn cell(self, index: usize, scroll: i32) -> Rect {
         let column = index as i32 % self.columns;
         let row = index as i32 / self.columns;
         let width = self.cell_width();
-        let x = self.area.x + column * (width + self.gap);
+        let x = self.area.x + column * (width + self.column_gap);
         let y = self.area.y + row * self.pitch() - scroll;
 
         Rect::new(x, y, width, self.height)
@@ -89,7 +99,7 @@ impl ViewportGrid {
 
     pub fn max_scroll(self, count: usize) -> i32 {
         let rows = count.div_ceil(self.columns as usize) as i32;
-        let height = (rows * self.pitch() - self.gap).max(0);
+        let height = (rows * self.pitch() - self.row_gap).max(0);
 
         (height - self.area.height).max(0)
     }
@@ -111,7 +121,7 @@ impl ViewportGrid {
         }
 
         let pitch = self.pitch();
-        let first = (scroll + self.gap).div_euclid(pitch).max(0) as usize;
+        let first = (scroll + self.row_gap).div_euclid(pitch).max(0) as usize;
         let last = (scroll + self.area.height - 1).div_euclid(pitch) + 1;
         let columns = self.columns as usize;
 
@@ -154,7 +164,7 @@ impl ViewportGrid {
             return None;
         }
 
-        let column = (x - self.area.x) / (width + self.gap);
+        let column = (x - self.area.x) / (width + self.column_gap);
         let row = (y - self.area.y + scroll).div_euclid(self.pitch());
 
         if row < 0 || column >= self.columns {

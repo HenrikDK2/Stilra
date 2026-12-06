@@ -1,6 +1,3 @@
-use std::{io, path::PathBuf};
-
-use files_ops::{lanes::Priority, loader::Task};
 use stilra_app::{text_field, ui::grid::Step, wl::KeyEvent};
 
 use super::super::{
@@ -227,21 +224,7 @@ impl App {
 
     fn path_key(&mut self, event: KeyEvent) -> bool {
         match event.sym {
-            bindings::ENTER => {
-                if let Some(path) = self.pathbar.resolve(self.current()) {
-                    self.navigate(path, Direction::Visit);
-                }
-            }
-            bindings::TAB => {
-                if let Some(path) = self.pathbar.resolve(self.current()) {
-                    self.lanes.load(
-                        self.navigation.generation,
-                        self.mounts.device(&path),
-                        Priority::Visible,
-                        Task::Complete(path),
-                    );
-                }
-            }
+            bindings::ENTER | bindings::TAB => self.path_submit(event.sym == bindings::TAB),
             _ => {
                 if !self
                     .pathbar
@@ -257,18 +240,6 @@ impl App {
         self.damage.add(self.layout.path);
 
         true
-    }
-
-    pub(in super::super) fn path_completion(&mut self, result: io::Result<Option<PathBuf>>) {
-        if let Some(value) = self.pathbar.edit.as_mut()
-            && let Ok(Some(path)) = result
-        {
-            value.select_all();
-            value.replace(&path.to_string_lossy());
-            value.insert('/');
-            value.restart_caret(stilra_app::wl::monotonic_ns());
-            self.damage.add(self.layout.path);
-        }
     }
 
     fn filter_key(&mut self, event: KeyEvent) -> bool {

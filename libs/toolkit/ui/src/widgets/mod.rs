@@ -88,5 +88,6 @@ pub use toolbar_button::ToolbarButton;
 pub use tooltip::Tooltip;
 mod toolbar_button;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
+pub use views::{ItemClick, ItemSelection};
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;

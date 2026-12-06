@@ -1,6 +1,6 @@
 //! Drawing context for one frame of a surface: canvas, retained shapes, scale.
 
-use crate::{Brush, Rect, Rgba, Shapes, Text, Theme, text::Style};
+use crate::{Brush, Rect, Rgba, Shapes, Text, Theme};
 use stilra_raster::{Canvas, Color, IconKind};
 use stilra_scale::Scale;
 
@@ -33,6 +33,7 @@ pub struct Painter<'a> {
 
 mod gauge;
 mod image;
+mod text;
 
 impl<'a> Painter<'a> {
     /// `pixels` holds `scale.physical(width)` x `scale.physical(height)` of tightly
@@ -141,10 +142,15 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let rect = rect.scaled(self.scale);
-        let mask = self
-            .shapes
-            .rounded(rect.width, rect.height, self.scale.physical(radius), 0);
+        self.fill_pixels(rect.scaled(self.scale), self.scale.physical(radius), rgba);
+    }
+
+    pub(crate) fn fill_pixels(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
+        if rgba.alpha == 0 || !self.clip.scaled(self.scale).intersects(rect) {
+            return;
+        }
+
+        let mask = self.shapes.rounded(rect.width, rect.height, radius, 0);
 
         self.canvas
             .composite(mask, rect.x, rect.y, Color::from(rgba));
@@ -160,12 +166,20 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let rect = rect.scaled(self.scale);
+        self.ring_pixels(
+            rect.scaled(self.scale),
+            self.scale.physical(radius),
+            self.scale.physical(width),
+            rgba,
+        );
+    }
+
+    pub(crate) fn ring_pixels(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
         // Coverage exists only in the four corner squares and along the edges
         // between them; blend those disjoint parts so the empty interior is
         // never scanned. Rects too small for that are blended whole.
-        let corner = self.scale.physical(radius.max(width)) + 1;
-        let edge = self.scale.physical(width) + 1;
+        let corner = radius.max(width) + 1;
+        let edge = width + 1;
         let (x, y, w, h) = (rect.x, rect.y, rect.width, rect.height);
         let clip = self.clip.scaled(self.scale);
         let whole = [rect];
@@ -192,12 +206,7 @@ impl<'a> Painter<'a> {
             return;
         }
 
-        let mask = self.shapes.rounded(
-            rect.width,
-            rect.height,
-            self.scale.physical(radius),
-            self.scale.physical(width),
-        );
+        let mask = self.shapes.rounded(rect.width, rect.height, radius, width);
         let color = Color::from(rgba);
 
         for part in visible {
@@ -292,6 +301,10 @@ impl<'a> Painter<'a> {
         let size = size.min(rect.width).min(rect.height);
         let square = rect.place(size, size, 0.5, 0.5).scaled(self.scale);
 
+        self.glyph_pixels(slot, kind, square, rgba);
+    }
+
+    pub(crate) fn glyph_pixels(&mut self, slot: usize, kind: IconKind, square: Rect, rgba: Rgba) {
         self.shapes.glyph(slot, kind).paint(
             &mut self.canvas,
             kind,
@@ -316,84 +329,6 @@ impl<'a> Painter<'a> {
         }
 
         self.glyph(0, kind, rect, size, rgba);
-    }
-
-    /// One line of `text` centered in `rect`, shrunk to fit its height.
-    pub fn label(
-        &mut self,
-        text: &mut Text,
-        value: &str,
-        style: impl Into<Style>,
-        rect: Rect,
-        rgba: Rgba,
-    ) {
-        if let Some(label) = text.label(value, style, rect.height, self.scale) {
-            label.draw(&mut self.canvas, rect, rgba, self.scale);
-        }
-    }
-
-    /// Like [`Painter::label`], cut with an ellipsis to `rect`'s width.
-    pub fn label_ellipsized(
-        &mut self,
-        text: &mut Text,
-        value: &str,
-        style: impl Into<Style>,
-        rect: Rect,
-        rgba: Rgba,
-    ) {
-        self.label_padded(text, value, style, (rect, 0), rgba);
-    }
-
-    /// Like [`Painter::label_ellipsized`], but starting at `rect`'s left edge instead
-    /// of centered: titles and captions beside an icon.
-    pub fn label_left(
-        &mut self,
-        text: &mut Text,
-        value: &str,
-        style: impl Into<Style>,
-        rect: Rect,
-        rgba: Rgba,
-    ) {
-        let scale = self.scale;
-
-        if let Some(label) = text.ellipsized(value, style, rect, scale) {
-            let width = scale.logical_ceil(label.width());
-            let hugging = Rect::new(rect.x, rect.y, width, rect.height);
-
-            label.draw(&mut self.canvas, hugging, rgba, scale);
-        }
-    }
-
-    /// Like [`Painter::label_ellipsized`], but fitted to `rect` shrunk by
-    /// `padding` on every side while centered in the whole `rect`.
-    pub fn label_padded(
-        &mut self,
-        text: &mut Text,
-        value: &str,
-        style: impl Into<Style>,
-        (rect, padding): (Rect, i32),
-        rgba: Rgba,
-    ) {
-        if let Some(label) = text.ellipsized(value, style, rect.inset(padding), self.scale) {
-            label.draw(&mut self.canvas, rect, rgba, self.scale);
-        }
-    }
-
-    /// One line of `text` at its natural size, horizontally centered in
-    /// `rect` and vertically by its line box (button captions).
-    pub fn caption(&mut self, text: &mut Text, value: &str, style: Style, rect: Rect, rgba: Rgba) {
-        let scale = self.scale;
-        let (center_x, _) = rect.center();
-        let top = rect.y + (rect.height - style.line()) / 2;
-
-        if let Some(label) = text.label(value, style, style.px, scale) {
-            let at = (
-                scale.physical(center_x) - label.advance() / 2,
-                scale.physical(top),
-            );
-
-            label.draw_at(&mut self.canvas, at, rgba);
-        }
     }
 }
 

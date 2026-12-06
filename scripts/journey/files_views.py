@@ -1,9 +1,11 @@
 """Verify Files details rows and tiles through real input and frames."""
 
-from files_drag_trash import click
+import re
+
+from files_drag_trash import LIST_SOFT, click, open_path
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
-from visuals import field_caret
+from visuals import deadline
 
 
 SELECTION = (43, 82, 125)
@@ -12,12 +14,21 @@ CARD = (73, 51, 102)
 ACCENT = (18, 102, 170)
 
 
+def context_menu(desktop, row, trace):
+    x, y = row
+    bounds = (x + 12, y + 14, 312, 180)
+    baseline = desktop.until_frame(lambda _: True).crop(*bounds)
+    click(desktop, x, y, "right")
+    trace(b"files-menu-ready")
+    changed(desktop, bounds, baseline)
+
+
 def inspect_menu(desktop, row, trace):
     desktop.step("see rounded menu rows, neutral hover and an adjacent Open With surface")
     x, y = row
     rect = (x, y, 560, 370)
     desktop.pointer("move 120 380")
-    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
+    baseline = desktop.until_frame(details_selection).crop(*rect)
     click(desktop, x, y, "right")
     trace(b"files-menu-default app=journey-open")
     line = trace(b"files-menu-ready", b"child=false")
@@ -63,50 +74,8 @@ def rename_text(desktop, trace):
     desktop.text("renamed")
 
 
-def edit_path(desktop, trace, focus):
-    desktop.step("see the Files location caret, focus border and selection")
-    bounds = (0, 0, 1450, 78)
-
-    def find_caret(frame):
-        return field_caret(frame, focus)
-
-    before = desktop.until_frame(
-        lambda frame: find_caret(frame.crop(*bounds)) is not None,
-        trigger=lambda: desktop.key("Ctrl+l"),
-    ).crop(*bounds)
-    initial = find_caret(before)
-    typed = desktop.until_frame(
-        lambda frame: (caret := find_caret(frame.crop(*bounds))) is not None and caret > initial,
-        trigger=lambda: desktop.text("W"),
-    ).crop(*bounds)
-    caret = find_caret(typed)
-    desktop.region(
-        bounds,
-        lambda frame: find_caret(frame) is None and focus * 32 in frame.data,
-    )
-    trace(b"files-caret-idle")
-    desktop.region(bounds, lambda frame: find_caret(frame) == caret)
-    desktop.until_frame(
-        lambda frame: bytes(SELECTION) * 32 in frame.crop(*bounds).data,
-        trigger=lambda: desktop.key("Shift+Home"),
-    )
-
-    def cut():
-        desktop.key("Ctrl+x")
-        trace(b"files-clipboard set")
-
-    desktop.until_frame(
-        lambda frame: (
-            focus * 32 in (pixels := frame.crop(*bounds).data)
-            and bytes(SELECTION) * 32 not in pixels
-        ),
-        trigger=cut,
-    )
-    desktop.until_frame(
-        lambda frame: find_caret(frame.crop(*bounds)) == caret,
-        trigger=lambda: desktop.key("Ctrl+v"),
-    )
-    desktop.key("Escape")
+def details_selection(frame):
+    return LIST_SOFT * 16 in frame.crop(850, 110, 16, 6).data
 
 
 def inspect_views(desktop, trace):
@@ -115,11 +84,11 @@ def inspect_views(desktop, trace):
         desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
-    desktop.step("see selection bands and separators across the details view")
-    list_frame = desktop.until_frame(
-        lambda frame: frame.pixel(600, 114) == SELECTION,
-        trigger=lambda: desktop.key("Home"),
-    )
+    desktop.step("see a rounded row fill and separators in Details")
+
+    with deadline("Details keyboard selection did not fill the row"):
+        list_frame = desktop.until_frame(details_selection, trigger=lambda: desktop.key("Home"))
+
     list_x, toggle_y = next(
         (620 + offset // 3 + 10, y)
         for y in range(14, 58)
@@ -131,26 +100,46 @@ def inspect_views(desktop, trace):
     row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
 
     desktop.step("click the grid segment and see the icon view")
-    grid_frame = desktop.until_frame(
+    desktop.until_frame(
         lambda frame: (
-            frame.pixel(850, 114) != SELECTION
-            and frame.pixel(grid_x, toggle_y) == SELECTION
+            frame.pixel(grid_x, toggle_y) == SELECTION
             and frame.pixel(list_x, toggle_y) != SELECTION
-            and bytes(SELECTION) * 32 in frame.crop(235, 65, 690, 145).data
         ),
         trigger=show_grid,
-    ).crop(0, 0, 1000, 445)
-    top = next(y for y in range(65, 145) if bytes(SELECTION) * 32 in grid_frame.row(y)[705:])
-    icon_line = top + 50
-    left = next(x for x in range(235, 560) if grid_frame.pixel(x, top + 14) == SELECTION)
+    )
+
+    desktop.step("click a grid item and see its icon backing and filename pill")
+    item = (370, 65, 200, 190)
+
+    def icon_run(frame, y):
+        left, _, width, _ = item
+        return frame.row(y)[3 * left : 3 * (left + width)].find(bytes(FOLDER_RGB) * 55)
+
+    unselected = desktop.until_frame(
+        lambda frame: (
+            bytes(FOLDER_RGB) * 55 in frame.crop(*item).data
+            and bytes(ACCENT) * 16 not in frame.crop(*item).data
+            and bytes(SELECTION) * 32 not in frame.crop(*item).data
+        ),
+        trigger=lambda: desktop.key("Escape"),
+    )
+    icon_y = next(y for y in range(85, 180) if icon_run(unselected, y) >= 0) + 15
+    icon_x = item[0] + icon_run(unselected, icon_y) // 3
+
+    with deadline("Grid click did not show a filename pill"):
+        selected = desktop.until_frame(
+            lambda frame: (
+                bytes(ACCENT) * 16 in frame.crop(icon_x - 8, icon_y + 35, 136, 88).data
+                and bytes(SELECTION) * 32 not in frame.crop(*item).data
+            ),
+            trigger=lambda: click(desktop, icon_x + 30, icon_y),
+        )
 
     assert len(row_rules) >= 3, row_rules
     assert all(list_frame.pixel(850, y) == RULE for y in row_rules)
-    assert list_frame.pixel(850, 114) == SELECTION
-    assert grid_frame.pixel(left + 18, icon_line) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 140) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 195) != SELECTION
-    assert bytes(FOLDER_RGB) * 55 in grid_frame.row(icon_line)
+    assert selected.pixel(icon_x - 4, icon_y) != unselected.pixel(icon_x - 4, icon_y)
+    assert selected.pixel(icon_x + 30, icon_y) == FOLDER_RGB
+    assert selected.pixel(icon_x - 30, icon_y) == unselected.pixel(icon_x - 30, icon_y)
     desktop.step("click the details segment and see the rows return")
     desktop.until_frame(
         lambda frame: (
@@ -211,6 +200,63 @@ def inspect_zoom(desktop):
         trigger=lambda: desktop.key("Ctrl+0"),
     )
     desktop.key("Ctrl+2", "Ctrl+0", "Ctrl+1")
+
+
+def inspect_grid_pitch(desktop, listed):
+    desktop.step("measure consecutive grid rows and columns at all four zoom levels")
+    folder = desktop.home / ".grid-pitch"
+    folder.mkdir()
+
+    for index in range(48):
+        (folder / f"{index:02}").mkdir()
+
+    open_path(desktop, folder, listed)
+
+    artwork = re.compile(b"(?:" + re.escape(bytes(FOLDER_RGB)) + b"){30,}")
+
+    def pitches(frame):
+        first_row = None
+        column_pitch = 0
+        previous = False
+
+        for y in range(82, 580):
+            row = frame.row(y)[3 * 350 : 3 * 1250]
+            first = artwork.search(row)
+
+            if first and not previous:
+                if first_row is not None:
+                    return y - first_row, column_pitch
+
+                second = artwork.search(row, first.end())
+
+                if second:
+                    first_row = y
+                    column_pitch = (second.start() - first.start()) / 3
+
+            previous = first is not None
+
+        return 0, 0
+
+    for icon, keys in (
+        (48, ("Ctrl+2", "Ctrl+0", "Ctrl+-", "Ctrl+-")),
+        (64, ("Ctrl+=",)),
+        (96, ("Ctrl+=",)),
+        (128, ("Ctrl+=",)),
+    ):
+        rows = (icon + 60) * 1.15
+        columns = (icon + 40) * 1.15
+
+        with deadline(f"Expected grid pitches {rows:.1f}×{columns:.1f}px at {icon}px artwork"):
+            desktop.until_frame(
+                lambda frame: all(
+                    abs(measured - target) <= 1
+                    for measured, target in zip(pitches(frame), (rows, columns), strict=True)
+                ),
+                trigger=lambda: desktop.key(*keys),
+            )
+
+    desktop.key("Ctrl+0", "Ctrl+1", "Alt+Home")
+    listed(desktop.home)
 
 
 def inspect_details(desktop, target, listed, open_row):

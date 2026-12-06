@@ -1,6 +1,9 @@
 use crate::{
     DamageSurface, DesktopShell, Size,
-    ui::{Damage, IconKind, Rect, Widgets, widgets::drag_icon},
+    ui::{
+        Damage, IconKind, Rect, Widgets,
+        widgets::{ItemPreview, drag_icon},
+    },
     wl::{
         BufferData, Error, FrameTicket,
         wayland_client::{
@@ -18,16 +21,32 @@ use std::sync::Arc;
 /// An owned surface for the icon argument of a Wayland drag.
 ///
 /// ```ignore
-/// let mut icon = DragIcon::new(&shell, IconKind::File, paths.len());
+/// let mut icon = DragIcon::from_preview(&shell, preview, paths.len());
 /// device.start_drag(Some(&source), origin, Some(icon.surface()), serial);
 /// icon.paint(&shell, widgets, "")?;
 /// ```
 pub struct DragIcon {
     surface: WlSurface,
     target: DamageSurface,
-    icon: IconKind,
+    artwork: Artwork,
     count: usize,
     painted: Option<&'static str>,
+}
+
+enum Artwork {
+    Image((usize, usize), Box<[u32]>),
+    Glyph(Box<str>, bool),
+    Icon(IconKind, bool),
+}
+
+impl Artwork {
+    fn preview(&self) -> ItemPreview<'_> {
+        match self {
+            Self::Image(size, pixels) => ItemPreview::Image(*size, pixels),
+            Self::Glyph(glyph, accent) => ItemPreview::Glyph(glyph, *accent),
+            Self::Icon(kind, accent) => ItemPreview::Icon(*kind, *accent),
+        }
+    }
 }
 
 impl DragIcon {
@@ -36,10 +55,25 @@ impl DragIcon {
         icon: IconKind,
         count: usize,
     ) -> Self {
+        Self::from_preview(shell, ItemPreview::Icon(icon, true), count)
+    }
+
+    /// Keep a snapshot of view artwork for the lifetime of a drag.
+    pub fn from_preview<D: Dispatch<WlSurface, ()> + 'static>(
+        shell: &DesktopShell<D>,
+        preview: ItemPreview<'_>,
+        count: usize,
+    ) -> Self {
+        let artwork = match preview {
+            ItemPreview::Image(size, pixels) => Artwork::Image(size, pixels.into()),
+            ItemPreview::Glyph(glyph, accent) => Artwork::Glyph(glyph.into(), accent),
+            ItemPreview::Icon(kind, accent) => Artwork::Icon(kind, accent),
+        };
+
         Self {
             surface: shell.compositor.create_surface(&shell.queue, ()),
             target: DamageSurface::new(None),
-            icon,
+            artwork,
             count,
             painted: None,
         }
@@ -76,7 +110,7 @@ impl DragIcon {
                 (&shell.shm, &shell.queue),
                 &mut damage,
                 widgets,
-                |brush| drag_icon(brush, self.icon, self.count, action),
+                |brush| drag_icon(brush, self.artwork.preview(), self.count, action),
             )?
             .is_some()
         {

@@ -156,6 +156,7 @@ impl App {
                 self.layout.path,
                 self.navigation.history.path(),
                 &mut self.text,
+                self.window.target.scale(),
             );
         }
     }

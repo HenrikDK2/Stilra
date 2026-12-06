@@ -5,10 +5,13 @@ import time
 from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
+from files_fixture import fixture_png
 from visuals import deadline, first_map
 
 
 FOCUS = bytes((25, 231, 242))
+LIST_SOFT = bytes((43, 82, 125))
+LIST_ACCENT = bytes((18, 102, 170))
 EMPTY = bytes((49, 86, 119))
 RECEIVER = bytes((135, 47, 105))
 POPOVER = bytes((73, 51, 102))
@@ -103,7 +106,11 @@ def confirm_action(frame):
 
 
 def accept_confirmation(desktop, frame):
-    click(desktop, *confirm_action(frame))
+    with deadline("Files confirmation did not close after accepting"):
+        desktop.until_frame(
+            lambda shot: confirm_action(shot) is None,
+            trigger=lambda: click(desktop, *confirm_action(frame)),
+        )
 
 
 def trash_cases(desktop, trash, listed, trace):
@@ -231,41 +238,90 @@ def open_path(desktop, path, listed):
     listed(path)
 
 
+def ink_size(frame):
+    points = [
+        (x, y)
+        for y in range(frame.height)
+        for x in range(frame.width)
+        if min(frame.pixel(x, y)) >= 128
+    ]
+    assert points, "Label ink is missing"
+    x, y = zip(*points)
+
+    return max(x) - min(x) + 1, max(y) - min(y) + 1
+
+
+def list_selection_visible(frame):
+    for y in (172, 221):
+        middle = frame.crop(535, y, 12, 1)
+        end = frame.crop(frame.width - 24, y, 12, 1)
+        edge = frame.crop(frame.width - 5, y, 5, 1)
+        name = frame.crop(412, y - 9, 112, 19)
+
+        if middle.data != LIST_SOFT * 12 or end.data != LIST_SOFT * 12:
+            return False
+
+        if LIST_SOFT in edge.data or LIST_ACCENT * 8 in name.data:
+            return False
+
+    return LIST_SOFT not in frame.crop(535, 194, 12, 1).data
+
+
 def move_files(desktop, source, listed, trace):
-    desktop.step("see drag icon and accepting folder before moving a file")
     folder = source / "Drop"
     folder.mkdir(parents=True)
-    item = source / "drag.txt"
-    item.write_text("Wayland drag")
+    item = source / "drag.png"
+    item.write_bytes(fixture_png())
     second = source / "preview.txt"
     second.write_text("Second selected file")
     open_path(desktop, source, listed)
-    desktop.pointer("move 600 147", "button left down", "button left up")
-    desktop.key("Shift+Down")
+    thumbnail = bytes((235, 21, 161))
+    desktop.region((240, 145, 300, 49), lambda shot: thumbnail * 8 in shot.data)
+    desktop.step("see two inset Details selection fills span the row")
 
+    def select_two():
+        click(desktop, 600, 147)
+        desktop.key("Shift+Down")
+
+    with deadline("Details selection did not cover both rows"):
+        desktop.until_frame(list_selection_visible, trigger=select_two)
+
+    desktop.step("see a neutral drag stack, count badge and highlighted accepting folder")
     target = (400, 98, 175, 30)
     icon = (601, 114, 100, 85)
 
     with deadline("Drag icon or folder highlight missing"):
         frame = desktop.until_frame(
             lambda shot: (
-                FOCUS * 12 in shot.crop(*target).data and FOCUS * 12 in shot.crop(*icon).data
+                FOCUS * 12 in shot.crop(*target).data
+                and thumbnail * 8 in shot.crop(*icon).data
+                and LIST_ACCENT * 12 in shot.crop(*icon).data
             ),
             trigger=lambda: desktop.pointer(
                 "move 600 147", "button left down", "move 660 155", "move 600 113"
             ),
         )
 
+    # The accepting row can cross behind the drag surface. Below it, only the badge is accent.
+    assert FOCUS not in frame.crop(599, 146, 90, 51).data, "Drag stack has a focus outline"
+    assert list_selection_visible(frame), "Drag sources lost their Details row selection"
     save_preview(desktop, frame, "drag", (240, 80, 550, 125))
+
+    desktop.step("see Inter Regular in the Drop row and Move chip")
+    # At 1.15 Inter's lowercase descender and the Move cap are distinct from the old fallback.
+    row_ink = ink_size(frame.crop(412, 103, 47, 30))
+    move_ink = ink_size(frame.crop(614, 174, 60, 21))
+    assert row_ink == (33, 14), f"Drop label ink is {row_ink}"
+    assert move_ink[0] in (34, 35) and move_ink[1] in (10, 11), f"Move chip ink is {move_ink}"
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.pointer("button left up")
-        assert b"drag.txt" in events.names(timeout=5)
+        assert b"drag.png" in events.names(timeout=5)
 
     trace(b"files-op-done kind=move status=ok")
     assert not item.exists()
     assert not second.exists()
-    assert (folder / item.name).read_text() == "Wayland drag"
+    assert (folder / item.name).read_bytes() == fixture_png()
     assert (folder / second.name).read_text() == "Second selected file"
 
     return folder
@@ -308,10 +364,10 @@ def drop_into_peer(desktop, folder, listed):
                     )
 
                 desktop.pointer("button left up")
-                assert b"drag.txt" in events.names(timeout=5)
+                assert b"drag.png" in events.names(timeout=5)
 
-            assert (target / "drag.txt").read_text() == "Wayland drag"
-            assert (folder / "drag.txt").exists()
+            assert (target / "drag.png").read_bytes() == fixture_png()
+            assert (folder / "drag.png").exists()
         finally:
             peer.terminate()
             peer.wait(timeout=10)

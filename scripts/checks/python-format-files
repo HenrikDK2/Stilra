@@ -152,6 +152,7 @@ scripts/journey/chromium_rgba.py
 scripts/journey/drag_cadence.py
 scripts/journey/dock_drag.py
 scripts/journey/dock_launch.py
+scripts/journey/files_breadcrumb.py
 scripts/journey/files_cases.py
 scripts/journey/files_drag_trash.py
 scripts/journey/files_properties.py

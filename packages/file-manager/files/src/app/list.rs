@@ -5,7 +5,7 @@ use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     text::Style,
-    widgets::{ItemPreview, ListView, column_headers},
+    widgets::{ItemClick, ItemPreview, ItemSelection, ListView, column_headers},
 };
 
 use stilra_time::TimeZone;
@@ -26,6 +26,7 @@ pub(super) struct List {
     pub cursor: Option<usize>,
     pub hovered: Option<usize>,
     pub anchor: Option<usize>,
+    pub click: Option<(usize, EntryId, ItemClick)>,
 }
 
 impl List {
@@ -92,6 +93,23 @@ impl List {
         self.scroll = layout.list.reveal(index, self.scroll);
     }
 
+    pub fn selection(
+        &self,
+        index: usize,
+        id: EntryId,
+        selected: bool,
+        now: Option<u64>,
+    ) -> ItemSelection {
+        let click = self
+            .click
+            .filter(|&(row, entry, _)| row == index && entry == id);
+        ItemSelection::new(
+            selected,
+            now.and(click).map(|(_, _, animation)| animation),
+            now.unwrap_or_default(),
+        )
+    }
+
     pub fn paint_columns(&self, brush: &mut Brush, layout: Layout, sort: Sort) {
         let columns = COLUMNS.into_iter().zip(layout.fields(layout.columns)).map(
             |((column, title), area)| {
@@ -111,13 +129,13 @@ impl List {
         layout: Layout,
         status: (&str, Option<&str>),
         zone: &TimeZone,
-        tiles: &TileCache<EntryId>,
+        (tiles, now): (&TileCache<EntryId>, Option<u64>),
     ) {
         self.paint_at(
             brush,
             layout,
             status,
-            (zone, Some(tiles)),
+            (zone, Some(tiles), now),
             (self.scroll, self.hovered),
         );
     }
@@ -127,7 +145,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         status: (&str, Option<&str>),
-        (zone, tiles): (&TimeZone, Option<&TileCache<EntryId>>),
+        (zone, tiles, now): (&TimeZone, Option<&TileCache<EntryId>>, Option<u64>),
         (scroll, hovered): (i32, Option<usize>),
     ) {
         let view = layout.list.area();
@@ -154,20 +172,21 @@ impl List {
 
         ListView::new(layout.list, self.entries.visible().len())
             .position(scroll, hovered)
-            .cursor(self.cursor)
             .ruled()
+            .item_selection()
             .paint(
                 brush,
                 |index| {
                     let id = self.entries.visible()[index];
-                    (self.entries.selected(id), id)
+                    let selection = self.selection(index, id, self.entries.selected(id), now);
+                    (selection, (id, selection))
                 },
-                |brush, row, id| {
+                |brush, row, (id, selection)| {
                     self.paint_entry(
                         brush,
                         layout,
                         row,
-                        id,
+                        (id, selection),
                         (zone, tiles.and_then(|tiles| tiles.get(id))),
                     );
                 },
@@ -179,7 +198,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         row: Rect,
-        id: EntryId,
+        (id, selection): (EntryId, ItemSelection),
         (zone, thumbnail): (&TimeZone, Option<&Tile>),
     ) {
         let Some(name) = self.entries.name(id) else {
@@ -189,11 +208,12 @@ impl List {
         let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
         let directory = kind.is_directory();
-        preview(kind, Some(name), thumbnail).paint_label_sized(
+        preview(kind, Some(name), thumbnail).paint_item(
             brush,
             name_area,
             &name.to_string_lossy(),
             layout.list_icon_size,
+            selection,
         );
 
         if let Some(size) = self.entries.size(id).filter(|_| !directory) {

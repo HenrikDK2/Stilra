@@ -20,7 +20,14 @@ impl App {
             return;
         }
 
+        self.item_click_pointer(event);
+
         if !self.flash.open() && (self.file_drag_pointer(event) || self.bookmark_pointer(event)) {
+            return;
+        }
+
+        if self.path_pointer(event) {
+            self.input.header_click = None;
             return;
         }
 
@@ -244,15 +251,7 @@ impl App {
             Some(3) => self.perform(Action::Filter),
             Some(4) => self.window.role.toplevel().set_minimized(),
             Some(5) => self.window.closed = true,
-            _ if self.layout.path.contains(x, y) => {
-                if self.filter.query.is_none()
-                    && let Some(path) = self.pathbar.target(x, y)
-                {
-                    self.navigate(path, Direction::Visit);
-                } else {
-                    self.perform(Action::EditPath);
-                }
-            }
+            _ if self.layout.path.contains(x, y) => self.perform(Action::EditPath),
             _ => {
                 let now = monotonic_ns();
 

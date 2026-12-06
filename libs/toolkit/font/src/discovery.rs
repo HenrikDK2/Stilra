@@ -104,7 +104,7 @@ impl FontIndex {
             return Some(path);
         }
 
-        let find = |family: &str| {
+        let family_path = |family: &str| {
             self.records
                 .iter()
                 .filter(|(_, record)| {
@@ -115,13 +115,8 @@ impl FontIndex {
                 .map(|(path, _)| path.as_path())
         };
 
-        find(family_or_path).or_else(|| {
-            if family_or_path.eq_ignore_ascii_case("Inter") {
-                find("Inter Variable")
-            } else {
-                None
-            }
-        })
+        // Some font packages expose only a variable family, such as Inter Variable.
+        family_path(family_or_path).or_else(|| family_path(&format!("{family_or_path} Variable")))
     }
 
     /// Load the configured face and available panel fallback families, in order.

@@ -8,7 +8,7 @@ use std::{
 use files_core::Entries;
 use files_core::bookmarks::Bookmark;
 use stilra_app::ui::{Text, text::Style};
-use stilra_os::mountinfo::Mount;
+use stilra_os::{mountinfo::Mount, xdg};
 use stilra_sys::{
     fs::Space,
     inotify::{DirectoryEvent, DirectoryWatch, WatchId},
@@ -72,6 +72,12 @@ impl PlaceWatch {
     }
 }
 
+pub struct PathQuery {
+    pub request: u64,
+    pub value: String,
+    pub complete: bool,
+}
+
 pub enum Task {
     FileAction { path: PathBuf, archive_only: bool },
     Archiver(String),
@@ -83,7 +89,8 @@ pub enum Task {
     FileSymbols,
     TileSymbols,
     List(PathBuf),
-    Complete(PathBuf),
+    ExpandPath(PathBuf, PathQuery),
+    Complete(PathBuf, PathQuery),
     LinkTarget(PathBuf),
     Metadata(PathBuf, Vec<OsString>),
     Places(Option<PathBuf>),
@@ -105,7 +112,8 @@ pub enum Loaded {
     FileSymbols(stilra_icons::FileSymbols),
     TileSymbols(stilra_icons::FileSymbols),
     Listed(io::Result<Entries>, Option<WatchId>),
-    Completed(io::Result<Option<PathBuf>>),
+    PathExpanded(PathBuf, PathQuery),
+    Completed(io::Result<Option<PathBuf>>, PathQuery),
     LinkTarget(PathBuf, bool),
     Metadata(Vec<(OsString, Option<Metadata>)>),
     Places(Vec<Place>, Vec<Place>, Vec<PlaceWatch>),
@@ -162,7 +170,10 @@ impl Task {
                 let id = watch.add(&path).ok();
                 Loaded::Listed(listing::list(&path), id)
             }
-            Self::Complete(path) => Loaded::Completed(listing::complete(&path)),
+            Self::ExpandPath(current, query) => {
+                Loaded::PathExpanded(xdg::resolve_path(&query.value, &current), query)
+            }
+            Self::Complete(path, query) => Loaded::Completed(listing::complete(&path), query),
             Self::LinkTarget(path) => {
                 let directory = path.is_dir();
                 Loaded::LinkTarget(path, directory)

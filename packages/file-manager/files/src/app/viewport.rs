@@ -1,6 +1,6 @@
 use stilra_app::{
     ScrollView,
-    ui::{Damage, Rgba, Text, Theme, Widgets},
+    ui::{Damage, Rect, Rgba, Text, Theme, Widgets},
     wl::Error,
 };
 
@@ -18,7 +18,26 @@ pub(super) struct View<'a> {
 }
 
 impl Window {
-    pub fn scroll_list(&mut self, layout: Layout, list: &List) {
+    pub fn prepare_list_paint(
+        &mut self,
+        view: View<'_>,
+        text: &mut Text,
+        damage: &mut Damage,
+        copy: bool,
+    ) -> Result<bool, Error> {
+        let (layout, list) = (view.layout, view.list);
+        let viewport = self.paint_list_viewport(view, text, damage)?;
+
+        if viewport && damage.is_empty() {
+            damage.add(Rect::new(0, 0, 1, 1));
+        } else if !viewport && copy {
+            self.scroll_list(layout, list);
+        }
+
+        Ok(viewport)
+    }
+
+    fn scroll_list(&mut self, layout: Layout, list: &List) {
         let highlight = list
             .hovered
             .map(|index| layout.list.cell(index, list.scroll));
@@ -26,7 +45,7 @@ impl Window {
             .scroll_region(layout.list.area(), list.scroll, highlight);
     }
 
-    pub fn paint_list_viewport(
+    fn paint_list_viewport(
         &mut self,
         view: View<'_>,
         text: &mut Text,
@@ -68,7 +87,7 @@ impl Window {
                             ..layout
                         },
                         ("", None),
-                        (zone, None),
+                        (zone, None, None),
                         position,
                     );
                 });

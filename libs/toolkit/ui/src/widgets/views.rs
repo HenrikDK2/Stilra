@@ -4,6 +4,10 @@ use crate::{Rect, ViewportGrid, text::Style};
 
 use super::Brush;
 
+mod selection;
+
+pub use selection::{ItemClick, ItemSelection};
+
 /// Paints visible rows of a borrowed item model using the caller's row delegate.
 ///
 /// ```
@@ -19,6 +23,7 @@ pub struct ListView {
     hover: Option<usize>,
     cursor: Option<usize>,
     ruled: bool,
+    item_selection: bool,
 }
 
 impl ListView {
@@ -30,6 +35,7 @@ impl ListView {
             hover: None,
             cursor: None,
             ruled: false,
+            item_selection: false,
         }
     }
 
@@ -51,6 +57,12 @@ impl ListView {
         self
     }
 
+    /// Use rounded, inset row selection with the item's current animation.
+    pub fn item_selection(mut self) -> Self {
+        self.item_selection = true;
+        self
+    }
+
     /// Visit each visible cell in model order for a custom row or tile painter.
     pub fn visible_cells(self) -> impl Iterator<Item = (usize, Rect)> {
         self.geometry
@@ -58,10 +70,10 @@ impl ListView {
             .map(move |index| (index, self.geometry.cell(index, self.scroll)))
     }
 
-    pub fn paint<T>(
+    pub fn paint<T, S: Into<ItemSelection>>(
         self,
         brush: &mut Brush,
-        mut item: impl FnMut(usize) -> (bool, T),
+        mut item: impl FnMut(usize) -> (S, T),
         mut paint: impl FnMut(&mut Brush, Rect, T),
     ) {
         let previous = brush.painter.clip();
@@ -78,14 +90,21 @@ impl ListView {
                 continue;
             }
 
-            let (selected, value) = item(index);
+            let (selection, value) = item(index);
+            let selection = selection.into();
 
-            let (area, radius) = if self.ruled {
+            let (area, radius) = if self.item_selection && selection.selected() {
+                let width = (row.width - 8).max(0);
+                let height = (row.height - 4).max(0);
+                let area = Rect::new(row.x + 4, row.y + 2, width, height);
+                (area, 8)
+            } else if self.ruled {
                 (row, 0)
             } else {
                 (row.inset(2), 8)
             };
-            self.highlight(brush, area, radius, index, selected);
+
+            self.highlight(brush, area, radius, index, selection);
 
             if self.ruled {
                 brush.painter.line(
@@ -100,9 +119,16 @@ impl ListView {
         brush.painter.set_clip(previous);
     }
 
-    fn highlight(self, brush: &mut Brush, area: Rect, radius: i32, index: usize, selected: bool) {
-        if selected {
-            brush.painter.fill(area, radius, brush.theme.soft);
+    fn highlight(
+        self,
+        brush: &mut Brush,
+        area: Rect,
+        radius: i32,
+        index: usize,
+        selection: ItemSelection,
+    ) {
+        if selection.selected() {
+            selection.paint_row(brush, area, radius);
 
             if self.cursor == Some(index) {
                 brush.painter.ring(area, radius, 1, brush.theme.accent);
@@ -127,7 +153,7 @@ pub enum ItemPreview<'a> {
 }
 
 impl ItemPreview<'_> {
-    fn paint(self, brush: &mut Brush, area: Rect, radius: i32, size: i32) {
+    pub(super) fn paint(self, brush: &mut Brush, area: Rect, radius: i32, size: i32) {
         match self {
             Self::Image(size, pixels) => brush.painter.image(area, radius, size, pixels),
             Self::Glyph(glyph, accent) => {
@@ -155,17 +181,25 @@ impl ItemPreview<'_> {
 
     /// Paints a list label with a preview at the given logical pixel size.
     pub fn paint_label_sized(self, brush: &mut Brush, area: Rect, label: &str, size: i32) {
+        self.paint_item(brush, area, label, size, ItemSelection::new(false, None, 0));
+    }
+
+    /// Paint a list item's artwork and filename, with press scaling on the artwork.
+    pub fn paint_item(
+        self,
+        brush: &mut Brush,
+        area: Rect,
+        label: &str,
+        size: i32,
+        selection: ItemSelection,
+    ) {
         let icon = Rect::new(area.x + 7, area.y, size + 4, area.height);
-
-        let preview = match self {
-            Self::Image(..) => icon.place(size + 2, size + 2, 0.5, 0.5),
-            Self::Glyph(..) | Self::Icon(..) => icon,
-        };
-
-        self.paint(brush, preview, 4, size);
+        let preview = icon.place(size + 2, size + 2, 0.5, 0.5);
+        let preview = selection.scaled_artwork(preview);
+        self.paint(brush, preview, 4, selection.scaled(size));
         let label_area =
-            Rect::from_edges(icon.right() + 6, area.y, area.right() - 6, area.bottom());
-        brush.label_left(label, Style::new(13, 450), label_area, brush.theme.text1);
+            Rect::from_edges(icon.right() + 6, area.y, area.right() - 11, area.bottom());
+        brush.label_left(label, Style::new(13, 400), label_area, brush.theme.text1);
     }
 }
 
@@ -209,26 +243,30 @@ pub struct GridView {
 }
 
 impl GridView {
-    const GAP: i32 = 8;
-    const PADDING: i32 = 8;
+    const ROW_GAP: i32 = 8;
+    const COLUMN_GAP: i32 = 16;
+    const HORIZONTAL_PADDING: i32 = 4;
+    const VERTICAL_PADDING: i32 = 4;
     const CAPTION: i32 = 36;
 
     /// Center as many full tiles as fit, leaving room below each preview for its caption.
     pub fn geometry(area: Rect, preview: (i32, i32)) -> ViewportGrid {
-        let tile = preview.0 + 2 * Self::PADDING;
-        let columns = ((area.width + Self::GAP) / (tile + Self::GAP)).max(1);
-        let width = area.width.min(columns * (tile + Self::GAP) - Self::GAP);
+        let tile = preview.0 + 2 * Self::HORIZONTAL_PADDING;
+        let pitch = tile + Self::COLUMN_GAP;
+        let columns = ((area.width + Self::COLUMN_GAP) / pitch).max(1);
+        let width = area.width.min(columns * pitch - Self::COLUMN_GAP);
         let centered = Rect::new(
             area.x + (area.width - width) / 2,
-            area.y + Self::PADDING,
+            area.y + Self::VERTICAL_PADDING,
             width,
-            (area.height - Self::PADDING).max(0),
+            (area.height - Self::VERTICAL_PADDING).max(0),
         );
 
         ViewportGrid::in_rect(centered)
             .columns(columns)
-            .row_height(preview.1 + Self::CAPTION + 2 * Self::PADDING)
-            .gap(Self::GAP)
+            .row_height(preview.1 + Self::CAPTION + 2 * Self::VERTICAL_PADDING)
+            .gap(Self::ROW_GAP)
+            .column_gap(Self::COLUMN_GAP)
     }
 
     pub fn new(view: ListView, preview_size: (i32, i32)) -> Self {
@@ -246,14 +284,18 @@ impl GridView {
 
     pub fn label_area(cell: Rect) -> Rect {
         Rect::new(
-            cell.x + Self::PADDING,
-            cell.bottom() - Self::PADDING - Self::CAPTION,
-            (cell.width - 2 * Self::PADDING).max(0),
+            cell.x + Self::HORIZONTAL_PADDING,
+            cell.bottom() - Self::VERTICAL_PADDING - Self::CAPTION,
+            (cell.width - 2 * Self::HORIZONTAL_PADDING).max(0),
             Self::CAPTION,
         )
     }
 
-    pub fn paint<'a>(self, brush: &mut Brush, mut item: impl FnMut(usize) -> (bool, GridItem<'a>)) {
+    pub fn paint<'a>(
+        self,
+        brush: &mut Brush,
+        mut item: impl FnMut(usize) -> (ItemSelection, GridItem<'a>),
+    ) {
         let view = self.view;
         let original = brush.painter.clip();
         let clip = original.intersection(view.geometry.area());
@@ -272,15 +314,22 @@ impl GridView {
             }
 
             brush.painter.set_clip(clipped);
-            let (selected, item) = item(index);
+            let (selection, item) = item(index);
             let label = Self::label_area(cell);
             let width = width.min(label.width);
-            let preview = Rect::new(label.x, cell.y + Self::PADDING, width, height);
-            view.highlight(brush, cell, 10, index, selected);
-            item.preview.paint(brush, preview, 6, self.icon_size);
+            let preview = Rect::new(label.x, cell.y + Self::VERTICAL_PADDING, width, height);
+
+            let preview = match item.preview {
+                ItemPreview::Image(..) => preview,
+                _ => preview.place(self.icon_size, self.icon_size, 0.5, 0.5),
+            };
+
+            let artwork = selection.artwork(brush, preview, view.hover == Some(index));
+            item.preview
+                .paint(brush, artwork, 6, selection.scaled(self.icon_size));
 
             if let Some(name) = item.label {
-                brush.filename(&name, Style::new(13, 500), label);
+                selection.filename(brush, &name, label);
             }
         }
 

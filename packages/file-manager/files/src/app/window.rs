@@ -187,6 +187,8 @@ impl ScaleHandler for App {
         match role {
             Role::Main => {
                 self.reset_thumbnails();
+                self.layout_pathbar();
+                self.drop_layout_changed();
                 self.invalidate();
             }
             Role::Menu(token) => {

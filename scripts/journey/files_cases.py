@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_drag_trash import (
     FOCUS,
     click,
@@ -29,8 +30,9 @@ from files_launch import install_mime_apps, verify_default, install_run_app, kee
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
-    edit_path,
+    context_menu,
     inspect_details,
+    inspect_grid_pitch,
     inspect_menu,
     inspect_views,
     inspect_zoom,
@@ -167,18 +169,9 @@ def operate(desktop, folder, image, target, listed, trace):
     listed(folder)
 
 
-def context_menu(desktop, trace):
-    x, y = ROW
-    bounds = (x + 12, y + 14, 312, 180)
-    baseline = appearance(desktop, bounds)
-    click(desktop, x, y, "right")
-    trace(b"files-menu-ready")
-    changed(desktop, bounds, baseline)
-
-
 def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.step("compress a screenshot and extract it in a different folder")
-    context_menu(desktop, trace)
+    context_menu(desktop, ROW, trace)
     before = appearance(desktop, DIALOG)
     desktop.key("End", "Return")
     trace(b"files-compress-dialog")
@@ -237,7 +230,7 @@ def removable(desktop, images, listed, trace):
             changed(desktop, SIDEBAR, baseline)
             desktop.step("open flash dialog and cancel before choosing a drive")
             before = appearance(desktop, DIALOG)
-            context_menu(desktop, trace)
+            context_menu(desktop, ROW, trace)
             desktop.key("End", "Return")
             trace(b"files-flash-image bytes=1024")
             changed(desktop, DIALOG, before)
@@ -281,6 +274,8 @@ def files(desktop):
         "WM_FILES_TRACE_ARCHIVER_READY": str(marker),
         "WM_TEST_TIME_SCALE": "4",
     }
+    env.pop("XDG_DOWNLOAD_DIR", None)
+    expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
     desktop.step("launch Files")
 
@@ -322,6 +317,8 @@ def files(desktop):
             trash_cases(desktop, trash, listed, trace)
             config.write_text(original_config)
             trace(b"files-config-reloaded")
+            expand_path_field(desktop, expansion, listed, trace)
+            inspect_breadcrumb(desktop, listed)
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             config.write_text(options)
@@ -331,6 +328,7 @@ def files(desktop):
             trace(b"files-config-reloaded")
             install_mime_apps(desktop)
             inspect_zoom(desktop)
+            inspect_grid_pitch(desktop, listed)
             inspect_details(desktop, target, listed, open_row)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
