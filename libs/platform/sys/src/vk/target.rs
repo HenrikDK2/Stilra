@@ -35,6 +35,7 @@ pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
     pub(super) memory: Handle,
+    pub(super) allocation_bytes: usize,
     pub(super) view: Handle,
     /// Framebuffer of `view` for `graphics.pass`.
     pub(super) framebuffer: Handle,
@@ -94,6 +95,7 @@ impl OutputTarget {
             graphics,
             image: null_mut(),
             memory: null_mut(),
+            allocation_bytes: 0,
             view: null_mut(),
             framebuffer: null_mut(),
             extent: Extent2D { width, height },
@@ -216,6 +218,7 @@ impl OutputTarget {
 
         let chain = from_ref(&dedicated).cast();
         self.memory = self.graphics.allocate_memory(requirements, 0, chain)?;
+        self.allocation_bytes = requirements.size as usize;
 
         // SAFETY: the dedicated allocation was sized and typed from this image's
         // requirements, and the image has no memory bound yet.

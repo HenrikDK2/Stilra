@@ -88,6 +88,7 @@ pub use named::{NamedView, ViewRole};
 pub use solid_overlay::SolidProtocols;
 mod mailbox;
 pub use mailbox::Mailbox;
+pub mod profiling;
 mod runtime;
 mod services;
 mod subscription;

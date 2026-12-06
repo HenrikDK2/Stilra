@@ -270,6 +270,14 @@ pub struct GlyphCache {
 }
 
 impl GlyphCache {
+    /// Bytes reserved for cached coverage masks.
+    pub fn retained_bytes(&self) -> usize {
+        self.entries
+            .iter()
+            .map(|entry| entry.bitmap.mask.pixels.capacity())
+            .sum()
+    }
+
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity,

@@ -59,6 +59,15 @@ class Session:
     def request(self, command, endpoint=None):
         return self.exchange(command, endpoint)[0]
 
+    def sample_memory(self):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+            channel.setblocking(False)
+
+            try:
+                channel.sendto(b"memory", str(self.profile))
+            except (BlockingIOError, FileNotFoundError, ConnectionRefusedError):
+                pass
+
     def exchange(self, command, endpoint=None):
         credential_size = struct.calcsize("3i")
 

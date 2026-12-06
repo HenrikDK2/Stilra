@@ -89,12 +89,12 @@ def rate(rows, field, multiplier=1):
     return multiplier * sum(row[field] for row in observed) / seconds if seconds else None
 
 
-def gpu_memory(process):
+def gpu_memory_regions(process):
     # Prefer resident over allocated for a device and region when both exist.
     totals = {}
     resident = {}
 
-    for identity_key, size in process["gpu_memory_bytes"].items():
+    for identity_key, size in process.get("gpu_memory_bytes", {}).items():
         device, client, key = identity_key.split("/", 2)
 
         for prefix, destination in (
@@ -105,7 +105,11 @@ def gpu_memory(process):
             if key.startswith(prefix):
                 destination[device, client, key.removeprefix(prefix)] = size
 
-    return optional_sum((totals | resident).values())
+    return totals | resident
+
+
+def gpu_memory(process):
+    return optional_sum(gpu_memory_regions(process).values())
 
 
 def summarize_resources(samples, frames, ticks):

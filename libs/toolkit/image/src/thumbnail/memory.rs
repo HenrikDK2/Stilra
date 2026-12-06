@@ -38,6 +38,11 @@ impl<K> Default for TileCache<K> {
 }
 
 impl<K: Copy + Eq + Hash> TileCache<K> {
+    /// Retained decoded tile payload.
+    pub fn retained_bytes(&self) -> usize {
+        self.bytes
+    }
+
     pub fn resize(&mut self, max_entries: usize, max_bytes: usize) {
         self.max_entries = max_entries;
         self.max_bytes = max_bytes;

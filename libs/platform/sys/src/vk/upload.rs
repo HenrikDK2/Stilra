@@ -47,6 +47,10 @@ pub(super) struct UploadRing {
 }
 
 impl UploadRing {
+    pub(super) fn capacity_bytes(&self) -> usize {
+        self.chunks.iter().map(|chunk| chunk.staging.len()).sum()
+    }
+
     /// Empties every chunk for the next frame. Call only after the previous
     /// submission completed.
     pub fn rewind(&mut self) {

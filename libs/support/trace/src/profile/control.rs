@@ -88,7 +88,22 @@ impl Endpoint {
 
     /// Handle start, stop, dump and a barrier for a GUI process.
     pub fn dispatch_component(&self) -> io::Result<()> {
+        self.dispatch_component_with(|| {})
+    }
+
+    /// Handle component commands and sample live owners before a memory export.
+    pub fn dispatch_component_with(&self, sample: impl FnOnce()) -> io::Result<()> {
         self.dispatch(|command| {
+            if super::enabled()
+                && (command == "memory"
+                    || command.starts_with("dump ")
+                    || command.starts_with("rolling "))
+            {
+                super::sample_ring_memory();
+                sample();
+                super::finish_memory_sample();
+            }
+
             match command {
                 "start" => {
                     self.dump_error.replace(None);
@@ -97,6 +112,7 @@ impl Endpoint {
                 "stop" => {
                     stop();
                 }
+                "memory" => {}
                 "sync" => {
                     if let Some(error) = self.dump_error.borrow().as_ref() {
                         return Err(io::Error::other(error.clone()));
@@ -120,7 +136,7 @@ impl Endpoint {
                 }
                 _ => {
                     return Err(io::Error::other(
-                        "expected start, stop, sync or dump directory",
+                        "expected start, stop, memory, sync or dump directory",
                     ));
                 }
             }

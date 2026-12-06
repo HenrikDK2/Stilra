@@ -4,6 +4,15 @@ use stilra_trace::profile;
 const SECOND: u64 = 1_000_000_000;
 const COOLDOWN: u64 = 300 * SECOND;
 
+pub(super) fn test_stall() -> Option<u64> {
+    let ns = std::env::var("WM_TEST_PROFILE_STALL_NS")
+        .ok()?
+        .parse::<u64>()
+        .ok()?;
+
+    (ns > 0 && ns <= 250_000_000).then_some(ns)
+}
+
 #[derive(Clone, Copy)]
 enum Trigger {
     Manual,

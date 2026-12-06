@@ -120,6 +120,11 @@ impl Mapping {
         map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)
     }
 
+    /// Mapped bytes, including any pages that have yet to become resident.
+    pub fn mapped_bytes(&self) -> usize {
+        self.len
+    }
+
     /// Drop local page-table entries after importing a complete client image.
     /// The shared file retains its contents for subsequent commits and other readers.
     pub fn discard_resident_pages(&self) {

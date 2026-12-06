@@ -1,6 +1,9 @@
 use super::structure_type::*;
 use super::*;
 
+const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2: u32 = 1_000_059_006;
+const VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT: u32 = 1_000_237_000;
+
 layout! {
     struct Extent3D(size 12, align 4) {
         width: u32 = 0,
@@ -205,6 +208,25 @@ layout! {
         memory_types: [MemoryType; 32] = 4,
         memory_heap_count: u32 = 260,
         memory_heaps: [MemoryHeap; 16] = 264,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2)]
+    struct PhysicalDeviceMemoryProperties2(size 536, align 8) {
+        s_type: u32 = 0,
+        p_next: *mut std::ffi::c_void = 8,
+        properties: PhysicalDeviceMemoryProperties = 16,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT)]
+    struct PhysicalDeviceMemoryBudgetProperties(size 272, align 8) {
+        s_type: u32 = 0,
+        p_next: *mut std::ffi::c_void = 8,
+        budget: [u64; 16] = 16,
+        usage: [u64; 16] = 144,
     }
 }
 

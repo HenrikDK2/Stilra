@@ -43,6 +43,14 @@ pub struct FontIndex {
 }
 
 impl FontIndex {
+    /// Count cached font storage together with fonts held by the caller.
+    pub fn retained_bytes(&self, additional: &[&Font]) -> usize {
+        match self.loaded.lock() {
+            Ok(loaded) => Font::retained_bytes(loaded.values().chain(additional.iter().copied())),
+            Err(_) => Font::retained_bytes(additional.iter().copied()),
+        }
+    }
+
     pub fn discover() -> Self {
         let roots = font_roots(xdg::home().as_deref());
         let cache = xdg::cache_home().map(|cache_home| cache_home.join(CACHE_FILE));

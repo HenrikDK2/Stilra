@@ -28,6 +28,8 @@ mod ffi;
 mod format;
 mod instance;
 mod loader;
+mod memory;
+pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod pipeline_build;
 mod pipelines;
 mod quad;
@@ -79,6 +81,7 @@ fn check(code: i32, call: &str) -> Result<()> {
 pub struct Device {
     instance: Instance,
     physical: Handle,
+    memory_budget: Option<memory::BudgetQuery>,
     device: Handle,
     /// Device-level function table, also used by other `vk` modules.
     functions: DeviceFns,
@@ -195,6 +198,7 @@ impl Device {
             modifier_fns: None,
             instance,
             physical: selected.physical,
+            memory_budget: selected.memory_budget,
             device,
             functions,
             queue: null_mut(),

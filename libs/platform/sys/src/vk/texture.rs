@@ -55,6 +55,7 @@ pub(super) struct Texture {
     pub image: Handle,
     view: Handle,
     memory: Handle,
+    pub(super) allocation_bytes: usize,
     /// Descriptor pool holding exactly `set`.
     pool: Handle,
     /// Combined image sampler set for the quad pipelines' set layout.
@@ -86,6 +87,7 @@ impl Texture {
             image: null_mut(),
             view: null_mut(),
             memory: null_mut(),
+            allocation_bytes: 0,
             pool: null_mut(),
             set: null_mut(),
             dimensions: (width, height, alpha),
@@ -134,6 +136,7 @@ impl Texture {
         }
 
         self.memory = self.graphics.allocate_memory(requirements, 0, null())?;
+        self.allocation_bytes = requirements.size as usize;
 
         // Without alpha, sample alpha as ONE so XRGB content is opaque.
         let alpha_swizzle = if alpha {

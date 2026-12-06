@@ -13,6 +13,7 @@ packages/<component>/<crate>/
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
+      src/profile/memory.rs  compositor owner counters for the profile collector
       src/profile/retention.rs  priority events for the compositor profile ring
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
       src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
@@ -69,6 +70,7 @@ libs/                shared libraries
     sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls and native pixel kernels
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
+      src/vk/memory.rs  Vulkan allocation tags and device heap budget
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
       src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
@@ -123,6 +125,7 @@ libs/                shared libraries
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
+      src/profiling.rs  toolkit owner counters for the profile collector
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/named/region.rs  named surface painting over a uniform backdrop
       src/text_field/  Wayland clipboard transfers for toolkit text fields
@@ -132,6 +135,7 @@ libs/                shared libraries
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
+      stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions

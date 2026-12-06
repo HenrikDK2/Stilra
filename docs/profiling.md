@@ -58,8 +58,8 @@ configuration paths and perf symbols. Review it before sharing.
   generations with observed presentation. The report groups a surface under
   its app when a frame supplies the app ID.
 - The collector samples every two seconds plus the capture boundaries. It
-  tracks the compositor, Stilra processes and the eight busiest other
-  same-user processes that advertise the session's Wayland display.
+  tracks the compositor, registered Stilra processes and same-user
+  processes that advertise the session's Wayland display.
   CPU percent is relative to one core. Thread and engine deltas require
   observations at both interval boundaries. Short-lived work can escape
   sampling. Peak memory means the highest observed sample.
@@ -78,6 +78,25 @@ configuration paths and perf symbols. Review it before sharing.
 - Optional `perf record -g` samples the compositor, and `perf report`
   resolves hot functions. Capture continues if perf is absent or denied.
   Sysprof offers separate system-wide captures and visual analysis.
+
+## Memory
+
+- Rank host RAM by aggregate PSS and by process and mapping source. PSS
+  apportions shared pages. Growth compares the first and last observations
+  and can flag retention. Use raw samples to inspect RSS, mapped size,
+  SHM pool counts, swap and the kernel's anonymous, file and SHM PSS totals.
+- Mapping names identify visible memfd and DRM objects. Linux often leaves
+  worker stacks, allocator arenas and imported GPU objects unnamed. A pool
+  count covers distinct backing files mapped by the sampled process.
+- Renderer and toolkit counters show retained buffers and cache payloads.
+  Keep these separate from PSS and DRM totals because they can describe
+  the same pages. Effect and staging sizes describe backing payloads.
+  Vulkan heap estimates appear when the driver exposes `VK_EXT_memory_budget`.
+- Profiler rings show reserved payload capacity and occupied sample bytes.
+  Occupied bytes can drop on reset while previously touched pages stay resident.
+  Compare process PSS in matched runs for the resident cost of enabling profiling.
+- An older capture without mapping samples can still show its original process
+  totals. A rolling dump contains the retained in-process counters.
 
 References: [Perfetto import](https://perfetto.dev/docs/getting-started/other-formats),
 [procfs](https://docs.kernel.org/filesystems/proc.html),

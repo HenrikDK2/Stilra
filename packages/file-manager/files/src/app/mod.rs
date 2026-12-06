@@ -108,6 +108,12 @@ impl Trace {
 }
 
 impl App {
+    fn sample_memory(&self) {
+        let bytes = self.thumbnails.tiles.retained_bytes();
+        stilra_app::profiling::memory("memory:Thumbnail cache", bytes, 0, (0, 0));
+        stilra_app::profiling::text(&self.text);
+    }
+
     fn invalidate(&mut self) {
         self.damage.add(self.layout.full);
     }

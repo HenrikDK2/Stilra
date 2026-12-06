@@ -61,7 +61,7 @@ pub(super) fn window(
     let path = request.directory.clone();
     let mut settings = Settings::load(config);
     settings.grid.apply_zoom(shared.zoom());
-    let (mut runtime, globals) = Runtime::<App>::connect()?;
+    let (mut runtime, globals) = Runtime::<App>::connect_profiled(App::sample_memory)?;
     let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
         .pointer()

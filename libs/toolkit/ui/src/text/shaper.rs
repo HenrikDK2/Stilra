@@ -1,11 +1,28 @@
 //! Font families and glyph rasterization into label masks.
 
-use super::{Label, Style};
+use super::{Label, Style, Text};
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
 use stilra_raster::Mask;
 
 /// Glyph bitmaps kept across labels.
 const GLYPH_CACHE: usize = 256;
+
+impl Text {
+    /// Bytes reserved for cached glyph coverage.
+    pub fn glyph_bytes(&self) -> usize {
+        self.shaper.glyphs.retained_bytes()
+    }
+
+    /// Bytes held by loaded font files, counting shared data once.
+    pub fn font_bytes(&self) -> usize {
+        let fonts = self.shaper.body.fonts.iter().chain(&self.shaper.mono.fonts);
+
+        match self.shaper.index.as_ref() {
+            Some(index) => index.retained_bytes(&fonts.collect::<Vec<_>>()),
+            None => Font::retained_bytes(fonts),
+        }
+    }
+}
 
 /// One configured family: a font file or a family name, plus system fallbacks.
 struct Family {

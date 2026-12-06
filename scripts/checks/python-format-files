@@ -189,6 +189,7 @@ libs/support/profile/stilra_profile/attribution.py
 libs/support/profile/stilra_profile/frame_misses.py
 libs/support/profile/stilra_profile/gpu_clients.py
 libs/support/profile/stilra_profile/gpu_state.py
+libs/support/profile/stilra_profile/memory.py
 libs/support/profile/stilra_profile/metadata.py
 libs/support/profile/stilra_profile/perf.py
 libs/support/profile/stilra_profile/phases.py
