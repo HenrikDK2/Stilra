@@ -19,12 +19,13 @@ Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or
 
 ## Slots
 
-- `scripts/lib/bench_slot.py`: every bench entry point calls `claim()` after its cargo build. Slot = 2 physical cores (4 logical CPUs, both SMT siblings), cut from the CPUs in the current affinity mask. The lowest cores stay free for builds, checks and agents (slots = cores / 2 - 1).
-- Claims enter one FIFO, including explicitly selected slots and exclusive claims. At the head, a claim takes the first compatible free flock, then pins the bench and its children. The kernel releases locks on exit, including after a crash. Claims report elapsed wait time.
+- `scripts/lib/bench_slot.py`: each slot is one physical core with both SMT siblings, intersected with the current CPU affinity mask. The lowest core stays free for the desktop. Stage 2 claims the slot on the host before entering the sandbox.
+- Claims queue in arrival order for each slot. A claim for a disjoint slot can proceed while an earlier claim waits. Exclusive claims queue against every slot. Claims drop abandoned tickets and report elapsed wait time.
 - Slot IDs come from the full topology. Restricting CPU affinity can shrink or hide a slot while preserving its ID and lock path.
 - `WM_BENCH_SLOT=<n>` picks slot n. `WM_BENCH_SLOT=none`: exclusive, waits for every slot bench and blocks new ones (final quiet runs). `WM_BENCH_LOCK_DIR` moves the lock files.
-- GPU, memory bandwidth and L3 stay shared between slots.
-- Machine (5800X3D, owner keeps core 0, mask CPUs 1-7,9-15): 3 slots on cores 2-7; core 1 is left for builds. Cores in the mask but outside slots only matter if builds are pinned; unpinned builds spill onto slots.
+- GPU, memory bandwidth and L3 stay shared between slots. On the 5800X3D, each slot has its own L2 cache and all slots share the same 96 MiB L3.
+- Machine (5800X3D, owner keeps core 0, mask CPUs 1-7,9-15): slots 0–5 cover cores 2–7 in order. Slot 6 covers core 1 (CPUs 1,9). Pin builds to keep them off active benchmark slots.
+- Older runners use a separate queue. Slots on previously available cores share their legacy two-core group lock, so an older runner holding that lock can block both cores until it exits.
 
 Use `WM_BENCH_SLOT=none` for absolute baselines. Match neighbour load for slot-pinned comparisons.
 
@@ -64,6 +65,7 @@ Startup ends at the first frame callback. Navigation ends at the first commit wi
 ## Stage 2
 
 - Capture: `nix develop -c just bench-stage2 --output /tmp/after.json`. Use `--smoke` for a path check, or `--software-only` for hosts without Vulkan. Omit `--output` to write `stage2-<host hash>.json` beside this file, with a suffix for either variant.
+- Failed captures keep the printed `.partial.jsonl` checkpoint under `.target`. The first line holds report metadata and each later line holds one completed row. Stage 2 replaces the final JSON only after a successful capture.
 - Compare: `nix develop -c just bench-gate BEFORE.json AFTER.json`. Exit 0 means no regression, 1 means at least one regression, and 2 means invalid or incompatible reports. The gate runs separately from `just check`.
 - For a shorter round, collect with `--only resize --output /tmp/after.json` (repeat `--only` for more scenarios). Both comparison commands also accept matching partial reports, or select exact rows with `--row`.
 - Report: `nix develop -c just bench-round BEFORE.json AFTER.json`. Use repeated `--row 'Operation / Size / Renderer / Effects'` to select the area and omit proven hardware-floor rows. Binary size prints for reference but never counts toward the summed gain.

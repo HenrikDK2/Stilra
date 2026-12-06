@@ -97,8 +97,8 @@ def run_minimal(args):
         if args.full and args.mode != "quick":
             count = SAMPLES
 
-        rows = capture_rows(
-            out, snapshot, renderers, count, REPEATS, full=args.full, area=args.area
+        rows = list(
+            capture_rows(out, snapshot, renderers, count, REPEATS, full=args.full, area=args.area)
         )
         result = make_report(snapshot, renderers, count, REPEATS, rows, expanded=args.full)
 

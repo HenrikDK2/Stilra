@@ -1,11 +1,11 @@
 """Claim a pinned CPU slot so several benchmarks can run at once.
 
-A slot is two physical cores (four logical CPUs, both SMT siblings of each core). The first
-cores stay free for builds, checks and agents. A bench holds a per-slot lock file for its whole
-life and pins itself with `sched_setaffinity`; children (wm, clients, wallpaper) inherit the pin.
+A slot is one physical core with both SMT siblings. The first core stays free for the desktop.
+A bench holds a per-slot lock file for its whole life and pins itself with `sched_setaffinity`;
+its children (wm, clients, wallpaper) inherit the pin.
 GPU, memory bandwidth and L3 stay shared between slots.
 
-    WM_BENCH_SLOT unset   take the first compatible free slot when this request reaches the head
+    WM_BENCH_SLOT unset   take the first free slot when no earlier request needs it
     WM_BENCH_SLOT=<n>     claim slot n
     WM_BENCH_SLOT=none    exclusive whole-machine mode: waits for every slot bench, blocks new ones
 
@@ -26,10 +26,12 @@ import time
 LOCK_DIRECTORY = os.environ.get("WM_BENCH_LOCK_DIR", "/tmp")
 MACHINE_LOCK = f"{LOCK_DIRECTORY}/wm-bench.lock"
 SLOT_LOCK = f"{LOCK_DIRECTORY}/wm-bench-slot-{{}}.lock"
+PAIR_LOCK = f"{LOCK_DIRECTORY}/wm-bench-pair-{{}}.lock"
 QUEUE_LOCK = f"{LOCK_DIRECTORY}/wm-bench-queue.lock"
-QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-queue"
+# Old runners use a separate FIFO with blank tickets. Their machine and group locks still apply.
+QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-slot-queue"
 QUEUE_POLL_SECONDS = 0.05
-CORES_PER_SLOT = 2
+LEGACY_CORES_PER_SLOT = 2
 ACTIVE = "WM_BENCH_SLOT_ACTIVE"
 SELECTOR = "WM_BENCH_SLOT"
 EXCLUSIVE = "none"
@@ -66,20 +68,20 @@ def physical_cores():
 
 
 def slots():
-    """Split the cores into slots; the leading cores stay reserved (slots = cores / 2 - 1).
+    """Give each core after the first its own slot, preserving existing slot IDs.
 
     Slots shrink to the CPUs in the inherited affinity mask (for example the owner's desktop
     core is excluded); a slot left with no CPU is dropped.
     """
     allowed = os.sched_getaffinity(0)
     cores = physical_cores()
-    count = len(cores) // CORES_PER_SLOT - 1
-    first = len(cores) - count * CORES_PER_SLOT
+    count = max(0, len(cores) // LEGACY_CORES_PER_SLOT - 1)
+    first = len(cores) - count * LEGACY_CORES_PER_SLOT
     result = {}
 
-    for index in range(max(count, 0)):
-        start = first + index * CORES_PER_SLOT
-        cpus = set().union(*cores[start : start + CORES_PER_SLOT]) & allowed
+    # Append newly available cores so running benchmarks still lock the same slots.
+    for index, siblings in enumerate(cores[first:] + cores[1:first]):
+        cpus = siblings & allowed
 
         if cpus:
             result[index] = cpus
@@ -101,13 +103,16 @@ def lock(path, operation):
 
 
 @contextmanager
-def ticket():
+def ticket(candidates):
     """Reserve a FIFO position. The kernel drops the ticket lock on process death."""
     with lock(QUEUE_LOCK, fcntl.LOCK_EX):
         QUEUE_DIRECTORY.mkdir(exist_ok=True)
         sequence = max((int(path.name) for path in QUEUE_DIRECTORY.iterdir()), default=0) + 1
         path = QUEUE_DIRECTORY / str(sequence)
         owner = lock(path, fcntl.LOCK_EX)
+        requested = " ".join(map(str, candidates)) or EXCLUSIVE
+        owner.write(f"{os.getpid()} {requested}\n")
+        owner.flush()
 
     try:
         yield path
@@ -117,17 +122,31 @@ def ticket():
             owner.close()
 
 
-def at_head(own):
-    """Called under the queue lock. Reap abandoned tickets before checking our turn."""
+def eligible_slots(own, candidates):
+    """Reap stale tickets and keep earlier requests ahead on shared slots."""
+    blocked = set()
+
     for path in sorted(QUEUE_DIRECTORY.iterdir(), key=lambda entry: int(entry.name)):
         if path == own:
-            return True
+            available = tuple(index for index in candidates if index not in blocked)
+            return available if not candidates or available else None
 
         if stale := lock(path, fcntl.LOCK_EX | fcntl.LOCK_NB):
             with stale:
                 path.unlink()
-        else:
-            return False
+
+            continue
+
+        pid, *requested = path.read_text().split()
+
+        if not Path(f"/proc/{pid}").exists():
+            path.unlink()
+            continue
+
+        if not candidates or requested == [EXCLUSIVE]:
+            return None
+
+        blocked.update(map(int, requested))
 
     raise RuntimeError("benchmark ticket disappeared")
 
@@ -144,9 +163,19 @@ def try_claim(candidates):
         return EXCLUSIVE
 
     for index in candidates:
-        if slot := lock(SLOT_LOCK.format(index), fcntl.LOCK_EX | fcntl.LOCK_NB):
-            held.extend((machine, slot))
+        # Older worktrees lock both cores exclusively. Share their group lock while
+        # independently locking one core so old and new runners can safely coexist.
+        legacy_path = SLOT_LOCK.format(index // LEGACY_CORES_PER_SLOT)
+        group = lock(legacy_path, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+        if group is None:
+            continue
+
+        if slot := lock(PAIR_LOCK.format(index), fcntl.LOCK_EX | fcntl.LOCK_NB):
+            held.extend((machine, group, slot))
             return index
+
+        group.close()
 
     machine.close()
 
@@ -157,10 +186,12 @@ def claim_queued(candidates):
     start = time.monotonic()
     announced = False
 
-    with ticket() as own:
+    with ticket(candidates) as own:
         while True:
             with lock(QUEUE_LOCK, fcntl.LOCK_EX):
-                if at_head(own) and (index := try_claim(candidates)) is not None:
+                eligible = eligible_slots(own, candidates)
+
+                if eligible is not None and (index := try_claim(eligible)) is not None:
                     return index, time.monotonic() - start
 
             if not announced:

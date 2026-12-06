@@ -170,7 +170,7 @@ bench-ab *args:
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
 bench-stage2 *args:
-    scripts/dev/sandbox python3 scripts/bench/bench_stage2.py "$@"
+    python3 scripts/bench/bench_stage2.py --sandbox "$@"
 
 # Print regressions against a saved Stage 2 run.
 [no-exit-message]

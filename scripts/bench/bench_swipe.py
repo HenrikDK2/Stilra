@@ -142,6 +142,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=8)
     parser.add_argument("--size", choices=SIZES, action="append")
     parser.add_argument("--renderer", choices=RENDERERS, action="append")
+    parser.add_argument("--stream-rows", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     binaries = args.binary or [BIN / "wm"]
 
@@ -182,12 +183,18 @@ def main():
 
                     result = summarize(rows, resources, size, renderer, run, args.samples)
                     reports[index]["rows"].extend(result)
+
+                    if args.stream_rows:
+                        for row in result:
+                            print(json.dumps(row, allow_nan=False), flush=True)
+
                     print(
                         index,
                         size,
                         renderer,
                         run,
                         [(row["latency_ns"]["p99"], row.get("missed")) for row in result],
+                        file=sys.stderr if args.stream_rows else sys.stdout,
                         flush=True,
                     )
 

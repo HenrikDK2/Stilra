@@ -5,9 +5,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import socket
 import subprocess as sp
 import sys
+import tempfile
 
 from bench_build import command
 from bench_latency import BenchRunner, LatencyRun, drag_runs, idle_and_load_runs
@@ -158,3 +160,61 @@ def report(quick, out, snapshot, *, competitors=False):
     desktop.extend(run_effects_report(snapshot))
     sections = collect_sections(quick, size, revision, runs, resources, desktop)
     publish(quick, size, snapshot, runs, resources, desktop, sections, competitors)
+
+
+def make_stage2_report(snapshot, renderers, count, repeats, rows, *, expanded=False):
+    machine = dict(
+        host=hostname_hash(), kernel=platform.release(), cpus=sorted(os.sched_getaffinity(0))
+    )
+    return dict(
+        schema=2,
+        expanded=expanded,
+        revision=snapshot.revision(),
+        machine=machine,
+        recorded_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        samples=count,
+        repeats=repeats,
+        renderers=renderers,
+        rows=rows,
+        binary_bytes=(snapshot.directory / "wm").stat().st_size,
+        binaries_sha256=snapshot.binary_hashes(),
+    )
+
+
+def write_report(destination, result):
+    report = tempfile.NamedTemporaryFile(mode="w", dir=destination.parent, delete=False)
+    temporary = Path(report.name)
+
+    try:
+        with report:
+            json.dump(result, report, indent=2, allow_nan=False)
+            report.write("\n")
+
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+    print(destination, file=sys.stderr)
+
+
+def record_rows(destination, result, rows, *, keep_checkpoint):
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        dir=destination.parent,
+        prefix=f".{destination.name}-",
+        suffix=".partial.jsonl",
+        buffering=1,
+        delete=False,
+    ) as checkpoint:
+        print(f"Stage 2 checkpoint: {checkpoint.name}", file=sys.stderr, flush=True)
+        metadata = {key: value for key, value in result.items() if key != "rows"}
+        checkpoint.write(json.dumps(metadata, allow_nan=False) + "\n")
+
+        for row in rows:
+            checkpoint.write(json.dumps(row, allow_nan=False) + "\n")
+            result["rows"].append(row)
+
+    write_report(destination, result)
+
+    if not keep_checkpoint:
+        Path(checkpoint.name).unlink()

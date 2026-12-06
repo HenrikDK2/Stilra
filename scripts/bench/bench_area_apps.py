@@ -23,6 +23,7 @@ def swipe_rows(out, release, renderers, count, full, run):
         str(count),
         "--repeats",
         "1",
+        "--stream-rows",
     ]
 
     if not full:
@@ -31,9 +32,12 @@ def swipe_rows(out, release, renderers, count, full, run):
         for renderer in renderers:
             command.extend(("--renderer", renderer))
 
-    sp.run(command, check=True, stdout=sys.stderr)
+    with sp.Popen(command, stdout=sp.PIPE, text=True) as child:
+        for line in child.stdout:
+            yield dict(json.loads(line), run=run, area="swipe")
 
-    return [dict(row, run=run, area="swipe") for row in json.loads(output.read_text())["rows"]]
+        if status := child.wait():
+            raise sp.CalledProcessError(status, command)
 
 
 def app_row(release, count, run, size, area, mode):
@@ -81,11 +85,9 @@ def app_row(release, count, run, size, area, mode):
 
 
 def app_rows(out, release, renderers, count, repeats, full, area, first):
-    rows = []
-
     for run in range(first, repeats + 1):
         if area == "swipe":
-            rows.extend(swipe_rows(out, release, renderers, count, full, run))
+            yield from swipe_rows(out, release, renderers, count, full, run)
             continue
 
         sizes = (NARROW, WIDE) if full else (NARROW,)
@@ -97,6 +99,4 @@ def app_rows(out, release, renderers, count, repeats, full, area, first):
 
         for size in sizes:
             for mode in modes:
-                rows.append(app_row(release, count, run, size, area, mode))
-
-    return rows
+                yield app_row(release, count, run, size, area, mode)
