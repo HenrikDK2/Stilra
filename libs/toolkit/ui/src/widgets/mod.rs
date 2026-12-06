@@ -48,6 +48,7 @@ mod timed_indicator;
 mod toggle;
 mod tooltip;
 mod views;
+#[cfg(feature = "icons")]
 mod window_previews;
 
 pub use breadcrumb::{Breadcrumb, Crumb};
@@ -77,4 +78,5 @@ pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
+#[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;
