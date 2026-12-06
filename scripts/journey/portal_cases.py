@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from jeepney import DBusAddress, MatchRule, new_method_call
 from jeepney.low_level import MessageType
+from layout_flow import FOCUS
 from picker_flow import read_png
 from session_io import log_lines
 from visuals import config_edit, deadline, first_map, outline_bounds
@@ -89,13 +90,15 @@ def portal(desktop):
     desktop.step("render a dark GTK dialog using session appearance")
 
     def dark_dialog(frame):
-        bounds = outline_bounds(frame, bytes((68, 164, 218)))
+        # The panel uses the same accent as the focused window.
+        center_strip = frame.crop(frame.width // 4, 0, frame.width // 2, frame.height)
+        bounds = outline_bounds(center_strip, FOCUS)
 
         if bounds is None:
             return False
 
         left, top, right, bottom = bounds
-        center = frame.pixel((left + right) // 2, (top + bottom) // 2)
+        center = center_strip.pixel((left + right) // 2, (top + bottom) // 2)
 
         return max(center) < 80
 
