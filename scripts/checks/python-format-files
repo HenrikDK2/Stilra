@@ -143,3 +143,6 @@ scripts/journey/log_guard.py
 scripts/journey/portal_cases.py
 scripts/journey/sharing.py
 scripts/checks/check-journey.py
+scripts/dev/start.py
+scripts/dev/layout.py
+scripts/journey/failure_report.py

@@ -20,3 +20,12 @@ matcher = "^Bash$"
 type = "command"
 command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/token-guard.py"'
 timeout = 3
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/no-heredoc-patch.py"'
+timeout = 3
+
+# Dirty worktrees are normal for agents; nix repeats a dirty-tree warning on every call.
+[shell_environment_policy]
+set = { NIX_CONFIG = "warn-dirty = false" }

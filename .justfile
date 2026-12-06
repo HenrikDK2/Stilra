@@ -1,3 +1,6 @@
+# Recipes print their own results; just does not echo each command line first.
+set quiet := true
+
 # Build the stripped release binary.
 build:
     @cargo build --quiet --locked --release
@@ -190,6 +193,16 @@ size: build
 [positional-arguments]
 read +args:
     @python3 scripts/dev/read.py "$@"
+
+# Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
+start:
+    @python3 scripts/dev/start.py
+
+# Print architecture layout entries matching words, with parents and children.
+[no-exit-message]
+[positional-arguments]
+layout +words:
+    @python3 scripts/dev/layout.py "$@"
 
 # Review branch changes against main, optionally scoped to paths.
 [no-exit-message]

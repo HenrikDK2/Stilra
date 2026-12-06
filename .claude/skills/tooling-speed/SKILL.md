@@ -46,16 +46,13 @@ Goal: faster internal tools with identical results. Every check, lint rule, jour
 > - avoid full rebuilds from env or flag drift;
 > - narrower file scans in lint.
 > Method:
-> - Batch every speedup first, no runs in between (AGENTS.md Work loop).
 > - Fixed base SHA, alternating AB/BA runs, 3 pairs per changed stage (never whole-gate pairs), warm and cold where the cache matters. Reuse existing logs for the baseline.
-> - No own full `just check`; the lead batch-merges tooling branches under one gate.
 > - Pin with `taskset -c <pair>` and limit cargo and test jobs to that pair, so pairs compare.
 > - Report wall p50 and max, CPU time and peak RSS.
 > - Put size and numbers in the commit message. Merge generic lessons into docs/performance.md as one-line rules.
 > - Prove identical coverage: journey step, test and lint counts before and after, plus one deliberately broken input still failing.
-> Deps rule: workspace crates plus `wayland-*` only; tooling stays Python stdlib, just and nix.
-> Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.
+> Tooling stays Python stdlib, just and nix.
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
 > Include `serverId: "<lead server ID>"` if the lead is on another host; include the SHA in the final handoff.
-> Handoff: SHA, before/after table, round score, coverage proof, rejected trials, and a `roadmap:` line. Headless only: never the live session, no KMS.
+> Handoff: SHA, before/after table, round score, coverage proof, rejected trials, and a `roadmap:` line.

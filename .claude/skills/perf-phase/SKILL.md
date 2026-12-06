@@ -40,13 +40,10 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > - State the CPU and thread setup next to every number, so baselines stay comparable.
 > - Rerun any flagged row in isolation before accepting or rejecting it.
 > - Pass `--area <name>` to `just bench-stage2`, `just bench-gate`, `just bench-round` and `scripts/bench/bench-ab`. Use `--list-areas` for names and `--full` for expanded capture. Binary size is reported but never counted. Growth up to +16 KB is pre-approved when the gate is clean; ask above that.
-> Messages: none for progress. Message the lead only for a decision or blocker, or with one final handoff.
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
 > Include `serverId: "<lead server ID>"` if the lead is on another host; include the SHA in the final handoff.
-> Batch tweaks per AGENTS.md Work loop; no own full `just check` (lead batch-merges under one gate).
-> Handoff: SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules. Headless only: never the live session, no KMS.
-
+> Handoff: SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules.
 ## Stop rule (owner)
 
 - **Scoring:** work each area in rounds of several tweaks. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.

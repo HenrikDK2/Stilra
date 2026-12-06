@@ -1,4 +1,7 @@
 {
+  "env": {
+    "NIX_CONFIG": "warn-dirty = false"
+  },
   "permissions": {
     "deny": [
       "Workflow",
@@ -8,7 +11,38 @@
       "CronCreate",
       "CronDelete",
       "CronList",
-      "RemoteTrigger"
+      "RemoteTrigger",
+      "Skill(paseo-advisor)",
+      "Skill(paseo-committee)",
+      "Skill(paseo-handoff)",
+      "Skill(paseo-help)",
+      "Skill(paseo-plugin)",
+      "Skill(dataviz)",
+      "Skill(update-config)",
+      "Skill(keybindings-help)",
+      "Skill(code-review)",
+      "Skill(simplify)",
+      "Skill(fewer-permission-prompts)",
+      "Skill(loop)",
+      "Skill(schedule)",
+      "Skill(claude-api)",
+      "Skill(run)",
+      "Skill(plugin-authoring)",
+      "Skill(init)",
+      "Skill(security-review)",
+      "Skill(anthropic-skills:built-in-browser)",
+      "Skill(anthropic-skills:chrome-browser)",
+      "Skill(anthropic-skills:computer-use)",
+      "Skill(anthropic-skills:deep-research)",
+      "Skill(anthropic-skills:docs)",
+      "Skill(anthropic-skills:docx)",
+      "Skill(anthropic-skills:google-workspace)",
+      "Skill(anthropic-skills:import-memory)",
+      "Skill(anthropic-skills:morning)",
+      "Skill(anthropic-skills:pdf)",
+      "Skill(anthropic-skills:pptx)",
+      "Skill(anthropic-skills:skill-creator)",
+      "Skill(anthropic-skills:xlsx)"
     ]
   },
   "hooks": {

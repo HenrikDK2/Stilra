@@ -14,7 +14,7 @@ FORMAT_LIST = Path("scripts/checks/python-format-files")
 
 def run_ruff(cache, paths, arguments, version):
     def inspect(missing):
-        subprocess.run(["ruff", *arguments, *map(str, missing)], check=True)
+        subprocess.run(["ruff", *arguments, "--quiet", *map(str, missing)], check=True)
 
         return {}
 
@@ -53,11 +53,11 @@ def check(cache, paths):
     version = [executable("ruff"), cache.version("check-python.py"), configs]
 
     if any(re.search(r"(?m)^\s*extend\s*=", Path(name).read_text()) for name in configs):
-        subprocess.run(["ruff", "check", *sorted(files)], check=True)
+        subprocess.run(["ruff", "check", "--quiet", *sorted(files)], check=True)
         selected = sorted(files & enabled)
 
         if selected:
-            subprocess.run(["ruff", "format", "--check", *selected], check=True)
+            subprocess.run(["ruff", "format", "--check", "--quiet", *selected], check=True)
 
         return
 
