@@ -32,6 +32,7 @@ pub(crate) struct Clock {
     wake: Option<Wake>,
     sequence: u32,
     cursor: Option<wm_core::layout::Rect>,
+    cursor_generation: u64,
     measure: bool,
 }
 
@@ -54,6 +55,7 @@ impl Options {
             wake: None,
             sequence: 0,
             cursor: None,
+            cursor_generation: 0,
             measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
         })
     }
@@ -173,6 +175,7 @@ impl Clock {
         let enabled = self.vrr.enabled(state);
         let flip = enabled != self.enabled
             || !state.dirty.is_empty()
+            || self.cursor_generation != state.cursor.generation()
             || self.cursor != Some(state.kms_cursor_rect((0, 0)));
 
         if !flip && !state.pending_callbacks() {
@@ -213,24 +216,23 @@ impl Clock {
                     .push(Event::Number("kms-vrr", u64::from(enabled)));
             }
 
-            self.cursor = Some(state.kms_cursor_rect((0, 0)));
+            let cursor = state.kms_cursor_rect((0, 0));
+            let generation = state.cursor.generation();
+            let cursor_only = enabled == self.enabled
+                && state.dirty.is_empty()
+                && self.cursor != Some(cursor)
+                && self.cursor_generation == generation
+                && !state.capture.blocks_direct()
+                && state.move_fake_cursor_plane(cursor);
+            self.cursor = Some(cursor);
+            self.cursor_generation = generation;
 
             #[cfg(feature = "input-trace")]
             state
                 .trace
                 .push(Event::Number("kms-latch", self.sequence.into()));
-            if state.gpu.is_some() {
-                if state.dirty.is_empty() {
-                    state.dirty.add(state.bounds());
-                }
-
-                state.headless_compose(&state.dma_poll.clone(), self.measure)?;
-            } else {
-                state.prepare_present();
-                state.scan_out_fake();
-                state.compose();
-                state.seq += 1;
-                state.trace.push(Event::Number("frame", state.seq));
+            if !cursor_only {
+                self.compose(state)?;
             }
         }
 
@@ -243,6 +245,24 @@ impl Clock {
         }
 
         self.arm_flip(timer, flip)
+    }
+
+    fn compose(&self, state: &mut State) -> io::Result<()> {
+        if state.gpu.is_some() {
+            if state.dirty.is_empty() {
+                state.dirty.add(state.bounds());
+            }
+
+            state.headless_compose(&state.dma_poll.clone(), self.measure)?;
+        } else {
+            state.prepare_present();
+            state.scan_out_fake();
+            state.compose();
+            state.seq += 1;
+            state.trace.push(Event::Number("frame", state.seq));
+        }
+
+        Ok(())
     }
 
     fn arm_flip(&mut self, timer: &Timer, flip: bool) -> io::Result<()> {

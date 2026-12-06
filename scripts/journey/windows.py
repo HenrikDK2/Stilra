@@ -211,6 +211,7 @@ gestures {
                     wide_default(desktop, wide_stack)
 
                 if "WM_TEST_KMS_TRACE" in desktop.env:
+                    visible_cursor(desktop)
                     layout = "\nlayout cadence {\n columns = 1 1\n}\n"
 
                     with config_edit(desktop, lambda config: config + layout):
