@@ -186,6 +186,7 @@ overrides the wide default.
 | `portal/PickColor` | portal |
 | `portal/ScreenCast` | webrtc-share |
 | `portal/Screenshot` | portal |
+| `portal/Settings` | portal |
 | `screenshot/annotation-tools` | screenshot-region |
 | `screenshot/arrow` | screenshot-region |
 | `screenshot/cancel` | screenshot-region |

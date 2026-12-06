@@ -26,7 +26,8 @@ packages/<component>/<crate>/
                      `packages/wm/wm-bench/src/surface_probe.rs`: pending frame callback workload
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
     stilra-profile/  bin `stilra-profile`: desktop capture and offline report command
-    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
+    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings), grants, PipeWire stream producer, picker
+      src/dbus/portal/settings.rs  appearance snapshot for the Settings portal
       src/picker/host_configure.rs  picker surface configure handling
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/

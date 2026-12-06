@@ -29,6 +29,8 @@ mod events;
 mod inhibit;
 #[path = "portal/screenshots.rs"]
 mod screenshots;
+#[path = "portal/settings.rs"]
+mod settings;
 #[path = "portal/shortcut_calls.rs"]
 mod shortcut_calls;
 
@@ -157,6 +159,9 @@ fn portal_objects() -> ObjectServer {
     objects.export(OBJECT_PATH, access::INTERFACE, access::interface());
     objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
     objects.export(OBJECT_PATH, inhibit::NAME, inhibit::interface());
+    let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
+    let theme = stilra_config::Theme::load(path.as_deref());
+    objects.export(OBJECT_PATH, settings::NAME, settings::interface(&theme));
 
     objects
 }
@@ -265,6 +270,14 @@ impl Portal {
             return self
                 .bus
                 .send(call.error(ACCESS_DENIED, "caller is not the portal frontend"));
+        }
+
+        if interface == settings::NAME {
+            for reply in self.objects.dispatch(call) {
+                self.bus.send(reply)?;
+            }
+
+            return Ok(());
         }
 
         if self.handles_access(call) {
