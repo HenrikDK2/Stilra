@@ -14,6 +14,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
    - missed frames at 5120x1440 and at 1080p;
    - losing rows against competitors;
    - CPU, RAM, wakeups.
+   First slice while roadmap Next lists it: make `just vm-test` pass (correctness, not scored).
    Skip closed areas unless new data reopens them. If the ranking is stale (many merges since it was made), the first area is a re-measure slice.
 2. **Ask** the owner how many agents (AskUserQuestion). Offer counts up to the free CPU pairs, recommend one per ranked area, and list the areas each count covers. Wait for the answer.
 3. **Spawn** one Codex agent per area: `codex/gpt-6.2-sol`, settings `{thinkingOptionId: medium, modeId: full-access}`. Each gets its own worktree branch `s2-<area>` from the main tip and its own CPU pair from 1,9 / 2,10 / 3,11 / 4,12 / 5,13 / 6,14 / 7,15. Never 0,8. Pass `notifyOnFinish: false` on every later `send_agent_prompt`.
