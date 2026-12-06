@@ -27,11 +27,13 @@ from bench_suite import (
     area_arguments,
     cold_start,
     scenario_names,
+    churn,
     selected_workloads,
 )
 import bench_session as bench
 from desktop_core import EFFECTS, OUTPUT_SIZES
 from desktop_zero_copy import gpu_steps
+from bench_churn import MAX_CYCLES
 
 SAMPLES = 1000
 REPEATS = 3
@@ -94,7 +96,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                         settings = f"wallpaper = off\n{settings}"
 
                     config.write_text(settings)
-                    window = ResourceWindow()
+                    window = ResourceWindow(rapl=owner == "energy")
 
                     environment = {}
 
@@ -114,6 +116,9 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                     for operation, samples, resources in window.rows(results):
                         expected = STARTUP_SAMPLES if scenario is cold_start else count
 
+                        if scenario is churn:
+                            expected = min(expected, MAX_CYCLES)
+
                         if operation.endswith(("CPU/frame", "CPU/event")) or operation == (
                             "Xwayland cold connect/frame"
                         ):
@@ -123,7 +128,7 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                             "Idle "
                         )
 
-                        if not idle and (len(samples) != expected or min(samples) < 0):
+                        if owner != "energy" and not idle and (len(samples) != expected or min(samples) < 0):
                             raise ValueError(f"{operation}: invalid sample count or latency")
 
                         if owner == "game" and not (full or only or operation in DEFAULT_GAME_ROWS):

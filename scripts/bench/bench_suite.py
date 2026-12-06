@@ -16,6 +16,8 @@ from desktop_game import game_fixed_input
 from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland, xwayland_cadence
+from bench_churn import churn
+from bench_energy import blink, cursor, typing, video
 
 MINIMAL_SAMPLES = 8
 STARTUP_SAMPLES = 4
@@ -36,6 +38,9 @@ AREAS = (
     "idle",
     "xwayland",
     "components",
+    "churn",
+    "energy",
+    "energy-idle",
     *EXTERNAL_AREAS,
 )
 
@@ -292,6 +297,25 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area == "color":
             return
+    if area == "churn":
+        if size == NARROW:
+            yield churn, "off", area
+
+        return
+
+    if area == "energy":
+        for scenario in (short_idle, cursor, blink, video, typing):
+            yield scenario, "off", area
+
+        return
+
+    if area == "energy-idle":
+        if size == NARROW:
+            from bench_energy_idle import idle_desktop
+
+            yield idle_desktop, "off", area
+
+        return
 
     if area == "video":
         yield video_scaled, "off", area
