@@ -1,0 +1,53 @@
+use crate::state::State;
+use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
+
+impl State {
+    pub(super) fn deliver_key(&mut self, time: u32, key: u32, down: bool) {
+        let i = key as usize;
+        self.serial = self.serial.wrapping_add(1);
+
+        let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
+
+        self.record_key_grab(key, down && !held);
+
+        for keyboard in &mut self.keyboards {
+            let k = &keyboard.object;
+            let mask = 1u64 << (i % 64);
+            keyboard.focused_presses[i / 64] &= !mask;
+
+            if self
+                .focused
+                .as_ref()
+                .is_some_and(|s| k.id().same_client_as(&s.id()))
+            {
+                if down {
+                    keyboard.focused_presses[i / 64] |= mask;
+                }
+
+                if held {
+                    continue;
+                }
+
+                k.key(
+                    self.serial,
+                    time,
+                    key,
+                    if down {
+                        KeyState::Pressed
+                    } else {
+                        KeyState::Released
+                    },
+                );
+                stilra_trace::profile::instant!(
+                    "key-delivery",
+                    [u64::from(time), u64::from(key), u64::from(self.serial), 0]
+                );
+
+                #[cfg(feature = "input-trace")]
+                if down {
+                    self.trace.keyboard_queued(key);
+                }
+            }
+        }
+    }
+}

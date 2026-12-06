@@ -127,6 +127,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - `wm-core/src/focus/tiling.rs` selects workspace layouts and updates tile geometry. The compositor supplies the output's logical size separately from its usable canvas area.
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
+- `input/key_delivery.rs` delivers focused key events and tracks held presses.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
 - The editor's `raster` module positions and shades captured frames.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
