@@ -149,9 +149,13 @@ impl Screen {
                 if !widget.invisible()
                     && let Some(app) = rail.app_at(index)
                     && launches.contains(&app.key)
+                    && let Some(rect) = crate::paint::dock_tile_rect(
+                        &self.dock_preview,
+                        index - rail.dock_start(),
+                        widget.rect,
+                    )
                 {
-                    let icon = crate::paint::dock_icon_rect(widget.rect);
-                    next_glow.add(stilra_ui::widgets::PulseGlow::bounds(icon));
+                    next_glow.add(rect);
                 }
             }
         }

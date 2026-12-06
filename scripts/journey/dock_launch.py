@@ -16,10 +16,11 @@ if __name__ != "__main__":
 
 FOOT = (22, 119)
 NO_WINDOW = (22, 174)
-GLOW = (36, 97, 13, 7)
-NO_WINDOW_GLOW = (36, 152, 13, 7)
+FOOT_FILL = (19, 119, 1, 1)
+NO_WINDOW_FILL = (19, 174, 1, 1)
 RUNNING = (1, 108, 4, 22)
 FOOT_ICON = (31, 109, 19, 19)
+DOCK_CROP = (6, 90, 72, 112)
 
 
 def hovered(desktop, point, region):
@@ -34,20 +35,64 @@ def hovered(desktop, point, region):
 
 def pulse(desktop, point, region, baseline):
     first = desktop.until_frame(
-        lambda shot: shot.crop(*region).max_difference(baseline) > 20,
+        lambda shot: shot.crop(*region).max_difference(baseline) > 8,
         trigger=lambda: click(desktop, *point),
     ).crop(*region)
     desktop.region(
         region,
-        lambda crop: crop.max_difference(baseline) > 20 and crop.max_difference(first) > 8,
+        lambda crop: crop.max_difference(baseline) > 8 and crop.max_difference(first) > 5,
     )
 
 
-def clear_ring(shot):
-    x = GLOW[0] + GLOW[2] // 2
-    y = GLOW[1] + 2
+def review_frame(desktop, phase, shot):
+    if folder := desktop.env.get("WM_PROFILE"):
+        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
+        path = Path(folder) / f"dock-launch-{renderer}-{phase}.ppm"
+        path.write_bytes(shot.crop(*DOCK_CROP).ppm())
 
-    return max(abs(a - b) for a, b in zip(shot.pixel(x, y), shot.pixel(x, y - 3))) <= 8
+
+def foot_pulse(desktop):
+    rest = desktop.until_frame(lambda _: True)
+    review_frame(desktop, "rest", rest)
+    destination = (34, 100, 15, 33)
+    x, y, width, height = destination
+    artwork = [
+        (column, row)
+        for column in range(x, x + width)
+        for row in range(y + 5, y + height)
+        if max(rest.pixel(column, row)) > 130
+    ]
+    assert artwork, "foot icon has no bright pixels to track"
+    corner = (18, 96)
+    exterior = (14, 119)
+    red, _, blue = rest.pixel(*FOOT_FILL[:2])
+    neutral = red - blue
+
+    def raised(shot, minimum, maximum, offsets):
+        red, _, blue = shot.pixel(*FOOT_FILL[:2])
+        rise = red - blue - neutral
+
+        if not minimum <= rise <= maximum:
+            return False
+
+        assert shot.pixel(*corner) == rest.pixel(*corner), "launch tinted the rounded corner"
+        assert shot.pixel(*exterior) == rest.pixel(*exterior), "launch tinted outside the tile"
+        stationary = sum(max(shot.pixel(x, y)) > 130 for x, y in artwork)
+
+        return any(
+            sum(max(shot.pixel(x, y - offset)) > 130 for x, y in artwork)
+            > max(stationary, len(artwork) * 0.8)
+            for offset in offsets
+        )
+
+    def launch():
+        click(desktop, *FOOT)
+        desktop.pointer("move 320 400")
+
+    mid = desktop.until_frame(lambda shot: raised(shot, 11, 19, (2, 3, 4, 5)), trigger=launch)
+    review_frame(desktop, "mid", mid)
+    peak = desktop.until_frame(lambda shot: raised(shot, 20, 33, (4, 5)))
+    review_frame(desktop, "peak", peak)
 
 
 def running_mark(shot):
@@ -88,18 +133,17 @@ def dock_launch(desktop):
             with deadline("foot dock tile did not load"):
                 desktop.region(FOOT_ICON, lambda crop: crop.max_difference(before) > 20)
 
-            desktop.step("see foot pulse before its first window maps, then settle")
+            desktop.step("see the rounded foot tile breathe and its icon lift before map")
 
             with deadline("foot dock icon did not pulse before map"):
-                foot_idle = hovered(desktop, FOOT, GLOW)
-                pulse(desktop, FOOT, GLOW, foot_idle)
+                foot_pulse(desktop)
 
                 with gate.accept()[0] as child:
                     child.sendall(b"1")
 
             with deadline("foot did not map and settle to its running indicator"):
                 desktop.mapped(rb'app_id=Some\("pulse-foot-window"\)')
-                desktop.until_frame(lambda shot: running_mark(shot) and clear_ring(shot))
+                desktop.until_frame(running_mark)
 
             desktop.key("Super+d")
 
@@ -109,9 +153,9 @@ def dock_launch(desktop):
             desktop.step("see a dock launch without a window pulse and time out")
 
             with deadline("no-window launch did not pulse and fade"):
-                idle = hovered(desktop, NO_WINDOW, NO_WINDOW_GLOW)
-                pulse(desktop, NO_WINDOW, NO_WINDOW_GLOW, idle)
-                desktop.golden(NO_WINDOW_GLOW, idle, tolerance=5)
+                idle = hovered(desktop, NO_WINDOW, NO_WINDOW_FILL)
+                pulse(desktop, NO_WINDOW, NO_WINDOW_FILL, idle)
+                desktop.golden(NO_WINDOW_FILL, idle, tolerance=5)
 
             desktop.pointer("move 320 400")
 
@@ -153,11 +197,11 @@ def appimage_launch(desktop):
                     def has_artwork(shot):
                         return pixels in shot.crop(*tile).data
 
-                    first = desktop.until_frame(has_artwork).crop(*NO_WINDOW_GLOW)
+                    first = desktop.until_frame(has_artwork).crop(*NO_WINDOW_FILL)
                     desktop.until_frame(
                         lambda shot: (
                             has_artwork(shot)
-                            and shot.crop(*NO_WINDOW_GLOW).max_difference(first) > 8
+                            and shot.crop(*NO_WINDOW_FILL).max_difference(first) > 8
                         )
                     )
 
