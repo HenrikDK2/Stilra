@@ -4,6 +4,8 @@ Talks to the real xdg-desktop-portal frontend over an explicit bus address
 (never the environment's), so it can only reach the sandbox bus.
 """
 
+import os
+
 from jeepney import DBusAddress, MatchRule, message_bus, new_method_call
 from jeepney.io.blocking import Proxy, open_dbus_connection
 
@@ -15,7 +17,7 @@ DBUS = "org.freedesktop.DBus"
 
 MONITOR = 1
 CURSOR_HIDDEN = 1
-TIMEOUT = 10
+TIMEOUT = 10 * int(os.environ.get("JOURNEY_TIMEOUT_SCALE", "1"))
 
 
 class PortalError(RuntimeError):

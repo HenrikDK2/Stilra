@@ -26,7 +26,7 @@ let
     text = ''
       [Desktop Entry]
       Name=Weston
-      Exec=${pkgs.weston}/bin/weston --backend=headless-backend.so --socket=test-weston
+      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=test-weston ${pkgs.weston}/bin/weston --backend=headless --socket=test-weston
       DesktopNames=Weston
       Type=Application
     '';
@@ -38,7 +38,7 @@ let
     text = ''
       [Desktop Entry]
       Name=Stilra
-      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server ${packages.compositor}/bin/stilra-session
+      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server VK_DRIVER_FILES=/dev/null ${packages.compositor}/bin/stilra-session
       DesktopNames=wm
       Type=Application
     '';
@@ -56,7 +56,7 @@ in pkgs.testers.nixosTest {
       install -Dm644 ${../../scripts/lib/directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
     ''))
   ];
-  nodes.machine = { lib, ... }: {
+  nodes.machine = { config, lib, ... }: {
     imports = [ module ];
     nixpkgs.overlays = [ (_: _: { stilraPackages = packages; }) ];
     services.stilra.greeter = { enable = true; users = [ "alice" ]; };
@@ -84,7 +84,15 @@ in pkgs.testers.nixosTest {
     programs.stilra.installDefaults = true;
     programs.stilra.settings.output.scale = 1.15;
     hardware.graphics.enable = true;
+    documentation.man.enable = false;
     virtualisation = { memorySize = 3072; cores = 2; qemu.options = [ "-vga virtio" "-device virtio-keyboard-pci" "-device virtio-mouse-pci" ]; };
+    # Under TCG, greetd can reach logind before udev has assigned the guest devices to the seat.
+    systemd.services.greetd = {
+      after = [ "systemd-udev-trigger.service" ];
+      preStart = ''
+        ${config.systemd.package}/bin/udevadm wait --timeout=90 --settle /dev/dri/card0
+      '';
+    };
     systemd.services.journey-logs = {
       requiredBy = [ "greetd.service" ];
       before = [ "greetd.service" ];
@@ -93,14 +101,6 @@ in pkgs.testers.nixosTest {
         ${pkgs.coreutils}/bin/stdbuf -oL ${pkgs.systemd}/bin/journalctl --boot --follow --lines=all --output=cat "--grep=level=(Warn|Error) component="
       '';
       serviceConfig.StandardOutput = "append:/tmp/shared/guest/session.log";
-    };
-    systemd.paths.test-weston = {
-      wantedBy = [ "multi-user.target" ];
-      pathConfig.PathExists = "/run/user/1000/test-weston";
-    };
-    systemd.services.test-weston = {
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; };
-      script = "echo alternate-session-ready";
     };
   };
 
@@ -127,17 +127,28 @@ in pkgs.testers.nixosTest {
     def greeter(*filters):
         event(r"^drawn$", "SYSLOG_IDENTIFIER=stilra-greeter", *filters)
 
+    manager = "systemctl --user --machine=alice@.host"
+
+    def manager_environment():
+        return dict(line.split("=", 1) for line in
+                    machine.succeed(manager + " show-environment").splitlines())
+
     kms_software = (
         "renderer",
         r"Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; using software",
         "The guest's virtio display exposes KMS without Vulkan device sharing",
+    )
+    session_software = (
+        "renderer",
+        r"Vulkan initialization failed: vkCreateInstance: VkResult -9; using software",
+        "The virtio KMS session starts without probing Vulkan ICDs; shared cases test lavapipe",
     )
     guest_frame_budget = (
         "frame",
         "compose time exceeded refresh budget",
         "The emulated KMS display has a real refresh budget even under QEMU TCG",
     )
-    kms_rules = [kms_software, guest_frame_budget]
+    kms_rules = [kms_software, session_software, guest_frame_budget]
     logs = machine.shared_dir / "guest"
     guard = LogGuard(logs)
     with guard:
@@ -145,6 +156,8 @@ in pkgs.testers.nixosTest {
         machine.start()
         with subtest("authenticate at the greeter"):
             greeter()
+            event(r"^Started User Manager for UID 1000\.$", "UNIT=user@1000.service")
+            baseline = manager_environment()
             guard.begin("reject wrong password", [
                 *kms_rules,
                 ("auth", "greetd reply", "PAM rejects the deliberately wrong password")
@@ -160,7 +173,6 @@ in pkgs.testers.nixosTest {
             machine.send_chars("test\n")
             event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")
         guard.begin("inspect session environment", kms_rules)
-        manager = "systemctl --user --machine=alice@.host"
         run = "systemd-run --user --machine=alice@.host --pipe --wait --quiet "
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
                         timeout=timedelta(minutes=2))
@@ -179,7 +191,9 @@ in pkgs.testers.nixosTest {
         event(r'xdg_toplevel[@#]\d+\.set_app_id.*"files"', "_SYSTEMD_USER_UNIT=files-test.service")
         event(r"wl_keyboard[@#]\d+\.enter", "_SYSTEMD_USER_UNIT=files-test.service")
         machine.succeed(run + "${pkgs.runtimeShell} -ec " + shlex.quote("""
-          dirs=$(tr '\\0' '\\n' </proc/$(pgrep -u alice -x files)/environ | sed -n 's/^XDG_DATA_DIRS=//p')
+          pid=$(systemctl --user show files-test.service --property=MainPID --value)
+          test "$pid" -gt 0
+          dirs=$(tr '\\0' '\\n' </proc/"$pid"/environ | sed -n 's/^XDG_DATA_DIRS=//p')
           IFS=:
           for dir in $dirs; do
             if test -r "$dir/icons/Papirus/48x48/places/folder.svg"; then exit 0; fi
@@ -234,27 +248,27 @@ in pkgs.testers.nixosTest {
             event(r"ext_session_lock_v1[@#]\d+\.unlock_and_destroy", after)
         with subtest("start Weston after logout"):
             guard.begin("log out and select Weston", kms_rules)
-            imported = machine.succeed(manager + " show-environment")
-            names = {line.partition("=")[0] for line in imported.splitlines()}
-            names &= set("SHELL PATH XDG_RUNTIME_DIR XDG_DATA_HOME XDG_DATA_DIRS XDG_CONFIG_HOME XDG_CONFIG_DIRS WAYLAND_DISPLAY XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH NIXOS_OZONE_WL ELECTRON_OZONE_PLATFORM_HINT".split())
             after = after_now()
             machine.send_key("meta_l-shift-e")
             greeter(after)
-            remaining = machine.succeed(manager + " show-environment")
+            remaining = manager_environment()
             machine.fail(manager + " is-active --quiet graphical-session.target")
-            assert names.isdisjoint(line.partition("=")[0] for line in remaining.splitlines()), remaining
+            changed = {name: (baseline.get(name), remaining.get(name))
+                       for name in sorted(baseline.keys() | remaining.keys())
+                       if baseline.get(name) != remaining.get(name)}
+            assert not changed, f"user manager environment changed after logout: {changed}"
             for key in ("tab", "tab", "tab", "ret", "down", "ret"):
                 machine.send_key(key)
             machine.send_chars("test\n")
-            event("alternate-session-ready", "_SYSTEMD_UNIT=test-weston.service")
+            event(r"launching '.*/weston-desktop-shell'$", "SYSLOG_IDENTIFIER=test-weston", after)
             machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
-        with subtest("shared desktop cases"):
-            guard.begin("shared desktop cases", kms_rules)
-            status, output = machine.execute(
-                "runuser -u alice -- ${suite} 2>&1", timeout=timedelta(minutes=40)
-            )
-            print(output)
-            assert status == 0, "shared desktop cases failed"
+    # Each headless worker guards its own logs and reports failures through the suite status.
+    with subtest("shared desktop cases"):
+        status, _ = machine.execute(
+            "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
+            "runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite}", timeout=timedelta(hours=1)
+        )
+        assert status == 0, "shared desktop cases failed"
   '';
 }

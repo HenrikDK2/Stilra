@@ -22,7 +22,7 @@ from pulse_case import pulse
 from session_env import environment
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
-from visuals import first_map
+from visuals import TIMEOUT_SCALE, first_map
 
 
 def child(stack, argv, env, *, stderr=None):
@@ -247,7 +247,7 @@ def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
-        signal.alarm(90)
+        signal.alarm(90 * TIMEOUT_SCALE)
         run(Path(home), binaries, renderer, [case], wide="--wide" in options)
         signal.alarm(0)
 
@@ -267,7 +267,8 @@ def suite(binaries, cases):
 
     if "logs" in cases:
         # A writable mount of the target would expose this pretend host log directory.
-        target = Path(binaries).resolve().parent
+        target = Path(__file__).resolve().parents[2] / ".target"
+        target.mkdir(exist_ok=True)
 
         with tempfile.TemporaryDirectory(dir=target) as host_logs:
             marker = Path(host_logs) / "wm.log"
@@ -303,6 +304,9 @@ def suite(binaries, cases):
                 progress.seek(0)
                 logs.seek(0)
                 report(renderer, case, result.returncode, progress.read(), logs.read())
+            elif TIMEOUT_SCALE > 1:
+                variant = " wide" if "--wide" in options else ""
+                print(f"{renderer} {case}{variant} passed in {elapsed:.1f} s", flush=True)
 
             return result.returncode, renderer, case, elapsed
 
