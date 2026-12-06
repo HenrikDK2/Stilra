@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 stilra-log.workspace = true
+stilra-tray.workspace = true
 wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 stilra-sys = { workspace = true }

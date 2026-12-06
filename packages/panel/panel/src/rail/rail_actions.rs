@@ -108,6 +108,7 @@ impl State {
             }
             MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
             MenuAction::QuitAll(ids) => self.desktop.close_app(&ids),
+            MenuAction::Tray(_) => {}
         }
     }
 }

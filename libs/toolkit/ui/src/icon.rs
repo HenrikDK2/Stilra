@@ -6,6 +6,25 @@ use crate::{Painter, Rect};
 pub use stilra_icons::{DEFAULT_THEME, Icons};
 
 impl Painter<'_> {
+    /// Paint cached source pixels in the center of the square icon rect.
+    ///
+    /// ```ignore
+    /// painter.pixel_icon(&icon, Rect::new(0, 0, 24, 24));
+    /// ```
+    pub fn pixel_icon(&mut self, icon: &stilra_icons::PixelIcon, rect: Rect) {
+        let scale = self.scale();
+        let side = scale.physical(rect.width).clamp(1, 512) as usize;
+        icon.with_raster(side as u32, |pixels| {
+            self.canvas.draw_premultiplied(
+                pixels,
+                side,
+                side,
+                scale.physical(rect.x),
+                scale.physical(rect.y),
+            );
+        });
+    }
+
     /// Theme icon for `app_id`, a `size` square centered in `rect`. Returns
     /// `false` while the icon still loads or when the theme has none; the caller
     /// then draws its fallback (a glyph, for example). Loading is queued in

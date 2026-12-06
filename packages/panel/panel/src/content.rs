@@ -48,7 +48,8 @@ pub(crate) struct Content {
 
 impl Content {
     pub(crate) fn new(config: config::Config, timer: &MinuteClock) -> Result<Self> {
-        let services = services::Services::new()?;
+        let mut services = services::Services::new()?;
+        services.set_tray(config.tray);
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),

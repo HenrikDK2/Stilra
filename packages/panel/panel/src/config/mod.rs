@@ -27,6 +27,11 @@ impl crate::State {
         }
 
         self.desktop.changed |= next.dock != content.config.dock;
+
+        if next.tray != content.config.tray {
+            content.services.set_tray(next.tray);
+        }
+
         content.services.toast_dirty = true;
         content.config = next;
     }
@@ -73,6 +78,8 @@ pub struct Config {
     /// Bookmarked app IDs; `None` bookmarks the installed defaults.
     pub dock: Option<Vec<String>>,
     pub icon_theme: String,
+    pub tray: bool,
+    pub tray_hidden: Vec<String>,
     pub font: String,
     pub mono: String,
     pub clock12: bool,
@@ -101,6 +108,8 @@ fn parse(source: &str) -> Config {
         theme: Theme::parse(source, "panel"),
         dock: None,
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
+        tray: true,
+        tray_hidden: Vec::new(),
         font: DEFAULT_FONT.into(),
         mono: DEFAULT_MONO.into(),
         clock12: false,
@@ -159,6 +168,14 @@ fn parse(source: &str) -> Config {
             // The compositor reads `enabled`; the panel is already running.
             ("enabled", "yes" | "no" | "@default") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
+            ("tray", "yes" | "no") => config.tray = v == "yes",
+            ("tray-hidden", v) => {
+                config.tray_hidden = v
+                    .trim_matches('"')
+                    .split_whitespace()
+                    .map(str::to_owned)
+                    .collect();
+            }
             ("dock", "@default") => config.dock = None,
             ("dock", "\"\"") => config.dock = Some(Vec::new()),
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),

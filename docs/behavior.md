@@ -274,9 +274,13 @@ panel {
     week      = iso             # iso | none: week numbers in the calendar
     dock      = Alacritty firefox files      # bookmarked apps (desktop file IDs, in order); unset: first installed terminal, browser, file manager (prefers files)
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
+    tray      = yes             # enable the StatusNotifier tray in a Stilra session
+    tray-hidden = ""           # space-separated StatusNotifier item IDs to hide
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
 ```
+
+- The tray shows active StatusNotifier items and attention icons above the status group. Passive items and IDs in `tray-hidden` are hidden. Hover shows the item's tooltip. Left click activates or opens a menu-only item, middle click secondary-activates, the wheel scrolls, and right click opens the application's menu. Existing session watchers keep ownership. XEmbed icons are unsupported.
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Dock launches run the desktop entry's `Exec` directly with the panel's session environment. Launches discard the parent's private Wayland socket and activation metadata.

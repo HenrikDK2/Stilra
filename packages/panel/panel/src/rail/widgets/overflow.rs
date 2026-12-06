@@ -37,7 +37,7 @@ impl Rail {
             _ => None,
         });
 
-        live.unwrap_or(self.status.y) - GAP
+        live.unwrap_or(self.tray_top) - GAP
     }
 
     fn set_overflow(&mut self, index: usize, overflow: bool) -> bool {

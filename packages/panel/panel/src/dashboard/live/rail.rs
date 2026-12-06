@@ -25,7 +25,7 @@ impl Rail {
             return false;
         };
 
-        let rect = Rect::new(9, self.status.y - GAP - HEIGHT, WIDTH, HEIGHT);
+        let rect = Rect::new(9, self.tray_top - GAP - HEIGHT, WIDTH, HEIGHT);
         let widget = &mut self.widgets[index];
         let moved = widget.rect != rect;
         widget.rect = rect;

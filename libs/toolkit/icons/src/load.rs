@@ -7,6 +7,7 @@ use stilra_raster::{Canvas, Rect};
 const MAX_FILE: u64 = 4 << 20;
 
 /// Premultiplied ARGB, `side` by `side` pixels, ready for `draw_premultiplied`.
+#[derive(Debug)]
 pub struct Raster {
     pub side: u32,
     pub pixels: Vec<u32>,
@@ -37,16 +38,17 @@ pub fn load(path: &Path, side: u32) -> Option<Raster> {
 
     let image = stilra_image::decode(&bytes).ok()?;
 
-    Some(scale_image(image, side))
+    Some(scale_image(&image, side))
 }
 
 /// Fits a straight-alpha image into a `side` square, keeping its aspect ratio.
-fn scale_image(mut image: stilra_image::Image, side: u32) -> Raster {
+pub(super) fn scale_image(image: &stilra_image::Image, side: u32) -> Raster {
     let side_pixels = side as usize;
+    let mut image = std::borrow::Cow::Borrowed(image);
 
     // Bilinear sampling alone aliases when shrinking by more than 2x.
     while image.width >= side_pixels * 2 && image.height >= side_pixels * 2 {
-        image = halve(&image);
+        image = std::borrow::Cow::Owned(halve(&image));
     }
 
     let mut pixels = vec![0; side_pixels * side_pixels];

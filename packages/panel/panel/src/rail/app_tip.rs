@@ -10,6 +10,7 @@ const DELAY: Duration = Duration::from_millis(500);
 pub struct Tip {
     pub name: String,
     pub windows: usize,
+    pub description: Option<String>,
 }
 
 impl Tip {
@@ -22,6 +23,10 @@ impl Tip {
 
     /// Second line of the tooltip.
     pub fn count_text(&self) -> String {
+        if let Some(description) = &self.description {
+            return description.clone();
+        }
+
         match self.windows {
             0 => "Not running".to_string(),
             1 => "1 window".to_string(),
@@ -35,7 +40,7 @@ impl Screen {
     /// another app tile.
     pub fn tip_hovered(&mut self, index: Option<usize>) {
         let tile = index
-            .filter(|&index| self.is_app_tile(index))
+            .filter(|&index| self.is_app_tile(index) || self.tray_tip(index).is_some())
             .filter(|_| self.app_menu.is_none());
 
         if self.tip_hover == tile {
@@ -62,6 +67,17 @@ impl Screen {
         };
 
         let Some(rail) = &self.rail else { return };
+
+        if let Some((name, description)) = self.tray_tip(index) {
+            self.tip = Some(Tip {
+                name: name.into(),
+                description: Some(description.into()),
+                windows: 0,
+            });
+            self.detail = Some(Detail::AppTip(index));
+            return;
+        }
+
         let Some(app) = rail.app_at(index) else {
             return;
         };
@@ -74,6 +90,7 @@ impl Screen {
         self.tip = Some(Tip {
             name: app.name.clone(),
             windows,
+            description: None,
         });
         self.detail = Some(Detail::AppTip(index));
     }

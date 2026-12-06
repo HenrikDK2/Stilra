@@ -25,12 +25,15 @@ pub enum MenuAction {
     CloseWindow(Vec<String>),
     /// Close every window of the app with these window app IDs.
     QuitAll(Vec<String>),
+    Tray(crate::tray::MenuAction),
 }
 
 pub struct MenuRow {
     pub label: String,
     pub action: MenuAction,
     pub enabled: bool,
+    pub icon: Option<crate::tray::MenuIcon>,
+    pub separator: bool,
 }
 
 pub struct AppMenu {
@@ -42,6 +45,8 @@ pub struct AppMenu {
     pub view: Menu,
     /// Seat and serial of the click that opened the menu; the popup grabs with them.
     pub grab: Option<(WlSeat, u32)>,
+    pub tray: Option<(stilra_tray::ItemId, Vec<i32>)>,
+    pub tray_revision: u64,
 }
 
 impl AppMenu {
@@ -57,6 +62,8 @@ impl AppMenu {
             label: "New window".into(),
             action: MenuAction::NewWindow(app.key.clone()),
             enabled: app.installed,
+            icon: None,
+            separator: false,
         }];
 
         for window in windows.iter().take(MAX_TITLES) {
@@ -71,6 +78,8 @@ impl AppMenu {
                     label: title.clone(),
                     action: MenuAction::Window(handle.clone()),
                     enabled: true,
+                    icon: None,
+                    separator: false,
                 });
             }
         }
@@ -92,16 +101,22 @@ impl AppMenu {
             .into(),
             action: MenuAction::SetBookmarks(next),
             enabled: app.installed,
+            icon: None,
+            separator: false,
         });
         rows.push(MenuRow {
             label: "Close window".into(),
             action: MenuAction::CloseWindow(app.ids.clone()),
             enabled: windows.iter().any(|window| window.active),
+            icon: None,
+            separator: false,
         });
         rows.push(MenuRow {
             label: "Quit all".into(),
             action: MenuAction::QuitAll(app.ids.clone()),
             enabled: running,
+            icon: None,
+            separator: false,
         });
 
         let view = Menu::actions(rows.len(), |index| rows[index].enabled)
@@ -114,12 +129,18 @@ impl AppMenu {
             rows,
             view,
             grab: None,
+            tray: None,
+            tray_revision: 0,
         }
     }
 
     /// Popup size.
     pub fn size(&self) -> (i32, i32) {
-        (WIDTH, self.view.actions_height(self.rows.len()))
+        if self.tray.is_some() && self.tray_revision == 0 {
+            return (0, 0);
+        }
+
+        (WIDTH, self.view.actions_height(self.rows.len().max(1)))
     }
 }
 
@@ -156,11 +177,18 @@ impl Screen {
     /// Closes the menu when its tile is gone or replaced; call after the rail changes.
     pub fn check_app_menu(&mut self) {
         let Some(menu) = &self.app_menu else { return };
-        let same = self
-            .rail
-            .as_ref()
-            .and_then(|rail| rail.app_at(menu.widget))
-            .is_some_and(|app| app.key == menu.key);
+
+        let same = if let Some((id, _)) = menu.tray {
+            self.rail
+                .as_ref()
+                .and_then(|rail| rail.widgets.get(menu.widget))
+                .is_some_and(|widget| widget.kind == Kind::Tray(id))
+        } else {
+            self.rail
+                .as_ref()
+                .and_then(|rail| rail.app_at(menu.widget))
+                .is_some_and(|app| app.key == menu.key)
+        };
 
         if !same {
             self.close_app_menu();
@@ -181,6 +209,16 @@ impl Screen {
         let Some(item) = menu.rows.get(row).filter(|item| item.enabled) else {
             return;
         };
+
+        if let MenuAction::Tray(action) = item.action {
+            self.tray_commands.push(crate::tray::Command::Menu(action));
+
+            if matches!(action, crate::tray::MenuAction::Click(..)) {
+                self.close_app_menu();
+            }
+
+            return;
+        }
 
         self.rail_actions
             .push(RailAction::Menu(item.action.clone()));

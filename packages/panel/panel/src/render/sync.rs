@@ -70,6 +70,7 @@ impl State {
 
         for (_, screen) in self.screens.iter_mut() {
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
+            screen.layout_tray(content);
         }
     }
 

@@ -13,6 +13,7 @@ impl State {
         if let Some(app_id) = loaded {
             for (_, screen) in self.screens.iter_mut() {
                 screen.invalidate_app_icon(app_id);
+                screen.invalidate_tray_icon(app_id, content.services.tray.as_ref());
             }
         }
 

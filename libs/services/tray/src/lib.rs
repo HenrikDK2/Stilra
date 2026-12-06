@@ -1,0 +1,234 @@
+//! StatusNotifier watcher and host on a panel-owned readiness loop.
+
+mod item;
+mod watcher;
+
+use std::{
+    io,
+    os::fd::{AsFd, BorrowedFd},
+};
+
+use stilra_dbus::{
+    Connection, DO_NOT_QUEUE, Kind, Message, NameWatch, OwnedName, Ownership, Proxy, Value,
+    own_name,
+};
+
+use watcher::{ITEM_REGISTERED, ITEM_UNREGISTERED, NAME, PATH, WATCHER};
+
+pub use item::{Icon, Item, ItemId, Status};
+use stilra_dbusmenu::Menu;
+pub use stilra_dbusmenu::{Row, Toggle};
+
+struct Registration {
+    handle: ItemId,
+    name: String,
+    path: String,
+    owner: String,
+    pending: Option<u32>,
+    dirty: bool,
+    item: Option<Item>,
+}
+
+impl Registration {
+    fn proxy(&self) -> Proxy<'_> {
+        Proxy::new(&self.path, item::INTERFACE)
+    }
+
+    fn address(&self) -> String {
+        format!("{}{}", self.name, self.path)
+    }
+
+    fn refresh(&mut self, bus: &mut Connection) -> io::Result<()> {
+        if self.pending.is_some() {
+            self.dirty = true;
+        } else {
+            self.pending = Some(bus.send(self.proxy().get_all(&self.owner))?);
+        }
+
+        Ok(())
+    }
+}
+
+struct Lookup {
+    serial: u32,
+    name: String,
+    path: String,
+    sender: Option<String>,
+}
+
+/// Session tray. Integrate its FD and writable interest with the UI event loop.
+///
+/// ```no_run
+/// let mut tray = stilra_tray::Tray::connect().unwrap();
+/// // After the FD signals readiness:
+/// if tray.dispatch().unwrap() {
+///     for item in tray.items() {
+///         println!("{}", item.title);
+///     }
+/// }
+/// ```
+pub struct Tray {
+    bus: Connection,
+    watcher_name: OwnedName,
+    watcher_owner: NameWatch,
+    host_name: String,
+    registrations: Vec<Registration>,
+    lookups: Vec<Lookup>,
+    next_id: ItemId,
+    snapshot: Option<u32>,
+    menu: Option<(ItemId, Menu)>,
+}
+
+impl Tray {
+    /// Open a session tray only when the process belongs to a Stilra session.
+    pub fn connect() -> io::Result<Self> {
+        if !stilra_log::in_session() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "outside Stilra session",
+            ));
+        }
+
+        let mut bus = Connection::session()?;
+        let watcher_name = own_name(&mut bus, NAME, DO_NOT_QUEUE)?;
+        let watcher_owner = NameWatch::name(&mut bus, NAME)?;
+        let host_name = format!("org.kde.StatusNotifierHost-{}", std::process::id());
+        bus.request_name(&host_name, DO_NOT_QUEUE)?;
+
+        for interface in [NAME, item::INTERFACE] {
+            bus.add_match(&format!("type='signal',interface='{interface}'"))?;
+        }
+
+        bus.add_match(&format!(
+            "type='signal',interface='org.freedesktop.DBus.Properties',\
+             member='PropertiesChanged',arg0='{}'",
+            item::INTERFACE
+        ))?;
+
+        Menu::subscribe(&mut bus)?;
+
+        Ok(Self {
+            bus,
+            watcher_name,
+            watcher_owner,
+            host_name,
+            registrations: Vec::new(),
+            lookups: Vec::new(),
+            next_id: 0,
+            snapshot: None,
+            menu: None,
+        })
+    }
+
+    pub fn wants_write(&self) -> bool {
+        self.bus.wants_write()
+    }
+
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.registrations
+            .iter()
+            .filter_map(|entry| entry.item.as_ref())
+    }
+
+    pub fn dispatch(&mut self) -> io::Result<bool> {
+        let mut changed = false;
+
+        for message in self.bus.poll_read()? {
+            changed |= self.handle(&message)?;
+        }
+
+        self.bus.flush()?;
+
+        Ok(changed)
+    }
+
+    pub fn activate(&mut self, id: ItemId, x: i32, y: i32, secondary: bool) -> io::Result<()> {
+        self.item_call(
+            id,
+            if secondary {
+                "SecondaryActivate"
+            } else {
+                "Activate"
+            },
+            vec![Value::I32(x), Value::I32(y)],
+        )
+    }
+
+    pub fn scroll(&mut self, id: ItemId, delta: i32, horizontal: bool) -> io::Result<()> {
+        self.item_call(
+            id,
+            "Scroll",
+            vec![
+                Value::I32(delta),
+                Value::String(if horizontal { "horizontal" } else { "vertical" }.into()),
+            ],
+        )
+    }
+
+    fn item_call(&mut self, id: ItemId, method: &str, body: Vec<Value>) -> io::Result<()> {
+        if let Some(entry) = self.registrations.iter().find(|entry| entry.handle == id) {
+            self.bus
+                .send(entry.proxy().call(&entry.owner, method, body))?;
+        }
+
+        Ok(())
+    }
+
+    pub fn open_menu(&mut self, id: ItemId) -> io::Result<bool> {
+        let Some(entry) = self.registrations.iter().find(|entry| entry.handle == id) else {
+            return Ok(false);
+        };
+
+        let Some(path) = entry.item.as_ref().and_then(|item| item.menu.as_deref()) else {
+            return Ok(false);
+        };
+
+        let mut menu = Menu::new(&entry.owner, path);
+        menu.show(&mut self.bus, 0)?;
+        self.menu = Some((id, menu));
+
+        Ok(true)
+    }
+
+    pub fn menu_rows(&self, id: ItemId) -> Option<(u64, &[Row])> {
+        let (owner, menu) = self.menu.as_ref()?;
+        (*owner == id && menu.revision() != 0).then(|| (menu.revision(), menu.rows()))
+    }
+
+    pub fn menu_item(&self) -> Option<ItemId> {
+        self.menu.as_ref().map(|(id, _)| *id)
+    }
+
+    pub fn close_menu(&mut self) {
+        self.menu = None;
+    }
+
+    pub fn show_page(&mut self, id: ItemId, page: i32) -> io::Result<()> {
+        if let Some((owner, menu)) = &mut self.menu
+            && *owner == id
+        {
+            menu.show(&mut self.bus, page)?;
+        }
+
+        Ok(())
+    }
+
+    pub fn click(&mut self, id: ItemId, row: i32, time: u32) -> io::Result<()> {
+        if let Some((owner, menu)) = &self.menu
+            && *owner == id
+        {
+            menu.click(&mut self.bus, row, time)?;
+        }
+
+        Ok(())
+    }
+}
+
+impl AsFd for Tray {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.bus.as_fd()
+    }
+}
+
+#[path = "events.rs"]
+mod events;

@@ -45,6 +45,7 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const JPEG_SOI: &[u8] = &[0xff, 0xd8];
 
 /// Decoded raster, row-major.
+#[derive(Clone, Debug)]
 pub struct Image {
     pub width: usize,
     pub height: usize,

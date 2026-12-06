@@ -48,6 +48,8 @@ mod sync;
 mod text;
 #[path = "status/toast.rs"]
 mod toast;
+#[path = "rail/tray.rs"]
+mod tray;
 #[path = "rail/widgets.rs"]
 mod widgets;
 
@@ -75,7 +77,9 @@ fn run() -> Result<()> {
     let events = runtime.attach(
         services::ServiceEvents(&content),
         |state: &mut State, ()| {
-            state.update_status(&content.borrow().services);
+            let content = content.borrow();
+            state.update_status(&content.services);
+            state.sync_tray(&content);
             Ok(())
         },
     )?;
@@ -92,8 +96,14 @@ fn run() -> Result<()> {
     })?;
     tooltip.cancel()?;
 
-    runtime.watch_file(path.as_deref(), |state, path| {
-        state.apply_config(&mut content.borrow_mut(), config::load(Some(path)));
+    let config_events = events.clone();
+    runtime.watch_file(path.as_deref(), move |state, path| {
+        config_events.command(|source| {
+            let mut content = source.0.borrow_mut();
+            state.apply_config(&mut content, config::load(Some(path)));
+            state.sync_tray(&content);
+            Ok(())
+        })?;
         Ok(())
     })?;
 
@@ -118,7 +128,7 @@ fn run() -> Result<()> {
             if state
                 .screens
                 .iter()
-                .any(|(_, screen)| !screen.commands.is_empty())
+                .any(|(_, screen)| !screen.commands.is_empty() || !screen.tray_commands.is_empty())
             {
                 events.command(|source| {
                     state.apply_commands(&mut source.0.borrow_mut().services);
@@ -127,6 +137,7 @@ fn run() -> Result<()> {
             }
 
             let mut content = content.borrow_mut();
+            state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&mut content.dock, path.as_deref());
             state.arm_tooltip(&tooltip)?;
             state.sync_desktop(&mut content);

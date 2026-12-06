@@ -87,6 +87,10 @@ impl Widget {
                 colors.detail = theme.text2;
             }
             Kind::Layout(_) => colors.text = theme.accent_text,
+            Kind::Tray(_) => {
+                colors.fill = theme.card;
+                colors.icon = theme.text2;
+            }
         }
 
         colors

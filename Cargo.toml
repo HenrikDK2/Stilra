@@ -16,6 +16,8 @@ stilra-app = { path = "libs/facade/app" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
 stilra-dbus = { path = "libs/protocol/dbus" }
+stilra-dbusmenu = { path = "libs/services/dbusmenu" }
+stilra-tray = { path = "libs/services/tray" }
 stilra-desktop = { path = "libs/services/desktop" }
 stilra-font = { path = "libs/toolkit/font" }
 stilra-icons = { path = "libs/toolkit/icons" }
