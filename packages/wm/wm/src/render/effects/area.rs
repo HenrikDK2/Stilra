@@ -45,10 +45,12 @@ impl BackgroundBlur {
         }
     }
 
-    /// False when the surface already has an effect object.
-    pub fn claim(&mut self) -> bool {
-        if self.owner.is_some() {
-            return false;
+    /// False when the surface already has an ext effect object.
+    pub fn claim_ext(&mut self) -> bool {
+        match self.owner {
+            Some(EffectOwner::Ext) => return false,
+            Some(EffectOwner::Kde { .. }) => self.release(),
+            None => {}
         }
 
         self.owner = Some(EffectOwner::Ext);
@@ -56,17 +58,13 @@ impl BackgroundBlur {
         true
     }
 
-    pub fn claim_kde(&mut self, id: ObjectId, initial: impl FnOnce() -> Region) -> bool {
-        if self.owner.is_some() {
-            return false;
+    pub fn claim_kde(&mut self, id: ObjectId, initial: impl FnOnce() -> Region) {
+        if self.owner.is_none() {
+            self.owner = Some(EffectOwner::Kde {
+                id,
+                staged: Some(initial()),
+            });
         }
-
-        self.owner = Some(EffectOwner::Kde {
-            id,
-            staged: Some(initial()),
-        });
-
-        true
     }
 
     pub fn kde_staged_mut(&mut self, object: &ObjectId) -> Option<&mut Option<Region>> {

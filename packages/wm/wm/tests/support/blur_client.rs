@@ -113,7 +113,13 @@ fn region(
     region
 }
 
-pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn commit_glass(surface: &wl_surface::WlSurface, buffer: &wl_buffer::WlBuffer) {
+    surface.attach(Some(buffer), 0, 0);
+    surface.damage(0, 0, SIZE as i32, SIZE as i32);
+    surface.commit();
+}
+
+pub fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = harness::connect::<Glass>()?;
     let handle = &queue.handle();
     let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(handle, 1..=4, ())?;
@@ -129,8 +135,15 @@ pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
         (),
     );
     role.set_size(SIZE as u32, SIZE as u32);
-    role.set_anchor(layer::Anchor::Left | layer::Anchor::Top);
-    role.set_margin(70, 0, 0, 110);
+
+    if mode == "dual-blur" {
+        role.set_anchor(layer::Anchor::Top);
+        role.set_margin(70, 0, 0, 0);
+        role.set_exclusive_zone(-1);
+    } else {
+        role.set_anchor(layer::Anchor::Left | layer::Anchor::Top);
+        role.set_margin(70, 0, 0, 110);
+    }
 
     let mut glass = Glass { configured: false };
     surface.commit();
@@ -145,7 +158,7 @@ pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
     let size = SIZE as u32;
     let buffer = super::harness::file_buffer(&globals, handle, &file, size, size, format)?;
 
-    if kde {
+    if mode == "kde-blur" {
         return run_kde(
             &globals,
             &mut queue,
@@ -161,9 +174,17 @@ pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
     let initial = region(&compositor, &[20, 20, 60, 60], handle);
     effect.as_ref().unwrap().set_blur_region(Some(&initial));
     initial.destroy();
-    surface.attach(Some(&buffer), 0, 0);
-    surface.damage(0, 0, SIZE as i32, SIZE as i32);
-    surface.commit();
+
+    if mode == "dual-blur" {
+        let manager = globals.bind::<OrgKdeKwinBlurManager, _, _>(handle, 1..=1, ())?;
+        let competing = manager.create(&surface, handle, ());
+        let region = region(&compositor, &[0, 0, 1, 1], handle);
+        competing.set_region(Some(&region));
+        region.destroy();
+        competing.commit();
+    }
+
+    commit_glass(&surface, &buffer);
     queue.roundtrip(&mut glass)?;
     eprintln!("blur ready");
 
@@ -193,11 +214,7 @@ pub fn run(kde: bool) -> Result<(), Box<dyn std::error::Error>> {
             }
             "recreate" => effect = Some(manager.get_background_effect(&surface, handle, ())),
             "commit" => surface.commit(),
-            "damage" => {
-                surface.attach(Some(&buffer), 0, 0);
-                surface.damage(0, 0, SIZE as i32, SIZE as i32);
-                surface.commit();
-            }
+            "damage" => commit_glass(&surface, &buffer),
             "duplicate" => {
                 manager.get_background_effect(&surface, handle, ());
 
@@ -231,9 +248,7 @@ fn run_kde(
     blur.set_region(Some(&initial));
     initial.destroy();
     blur.commit();
-    surface.attach(Some(buffer), 0, 0);
-    surface.damage(0, 0, SIZE as i32, SIZE as i32);
-    surface.commit();
+    commit_glass(surface, buffer);
     queue.roundtrip(glass)?;
     eprintln!("blur ready");
 
