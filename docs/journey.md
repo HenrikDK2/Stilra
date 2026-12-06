@@ -11,7 +11,9 @@ PipeWire dimensions and that frames resume after renegotiation.
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.
 
-`lock` keeps Files open through logout and waits for it to exit under the log
+`lock` checks that masked password characters appear at fractional scale before
+submitting the password, including after Vulkan falls back to software on device
+loss. It keeps Files open through logout and waits for it to exit under the log
 guard. The problem summary must omit an older rotated warning.
 
 `dmabuf-rgba` checks the AB24 path used by Paseo 0.19.1 against system memory

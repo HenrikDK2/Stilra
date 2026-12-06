@@ -40,6 +40,11 @@ impl super::State {
             return None;
         }
 
+        // A resampled surface keeps its physical image for the next damaged commit.
+        if top.scaling.placement.is_some() {
+            return None;
+        }
+
         let visible = super::image_rect(top).clip(scene.bounds);
 
         (top.mapped

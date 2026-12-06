@@ -20,6 +20,7 @@ from input_devices import Fake
 from log_guard import LogGuard
 from pulse_case import pulse
 from session_env import environment
+from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import first_map
 
@@ -75,7 +76,9 @@ def run(root, binaries, renderer, cases, wide=False):
     setup = time.monotonic()
 
     with ExitStack() as stack:
-        env = environment(root, binaries, renderer)
+        # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
+        scale = "1.2" if "lock" in cases else "1.15"
+        env = environment(root, binaries, renderer, scale=scale)
 
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
@@ -102,6 +105,9 @@ def run(root, binaries, renderer, cases, wide=False):
                 "wall=1.000000000 mono_ns=1 pid=1 level=Warn component=wm "
                 "category=config msg=old session config warning\n"
             )
+
+            if renderer == "vulkan":
+                env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"
 
         prepare(root, env)
         start_buses(stack, root, env)
@@ -167,7 +173,16 @@ def run(root, binaries, renderer, cases, wide=False):
             cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
             problems = desktop.run("bash", cli, "--problems")
             assert problems.startswith(f"Session {display} |".encode()), problems
-            assert b"level=Warn" not in problems and b"level=Error" not in problems, problems
+            assert not [
+                row
+                for row in problems.splitlines()
+                if (b"level=Warn" in row or b"level=Error" in row)
+                and not (
+                    renderer == "vulkan"
+                    and b"level=Warn component=wm category=renderer " in row
+                    and row.endswith(f"msg={SIMULATED_DEVICE_LOSS}".encode())
+                )
+            ], problems
 
         if "WM_TEST_KMS_TRACE" in env:
             check_drag_cadence(desktop)
