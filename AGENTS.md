@@ -14,6 +14,7 @@ Prefix `nix develop -c`.
 - `just robustness [target] [iterations]`: long parser mutation run.
 - `just session [start|launch|dump|stop]`: private headless wm.
 - `just desktop [--size WxH] [--config F] [--private-bus]` (alias `run`, flake app `nix run .#nested`): whole desktop nested on live session. Humans only.
+- `just layout <word>...`: architecture Layout rows for a crate or component, to place files without reading the whole tree.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
 - `just read <file> [start] [end]`: files over 150 lines need a range or explicit `--all`.
 - `just review [paths...]`: bounded branch diff.

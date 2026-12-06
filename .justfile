@@ -195,6 +195,12 @@ read +args:
 start:
     @python3 scripts/dev/start.py
 
+# Print architecture layout entries matching words, with parents and children.
+[no-exit-message]
+[positional-arguments]
+layout +words:
+    @python3 scripts/dev/layout.py "$@"
+
 # Review branch changes against main, optionally scoped to paths.
 [no-exit-message]
 [positional-arguments]
