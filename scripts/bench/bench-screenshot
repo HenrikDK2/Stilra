@@ -45,6 +45,7 @@ def once(size, renderer=None):
         folder.mkdir()
 
         env = {"XDG_PICTURES_DIR": pictures, "WAYLAND_DEBUG": None, **renderer_env(renderer)}
+
         with picker_session(env=env, size=size, renderer=renderer) as s:
             show_photo(s, f"{size[0]}x{size[1]}")
             open_picker(s, screenshot=True)
@@ -52,6 +53,7 @@ def once(size, renderer=None):
             released(s)
             s.send("1")
             released(s)
+
             with DirectoryEvents(folder, MOVED_TO) as events:
                 start = time.monotonic_ns()
                 s.send("Return")
@@ -90,6 +92,7 @@ def main():
         size, renderer, count = sys.argv[3:]
         output = tuple(int(axis) for axis in size.split("x"))
         count = int(count)
+
         for operation, shots in (
             ("Portal screenshot to file", [once(output, renderer) for _ in range(count)]),
             ("Local screenshot to file", list(local_shots(size, renderer, count))),

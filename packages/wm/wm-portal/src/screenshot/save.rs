@@ -1,7 +1,7 @@
 //! Where a screenshot goes: `<pictures>/Screenshots/Screenshot from <local date> <local time>.png`.
 //!
 //! Generic naming and URI code, candidates for extraction into a shared crate.
-use stilra_image::{Image, Png};
+use stilra_image::{Image, Level, Png};
 use stilra_os::AtomicWrite;
 use stilra_time::LocalTime;
 
@@ -21,7 +21,9 @@ pub(super) fn folder() -> io::Result<PathBuf> {
 
 /// The PNG file content of `image`.
 pub(super) fn encode(image: &Image) -> io::Result<Vec<u8>> {
-    Png::encode(image).map_err(io::Error::other)
+    Png::with_level(Level::Fast)
+        .write(image)
+        .map_err(io::Error::other)
 }
 
 /// Writes the PNG `bytes` as a new file in `folder`.

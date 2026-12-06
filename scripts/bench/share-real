@@ -265,6 +265,7 @@ def bench(sandbox, binary, output, content, dmabuf=False, count=FRAMES, native=F
 
     for _ in range(WARMUP):
         consumer.frame()
+
         if native:
             read_commits(surface.stdout, commits)
 
@@ -274,6 +275,7 @@ def bench(sandbox, binary, output, content, dmabuf=False, count=FRAMES, native=F
 
     for _ in range(count):
         frames.append(consumer.frame())
+
         if native:
             read_commits(surface.stdout, commits)
 
@@ -324,6 +326,7 @@ def suite(bin_dir, size, renderer, count):
 
     for dmabuf in memories:
         config = DMABUF_CONFIG if dmabuf else None
+
         with Sandbox(
             bin_dir, size, f"{PICK} size=native", config=config, renderer=renderer
         ) as sandbox:

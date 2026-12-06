@@ -2,6 +2,7 @@
 
 use std::{collections::BTreeMap, error::Error, path::PathBuf, thread::JoinHandle};
 
+use stilra_image::{Image, Level, Png};
 use stilra_ui::{Look, Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     LayerSurface, OutputId, Seat, Source,
@@ -55,7 +56,13 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
             .or_else(|| names.first())
             .ok_or("no output")?;
         let still = capture.output(output)?;
-        let png = export::png(&still.pixels, still.size.width as usize, extent(still.size))?;
+        let image = Image {
+            width: still.size.width as usize,
+            height: still.size.height as usize,
+            pixels: still.pixels,
+        };
+
+        let png = Png::with_level(Level::Fast).write(&image)?;
         export::write(&png, &folder)?;
         return Ok(None);
     }

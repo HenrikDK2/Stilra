@@ -34,6 +34,7 @@ const CLOSED_CARD: [u8; 4] = [0x10, 0x10, 0x10, 0xFF];
 /// What a slot shows, captured from the stream when the write starts.
 pub(super) struct Picture {
     pub(super) placement: Option<Placement>,
+    pub(super) bounds: Rect,
     /// Card color instead of content; `None` while live.
     pub(super) card: Option<[u8; 4]>,
     pub(super) blur: bool,
@@ -82,6 +83,31 @@ fn write(
 ) -> io::Result<()> {
     let stride = picture.stride;
 
+    let direct = picture.card.is_none()
+        && !picture.blur
+        && picture.placement.is_some_and(|placement| {
+            placement.content == picture.bounds && placement.source == picture.bounds
+        });
+
+    if direct {
+        copy::run(source, damage.rects(), target, 0)?;
+    } else {
+        write_placed(target, damage, picture, source, stride)?;
+    }
+
+    match &picture.cursor {
+        Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
+        None => Ok(()),
+    }
+}
+
+fn write_placed(
+    target: &Target,
+    damage: &FrameDamage,
+    picture: &Picture,
+    source: &Source<'_>,
+    stride: usize,
+) -> io::Result<()> {
     for rect in damage.rects() {
         let (Some(placement), None) = (picture.placement, picture.card) else {
             scale::fill(target, stride, *rect, picture.card.unwrap_or(BARS))?;
@@ -105,10 +131,7 @@ fn write(
         }
     }
 
-    match &picture.cursor {
-        Some(draw) => super::stream_cursor::draw_in_slot(target, damage, draw),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
 /// Frost the tree into the destination, sampling source pixels before the cursor.
