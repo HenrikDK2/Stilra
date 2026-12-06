@@ -219,6 +219,11 @@ in pkgs.testers.nixosTest {
                     machine.fail("test -e /run/journey-authorized")
                 else:
                     machine.succeed("test -e /run/journey-authorized")
+        with subtest("present without surface damage"):
+            guard.begin("present without surface damage", kms_rules)
+            # The protocol fixture requests presentation feedback without painting new pixels.
+            feedback = machine.succeed(run + "${suite} presentation 2>&1", timeout=timedelta(minutes=2))
+            assert re.search(r"^presented 5 ", feedback, re.MULTILINE), feedback
         with subtest("lock and unlock session"):
             guard.begin("lock and unlock session", kms_rules)
             after = after_now()

@@ -427,6 +427,8 @@ See [output and client scaling](design/multi-output.md#scale).
 
 See [output setup and lifecycle](design/multi-output.md#outputs).
 
+On KMS devices that lack standalone vblank events, a regular page flip delivers pending frame callbacks and presentation feedback even when the frame has no new damage.
+
 ## Tearing control
 
 `wp_tearing_control_v1` defaults to vsync. A hint change or control destruction (reset to vsync) takes effect on surface commit. With `allow-tearing = on`, only the fullscreen surface supplying a direct frame can request an async flip. Headless and nested trace the chosen policy. KMS uses synchronized modesets and retries a rejected async page flip synchronously. A successful retry disables async for that output session.

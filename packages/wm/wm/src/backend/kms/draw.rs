@@ -59,6 +59,28 @@ impl Session<'_> {
         Ok(true)
     }
 
+    fn queue_vblank(&mut self, state: &mut State) -> std::io::Result<bool> {
+        let Some(cookie) = self.vblank_cookie else {
+            return Ok(false);
+        };
+
+        match self.plan.card.next_vblank(self.plan.pipe, cookie) {
+            Ok(()) => {
+                self.pending = Some(cookie);
+                self.vblank_cookie = Some(cookie.wrapping_sub(1));
+                super::timing::submit(state);
+                Ok(true)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
+                // Some drivers deliver flip events but do not expose standalone vblank events.
+                self.vblank_cookie = None;
+                stilra_log::info!("kms", "using page flips for callbacks without damage");
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
         if state.presented.is_some() || state.output_color.is_none() {
             for r in state.dirty.iter() {
@@ -109,18 +131,11 @@ impl Session<'_> {
         self.note_cursor_image(&s.cursor);
 
         if !self.modeset && !changed {
-            if s.dirty.iter().next().is_none() && !self.cursor_moved {
+            if s.dirty.is_empty()
+                && !self.cursor_moved
+                && (!s.pending_callbacks() || self.queue_vblank(s)?)
+            {
                 self.cancel_repaint()?;
-
-                if s.pending_callbacks() {
-                    self.plan
-                        .card
-                        .next_vblank(self.plan.pipe, self.vblank_cookie)?;
-                    self.pending = Some(self.vblank_cookie);
-                    self.vblank_cookie = self.vblank_cookie.wrapping_sub(1);
-                    super::timing::submit(s);
-                }
-
                 return Ok(());
             }
 

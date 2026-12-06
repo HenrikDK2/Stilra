@@ -163,6 +163,7 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
 | Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
 | Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |
+| The virtio display delivers presentation feedback after a commit with no new damage | present without surface damage |
 | The lock takes keyboard focus and the user's password unlocks it | lock and unlock session |
 | Logout clears the session and the greeter starts the selected Weston session (session-teardown) | start Weston after logout |
 | Shared desktop cases run in private headless sessions on software and on Vulkan when lavapipe is available | shared desktop cases |

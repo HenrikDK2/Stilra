@@ -38,6 +38,10 @@ let
   ]);
 in pkgs.writeShellScript "guest-journey" ''
   set -eu
+  if [ "''${1-}" = presentation ]; then
+    exec ${bins}/bin/examples/flow-client 120 presentation kms
+  fi
+
   root=$(mktemp -d "$HOME/guest-journey.XXXXXXXX")
   trap 'rm -rf "$root"' EXIT
   cd "$root"
