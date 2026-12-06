@@ -50,18 +50,18 @@ def workspace_cycle(desktop):
     with deadline("configured swipe left foot visible"):
         desktop_color(desktop, BLUE)
 
-    desktop.key("Super+1")
-    outline(desktop, "foot did not reappear after swipe")
+    outline(desktop, "foot did not reappear after swipe", trigger=lambda: desktop.key("Super+1"))
     desktop.step("send the focused foot window through every workspace")
 
     for digit in "2345678901":
-        desktop.key("Super+Shift+" + digit)
-
         with deadline(f"send to workspace {digit} left foot visible"):
-            desktop_color(desktop, BLUE)
+            desktop_color(desktop, BLUE, trigger=lambda: desktop.key("Super+Shift+" + digit))
 
-        desktop.key("Super+" + digit)
-        outline(desktop, f"workspace {digit} did not show the sent window")
+        outline(
+            desktop,
+            f"workspace {digit} did not show the sent window",
+            trigger=lambda: desktop.key("Super+" + digit),
+        )
 
 
 def pointer_drag(desktop, button, start, positions, changes):
@@ -101,8 +101,12 @@ def pointer_drag(desktop, button, start, positions, changes):
 def move_and_resize(desktop):
     desktop.step("float, move, resize, tile and fullscreen foot")
     tiled = outline(desktop, "foot has no tiled outline")
-    desktop.key("Super+t")
-    floating = outline(desktop, "float did not shrink foot", lambda box: box[2] - box[0] < 1300)
+    floating = outline(
+        desktop,
+        "float did not shrink foot",
+        lambda box: box[2] - box[0] < 1300,
+        trigger=lambda: desktop.key("Super+t"),
+    )
     left, top, right, bottom = floating
     center = ((left + right) // 2, (top + bottom) // 2)
     moved = floating

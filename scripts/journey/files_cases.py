@@ -32,7 +32,7 @@ def open_row(desktop, directory, listed, *, row=0):
 
 
 def open_home_folder(desktop, directory, listed, *, row=0):
-    click(desktop, 170, 135)
+    desktop.key("Alt+Home")
     listed(desktop.home)
     open_row(desktop, directory, listed, row=row)
 
@@ -140,7 +140,7 @@ def browse(desktop, folder, thumbnail, listed):
     assert thumbnail.stat().st_mode & 0o777 == 0o600
 
 
-def operate(desktop, folder, image, target, listed):
+def operate(desktop, folder, image, target, listed, trace):
     desktop.step("inspect properties and move screenshot to Trash")
     before = appearance(desktop, DIALOG)
     click(desktop, *ROW)
@@ -168,9 +168,14 @@ def operate(desktop, folder, image, target, listed):
         desktop.key("Return")
         wait_for(events, renamed)
 
+    # The filesystem event can precede Files applying the operation reply.
+    trace(b"files-op-done kind=rename ")
+    desktop.key("F5")
+    listed(folder)
+
     desktop.step("copy and cut through the Files clipboard")
-    click(desktop, *ROW)
-    desktop.key("Ctrl+c")
+    desktop.key("Home", "Ctrl+c")
+    trace(b"files-clipboard set")
     open_home_folder(desktop, target, listed)
     copied = target / renamed.name
 
@@ -179,8 +184,10 @@ def operate(desktop, folder, image, target, listed):
         wait_for(events, copied)
 
     assert copied.read_bytes() == fixture_png()
-    click(desktop, *ROW)
-    desktop.key("Ctrl+x")
+    desktop.key("F5")
+    listed(target)
+    desktop.key("Home", "Ctrl+x")
+    trace(b"files-clipboard set")
     open_screenshots(desktop, folder, listed)
     renamed.unlink()
 
@@ -322,9 +329,18 @@ def files(desktop):
     ):
 
         def trace(*parts):
-            for line in process.stderr:
-                if all(part in line for part in parts):
-                    return
+            last_listing = None
+
+            try:
+                for line in process.stderr:
+                    if b"files-listed " in line:
+                        last_listing = line.rstrip()
+
+                    if all(part in line for part in parts):
+                        return
+            except TimeoutError as error:
+                error.add_note(f"Expected Files trace {parts!r}, last listing {last_listing!r}")
+                raise
 
             raise AssertionError(f"Files exited before tracing {parts!r}")
 
@@ -338,7 +354,7 @@ def files(desktop):
             run_files(desktop, target, listed, trace)
             browse(desktop, folder, image, listed)
             inspect_menu(desktop)
-            operate(desktop, folder, image, target, listed)
+            operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)
         finally:

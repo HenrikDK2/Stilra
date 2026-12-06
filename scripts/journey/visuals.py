@@ -73,12 +73,13 @@ def ppm(path, width, height, colors):
     )
 
 
-def desktop_color(desktop, color):
+def desktop_color(desktop, color, *, trigger=None):
     return desktop.until_frame(
         lambda frame: all(
             frame.pixel(x, y) == color
             for x, y in ((120, 120), (frame.width - 30, 30), (frame.width - 30, frame.height - 30))
-        )
+        ),
+        trigger=trigger,
     )
 
 
@@ -172,7 +173,7 @@ def focused_bounds(frame):
     return None
 
 
-def outline(desktop, message, predicate=lambda bounds: True):
+def outline(desktop, message, predicate=lambda bounds: True, *, trigger=None):
     bounds = None
 
     def matches(frame):
@@ -183,7 +184,7 @@ def outline(desktop, message, predicate=lambda bounds: True):
 
     try:
         with deadline(message):
-            desktop.until_frame(matches)
+            desktop.until_frame(matches, trigger=trigger)
     except AssertionError as error:
         raise AssertionError(f"{message}; last focused bounds: {bounds}") from error
 
