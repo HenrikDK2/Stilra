@@ -169,11 +169,14 @@ class Session:
     `startup_ns` is the time from spawn to a connectable socket.
     """
 
-    def __init__(self, path, stack, trace, messages, hdr, wallpaper, timing):
+    def __init__(self, path, stack, trace, messages, hdr, wallpaper, timing, cache):
         self.path = path
         self.stack = stack
         self.bench = Path(os.environ["WM_BENCH_EXE"])
         self.env = private_environment(path)
+        if cache is not None:
+            self.env["XDG_CACHE_HOME"] = str(cache)
+
         self.timing = timing
         terminal = write_terminal_launcher(path, self.env)
         self.log = stack.enter_context((path / "log").open("w+"))
@@ -331,7 +334,7 @@ class Session:
 
 
 @contextmanager
-def session(trace=False, messages=False, hdr=False, wallpaper=True):
+def session(trace=False, messages=False, hdr=False, wallpaper=True, *, cache=None):
     """Run a private session; echo `content ` log lines and attach the log tail to errors."""
     timing = PhaseTimes() if os.environ.get("WM_BENCH_PHASES") else None
 
@@ -345,7 +348,9 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True):
                 profile.callback(timing.report)
                 timing.mark("session-start")
 
-            current = Session(Path(directory), stack, trace, messages, hdr, wallpaper, timing)
+            current = Session(
+                Path(directory), stack, trace, messages, hdr, wallpaper, timing, cache
+            )
 
             if observer := resource_observer.get():
                 observer(current.wm.pid, "start")

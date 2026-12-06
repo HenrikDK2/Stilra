@@ -36,6 +36,18 @@ COMPANIONS = {
     "files": ("files",),
     "panel": ("panel",),
     "idle": ("panel", "wm-portal", "stilra-polkit", "stilra-session", "osd"),
+    "startup": (
+        "files",
+        "wm-calibrate",
+        "osd",
+        "panel",
+        "screenshot",
+        "stilra-session",
+        "stilra-greeter",
+        "wm-portal",
+        "stilra-polkit",
+        "lock",
+    ),
 }
 
 

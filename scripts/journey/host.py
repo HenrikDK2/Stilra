@@ -1,10 +1,7 @@
 """Drive the real greeter and session on a private headless display."""
 
 import os
-import shlex
 import signal
-import socket
-import struct
 import subprocess
 import sys
 import tempfile
@@ -15,7 +12,7 @@ from pathlib import Path
 from desktop import CASES, Desktop
 from drag_cadence import check_drag_cadence
 from failure_report import report
-from greeter_cases import exchange, greeter
+from greeter_cases import child, greeter, login
 from input_devices import Fake
 from log_guard import LogGuard
 from pulse_case import pulse
@@ -23,53 +20,6 @@ from session_env import environment
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import TIMEOUT_SCALE, first_map
-
-
-def child(stack, argv, env, *, stderr=None):
-    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=stderr)
-
-    def stop():
-        if process.poll() is None:
-            process.terminate()
-
-        process.wait(timeout=10)
-
-    stack.callback(stop)
-
-    return process
-
-
-def login(root, stack, env, renderer):
-    server = stack.enter_context(socket.socket(socket.AF_UNIX))
-    server.bind(env["GREETD_SOCK"])
-    server.listen(1)
-    process = greeter(stack, env, renderer, child)
-
-    with (root / "keyboard").open("wb", buffering=0) as keyboard:
-        for code in (20, 18, 31, 20, 28):  # test, Enter
-            for kind, key, value in ((1, code, 1), (1, code, 0), (0, 0, 0)):
-                keyboard.write(struct.pack("<qqHHi", 1, 0, kind, key, value))
-
-    success = {"type": "success"}
-
-    with server.accept()[0] as peer, peer.makefile("rb") as stream:
-        prompt = {
-            "type": "auth_message",
-            "auth_message_type": "secret",
-            "auth_message": "Password:",
-        }
-        assert exchange(peer, stream, "create_session", prompt)["username"] == env["USER"]
-        assert exchange(peer, stream, "post_auth_message_response", success)["response"] == "test"
-        request = exchange(peer, stream, "start_session", success)
-
-    assert process.wait() == 0
-    command = shlex.split(" ".join(request["cmd"]))
-    assert command == ["stilra-session"], command
-    frames = root / "frames"
-    frames.mkdir()
-    env["WM_TEST_ANIMATION_FRAMES"] = str(frames)
-
-    return child(stack, command, env | dict(item.split("=", 1) for item in request["env"]))
 
 
 def run(root, binaries, renderer, cases, wide=False):
@@ -126,7 +76,11 @@ def run(root, binaries, renderer, cases, wide=False):
                 break
 
         audio = stack.enter_context(pulse(env)) if "panel-dashboard" in cases else None
-        session = login(root, stack, env, renderer)
+        frames = root / "frames"
+        frames.mkdir()
+        frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
+        session = login(root, stack, env, renderer, session_env=frame_environment)
+        env.update(frame_environment)
         display = session.stdout.readline().decode().strip()
         assert display == f"wayland-stilra-{session.pid}", display
         env["WAYLAND_DISPLAY"] = display

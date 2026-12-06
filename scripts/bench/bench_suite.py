@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 from shutil import which
 import subprocess as sp
+import tempfile
+import time
 from unittest.mock import patch
 
 import bench_session as bench
@@ -148,6 +150,34 @@ def cold_start(_count):
             samples.append(first - session.started_ns)
 
     return {"Cold first frame": samples}
+
+
+def startup_timeline(count):
+    """Split fresh process startup at socket readiness and the first client callback."""
+    results = {}
+
+    def sample(cache):
+        with bench.session(trace=True, cache=cache) as session:
+            client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
+            bench.receive(client, "shown")
+            callback = bench.CLOCK() - session.started_ns
+            trace = events(session)
+            first = next(stamp for stamp, name, _ in trace if name == "frame")
+
+            return session.startup_ns, first - session.started_ns, callback
+
+    stages = ("socket ready", "first compositor frame", "first client callback")
+
+    with tempfile.TemporaryDirectory(prefix="wm-startup-cache-") as directory:
+        cache = Path(directory)
+        sample(cache)
+
+        for mode, directory in (("Cold", None), ("Warm", cache)):
+            for _ in range(count):
+                for stage, duration in zip(stages, sample(directory), strict=True):
+                    results.setdefault(f"{mode} startup to {stage}", []).append(duration)
+
+    return results
 
 
 def capture_copy(count, kind="shm"):
@@ -328,6 +358,15 @@ def selected_workloads(size, renderer, full, area, only):
         yield compose_cpu, "off", area
         yield compose_cpu, "on", area
         yield short_idle, "off", area
+        return
+
+    if area == "startup":
+        from bench_startup import app_startup, panel_startup
+        from bench_startup_desktop import desktop_startup
+
+        for scenario in (cold_start, startup_timeline, desktop_startup, app_startup, panel_startup):
+            if not only or scenario.__name__ in only:
+                yield scenario, "off", area
         return
 
     if area == "input":

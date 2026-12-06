@@ -37,6 +37,7 @@ from bench_churn import MAX_CYCLES
 
 SAMPLES = 1000
 REPEATS = 3
+STARTUP_PAIRS = 8
 DIRECTORY = Path("docs/benchmarks")
 
 
@@ -204,7 +205,14 @@ def paired_reports(
     out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None, only=None
 ):
     """Snapshot each release once and alternate Stage 2 repeats on one slot."""
-    count = count or (SAMPLES if full else MINIMAL_SAMPLES)
+    if area == "startup":
+        repeats = max(repeats, STARTUP_PAIRS)
+        # A complete launch is one observation. Keep the two sides close in
+        # time while covering fresh processes in all eight pairs.
+        count = count or 1
+    else:
+        count = count or (SAMPLES if full else MINIMAL_SAMPLES)
+
     directories = [out / side for side in ("a", "b")]
     snapshots = []
 
@@ -275,6 +283,8 @@ def main(*, sandbox=False):
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     expanded = args.full or args.only or args.gpu_dmabuf
     count, repeats = (8, 1) if args.smoke else (SAMPLES if expanded else MINIMAL_SAMPLES, REPEATS)
+    if args.smoke and args.area == "startup":
+        count = 1
     suffix = "-software" if args.software_only else ""
 
     if args.gpu_dmabuf:

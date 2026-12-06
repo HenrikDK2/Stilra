@@ -45,6 +45,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both sizes. Profile misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
+- Time startup through the first usable frame with fresh or primed private caches.
 - Separate CPU submission, GPU execution and presentation on the same worst frame.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
 - Use real GPU acquire fences. Match presentation feedback and animation cadence to display-clock flips.

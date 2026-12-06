@@ -5,13 +5,16 @@ from collections import defaultdict
 from contextlib import nullcontext
 import json
 import math
+import os
 from pathlib import Path
 from statistics import median
+import subprocess
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
+from bench_build import git_revision
 from bench_churn import MAX_CYCLES
 from bench_suite import STARTUP_SAMPLES, area_arguments
 
@@ -89,7 +92,15 @@ def load(path):
 
     minimum = {1: 1000, 2: 8}.get(report["schema"])
 
-    if minimum is None or report["repeats"] < 3 or report["samples"] < minimum:
+    startup_pairs = (
+        report["schema"] == 2
+        and report["repeats"] >= 8
+        and report["samples"] >= 1
+        and all(row.get("area") == "startup" for row in report["rows"])
+    )
+    if not startup_pairs and (
+        minimum is None or report["repeats"] < 3 or report["samples"] < minimum
+    ):
         raise ValueError(f"{path}: need a full Stage 2 run")
 
     expected = set(range(1, report["repeats"] + 1))
@@ -144,6 +155,10 @@ def load(path):
             # The CPU/event row owns the mixed run's shared resource window.
             if operation not in ("Xwayland idle", "Xwayland Vulkan XCB frame interval"):
                 metrics = {name: latency[name] for name in LATENCY}
+        elif areas[key] == "startup":
+            # One resource snapshot covers the whole scenario, including setup.
+            for metric in RESOURCE_METRICS:
+                metrics.pop(metric)
         elif (
             report["schema"] == 2
             and not report.get("expanded")
@@ -240,7 +255,7 @@ def gate(metrics):
     return int(bool(regressions))
 
 
-def round_report(metrics):
+def round_report(metrics, *, startup=False):
     gains = defaultdict(list)
     undefined = False
 
@@ -265,7 +280,7 @@ def round_report(metrics):
     if undefined:
         print("Stop rule unavailable: a primary metric increased from zero")
     elif gains and total < 5:
-        print("area optimized")
+        print("advance to next ranked startup component" if startup else "area optimized")
 
     return 0
 
@@ -283,7 +298,7 @@ def measure_pair(before, after, out, software_only, *, full=False, area=None, **
     return paths
 
 
-def main():
+def main(*, sandbox=False):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest="mode", required=True)
 
@@ -312,6 +327,15 @@ def main():
     if (args.software_only or args.full) and not args.release_dirs:
         parser.error("--software-only and --full require --release-dirs")
 
+    if sandbox and args.release_dirs:
+        from bench_stage2 import claim_stage2
+
+        claim_stage2()
+        return subprocess.call(
+            ["scripts/dev/sandbox", sys.executable, __file__, *sys.argv[1:]],
+            env=os.environ | {"WM_BENCH_REVISION": git_revision()},
+        )
+
     try:
         with tempfile.TemporaryDirectory() if args.release_dirs else nullcontext() as directory:
             paths = (args.before, args.after)
@@ -323,11 +347,19 @@ def main():
 
             metrics = list(comparison(*paths, args.row, args.area))
 
-        return (gate if args.mode == "gate" else round_report)(metrics)
+        if args.mode == "gate":
+            return gate(metrics)
+
+        return round_report(metrics, startup=args.area == "startup")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"bench {args.mode}: {error}", file=sys.stderr)
         return 2
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sandbox = sys.argv[1:2] == ["--sandbox"]
+
+    if sandbox:
+        del sys.argv[1]
+
+    sys.exit(main(sandbox=sandbox))
