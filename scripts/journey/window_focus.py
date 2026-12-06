@@ -8,6 +8,26 @@ from visuals import BLUE, TIMEOUT_SCALE, config_edit, deadline, first_map, outli
 from window_tiling import FOOT, FOOT_MAP, client
 
 
+def dock_reflow(desktop, dock_x, dock_y):
+    desktop.step("hover minimized GTK while a trailing dock tile disappears")
+    trailing_y = dock_y + 60  # One 52 logical pixel dock row at scale 1.15.
+
+    def trailing_tile(frame):
+        return frame.pixel(3, trailing_y) != frame.pixel(6, trailing_y)
+
+    with ExitStack() as stack:
+        client(stack, desktop, [*FOOT, "-a", "journey-dock-reflow"], b"journey-dock-reflow")
+
+        with deadline("trailing Foot tile did not appear"):
+            desktop.until_frame(trailing_tile)
+
+        # The input roundtrip orders pointer entry before closing the Foot window.
+        desktop.pointer(f"move {dock_x} {dock_y}")
+
+    with deadline("trailing Foot tile did not disappear"):
+        desktop.until_frame(lambda frame: not trailing_tile(frame))
+
+
 def minimize_windows(desktop, foot_tile):
     dock_x, dock_y = 36, 245
 
@@ -49,11 +69,17 @@ def minimize_windows(desktop, foot_tile):
                     )
                 )
 
+            restore = lambda: click(desktop, dock_x, dock_y)
+
+            if backend == "wayland":
+                dock_reflow(desktop, dock_x, dock_y)
+                restore = lambda: desktop.pointer("button left down", "button left up")
+
             outline(
                 desktop,
                 "dock did not restore GTK to its tile",
                 lambda box: box == tile,
-                trigger=lambda: click(desktop, dock_x, dock_y),
+                trigger=restore,
             )
 
             if backend == "wayland":

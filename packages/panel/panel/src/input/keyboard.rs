@@ -170,7 +170,7 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     }
 
     if matches!(key, 28 | 57) {
-        activate_drawer(screen, true);
+        activate_drawer(screen, None);
         return;
     }
 
