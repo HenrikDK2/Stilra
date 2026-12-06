@@ -22,17 +22,13 @@ scripts/bench/bench-input
 scripts/bench/bench-layer-callback
 scripts/bench/bench-output-color
 scripts/bench/bench-underlay
-scripts/fixtures/capture_flow.py
-scripts/fixtures/capture_window_flow.py
 scripts/checks/check-deps.py
 scripts/checks/check-lines.py
 scripts/checks/check-python.py
 scripts/checks/check-quality.py
 scripts/fixtures/dmabuf_flow.py
-scripts/fixtures/files_activation_flow.py
 scripts/fixtures/files_app_flow.py
 scripts/fixtures/files_thumbnail_flow.py
-scripts/fixtures/files_visual_flow.py
 scripts/bench/bench_files_thumbnails.py
 scripts/fixtures/files_ops_flow.py
 scripts/fixtures/files_extract_flow.py
@@ -41,13 +37,11 @@ scripts/bench/bench-files-extract
 scripts/fixtures/flow_session.py
 scripts/fixtures/layout_flow.py
 scripts/fixtures/idle_flow.py
-scripts/fixtures/color_tuning_flow.py
 scripts/fixtures/policy_flow.py
 scripts/dev/session
 scripts/dev/read.py
 scripts/dev/review.py
 scripts/fixtures/session_io.py
-scripts/fixtures/solid_buffer_flow.py
 legacy scripts/fixtures/wallpaper_flow.py
 scripts/checks/quality_sources.py
 scripts/fixtures/dmabuf-gpu
@@ -59,7 +53,6 @@ scripts/bench/bench-tearing
 scripts/bench/bench-files
 scripts/bench/bench-files-compress
 scripts/bench/bench-protocols
-scripts/fixtures/panel_app_flow.py
 scripts/fixtures/panel_audio_fixture.py
 packages/wm/wm-bench/src/desktop_commit.py
 packages/wm/wm-bench/src/desktop_config.py
@@ -81,13 +74,11 @@ scripts/checks/check-perf-doc.py
 scripts/checks/check-attribution.py
 scripts/checks/check-docs.py
 libs/platform/keymap/generate.py
-scripts/fixtures/screencopy_flow.py
 scripts/fixtures/share_portal.py
 scripts/bench/share-real
 scripts/bench/share_real_portal.py
 scripts/bench/share_real_sandbox.py
 scripts/bench/bench-panel-blur
-scripts/fixtures/panel_drawer_flow.py
 scripts/bench/bench_stats.py
 scripts/bench/bench_swipe.py
 scripts/fixtures/frame_pixels.py
@@ -107,7 +98,6 @@ scripts/fixtures/protocol_batch_flows.py
 scripts/lib/bench_slot.py
 scripts/lib/directory_events.py
 scripts/dev/desktop
-scripts/fixtures/panel_geometry.py
 scripts/hooks/reload-instructions.py
 scripts/hooks/strip-attribution
 scripts/hooks/token-guard.py
@@ -117,11 +107,8 @@ scripts/dev/ppm2png
 scripts/dev/lead-merge
 scripts/dev/check-gate.py
 scripts/dev/check_gate_cache.py
-scripts/fixtures/panel_dashboard_flow.py
-scripts/fixtures/panel_dashboard_geometry.py
 scripts/fixtures/panel_fixture.py
 scripts/fixtures/private_bus.py
-scripts/fixtures/multi_output_flow.py
 scripts/fixtures/lock_flow.py
 scripts/fixtures/input_devices.py
 scripts/fixtures/input_flow.py
@@ -134,3 +121,8 @@ scripts/bench/bench_area_apps.py
 scripts/bench/bench_resources.py
 scripts/bench/bench_suite.py
 scripts/fixtures/icc_fixture.py
+scripts/journey/host.py
+scripts/journey/desktop.py
+scripts/journey/log_guard.py
+scripts/journey/sharing.py
+scripts/checks/check-journey.py

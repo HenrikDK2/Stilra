@@ -20,6 +20,9 @@ def preflight(cache, mode):
     perf_doc = import_module("check-perf-doc")
     quality = import_module("check-quality")
 
+    if import_module("check-journey").main():
+        return 1
+
     if attribution.main(cache) or perf_doc.main(cache):
         return 1
 

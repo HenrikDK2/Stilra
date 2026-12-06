@@ -85,6 +85,7 @@ def stage(name, cpus, *recipes, capture=False, dependencies=False):
 
 def run_suites(target, cpus, builds, cache):
     result = stage("journey", cpus, "journey")
+
     if result.returncode:
         return result.returncode
 

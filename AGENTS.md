@@ -6,7 +6,8 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
-- `just journey`: run desktop interactions on software and Vulkan.
+- `just journey [case...]`: run touched cases on both renderers. Lead runs all cases.
+- `just journey-list [hint]`: list cases and coverage without building.
 - `just vm-test`: run guest login and session interactions before pushing.
 - `just dependents <crate>`: list direct workspace users, including build and dev edges, without building.
 - `just bench [quick]`: headless latency/resource report.
@@ -56,6 +57,7 @@ Prefix `nix develop -c`.
 
 ## Tests
 
+- All tests and headless runs go through scripts/dev/sandbox (bubblewrap); nothing touches the real HOME, sessions or devices.
 - Journey fails on the first unexpected warn/error log line.
 
 - Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.
@@ -77,7 +79,7 @@ Budget per slice: 60 tool calls by default (40 for planning and review, 10 for e
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run `just journey` once (bug fix: new journey step fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
+4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run touched journey cases once (bug fix: new case or step fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
 5. Commit, rebase, hand off with SHA (lead batch-merges under one full gate).
 Track runs; handoff gives planning/review, edit/handoff and verify call counts, build/test runs, and verification wall time.
 

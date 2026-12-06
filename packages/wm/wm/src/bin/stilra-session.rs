@@ -160,6 +160,7 @@ fn run(
             compositor.arg("--renderer").arg(renderer);
         }
     }
+
     signals.restore_in_child(&mut compositor);
 
     signals.wait_child(compositor.spawn()?, SHUTDOWN_GRACE_NS)

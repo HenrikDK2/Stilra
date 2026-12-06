@@ -36,6 +36,11 @@ fail() {
 merge_branch() {
     local branch="$1" merge_status remaining file
 
+    if ! git diff --quiet "HEAD...$branch" -- ':(glob)packages/**/src/**' ':(glob)libs/**/src/**' &&
+        git diff --quiet "HEAD...$branch" -- scripts/journey nix/tests/session.nix docs/journey.md; then
+        printf 'warning: %s changes behavior code without journey changes\n' "$branch" >&2
+    fi
+
     git merge --no-ff --no-edit -- "$branch" >>"$merge_log" 2>&1
     merge_status=$?
 

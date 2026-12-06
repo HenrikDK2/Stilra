@@ -11,8 +11,8 @@ from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 
 
 class LogGuard:
-    def __init__(self, directory):
-        self.directory = directory
+    def __init__(self, *directories):
+        self.directories = directories
         self.step = "start greeter"
         self.rules = ()
         self.failure = None
@@ -21,19 +21,23 @@ class LogGuard:
 
     def __enter__(self):
         self.stack = ExitStack()
-        apps = self.directory / "apps"
-        apps.mkdir(parents=True, exist_ok=True)
+        paths = [path for root in self.directories for path in (root, root / "apps")]
+        for path in paths:
+            path.mkdir(parents=True, exist_ok=True)
         self.watches = [
             self.stack.enter_context(DirectoryEvents(path, CREATE | MODIFY | MOVED_TO))
-            for path in (self.directory, apps)
+            for path in paths
         ]
         self.stop, self.writer = os.pipe()
+
         for fd in (self.stop, self.writer):
             self.stack.callback(os.close, fd)
+
         previous = signal.signal(signal.SIGUSR1, self.interrupt)
         self.stack.callback(signal.signal, signal.SIGUSR1, previous)
         self.worker = threading.Thread(target=self.watch)
         self.worker.start()
+
         return self
 
     def interrupt(self, *_):
@@ -45,22 +49,33 @@ class LogGuard:
             self.scan()
             self.step = name
             self.rules = tuple(rules)
+
             if any(not all(rule) for rule in self.rules):
                 raise ValueError("each expected warning needs a category, pattern and reason")
 
     def scan(self):
-        for path in (*self.directory.glob("*.log"), *self.directory.glob("apps/*.log")):
+        for root in self.directories:
+            self.scan_directory(root)
+
+    def scan_directory(self, root):
+        for path in (*root.glob("*.log"), *root.glob("apps/*.log")):
             with path.open("rb") as stream:
                 stat = os.fstat(stream.fileno())
                 inode, offset = self.positions.get(path, (None, 0))
+
                 if inode == stat.st_ino and offset <= stat.st_size:
                     stream.seek(offset)
+
                 while raw := stream.readline():
                     if not raw.endswith(b"\n"):
                         break
+
                     self.positions[path] = stat.st_ino, stream.tell()
                     line = raw.decode(errors="replace").rstrip()
-                    record = re.search(r"\blevel=(Warn|Error) component=\S+ category=(\S+).*? msg=(.*)", line)
+                    record = re.search(
+                        r"\blevel=(Warn|Error) component=\S+ category=(\S+).*? msg=(.*)", line
+                    )
+
                     if record:
                         if record[1] == "Warn" and any(
                             category == record[2] and re.fullmatch(pattern, record[3])
@@ -68,20 +83,27 @@ class LogGuard:
                         ):
                             continue
                     elif path.parent.name != "apps" or not re.search(
-                        r"panicked at|segmentation fault|fatal signal|core dumped|assertion .* failed", line, re.I
+                        r"panicked at|segmentation fault|fatal signal|core dumped|assertion .* failed",
+                        line,
+                        re.I,
                     ):
                         continue
+
                     raise RuntimeError(f"{self.step} [{path.name}] {line}")
 
     def watch(self):
         try:
             descriptors = [watch.fd for watch in self.watches]
+
             while True:
                 ready, _, _ = select.select([self.stop, *descriptors], [], [])
+
                 if self.stop in ready:
                     return
+
                 for fd in ready:
                     os.read(fd, 65536)
+
                 with self.lock:
                     self.scan()
         except Exception as error:
@@ -92,6 +114,7 @@ class LogGuard:
         try:
             os.write(self.writer, b"x")
             self.worker.join()
+
             if exc[0] is None:
                 self.scan()
         finally:

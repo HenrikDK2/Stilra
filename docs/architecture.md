@@ -104,6 +104,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 
 ## Docs
 
+- [Desktop journey coverage](journey.md)
 - [Shell client API](design/app-api.md): client facade
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance

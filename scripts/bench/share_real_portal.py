@@ -64,7 +64,7 @@ class Bus:
 
         return f"sharereal{prefix}{self.tokens}"
 
-    def request(self, method, signature, args, options):
+    def request(self, method, signature, args, options, interface=SCREENCAST):
         """Call a portal method that answers through a Request object's Response signal."""
         token = self.token("r")
         path = f"{DESKTOP_PATH}/request/{self.sender}/{token}"
@@ -73,7 +73,7 @@ class Bus:
         with self.connection.filter(rule) as queue:
             self.bus.AddMatch(rule)
             options = dict(options, handle_token=("s", token))
-            self.call(method, signature, (*args, options))
+            self.call(method, signature, (*args, options), interface)
             response, results = self.connection.recv_until_filtered(queue, timeout=TIMEOUT).body
 
         if response != 0:
@@ -81,8 +81,8 @@ class Bus:
 
         return {key: value for key, (_, value) in results.items()}
 
-    def call(self, method, signature, args):
-        address = DBusAddress(DESKTOP_PATH, bus_name=DESKTOP, interface=SCREENCAST)
+    def call(self, method, signature, args, interface=SCREENCAST):
+        address = DBusAddress(DESKTOP_PATH, bus_name=DESKTOP, interface=interface)
         reply = self.connection.send_and_get_reply(
             new_method_call(address, method, signature, args), timeout=TIMEOUT
         )

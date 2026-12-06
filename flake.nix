@@ -62,7 +62,7 @@
       in pkgs.mkShell {
         inherit buildInputs;
         packages = with pkgs; [
-          rust pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
+          rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
@@ -73,6 +73,7 @@
           python3Packages.jeepney
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+        JOURNEY_FONTS = "${pkgs.noto-fonts}/share/fonts";
         WM_APPS_MESA = "${pkgs.mesa}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
         # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
