@@ -107,6 +107,15 @@ impl Canvas {
         self.slot.wait()
     }
 
+    /// Release resources removed by the last frame once the submission has finished.
+    pub fn reap_completed(&mut self) -> Result<()> {
+        self.completed()?;
+        self.retired.clear();
+        self.effects.reap_completed();
+
+        Ok(())
+    }
+
     pub fn begin(&mut self) -> Result<Paint<'_>> {
         Ok(self.uploads()?.paint())
     }

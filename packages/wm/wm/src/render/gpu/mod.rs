@@ -94,12 +94,12 @@ impl State {
     pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
         if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
             poll.unwatch(fd.as_fd())?;
-            let gpu = self.gpu.as_ref().unwrap();
+            let gpu = self.gpu.as_mut().unwrap();
 
             // A signalled fence does not say the frame finished: ask the device.
             if let Err(cause) = gpu
                 .canvas
-                .completed()
+                .reap_completed()
                 .and_then(|_| lost::check(lost::Point::Fence))
             {
                 let mut gpu = self.gpu.take().unwrap();

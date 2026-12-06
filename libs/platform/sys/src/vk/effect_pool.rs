@@ -39,6 +39,11 @@ impl EffectImages {
         self.frame += 1;
         let frame = self.frame;
         self.images.retain(|image| image.used + IDLE_FRAMES > frame);
+        self.reap_completed();
+    }
+
+    /// Releases retired blur caches after the last submission completes.
+    pub fn reap_completed(&mut self) {
         self.retired.clear();
     }
 
