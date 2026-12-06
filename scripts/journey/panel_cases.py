@@ -149,8 +149,12 @@ def panel_interactions(desktop, audio):
         desktop.key("Escape")
         desktop.golden(CALENDAR, calendar, tolerance=2)
 
-    wallpaper_pixel(desktop)
-    closed = appearance(desktop, DRAWER)
+    desktop.pointer("move 650 450")
+    wallpaper = bytes(WALLPAPER) * (DRAWER[2] * DRAWER[3])
+
+    with deadline("calendar and its hover tip did not clear"):
+        closed = desktop.region(DRAWER, lambda crop: crop.data == wallpaper)
+
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
 
