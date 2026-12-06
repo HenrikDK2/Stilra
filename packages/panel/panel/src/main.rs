@@ -148,19 +148,23 @@ fn run() -> Result<()> {
             }
 
             let mut content = content.borrow_mut();
-            state.finish_preview_hover();
+            let now = stilra_wlclient::monotonic_ns();
+            let preview = state.preview_hover_deadline(now);
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
-            let caret = state.reply_caret_deadline(stilra_wlclient::monotonic_ns());
+            let caret = state.reply_caret_deadline(now);
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
-            Ok((caret, content.icons.has_pending()))
+            Ok((
+                preview.into_iter().chain(caret).min(),
+                content.icons.has_pending(),
+            ))
         },
         |state| {
             state.load_icon(&mut content.borrow_mut());

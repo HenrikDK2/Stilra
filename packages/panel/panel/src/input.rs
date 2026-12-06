@@ -157,7 +157,7 @@ impl State {
         self.seat.pointer_focus().is_some_and(|key| key.popup)
     }
 
-    fn hover(&mut self, position: Option<(f64, f64)>) {
+    pub(crate) fn hover(&mut self, position: Option<(f64, f64)>) {
         let popup = self.pointer_popup();
 
         if let Some(screen) = self
@@ -236,9 +236,11 @@ impl State {
             });
             screen.hover_rail(index);
 
-            if position.is_some() || screen.previews.is_none() {
-                screen.tip_hovered(index);
+            if screen.keep_preview_on_rail(index) {
+                return;
             }
+
+            screen.tip_hovered(index);
 
             let workspace = index
                 .zip(screen.rail.as_ref())

@@ -36,9 +36,12 @@ the rail with no wallpaper between them.
 It launches foot from the dock and closes it after restarting the panel.
 It hovers a dock app with two GTK windows
 on separate workspaces, checks both preview frames and the absence of a share
-indicator, and verifies that selection switches workspaces and focuses the window.
+indicator, and moves the pointer through the rail margin into the popup over
+multiple input frames. It clicks the second preview and verifies that selection
+switches workspaces and focuses the window.
 It restores the minimized window from its preview, closes it with the hover
-button, and checks the remaining single preview.
+button, and checks that the remaining single preview closes after the pointer
+moves away.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.
@@ -232,6 +235,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dashboard` | panel-dashboard |
 | `panel/dock` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
+| `panel/dock-previews` | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
 | `panel/launch-feedback` | panel-dashboard |
 | `panel/media` | panel-dashboard |

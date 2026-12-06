@@ -65,10 +65,24 @@ def preview_interactions(desktop):
 
     assert not live_chip(shot.crop(*live)), "dock previews showed the LIVE chip"
 
-    desktop.step("click the second preview to switch workspace and focus its window")
+    desktop.step("cross the rail edge and click the second preview to switch workspace and focus")
+    # At 1.15, the tile ends near x=67 and the rail ends near x=83.
+    # Wait for the rail hover to clear before crossing into the popup.
+    tile = (19, 201, 12, 12)
+
+    with deadline("dock tile did not lose hover in the rail margin"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*tile).max_difference(shot.crop(*tile)) > 5,
+            trigger=lambda: desktop.pointer("move 75 220"),
+        )
+
+    desktop.pointer("move 81 220", "move 90 220", "move 260 230", "move 455 250")
 
     with deadline("second preview did not switch workspace and focus GTK"):
-        desktop.until_frame(window(second), trigger=lambda: click(desktop, *frames[1]))
+        desktop.until_frame(
+            window(second),
+            trigger=lambda: desktop.pointer("button left down", "button left up"),
+        )
 
     desktop.step("restore a minimized GTK window from its preview")
 
@@ -112,6 +126,14 @@ def preview_interactions(desktop):
         desktop.until_frame(
             single_preview,
             trigger=lambda: desktop.pointer(f"move {dock[0]} {dock[1]}"),
+        )
+
+    desktop.step("leave the tile and popup and wait for dismissal")
+
+    with deadline("dock preview did not dismiss after leaving both surfaces"):
+        desktop.until_frame(
+            lambda frame: not color_at(frame, frames[0], first),
+            trigger=lambda: desktop.pointer("move 900 410"),
         )
 
     one.terminate()

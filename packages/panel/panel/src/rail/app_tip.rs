@@ -2,6 +2,7 @@
 
 use crate::{
     Content, Screen, State,
+    input::SurfaceKey,
     popup::{Control, Detail},
     widgets::Kind,
 };
@@ -10,11 +11,13 @@ use std::{io, time::Duration};
 use stilra_app::Timeout;
 use stilra_panel_protocol::panel::wm_panel_v1::REQ_PREVIEW_SINCE;
 use stilra_raster::IconKind;
-use stilra_ui::widgets::Tooltip;
+use stilra_ui::{Rect, widgets::Tooltip};
 use wayland_client::Proxy;
 
 /// Hover time before the tooltip opens.
 const DELAY: Duration = Duration::from_millis(500);
+
+const PREVIEW_GRACE_NS: u64 = 300_000_000;
 
 pub struct Tip {
     name: String,
@@ -30,6 +33,45 @@ impl Tip {
 }
 
 impl Screen {
+    /// Only a different dock tile replaces an open preview during pointer motion.
+    pub fn keep_preview_on_rail(&self, index: Option<usize>) -> bool {
+        let Some(Detail::Previews(anchor)) = self.detail else {
+            return false;
+        };
+
+        self.previews.is_some()
+            && !index.is_some_and(|index| {
+                index != anchor
+                    && self
+                        .rail
+                        .as_ref()
+                        .is_some_and(|rail| matches!(rail.widgets[index].kind, Kind::Dock(_)))
+            })
+    }
+
+    fn preview_hovered(&self, pointer: SurfaceKey, position: (f64, f64), anchor: usize) -> bool {
+        if pointer.popup {
+            return self
+                .popup
+                .as_ref()
+                .is_some_and(|popup| popup.detail == Detail::Previews(anchor));
+        }
+
+        let Some(tile) = self.rail.as_ref().and_then(|rail| rail.widgets.get(anchor)) else {
+            return false;
+        };
+
+        // Extend the tile's hit area toward the popup across the blank rail margin.
+        let corridor = Rect::from_edges(
+            tile.rect.x,
+            tile.rect.y,
+            crate::paint::RAIL_WIDTH,
+            tile.rect.bottom(),
+        );
+
+        !tile.invisible() && corridor.contains(position.0.floor() as i32, position.1.floor() as i32)
+    }
+
     /// The rail widget under the pointer changed; restarts the tooltip delay when it is
     /// another app tile.
     pub fn tip_hovered(&mut self, index: Option<usize>) {
@@ -113,6 +155,50 @@ impl Screen {
 }
 
 impl State {
+    /// Runs after pointer dispatch, including leave and enter across surfaces.
+    pub fn preview_hover_deadline(&mut self, now: u64) -> Option<u64> {
+        let pointer = self.seat.pointer_focus();
+        let position = self.seat.position();
+        let mut next = None;
+        let mut restore_rail_hover = false;
+
+        for (output, screen) in self.screens.iter_mut() {
+            let Some(Detail::Previews(anchor)) = screen.detail else {
+                continue;
+            };
+
+            let hovered = pointer.is_some_and(|pointer| {
+                pointer.output == output && screen.preview_hovered(pointer, position, anchor)
+            });
+            let Some(previews) = screen.previews.as_mut() else {
+                continue;
+            };
+
+            if hovered {
+                previews.dismiss_at = None;
+                continue;
+            }
+
+            let expiry = *previews.dismiss_at.get_or_insert_with(|| {
+                now + PREVIEW_GRACE_NS / u64::from(stilra_os::time::scale())
+            });
+
+            if expiry <= now {
+                screen.tip_hovered(None);
+                screen.close_tip();
+                restore_rail_hover |= pointer.is_some_and(|key| key.output == output && !key.popup);
+            } else {
+                next = Some(next.map_or(expiry, |earliest: u64| earliest.min(expiry)));
+            }
+        }
+
+        if restore_rail_hover {
+            self.hover(Some(position));
+        }
+
+        next
+    }
+
     /// Starts or cancels the tooltip timer after hover changes.
     pub fn arm_tooltip(&mut self, timer: &Timeout) -> io::Result<()> {
         for (_, screen) in self.screens.iter_mut() {
