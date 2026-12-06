@@ -7,11 +7,13 @@ tool_output_token_limit = 6000
 
 # Paseo handles worker orchestration for this project.
 [features]
-multi_agent = false
 multi_agent_v2 = false
 default_mode_request_user_input = false
 recommended_plugins = false
 apps = false
+
+[agents]
+enabled = false
 
 [[hooks.PreToolUse]]
 matcher = "^Bash$"
