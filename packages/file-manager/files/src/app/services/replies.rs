@@ -118,8 +118,11 @@ impl App {
                 self.trace.emit(format_args!("files-tile-symbols-ready"));
             }
             Loaded::Listed(result, watch) => self.listed(token, result, watch),
-            Loaded::Completed(result) if token == self.navigation.generation => {
-                self.path_completion(result)
+            Loaded::PathExpanded(path, query) if token == self.navigation.generation => {
+                self.path_expanded(path, query)
+            }
+            Loaded::Completed(result, query) if token == self.navigation.generation => {
+                self.path_completion(result, query)
             }
             Loaded::LinkTarget(path, directory) if token == self.navigation.generation => {
                 if directory {

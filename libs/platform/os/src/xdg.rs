@@ -1,4 +1,4 @@
-//! XDG base directories.
+//! XDG directories and path field expansion.
 //!
 //! An unset or empty variable counts as unset. User directories fall back
 //! to their `$HOME` default; [`runtime_dir`] has none.
@@ -12,6 +12,10 @@ use std::{
     ffi::OsString,
     path::{Path, PathBuf},
 };
+
+mod path;
+
+pub use path::{expand_path, resolve_path};
 
 /// Search path used when `XDG_DATA_DIRS` is unset or empty.
 const DEFAULT_DATA_DIRS: &str = "/usr/local/share:/usr/share";
@@ -71,10 +75,14 @@ pub fn runtime_dir() -> Option<PathBuf> {
 /// let shots = stilra_os::xdg::pictures_dir().map(|dir| dir.join("Screenshots"));
 /// ```
 pub fn pictures_dir() -> Option<PathBuf> {
-    non_empty("XDG_PICTURES_DIR")
+    named_user_dir("XDG_PICTURES_DIR", "Pictures")
+}
+
+fn named_user_dir(variable: &str, default: &str) -> Option<PathBuf> {
+    non_empty(variable)
         .map(PathBuf::from)
-        .or_else(|| user_dirs_entry("XDG_PICTURES_DIR"))
-        .or_else(|| home().map(|home| home.join("Pictures")))
+        .or_else(|| user_dirs_entry(variable))
+        .or_else(|| home().map(|home| home.join(default)))
 }
 
 /// Directory named `variable` in `$XDG_CONFIG_HOME/user-dirs.dirs`: an

@@ -4,6 +4,8 @@ The default dark theme uses a breadcrumb path above the file pane and a sidebar 
 
 The path uses plain regular-weight text with muted separators and a brighter current name. A soft rounded fill follows pointer hover, strengthens on press, and adds a thin accent edge for accepted drops. Crumb fills and separators align to the text's visual midline at fractional scales. An ellipsis replaces hidden middle crumbs.
 
+Ctrl+L opens the editable path. Enter navigates and Tab completes a directory. Both accept shorthand such as `$HOME/Documents`, `${XDG_DOWNLOAD_DIR}` and `~user`. See [Files behavior](../../behavior.md#files).
+
 ## Details and grid
 
 Details view uses sortable columns, thin separators and full-row hover. Both views select the artwork with a subtle rounded backing and the filename with an accent pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows keep the same spacing at every zoom and show up to two filename lines. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.

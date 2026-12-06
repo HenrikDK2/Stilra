@@ -72,7 +72,7 @@ libs/                shared libraries
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
       src/vk/memory.rs  Vulkan allocation tags and device heap budget
-    os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
+    os/              lib `stilra-os`: XDG directories and path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
       src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats

@@ -1,6 +1,10 @@
 use std::{io, path::PathBuf};
 
-use files_ops::{lanes::Priority, loader::Task};
+use files_ops::{
+    lanes::Priority,
+    loader::{PathQuery, Task},
+};
+
 use stilra_app::{text_field, ui::grid::Step, wl::KeyEvent};
 
 use super::super::{
@@ -227,21 +231,7 @@ impl App {
 
     fn path_key(&mut self, event: KeyEvent) -> bool {
         match event.sym {
-            bindings::ENTER => {
-                if let Some(path) = self.pathbar.resolve(self.current()) {
-                    self.navigate(path, Direction::Visit);
-                }
-            }
-            bindings::TAB => {
-                if let Some(path) = self.pathbar.resolve(self.current()) {
-                    self.lanes.load(
-                        self.navigation.generation,
-                        self.mounts.device(&path),
-                        Priority::Visible,
-                        Task::Complete(path),
-                    );
-                }
-            }
+            bindings::ENTER | bindings::TAB => self.path_submit(event.sym == bindings::TAB),
             _ => {
                 if !self
                     .pathbar
@@ -259,7 +249,48 @@ impl App {
         true
     }
 
-    pub(in super::super) fn path_completion(&mut self, result: io::Result<Option<PathBuf>>) {
+    fn path_submit(&mut self, complete: bool) {
+        let Some(edit) = self.pathbar.edit.as_ref() else {
+            return;
+        };
+
+        let value = edit.value();
+        self.pathbar.request = self.pathbar.request.wrapping_add(1);
+        let expand = value.starts_with('~') || value.contains('$');
+
+        if !expand && !complete {
+            self.navigate(self.current().join(value), Direction::Visit);
+            return;
+        }
+
+        let query = PathQuery {
+            request: self.pathbar.request,
+            value: value.to_owned(),
+            complete,
+        };
+
+        if expand {
+            let current = self.current().to_owned();
+            self.lanes.load(
+                self.navigation.generation,
+                None,
+                Priority::Visible,
+                Task::ExpandPath(current, query),
+            );
+        } else {
+            self.path_expanded(self.current().join(&query.value), query);
+        }
+    }
+
+    pub(in super::super) fn path_completion(
+        &mut self,
+        result: io::Result<Option<PathBuf>>,
+        query: PathQuery,
+    ) {
+        if !self.pathbar.query_active(&query) {
+            return;
+        }
+
         if let Some(value) = self.pathbar.edit.as_mut()
             && let Ok(Some(path)) = result
         {
@@ -268,6 +299,8 @@ impl App {
             value.insert('/');
             value.restart_caret(stilra_app::wl::monotonic_ns());
             self.damage.add(self.layout.path);
+            self.trace
+                .emit(format_args!("files-path-completed path={:?}", path));
         }
     }
 

@@ -1,7 +1,41 @@
 """Verify the Files path bar with pointer input and fractional-scale frames."""
 
+import os
+from pathlib import Path
+
 from files_drag_trash import click, open_path
 from visuals import deadline
+
+
+def seed_path_expansion(home, config):
+    root = home / ".Journey Path"
+    child = root / "Library Corner"
+    child.mkdir(parents=True)
+    (child / "welcome.txt").write_text("Path expansion fixture")
+    (Path(config) / "user-dirs.dirs").write_text('XDG_DOWNLOAD_DIR="$HOME"\n')
+
+    return root, child
+
+
+def expand_path_field(desktop, fixture, listed, trace):
+    root, child = fixture
+    desktop.step("navigate with HOME and complete a configured XDG directory alias")
+
+    with deadline("Files did not open the expanded HOME path"):
+        desktop.key("Ctrl+l", "Ctrl+a")
+        desktop.text(f"$HOME/{root.name}")
+        desktop.key("Return")
+        trace(b"files-listed n=1 ", b'path="' + os.fsencode(root) + b'"')
+
+    with deadline("Files did not complete the expanded XDG path"):
+        desktop.key("Ctrl+l", "Ctrl+a")
+        desktop.text(f"${{XDG_DOWNLOAD_DIR}}/{root.name}/Lib")
+        desktop.key("Tab")
+        trace(b"files-path-completed ", b'path="' + os.fsencode(child) + b'"')
+        desktop.key("Return")
+        trace(b"files-listed n=1 ", b'path="' + os.fsencode(child) + b'/"')
+
+    open_path(desktop, desktop.home, listed)
 
 
 def inspect_breadcrumb(desktop, listed):
@@ -48,6 +82,7 @@ def inspect_breadcrumb(desktop, listed):
         idle = desktop.until_frame(lambda frame: parent_run(frame) is not None)
 
     left, right, current_left, current_right = parent_run(idle)
+    root_left, root_right = ink_runs(idle)[0]
     x = (left + right) // 2
     current_x = (current_left + current_right) // 2
     ink_y = [
@@ -72,8 +107,13 @@ def inspect_breadcrumb(desktop, listed):
     ]
     assert abs((left - changed_x[0]) - (changed_x[-1] - right)) <= 1, changed_x
     assert hovered.pixel(current_x, sample_y) == idle.pixel(current_x, sample_y)
-    click(desktop, x, y)
-    listed(parent)
+    with deadline("Files crumbs did not open their folders"):
+        click(desktop, current_x, y)
+        listed(current)
+        click(desktop, x, y)
+        listed(parent)
+        click(desktop, (root_left + root_right) // 2, y)
+        listed(Path("/"))
     desktop.pointer("move 120 380")
     desktop.key("Alt+Home")
     listed(desktop.home)

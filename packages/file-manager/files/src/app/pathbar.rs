@@ -1,5 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use files_ops::{
+    lanes::Priority,
+    loader::{PathQuery, Task},
+};
+
 use stilra_app::{
     ui::{
         Brush, IconKind, Rect, Scale, TextEdit,
@@ -9,7 +14,6 @@ use stilra_app::{
     wl::{BUTTON_LEFT, PointerEvent},
 };
 
-use stilra_os::xdg;
 use stilra_sys::time::monotonic_ns;
 
 use super::{navigation::Direction, theme::Animations};
@@ -18,6 +22,7 @@ use super::{navigation::Direction, theme::Animations};
 pub(super) struct PathBar {
     pub edit: Option<TextEdit>,
     pub failed: bool,
+    pub request: u64,
     crumbs: Breadcrumb<PathBuf>,
 }
 
@@ -26,24 +31,19 @@ const ENTRY_STYLE: Style = Style::new(14, 450);
 impl PathBar {
     pub fn edit(&mut self, path: &Path) {
         self.crumbs.clear_pointer();
+        self.request = self.request.wrapping_add(1);
         let mut edit = TextEdit::new(path.to_string_lossy().into_owned(), 0);
         edit.end();
         self.edit = Some(edit);
         self.failed = false;
     }
 
-    pub fn resolve(&self, current: &Path) -> Option<PathBuf> {
-        let value = self.edit.as_ref()?.value();
-
-        if value == "~" {
-            return xdg::home();
-        }
-
-        if let Some(tail) = value.strip_prefix("~/") {
-            return xdg::home().map(|home| home.join(tail));
-        }
-
-        Some(current.join(value))
+    pub fn query_active(&self, query: &PathQuery) -> bool {
+        self.request == query.request
+            && self
+                .edit
+                .as_ref()
+                .is_some_and(|edit| edit.value() == query.value)
     }
 
     pub fn drop_target(&self, x: i32, y: i32) -> Option<(Rect, &Path)> {
@@ -115,6 +115,23 @@ pub(super) enum EditTarget {
 }
 
 impl super::App {
+    pub(super) fn path_expanded(&mut self, path: PathBuf, query: PathQuery) {
+        if !self.pathbar.query_active(&query) {
+            return;
+        }
+
+        if query.complete {
+            self.lanes.load(
+                self.navigation.generation,
+                self.mounts.device(&path),
+                Priority::Visible,
+                Task::Complete(path, query),
+            );
+        } else {
+            self.navigate(path, Direction::Visit);
+        }
+    }
+
     pub(super) fn path_pointer(&mut self, event: PointerEvent) -> bool {
         let crumbs = &mut self.pathbar.crumbs;
 

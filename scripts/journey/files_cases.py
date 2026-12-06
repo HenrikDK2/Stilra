@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
-from files_breadcrumb import inspect_breadcrumb
+from files_breadcrumb import expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_drag_trash import (
     FOCUS,
     click,
@@ -283,6 +283,8 @@ def files(desktop):
         "WM_FILES_TRACE_ARCHIVER_READY": str(marker),
         "WM_TEST_TIME_SCALE": "4",
     }
+    env.pop("XDG_DOWNLOAD_DIR", None)
+    expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
     desktop.step("launch Files")
 
@@ -316,7 +318,6 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             trace(b"files-symbols-ready")
-            inspect_breadcrumb(desktop, listed)
             edit_path(desktop, trace, FOCUS)
             original_config = config.read_text()
             dialog_config = original_config.replace("translucent = yes", "translucent = no")
@@ -325,6 +326,8 @@ def files(desktop):
             trash_cases(desktop, trash, listed, trace)
             config.write_text(original_config)
             trace(b"files-config-reloaded")
+            expand_path_field(desktop, expansion, listed, trace)
+            inspect_breadcrumb(desktop, listed)
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             config.write_text(options)
