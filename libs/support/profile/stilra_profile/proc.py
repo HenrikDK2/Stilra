@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import time
 
+from .memory import mappings
+
 PROC = Path("/proc")
 TICKS = os.sysconf("SC_CLK_TCK")
 STILRA = frozenset(
@@ -134,6 +136,11 @@ def details(path, stat):
         "pss_kib": number(memory.get("Pss")),
         "uss_kib": sum(private) if None not in private else None,
         "rss_kib": rss,
+        "memory_rollup_kib": {
+            key: number(memory.get(key))
+            for key in ("Pss_Anon", "Pss_File", "Pss_Shmem", "Swap", "SwapPss")
+        },
+        "memory_mappings": mappings(path / "smaps"),
         "fds": len(fd_paths) if fd_paths else None,
         "gpu_engine_ns": engines,
         "gpu_memory_bytes": gpu_memory,
@@ -162,14 +169,13 @@ def system():
 
 
 class Sampler:
-    """Keep process identity and interval CPU rank across samples."""
+    """Keep process identities and session membership across samples."""
 
     def __init__(self, session, wm_pid):
         self.session = session
         self.marker = os.fsencode(f"WAYLAND_DISPLAY={session.display}")
         self.wm_pid = wm_pid
         self.members = {}
-        self.previous = {}
         self.collector_pid = os.getpid()
         self.sampled_pids = {str(wm_pid)}
 
@@ -193,9 +199,8 @@ class Sampler:
 
     def sample(self):
         now = time.monotonic_ns()
-        clients = []
-        components = []
-        current = {}
+        self.session.sample_memory()
+        selected = []
         seen = set()
         endpoints = self.session.components()
         wm = counters(PROC / str(self.wm_pid))
@@ -228,20 +233,12 @@ class Sampler:
             if not (launcher or pid in endpoints or self.matches(path, pid, stat["started"])):
                 continue
 
-            key = pid, stat["started"]
-            ticks = stat["utime"] + stat["stime"]
-            current[key] = ticks
+            selected.append((path, stat))
 
             if pid == self.wm_pid or pid in endpoints or name in STILRA:
-                components.append((path, stat))
-            else:
-                clients.append((ticks - self.previous.get(key, ticks), pid, path, stat))
+                self.sampled_pids.add(path.name)
 
-        self.previous = current
         self.members = {pid: data for pid, data in self.members.items() if pid in seen}
-        clients.sort(reverse=True)
-        selected = components + [(path, stat) for _, _, path, stat in clients[:8]]
-        self.sampled_pids.update(path.name for path, _ in components)
 
         return {
             "mono_ns": now,

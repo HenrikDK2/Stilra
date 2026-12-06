@@ -5,6 +5,43 @@ mod control;
 mod recorder;
 
 pub use chrome::json_string;
+
+/// Record reserved and occupied ring storage on the profile control thread.
+/// ```
+/// stilra_trace::profile::start();
+/// stilra_trace::profile::sample_ring_memory();
+/// ```
+pub fn sample_ring_memory() {
+    if enabled() {
+        let (reserved, used) = recorder::ring_bytes();
+        memory("memory:Profiler rings reserved", reserved, 0, (0, 0));
+        memory("memory:Profiler ring entries", used, 0, (0, 0));
+    }
+}
+
+/// Mark a complete set of retained allocation counters from this process.
+pub fn finish_memory_sample() {
+    memory("memory:Sample", 0, 0, (0, 0));
+}
+
+/// Emit a named allocation counter with an optional owner ID and pixel size.
+/// ```
+/// stilra_trace::profile::memory("memory:Canvas", 4096, 0, (32, 32));
+/// ```
+pub fn memory(name: &'static str, bytes: usize, id: u32, (width, height): (i32, i32)) {
+    mark(true, || {
+        (
+            name,
+            [
+                bytes as u64,
+                u64::from(id),
+                width.max(0) as u64,
+                height.max(0) as u64,
+            ],
+        )
+    });
+}
+
 pub use control::{Endpoint, forward_components};
 pub use recorder::{
     Snapshot, enabled, register_control_thread, snapshot, snapshot_since, start, stop,

@@ -71,7 +71,12 @@ fn run() -> Result<()> {
 
     let signals = Signals::new()?;
     let icon_worker = stilra_icons::ProcessIcons::new()?;
-    let (mut runtime, globals) = Runtime::connect()?;
+    let (mut runtime, globals) = Runtime::connect_profiled(|_: &State| {
+        let content = content.borrow();
+        let icon_bytes = content.icons.retained_bytes();
+        stilra_app::profiling::memory("memory:Icon cache", icon_bytes, 0, (0, 0));
+        stilra_app::profiling::text(&content.text);
+    })?;
     let handle = runtime.queue();
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;

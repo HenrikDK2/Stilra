@@ -6,6 +6,10 @@ pub struct PixelStorage {
 }
 
 impl PixelStorage {
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.bytes.len()
+    }
+
     pub(crate) fn new(len: usize) -> Self {
         Self {
             bytes: stilra_sys::memory::PixelMemory::new(len),

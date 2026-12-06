@@ -63,6 +63,16 @@ pub struct Font {
 }
 
 impl Font {
+    /// Count shared font file storage once per allocation.
+    pub fn retained_bytes<'a>(fonts: impl IntoIterator<Item = &'a Self>) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        fonts
+            .into_iter()
+            .filter(|font| seen.insert(font.data.as_ptr()))
+            .map(|font| font.data.len())
+            .sum()
+    }
+
     pub fn parse(data: impl Into<Arc<[u8]>>) -> Option<Self> {
         let data = data.into();
         let cmap = best_cmap_subtable(&data)?;

@@ -44,6 +44,9 @@ def counters(samples, ticks):
             memory["gpu_memory_bytes"] = gpu_memory(process)
             yield counter("Process resources", stamp, process["pid"], memory)
 
+            if rollup := process.get("memory_rollup_kib"):
+                yield counter("Memory rollup (KiB)", stamp, process["pid"], rollup)
+
     for _, end, rows in intervals(samples, ticks):
         for process, row in rows:
             cpu = row["cpu_seconds"]
@@ -95,6 +98,9 @@ def exports(paths, dropped, overwritten, applied, attribution):
         gpu_lane = None
 
         for event in data["traceEvents"]:
+            if event.get("ph") == "C" and event.get("name", "").startswith("memory:"):
+                attribution["memory"].append(event)
+
             if path.name == "wm.trace.json" and event.get("name") in REPAINT_EVENTS:
                 attribution["repaint"].append(event)
 

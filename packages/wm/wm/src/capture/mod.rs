@@ -92,6 +92,34 @@ pub(crate) struct Capture {
 }
 
 impl Capture {
+    pub(crate) fn sample_memory(&self) {
+        use stilra_trace::profile::memory;
+
+        for stream in &self.streams {
+            if let Some(ring) = &stream.ring {
+                memory(
+                    "memory:Capture ring",
+                    ring.size * ring.slots.len(),
+                    stream.id,
+                    (ring.width, ring.height),
+                );
+            }
+        }
+
+        memory(
+            "memory:Capture cursor sprite",
+            self.sprite.capacity(),
+            0,
+            self.sprite_size,
+        );
+        memory(
+            "memory:Capture HDR scratch",
+            self.hdr_bytes.capacity(),
+            0,
+            (0, 0),
+        );
+    }
+
     pub(crate) fn active(&self) -> bool {
         !self.sessions.is_empty() || !self.streams.is_empty() || !self.cursors.is_empty()
     }

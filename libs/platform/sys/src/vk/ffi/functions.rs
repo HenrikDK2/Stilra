@@ -136,6 +136,9 @@ dispatch!(InstanceFns {
     memory: "vkGetPhysicalDeviceMemoryProperties"(
         Handle, *mut PhysicalDeviceMemoryProperties
     ) -> (),
+    memory2: "vkGetPhysicalDeviceMemoryProperties2"(
+        Handle, *mut PhysicalDeviceMemoryProperties2
+    ) -> (),
     destroy: "vkDestroyInstance"(Handle, Alloc) -> (),
     enumerate: "vkEnumeratePhysicalDevices"(Handle, *mut u32, *mut Handle) -> i32,
     extensions: "vkEnumerateDeviceExtensionProperties"(

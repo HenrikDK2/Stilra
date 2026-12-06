@@ -1,6 +1,7 @@
 mod bisect;
 mod capture;
 mod frames;
+mod memory;
 mod retention;
 pub(crate) mod surfaces;
 
@@ -52,7 +53,10 @@ pub(crate) fn remember_app_id(id: u32, app_id: Option<&str>) {
 fn remember_live_app_ids(state: &State) {
     if profile::enabled() {
         for surface in &state.surfaces {
-            remember_app_id(surface.id, surface.app_id.as_deref());
+            let namespace = surface.layer_namespace.as_str();
+            let fallback = (!namespace.is_empty()).then_some(namespace);
+            let name = surface.app_id.as_deref().or(fallback);
+            remember_app_id(surface.id, name);
         }
     }
 }
@@ -145,7 +149,7 @@ impl Control {
                 command.to_owned()
             };
 
-            if matches!(command, "start" | "stop" | "dump")
+            if matches!(command, "start" | "stop" | "dump" | "memory")
                 || command.starts_with("dump ")
                 || command.starts_with("rolling ")
             {
@@ -213,6 +217,7 @@ fn run_command(
 ) -> io::Result<String> {
     match command {
         "status" => {}
+        "memory" => memory::sample(state),
         "active" => {
             return Ok(if profile::enabled() {
                 "ok on"
@@ -276,6 +281,7 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
         }
     };
 
+    memory::sample(state);
     remember_live_app_ids(state);
     let snapshot = cutoff.map_or_else(profile::snapshot, profile::snapshot_since);
     fs::create_dir_all(&directory)?;

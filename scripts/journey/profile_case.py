@@ -1,6 +1,6 @@
 """Verify an owner recording around the real terminal interaction."""
 
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import os
@@ -25,7 +25,7 @@ def terminal_profile(desktop):
     desktop.step("start a profile before typing in real terminals")
     profiles.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    with DirectoryEvents(profiles, MOVED_TO) as events:
+    with DirectoryEvents(profiles, MOVED_TO) as events, ExitStack() as clients:
         folder = Path(profile("start", "--no-perf"))
 
         try:
@@ -44,6 +44,10 @@ def terminal_profile(desktop):
 
             assert "Profile dump shortcut" in captured.get(False, ""), captured.keys()
             assert "exceeded four refresh periods" in captured.get(True, ""), captured.keys()
+            desktop.step("keep a real foot client mapped through the final sample")
+            clients.enter_context(
+                desktop.launch(["foot", "-a", "foot-memory"], rb'app_id=Some\("foot-memory"\)')
+            )
         finally:
             finished = profile("stop")
 
@@ -116,6 +120,15 @@ def terminal_profile(desktop):
     assert any(row["stages_ns"]["commit_ready"] is not None for row in frames)
     assert result["apps"], result["surfaces"]
     assert any(row["name"] == "wm" for row in result["processes"]), result["processes"]
+    desktop.step("attribute compositor and terminal memory in the recording")
+    memory = result["memory"]
+    assert any(row["source"] == "Heap / anonymous" for row in memory["overall"]), memory
+    process_names = {row["name"] for row in memory["processes"]}
+    assert "foot" in process_names, process_names
+    assert any(row["source"] == "Profiler ring entries" for row in memory["diagnostics"]), memory
+    canvas = "Vulkan canvas" if result["session"]["renderer"] == "vulkan" else "Software canvas"
+    assert any(row["source"] == canvas and row["peak"] > 0 for row in memory["owners"]), memory
+    assert "## Memory" in (folder / "report.md").read_text()
     findings = result["findings"]
     assert findings and findings[0]["cause"] == "compose_over_budget", findings
     assert profile("report", folder) == str(folder)

@@ -36,6 +36,10 @@ pub(super) struct OutputStage {
 }
 
 impl OutputStage {
+    pub(super) fn image_bytes(&self) -> usize {
+        self.light.bytes() + self.codes.as_ref().map_or(0, EffectImage::bytes)
+    }
+
     fn new(canvas: &Canvas) -> Result<Self> {
         let graphics = canvas.target.graphics.clone();
         let Extent2D { width, height } = canvas.target.extent;

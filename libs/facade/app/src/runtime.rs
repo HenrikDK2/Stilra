@@ -91,6 +91,17 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 wayland_client::globals::GlobalListContents,
             >,
     {
+        Self::connect_profiled(|_| {})
+    }
+
+    /// Connect and sample model-owned memory on profile collector requests.
+    pub fn connect_profiled(sample: impl FnMut(&M) + 'a) -> Result<(Self, crate::wl::Globals)>
+    where
+        M: wayland_client::Dispatch<
+                wayland_client::protocol::wl_registry::WlRegistry,
+                wayland_client::globals::GlobalListContents,
+            >,
+    {
         let (source, globals) = Source::connect()?;
         stilra_log::info!(
             "startup",
@@ -102,7 +113,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 .count()),
             "Wayland connection ready"
         );
-        Ok((Self::new(source)?, globals))
+        Ok((Self::new_profiled(source, sample)?, globals))
     }
 
     /// Create model-specific protocol objects on this runtime's queue.
@@ -116,6 +127,10 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 
     pub fn new(source: Source<M>) -> Result<Self> {
+        Self::new_profiled(source, |_| {})
+    }
+
+    fn new_profiled(source: Source<M>, mut sample: impl FnMut(&M) + 'a) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
         let mut runtime = Self {
             #[cfg(feature = "dbus")]
@@ -128,8 +143,8 @@ impl<'a, M: 'static> Runtime<'a, M> {
         };
 
         if let Ok(Some(profile)) = stilra_trace::profile::Endpoint::component() {
-            runtime.on_readable(profile, |_, control| {
-                control.dispatch_component()?;
+            runtime.on_readable(profile, move |model, control| {
+                control.dispatch_component_with(|| sample(model))?;
                 Ok(true)
             })?;
         }

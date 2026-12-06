@@ -198,7 +198,17 @@ fn prepare_image(job: Job) -> Ready {
 
 fn run(options: Options) -> Result<()> {
     let signals = Signals::new()?;
-    let (mut runtime, globals) = stilra_app::Runtime::<State>::connect()?;
+    let (mut runtime, globals) = stilra_app::Runtime::<State>::connect_profiled(|state| {
+        for (output, screen) in state.screens.iter() {
+            let bytes = screen
+                .current
+                .iter()
+                .chain(&screen.next)
+                .map(|pixels| pixels.capacity() * size_of::<u32>())
+                .sum();
+            stilra_app::profiling::memory("memory:Wallpaper decoded images", bytes, output, (0, 0));
+        }
+    })?;
     let queue = runtime.queue();
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
     let jobs = stilra_app::worker(

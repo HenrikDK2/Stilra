@@ -60,7 +60,12 @@ fn event(output: &mut impl Write, pid: u32, sample: &Sample) -> io::Result<()> {
 
     let [value, arg1, arg2, arg3] = sample.args;
 
-    if sample.counter {
+    if sample.counter && sample.name.starts_with("memory:") {
+        write!(
+            output,
+            r#","args":{{"value":{value},"id":{arg1},"width":{arg2},"height":{arg3}}}}}"#
+        )
+    } else if sample.counter {
         write!(output, r#","args":{{"value":{value}}}}}"#)
     } else {
         write!(

@@ -57,6 +57,7 @@ pub(super) struct SelectedDevice {
     /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.
     pub copy_supported: bool,
     pub physical: Handle,
+    pub memory_budget: Option<super::memory::BudgetQuery>,
     /// First queue family with both graphics and compute support.
     pub family: u32,
     pub timestamp_bits: u32,
@@ -238,6 +239,9 @@ impl Instance {
                     && semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
                     && extensions.supports_all(&COPY_EXTENSIONS),
                 physical,
+                memory_budget: extensions
+                    .supports(super::memory::BUDGET_EXTENSION)
+                    .then_some(self.functions.memory2),
                 family,
                 timestamp_bits,
                 timestamp_period: properties.timestamp_period,
