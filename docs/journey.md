@@ -26,6 +26,7 @@ after enabling the secondary, then checks the primary again after disabling it.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
+It checks that dock and tray menus conceal a high-contrast background.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
 It checks dock pixels for an unintegrated AppImage's embedded icon and for a

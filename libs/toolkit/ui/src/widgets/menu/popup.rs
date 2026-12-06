@@ -4,6 +4,7 @@ use super::{KEY_END, KEY_ENTER, KEY_HOME, KEY_RIGHT, KEY_SPACE, Menu, MenuAction
 use crate::{IconKind, Rect, Scale, Text, icon::Icons, text::Style, widgets::Brush};
 
 const INSET: i32 = 8;
+const SHADOW: i32 = 4;
 const SECTION: i32 = 8;
 const ICON: i32 = 16;
 const GAP: i32 = 24;
@@ -104,6 +105,9 @@ impl<'a> PopupItem<'a> {
 }
 
 impl Menu {
+    /// Distance between the surface edge and its first menu row.
+    pub const POPUP_ROW_INSET: i32 = INSET + SHADOW;
+
     /// Measure the widest row and the exact stack of rows and separators.
     pub fn popup_size<'a>(
         text: &mut Text,
@@ -130,7 +134,10 @@ impl Menu {
         }
 
         let padded = width + INSET * 4 + if leading { ICON + INSET } else { 0 };
-        (((padded + 7) / 8 * 8).max(96), height)
+        (
+            ((padded + 7) / 8 * 8).max(96) + 2 * SHADOW,
+            height + 2 * SHADOW,
+        )
     }
 
     /// Place a measured menu at a point inside a surface.
@@ -153,7 +160,7 @@ impl Menu {
         index: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) -> Rect {
-        let inner = area.inset(INSET);
+        let inner = area.inset(Self::POPUP_ROW_INSET);
         let before: i32 = (0..index).map(|row| height_of(items(row))).sum();
         let item = items(index);
         let y = inner.y + before + i32::from(item.section) * SECTION - self.scroll;
@@ -167,10 +174,10 @@ impl Menu {
         count: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) -> bool {
+        let inner = area.inset(Self::POPUP_ROW_INSET);
         let next = position
-            .filter(|&(x, y)| area.inset(INSET).contains(x, y))
+            .filter(|&(x, y)| inner.contains(x, y))
             .and_then(|(x, y)| {
-                let inner = area.inset(INSET);
                 let mut top = inner.y - self.scroll;
                 (0..count).find(|&index| {
                     let item = items(index);
@@ -226,7 +233,7 @@ impl Menu {
         if let Some(index) = next.filter(|&index| index < count) {
             self.focus = index;
             let row = self.popup_row(area, index, &items);
-            let inner = area.inset(INSET);
+            let inner = area.inset(Self::POPUP_ROW_INSET);
             self.scroll += (row.bottom() - inner.bottom()).max(0);
             self.scroll -= (inner.y - row.y).max(0);
         }
@@ -244,8 +251,8 @@ impl Menu {
         count: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) {
-        brush.popover(area, 12, false);
-        let inner = area.inset(INSET);
+        brush.shadowed_popover(area.inset(SHADOW), 12, SHADOW);
+        let inner = area.inset(Self::POPUP_ROW_INSET);
         let clip = brush.painter.clip();
         brush.painter.set_clip(clip.intersection(inner));
         let leading = (0..count).any(|index| items(index).icon.is_some());
@@ -261,7 +268,10 @@ impl Menu {
             if item.section || item.kind == Kind::Separator {
                 brush.painter.line(
                     Rect::new(inner.x + 4, y + 3, inner.width - 8, 1),
-                    brush.theme.separator,
+                    crate::Rgba {
+                        alpha: brush.theme.separator.alpha.saturating_mul(2),
+                        ..brush.theme.separator
+                    },
                 );
                 y += SECTION;
             }

@@ -278,7 +278,7 @@ theme {
 
 The standalone `panel` owns the rail and drawer.
 
-- Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and popups attach to the rail's right edge with no notch. Dock previews and app and tray context menus use 12 px rounded corners. The drawer and other popups use square corners.
+- Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and popups attach to the rail's right edge with no notch. Dock previews and app and tray context menus use 12 px rounded corners. Context menu panels use an opaque theme popover fill so window content behind them stays hidden. The drawer and other popups use square corners.
 
 ```
 panel {

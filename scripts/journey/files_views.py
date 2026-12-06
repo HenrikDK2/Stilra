@@ -22,7 +22,7 @@ def inspect_menu(desktop, row, trace):
     trace(b"files-menu-default app=journey-open")
     line = trace(b"files-menu-ready", b"child=false")
     width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
-    card = desktop.region(rect, lambda area: area.pixel(12, 55) == CARD)
+    card = desktop.region(rect, lambda area: area.pixel(22, 55) == CARD)
     assert card.pixel(0, 0) == baseline.pixel(0, 0)
     assert card.pixel(width + 4, 65) == baseline.pixel(width + 4, 65)
     desktop.pointer(f"move {x + 80} {y + 60}")
@@ -33,8 +33,20 @@ def inspect_menu(desktop, row, trace):
     height = round(int(line.split(b"height=")[1].split()[0]) * 1.15)
     assert height >= round((16 + 32 * 2 + 8) * 1.15)
     submenu = desktop.region(
-        rect, lambda area: area.pixel(width + 18, 88) != baseline.pixel(width + 18, 88)
+        rect, lambda area: area.pixel(width + 18, 74) != baseline.pixel(width + 18, 74)
     )
+    assert submenu.pixel(width + 9, 74) == CARD
+    assert any(submenu.pixel(width + column, 74)[0] >= CARD[0] + 15 for column in range(4, 8))
+    child_top = round(32 * 1.15)
+    separator = child_top + height - round((12 + 32 + 5) * 1.15)
+
+    for row in range(separator - 2, separator + 3):
+        if submenu.pixel(width + 65, row)[0] >= CARD[0] + 25:
+            assert submenu.pixel(width + 65, row) == submenu.pixel(width + 135, row)
+            break
+    else:
+        raise AssertionError("Open With divider is missing")
+
     below = (width + 24, 35 + height + 12)
     assert submenu.pixel(*below) == baseline.pixel(*below)
     desktop.key("Escape", "Escape")

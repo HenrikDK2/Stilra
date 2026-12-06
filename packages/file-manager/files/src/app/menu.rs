@@ -288,7 +288,7 @@ impl PopupMenu {
         self.model
             .popup_row(self.area, index, |index| rows.at(index).1)
             .y
-            - 8
+            - Menu::POPUP_ROW_INSET
     }
 }
 

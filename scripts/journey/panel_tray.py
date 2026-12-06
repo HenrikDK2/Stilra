@@ -6,6 +6,7 @@ from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_retur
 from jeepney.io.blocking import open_dbus_connection
 
 from files_cases import click
+from visuals import assert_opaque_menu, frost_backdrop
 
 
 ITEM = "/StatusNotifierItem"
@@ -145,7 +146,10 @@ def tray(desktop):
 
     # The journey's installed desktop apps have no StatusNotifierItem service.
     # Use the same private-bus peer transport as the other service interactions.
-    with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
+    with (
+        frost_backdrop(desktop),
+        closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection,
+    ):
         register(connection)
         shown = desktop.until_frame(lambda frame: icon_position(frame) is not None)
         x, y = icon_position(shown)
@@ -164,10 +168,11 @@ def tray(desktop):
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (0, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (0, {}, [SUBMENU]))))
-        desktop.region(
-            (90, y - 10, 200, 20),
-            lambda crop: crop.max_difference(shown.crop(90, y - 10, 200, 20)) > 30,
+        area = (90, y - 10, 200, 20)
+        opened = desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(shown.crop(*area)) > 30,
         )
+        assert_opaque_menu(opened, shown, y)
         click(desktop, 140, y)
 
         about = receive(connection, "AboutToShow")
@@ -176,7 +181,7 @@ def tray(desktop):
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (3, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (3, {}, [ROW]))))
-        child_x = 315
+        child_x = 321
         probe = (child_x, y - 45, 1, 120)
         child = desktop.until_frame(
             lambda frame: frame.crop(*probe).max_difference(shown.crop(*probe)) > 30,

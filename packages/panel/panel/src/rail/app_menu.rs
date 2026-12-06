@@ -240,12 +240,12 @@ impl AppMenu {
             });
             page.bounds = Rect::new(x, y, width, height);
             bottom = bottom.max(page.bounds.bottom());
-            x = page.bounds.right() + 4;
+            x = page.bounds.right();
             y = page
                 .view
                 .popup_row(page.bounds, page.anchor, |index| page.rows[index].popup())
                 .y
-                - 8;
+                - Menu::POPUP_ROW_INSET;
         }
 
         let (width, height) = Menu::popup_size(text, scale, self.rows.len(), |index| {
