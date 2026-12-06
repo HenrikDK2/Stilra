@@ -4,16 +4,18 @@ use stilra_app::{
     wl::Error,
 };
 
-use stilra_time::TimeZone;
-
-use super::{layout::Layout, list::List, window::Window};
+use super::{
+    layout::Layout,
+    list::{Dates, List},
+    window::Window,
+};
 
 pub(super) struct View<'a> {
     pub layout: Layout,
     pub list: &'a List,
     pub theme: &'a Theme,
     pub background: Rgba,
-    pub zone: &'a TimeZone,
+    pub dates: Dates<'a>,
     pub settled: bool,
 }
 
@@ -60,7 +62,7 @@ impl Window {
             list,
             theme,
             background,
-            zone,
+            dates,
             settled,
         } = view;
         let scale = self.target.scale();
@@ -87,7 +89,7 @@ impl Window {
                             ..layout
                         },
                         ("", None),
-                        (zone, None, None),
+                        (dates, None, None),
                         position,
                     );
                 });

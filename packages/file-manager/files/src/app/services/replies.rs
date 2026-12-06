@@ -51,6 +51,8 @@ impl App {
 
         if !self.services.text_pending {
             self.text = Text::from_look(&look);
+            self.details.widths = super::super::list::details_widths(&mut self.text);
+            self.relayout();
         }
     }
 
@@ -95,6 +97,7 @@ impl App {
             {
                 self.services.text_pending = false;
                 self.text = *text;
+                self.details.widths = super::super::list::details_widths(&mut self.text);
                 self.relayout();
             }
 

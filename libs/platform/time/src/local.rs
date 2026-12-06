@@ -32,11 +32,25 @@ impl LocalTime {
     /// Falls back to UTC when the zone cannot be read.
     pub fn now() -> Self {
         let zone = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
+        Self::now_in(&zone)
+    }
+
+    /// The current local time using an already loaded time zone.
+    pub fn now_in(zone: &TimeZone) -> Self {
         let unix_seconds = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs() as i64);
 
         zone.local_time(unix_seconds)
+    }
+
+    /// `Today 21:12` on the given local day, otherwise `6 Dec 2026`.
+    pub fn compact(self, today: Date) -> String {
+        if self.date == today {
+            format!("Today {:02}:{:02}", self.hour, self.minute)
+        } else {
+            self.date.day_month_year()
+        }
     }
 
     /// Splits seconds since 1970-01-01 00:00 on the local wall clock.

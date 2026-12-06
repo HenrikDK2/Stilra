@@ -8,7 +8,7 @@ Ctrl+L opens the editable path. Enter navigates and Tab completes a directory. B
 
 ## Details and grid
 
-Details view uses regular-weight labels, sortable columns, thin separators and full-row hover. Selected rows and drag source rows use the theme's soft fill with an 8-logical-pixel corner radius and 4-logical-pixel side insets. The fill spans all columns. Grid selection uses a subtle artwork backing and an accent filename pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
+Details view uses regular-weight labels, sortable columns, thin separators and full-row hover. Column gaps are 28 logical pixels. Size values and the Size heading share a right edge. Modified fits the short date formats. Selected rows and drag source rows use the theme's soft fill with an 8-logical-pixel corner radius and 4-logical-pixel side insets. The fill spans all columns. Grid selection uses a subtle artwork backing and an accent filename pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
 
 ![Dark details view showing the sidebar, path and rows](main.png)
 

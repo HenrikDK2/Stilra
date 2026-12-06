@@ -5,12 +5,15 @@ use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
     Brush, IconKind, Rect,
     text::Style,
-    widgets::{ItemClick, ItemPreview, ItemSelection, ListView, column_headers},
+    widgets::{ColumnHeading, ItemClick, ItemPreview, ItemSelection, ListView, column_headers},
 };
 
-use stilra_time::TimeZone;
-
 use super::layout::Layout;
+
+mod details;
+
+pub(super) use details::{DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, details_widths};
+use details::{DETAILS_TEXT, KIND_NAMES};
 
 pub(super) const COLUMNS: [(Column, &str); 4] = [
     (Column::Name, "Name"),
@@ -112,12 +115,19 @@ impl List {
 
     pub fn paint_columns(&self, brush: &mut Brush, layout: Layout, sort: Sort) {
         let columns = COLUMNS.into_iter().zip(layout.fields(layout.columns)).map(
-            |((column, title), area)| {
-                (
-                    area,
-                    title,
-                    (sort.column == column).then_some(sort.descending),
-                )
+            |((column, title), mut area)| {
+                let heading = ColumnHeading::new(title)
+                    .sorted((sort.column == column).then_some(sort.descending));
+                let heading = match column {
+                    Column::Size => heading.right_aligned(),
+                    Column::Name => {
+                        area = Rect::from_edges(area.x + 8, area.y, area.right(), area.bottom());
+                        heading
+                    }
+                    _ => heading,
+                };
+
+                (area, heading)
             },
         );
         column_headers(brush, layout.columns, columns);
@@ -128,14 +138,14 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         status: (&str, Option<&str>),
-        zone: &TimeZone,
+        dates: Dates<'_>,
         (tiles, now): (&TileCache<EntryId>, Option<u64>),
     ) {
         self.paint_at(
             brush,
             layout,
             status,
-            (zone, Some(tiles), now),
+            (dates, Some(tiles), now),
             (self.scroll, self.hovered),
         );
     }
@@ -145,7 +155,7 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         status: (&str, Option<&str>),
-        (zone, tiles, now): (&TimeZone, Option<&TileCache<EntryId>>, Option<u64>),
+        (dates, tiles, now): (Dates<'_>, Option<&TileCache<EntryId>>, Option<u64>),
         (scroll, hovered): (i32, Option<usize>),
     ) {
         let view = layout.list.area();
@@ -187,7 +197,7 @@ impl List {
                         layout,
                         row,
                         (id, selection),
-                        (zone, tiles.and_then(|tiles| tiles.get(id))),
+                        (dates, tiles.and_then(|tiles| tiles.get(id))),
                     );
                 },
             );
@@ -199,7 +209,7 @@ impl List {
         layout: Layout,
         row: Rect,
         (id, selection): (EntryId, ItemSelection),
-        (zone, thumbnail): (&TimeZone, Option<&Tile>),
+        (dates, thumbnail): (Dates<'_>, Option<&Tile>),
     ) {
         let Some(name) = self.entries.name(id) else {
             return;
@@ -217,42 +227,26 @@ impl List {
         );
 
         if let Some(size) = self.entries.size(id).filter(|_| !directory) {
-            brush.label_left(
-                &bytes(size),
-                Style::new(12, 450),
-                size_area.inset(6),
-                brush.theme.text2,
-            );
+            brush.label_right(&bytes(size), DETAILS_TEXT, size_area, brush.theme.text2);
         }
 
         if let Some(time) = self.entries.modified(id) {
-            let time = zone.local_time(time);
-            let date = time.date;
-            let label = format!(
-                "{:04}-{:02}-{:02} {:02}:{:02}",
-                date.year, date.month, date.day, time.hour, time.minute
-            );
             brush.label_left(
-                &label,
-                Style::new(12, 450),
-                date_area.inset(6),
+                &dates.zone.local_time(time).compact(dates.today),
+                DETAILS_TEXT,
+                date_area,
                 brush.theme.text2,
             );
         }
 
-        let label = match kind {
-            Kind::Directory => "Folder",
-            Kind::File => "File",
-            Kind::Link => "Link",
-            Kind::Other => "Other",
-        };
+        let label = KIND_NAMES[match kind {
+            Kind::Directory => 0,
+            Kind::File => 1,
+            Kind::Link => 2,
+            Kind::Other => 3,
+        }];
 
-        brush.label_left(
-            label,
-            Style::new(12, 450),
-            type_area.inset(6),
-            brush.theme.text2,
-        );
+        brush.label_left(label, DETAILS_TEXT, type_area, brush.theme.text2);
     }
 }
 

@@ -217,7 +217,7 @@ renderers must suppress the stripe energy inside each surface.
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels at 1.15 | files-trash |
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
-| Show hidden files, size label typography and sort marker | files-trash |
+| Show hidden files, right-aligned sizes, full Modified date pixels and both Modified sort directions at 1.15 | files-trash |
 | `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
