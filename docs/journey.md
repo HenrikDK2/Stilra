@@ -17,6 +17,7 @@ and memory attribution for the compositor canvas, profiler rings and terminal pr
 `windows` wraps the compositor's 1 MiB profile rings with keyboard input. It
 checks that recent keys replace older keys, dispatch spans survive that wrap,
 and compositor residency stays flat across two dumps.
+It also clicks a minimized GTK tile after another dock tile disappears under a stationary pointer.
 
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.

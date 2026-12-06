@@ -63,7 +63,8 @@ impl SeatHandler for State {
             PointerEvent::Button {
                 button: button @ (BUTTON_LEFT | BUTTON_MIDDLE),
                 pressed,
-                ..
+                x,
+                y,
             } => {
                 let Some(screen) = self.screens.get_mut(key.output) else {
                     return;
@@ -107,7 +108,7 @@ impl SeatHandler for State {
                 if let Some(hit) = screen.card_hit.filter(|_| !key.popup) {
                     screen.click_card(hit);
                 } else if !key.popup {
-                    activate_drawer(screen, false);
+                    activate_drawer(screen, Some((x.floor() as i32, y.floor() as i32)));
                 }
             }
             PointerEvent::Button {
@@ -274,11 +275,13 @@ fn middle_click(screen: &mut crate::Screen) {
         .extend(crate::rail_actions::middle(rail, index));
 }
 
-fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
+fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
     use crate::widgets::Kind;
     use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
-    if !keyboard && let Some(hit) = screen.drawer_click {
+    if pointer.is_some()
+        && let Some(hit) = screen.drawer_click
+    {
         screen.activate_control(hit.index, Some(hit.zone));
 
         return;
@@ -286,11 +289,12 @@ fn activate_drawer(screen: &mut crate::Screen, keyboard: bool) {
 
     let Some(rail) = &screen.rail else { return };
 
-    let index = if keyboard {
-        rail.focus.current()
-    } else {
-        rail.pointer.hovered()
+    // A rail rebuild can clear hover without moving the pointer.
+    let index = match pointer {
+        Some((x, y)) => rail.hit(x, y),
+        None => rail.focus.current(),
     };
+
     let Some(index) = index else { return };
 
     let origin = match rail.widgets[index].kind {
