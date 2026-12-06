@@ -70,7 +70,7 @@ impl<'a> Painter<'a> {
     }
 
     /// Paint bundle for toolkit widgets over this surface.
-    fn brush<'b>(&'b mut self, text: &'b mut Text, theme: &'b Theme) -> Brush<'b, 'a> {
+    pub(crate) fn brush<'b>(&'b mut self, text: &'b mut Text, theme: &'b Theme) -> Brush<'b, 'a> {
         self.ui.widgets(text, theme)
     }
 

@@ -9,7 +9,10 @@ use crate::{
 };
 
 use stilra_raster::IconKind;
-use stilra_ui::widgets::{Slider, Toggle};
+use stilra_ui::{
+    interact::State,
+    widgets::{Row as ChoiceRow, Slider, Toggle},
+};
 
 /// What the card shows: its geometry and the control it belongs to.
 #[derive(Clone, Copy)]
@@ -214,64 +217,19 @@ impl Painter<'_> {
             Kind::Item => {}
         }
 
-        if marked {
-            self.ui.hover(rect, 10, theme);
-        }
-
-        let left = if let Some(icon) = row.icon {
-            let cell = Rect::new(rect.x + 8, rect.y, 24, rect.height);
-
-            self.icon(200 + index % 24, icon, cell, 16, theme.text2);
-            40
-        } else {
-            12
-        };
-
-        let mut right = 10;
-        let end = |right: i32| Rect::new(rect.x + rect.width - right - 20, rect.y, 20, rect.height);
-
-        if row.active {
-            self.icon(
-                230 + index % 24,
-                IconKind::Check,
-                end(right),
-                14,
-                theme.accent_text,
+        ChoiceRow::choice(rect, &row.label, 200 + index % 24)
+            .style(Style::Row)
+            .active(row.active)
+            .leading_icon(row.icon)
+            .trailing_icon(row.secured.then_some(IconKind::Lock))
+            .note(row.note)
+            .paint(
+                &mut self.brush(&mut content.text, theme),
+                State {
+                    hover: marked,
+                    ..State::default()
+                },
             );
-            right += 24;
-        }
-
-        if row.secured {
-            self.icon(
-                260 + index % 24,
-                IconKind::Lock,
-                end(right),
-                14,
-                theme.text3,
-            );
-            right += 24;
-        }
-
-        if !row.note.is_empty() {
-            let note = Rect::new(rect.x + rect.width - right - 70, rect.y, 70, rect.height);
-
-            self.brush(&mut content.text, theme).label_left(
-                row.note,
-                Style::Caption,
-                note,
-                theme.text3,
-            );
-            right += 74;
-        }
-
-        let color = if row.active { theme.text1 } else { theme.text2 };
-
-        self.brush(&mut content.text, theme).label_left(
-            &row.label,
-            Style::Row,
-            text(left, right),
-            color,
-        );
     }
 
     /// Password or reply field: masked password, typed reply or a placeholder.

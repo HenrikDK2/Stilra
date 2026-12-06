@@ -9,39 +9,21 @@ use crate::{
 use std::{io, time::Duration};
 use stilra_app::Timeout;
 use stilra_raster::IconKind;
+use stilra_ui::widgets::Tooltip;
 
 /// Hover time before the tooltip opens.
 const DELAY: Duration = Duration::from_millis(500);
 
 pub struct Tip {
-    pub name: String,
-    pub windows: usize,
-    pub description: Option<String>,
+    name: String,
+    description: String,
 }
 
 impl Tip {
-    /// Popup size.
-    pub fn size(&self) -> (i32, i32) {
-        let characters = self.name.chars().count().max(
-            self.description
-                .as_ref()
-                .map_or(11, |text| text.chars().count()),
-        ) as i32;
-
-        ((characters * 8 + 28).clamp(120, 300), 52)
-    }
-
-    /// Second line of the tooltip.
-    pub fn count_text(&self) -> String {
-        if let Some(description) = &self.description {
-            return description.clone();
-        }
-
-        match self.windows {
-            0 => "Not running".to_string(),
-            1 => "1 window".to_string(),
-            many => format!("{many} windows"),
-        }
+    pub fn widget(&self) -> Tooltip<'_> {
+        Tooltip::new(&self.name)
+            .detail(&self.description)
+            .style(crate::text::Style::Workspace)
     }
 }
 
@@ -94,11 +76,7 @@ impl Screen {
             .map(|(name, description)| (name.into(), description.into()))
             .or_else(|| indicator_tip(rail.widgets[index].kind, content))
         {
-            self.tip = Some(Tip {
-                name,
-                description: Some(description),
-                windows: 0,
-            });
+            self.tip = Some(Tip { name, description });
             self.detail = Some(Detail::AppTip(index));
             return;
         }
@@ -112,10 +90,15 @@ impl Screen {
             _ => 0,
         };
 
+        let description = match windows {
+            0 => "Not running".into(),
+            1 => "1 window".into(),
+            many => format!("{many} windows"),
+        };
+
         self.tip = Some(Tip {
             name: app.name.clone(),
-            windows,
-            description: None,
+            description,
         });
         self.detail = Some(Detail::AppTip(index));
     }
