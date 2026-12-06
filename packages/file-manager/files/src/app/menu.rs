@@ -59,6 +59,7 @@ pub(super) struct PopupMenu {
     pub target: Option<PathBuf>,
     pub token: u64,
     pub open_with: OpenWith,
+    pub keyboard_focus: Option<Role>,
     paste: bool,
     removal: [MenuItem<'static>; 2],
     compress: Option<MenuItem<'static>>,
@@ -133,6 +134,7 @@ impl PopupMenu {
             target,
             token: Self::next_token(),
             open_with: OpenWith::default(),
+            keyboard_focus: app.seat.keyboard_focus(),
             paste: app.can_paste(),
             removal,
             compress,
@@ -154,7 +156,10 @@ impl PopupMenu {
                 return MenuAction::Redraw;
             }
 
-            return self.model.key(event.key, &self.open_with.items());
+            return self.model.key(
+                event.key,
+                &self.open_with.items(self.keyboard_focus.is_some()),
+            );
         }
 
         let (items, count) = self.items(hidden);
@@ -164,7 +169,12 @@ impl PopupMenu {
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
         if matches!(self.kind, MenuKind::OpenWith) {
-            return self.model.click(self.rows(), &self.open_with.items(), x, y);
+            return self.model.click(
+                self.rows(),
+                &self.open_with.items(self.keyboard_focus.is_some()),
+                x,
+                y,
+            );
         }
 
         let (items, count) = self.items(hidden);

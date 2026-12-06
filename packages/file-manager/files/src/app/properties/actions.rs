@@ -33,6 +33,14 @@ impl App {
 
         let frame = DialogFrame::new(dialog.bounds());
 
+        if dialog.state.can_edit_name()
+            && text_field::pointer(&mut dialog.state.name, &mut self.text, event)
+        {
+            dialog.state.editing_name = true;
+            dialog.invalidate();
+            return;
+        }
+
         let action = match event {
             PointerEvent::Button {
                 button: BUTTON_LEFT,
@@ -57,6 +65,10 @@ impl App {
     }
 
     pub(in super::super) fn properties_key(&mut self, id: u64, event: KeyEvent) {
+        if self.text_clipboard_key(event) {
+            return;
+        }
+
         let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) else {
             return;
         };
@@ -95,6 +107,14 @@ impl App {
 }
 
 impl State {
+    pub(super) fn can_edit_name(&self) -> bool {
+        self.tab == 0 && self.paths.len() == 1 && self.picker.is_none() && !self.work.editing
+    }
+
+    pub(super) fn name_active(&self) -> bool {
+        self.editing_name && self.can_edit_name()
+    }
+
     fn click(&mut self, frame: DialogFrame, x: i32, y: i32) -> Option<Action> {
         if frame.close().contains(x, y) || footer_button(frame, false).contains(x, y) {
             return Some(Action::Close);
@@ -231,6 +251,7 @@ impl State {
     fn focus_name(&mut self) {
         if !self.editing_name {
             self.name.select_all();
+            self.name.restart_caret(stilra_app::wl::monotonic_ns());
             self.editing_name = true;
         }
     }

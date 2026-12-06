@@ -205,6 +205,17 @@ impl SeatHandler for App {
         self.input.mods = mods;
         self.update_drop_action();
 
+        if let Role::Properties(id) = role {
+            self.damage_properties(id);
+            return;
+        }
+
+        if let Some(menu) = &mut self.menu
+            && menu.keyboard_focus.replace(role).is_none()
+        {
+            menu.damage.add(menu.area);
+        }
+
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
             self.trace.emit(format_args!("files-keyboard-main"));
             self.damage.add(self.layout.path);
@@ -214,12 +225,33 @@ impl SeatHandler for App {
     }
 
     fn keyboard_leave(&mut self, role: Role) {
+        if let Role::Properties(id) = role {
+            if let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) {
+                dialog.blur();
+            }
+
+            return;
+        }
+
+        if let Some(menu) = &mut self.menu
+            && menu.keyboard_focus == Some(role)
+        {
+            menu.keyboard_focus = None;
+
+            if let Some(edit) = menu.open_with.active_edit() {
+                edit.stop_caret();
+                menu.damage.add(menu.area);
+            }
+        }
+
         if role == Role::Main {
             self.input.keyboard_active = false;
 
-            if let Some(edit) = self.pathbar.edit.as_mut().or(self.filter.query.as_mut()) {
+            if self.menu.is_none()
+                && let Some((target, edit)) = self.focused_text_edit()
+            {
                 edit.stop_caret();
-                self.damage.add(self.layout.path);
+                self.text_edit_changed(target);
             }
 
             self.blur_operation_sheet();

@@ -1,14 +1,13 @@
 mod view;
 
-use crate::view as polkit_view;
 use std::{cell::RefCell, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_app::{
-    Size,
     overlay::{Input, Overlay},
+    text_field::{self, Credential},
 };
 
 use stilra_network::secret_agent::{Prompt, SecretAgent};
-use stilra_sys::{event::SignalWatch, secret::SecretInput};
+use stilra_sys::event::SignalWatch;
 use stilra_ui::{IconKind, Rect, TextEdit};
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
@@ -24,7 +23,7 @@ enum Action {
 struct SecretField {
     label: String,
     echo: bool,
-    value: SecretInput,
+    value: TextEdit<Credential>,
 }
 
 struct Dialog {
@@ -32,7 +31,7 @@ struct Dialog {
     connection: String,
     challenge: Option<String>,
     icon: IconKind,
-    identity: Option<TextEdit>,
+    identity: Option<TextEdit<Credential>>,
     identity_label: &'static str,
     fields: Vec<SecretField>,
     remember: Option<bool>,
@@ -51,7 +50,7 @@ impl Dialog {
             .map(|(label, echo)| SecretField {
                 label: label.into(),
                 echo,
-                value: SecretInput::new(2048),
+                value: Credential::field(2048),
             })
             .collect();
 
@@ -74,8 +73,8 @@ impl Dialog {
             challenge: prompt.challenge.map(str::to_owned),
             icon,
             identity: prompt.identity.map(|value| {
-                let mut edit = TextEdit::new(value.into(), 0);
-                edit.end();
+                let mut edit = Credential::field(2048);
+                edit.replace(value);
                 edit
             }),
             identity_label,
@@ -94,17 +93,57 @@ impl Dialog {
         self.fields.len() + usize::from(self.identity.is_some())
     }
 
-    fn cancel_index(&self) -> usize {
-        self.edit_count() + usize::from(self.remember.is_some())
+    fn focused_edit(&mut self) -> Option<(&mut TextEdit<Credential>, bool)> {
+        let identities = usize::from(self.identity.is_some());
+        if self.focus < identities {
+            return self.identity.as_mut().map(|edit| (edit, true));
+        }
+
+        let field = self.fields.get_mut(self.focus - identities)?;
+        Some((&mut field.value, field.echo))
     }
 
-    fn size(&self) -> Size {
-        let height = 152
-            + FIELD_HEIGHT * self.edit_count() as i32
-            + 48 * i32::from(self.challenge.is_some())
-            + 32 * i32::from(self.remember.is_some());
+    fn set_focus(&mut self, next: usize) {
+        if self.focus != next {
+            if let Some((edit, _)) = self.focused_edit() {
+                edit.stop_caret();
+            }
 
-        Size::new(polkit_view::WIDTH, height as u32)
+            self.focus = next;
+            self.dirty = true;
+        }
+    }
+
+    fn overlay_field(
+        &mut self,
+        event: Option<Input>,
+    ) -> Option<(&mut TextEdit<Credential>, bool, bool)> {
+        let editing = !self.busy && self.action == Action::Edit;
+        if editing
+            && let Some(Input::Pointer(PointerEvent::Button {
+                button: BUTTON_LEFT,
+                pressed: true,
+                x,
+                y,
+            })) = event
+        {
+            let hit = self
+                .controls
+                .borrow()
+                .iter()
+                .take(self.edit_count())
+                .position(|rect| rect.contains(x as i32, y as i32));
+            if let Some(index) = hit {
+                self.set_focus(index);
+            }
+        }
+
+        self.focused_edit()
+            .map(|(edit, echo)| (edit, editing, echo))
+    }
+
+    fn cancel_index(&self) -> usize {
+        self.edit_count() + usize::from(self.remember.is_some())
     }
 
     fn complete(&self) -> bool {
@@ -146,9 +185,9 @@ impl Dialog {
                 1 => self.action = Action::Cancel,
                 15 => {
                     let count = self.cancel_index() + 2;
-                    self.focus =
-                        (self.focus + if key.mods.shift() { count - 1 } else { 1 }) % count;
-                    self.dirty = true;
+                    self.set_focus(
+                        (self.focus + if key.mods.shift() { count - 1 } else { 1 }) % count,
+                    );
                 }
                 28 | 96 if !key.repeated => self.activate(true),
                 57 if self.remember.is_some()
@@ -174,8 +213,7 @@ impl Dialog {
                     .position(|rect| rect.contains(x as i32, y as i32));
 
                 if let Some(index) = hit {
-                    self.focus = index;
-                    self.dirty = true;
+                    self.set_focus(index);
                     self.activate(false);
                 }
             }
@@ -184,35 +222,11 @@ impl Dialog {
     }
 
     fn edit(&mut self, key: stilra_wlclient::KeyEvent) {
-        if self.focus == 0
-            && let Some(edit) = &mut self.identity
+        if let Some((edit, _)) = self.focused_edit()
+            && text_field::key(edit, key)
         {
-            match key.key {
-                30 if key.mods.ctrl() => edit.select_all(),
-                14 => edit.backspace(),
-                102 => edit.home(),
-                105 => edit.left(),
-                106 => edit.right(),
-                107 => edit.end(),
-                _ => {
-                    if let Some(character) = key.text.filter(|c| !c.is_control())
-                        && edit.value().len() + character.len_utf8() <= 2048
-                    {
-                        edit.insert(character);
-                    }
-                }
-            }
-        } else {
-            let field = &mut self.fields[self.focus - usize::from(self.identity.is_some())];
-
-            if key.key == 14 {
-                field.value.pop();
-            } else if let Some(character) = key.text {
-                field.value.push(character);
-            }
+            self.dirty = true;
         }
-
-        self.dirty = true;
     }
 }
 
@@ -221,7 +235,7 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool
     let mut event: io::Result<bool> = Ok(true);
     let result = Overlay::dialog("stilra-network-secret", dialog.size())
         .wake_on(readiness.as_fd())
-        .run(
+        .run_edit(
             &mut dialog,
             |size| size,
             |dialog, input, _| dialog.input(input),
@@ -242,7 +256,7 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool
                             let answers: Vec<_> = dialog
                                 .fields
                                 .iter()
-                                .map(|field| field.value.text())
+                                .map(|field| field.value.value())
                                 .collect();
                             agent.answer(
                                 dialog.identity.as_ref().map(TextEdit::value),
@@ -268,7 +282,10 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool
 
                 ControlFlow::Break(())
             },
-            |dialog, brush, size| dialog.paint(brush, *size),
+            (
+                |dialog, brush, size, focused| dialog.paint(brush, *size, focused),
+                Dialog::overlay_field,
+            ),
         );
 
     if !event? {

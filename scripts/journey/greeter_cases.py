@@ -99,6 +99,12 @@ def login(
     observe("greeter exec")
     process = greeter(stack, env, renderer, child, size=size)
     observe("greeter frame")
+    keystrokes(root / "keyboard", 45, seconds=1)  # x
+
+    with (root / "keyboard").open("wb", buffering=0) as keyboard:
+        for code, value in ((42, 1), (102, 1), (102, 0), (42, 0), (0, 0)):
+            keyboard.write(struct.pack("<qqHHi", 1, 0, int(code != 0), code, value))
+
     keystrokes(root / "keyboard", 20, 18, 31, 20, 28, seconds=1)  # test, Enter
 
     with server.accept()[0] as peer, peer.makefile("rb") as stream:

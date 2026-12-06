@@ -17,6 +17,7 @@ use wayland_client::{
     Connection, Dispatch, QueueHandle,
     protocol::{
         wl_compositor::WlCompositor,
+        wl_data_device_manager::WlDataDeviceManager,
         wl_output::{self, WlOutput},
         wl_registry::{self, WlRegistry},
         wl_shm::WlShm,
@@ -51,6 +52,7 @@ pub struct Globals {
     pub outputs: Vec<OutputName>,
     pub scaling: Scaling,
     pub solid: stilra_app::SolidProtocols,
+    data_manager: Option<WlDataDeviceManager>,
 }
 
 #[derive(Default)]
@@ -62,6 +64,7 @@ pub struct State {
     /// Output each overlay surface last entered.
     pub entered: Vec<(Kind, String)>,
     pub seat: Seat<Kind>,
+    pub clipboard: Option<stilra_app::text_field::Clipboard>,
 }
 
 impl State {
@@ -122,6 +125,9 @@ impl Dispatch<WlRegistry, ()> for State {
             "wl_seat" => state
                 .seat
                 .attach(registry.bind(name, version.min(5), queue, ())),
+            "wl_data_device_manager" => {
+                globals.data_manager = Some(registry.bind(name, version.min(3), queue, ()));
+            }
             "wl_output" if version >= 4 => {
                 let proxy = registry.bind(name, 4, queue, ());
 
@@ -132,7 +138,25 @@ impl Dispatch<WlRegistry, ()> for State {
             }
             _ => globals.solid.announced(registry, name, &interface, queue),
         }
+
+        if state.clipboard.is_none()
+            && let Some(manager) = &globals.data_manager
+            && let Some(seat) = state.seat.wl_seat()
+        {
+            state.clipboard =
+                stilra_app::text_field::Clipboard::from_manager(manager.clone(), seat, queue).ok();
+        }
     }
+}
+
+stilra_app::delegate_text_clipboard!(State);
+
+impl stilra_app::text_field::ClipboardClient for State {
+    fn text_clipboard(&mut self) -> Option<&mut stilra_app::text_field::Clipboard> {
+        self.clipboard.as_mut()
+    }
+
+    fn text_paste(&mut self, _: stilra_app::text_field::Paste) {}
 }
 
 stilra_wlclient::delegate_scaling!(State);

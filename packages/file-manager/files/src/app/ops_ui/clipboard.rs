@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{
+    collections::{HashMap, HashSet},
+    ffi::OsString,
+    path::{Path, PathBuf},
+};
 
 use files_ops::{
     fileops::clipboard::{Request, Updated},
@@ -6,12 +10,18 @@ use files_ops::{
     loader::Task,
 };
 
-use super::{App, QUEUE_LIMIT};
+use super::{App, Operations, QUEUE_LIMIT};
 
 pub(in crate::app) mod wayland;
 
 const TOKEN: u64 = u64::MAX - 1;
 const PASTE_TOKEN: u64 = u64::MAX - 2;
+
+impl Operations {
+    pub(in super::super) fn cut_names(&self, path: &Path) -> Option<&HashSet<OsString>> {
+        self.cut.get(path)
+    }
+}
 
 impl App {
     pub(in super::super) fn paste_into(&mut self, folder: PathBuf) {

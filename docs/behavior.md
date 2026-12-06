@@ -365,7 +365,7 @@ See [Files behavior](design/files/README.md#files-behavior).
 - Delete inside Trash asks once, then permanently removes the selected items and their matching Trash records. Every item context menu offers Delete permanently beside Move to Trash, with Shift+Delete as its shortcut. The confirmation shows the selected item count. Deletion includes folder contents, refreshes the Trash count, and reports errors in Files.
 - Drag selected items between Files and native Wayland clients using `text/uri-list`. A drag surface follows the pointer across windows and shows the item icon, with a stack and count for multiple items. Files outlines accepting folders, places, breadcrumbs and the empty area of the current folder. Hover a folder for one second to open it. Hover an edge of the file list to scroll.
 - Files defaults to move within one volume and copy across volumes or from another client. Ctrl requests copy and Shift requests move. Ctrl+Shift makes symbolic links when dragging within a Files window. A cursor and drag badge show the action.
-- Properties or Alt+Enter opens one transient dialog for the selection. Escape or Close dismisses it. General shows an image preview when supported, the MIME description, location, timestamps and any symbolic link target. Edit the name and save it, open the containing folder, or choose the default application for the file's MIME type. Defaults go in the user's `mimeapps.list`.
+- Properties or Alt+Enter opens one transient dialog for the selection. Escape or Close dismisses it. General shows an image preview when supported, the MIME description, location, timestamps and any symbolic link target. Click the Name field or press F2 to edit with the standard text field controls. Save the name, open the containing folder, or choose the default application for the file's MIME type. Defaults go in the user's `mimeapps.list`.
 - Properties shows logical and allocated size separately. Folder and selection totals update as a worker counts files and folders without following symbolic links. Stop scan keeps the partial totals. Multiple selected items show combined totals.
 - Permissions shows the owner and group and the read, write and execute bits by class. A selection with differing bits shows a mixed checkbox. Apply saves the edited bits for each selected item. Enclosed items can be included for folders. Ownership pickers use polkit when the local ownership change is denied. Errors appear in the dialog.
 - Details shows supported image dimensions and available EXIF or media metadata. SHA-256 and MD5 run on demand. Storage shows free and used space, filesystem, mount point, device, and drive when available.
@@ -568,9 +568,9 @@ See [greeter behavior](design/greeter.md#sign-in).
 
 ## Desktop text fields
 
-Files path and filter fields show a focus border, dim placeholder, insertion caret and selection. The caret scrolls into view, blinks on a 1.1 s cycle with two-thirds on, restarts visible on input and stays visible after 10 s idle. Blur stops the deadline. Shift extends the selection. Ctrl+A selects all, and Ctrl+C/X/V copy, cut and paste plain text. Home and End move to the ends. Ctrl+arrows and Ctrl+Backspace/Delete operate by word. Drag selects a range, double-click selects a word and triple-click selects the field.
+Desktop text fields show a focus border, dim placeholder, insertion caret and selection. The caret scrolls into view, blinks on a 1.1 s cycle with two-thirds on, restarts visible on input and stays visible after 10 s idle. Blur stops the deadline. Shift extends the selection. Ctrl+A selects all, and Ctrl+C/X/V copy, cut and paste plain text. Home and End move to the ends. Ctrl+arrows and Ctrl+Backspace/Delete operate by word. Drag selects a range, double-click selects a word and triple-click selects the field.
 
-Focused authentication fields show a caret after the reply or masked dots.
+Masked credentials use dots with the same caret and selection. Masked text is unavailable to clipboard export.
 
 ## Input methods
 

@@ -30,6 +30,7 @@ pub(super) struct Model<'a> {
     pub context: Option<(u32, Point)>,
     pub picker: Option<&'a FolderPicker>,
     pub typing: Option<&'a TextEdit>,
+    pub typing_focused: bool,
     pub notice: Option<&'a str>,
 }
 
@@ -220,14 +221,11 @@ impl Model<'_> {
                 bounds.width.min(360),
                 38,
             );
-            brush.popover(area, 8, true);
-            typing.paint_content(
-                brush,
-                area.inset(8),
-                Style::new(14, 550),
-                true,
-                "Type annotation, then press Enter",
-            );
+            stilra_ui::widgets::TextField::new(area)
+                .rounded(8, 8)
+                .style(Style::new(14, 550))
+                .placeholder("Type annotation, then press Enter")
+                .paint(brush, typing, self.typing_focused);
         }
 
         if let Some(picker) = self.picker.filter(|_| selected) {

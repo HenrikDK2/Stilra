@@ -94,7 +94,8 @@ impl PopupMenu {
         let (items, count) = self.items(settings.hidden);
         let hint = self.archiver_hint.then(|| self.hint_area());
 
-        let open_with = matches!(self.kind, MenuKind::OpenWith).then(|| self.open_with.items());
+        let open_with = matches!(self.kind, MenuKind::OpenWith)
+            .then(|| self.open_with.items(self.keyboard_focus.is_some()));
         let model = &mut self.model;
         self.buffer.paint_frosted_widgets(
             (self.role.surface(), size),

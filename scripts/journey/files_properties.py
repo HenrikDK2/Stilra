@@ -6,7 +6,9 @@ import time
 from pathlib import Path
 
 from files_fixture import fixture_png
-from visuals import deadline, first_map
+from files_drag_trash import FOCUS
+from files_views import SELECTION
+from visuals import deadline, field_caret, first_map
 
 
 PREVIEW = (86, 116, 138)
@@ -72,7 +74,27 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     with deadline("Properties did not render the image thumbnail"):
         desktop.until_frame(lambda frame: bytes(PREVIEW) * 55 in frame.data)
 
-    desktop.key("F2")
+    selected = desktop.until_frame(
+        lambda frame: field_caret(frame, FOCUS) is not None,
+        trigger=lambda: desktop.key("F2"),
+    )
+    initial = field_caret(selected, FOCUS)
+    desktop.text("wrong")
+    desktop.key("Shift+Home", "Ctrl+x")
+    trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/plain").strip() == b"wrong"
+    cleared = desktop.until_frame(
+        lambda frame: (caret := field_caret(frame, FOCUS)) is not None and caret < initial,
+    )
+    empty = field_caret(cleared, FOCUS)
+    desktop.until_frame(
+        lambda frame: (caret := field_caret(frame, FOCUS)) is not None and caret > empty,
+        trigger=lambda: desktop.key("Ctrl+v"),
+    )
+    desktop.until_frame(
+        lambda frame: bytes(SELECTION) * 32 in frame.data,
+        trigger=lambda: desktop.key("Shift+Home"),
+    )
     desktop.text("renamed.png")
     desktop.key("Return")
     trace(b"files-properties-renamed")

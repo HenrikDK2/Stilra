@@ -20,6 +20,7 @@ impl crate::State {
 
         if next.font != content.config.font || next.mono != content.config.mono {
             content.text = Text::new(&next.font, &next.mono);
+            self.field_text = Some(Text::new(&next.font, &next.mono));
         }
 
         for (_, screen) in self.screens.iter_mut() {

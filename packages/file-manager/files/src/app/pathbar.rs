@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use stilra_app::ui::{
-    Brush, IconKind, Rect, Scale, TextEdit,
+    Brush, IconKind, Rect, TextEdit,
     text::{Style, Text},
-    widgets::{Breadcrumb, Crumb},
+    widgets::{Breadcrumb, Crumb, TextField},
 };
 
 use stilra_os::xdg;
@@ -13,14 +13,6 @@ pub(super) struct PathBar {
     pub edit: Option<TextEdit>,
     pub failed: bool,
     crumbs: Breadcrumb<PathBuf>,
-    click: Option<Click>,
-    dragging: bool,
-}
-
-struct Click {
-    at: i32,
-    time: u64,
-    count: u8,
 }
 
 const ENTRY_STYLE: Style = Style::new(14, 450);
@@ -31,8 +23,6 @@ impl PathBar {
         edit.end();
         self.edit = Some(edit);
         self.failed = false;
-        self.click = None;
-        self.dragging = false;
     }
 
     pub fn resolve(&self, current: &Path) -> Option<PathBuf> {
@@ -72,84 +62,21 @@ impl PathBar {
         if let Some(edit) = self.edit.as_ref().or(filter) {
             let invalid = self.failed && self.edit.is_some();
 
-            let border = if invalid {
-                Some(brush.theme.danger)
-            } else {
-                focused.then_some(brush.theme.focus)
-            };
-            Breadcrumb::paint_entry_frame(brush, area, 9, border);
-
             let placeholder = if self.edit.is_some() {
                 ""
             } else {
                 "Filter files…"
             };
-            edit.paint_content(brush, area.inset(6), ENTRY_STYLE, focused, placeholder);
+            TextField::new(area)
+                .card()
+                .rounded(9, 6)
+                .style(ENTRY_STYLE)
+                .placeholder(placeholder)
+                .error(invalid)
+                .paint(brush, edit, focused);
         } else {
             self.crumbs.paint(brush, |path| crumb_label(path));
         }
-    }
-
-    pub fn pointer(
-        &mut self,
-        event: stilra_app::wl::PointerEvent,
-        filter: Option<&mut TextEdit>,
-        text: &mut Text,
-        area: Rect,
-        scale: Scale,
-    ) -> bool {
-        use stilra_app::wl::{BUTTON_LEFT, PointerEvent};
-
-        let Some(edit) = self.edit.as_mut().or(filter) else {
-            self.dragging = false;
-            self.click = None;
-            return false;
-        };
-
-        let now = stilra_app::wl::monotonic_ns();
-
-        let (x, count) = match event {
-            PointerEvent::Button {
-                pressed: true,
-                button: BUTTON_LEFT,
-                x,
-                y,
-            } if area.contains(x as i32, y as i32) => {
-                let at = x as i32;
-                let count = self
-                    .click
-                    .as_ref()
-                    .filter(|click| at.abs_diff(click.at) <= 4 && now - click.time <= 400_000_000)
-                    .map_or(1, |click| click.count % 3 + 1);
-                self.click = Some(Click {
-                    at,
-                    time: now,
-                    count,
-                });
-                self.dragging = count == 1;
-                (at, count)
-            }
-
-            PointerEvent::Move { x, .. } if self.dragging => {
-                self.click = None;
-                (x as i32, 0)
-            }
-            PointerEvent::Button {
-                pressed: false,
-                button: BUTTON_LEFT,
-                ..
-            }
-            | PointerEvent::Leave => {
-                self.dragging = false;
-                return false;
-            }
-            _ => return false,
-        };
-
-        edit.select_at(text, ENTRY_STYLE, (area.inset(6), scale), x, count);
-        edit.restart_caret(now);
-
-        true
     }
 }
 
@@ -165,13 +92,110 @@ fn crumb_label(path: &Path) -> Crumb<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum EditTarget {
+    Properties(u64),
+    OpenWith,
+    Operation,
+    Bookmark,
+    Path,
+    Filter,
+}
+
 impl super::App {
-    pub(super) fn path_caret_deadline(&mut self, now: u64) -> Option<u64> {
+    pub(super) fn focused_text_edit(&mut self) -> Option<(EditTarget, &mut TextEdit)> {
+        if let Some(super::window::Role::Properties(id)) = self.seat.keyboard_focus() {
+            return self
+                .properties
+                .as_mut()
+                .filter(|dialog| dialog.id == id)?
+                .name_edit()
+                .map(|edit| (EditTarget::Properties(id), edit));
+        }
+
+        if let Some(menu) = &mut self.menu {
+            return menu
+                .open_with
+                .active_edit()
+                .map(|edit| (EditTarget::OpenWith, edit));
+        }
+
+        (!self.flash.open())
+            .then(|| {
+                active_edit(
+                    &mut self.ops,
+                    &mut self.sidebar.edits,
+                    &mut self.pathbar,
+                    &mut self.filter,
+                )
+            })
+            .flatten()
+    }
+
+    pub(super) fn text_pointer(&mut self, event: stilra_app::wl::PointerEvent) -> bool {
+        if self.menu.is_some() || self.flash.open() {
+            return false;
+        }
+
+        let Some((target, edit)) = active_edit(
+            &mut self.ops,
+            &mut self.sidebar.edits,
+            &mut self.pathbar,
+            &mut self.filter,
+        ) else {
+            return false;
+        };
+
+        if !stilra_app::text_field::pointer(edit, &mut self.text, event) {
+            return false;
+        }
+
+        self.text_edit_changed(target);
+
+        true
+    }
+
+    pub(super) fn text_edit_changed(&mut self, target: EditTarget) {
+        match target {
+            EditTarget::Properties(id) => self.damage_properties(id),
+            EditTarget::OpenWith => {
+                if let Some(menu) = &mut self.menu {
+                    menu.open_with.filter();
+                    menu.damage.add(menu.area);
+                }
+            }
+            EditTarget::Operation => self.damage.add(self.layout.list.area()),
+            EditTarget::Bookmark => self.damage.add(self.layout.sidebar),
+            EditTarget::Path => self.path_text_changed(true),
+            EditTarget::Filter => self.path_text_changed(false),
+        }
+    }
+
+    pub(super) fn text_caret_deadline(&mut self, now: u64) -> Option<u64> {
+        if let Some(super::window::Role::Properties(id)) = self.seat.keyboard_focus() {
+            return self
+                .properties
+                .as_mut()
+                .filter(|dialog| dialog.id == id)?
+                .caret_deadline(now);
+        }
+
+        if let Some(menu) = &mut self.menu {
+            let edit = menu.open_with.active_edit()?;
+            let (deadline, damage) =
+                stilra_app::text_field::advance(edit, menu.keyboard_focus.is_some(), now);
+            if let Some(rect) = damage {
+                menu.damage.add(rect);
+            }
+
+            return deadline;
+        }
+
         if !self.input.keyboard_active {
             return None;
         }
 
-        let edit = self.pathbar.edit.as_mut().or(self.filter.query.as_mut())?;
+        let (_, edit) = self.focused_text_edit()?;
         let was_idle = edit.caret_idle();
         let (deadline, damage) = edit.advance_caret(now, stilra_os::time::scale());
 
@@ -185,4 +209,25 @@ impl super::App {
 
         deadline
     }
+}
+
+fn active_edit<'a>(
+    ops: &'a mut super::ops_ui::Operations,
+    bookmarks: &'a mut super::sidebar::bookmarks::Editor,
+    path: &'a mut PathBar,
+    filter: &'a mut super::filter::Filter,
+) -> Option<(EditTarget, &'a mut TextEdit)> {
+    if ops.captures_text_keys() {
+        return ops.text_edit().map(|edit| (EditTarget::Operation, edit));
+    }
+
+    if let Some((_, edit)) = &mut bookmarks.rename {
+        return Some((EditTarget::Bookmark, edit));
+    }
+
+    if let Some(edit) = &mut path.edit {
+        return Some((EditTarget::Path, edit));
+    }
+
+    filter.query.as_mut().map(|edit| (EditTarget::Filter, edit))
 }

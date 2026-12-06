@@ -191,7 +191,7 @@ impl App {
         self.apply_window_request();
         let listing_due = self.slow_listing_due(now);
         wl::seat::dispatch_repeats(self, now);
-        let caret_due = self.path_caret_deadline(now);
+        let caret_due = self.text_caret_deadline(now);
 
         if self.window.awaiting_frame && self.window.target.ready() {
             self.window.awaiting_frame = false;

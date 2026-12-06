@@ -1,11 +1,20 @@
-use stilra_app::ui::{IconKind, Rect, widgets::Brush};
+use stilra_app::ui::{
+    IconKind, Rect,
+    widgets::{Brush, LabeledInput},
+};
 
 use super::{BODY, CAPTION, Page, TITLE};
 use crate::app::{list::bytes, properties::State};
 use files_ops::properties::Entry;
 
 impl State {
-    pub(super) fn general(&self, brush: &mut Brush, page: Page, zone: &stilra_time::TimeZone) {
+    pub(super) fn general(
+        &self,
+        brush: &mut Brush,
+        page: Page,
+        zone: &stilra_time::TimeZone,
+        focused: bool,
+    ) {
         let entry = self
             .data
             .as_ref()
@@ -14,13 +23,13 @@ impl State {
                 _ => None,
             });
 
-        self.identity(brush, page, entry);
+        self.identity(brush, page, entry, focused);
         self.location(brush, page, entry);
         self.usage(brush, page, entry);
         self.timestamps(brush, page, zone, entry);
     }
 
-    fn identity(&self, brush: &mut Brush, page: Page, entry: Option<&Entry>) {
+    fn identity(&self, brush: &mut Brush, page: Page, entry: Option<&Entry>, focused: bool) {
         let identity = page.row(0, 84);
         let preview = Rect {
             width: 126,
@@ -57,18 +66,15 @@ impl State {
         let name = page.name();
 
         if self.paths.len() == 1 {
-            brush.label_left(
-                "Name",
-                CAPTION,
+            LabeledInput::new(
                 Rect {
                     y: name.y - 20,
-                    height: 18,
+                    height: name.height + 20,
                     ..name
                 },
-                brush.theme.text2,
-            );
-            self.name
-                .paint_form_field(brush, name, BODY, self.editing_name);
+                "Name",
+            )
+            .paint_text(brush, &self.name, focused && self.name_active());
 
             let description = if let Some(choices) = data.and_then(|data| data.choices.as_ref()) {
                 data.and_then(|data| data.mime_description.as_ref())

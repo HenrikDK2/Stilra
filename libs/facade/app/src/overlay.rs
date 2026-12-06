@@ -62,6 +62,8 @@ pub struct Overlay {
     /// The compositor closed the surface.
     closed: bool,
     input: Vec<Input>,
+    clipboard: Option<crate::text_field::Clipboard>,
+    pasted: Option<crate::text_field::Paste>,
 }
 
 stilra_wlclient::delegate_core!(Overlay);
@@ -71,6 +73,17 @@ stilra_wlclient::delegate_seat!(Overlay);
 stilra_wlclient::delegate_scaling!(Overlay);
 crate::delegate_solid_overlay!(Overlay);
 crate::delegate_frost!(Overlay);
+crate::delegate_text_clipboard!(Overlay);
+
+impl crate::text_field::ClipboardClient for Overlay {
+    fn text_clipboard(&mut self) -> Option<&mut crate::text_field::Clipboard> {
+        self.clipboard.as_mut()
+    }
+
+    fn text_paste(&mut self, paste: crate::text_field::Paste) {
+        self.pasted = Some(paste);
+    }
+}
 
 impl OutputHandler for Overlay {
     fn outputs(&mut self) -> &mut Outputs {
@@ -159,7 +172,7 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
     ) -> Result<OverlaySession<'a>> {
-        Self::open_with_wake(role, with_seat, solid, None, false)
+        Self::open_with_wake(role, with_seat, solid, None, false, false)
     }
 
     fn open_with_wake<'a>(
@@ -168,13 +181,14 @@ impl Overlay {
         solid: Option<u32>,
         wake: Option<std::os::fd::BorrowedFd<'a>>,
         fractional: bool,
+        clipboard: bool,
     ) -> Result<OverlaySession<'a>> {
         let signals = if wake.is_none() {
             Some(Signals::new()?)
         } else {
             None
         };
-        let (source, window) = Self::connect(role, with_seat, solid, fractional)?;
+        let (source, window) = Self::connect(role, with_seat, solid, fractional, clipboard)?;
 
         let compositor_pid = if with_seat {
             peercred::peer_credentials(source.as_fd())
@@ -184,6 +198,10 @@ impl Overlay {
             None
         };
         let mut runtime = Runtime::new(source)?;
+
+        if let Some(clipboard) = &window.clipboard {
+            clipboard.watch(&mut runtime)?;
+        }
 
         if let Some(signals) = &signals {
             runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
@@ -207,6 +225,7 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
         fractional: bool,
+        clipboard: bool,
     ) -> Result<(Source<Self>, Self)> {
         let (mut source, globals) = Source::<Self>::connect()?;
         let queue = source.handle();
@@ -225,10 +244,17 @@ impl Overlay {
             frost_region: FrostRegion::default(),
             closed: false,
             input: Vec::new(),
+            clipboard: None,
+            pasted: None,
         };
 
         if with_seat {
             let seat: WlSeat = globals.bind(&queue, SEAT_VERSION)?;
+
+            if clipboard {
+                app.clipboard = crate::text_field::Clipboard::bind(&globals, &queue, &seat)?;
+            }
+
             app.seat.attach(seat);
         }
 

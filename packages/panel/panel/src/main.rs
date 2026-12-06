@@ -71,11 +71,10 @@ fn run() -> Result<()> {
     let icon_worker = stilra_icons::ProcessIcons::new()?;
     let (mut runtime, globals) = Runtime::connect()?;
     let handle = runtime.queue();
-    let dock_launches =
-        runtime.model_mailbox(|state: &mut State, (app_id, first_window): (String, u64)| {
-            state.desktop.local_launch_started(&app_id, first_window);
-        })?;
+    let dock_launches = State::watch_dock_launches(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
+
+    state.setup_reply_field(&mut runtime, &content.borrow().config)?;
     runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         services::ServiceEvents(&content),
@@ -159,12 +158,13 @@ fn run() -> Result<()> {
             state.arm_tooltip(&tooltip)?;
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
+            let caret = state.reply_caret_deadline(stilra_wlclient::monotonic_ns());
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
-            Ok((None, content.icons.has_pending()))
+            Ok((caret, content.icons.has_pending()))
         },
         |state| {
             state.load_icon(&mut content.borrow_mut());

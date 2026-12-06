@@ -20,7 +20,7 @@ from files_fixture import (
 from files_launch import install_run_app, keep_run_app, run_files
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
-from files_views import edit_path, inspect_details, inspect_menu, inspect_views, inspect_zoom
+from files_views import edit_path, inspect_details, inspect_menu, inspect_views, inspect_zoom, rename_text
 from shell_cases import changed
 
 
@@ -101,7 +101,7 @@ def operate(desktop, folder, image, target, listed, trace):
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Home", "F2")
-        desktop.text("renamed")
+        rename_text(desktop, trace)
         desktop.key("Return")
         wait_for(events, renamed)
 
@@ -251,7 +251,11 @@ def files(desktop):
         f" separator = #715a8b\n card = #315677\n focus = #{FOCUS.hex()}\n}}\n"
     )
     marker = desktop.home / "archiver-ready"
-    env = desktop.env | {"WM_FILES_TRACE": "1", "WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
+    env = desktop.env | {
+        "WM_FILES_TRACE": "1",
+        "WM_FILES_TRACE_ARCHIVER_READY": str(marker),
+        "WM_TEST_TIME_SCALE": "4",
+    }
     trash = seed_trash(env)
     desktop.step("launch Files")
 

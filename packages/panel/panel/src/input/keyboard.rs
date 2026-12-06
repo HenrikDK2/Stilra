@@ -7,7 +7,6 @@ use stilra_wlclient::KeyEvent;
 const KEY_ESCAPE: u32 = 1;
 const KEY_ENTER: u32 = 28;
 const KEY_SPACE: u32 = 57;
-const KEY_BACKSPACE: u32 = 14;
 const KEY_TAB: u32 = 15;
 const KEY_UP: u32 = 103;
 const KEY_LEFT: u32 = 105;
@@ -36,7 +35,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     }
 
     if screen.options.reply.is_some() {
-        screen.reply_key(key, event.text);
+        screen.reply_key(event);
         return;
     }
 
@@ -209,7 +208,9 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
 }
 
 impl crate::Screen {
-    fn reply_key(&mut self, key: u32, text: Option<char>) {
+    fn reply_key(&mut self, event: KeyEvent) {
+        let key = event.key;
+
         if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _)))
             && matches!(key, KEY_ESCAPE | KEY_ENTER)
         {
@@ -227,6 +228,7 @@ impl crate::Screen {
                 if let Some((prompt, message)) = self.options.reply.take()
                     && !message.is_empty()
                 {
+                    let message = message.value().to_owned();
                     self.commands.push(match prompt {
                         Prompt::Reply(id) => crate::drawer::Command::Reply(id, message),
                         Prompt::Password(path) => crate::drawer::Command::Connect(path, message),
@@ -234,17 +236,8 @@ impl crate::Screen {
                     });
                 }
             }
-            KEY_BACKSPACE => {
-                entry.pop();
-            }
-            _ => {
-                if let Some(ch) = text
-                    && !ch.is_control()
-                    && entry.len() < 4096
-                {
-                    entry.push(ch);
-                }
-            }
+            _ if stilra_app::text_field::key(entry, event) => {}
+            _ => return,
         }
 
         self.damage_detail();

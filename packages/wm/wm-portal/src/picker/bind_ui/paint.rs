@@ -12,7 +12,7 @@ use stilra_ui::text::Style;
 const TITLE: Style = Style::new(17, 650);
 
 impl BindUi {
-    pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32) {
+    pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32, keyboard: bool) {
         let areas = self.areas(width, height);
         let theme = painter.theme;
         let dialog = areas.dialog;
@@ -35,7 +35,7 @@ impl BindUi {
             theme.text3,
         );
 
-        self.paint_search(painter, &areas);
+        self.paint_search(painter, &areas, keyboard);
         self.paint_rows(painter, &areas);
 
         if !self.manage {
@@ -45,22 +45,16 @@ impl BindUi {
         self.paint_buttons(painter, &areas);
     }
 
-    fn paint_search(&self, painter: &mut Painter<'_>, areas: &Areas) {
-        let query = if self.query.is_empty() {
-            "Search shortcuts (Ctrl+F)"
-        } else {
-            &self.query
-        };
-        let label = painter
-            .text
-            .ellipsize(query, SMALL, areas.search.width - 24);
-        let state = State {
-            hover: self.hover == Some(Hit::Search),
-            focus: self.edit == Edit::Search,
-            ..State::default()
-        };
-
-        painter.button(areas.search, &label, Kind::Secondary, state);
+    fn paint_search(&self, painter: &mut Painter<'_>, areas: &Areas, keyboard: bool) {
+        stilra_ui::widgets::TextField::new(areas.search)
+            .rounded(8, 12)
+            .style(SMALL)
+            .placeholder("Search shortcuts (Ctrl+F)")
+            .paint(
+                &mut painter.brush(),
+                &self.query,
+                keyboard && self.edit == Edit::Search,
+            );
     }
 
     fn paint_remember(&self, painter: &mut Painter<'_>, areas: &Areas) {

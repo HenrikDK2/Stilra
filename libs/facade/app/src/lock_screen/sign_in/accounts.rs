@@ -1,4 +1,4 @@
-use stilra_ui::{Brush, Rect, text::Style};
+use stilra_ui::{Brush, Rect, TextEdit, text::Style, widgets::TextField};
 
 use super::{Layout, tile};
 
@@ -6,17 +6,18 @@ use super::{Layout, tile};
 ///
 /// ```
 /// use stilra_app::lock_screen::sign_in::AccountsMenu;
-/// let menu = AccountsMenu::Manual { name: "" };
+/// let name = stilra_ui::TextEdit::default();
+/// let menu = AccountsMenu::Manual { name: &name };
 /// ```
 pub enum AccountsMenu<'a> {
     List {
         labels: &'a [String],
         matches: &'a [usize],
-        filter: &'a str,
+        filter: &'a TextEdit,
         cursor: usize,
     },
     Manual {
-        name: &'a str,
+        name: &'a TextEdit,
     },
 }
 
@@ -64,7 +65,7 @@ impl AccountsMenu<'_> {
         }
     }
 
-    pub(super) fn paint(&self, brush: &mut Brush, layout: &Layout) {
+    pub(super) fn paint(&self, brush: &mut Brush, layout: &Layout, focused: bool) {
         let panel = Panel::new(layout);
         let theme = brush.theme;
         let label = Style::new(layout.px(16).max(10), 500);
@@ -83,7 +84,10 @@ impl AccountsMenu<'_> {
             panel.title,
             theme.text1,
         );
-        tile(brush, panel.input, layout.px(8), theme.card);
+        let field = TextField::new(panel.input)
+            .rounded(layout.px(8), panel.padding / 2)
+            .style(label)
+            .card();
 
         match self {
             Self::List {
@@ -92,17 +96,9 @@ impl AccountsMenu<'_> {
                 filter,
                 cursor,
             } => {
-                let query = if filter.is_empty() {
-                    "Type to filter accounts"
-                } else {
-                    filter
-                };
-                brush.label_left(
-                    query,
-                    label,
-                    panel.input.inset(panel.padding / 2),
-                    theme.text2,
-                );
+                field
+                    .placeholder("Type to filter accounts")
+                    .paint(brush, filter, focused);
 
                 for (index, row) in panel.rows(matches.len(), *cursor) {
                     let name = &labels[matches[index]];
@@ -139,14 +135,7 @@ impl AccountsMenu<'_> {
                 brush.caption("Other user…", label, panel.other, theme.text1);
             }
             Self::Manual { name } => {
-                let value = if name.is_empty() { "Username" } else { name };
-                brush.label_left(
-                    value,
-                    label,
-                    panel.input.inset(panel.padding / 2),
-                    theme.text1,
-                );
-                brush.focus_ring(panel.input, layout.px(8));
+                field.placeholder("Username").paint(brush, name, focused);
                 tile(brush, panel.other, layout.px(8), theme.card);
                 brush.caption(
                     "Continue",

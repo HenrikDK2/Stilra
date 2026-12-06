@@ -147,6 +147,10 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/text-input-caret` | files-trash |
 | `bug/password-caret` | polkit |
+| `bug/greeter-password-selection` | greeter-login |
+| `bug/lock-password-selection` | lock |
+| `bug/text-field-selection` | polkit |
+| `bug/shortcut-search-selection` | portal |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
 | `bug/session-teardown` | start Weston after logout |
@@ -192,6 +196,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/properties-default-app` | files-trash |
 | `files/properties-permissions` | files-trash |
 | `files/properties-rename` | files-trash |
+| `files/properties-text-edit` | files-trash |
 | `files/removable` | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |

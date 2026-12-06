@@ -3,7 +3,7 @@
 use super::{Painting, paint::blend_avatar};
 use crate::{Size, wl::Scale};
 use stilra_time::LocalTime;
-use stilra_ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::PasswordField};
+use stilra_ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::TextField};
 
 mod account_row;
 mod accounts;
@@ -37,6 +37,7 @@ pub struct View<'a> {
     pub failed: bool,
     pub shake: i32,
     pub focus: Control,
+    pub field_focused: bool,
     pub enabled: &'a [Control],
 }
 
@@ -62,7 +63,7 @@ impl Painting {
                 paint_clock(brush, &layout, view);
 
                 if let Some(accounts) = &view.accounts {
-                    accounts.paint(brush, &layout);
+                    accounts.paint(brush, &layout, view.field_focused);
                 } else {
                     if let Some(row) = &view.row {
                         row.paint(brush, &layout);
@@ -135,28 +136,24 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
     let submit = layout.submit.offset(view.shake, 0);
     let submit_visible = view.enabled.contains(&Control::Submit) && view.answer.submit_visible();
     let label = Style::new((field.height * 36 / 100).max(10), 400);
-    let editing = view.focus == Control::Answer && view.enabled.contains(&Control::Answer);
+    let editing = view.field_focused
+        && view.focus == Control::Answer
+        && view.enabled.contains(&Control::Answer);
 
     match view.answer {
-        Answer::Secret { dots, .. } => {
-            PasswordField::new(field, dots)
+        Answer::Secret { edit, .. } => {
+            TextField::authentication(field, false)
                 .scaled()
+                .placeholder("Enter Password")
                 .reserve_right(submit.width + 10)
                 .error(view.failed)
-                .paint_with_caret(brush, Default::default(), editing);
+                .paint(brush, edit, editing);
         }
         Answer::Visible(answer) => {
-            tile(brush, field, radius, theme.card);
-            let area = Rect::new(
-                field.x + 14,
-                field.y,
-                field.width - submit.width - 26,
-                field.height,
-            );
-            let mut bytes = answer.reveal().into_bytes();
-            let text = std::str::from_utf8(&bytes).expect("UTF-8 answer");
-            PasswordField::paint_visible(brush, area, text, label, editing);
-            bytes.fill(0);
+            TextField::authentication(field, true)
+                .scaled()
+                .reserve_right(submit.width + 10)
+                .paint(brush, answer, editing);
         }
         Answer::Hidden if submit_visible => {
             tile(brush, field, radius, theme.card);
@@ -165,10 +162,8 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
         Answer::Hidden => {}
     }
 
-    let focus_field = editing
-        || (view.focus == Control::Submit
-            && !submit_visible
-            && view.enabled.contains(&Control::Submit));
+    let focus_field =
+        view.focus == Control::Submit && !submit_visible && view.enabled.contains(&Control::Submit);
 
     if focus_field && !view.failed {
         brush.painter.focus_ring_gap(field, radius, 3, theme);

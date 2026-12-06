@@ -1,8 +1,7 @@
 use stilra_ui::{Rect, TextEdit};
-use stilra_wlclient::{
-    BUTTON_LEFT, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
-    wayland_client::protocol::wl_surface::WlSurface,
-};
+use stilra_wlclient::KeyEvent;
+
+mod seat;
 
 use crate::folder_picker::{Choice, FolderPicker};
 
@@ -12,70 +11,6 @@ use super::{
     selection::{Selection, pixel_point},
     toolbar::{Action, COLORS, Toolbar},
 };
-
-impl SeatHandler for Editor {
-    type Key = u32;
-
-    fn seat(&mut self) -> &mut Seat<u32> {
-        &mut self.seat
-    }
-
-    fn focus_key(&self, surface: &WlSurface) -> Option<u32> {
-        self.displays.iter().find_map(|(id, _)| {
-            self.displays
-                .layer(id)
-                .filter(|layer| layer.surface() == surface)
-                .map(|_| id)
-        })
-    }
-
-    fn pointer_event(&mut self, id: u32, event: PointerEvent) {
-        match event {
-            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                self.motion(id, (x.floor() as i32, y.floor() as i32));
-            }
-            PointerEvent::Button {
-                button,
-                pressed,
-                x,
-                y,
-            } => {
-                let point = (x.floor() as i32, y.floor() as i32);
-
-                match (button, pressed) {
-                    (BUTTON_LEFT, true) => self.press(id, point),
-                    (BUTTON_LEFT, false) => self.release(id, point),
-                    (BUTTON_RIGHT, true)
-                        if self
-                            .toolbar(id)
-                            .and_then(|toolbar| toolbar.hit(point))
-                            .is_some_and(|(_, action)| action == Action::Save) =>
-                    {
-                        self.context = Some((id, point));
-                    }
-
-                    _ => {}
-                }
-
-                self.change();
-            }
-            PointerEvent::Leave => {
-                self.pointer = None;
-                self.change();
-            }
-            PointerEvent::Scroll { vertical } => {
-                if let Some(picker) = &mut self.picker {
-                    picker.scroll(vertical.signum() as i32);
-                    self.change();
-                }
-            }
-        }
-    }
-
-    fn key_event(&mut self, id: u32, event: KeyEvent) {
-        self.handle_key(id, event);
-    }
-}
 
 impl Editor {
     fn toolbar(&self, output: u32) -> Option<Toolbar> {

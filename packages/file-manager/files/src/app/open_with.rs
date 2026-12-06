@@ -2,14 +2,17 @@ use std::path::PathBuf;
 
 use files_ops::{apps::Choices, lanes::Priority, loader::Task};
 use stilra_app::{
-    ui::widgets::{Menu, MenuAction, MenuItem},
+    ui::{
+        TextEdit,
+        widgets::{Menu, MenuAction, MenuItem},
+    },
     wl::KeyEvent,
 };
 
 use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
-    App, bindings,
+    App,
     menu::{MenuKind, PopupMenu},
 };
 
@@ -17,17 +20,15 @@ use super::{
 pub(super) struct OpenWith {
     choices: Option<Choices>,
     other: bool,
-    query: String,
+    query: TextEdit,
     matches: Vec<usize>,
-    search: String,
     make_default: bool,
 }
 
 impl OpenWith {
-    fn filter(&mut self) {
-        self.search = format!("Search  {}", self.query);
+    pub fn filter(&mut self) {
         self.matches.clear();
-        let needle = self.query.to_lowercase();
+        let needle = self.query.value().to_lowercase();
 
         if let Some(choices) = &self.choices {
             self.matches.extend(
@@ -42,20 +43,7 @@ impl OpenWith {
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
-        if !self.other || event.mods.ctrl() || event.mods.alt() || event.mods.logo() {
-            return false;
-        }
-
-        if event.sym == bindings::BACKSPACE {
-            self.query.pop();
-        } else if let Some(text) = event
-            .text
-            .filter(|character| !character.is_control() && *character != ' ')
-        {
-            self.query.push(text);
-        } else if event.text == Some(' ') && !self.query.is_empty() {
-            self.query.push(' ');
-        } else {
+        if !self.other || !stilra_app::text_field::key(&mut self.query, event) {
             return false;
         }
 
@@ -64,14 +52,18 @@ impl OpenWith {
         true
     }
 
-    pub fn items(&self) -> Vec<MenuItem<'_>> {
+    pub fn active_edit(&mut self) -> Option<&mut TextEdit> {
+        self.other.then_some(&mut self.query)
+    }
+
+    pub fn items(&self, focused: bool) -> Vec<MenuItem<'_>> {
         let Some(choices) = &self.choices else {
             return vec![MenuItem::Label("Loading…")];
         };
 
         if self.other {
             let mut rows = vec![
-                MenuItem::Label(&self.search),
+                MenuItem::Field(&self.query, "Search", focused),
                 MenuItem::Toggle("Make default", self.make_default),
             ];
             rows.extend(

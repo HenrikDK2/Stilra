@@ -116,6 +116,8 @@ def annotations(desktop):
             idle = desktop.until_frame(lambda _: True).crop(*prompt)
             click(desktop, x, y)
             opened = desktop.region(prompt, lambda frame: frame.max_difference(idle) > 24)
+            desktop.text("Wrong")
+            desktop.key("Shift+Home")
             desktop.text("Note")
             desktop.region(prompt, lambda frame: frame.max_difference(opened) > 24)
             desktop.key("Return")

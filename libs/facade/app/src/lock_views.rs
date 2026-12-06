@@ -52,6 +52,8 @@ struct Screen<V> {
     model: V,
     size: Size,
     dirty: bool,
+    #[cfg(feature = "ui")]
+    damage: Option<stilra_ui::Rect>,
 }
 
 /// Request the lock and maintain one screen and paint target per output.
@@ -130,11 +132,13 @@ where
                 model: V::default(),
                 size: Size::default(),
                 dirty: true,
+                #[cfg(feature = "ui")]
+                damage: None,
             });
 
             if self.native_scale && screen.target.scale() != Scale::from_integer(output.scale()) {
                 screen.target.set_integer_scale(output.scale());
-                screen.dirty = true;
+                screen.invalidate();
             }
         }
     }
@@ -154,12 +158,25 @@ impl<D, V> LockViews<D, V> {
             && screen.size != size
         {
             screen.size = size;
-            screen.dirty = true;
+            screen.invalidate();
         }
     }
 
     pub fn invalidate(&mut self) {
         for screen in self.screens.values_mut() {
+            screen.invalidate();
+        }
+    }
+
+    #[cfg(feature = "ui")]
+    pub fn invalidate_rect(&mut self, output: OutputId, rect: stilra_ui::Rect) {
+        if let Some(screen) = self.screens.get_mut(&output) {
+            if !screen.dirty {
+                screen.damage = Some(rect);
+            } else if let Some(damage) = &mut screen.damage {
+                *damage = damage.union(rect);
+            }
+
             screen.dirty = true;
         }
     }
@@ -263,12 +280,29 @@ impl<D, V> LockViews<D, V> {
                     .acquire(screen.role.surface(), screen.size, &self.shm, &self.queue)?
             {
                 draw(id, &mut screen.model, screen.size, scale, slot.pixels().0);
-                slot.present_with(SurfaceDamage::Full, paced, |_| {});
+                let damage = SurfaceDamage::Full;
+                #[cfg(feature = "ui")]
+                let damage = screen
+                    .damage
+                    .take()
+                    .map_or(damage, |rect| crate::named::buffer_damage(rect, scale));
+                slot.present_with(damage, paced, |_| {});
                 screen.dirty = false;
                 count += 1;
             }
         }
 
         Ok(count)
+    }
+}
+
+impl<V> Screen<V> {
+    fn invalidate(&mut self) {
+        self.dirty = true;
+
+        #[cfg(feature = "ui")]
+        {
+            self.damage = None;
+        }
     }
 }

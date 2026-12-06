@@ -3,11 +3,13 @@
 use super::{
     App,
     choices::User,
-    input::{BACKSPACE, DOWN, ENTER, ESCAPE, KEYPAD_ENTER, TAB, UP, cycle},
+    input::{DOWN, ENTER, ESCAPE, KEYPAD_ENTER, TAB, UP, cycle},
 };
 
 use stilra_app::{
     lock_screen::sign_in::{AccountAction, AccountRow, AccountsMenu, Control},
+    text_field::{self, Paste},
+    ui::TextEdit,
     wl::monotonic_ns,
 };
 
@@ -15,14 +17,54 @@ use stilra_wlclient::KeyEvent;
 
 pub(super) enum Picker {
     List {
-        filter: String,
+        filter: TextEdit,
         matches: Vec<usize>,
         cursor: usize,
     },
-    Manual(String),
+    Manual(TextEdit),
 }
 
 impl Picker {
+    pub fn field(&mut self) -> &mut TextEdit {
+        match self {
+            Self::List { filter, .. } | Self::Manual(filter) => filter,
+        }
+    }
+
+    fn refresh(&mut self, users: &[User]) {
+        if let Self::List {
+            filter,
+            matches,
+            cursor,
+        } = self
+        {
+            let query = filter.value().to_lowercase();
+            matches.clear();
+            matches.extend(users.iter().enumerate().filter_map(|(index, user)| {
+                (user.name.to_lowercase().contains(&query)
+                    || user.label.to_lowercase().contains(&query))
+                .then_some(index)
+            }));
+            *cursor = 0;
+        }
+    }
+
+    pub fn paste(&mut self, paste: Paste, users: &[User]) -> bool {
+        let manual = matches!(self, Self::Manual(_));
+        let edit = self.field();
+
+        if !paste.apply_if(
+            edit,
+            |text| !manual || text.chars().all(valid_name_character),
+            256,
+        ) {
+            return false;
+        }
+        self.refresh(users);
+
+        true
+    }
+
     pub fn view<'a>(&'a self, labels: &'a [String]) -> AccountsMenu<'a> {
         match self {
             Self::List {
@@ -47,10 +89,10 @@ impl App {
 
     pub(super) fn open_accounts(&mut self) {
         self.picker = Some(if self.users.len() <= AccountRow::CAPACITY {
-            Picker::Manual(String::new())
+            Picker::Manual(TextEdit::default())
         } else {
             Picker::List {
-                filter: String::new(),
+                filter: TextEdit::default(),
                 matches: (0..self.users.len()).collect(),
                 cursor: if self.other.is_some() {
                     self.users.len()
@@ -65,17 +107,19 @@ impl App {
         match action {
             AccountAction::Back => self.picker = None,
             AccountAction::Select(index) => self.select_account(index, None, false),
-            AccountAction::Other => self.picker = Some(Picker::Manual(String::new())),
+            AccountAction::Other => self.picker = Some(Picker::Manual(TextEdit::default())),
             AccountAction::Continue => {
                 if let Some(Picker::Manual(name)) = &self.picker
                     && !name.is_empty()
                 {
-                    if let Some(index) = self.users.iter().position(|user| user.name == *name) {
+                    if let Some(index) =
+                        self.users.iter().position(|user| user.name == name.value())
+                    {
                         self.select_account(index, None, false);
                     } else {
                         let user = User {
-                            name: name.clone(),
-                            label: name.clone(),
+                            name: name.value().to_owned(),
+                            label: name.value().to_owned(),
                             home: None,
                         };
 
@@ -139,6 +183,14 @@ impl App {
             return;
         }
 
+        if let Some(clipboard) = &mut self.clipboard
+            && clipboard.key(&self.queue, self.seat.serial(), picker.field(), event, true)
+        {
+            picker.refresh(&self.users);
+            self.screens.invalidate();
+            return;
+        }
+
         let action = match picker {
             Picker::List {
                 filter,
@@ -163,14 +215,7 @@ impl App {
                         return;
                     }
 
-                    let query = filter.to_lowercase();
-                    matches.clear();
-                    matches.extend(self.users.iter().enumerate().filter_map(|(index, user)| {
-                        (user.name.to_lowercase().contains(&query)
-                            || user.label.to_lowercase().contains(&query))
-                        .then_some(index)
-                    }));
-                    *cursor = 0;
+                    picker.refresh(&self.users);
                     None
                 }
             },
@@ -189,20 +234,19 @@ impl App {
     }
 }
 
-fn edit_text(value: &mut String, event: KeyEvent, filter: bool) -> bool {
-    if event.key == BACKSPACE {
-        return value.pop().is_some();
-    }
-
-    if let Some(letter) = event.text
-        && !event.mods.ctrl()
-        && !letter.is_control()
-        && (filter || (!letter.is_whitespace() && letter != '/'))
-        && value.len() + letter.len_utf8() <= 256
+fn edit_text(value: &mut TextEdit, event: KeyEvent, filter: bool) -> bool {
+    if let Some(letter) = event
+        .text
+        .filter(|letter| !letter.is_control() && !event.mods.ctrl())
+        && ((!filter && !valid_name_character(letter))
+            || value.value().len() - value.selection().len() + letter.len_utf8() > 256)
     {
-        value.push(letter);
-        return true;
+        return false;
     }
 
-    false
+    text_field::key(value, event)
+}
+
+fn valid_name_character(letter: char) -> bool {
+    !letter.is_whitespace() && !letter.is_control() && letter != '/'
 }

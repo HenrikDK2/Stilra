@@ -1,4 +1,7 @@
 pub(crate) mod field;
+pub use field::Caret;
+mod pointer;
+pub use pointer::FieldPointer;
 
 use std::{
     cell::Cell,
@@ -10,6 +13,36 @@ use crate::Rect;
 
 static NEXT_PASTE: AtomicU64 = AtomicU64::new(1);
 
+/// UTF-8 backing storage for a text field. Credentials use erasable storage.
+///
+/// ```
+/// use stilra_ui::TextStorage;
+/// let mut value = String::new();
+/// value.replace_text(0..0, "Text");
+/// assert_eq!(value.text(), "Text");
+/// ```
+pub trait TextStorage {
+    const TRANSIENT: bool = true;
+
+    fn text(&self) -> &str;
+    fn replace_text(&mut self, range: Range<usize>, value: &str) -> bool;
+
+    fn erase_temporary(_: &mut [u8]) {}
+}
+
+impl TextStorage for String {
+    const TRANSIENT: bool = false;
+
+    fn text(&self) -> &str {
+        self
+    }
+
+    fn replace_text(&mut self, range: Range<usize>, value: &str) -> bool {
+        self.replace_range(range, value);
+        true
+    }
+}
+
 /// Single-line UTF-8 editing state with a byte-range selection.
 ///
 /// ```
@@ -17,36 +50,66 @@ static NEXT_PASTE: AtomicU64 = AtomicU64::new(1);
 /// edit.insert('a');
 /// assert_eq!(edit.value(), "a.txt");
 /// ```
-pub struct TextEdit {
-    value: String,
+pub struct TextEdit<B = String> {
+    value: B,
     anchor: usize,
     cursor: usize,
     scroll: Cell<i32>,
-    caret: Cell<Option<Rect>>,
-    blink_start: Option<u64>,
-    caret_visible: bool,
-    caret_idle: bool,
+    caret: Caret,
+    pointer: pointer::PointerState,
+    mask_scroll: Cell<usize>,
     paste: Option<u64>,
 }
 
 impl TextEdit {
     pub fn new(value: String, prefix: usize) -> Self {
-        let end = value.floor_char_boundary(prefix.min(value.len()));
+        Self::with_storage(value, prefix)
+    }
+}
+
+impl Default for TextEdit {
+    fn default() -> Self {
+        Self::new(String::new(), 0)
+    }
+}
+
+impl<B: TextStorage> TextEdit<B> {
+    pub fn with_storage(value: B, prefix: usize) -> Self {
+        let text = value.text();
+        let end = text.floor_char_boundary(prefix.min(text.len()));
+
         Self {
             value,
             anchor: 0,
             cursor: end,
             scroll: Cell::new(0),
-            caret: Cell::new(None),
-            blink_start: None,
-            caret_visible: true,
-            caret_idle: false,
+            caret: Caret::default(),
+            pointer: pointer::PointerState::default(),
+            mask_scroll: Cell::new(0),
             paste: None,
         }
     }
 
     pub fn value(&self) -> &str {
-        &self.value
+        self.value.text()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.value().is_empty()
+    }
+
+    pub fn clear(&mut self) {
+        self.select_all();
+        self.replace("");
+        self.scroll.set(0);
+    }
+
+    /// Run a consuming storage operation and reset the editor positions.
+    pub fn consume<R>(&mut self, use_value: impl FnOnce(&mut B) -> R) -> R {
+        self.move_to(0, false);
+        self.scroll.set(0);
+
+        use_value(&mut self.value)
     }
 
     pub fn selection(&self) -> Range<usize> {
@@ -54,7 +117,7 @@ impl TextEdit {
     }
 
     pub fn selected_text(&self) -> &str {
-        &self.value[self.selection()]
+        &self.value()[self.selection()]
     }
 
     /// Begin an asynchronous paste. New input, blur or another request invalidates it.
@@ -66,27 +129,38 @@ impl TextEdit {
     }
 
     /// Insert clipboard text for the current request, dropping line breaks and controls.
-    pub fn finish_paste(&mut self, token: u64, mut value: String) -> bool {
+    pub fn finish_paste(&mut self, token: u64, value: String) -> bool {
+        self.finish_paste_text(token, &value)
+    }
+
+    pub fn finish_paste_text(&mut self, token: u64, value: &str) -> bool {
         if self.paste != Some(token) {
             return false;
         }
 
         self.paste = None;
-        value.retain(|character| !character.is_control());
 
         if value.is_empty() {
             return false;
         }
 
-        self.replace(&value);
-
-        true
+        if value.chars().any(char::is_control) {
+            let value: String = value
+                .chars()
+                .filter(|character| !character.is_control())
+                .collect();
+            let changed = !value.is_empty() && self.replace(&value);
+            B::erase_temporary(&mut value.into_bytes());
+            changed
+        } else {
+            self.replace(value)
+        }
     }
 
     pub fn select_all(&mut self) {
         self.paste = None;
         self.anchor = 0;
-        self.cursor = self.value.len();
+        self.cursor = self.value().len();
     }
 
     pub fn home(&mut self) {
@@ -94,7 +168,7 @@ impl TextEdit {
     }
 
     pub fn end(&mut self) {
-        self.move_to(self.value.len(), false);
+        self.move_to(self.value().len(), false);
     }
 
     pub fn left(&mut self) {
@@ -114,31 +188,36 @@ impl TextEdit {
     }
 
     /// Replace the selected text and collapse the selection after the insertion.
-    pub fn replace(&mut self, value: &str) {
+    pub fn replace(&mut self, value: &str) -> bool {
         let selection = self.selection();
         let cursor = selection.start + value.len();
-        self.value.replace_range(selection, value);
-        self.move_to(cursor, false);
+        let changed = self.value.replace_text(selection, value);
+
+        if changed {
+            self.move_to(cursor, false);
+        }
+
+        changed
     }
 
     pub fn boundary(&mut self, end: bool, extend: bool) {
-        self.move_to(if end { self.value.len() } else { 0 }, extend);
+        self.move_to(if end { self.value().len() } else { 0 }, extend);
     }
 
     fn select_word(&mut self, position: usize) {
         let word = |character: char| character.is_alphanumeric() || character == '_';
-        let class = self.value[position..]
+        let class = self.value()[position..]
             .chars()
             .next()
-            .or_else(|| self.value[..position].chars().next_back())
+            .or_else(|| self.value()[..position].chars().next_back())
             .is_some_and(word);
-        let left: usize = self.value[..position]
+        let left: usize = self.value()[..position]
             .chars()
             .rev()
             .take_while(|character| word(*character) == class)
             .map(char::len_utf8)
             .sum();
-        let right: usize = self.value[position..]
+        let right: usize = self.value()[position..]
             .chars()
             .take_while(|character| word(*character) == class)
             .map(char::len_utf8)
@@ -175,51 +254,25 @@ impl TextEdit {
     /// Start a fresh blink cycle after focus or editing input.
     pub fn restart_caret(&mut self, now: u64) {
         self.paste = None;
-        self.blink_start = Some(now);
-        self.caret_visible = true;
-        self.caret_idle = false;
+        self.caret.restart(now);
     }
 
     /// Return the next monotonic deadline and damage if visibility changed.
     pub fn advance_caret(&mut self, now: u64, time_scale: u32) -> (Option<u64>, Option<Rect>) {
-        if self.caret_idle {
-            return (None, None);
-        }
-
-        if self.blink_start.is_none() {
-            self.restart_caret(now);
-        }
-
-        let start = self.blink_start.unwrap_or(now);
-        let scale = u64::from(time_scale.max(1));
-        let elapsed = now.saturating_sub(start).saturating_mul(scale);
-        let period = 1_100_000_000;
-        let on = period * 2 / 3;
-        let idle = 10_000_000_000;
-        let phase = elapsed % period;
-        let visible = elapsed >= idle || phase < on;
-        self.caret_idle = elapsed >= idle;
-        let damage = (self.caret_visible != visible)
-            .then(|| self.caret.get())
-            .flatten();
-        self.caret_visible = visible;
-        let next = if phase < on { on } else { period };
-        let deadline =
-            (elapsed < idle).then(|| start + (elapsed - phase + next).min(idle).div_ceil(scale));
-
-        (deadline, damage)
+        self.caret.advance(now, time_scale)
     }
 
     pub fn stop_caret(&mut self) {
         self.paste = None;
-        self.blink_start = None;
-        self.caret_visible = true;
-        self.caret_idle = false;
-        self.caret.set(None);
+        self.caret.stop();
     }
 
     pub fn caret_idle(&self) -> bool {
-        self.caret_idle
+        self.caret.idle()
+    }
+
+    pub(crate) fn cursor(&self) -> usize {
+        self.cursor
     }
 
     fn move_to(&mut self, position: usize, extend: bool) {
@@ -234,12 +287,12 @@ impl TextEdit {
     fn character_boundary(&self, forward: bool) -> usize {
         if forward {
             self.cursor
-                + self.value[self.cursor..]
+                + self.value()[self.cursor..]
                     .chars()
                     .next()
                     .map_or(0, char::len_utf8)
         } else {
-            self.value[..self.cursor]
+            self.value()[..self.cursor]
                 .char_indices()
                 .next_back()
                 .map_or(0, |(index, _)| index)
@@ -251,7 +304,7 @@ impl TextEdit {
         let bytes = |character: char| character.len_utf8();
 
         if forward {
-            let tail = &self.value[self.cursor..];
+            let tail = &self.value()[self.cursor..];
             let skip: usize = tail
                 .chars()
                 .take_while(|character| !word(*character))
@@ -264,7 +317,7 @@ impl TextEdit {
                 .sum();
             self.cursor + skip + length
         } else {
-            let head = &self.value[..self.cursor];
+            let head = &self.value()[..self.cursor];
             let skip: usize = head
                 .chars()
                 .rev()

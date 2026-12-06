@@ -9,13 +9,23 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from shell_cases import CENTER, changed, wallpaper_pixel
-from visuals import deadline, field_caret
+from visuals import config_edit, deadline, field_caret
 
 
 AUTHORITY = "org.freedesktop.PolicyKit1"
 LOGIN = "org.freedesktop.login1"
 AGENT = AUTHORITY + ".AuthenticationAgent"
 PATH = "/org/stilra/PolicyKit1/AuthenticationAgent"
+SELECTION = bytes((43, 82, 125))
+
+
+def selection_theme(config):
+    setting = f"    accent-soft = #{SELECTION.hex()}\n"
+
+    if "theme {" not in config:
+        return config + "theme {\n" + setting + "}\n"
+
+    return config.replace("    accent-soft = @default\n", setting)
 
 
 def call_from(connection, member):
@@ -104,6 +114,7 @@ def polkit(desktop):
     from host import child
 
     with ExitStack() as stack:
+        stack.enter_context(config_edit(desktop, selection_theme))
         bus = child(
             stack,
             [
@@ -182,7 +193,15 @@ def polkit(desktop):
                         trigger=lambda: desktop.key("s"),
                     )
 
-                desktop.text("ecret")
+                desktop.text("wrong reply")
+
+                with deadline("the polkit selection did not appear"):
+                    desktop.until_frame(
+                        lambda frame: SELECTION * 24 in frame.crop(*CENTER).data,
+                        trigger=lambda: desktop.key("Shift+Home"),
+                    )
+
+                desktop.text("secret")
                 desktop.key("Return")
                 assert response(connection, serial).header.message_type == MessageType.method_return
                 desktop.golden(CENTER, baseline, tolerance=2)

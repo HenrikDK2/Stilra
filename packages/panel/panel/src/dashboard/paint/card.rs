@@ -11,7 +11,7 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::State,
-    widgets::{PasswordField, Row as ChoiceRow, Slider, Toggle},
+    widgets::{Row as ChoiceRow, Slider, TextField, Toggle},
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -241,39 +241,21 @@ impl Painter<'_> {
         let theme = &content.config.theme;
 
         let mut brush = self.brush(&mut content.text, theme);
-        brush.frame(rect, 10, theme.popover, Some(theme.focus));
-
-        let masked;
 
         if let Prompt::Bluetooth(_, kind) = prompt {
-            self.pairing_entry(content, rect, *kind, typed);
+            self.pairing_entry(content, rect, *kind, typed, options.reply_focused);
             return;
         }
 
-        let text = match (prompt, typed.is_empty()) {
-            (Prompt::Reply(_), true) => "Type a reply…",
-            (Prompt::Password(_), true) => "Password",
-            (Prompt::Reply(_), false) => typed.as_str(),
-            (Prompt::Password(_), false) => {
-                masked = "•".repeat(typed.chars().count());
-                masked.as_str()
-            }
-            (Prompt::Bluetooth(..), _) => unreachable!(),
-        };
-
-        let area = Rect::new(rect.x + 12, rect.y, rect.width - 24, rect.height);
-
-        if typed.is_empty() {
-            brush.label_left(text, Style::Row, area, theme.text3);
+        if matches!(prompt, Prompt::Password(_)) {
+            TextField::authentication(rect, false).paint(&mut brush, typed, options.reply_focused);
+        } else {
+            TextField::new(rect)
+                .rounded(10, 12)
+                .style(Style::Row.into())
+                .placeholder("Type a reply…")
+                .paint(&mut brush, typed, options.reply_focused);
         }
-
-        PasswordField::paint_visible(
-            &mut brush,
-            area,
-            if typed.is_empty() { "" } else { text },
-            Style::Row.into(),
-            true,
-        );
     }
 
     fn pairing_entry(
@@ -281,23 +263,47 @@ impl Painter<'_> {
         content: &mut Content,
         rect: Rect,
         kind: panel_system::bluetooth::PairingPrompt,
-        typed: &str,
+        typed: &stilra_ui::TextEdit<stilra_app::text_field::Credential>,
+        focused: bool,
     ) {
         use panel_system::bluetooth::PairingPrompt;
 
         let theme = &content.config.theme;
 
-        let text = match kind {
-            PairingPrompt::Confirm(key) => format!("Confirm {key:06}"),
-            PairingPrompt::DisplayPasskey(key) => format!("Type {key:06} on device"),
-            PairingPrompt::Pin if typed.is_empty() => "Enter PIN".into(),
-            PairingPrompt::Passkey if typed.is_empty() => "Enter passkey".into(),
-            _ => typed.into(),
-        };
-
         let label = Rect::new(rect.x + 12, rect.y, rect.width - 108, rect.height);
-        self.brush(&mut content.text, theme)
-            .label_left(&text, Style::Caption, label, theme.text1);
+        let mut brush = self.brush(&mut content.text, theme);
+
+        match kind {
+            PairingPrompt::Confirm(key) => {
+                brush.label_left(
+                    &format!("Confirm {key:06}"),
+                    Style::Caption,
+                    label,
+                    theme.text1,
+                );
+            }
+            PairingPrompt::DisplayPasskey(key) => {
+                brush.label_left(
+                    &format!("Type {key:06} on device"),
+                    Style::Caption,
+                    label,
+                    theme.text1,
+                );
+            }
+            PairingPrompt::Pin | PairingPrompt::Passkey => {
+                let placeholder = if matches!(kind, PairingPrompt::Pin) {
+                    "Enter PIN"
+                } else {
+                    "Enter passkey"
+                };
+                TextField::new(rect)
+                    .rounded(10, 12)
+                    .reserve_right(96)
+                    .style(Style::Caption.into())
+                    .placeholder(placeholder)
+                    .paint(&mut brush, typed, focused);
+            }
+        }
 
         for (index, text) in ["OK", "Cancel"].into_iter().enumerate() {
             if index == 0 && matches!(kind, PairingPrompt::DisplayPasskey(_)) {

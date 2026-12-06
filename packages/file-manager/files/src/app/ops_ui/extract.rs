@@ -43,6 +43,19 @@ struct DestinationEdit {
     browsing: bool,
 }
 
+impl ArchiveUi {
+    pub(super) fn editing(&self) -> bool {
+        self.edit.is_some()
+    }
+
+    pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
+        self.edit
+            .as_mut()
+            .filter(|edit| !edit.browsing)
+            .map(|edit| &mut edit.name)
+    }
+}
+
 impl App {
     pub(super) fn report_skipped_extract(&mut self, progress: &Progress) {
         let paths = std::mem::take(&mut *progress.archive_skipped.lock().unwrap());

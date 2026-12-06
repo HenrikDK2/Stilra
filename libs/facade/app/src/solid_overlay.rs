@@ -243,7 +243,7 @@ impl SolidOverlay {
 
     pub(crate) fn paint<D>(
         &mut self,
-        (logical, region): (Size, Rect),
+        (logical, region, damage): (Size, Rect, Option<Rect>),
         scale: Scale,
         shm: &WlShm,
         queue: &QueueHandle<D>,
@@ -271,7 +271,16 @@ impl SolidOverlay {
             self.content.role.set_position(region.x, region.y);
         }
 
-        slot.present(SurfaceDamage::Full);
+        let damage = damage.map_or(SurfaceDamage::Full, |rect| {
+            let local = Rect {
+                x: rect.x - region.x,
+                y: rect.y - region.y,
+                ..rect
+            };
+
+            crate::named::buffer_damage(local, Scale::from_integer(scale.ceil()))
+        });
+        slot.present(damage);
 
         let width = logical.width as i32;
         let height = logical.height as i32;

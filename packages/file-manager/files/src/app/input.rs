@@ -99,6 +99,13 @@ impl App {
             return;
         };
 
+        if let Some(edit) = menu.open_with.active_edit()
+            && stilra_app::text_field::pointer(edit, &mut self.text, event)
+        {
+            menu.damage.add(menu.area);
+            return;
+        }
+
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
                 menu.hover(Some((x as i32, y as i32)));

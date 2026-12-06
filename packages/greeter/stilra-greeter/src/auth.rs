@@ -1,15 +1,16 @@
 //! Sign-in conversation and handoff to greetd.
 
 use std::io;
+use stilra_app::text_field::Credential;
 use stilra_greetd::{Client, Prompt, Reply};
-use stilra_ui::widgets::Secret;
+use stilra_ui::TextEdit;
 
 pub enum Request {
     Create {
         user: String,
-        password: Secret,
+        password: TextEdit<Credential>,
     },
-    Answer(Option<Secret>),
+    Answer(Option<TextEdit<Credential>>),
     Start {
         command: Vec<String>,
         desktop: String,
@@ -129,16 +130,8 @@ fn log_reply(reply: &Reply) {
     }
 }
 
-fn respond(client: &mut Client, answer: Option<&Secret>) -> io::Result<Reply> {
-    let Some(answer) = answer else {
-        return client.answer(None);
-    };
-
-    let mut bytes = answer.reveal().into_bytes();
-    let result = client.answer(Some(std::str::from_utf8(&bytes).expect("UTF-8 secret")));
-    bytes.fill(0);
-
-    result
+fn respond(client: &mut Client, answer: Option<&TextEdit<Credential>>) -> io::Result<Reply> {
+    client.answer(answer.map(TextEdit::value))
 }
 
 // Only the conventional password prompt can consume a pre-entered password.

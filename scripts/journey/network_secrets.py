@@ -325,6 +325,8 @@ def exercise(desktop, connection, baseline):
     serial = get(connection, agent, "missing", 1, hints=("password", *hints), openvpn=True)
     search(connection, "missing", [])
     prompt_frame(desktop, before, 356)
+    desktop.text("mistyped")
+    desktop.key("Shift+Home")
     desktop.text("typed-secret")
     desktop.key("Tab")
     desktop.text("123456")

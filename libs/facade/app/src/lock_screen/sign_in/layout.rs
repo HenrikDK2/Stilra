@@ -1,5 +1,6 @@
 use crate::Size;
-use stilra_ui::{Rect, widgets::Secret};
+use crate::text_field::Credential;
+use stilra_ui::{Rect, TextEdit};
 
 const SESSION_ROWS: usize = 6;
 
@@ -36,11 +37,15 @@ impl Control {
 ///
 /// ```
 /// use stilra_app::lock_screen::sign_in::Answer;
-/// let answer = Answer::Secret { dots: 3, caps: false };
+/// let edit = stilra_app::text_field::Credential::field(2048);
+/// let answer = Answer::Secret { edit: &edit, caps: false };
 /// ```
 pub enum Answer<'a> {
-    Secret { dots: usize, caps: bool },
-    Visible(&'a Secret),
+    Secret {
+        edit: &'a TextEdit<Credential>,
+        caps: bool,
+    },
+    Visible(&'a TextEdit<Credential>),
     Hidden,
 }
 
@@ -48,7 +53,7 @@ impl Answer<'_> {
     /// Whether a credential has text to submit, or the prompt needs acknowledgement.
     pub fn submit_visible(&self) -> bool {
         match self {
-            Self::Secret { dots, .. } => *dots > 0,
+            Self::Secret { edit, .. } => !edit.is_empty(),
             Self::Visible(value) => !value.is_empty(),
             Self::Hidden => true,
         }

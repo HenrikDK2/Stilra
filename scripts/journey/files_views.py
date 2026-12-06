@@ -35,6 +35,14 @@ def inspect_menu(desktop, row):
     desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
 
 
+def rename_text(desktop, trace):
+    desktop.text("wrong")
+    desktop.key("Shift+Home", "Ctrl+x")
+    trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/plain").strip() == b"wrong"
+    desktop.text("renamed")
+
+
 def edit_path(desktop, trace, focus):
     desktop.step("see the Files location caret, focus border and selection")
     bounds = (0, 0, 1450, 78)

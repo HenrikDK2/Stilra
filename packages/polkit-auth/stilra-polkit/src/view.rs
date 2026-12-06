@@ -80,7 +80,7 @@ fn custom_prompt(dialog: &Dialog) -> Option<&str> {
     .then_some(prompt)
 }
 
-pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
+pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> Layout {
     let area = Rect::new(0, 0, size.width as i32, size.height as i32);
     let width = (area.width - PAD * 2).max(0);
     let challenge = &dialog.request.challenge;
@@ -139,10 +139,10 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     let answer = field.input();
     field.paint_secret(
         brush,
-        dialog.answer.text(),
+        &dialog.answer,
         dialog.prompt.as_ref().is_some_and(|(_, visible)| *visible),
         dialog.retry,
-        !busy && dialog.focus == 2,
+        focused && !busy && dialog.picker.is_none() && dialog.focus == 2,
     );
 
     if !notice.is_empty() {

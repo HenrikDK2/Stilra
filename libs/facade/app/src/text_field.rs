@@ -1,4 +1,97 @@
-use crate::{keymap, ui::TextEdit, wl::KeyEvent};
+use std::ops::Range;
+
+mod clipboard;
+pub use clipboard::{Clipboard, ClipboardClient, Paste};
+
+use stilra_sys::secret::SecretInput;
+
+use crate::{
+    keymap,
+    ui::{FieldPointer, Rect, Text, TextEdit, TextStorage},
+    wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
+};
+
+/// Route a Wayland pointer event to the last painted field bounds.
+pub fn pointer(
+    edit: &mut TextEdit<impl TextStorage>,
+    text: &mut Text,
+    event: PointerEvent,
+) -> bool {
+    let event = match event {
+        PointerEvent::Button {
+            pressed: true,
+            button: BUTTON_LEFT,
+            x,
+            y,
+        } => FieldPointer::Press {
+            x: x as i32,
+            y: y as i32,
+        },
+        PointerEvent::Button {
+            pressed: false,
+            button: BUTTON_LEFT,
+            ..
+        } => FieldPointer::Release,
+        PointerEvent::Move { x, .. } => FieldPointer::Drag { x: x as i32 },
+        PointerEvent::Leave => FieldPointer::Leave,
+        _ => return false,
+    };
+
+    edit.pointer(text, event, crate::wl::monotonic_ns())
+}
+
+/// Fixed credential storage for a single-line text edit.
+///
+/// ```
+/// use stilra_app::text_field::Credential;
+/// let mut answer = Credential::field(2048);
+/// answer.insert('a');
+/// assert_eq!(answer.value(), "a");
+/// ```
+pub struct Credential(SecretInput);
+
+impl Credential {
+    pub fn field(capacity: usize) -> TextEdit<Self> {
+        TextEdit::with_storage(Self(SecretInput::new(capacity)), 0)
+    }
+
+    pub fn input(&mut self) -> &mut SecretInput {
+        &mut self.0
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn is_erased(&self) -> bool {
+        self.0.is_erased()
+    }
+}
+
+impl TextStorage for Credential {
+    fn text(&self) -> &str {
+        self.0.text()
+    }
+
+    fn replace_text(&mut self, range: Range<usize>, value: &str) -> bool {
+        self.0.replace(range, value)
+    }
+
+    fn erase_temporary(bytes: &mut [u8]) {
+        stilra_sys::secret::erase(bytes);
+    }
+}
+
+/// Schedule a focused edit with the toolkit's blink and idle times.
+pub fn advance(
+    edit: &mut TextEdit<impl TextStorage>,
+    focused: bool,
+    now: u64,
+) -> (Option<u64>, Option<Rect>) {
+    if focused {
+        edit.advance_caret(now, stilra_os::time::scale())
+    } else {
+        edit.stop_caret();
+        (None, None)
+    }
+}
 
 /// Apply a single-line editing key. Returns whether the field consumed it.
 ///
@@ -7,21 +100,30 @@ use crate::{keymap, ui::TextEdit, wl::KeyEvent};
 ///     damage.add(field);
 /// }
 /// ```
-pub fn key(edit: &mut TextEdit, event: KeyEvent) -> bool {
-    let word = event.mods.ctrl();
-    let extend = event.mods.shift();
+pub fn key(edit: &mut TextEdit<impl TextStorage>, event: KeyEvent) -> bool {
+    key_parts(edit, event.sym, event.text, event.mods)
+}
 
-    if event.mods.alt() || event.mods.logo() {
+pub fn key_parts(
+    edit: &mut TextEdit<impl TextStorage>,
+    sym: u32,
+    text: Option<char>,
+    mods: crate::wl::KeyMods,
+) -> bool {
+    let word = mods.ctrl();
+    let extend = mods.shift();
+
+    if mods.alt() || mods.logo() {
         return false;
     }
 
-    match event.sym {
-        keymap::HOME | keymap::END => edit.boundary(event.sym == keymap::END, extend),
-        keymap::LEFT | keymap::RIGHT => edit.arrow(event.sym == keymap::RIGHT, word, extend),
-        keymap::BACKSPACE | keymap::DELETE => edit.delete(event.sym == keymap::DELETE, word),
+    match sym {
+        keymap::HOME | keymap::END => edit.boundary(sym == keymap::END, extend),
+        keymap::LEFT | keymap::RIGHT => edit.arrow(sym == keymap::RIGHT, word, extend),
+        keymap::BACKSPACE | keymap::DELETE => edit.delete(sym == keymap::DELETE, word),
         0x61 | 0x41 if word => edit.select_all(),
         _ => {
-            let Some(ch) = event.text.filter(|ch| !word && !ch.is_control()) else {
+            let Some(ch) = text.filter(|ch| !word && !ch.is_control()) else {
                 return false;
             };
 

@@ -30,53 +30,48 @@ impl App {
     pub(in crate::app) fn text_clipboard_key(&mut self, event: KeyEvent) -> bool {
         let (mods, symbol) = Binding::event(event).parts();
 
-        if mods != stilra_app::keymap::CTRL {
+        let command = char::from_u32(symbol);
+
+        if mods != stilra_app::keymap::CTRL || !matches!(command, Some('c' | 'x' | 'v')) {
             return false;
         }
 
-        let editing_path = self.pathbar.edit.is_some();
-        let Some(edit) = self.pathbar.edit.as_mut().or(self.filter.query.as_mut()) else {
+        let queue = self.window.shell.queue.clone();
+        let serial = self.seat.serial();
+        let Some(mut clipboard) = self.wayland_clipboard.take() else {
             return false;
         };
 
-        let Some(clipboard) = &mut self.wayland_clipboard else {
+        let Some((target, edit)) = self.focused_text_edit() else {
+            self.wayland_clipboard = Some(clipboard);
             return false;
         };
 
-        let cut = char::from_u32(symbol) == Some('x');
+        let mut changed = false;
+        let mut cancel_file_cut = false;
 
-        match char::from_u32(symbol) {
+        match command {
             Some('c' | 'x') => {
                 let selected = edit.selected_text();
 
-                if selected.is_empty() {
-                    return true;
-                }
+                if !selected.is_empty() {
+                    let data = Payload::Text(Arc::from(selected.as_bytes()));
+                    let source = clipboard.manager.create_data_source(&queue, data);
 
-                let data = Payload::Text(Arc::from(selected.as_bytes()));
-                let source = clipboard
-                    .manager
-                    .create_data_source(&self.window.shell.queue, data);
+                    for mime in Mime::ALL {
+                        source.offer(mime.name().into());
+                    }
 
-                for mime in Mime::ALL {
-                    source.offer(mime.name().into());
-                }
+                    clipboard.device.set_selection(Some(&source), serial);
+                    clipboard.owner = Some(source);
+                    clipboard.publishing = true;
+                    cancel_file_cut = std::mem::take(&mut clipboard.cut);
 
-                clipboard
-                    .device
-                    .set_selection(Some(&source), self.seat.serial());
-                clipboard.owner = Some(source);
-                clipboard.publishing = true;
-                let cancel_file_cut = std::mem::take(&mut clipboard.cut);
-
-                if cut {
-                    edit.replace("");
-                    edit.restart_caret(stilra_app::wl::monotonic_ns());
-                    self.path_text_changed(editing_path);
-                }
-
-                if cancel_file_cut {
-                    self.clipboard_request(Request::CancelCut);
+                    if command == Some('x') {
+                        edit.replace("");
+                        edit.restart_caret(stilra_app::wl::monotonic_ns());
+                        changed = true;
+                    }
                 }
             }
             Some('v') => {
@@ -91,23 +86,31 @@ impl App {
                     offer.receive(mime.name().into(), fd.as_fd());
                 }
             }
-            _ => return false,
+            _ => unreachable!(),
+        }
+
+        self.wayland_clipboard = Some(clipboard);
+
+        if changed {
+            self.text_edit_changed(target);
+        }
+
+        if cancel_file_cut {
+            self.clipboard_request(Request::CancelCut);
         }
 
         true
     }
 
     pub(super) fn finish_text_paste(&mut self, token: u64, data: io::Result<Vec<u8>>) {
-        let editing_path = self.pathbar.edit.is_some();
-
-        if self.input.keyboard_active
+        if self.seat.keyboard_focus().is_some()
             && let Ok(text) = data.map(String::from_utf8)
             && let Ok(text) = text
-            && let Some(edit) = self.pathbar.edit.as_mut().or(self.filter.query.as_mut())
+            && let Some((target, edit)) = self.focused_text_edit()
             && edit.finish_paste(token, text)
         {
             edit.restart_caret(stilra_app::wl::monotonic_ns());
-            self.path_text_changed(editing_path);
+            self.text_edit_changed(target);
         }
     }
 }

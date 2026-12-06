@@ -110,7 +110,8 @@ def lock(desktop):
 
         desktop.text("o")
         changed(desktop, LOCK_ANSWER, first_answer, 35)
-        desktop.text("urney")
+        desktop.key("Shift+Home")
+        desktop.text("journey")
         desktop.key("Return")
         desktop.golden(CENTER, baseline, tolerance=2)
 

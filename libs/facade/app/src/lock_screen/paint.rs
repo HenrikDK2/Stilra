@@ -5,22 +5,23 @@ use super::{
     sign_in::{self, Answer, Control},
 };
 
-use crate::Size;
+use crate::{Size, text_field::Credential};
 use stilra_time::LocalTime;
-use stilra_ui::{Look, Rect, Shapes, Text};
+use stilra_ui::{Look, Rect, Shapes, Text, TextEdit};
 
 /// One frame of lock-screen content.
 ///
 /// ```ignore
 /// let view = View {
-///     identity: &account, time: &now, dots: 0, caps: false,
+///     identity: &account, time: &now, edit: &edit, focused: true, caps: false,
 ///     note: None, failed: false, shake: 0,
 /// };
 /// ```
 pub struct View<'a> {
     pub identity: &'a Identity,
     pub time: &'a LocalTime,
-    pub dots: usize,
+    pub edit: &'a TextEdit<Credential>,
+    pub focused: bool,
     pub caps: bool,
     /// Line under the field: a failure or a hint.
     pub note: Option<&'a str>,
@@ -76,6 +77,14 @@ impl Painting {
         self.look.theme.lock_background.premultiplied_argb() & 0x00ff_ffff
     }
 
+    pub fn text_pointer(
+        &mut self,
+        edit: &mut TextEdit<impl stilra_ui::TextStorage>,
+        event: stilra_wlclient::PointerEvent,
+    ) -> bool {
+        crate::text_field::pointer(edit, &mut self.text, event)
+    }
+
     pub(super) fn frame(&mut self, pixels: &mut [u32], size: Size, view: &View) {
         self.sign_in(
             pixels,
@@ -87,7 +96,7 @@ impl Painting {
                 picture: view.identity.picture.as_deref(),
                 session: "",
                 answer: Answer::Secret {
-                    dots: view.dots,
+                    edit: view.edit,
                     caps: view.caps,
                 },
                 note: view.note.unwrap_or_default(),
@@ -100,7 +109,12 @@ impl Painting {
                 failed: view.failed,
                 shake: view.shake,
                 focus: Control::Answer,
-                enabled: &[Control::Answer],
+                field_focused: view.focused,
+                enabled: if view.focused {
+                    &[Control::Answer]
+                } else {
+                    &[]
+                },
             },
         );
     }
