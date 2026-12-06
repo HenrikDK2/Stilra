@@ -95,11 +95,13 @@ impl Dialog {
 
     fn focused_edit(&mut self) -> Option<(&mut TextEdit<Credential>, bool)> {
         let identities = usize::from(self.identity.is_some());
+
         if self.focus < identities {
             return self.identity.as_mut().map(|edit| (edit, true));
         }
 
         let field = self.fields.get_mut(self.focus - identities)?;
+
         Some((&mut field.value, field.echo))
     }
 
@@ -119,6 +121,7 @@ impl Dialog {
         event: Option<Input>,
     ) -> Option<(&mut TextEdit<Credential>, bool, bool)> {
         let editing = !self.busy && self.action == Action::Edit;
+
         if editing
             && let Some(Input::Pointer(PointerEvent::Button {
                 button: BUTTON_LEFT,

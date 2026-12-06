@@ -1,6 +1,8 @@
 use super::{ControlFlow, Input, Overlay, Result, Size};
 use crate::{text_field::Credential, ui::TextEdit};
 
+type ActiveField<'a> = (&'a mut TextEdit<Credential>, bool, bool);
+
 impl Overlay {
     /// Configure a fullscreen keyboard menu with a transparent background.
     pub fn menu(name: &str) -> Menu<'_> {
@@ -81,7 +83,7 @@ impl<'a> Menu<'a> {
             update,
             (
                 |model, brush, layout, _| paint(model, brush, layout),
-                None::<fn(&mut M, Option<Input>) -> Option<(&mut TextEdit<Credential>, bool, bool)>>,
+                None::<fn(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
             ),
         )
     }
@@ -96,7 +98,7 @@ impl<'a> Menu<'a> {
         update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
         (paint, field): (
             impl FnMut(&M, &mut stilra_ui::Brush, &L, bool),
-            impl FnMut(&mut M, Option<Input>) -> Option<(&mut TextEdit<Credential>, bool, bool)>,
+            impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>,
         ),
     ) -> Result<Option<u32>> {
         self.run_inner(model, layout, input, update, (paint, Some(field)))
@@ -110,9 +112,7 @@ impl<'a> Menu<'a> {
         mut update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
         (mut paint, mut field): (
             impl FnMut(&M, &mut stilra_ui::Brush, &L, bool),
-            Option<
-                impl FnMut(&mut M, Option<Input>) -> Option<(&mut TextEdit<Credential>, bool, bool)>,
-            >,
+            Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
         ),
     ) -> Result<Option<u32>> {
         use stilra_wlclient::{
