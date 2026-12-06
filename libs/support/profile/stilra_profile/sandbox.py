@@ -8,6 +8,7 @@ import tempfile
 from threading import Event
 import time
 
+from .gpu_state import GpuState, INTERVAL_NS
 from .metadata import build_metadata
 from .proc import Sampler, TICKS
 from .record import SAMPLE_NS, sample
@@ -34,11 +35,26 @@ class Capture:
     def collect(self):
         cpu_started = time.thread_time_ns()
 
-        with (self.directory / "samples.jsonl").open("w") as stream:
-            sample(self.sampler, stream)
+        gpu = GpuState(self.pid)
+        next_gpu = next_sample = self.started_ns
 
-            while not self.finished.wait(SAMPLE_NS / 1e9):
-                sample(self.sampler, stream)
+        with (
+            (self.directory / "samples.jsonl").open("w") as stream,
+            (self.directory / "gpu-state.jsonl").open("w") as gpu_stream,
+        ):
+            while not self.finished.is_set():
+                now = time.monotonic_ns()
+
+                if now >= next_sample:
+                    sample(self.sampler, stream)
+                    next_sample += ((now - next_sample) // SAMPLE_NS + 1) * SAMPLE_NS
+
+                if gpu.targets and now >= next_gpu:
+                    gpu.write(gpu_stream)
+                    next_gpu += ((now - next_gpu) // INTERVAL_NS + 1) * INTERVAL_NS
+
+                wake = min(next_sample, next_gpu) if gpu.targets else next_sample
+                self.finished.wait(max(0, wake - time.monotonic_ns()) / 1e9)
 
             sample(self.sampler, stream)
 

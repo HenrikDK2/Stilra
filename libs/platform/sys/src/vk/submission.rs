@@ -165,7 +165,7 @@ impl Submission {
     }
 
     pub fn profile_gpu(&mut self, enabled: bool) {
-        if enabled && self.queries.is_none() {
+        if enabled && !self.profile_gpu && self.queries.is_none() {
             self.queries = Queries::new(self.graphics.device.clone());
         }
 
@@ -173,17 +173,30 @@ impl Submission {
     }
 
     pub fn gpu_boundary(&mut self, stage: &'static str) {
+        self.gpu_surface_boundary(stage, 0);
+    }
+
+    pub fn gpu_surface_boundary(&mut self, stage: &'static str, surface: u32) {
         if self.profile_gpu
             && let Some(queries) = &mut self.queries
         {
-            queries.mark(self.command, stage);
+            queries.mark(self.command, stage, surface);
         }
     }
 
     pub fn gpu_timings(&mut self, report: impl FnMut(GpuTiming)) {
-        if self.pending
-            && let Some(queries) = &mut self.queries
-        {
+        let Some(queries) = self
+            .queries
+            .as_mut()
+            .filter(|queries| self.pending && queries.ready_to_read())
+        else {
+            return;
+        };
+
+        let dev = &self.graphics.device;
+
+        // SAFETY: the live fence belongs to the pending submission.
+        if self.confirmed || unsafe { (dev.functions.status)(dev.device, self.fence) } == 0 {
             queries.read(report);
         }
     }
@@ -221,6 +234,12 @@ impl Submission {
 
         if let Some(timing) = &mut self.timing {
             timing.submit_ns = crate::time::monotonic_ns();
+        }
+
+        if self.profile_gpu
+            && let Some(queries) = &mut self.queries
+        {
+            queries.submitted();
         }
 
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.

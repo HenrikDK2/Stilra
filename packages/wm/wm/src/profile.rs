@@ -1,6 +1,7 @@
 mod bisect;
 mod capture;
 mod frames;
+pub(crate) mod surfaces;
 
 pub(crate) use capture::Capture;
 

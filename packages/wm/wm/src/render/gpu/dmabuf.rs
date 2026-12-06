@@ -48,9 +48,18 @@ impl Imports {
         if let Some((texture, held)) = self.buffers.get(buffer)
             && *held == key
         {
+            if texture.is_some() {
+                stilra_trace::profile::instant!("surface-cached-import", [surface.into(), 0, 0, 0]);
+            }
+
             return texture.is_some();
         }
 
+        if stilra_trace::profile::enabled() && self.buffers.contains_key(buffer) {
+            stilra_trace::profile::instant!("surface-reimport", [surface.into(), 0, 0, 0]);
+        }
+
+        let _import = stilra_trace::profile::span!("surface-import", [surface.into(), 0, 0, 0]);
         let texture = lost::check(lost::Point::Import)
             .and_then(|_| import(canvas, image, key))
             .map_err(|error| self.lost |= lost::is_lost(&error))
@@ -63,6 +72,10 @@ impl Imports {
         };
 
         self.events.push((event, surface));
+
+        if texture.is_none() {
+            stilra_trace::profile::instant!("surface-import-failed", [surface.into(), 0, 0, 0]);
+        }
 
         let sampled = texture.is_some();
         self.buffers.insert(buffer.clone(), (texture, key));
@@ -120,6 +133,7 @@ impl Imports {
             },
         )?;
 
+        stilra_trace::profile::instant!("surface-zero-copy", [surface.id.into(), 0, 0, 0]);
         Ok(true)
     }
 

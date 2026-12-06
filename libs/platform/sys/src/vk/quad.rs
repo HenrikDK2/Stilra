@@ -54,7 +54,7 @@ impl Paint<'_> {
         opacity: f32,
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
-        let canvas = &self.canvas;
+        let canvas = &mut self.canvas;
         let (set, ycbcr, height, signal_gain) = canvas
             .dmabufs
             .binding(id)
@@ -65,6 +65,10 @@ impl Paint<'_> {
                     .map(|texture| (texture.set, None, 0, 1.))
             })
             .ok_or_else(|| Error::other("unknown texture"))?;
+        if ycbcr.is_some() {
+            canvas.slot.gpu_surface_boundary("gpu-scene-surface", id);
+        }
+
         let graphics = &canvas.target.graphics;
         let functions = &graphics.functions;
         let cmd = canvas.slot.command;
@@ -112,6 +116,10 @@ impl Paint<'_> {
             }
 
             (functions.draw)(cmd, QUAD_VERTICES, 1, 0, 0);
+        }
+
+        if ycbcr.is_some() {
+            canvas.slot.gpu_surface_boundary("gpu-dmabuf-color", id);
         }
 
         Ok(())

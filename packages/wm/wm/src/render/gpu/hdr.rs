@@ -9,6 +9,7 @@
 //! images over it, and the encode pass writes PQ codes.
 use super::coalesce;
 use super::scene::{area, visible};
+use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
 use crate::state::{State, Surface};
@@ -79,7 +80,10 @@ impl NativeImages {
         let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
 
         if fresh || changed {
+            let _upload = surfaces::upload(surface.id, true);
+            uploads.gpu_upload_boundary(0);
             uploads.write(id, area(bounds), raw, rows)?;
+            uploads.gpu_upload_boundary(surface.id);
         } else if let Some(damage) = damage {
             coalesce::coalesce(
                 damage.iter().map(|r| r.clip(bounds)),
@@ -87,8 +91,15 @@ impl NativeImages {
                 merged,
             );
 
-            for &rect in merged.iter().filter(|rect| visible(**rect)) {
-                uploads.write(id, area(rect), raw, rows)?;
+            if !merged.is_empty() {
+                let _upload = surfaces::upload(surface.id, merged.as_slice() == [bounds]);
+                uploads.gpu_upload_boundary(0);
+
+                for &rect in merged.iter().filter(|rect| visible(**rect)) {
+                    uploads.write(id, area(rect), raw, rows)?;
+                }
+
+                uploads.gpu_upload_boundary(surface.id);
             }
         }
 

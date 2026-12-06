@@ -86,12 +86,7 @@ impl State {
         }
 
         let s = &mut self.surfaces[index];
-        s.commit_generation = s.commit_generation.wrapping_add(1);
-        let received_ns = std::mem::take(&mut s.profile_received_ns);
-        stilra_trace::profile::instant!(
-            "surface-applied",
-            [u64::from(s.id), s.commit_generation, received_ns, 0]
-        );
+        crate::profile::surfaces::applied(s);
 
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);
@@ -164,6 +159,8 @@ impl State {
                 }
             }
         }
+
+        crate::profile::surfaces::attachment(s);
 
         if let Some(buffer) = s.pending.take() {
             s.solid_pixel = None;

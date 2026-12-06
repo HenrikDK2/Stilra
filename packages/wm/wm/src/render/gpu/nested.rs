@@ -62,7 +62,10 @@ impl State {
         } else {
             gpu.draw(self).and_then(|(fence, _)| {
                 dmabuf::import_sync_file(image, dmabuf::Access::Write, fence.as_fd())?;
-                gpu.profile_fence = stilra_trace::profile::span!("fence");
+                gpu.profile_fence = stilra_trace::profile::span!(
+                    "fence",
+                    [gpu.profile_frame.unwrap_or(0), 0, 0, 0]
+                );
                 gpu.capture
                     .watch(fence, &self.dma_poll, gpu.profile_frame.is_some())
             })

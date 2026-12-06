@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the lavapipe copier, or measure a cold render-node commit."""
 
+import json
 import signal
 import subprocess as sp
 import sys
@@ -143,6 +144,17 @@ def profile(env, width, height):
         s.env.update(
             WM_COPY_WIDTH=str(width), WM_COPY_HEIGHT=str(height), WM_COPY_PIXELS=str(scene)
         )
+        root = Path(__file__).resolve().parents[2]
+        collector = root / "packages/wm/stilra-profile/cli.py"
+        profile_env = {**s.env, "PYTHONPATH": str(root / "libs/support/profile")}
+        command = [sys.executable, collector]
+        folder = Path(
+            sp.check_output([*command, "start", "--no-perf"], env=profile_env, text=True).strip()
+        )
+        s.stack.callback(
+            sp.run, [*command, "stop"], env=profile_env, stdout=sp.DEVNULL, stderr=sp.DEVNULL
+        )
+
         p = client(s, "dma-gpu-profile")
         frame(s, p)
 
@@ -186,6 +198,13 @@ def profile(env, width, height):
         idle = switches() - idle
         advance(p)
         assert p.wait() == 0
+        sp.run([*command, "stop"], env=profile_env, check=True, stdout=sp.DEVNULL)
+        clients = json.loads((folder / "report.json").read_text())["costly_clients"]
+        costly = next(row for row in clients if "readback" in row["warnings"])
+        print(
+            f"Costly clients: surface #{costly['surface_id']}, "
+            f"{costly['counts']['readback']} readbacks, steady-state readback warning"
+        )
         copied(s.finish())
         latency = sorted(ms for ms, _ in samples)
         cpu = sum(ms for _, ms in samples) / len(samples)

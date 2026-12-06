@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import gpu_clients
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .perf import hot_functions
@@ -195,6 +196,8 @@ def markdown(data):
             f" · {percentiles(row['commit_to_photon_ns'])}"
         )
 
+    lines.extend(gpu_clients.markdown(data))
+
     basis = idle["basis"] or "unavailable"
     lines.extend(["", f"## Idle ({len(idle['periods'])} gaps of at least 2 s, {basis})"])
 
@@ -243,6 +246,16 @@ def report(directory):
         **summarize_resources(samples, frames, ticks),
         "hot_functions": hot_functions(directory),
     }
+    gpu_state = directory / "gpu-state.jsonl"
+    data.update(
+        gpu_clients.summarize(
+            events.get("gpu_clients", []),
+            data["surfaces"],
+            frames,
+            jsonl(gpu_state) if gpu_state.exists() else [],
+            capture["duration_ns"] / 1e9,
+        )
+    )
     atomic(directory, "report.md", lambda path: path.write_text(markdown(data)))
     atomic(
         directory,

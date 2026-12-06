@@ -274,6 +274,13 @@ impl State {
             .unwrap_or(PresentPath::Compose);
         let direct_index = candidate.filter(|_| path != PresentPath::Compose);
 
+        if let Some(index) = direct_index {
+            stilra_trace::profile::instant!(
+                "surface-direct",
+                [self.surfaces[index].id.into(), 0, 0, 0]
+            );
+        }
+
         let async_flip = self.allow_tearing
             && direct_index.is_some_and(|index| {
                 let surface = &self.surfaces[index];

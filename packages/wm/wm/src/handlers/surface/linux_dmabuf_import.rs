@@ -34,6 +34,9 @@ impl Image {
             .active_copy
             .as_ref()
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
+        let _readback = copied.is_some().then(|| {
+            stilra_trace::profile::span!("surface-readback", [surface.id.into(), 0, 0, 0])
+        });
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
 

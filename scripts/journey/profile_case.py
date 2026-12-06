@@ -53,7 +53,11 @@ def terminal_profile(desktop):
     wm_export = json.loads((folder / "wm.trace.json").read_text())
     wm = wm_export["traceEvents"]
     merged = json.loads((folder / "trace.json").read_text())["traceEvents"]
-    span = next(event for event in wm if event.get("ph") in ("X", "B"))
+    span = next(
+        event
+        for event in wm
+        if event.get("ph") in ("X", "B") and not event["name"].startswith("gpu-")
+    )
     assert span in merged
     dispatches = {round(event["ts"] * 1000) for event in wm if event["name"] == "key-dispatch"}
     deliveries = [event for event in wm if event["name"] == "key-delivery-surface"]
@@ -64,6 +68,19 @@ def terminal_profile(desktop):
     assert result["overwritten_events"]["wm.trace.json"] == wm_export["overwrittenEvents"]
     assert result["session"]["renderer"] == env["STILRA_HEADLESS_RENDERER"], result["session"]
     assert result["outputs"] and result["worst_frames"]
+
+    if result["session"]["renderer"] == "vulkan":
+        passes = result["gpu_passes"]
+        assert (
+            sum(
+                row["share_percent"] for name, row in passes.items() if name.startswith("gpu-blur-")
+            )
+            > 0
+        ), passes
+        assert any(event["name"] == "gpu-done" for event in wm)
+        assert any(event.get("cat") == "Vulkan" for event in merged)
+
+    assert any(row["per_second"].get("commit", 0) > 0 for row in result["costly_clients"])
     attribution = result["attribution"]
     assert attribution["wake_handler_ns_by_poll_token"]
     links = attribution["keyboard_input"]["latest_candidates"]

@@ -8,6 +8,7 @@ import signal
 import socket
 import time
 
+from .gpu_state import GpuState, INTERVAL_NS
 from .perf import Perf
 from .metadata import build_metadata
 from .proc import Sampler, TICKS
@@ -35,11 +36,12 @@ def sample(sampler, output):
     output.flush()
 
 
-def run(sampler, output, listener, directory, deadline, ready):
+def run(sampler, output, listener, directory, deadline, ready, gpu, gpu_output):
     begin = time.monotonic_ns()
     cpu_begin = time.process_time_ns()
     sample(sampler, output)
     next_sample = begin + SAMPLE_NS
+    next_gpu = begin if gpu.targets else None
     listener.listen()
 
     if ready:
@@ -59,7 +61,12 @@ def run(sampler, output, listener, directory, deadline, ready):
                 next_sample += ((now - next_sample) // SAMPLE_NS + 1) * SAMPLE_NS
                 continue
 
-            wake = min(next_sample, deadline) if deadline is not None else next_sample
+            if next_gpu is not None and now >= next_gpu:
+                gpu.write(gpu_output)
+
+                next_gpu += ((now - next_gpu) // INTERVAL_NS + 1) * INTERVAL_NS
+
+            wake = min(stamp for stamp in (next_sample, next_gpu, deadline) if stamp is not None)
             readable, _, _ = select.select([listener], [], [], (wake - now) / 1e9)
 
             if readable:
@@ -121,7 +128,12 @@ def capture(session, duration, responses, *, ready, perf):
         try:
             deadline = time.monotonic_ns() + int(duration * 1e9) if duration else None
             sampler = Sampler(session, pid)
-            stop_client, metadata = run(sampler, output, listener, directory, deadline, ready)
+            gpu = GpuState(pid)
+
+            with (directory / "gpu-state.jsonl").open("w") as gpu_output:
+                stop_client, metadata = run(
+                    sampler, output, listener, directory, deadline, ready, gpu, gpu_output
+                )
 
             if stop_client is not None:
                 responses.enter_context(stop_client)
