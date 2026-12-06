@@ -191,6 +191,10 @@ size: build
 read +args:
     @python3 scripts/dev/read.py "$@"
 
+# Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
+start:
+    @python3 scripts/dev/start.py
+
 # Review branch changes against main, optionally scoped to paths.
 [no-exit-message]
 [positional-arguments]

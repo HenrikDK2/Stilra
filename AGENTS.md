@@ -17,6 +17,7 @@ Prefix `nix develop -c`.
 - `just outline <files>`: declarations + line numbers. `just show <file> <name>`: one fn/struct/impl. `just section <doc> <heading>`: one doc section.
 - `just read <file> [start] [end]`: files over 150 lines need a range or explicit `--all`.
 - `just review [paths...]`: bounded branch diff.
+- `just start`: first call; branch, HEAD, main tip, dirty files, CPUs, nix, render nodes. No separate status/log/worktree/taskset discovery calls.
 
 ## Talk
 
