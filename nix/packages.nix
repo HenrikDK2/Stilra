@@ -143,7 +143,9 @@ let
     postInstall = ''
       data=packages/file-manager/files/data
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
-      wrapProgram "$out/bin/files" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]}
+      wrapProgram "$out/bin/files" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]} \
+        --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share"'
     '';
   };
 

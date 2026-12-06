@@ -9,6 +9,7 @@ from pathlib import Path
 
 APPIMAGE_RGB = (17, 211, 87)
 EXECUTABLE_RGB = (231, 103, 27)
+FOLDER_RGB = (87, 155, 237)
 
 
 def fixture_png(color=(235, 21, 161)):
@@ -74,6 +75,10 @@ def fixture_icon_theme(theme):
     (places / "user-home.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">'
         '<path fill="#ec15a1" d="M0 22 24 0 48 22V48H0Z"/></svg>'
+    )
+    (places / "folder.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">'
+        '<path fill="#579bed" d="M1 7H20L25 13H47V42H1Z"/></svg>'
     )
     (mimetypes / "application-x-executable.png").write_bytes(fixture_png(EXECUTABLE_RGB))
 

@@ -9,7 +9,7 @@ use super::Brush;
 /// ```
 /// use stilra_ui::{Rect, ViewportGrid, widgets::ListView};
 /// let view = ListView::new(ViewportGrid::in_rect(Rect::new(0, 0, 300, 240)), 12);
-/// let view = view.position(32, Some(4)).cursor(Some(5));
+/// let view = view.position(32, Some(4)).cursor(Some(5)).ruled();
 /// ```
 #[derive(Clone, Copy)]
 pub struct ListView {
@@ -18,6 +18,7 @@ pub struct ListView {
     scroll: i32,
     hover: Option<usize>,
     cursor: Option<usize>,
+    ruled: bool,
 }
 
 impl ListView {
@@ -28,6 +29,7 @@ impl ListView {
             scroll: 0,
             hover: None,
             cursor: None,
+            ruled: false,
         }
     }
 
@@ -40,6 +42,12 @@ impl ListView {
 
     pub fn cursor(mut self, cursor: Option<usize>) -> Self {
         self.cursor = cursor;
+        self
+    }
+
+    /// Full-width row bands with a one-logical-pixel separator.
+    pub fn ruled(mut self) -> Self {
+        self.ruled = true;
         self
     }
 
@@ -71,24 +79,36 @@ impl ListView {
             }
 
             let (selected, value) = item(index);
-            self.highlight(brush, row, index, selected);
+
+            let (area, radius) = if self.ruled {
+                (row, 0)
+            } else {
+                (row.inset(2), 8)
+            };
+            self.highlight(brush, area, radius, index, selected);
+
+            if self.ruled {
+                brush.painter.line(
+                    Rect::new(row.x, row.bottom() - 1, row.width, 1),
+                    brush.theme.separator,
+                );
+            }
+
             paint(brush, row, value);
         }
 
         brush.painter.set_clip(previous);
     }
 
-    fn highlight(self, brush: &mut Brush, cell: Rect, index: usize, selected: bool) {
-        let area = cell.inset(2);
-
+    fn highlight(self, brush: &mut Brush, area: Rect, radius: i32, index: usize, selected: bool) {
         if selected {
-            brush.painter.fill(area, 8, brush.theme.soft);
+            brush.painter.fill(area, radius, brush.theme.soft);
 
             if self.cursor == Some(index) {
-                brush.painter.ring(area, 8, 1, brush.theme.accent);
+                brush.painter.ring(area, radius, 1, brush.theme.accent);
             }
         } else if self.hover == Some(index) {
-            brush.painter.hover(area, 8, brush.theme);
+            brush.painter.hover(area, radius, brush.theme);
         }
     }
 }
@@ -172,45 +192,60 @@ impl<'a> GridItem<'a> {
 /// Clips and paints visible tiles with selection and hover treatment.
 ///
 /// ```
-/// use stilra_ui::{Rect, ViewportGrid, widgets::{GridView, ListView}};
-/// let cells = ViewportGrid::in_rect(Rect::new(0, 0, 360, 240)).columns(3).row_height(112);
-/// let grid = GridView::new(ListView::new(cells, 9), (96, 64));
+/// use stilra_ui::{Rect, widgets::{GridView, ListView}};
+/// let preview = (96, 80);
+/// let cells = GridView::geometry(Rect::new(0, 0, 360, 240), preview);
+/// let grid = GridView::new(ListView::new(cells, 9), preview);
 /// ```
 pub struct GridView {
     view: ListView,
     preview_size: (i32, i32),
-    padding: i32,
+    icon_size: i32,
 }
 
 impl GridView {
+    const GAP: i32 = 8;
+    const PADDING: i32 = 8;
+    const CAPTION: i32 = 36;
+
     /// Center as many full tiles as fit, leaving room below each preview for its caption.
-    pub fn geometry(area: Rect, preview: (i32, i32), padding: i32, caption: i32) -> ViewportGrid {
-        let tile = (preview.0 + 2 * padding).max(1);
-        let columns = (area.width / tile).max(1);
-        let width = area.width.min(columns * tile);
+    pub fn geometry(area: Rect, preview: (i32, i32)) -> ViewportGrid {
+        let tile = preview.0 + 2 * Self::PADDING;
+        let columns = ((area.width + Self::GAP) / (tile + Self::GAP)).max(1);
+        let width = area.width.min(columns * (tile + Self::GAP) - Self::GAP);
         let centered = Rect::new(
             area.x + (area.width - width) / 2,
-            area.y,
+            area.y + Self::PADDING,
             width,
-            area.height,
+            (area.height - Self::PADDING).max(0),
         );
 
         ViewportGrid::in_rect(centered)
             .columns(columns)
-            .row_height(preview.1 + caption + 2 * padding)
+            .row_height(preview.1 + Self::CAPTION + 2 * Self::PADDING)
+            .gap(Self::GAP)
     }
 
     pub fn new(view: ListView, preview_size: (i32, i32)) -> Self {
         Self {
             view,
             preview_size,
-            padding: 8,
+            icon_size: crate::Theme::GRID_ICON_SIZE,
         }
     }
 
-    pub fn padding(mut self, padding: i32) -> Self {
-        self.padding = padding;
+    pub fn icon_size(mut self, size: i32) -> Self {
+        self.icon_size = size;
         self
+    }
+
+    pub fn label_area(cell: Rect) -> Rect {
+        Rect::new(
+            cell.x + Self::PADDING,
+            cell.bottom() - Self::PADDING - Self::CAPTION,
+            (cell.width - 2 * Self::PADDING).max(0),
+            Self::CAPTION,
+        )
     }
 
     pub fn paint<'a>(self, brush: &mut Brush, mut item: impl FnMut(usize) -> (bool, GridItem<'a>)) {
@@ -233,27 +268,13 @@ impl GridView {
 
             brush.painter.set_clip(clipped);
             let (selected, item) = item(index);
-            let tile = Rect::new(
-                cell.x + (cell.width - width) / 2,
-                cell.y + self.padding,
-                width,
-                height,
-            );
-            view.highlight(brush, cell, index, selected);
-            brush.painter.fill(tile, 8, brush.theme.card);
-            item.preview.paint(brush, tile, 8, 36);
-
-            if selected {
-                brush.painter.ring(tile, 8, 2, brush.theme.accent);
-                let badge = Rect::new(tile.right() - 24, tile.y + 5, 19, 19);
-                brush.painter.fill(badge, 10, brush.theme.accent);
-                brush.caption("✓", Style::new(13, 650), badge, brush.theme.ink);
-            } else {
-                brush.painter.ring(tile, 8, 1, brush.theme.border);
-            }
+            let label = Self::label_area(cell);
+            let width = width.min(label.width);
+            let preview = Rect::new(label.x, cell.y + Self::PADDING, width, height);
+            view.highlight(brush, cell, 10, index, selected);
+            item.preview.paint(brush, preview, 6, self.icon_size);
 
             if let Some(name) = item.label {
-                let label = Rect::new(tile.x, tile.bottom() + 5, tile.width, 36);
                 brush.filename(&name, Style::new(13, 500), label);
             }
         }

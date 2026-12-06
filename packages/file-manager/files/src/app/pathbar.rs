@@ -1,9 +1,11 @@
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
+use std::path::{Path, PathBuf};
+
+use stilra_app::ui::{
+    Brush, IconKind, Rect,
+    text::Text,
+    widgets::{Breadcrumb, Crumb},
 };
 
-use stilra_app::ui::{Brush, Rect, widgets::Breadcrumb};
 use stilra_os::xdg;
 
 #[derive(Default)]
@@ -37,8 +39,9 @@ impl PathBar {
         self.crumbs.hit(x, y).cloned()
     }
 
-    pub fn layout(&mut self, area: Rect, path: &Path) {
-        self.crumbs.layout(area, path.ancestors(), crumb_label);
+    pub fn layout(&mut self, area: Rect, path: &Path, text: &mut Text) {
+        self.crumbs
+            .layout(area, text, path.ancestors(), crumb_label);
     }
 
     pub fn paint(&self, brush: &mut Brush, area: Rect, filter: Option<&str>) {
@@ -56,8 +59,14 @@ impl PathBar {
     }
 }
 
-fn crumb_label(path: &Path) -> Cow<'_, str> {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
+fn crumb_label(path: &Path) -> Crumb<'_> {
+    if path == Path::new("/") {
+        Crumb::Icon(IconKind::Drive)
+    } else {
+        Crumb::Text(
+            path.file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy(),
+        )
+    }
 }

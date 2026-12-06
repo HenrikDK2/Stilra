@@ -40,7 +40,7 @@ impl App {
                 self.damage.add(self.layout.list.area());
             }
             Loaded::FileSymbols(symbols) => {
-                self.window.shapes.set_file_symbols(symbols);
+                self.window.shapes.add_file_symbols(symbols);
 
                 if let Some(viewport) = &mut self.window.viewport {
                     viewport.invalidate();
@@ -48,6 +48,15 @@ impl App {
 
                 self.invalidate();
                 self.trace.emit(format_args!("files-symbols-ready"));
+            }
+            Loaded::TileSymbols(symbols) => {
+                self.window.shapes.add_file_symbols(symbols);
+
+                if self.settings.grid.active {
+                    self.damage.add(self.layout.list.area());
+                }
+
+                self.trace.emit(format_args!("files-tile-symbols-ready"));
             }
             Loaded::Listed(result, watch) => self.listed(token, result, watch),
             Loaded::Completed(result) if token == self.navigation.generation => {

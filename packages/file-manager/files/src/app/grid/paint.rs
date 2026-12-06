@@ -9,16 +9,17 @@ use super::super::{
     list::{List, preview},
 };
 
+use super::Grid;
 use super::Thumbnails;
-use super::{Grid, PADDING};
 
 impl Grid {
     pub fn paint(self, brush: &mut Brush, layout: Layout, list: &List, thumbs: &Thumbnails) {
         let entries = &list.entries;
-        let view =
-            ListView::new(layout.list, entries.visible().len()).position(list.scroll, list.hovered);
+        let view = ListView::new(layout.list, entries.visible().len())
+            .position(list.scroll, list.hovered)
+            .cursor(list.cursor);
         GridView::new(view, self.size())
-            .padding(PADDING)
+            .icon_size(self.icon_size())
             .paint(brush, |index| {
                 let id = entries.visible()[index];
                 let kind = entries.kind(id).unwrap_or(Kind::Other);

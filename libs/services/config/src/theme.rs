@@ -100,6 +100,9 @@ palette! {
 }
 
 impl Theme {
+    /// Default logical side of an artwork icon in a tile grid.
+    pub const GRID_ICON_SIZE: i32 = 64;
+
     /// Loads appearance from an explicit config or the standard Stilra config.
     ///
     /// ```

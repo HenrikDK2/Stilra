@@ -155,6 +155,7 @@ overrides the wide default.
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` | files-trash |
+| `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
 | `files/open-with` | files-trash |
 | `files/operation-error` | files-trash |

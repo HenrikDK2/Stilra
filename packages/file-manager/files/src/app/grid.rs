@@ -4,13 +4,11 @@ mod thumbnails;
 pub(super) use thumbnails::Thumbnails;
 
 use files_ops::thumb::{Limits, Scope};
-use stilra_app::ui::{Rect, ViewportGrid, widgets::GridView};
+use stilra_app::ui::{Rect, Theme, ViewportGrid, widgets::GridView};
 
 use super::{App, layout::ROW};
 
 const STEPS: [i32; 3] = [96, 144, 192];
-const PADDING: i32 = 8;
-const LABEL_HEIGHT: i32 = 50;
 
 #[derive(Clone, Copy)]
 pub(super) struct Grid {
@@ -69,12 +67,16 @@ impl Grid {
             return ViewportGrid::in_rect(area).row_height(ROW);
         }
 
-        GridView::geometry(area, self.size(), PADDING, LABEL_HEIGHT)
+        GridView::geometry(area, self.size())
+    }
+
+    fn icon_size(self) -> i32 {
+        Theme::GRID_ICON_SIZE + (self.step as i32 - 1) * 16
     }
 
     fn size(self) -> (i32, i32) {
         if self.active {
-            (STEPS[self.step], STEPS[self.step] * 3 / 4)
+            (STEPS[self.step], self.icon_size() + 16)
         } else {
             (24, 24)
         }
