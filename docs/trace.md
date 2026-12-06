@@ -42,6 +42,38 @@ required compositor event kinds and a callback accepting the directory,
 grouped events, capture, session, native coverage and decoded frames.
 Write each analyzer's sidecar before the report indexes the evidence.
 
+### Services and resources
+
+Component producer kinds use the `service:` prefix. The Chrome bridge carries
+`arg0` as `request_id`, `arg1` as `subject_id`, and `arg2` as `sequence`.
+Use the process generation and request ID together. For capture streams, the
+portal ticket becomes the compositor stream ID, and the frame sequence
+identifies work within that stream.
+
+| Kind | Request | Subject | Sequence |
+| --- | --- | --- | --- |
+| `service:wayland-connect` | — | — | — |
+| `service:panel-clock` | — | — | — |
+| `service:files-enumerate` | — | — | — |
+| `service:wallpaper-prepare` | generation | output | — |
+| `service:greeter-auth`, `service:lock-auth` | — | — | — |
+| `service:screenshot-queued`, `service:screenshot-encode`, `service:screenshot-write` | screenshot key | — | — |
+| `service:pipewire-connect`, `service:pipewire-bound`, `service:pipewire-deliver` | portal ticket | — | delivery sequence when present |
+
+`resources.summarize_resources(samples, frames, ticks)` keeps its existing
+signature. Process entries join by `pid` and `started` (process start ticks).
+`mean_runqueue_ns_per_schedule` is sampled Linux scheduler delay per dispatch,
+and `wakeups_per_s` is a voluntary-context-switch proxy. The idle energy
+intervals contain domain, start and end monotonic nanoseconds, and microjoules.
+Missing or reset energy counters have unknown deltas. Power domains can
+overlap.
+
+`memory.summarize(samples, events, surfaces, idle_periods=())` accepts idle
+windows from the resource summary. Existing `memory:<owner>` counters retain
+their names and byte units, with `memory:Sample` completing an owner inventory.
+These are retained byte gauges. Allocation and free lifetimes come from the
+stack producer and can be joined by process generation and allocation ID.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
