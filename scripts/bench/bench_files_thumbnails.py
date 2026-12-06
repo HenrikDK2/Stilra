@@ -62,10 +62,11 @@ def measure(size, source, cache, warm):
         )
         line(app.stderr, b"files-thumbnails-flushed")
         line(app.stderr, rb"files-idle timers=0\b")
-        image = display.frame()
         idle = counters(app.pid).voluntary_switches
         time.sleep(IDLE_SECONDS)
         wakes = (counters(app.pid).voluntary_switches - idle) / IDLE_SECONDS
+        # Capture settled pixels without interrupting the idle sample.
+        image = display.frame()
         decode = quantiles([round(ns / 1e6, 3) for _, ns in samples])
         report = {
             "size": size,
