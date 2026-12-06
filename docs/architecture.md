@@ -93,7 +93,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
-  bench/             benchmark scenarios, Stage 2 capture and comparisons
+  bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
+    bench_ram.py     paired private desktop workloads and per-process memory reports
   lib/               shared script helpers
   checks/            lint policies and caches
   hooks/             agent and git hooks
