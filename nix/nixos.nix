@@ -17,7 +17,7 @@ in {
   };
 
   config = lib.mkMerge [ (lib.mkIf cfg.enable {
-    environment.systemPackages = [ stilraPackages.compositor ]
+    environment.systemPackages = [ stilraPackages.compositor stilraPackages.stilra-profile ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
     fonts.packages = [ pkgs.inter ];

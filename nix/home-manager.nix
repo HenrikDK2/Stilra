@@ -11,7 +11,7 @@ in {
       XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
       XCURSOR_SIZE = lib.mkDefault cfg.cursor.size;
     };
-    home.packages = [ stilraPackages.compositor pkgs.inter ]
+    home.packages = [ stilraPackages.compositor stilraPackages.stilra-profile pkgs.inter ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf cfg.components.portal {
