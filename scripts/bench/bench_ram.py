@@ -58,6 +58,7 @@ def wait_for_authentication_agent(authority, expected):
             continue
 
         member = message.header.fields.get(HeaderFields.member)
+
         if member == "GetSessionByPID":
             authority.send(new_method_return(message, "o", ("/session",)))
         elif member == "Get" and message.body == (LOGIN + ".Session", "Id"):
@@ -108,11 +109,16 @@ def measure(root, binaries, renderer, size):
         def capture(phase, **timings):
             logs.begin(phase)
             active = snapshot(roots, COMPONENTS)
+
             # Match Stage 2 idle sampling: callbacks may precede the last compositor work.
-            time.sleep(SETTLE_SECONDS)
-            settled = snapshot(roots, COMPONENTS)
-            if phase != "greeter":
-                assert [row["state"] for row in settled if row["name"] == "wm"] == ["S"], phase
+            while True:
+                time.sleep(SETTLE_SECONDS)
+                settled = snapshot(roots, COMPONENTS)
+
+                if phase == "greeter" or [
+                    row["state"] for row in settled if row["name"] == "wm"
+                ] == ["S"]:
+                    break
 
             return dict(phase=phase, active=active, settled=settled, **timings)
 
@@ -232,13 +238,31 @@ def measure(root, binaries, renderer, size):
         assert lock.wait(timeout=10) == 0
 
         logs.begin("log out")
+
         with closing(host.Fake(root / "keyboard")) as keyboard:
             keyboard.send(
                 2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
             )
+
         wait_for_authentication_agent(authority, "UnregisterAuthenticationAgent")
         assert session.wait(timeout=10) == 0
         return rows
+
+
+def scenarios(pairs, versions):
+    for pair in range(1, pairs + 1):
+        order = versions if pair % 2 else versions[::-1]
+
+        for size in SIZES:
+            for renderer in RENDERERS:
+                for version, binaries in order:
+                    yield dict(
+                        pair=pair,
+                        size=size,
+                        renderer=renderer,
+                        version=version,
+                        binaries=str(binaries),
+                    )
 
 
 def main():
@@ -247,36 +271,44 @@ def main():
     parser.add_argument("candidate", nargs="?", type=Path)
     parser.add_argument("--pairs", type=int, default=8, choices=range(1, 101), metavar="N")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--resume", action="store_true", help="continue a matching JSONL run")
     args = parser.parse_args()
     versions = [("base", args.base.resolve())]
 
     if args.candidate:
         versions.append(("candidate", args.candidate.resolve()))
 
-    with args.output.open("x") as output:
-        for pair in range(args.pairs):
-            order = versions if pair % 2 == 0 else versions[::-1]
+    pending = iter(scenarios(args.pairs, versions))
 
-            for size in SIZES:
-                for renderer in RENDERERS:
-                    for version, binaries in order:
-                        print(pair + 1, size, renderer, version, file=sys.stderr, flush=True)
+    if args.resume:
+        with args.output.open() as completed:
+            for line in completed:
+                row = json.loads(line)
+                expected = next(pending, None)
 
-                        with (
-                            tempfile.TemporaryDirectory(prefix="ram-") as directory,
-                            scenario_deadline(90, label="RAM session"),
-                        ):
-                            rows = measure(Path(directory), binaries, renderer, size)
+                if expected is None or any(row[key] != value for key, value in expected.items()):
+                    parser.error("output prefix does not match the requested run")
 
-                        report = dict(
-                            pair=pair + 1,
-                            size=size,
-                            renderer=renderer,
-                            version=version,
-                            binaries=str(binaries),
-                            rows=rows,
-                        )
-                        print(json.dumps(report), file=output, flush=True)
+    with args.output.open("a" if args.resume else "x") as output:
+        for scenario in pending:
+            print(
+                *(scenario[key] for key in ("pair", "size", "renderer", "version")),
+                file=sys.stderr,
+                flush=True,
+            )
+
+            with (
+                tempfile.TemporaryDirectory(prefix="ram-") as directory,
+                scenario_deadline(90, label="RAM session"),
+            ):
+                rows = measure(
+                    Path(directory),
+                    Path(scenario["binaries"]),
+                    scenario["renderer"],
+                    scenario["size"],
+                )
+
+            print(json.dumps(dict(**scenario, rows=rows)), file=output, flush=True)
 
 
 if __name__ == "__main__":

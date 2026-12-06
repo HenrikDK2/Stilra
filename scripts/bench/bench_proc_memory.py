@@ -36,6 +36,7 @@ def memory(proc, status):
             continue
 
         client = next((line.split()[1] for line in data if line.startswith("drm-client-id:")), None)
+
         if client is not None:
             drm[client] = sorted(line for line in data if line.startswith("drm-resident-"))
 
