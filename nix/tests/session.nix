@@ -245,6 +245,7 @@ in pkgs.testers.nixosTest {
             machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
         with subtest("shared desktop cases"):
+            guard.begin("shared desktop cases", kms_rules)
             status, output = machine.execute(
                 "runuser -u alice -- ${suite} 2>&1", timeout=timedelta(minutes=40)
             )

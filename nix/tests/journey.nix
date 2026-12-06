@@ -42,6 +42,7 @@ in pkgs.writeShellScript "guest-journey" ''
   trap 'rm -rf "$root"' EXIT
   cd "$root"
   cp -r ${source}/scripts ${source}/packages .
+  chmod -R u+w scripts packages
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
