@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="10">
+  <interface name="wm_panel_v1" version="11">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -235,5 +235,27 @@
       <arg name="max_height" type="uint"/>
       <arg name="session" type="new_id" interface="wm_share_session_v1"/>
     </request>
+    <event name="launch_app_image_started" since="11">
+      <description summary="an AppImage launch requested activation">
+        Replaces launch_started for this launch. The path is an absolute Unix
+        file name in native bytes. The same launch_mapped event closes it.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="path" type="array"/>
+    </event>
+  </interface>
+  <interface name="wm_launch_metadata_v1" version="1">
+    <description summary="describe the executable for an activation request"/>
+    <request name="set_app_image">
+      <description summary="give the shell the AppImage path before token commit">
+        The token belongs to this connection. The absolute Unix path uses
+        native bytes and no terminator. Invalid paths and committed tokens
+        are ignored. The compositor only forwards accepted activation requests.
+      </description>
+      <arg name="token" type="object" interface="xdg_activation_token_v1"/>
+      <arg name="path" type="array"/>
+    </request>
+    <request name="destroy" type="destructor"/>
   </interface>
 </protocol>

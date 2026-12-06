@@ -28,7 +28,7 @@ def fixture_png(color=(235, 21, 161)):
     )
 
 
-def fixture_appimages(folder):
+def fixture_appimages(folder, *, executable=None):
     folder.mkdir()
 
     with tempfile.TemporaryDirectory() as scratch:
@@ -39,6 +39,18 @@ def fixture_appimages(folder):
         # A non-runnable ELF64 header followed by one null section entry.
         ident = b"\x7fELF\x02\x01\x01\x00AI\x02" + bytes(5)
         header = struct.pack("<16sHHIQQQIHHHHHH", ident, 2, 62, 1, 0, 0, 64, 0, 64, 0, 0, 64, 1, 0)
+        offset = 128
+
+        if executable is not None:
+            runtime = bytearray(executable.read_bytes())
+            assert runtime[:6] == b"\x7fELF\x02\x01"
+            sections = struct.unpack_from("<Q", runtime, 40)[0]
+            entry_size, count = struct.unpack_from("<HH", runtime, 58)
+            offset = sections + entry_size * count
+            assert offset == len(runtime), (offset, len(runtime))
+            runtime[8:11] = b"AI\x02"
+            header = runtime
+
         image = folder / "Embedded.AppImage"
         subprocess.run(
             [
@@ -46,7 +58,7 @@ def fixture_appimages(folder):
                 str(root),
                 str(image),
                 "-offset",
-                "128",
+                str(offset),
                 "-noappend",
                 "-processors",
                 "1",
@@ -59,7 +71,8 @@ def fixture_appimages(folder):
         with image.open("r+b") as output:
             output.write(header)
 
-        (folder / "Malformed.AppImage").write_bytes(header + bytes(64))
+        if executable is None:
+            (folder / "Malformed.AppImage").write_bytes(header + bytes(64))
 
     return image
 

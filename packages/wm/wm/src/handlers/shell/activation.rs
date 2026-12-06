@@ -6,11 +6,12 @@
 //! fresh token focuses the window (switching workspace); anything else marks
 //! the window urgent and leaves focus alone.
 
+use crate::handlers::desktop::panel::wm_launch_metadata_v1 as metadata;
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
 use std::hash::{BuildHasher, RandomState};
-use std::sync::Mutex;
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
 use wayland_protocols::xdg::activation::v1::server::{
     xdg_activation_token_v1 as token, xdg_activation_v1 as activation,
 };
@@ -28,6 +29,7 @@ const RECENT_SERIALS: u32 = 64;
 #[derive(Default)]
 pub struct TokenRequest {
     app_id: Option<String>,
+    app_image: Option<Vec<u8>>,
     serial: Option<u32>,
     surface: Option<wl_surface::WlSurface>,
     committed: bool,
@@ -121,9 +123,30 @@ impl Activation {
 
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, activation::XdgActivationV1, _>(1, ());
+    display.create_global::<State, metadata::WmLaunchMetadataV1, _>(1, ());
 }
 
 global!(activation::XdgActivationV1);
+restricted!(metadata::WmLaunchMetadataV1);
+
+requests!(
+    metadata::WmLaunchMetadataV1,
+    (),
+    |_state, object, req, _data, _init| {
+        if let metadata::Request::SetAppImage { token, path } = req
+            && path.len() <= 4096
+            && path.first() == Some(&b'/')
+            && !path.contains(&0)
+            && stilra_desktop::is_app_image(Path::new(OsStr::from_bytes(&path)))
+            && object.id().same_client_as(&token.id())
+            && let Some(data) = token.data::<Mutex<TokenRequest>>()
+            && let Ok(mut request) = data.lock()
+            && !request.committed
+        {
+            request.app_image = Some(path);
+        }
+    }
+);
 
 requests!(
     activation::XdgActivationV1,
@@ -164,7 +187,7 @@ requests!(
                 let name = state.activation.issue(valid);
 
                 if valid && let Some(app_id) = &request.app_id {
-                    state.launch_started(app_id, &name);
+                    state.launch_started(app_id, &name, request.app_image.as_deref());
                 }
 
                 object.done(name);

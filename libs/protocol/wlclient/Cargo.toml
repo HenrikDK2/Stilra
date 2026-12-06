@@ -14,3 +14,4 @@ stilra-scale = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-log = { workspace = true }
+stilra-panel-protocol = { workspace = true }

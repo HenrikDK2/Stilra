@@ -228,6 +228,13 @@ impl Launch {
         Some(Self::new(program).args(rest))
     }
 
+    /// Absolute AppImage executable path, when the launch names one directly.
+    pub fn app_image(&self) -> Option<&Path> {
+        let path = Path::new(self.command.get_program());
+
+        (path.is_absolute() && is_app_image(path)).then_some(path)
+    }
+
     pub fn arg(mut self, arg: impl AsRef<OsStr>) -> Self {
         self.command.arg(arg);
 

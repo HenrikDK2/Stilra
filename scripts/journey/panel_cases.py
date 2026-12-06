@@ -15,7 +15,7 @@ from jeepney.io.blocking import open_dbus_connection
 from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
-from dock_launch import dock_launch
+from dock_launch import appimage_launch, dock_launch
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
@@ -52,6 +52,7 @@ def notify(connection):
 def desktop_panel(desktop):
     panel_frost(desktop)
     dock_launch(desktop)
+    appimage_launch(desktop)
     dock_icons(desktop)
     tray(desktop)
     panel_interactions(desktop, desktop.audio)
@@ -105,6 +106,8 @@ def panel_frost(desktop):
             levels = [frame.pixel(column, row)[0] for row in range(500, 530)]
             contrast = max(levels) - min(levels)
             assert contrast < 12, f"sharp wallpaper behind rail column {column}: {contrast}"
+
+    wallpaper_pixel(desktop)
 
 
 def window_after_panel(desktop):

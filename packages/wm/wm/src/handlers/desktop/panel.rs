@@ -2,6 +2,7 @@ use super::workspace;
 use crate::handlers::capture::share::protocol::wm_share_session_v1;
 use crate::handlers::*;
 use ::wayland_server;
+use wayland_protocols::xdg::activation::v1::server::xdg_activation_token_v1;
 use wm_core::action::Action;
 use wm_core::keymap::{LOCK_COMMAND, POWER_COMMAND};
 
@@ -11,6 +12,7 @@ const _: &[u8] =
 
 mod __interfaces {
     use crate::handlers::capture::share::protocol::__interfaces::*;
+    use wayland_protocols::xdg::activation::v1::server::__interfaces::*;
     wayland_scanner::generate_interfaces!(
         "../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml"
     );

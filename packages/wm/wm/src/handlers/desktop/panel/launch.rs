@@ -1,6 +1,11 @@
 //! Private correlation between application activation and panel launch feedback.
 
-use super::{Panel, State, wm_panel_v1::EVT_LAUNCH_STARTED_SINCE};
+use super::{
+    Panel, State,
+    wm_panel_v1::{EVT_LAUNCH_APP_IMAGE_STARTED_SINCE, EVT_LAUNCH_STARTED_SINCE},
+};
+
+use crate::capture::policy::Origin;
 use wayland_server::Resource;
 
 const CAPACITY: usize = 64;
@@ -19,7 +24,7 @@ pub(super) struct Launches {
 }
 
 impl State {
-    pub(crate) fn launch_started(&mut self, app_id: &str, token: &str) {
+    pub(crate) fn launch_started(&mut self, app_id: &str, token: &str, app_image: Option<&[u8]>) {
         let panel = &mut self.panel;
 
         if app_id.is_empty()
@@ -51,7 +56,18 @@ impl State {
             .iter()
             .filter(|obj| obj.version() >= EVT_LAUNCH_STARTED_SINCE)
         {
-            obj.launch_started(id, app_id.to_owned());
+            if let Some(path) = app_image
+                && obj.version() >= EVT_LAUNCH_APP_IMAGE_STARTED_SINCE
+                && obj.client().is_some_and(|client| {
+                    client
+                        .get_data::<Origin>()
+                        .is_some_and(|origin| origin.is_panel(self.programs.panel_pid()))
+                })
+            {
+                obj.launch_app_image_started(id, app_id.to_owned(), path.to_vec());
+            } else {
+                obj.launch_started(id, app_id.to_owned());
+            }
         }
     }
 }

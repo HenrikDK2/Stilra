@@ -32,6 +32,8 @@ It measures equal tray row pitch, horizontal centering, and equal space on both
 sides of the lower divider at scale 1.15.
 It checks dock pixels for an unintegrated AppImage's embedded icon and for a
 window-supplied icon that takes priority over that embedded icon.
+It runs an AppImage from Files, holds the first window, and checks for embedded
+pixels in the pulsing launch tile before releasing the window to map.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.

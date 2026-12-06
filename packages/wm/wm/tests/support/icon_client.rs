@@ -11,6 +11,34 @@ use wayland_protocols::xdg::toplevel_icon::v1::client::{
 type Queue = wayland_client::EventQueue<Probe>;
 type Error = Box<dyn std::error::Error>;
 
+/// The executable ELF prefix of the AppImage fixture launches real foot after the gate opens.
+pub(super) fn appimage_runtime() -> Result<(), Error> {
+    use std::os::unix::{net::UnixStream, process::CommandExt};
+
+    let mut args = std::env::args_os();
+    let program = args.next().ok_or("AppImage fixture needs an executable")?;
+    let executable = std::path::PathBuf::from(args.next().unwrap_or(program));
+    let app_id = executable
+        .file_name()
+        .ok_or("AppImage fixture needs a file name")?;
+    let folder = executable
+        .parent()
+        .ok_or("AppImage fixture needs a parent")?;
+    let gate = folder.with_file_name("appimage-map.sock");
+    let mut connection = UnixStream::connect(gate)?;
+    let mut release = [0];
+
+    if connection.read(&mut release)? == 1 && release[0] == b'1' {
+        return Err(std::process::Command::new("foot")
+            .arg("-a")
+            .arg(app_id)
+            .exec()
+            .into());
+    }
+
+    Ok(())
+}
+
 pub(super) fn dock(
     globals: &GlobalList,
     queue: &mut Queue,

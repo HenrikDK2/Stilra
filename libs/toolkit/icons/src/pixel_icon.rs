@@ -41,14 +41,7 @@ impl PixelIcon {
             .iter()
             .map(|bytes| {
                 let pixel = u32::from_ne_bytes(*bytes);
-                let alpha = pixel >> 24;
-
-                if alpha == 0 || alpha == 255 {
-                    return pixel;
-                }
-
-                let channel = |shift: u32| (((pixel >> shift) & 255) * 255 / alpha).min(255);
-                alpha << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
+                straight_argb(pixel)
             })
             .collect();
 
@@ -106,4 +99,16 @@ impl PixelIcon {
         };
         paint(&rasters[index].pixels);
     }
+}
+
+pub(super) fn straight_argb(pixel: u32) -> u32 {
+    let alpha = pixel >> 24;
+
+    if alpha == 0 || alpha == 255 {
+        return pixel;
+    }
+
+    let channel = |shift: u32| (((pixel >> shift) & 255) * 255 / alpha).min(255);
+
+    alpha << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
 }

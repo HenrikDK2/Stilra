@@ -48,8 +48,14 @@ def run():
     if bench:
         del sys.argv[1]
 
+    appimage_runtime = None
+
+    if sys.argv[1:2] == ["--appimage-runtime"] and len(sys.argv) > 2:
+        appimage_runtime = Path(sys.argv[2]).resolve()
+        del sys.argv[1:3]
+
     if not sys.argv[1:]:
-        sys.exit("usage: sandbox [--bench] COMMAND [ARG ...]")
+        sys.exit("usage: sandbox [--bench] [--appimage-runtime PATH] COMMAND [ARG ...]")
 
     bwrap = shutil.which("bwrap")
 
@@ -61,6 +67,9 @@ def run():
 
     if target != repo / ".target":
         sys.exit("sandbox requires build output in the worktree .target")
+
+    if appimage_runtime is not None and not appimage_runtime.is_relative_to(target):
+        sys.exit("sandbox AppImage runtime must be in the worktree .target")
 
     if bench:
         sys.path.insert(0, str(repo / "scripts/lib"))
@@ -114,6 +123,11 @@ def run():
         "--chdir",
         "/workspace",
     ]
+
+    if appimage_runtime is not None:
+        # Use the gated fixture instead of NixOS's host binfmt interpreter.
+        args.extend(("--ro-bind", appimage_runtime, "/run/binfmt/appimage_type_2"))
+
     args.extend(("--dev-bind-try", "/dev/udmabuf", "/dev/udmabuf"))
     powercap = "/sys/devices/virtual/powercap"
     args.extend(("--ro-bind-try", powercap, powercap))

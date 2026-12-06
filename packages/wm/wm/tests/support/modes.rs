@@ -4,6 +4,10 @@ use super::*;
 
 /// Runs the self-contained client for `mode`; `None` for the default window modes.
 pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> {
+    if mode.is_empty() || mode.ends_with(".AppImage") {
+        return Some(icon_client::appimage_runtime());
+    }
+
     if mode.starts_with("drm-lease-") {
         return Some(drm_lease_client::run(mode));
     }

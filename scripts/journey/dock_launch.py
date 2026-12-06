@@ -3,12 +3,14 @@
 import os
 import re
 import shlex
+import shutil
 import socket
 import sys
 from pathlib import Path
 
 if __name__ != "__main__":
     from files_cases import appearance, click
+    from files_fixture import APPIMAGE_RGB, fixture_appimages
     from visuals import config_edit, deadline
 
 
@@ -48,6 +50,16 @@ def clear_ring(shot):
     return max(abs(a - b) for a, b in zip(shot.pixel(x, y), shot.pixel(x, y - 3))) <= 8
 
 
+def running_mark(shot):
+    x, y, width, height = RUNNING
+    return any(
+        max(abs(a - b) for a, b in zip(shot.pixel(column, row), shot.pixel(x + width + 3, row)))
+        > 25
+        for column in range(x, x + width)
+        for row in range(y, y + height)
+    )
+
+
 def dock_launch(desktop):
     entries = Path(desktop.env["XDG_DATA_HOME"]) / "applications"
     gate_path = desktop.home / "foot-launch.sock"
@@ -80,7 +92,6 @@ def dock_launch(desktop):
 
             with deadline("foot dock icon did not pulse before map"):
                 foot_idle = hovered(desktop, FOOT, GLOW)
-                running_idle = appearance(desktop, RUNNING)
                 pulse(desktop, FOOT, GLOW, foot_idle)
 
                 with gate.accept()[0] as child:
@@ -88,16 +99,12 @@ def dock_launch(desktop):
 
             with deadline("foot did not map and settle to its running indicator"):
                 desktop.mapped(rb'app_id=Some\("pulse-foot-window"\)')
-                desktop.until_frame(
-                    lambda shot: (
-                        shot.crop(*RUNNING).max_difference(running_idle) > 25 and clear_ring(shot)
-                    )
-                )
+                desktop.until_frame(lambda shot: running_mark(shot) and clear_ring(shot))
 
             desktop.key("Super+d")
 
             with deadline("foot running indicator did not clear on close"):
-                desktop.golden(RUNNING, running_idle, tolerance=8)
+                desktop.until_frame(lambda shot: not running_mark(shot))
 
             desktop.step("see a dock launch without a window pulse and time out")
 
@@ -111,6 +118,54 @@ def dock_launch(desktop):
     gate_path.unlink()
     foot.unlink()
     no_window.unlink()
+
+
+def appimage_launch(desktop):
+    desktop.step("run an AppImage from Files and see its embedded icon pulse before map")
+    flow = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
+    image = fixture_appimages(desktop.home / "launch-appimage", executable=flow)
+    pixels = bytes(APPIMAGE_RGB) * 12
+    tile = (19, 151, 46, 46)
+
+    def thumbnail(shot):
+        for y in range(80, 260):
+            x = shot.row(y).find(pixels, 83 * 3)
+
+            if x >= 0:
+                return (x // 3 + 6, y + 3)
+
+        return None
+
+    with socket.socket(socket.AF_UNIX) as gate:
+        gate.bind(str(desktop.home / "appimage-map.sock"))
+        gate.listen()
+
+        with desktop.launch(["files", image.parent], rb'app_id=Some\("files"\)'):
+            with deadline("Files did not start the AppImage"):
+                shot = desktop.until_frame(thumbnail)
+                click(desktop, *thumbnail(shot))
+                desktop.key("Return")
+                child, _ = gate.accept()
+
+            with child:
+                with deadline("embedded AppImage artwork did not pulse before map"):
+
+                    def has_artwork(shot):
+                        return pixels in shot.crop(*tile).data
+
+                    first = desktop.until_frame(has_artwork).crop(*NO_WINDOW_GLOW)
+                    desktop.until_frame(
+                        lambda shot: (
+                            has_artwork(shot)
+                            and shot.crop(*NO_WINDOW_GLOW).max_difference(first) > 8
+                        )
+                    )
+
+                child.sendall(b"1")
+
+            with deadline("AppImage did not map when released"):
+                desktop.mapped(rb"Embedded\.AppImage")
+                desktop.key("Super+d")
 
 
 if __name__ == "__main__":
