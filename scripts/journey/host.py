@@ -304,6 +304,9 @@ def suite(binaries, cases):
                 progress.seek(0)
                 logs.seek(0)
                 report(renderer, case, result.returncode, progress.read(), logs.read())
+            elif TIMEOUT_SCALE > 1:
+                variant = " wide" if "--wide" in options else ""
+                print(f"{renderer} {case}{variant} passed in {elapsed:.1f} s", flush=True)
 
             return result.returncode, renderer, case, elapsed
 

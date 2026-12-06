@@ -38,7 +38,7 @@ let
     text = ''
       [Desktop Entry]
       Name=Stilra
-      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server ${packages.compositor}/bin/stilra-session
+      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server VK_DRIVER_FILES=/dev/null ${packages.compositor}/bin/stilra-session
       DesktopNames=wm
       Type=Application
     '';
@@ -138,12 +138,17 @@ in pkgs.testers.nixosTest {
         r"Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; using software",
         "The guest's virtio display exposes KMS without Vulkan device sharing",
     )
+    session_software = (
+        "renderer",
+        r"Vulkan initialization failed: vkCreateInstance: VkResult -9; using software",
+        "The virtio KMS session starts without probing Vulkan ICDs; shared cases test lavapipe",
+    )
     guest_frame_budget = (
         "frame",
         "compose time exceeded refresh budget",
         "The emulated KMS display has a real refresh budget even under QEMU TCG",
     )
-    kms_rules = [kms_software, guest_frame_budget]
+    kms_rules = [kms_software, session_software, guest_frame_budget]
     logs = machine.shared_dir / "guest"
     guard = LogGuard(logs)
     with guard:
@@ -186,7 +191,9 @@ in pkgs.testers.nixosTest {
         event(r'xdg_toplevel[@#]\d+\.set_app_id.*"files"', "_SYSTEMD_USER_UNIT=files-test.service")
         event(r"wl_keyboard[@#]\d+\.enter", "_SYSTEMD_USER_UNIT=files-test.service")
         machine.succeed(run + "${pkgs.runtimeShell} -ec " + shlex.quote("""
-          dirs=$(tr '\\0' '\\n' </proc/$(pgrep -u alice -x files)/environ | sed -n 's/^XDG_DATA_DIRS=//p')
+          pid=$(systemctl --user show files-test.service --property=MainPID --value)
+          test "$pid" -gt 0
+          dirs=$(tr '\\0' '\\n' </proc/"$pid"/environ | sed -n 's/^XDG_DATA_DIRS=//p')
           IFS=:
           for dir in $dirs; do
             if test -r "$dir/icons/Papirus/48x48/places/folder.svg"; then exit 0; fi
@@ -256,12 +263,12 @@ in pkgs.testers.nixosTest {
             event(r"launching '.*/weston-desktop-shell'$", "SYSLOG_IDENTIFIER=test-weston", after)
             machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
-        with subtest("shared desktop cases"):
-            guard.begin("shared desktop cases", kms_rules)
-            status, _ = machine.execute(
-                "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
-                "runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite}", timeout=timedelta(hours=1)
-            )
-            assert status == 0, "shared desktop cases failed"
+    # Each headless worker guards its own logs and reports failures through the suite status.
+    with subtest("shared desktop cases"):
+        status, _ = machine.execute(
+            "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
+            "runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite}", timeout=timedelta(hours=1)
+        )
+        assert status == 0, "shared desktop cases failed"
   '';
 }
