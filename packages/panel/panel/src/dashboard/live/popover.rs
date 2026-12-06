@@ -7,7 +7,7 @@ use stilra_ui::Rect;
 
 use std::time::Instant;
 
-/// Body width of the popover; the 12 px notch comes on top.
+/// Body width of the popover.
 pub const WIDTH: i32 = 320;
 
 const PAD: i32 = 12;

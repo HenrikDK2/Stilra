@@ -42,7 +42,6 @@ pub use control::Control;
 /// One child role and its independently released pixel buffer.
 pub struct Popup {
     anchor: Rect,
-    notch_y: i32,
     pub detail: Detail,
     pub surface: WlSurface,
     xdg: xdg_surface::XdgSurface,
@@ -86,7 +85,12 @@ impl Screen {
                 .find(|widget| matches!(widget.kind, crate::widgets::Kind::Live(_))),
         }?;
 
-        Some(Rect::new(0, widget.rect.y, 72, widget.rect.height))
+        Some(Rect::new(
+            0,
+            widget.rect.y,
+            crate::paint::RAIL_WIDTH,
+            widget.rect.height,
+        ))
     }
 
     pub fn update_popup(
@@ -107,12 +111,12 @@ impl Screen {
             Some(Detail::AppMenu(_)) => self.app_menu.as_ref().map_or((0, 0), AppMenu::size),
             Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), crate::app_tip::Tip::size),
             Some(Detail::Live) => (
-                crate::live::popover::WIDTH + 12,
+                crate::live::popover::WIDTH,
                 live.popover().height.min(self.logical.1 as i32),
             ),
-            Some(Detail::Workspace(_)) => (316, 136),
+            Some(Detail::Workspace(_)) => (304, 136),
             Some(Detail::Calendar) => crate::calendar::SIZE,
-            _ => (316, 104),
+            _ => (304, 104),
         };
 
         if width == 0 {
@@ -150,7 +154,8 @@ impl Screen {
         } else {
             0
         };
-        position.set_offset(-2, offset_y);
+        // Flush against the rail: the popup's left edge is the rail's right edge.
+        position.set_offset(0, offset_y);
         position.set_constraint_adjustment(
             xdg_positioner::ConstraintAdjustment::SlideY
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
@@ -173,7 +178,6 @@ impl Screen {
         surface.commit();
         self.popup = Some(Popup {
             anchor,
-            notch_y: height / 2,
             surface,
             xdg,
             role,
@@ -225,8 +229,7 @@ impl Screen {
 
 impl Popup {
     pub fn bounds(&self) -> Rect {
-        let notch = self.size.0.min(12);
-        Rect::new(notch, 0, self.size.0 - notch, self.size.1)
+        Rect::new(0, 0, self.size.0, self.size.1)
     }
 
     pub fn paint(
@@ -267,8 +270,6 @@ impl Popup {
         self.pixels.fill(0);
         let rect = Rect::new(0, 0, width, height);
         let mut painter = Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
-
-        painter.notch(body.x, self.notch_y, content.config.theme.popover);
 
         if self.detail == Detail::Live {
             let hover = data.live.pointer;

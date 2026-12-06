@@ -13,10 +13,12 @@ from shell_cases import changed, wallpaper_pixel
 from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
 
 
-RAIL_DOCK = (12, 118, 70, 56)
-RAIL_WORKSPACES = (12, 12, 70, 90)
+RAIL_DOCK = (3, 109, 70, 56)
+RAIL_WORKSPACES = (3, 3, 70, 90)
 CALENDAR = (100, 710, 420, 345)
-DRAWER = (105, 520, 365, 550)
+DRAWER = (96, 530, 365, 550)
+RAIL_PIXELS = 83  # 72 logical px at the journey scale 1.15
+WALLPAPER = (34, 96, 142)
 NOTIFICATIONS = "org.freedesktop.Notifications"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 
@@ -37,18 +39,39 @@ def desktop_panel(desktop):
     panel_interactions(desktop, desktop.audio)
 
 
+def panel_flush(desktop):
+    desktop.step("see the square panel flush with the screen edge")
+    frame = desktop.until_frame(lambda _: True)
+
+    # The first and last rail columns, corners included, are panel glass, not wallpaper.
+    for column in (0, RAIL_PIXELS - 1):
+        for row in range(frame.height):
+            assert frame.pixel(column, row) != WALLPAPER, (column, row)
+
+
+def window_after_panel(desktop):
+    desktop.step("see the tiled window start right after the panel")
+    frame = desktop.until_frame(lambda shot: shot.pixel(RAIL_PIXELS + 40, 540) != WALLPAPER)
+
+    # No gap by default: the window touches the rail's exclusive zone.
+    for column in range(RAIL_PIXELS, RAIL_PIXELS + 8):
+        assert frame.pixel(column, 540) != WALLPAPER, column
+
+
 def panel_interactions(desktop, audio):
+    panel_flush(desktop)
     desktop.step("launch Files from dock and see its running indicator")
     dock = appearance(desktop, RAIL_DOCK)
-    click(desktop, 50, 135)
+    click(desktop, 50, 126)
     desktop.mapped(rb'app_id=Some\("files"\)')
     changed(desktop, RAIL_DOCK, dock)
+    window_after_panel(desktop)
 
     desktop.step("switch workspaces from the rail")
     workspaces = appearance(desktop, RAIL_WORKSPACES)
-    click(desktop, 50, 76)
+    click(desktop, 50, 67)
     changed(desktop, RAIL_WORKSPACES, workspaces)
-    click(desktop, 50, 35)
+    click(desktop, 50, 26)
     desktop.golden(RAIL_WORKSPACES, workspaces, tolerance=12)
     click(desktop, 650, 450)
     desktop.key("Ctrl+w")
@@ -75,9 +98,9 @@ def panel_interactions(desktop, audio):
         desktop.mapped(rb'namespace="notifications"')
         desktop.key("Super+s")
         history = changed(desktop, DRAWER, closed)
-        click(desktop, 280, 1026)
+        click(desktop, 271, 1035)
         changed(desktop, DRAWER, history)
-        click(desktop, 270, 1031)
+        click(desktop, 261, 1040)
 
         while True:
             message = connection.receive(timeout=5)
@@ -98,9 +121,9 @@ def dashboard_controls(desktop, closed, audio):
     changed(desktop, DRAWER, closed)
     # The dashboard is bottom anchored. Its rows are measured in logical
     # pixels and compositor frames and pointer events use physical pixels.
-    bottom = 1080 / 1.15 - 8
+    bottom = 1080 / 1.15
     top = bottom - (14 + 40 + 2 * 48 + 3 * 60 + 68 + 48 + 14)
-    header = (153, round((top + 14) * 1.15), 60, 32)
+    header = (144, round((top + 14) * 1.15), 60, 32)
     desktop.region(
         header,
         lambda shot: (
@@ -110,13 +133,13 @@ def dashboard_controls(desktop, closed, audio):
             > 25
         ),
     )
-    click_logical(desktop, 300, top + 74)
+    click_logical(desktop, 292, top + 74)
     assert audio.readline().startswith(b"volume ")
     level = desktop.home / "backlight/panel/brightness"
     original = level.read_text()
 
     with DirectoryEvents(level.parent, MODIFY) as events:
-        click_logical(desktop, 320, top + 122)
+        click_logical(desktop, 312, top + 122)
         next(name for name in events.names() if name == b"brightness")
 
     assert level.read_text() != original
@@ -125,21 +148,21 @@ def dashboard_controls(desktop, closed, audio):
 
     with closing(open_dbus_connection(desktop.env["DBUS_SYSTEM_BUS_ADDRESS"])) as connection:
         watch_properties(connection)
-        click_logical(desktop, 134, top + 176)
+        click_logical(desktop, 126, top + 176)
         assert property_changed(
             connection, "org.freedesktop.NetworkManager", "WirelessEnabled"
         ) == (
             "b",
             False,
         )
-        click_logical(desktop, 285, top + 236)
+        click_logical(desktop, 277, top + 236)
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.step("play or pause the private MPRIS player")
 
     with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
         watch_properties(connection)
-        click_logical(desktop, 346, bottom - 100)
+        click_logical(desktop, 338, bottom - 100)
         assert property_changed(connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus") == (
             "s",
             "Paused",
@@ -166,7 +189,7 @@ def property_changed(connection, interface, name):
 
 def sharing_indicator(desktop):
     desktop.step("show panel sharing indicator during a monitor share")
-    rail = (12, 520, 70, 260)
+    rail = (3, 520, 70, 260)
     baseline = appearance(desktop, rail)
     border = (960, 0, 4, 4)
     unshared = appearance(desktop, border)

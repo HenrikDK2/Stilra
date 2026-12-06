@@ -3,8 +3,8 @@
 use panel_system::{Date, MonthSelection};
 use stilra_ui::{Rect, ViewportGrid};
 
-/// Popup size including the 12 px notch on its left edge.
-pub const SIZE: (i32, i32) = (316, 340);
+/// Popup size.
+pub const SIZE: (i32, i32) = (304, 340);
 const PAD: i32 = 14;
 const BUTTON: i32 = 28;
 const ROWS: i32 = 6;
@@ -58,7 +58,7 @@ impl Calendar {
     }
 }
 
-/// Rectangles of the popup body (the popup without its notch).
+/// Rectangles of the popup body (the whole popup).
 #[derive(Clone, Copy)]
 pub struct Geometry {
     pub body: Rect,

@@ -25,33 +25,20 @@ use crate::{
 };
 
 use stilra_color::Rgba;
-use stilra_raster::{IconKind, Mask};
-use stilra_ui::{BoxShadow, Brush, Rect, Text, Theme, interact::State, widgets::Button};
+use stilra_raster::IconKind;
+use stilra_ui::{Brush, Rect, Text, Theme, interact::State, widgets::Button};
+
+/// Rail width in logical pixels; also its exclusive zone.
+pub const RAIL_WIDTH: i32 = 72;
 
 /// Retained rasterizations of one panel surface.
+#[derive(Default)]
 pub struct Shapes {
     ui: stilra_ui::Shapes,
-    notch: Option<Mask>,
-    /// Drawn only outside the rounded glass, inside the surface. The glass
-    /// interior stays transparent to the compositor so changing its opacity
-    /// never reveals an underlying black fill.
-    shadow: BoxShadow,
-}
-
-impl Default for Shapes {
-    fn default() -> Self {
-        Self {
-            ui: stilra_ui::Shapes::default(),
-            notch: None,
-            shadow: BoxShadow::new(20).blur(25).offset(0, 18),
-        }
-    }
 }
 
 pub struct Painter<'a> {
     ui: stilra_ui::Painter<'a>,
-    notch: &'a mut Option<Mask>,
-    shadow: &'a mut BoxShadow,
     clip: Rect,
     scale: stilra_ui::Scale,
     height: i32,
@@ -66,12 +53,10 @@ impl<'a> Painter<'a> {
         clip: Rect,
         shapes: &'a mut Shapes,
     ) -> Self {
-        let Shapes { ui, notch, shadow } = shapes;
+        let Shapes { ui } = shapes;
 
         Self {
             ui: stilra_ui::Painter::new(pixels, (width, height), scale, ui).with_clip(clip),
-            notch,
-            shadow,
             clip,
             scale,
             height,
@@ -149,12 +134,15 @@ impl<'a> Painter<'a> {
     ) {
         use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
-        let glass = Rect::new(0, 0, 72, self.height);
-        self.shadow
-            .draw(&mut self.ui, Rect::new(0, 0, 72, self.height), theme.shadow);
-        self.round(glass, 20, theme.glass, 0);
-        self.round(glass, 20, theme.border, 1);
-        self.round(Rect::new(20, 1, 32, 1), 0, theme.highlight, 0);
+        // Flush with the screen edge: square glass, one border line on the inner edge.
+        let glass = Rect::new(0, 0, RAIL_WIDTH, self.height);
+        self.round(glass, 0, theme.glass, 0);
+        self.round(
+            Rect::new(RAIL_WIDTH - 1, 0, 1, self.height),
+            0,
+            theme.border,
+            0,
+        );
 
         if rail.separator.width > 0 {
             self.round(rail.separator, 0, theme.separator, 0);
