@@ -1,5 +1,5 @@
 use crate::{Result, Screen, desktop, drawer, input, live, services};
-use stilra_app::{Frost, LayerViews, Mailbox};
+use stilra_app::{Frost, LayerViews, Mailbox, Runtime};
 use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
@@ -35,12 +35,23 @@ pub(crate) struct State {
     pub(crate) scaling: stilra_wlclient::Scaling,
     pub(crate) screens: LayerViews<Screen>,
     pub(crate) seat: stilra_wlclient::Seat<input::SurfaceKey>,
+    pub(crate) text_queue: QueueHandle<Self>,
+    pub(crate) text_clipboard: Option<stilra_app::text_field::Clipboard>,
+    pub(crate) field_text: Option<stilra_ui::Text>,
     pub(crate) notifications_held: bool,
     pub(crate) toast: crate::toast::Toasts,
     seat_name: Option<u32>,
 }
 
 impl State {
+    pub(crate) fn watch_dock_launches(
+        runtime: &mut Runtime<'_, Self>,
+    ) -> Result<Mailbox<(String, u64)>> {
+        runtime.model_mailbox(|state: &mut Self, (app_id, first_window): (String, u64)| {
+            state.desktop.local_launch_started(&app_id, first_window);
+        })
+    }
+
     pub(crate) fn new(
         globals: &Globals,
         queue: &QueueHandle<Self>,
@@ -62,6 +73,9 @@ impl State {
             scaling: stilra_wlclient::Scaling::bind(globals, queue),
             screens: LayerViews::bind_format(globals, queue, Format::Argb8888)?,
             seat: Default::default(),
+            text_queue: queue.clone(),
+            text_clipboard: None,
+            field_text: None,
             notifications_held: false,
             toast: crate::toast::Toasts::new(globals.bind(queue, 4)?),
             seat_name: None,
@@ -79,6 +93,9 @@ impl State {
                 );
             }
         });
+
+        state.text_clipboard =
+            stilra_app::text_field::Clipboard::for_seat(globals, queue, &state.seat)?;
 
         Ok(state)
     }

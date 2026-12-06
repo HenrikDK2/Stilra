@@ -95,7 +95,11 @@ pub struct Options {
     pub rows: Vec<Row>,
     pub selected: usize,
     /// Text entry open in the list, and what it is for.
-    pub reply: Option<(Prompt, String)>,
+    pub reply: Option<(
+        Prompt,
+        stilra_ui::TextEdit<stilra_app::text_field::Credential>,
+    )>,
+    pub reply_focused: bool,
     /// The selection moved by key: it is highlighted until the pointer moves over a row.
     pub keyboard: bool,
 }
@@ -197,7 +201,8 @@ impl Screen {
                 .as_ref()
                 .is_none_or(|(current, _)| *current != prompt)
             {
-                self.options.reply = Some((prompt, String::new()));
+                self.options.reply =
+                    Some((prompt, stilra_app::text_field::Credential::field(4096)));
                 self.damage_detail();
             }
 
@@ -238,9 +243,17 @@ impl Screen {
         };
 
         match action {
-            Action::Reply(id) => self.options.reply = Some((Prompt::Reply(id), String::new())),
+            Action::Reply(id) => {
+                self.options.reply = Some((
+                    Prompt::Reply(id),
+                    stilra_app::text_field::Credential::field(4096),
+                ));
+            }
             Action::Secure(path) => {
-                self.options.reply = Some((Prompt::Password(path), String::new()));
+                self.options.reply = Some((
+                    Prompt::Password(path),
+                    stilra_app::text_field::Credential::field(4096),
+                ));
             }
             action => self.commands.push(crate::drawer::Command::Choose(action)),
         }
@@ -252,6 +265,8 @@ impl Screen {
         let Some((Prompt::Bluetooth(serial, kind), text)) = &self.options.reply else {
             return;
         };
+
+        let text = text.value();
 
         if accept
             && match kind {
@@ -270,7 +285,7 @@ impl Screen {
 
         self.commands.push(crate::drawer::Command::Pairing(
             *serial,
-            accept.then(|| text.clone()),
+            accept.then(|| text.to_owned()),
         ));
         self.options.reply = None;
         self.damage_detail();

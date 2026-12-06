@@ -1,7 +1,7 @@
 //! Keyed input routing and buffered presentation for transient views.
 use crate::{OutputMemory, wl::*};
 #[cfg(feature = "ui")]
-use crate::{PixelCanvas, SolidProtocols, solid_overlay::SolidOverlay};
+use crate::{SolidProtocols, solid_overlay::SolidOverlay};
 use std::sync::Arc;
 #[cfg(feature = "ui")]
 use stilra_ui::Rect;
@@ -20,6 +20,13 @@ use wayland_protocols::wp::{
     fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1,
     viewporter::client::wp_viewport::WpViewport,
 };
+
+#[cfg(feature = "ui")]
+mod damage;
+#[cfg(feature = "ui")]
+mod region;
+#[cfg(feature = "ui")]
+pub(crate) use damage::buffer_damage;
 
 /// A role accepted by a named view. Pass a layer or popup directly to `new`.
 pub enum ViewRole {
@@ -62,6 +69,8 @@ pub struct NamedView<K> {
     role: ViewRole,
     logical: Size,
     dirty: bool,
+    #[cfg(feature = "ui")]
+    damage: Option<Rect>,
 }
 
 #[cfg(feature = "ui")]
@@ -120,6 +129,8 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             role,
             logical: Size::default(),
             dirty: true,
+            #[cfg(feature = "ui")]
+            damage: None,
             #[cfg(feature = "ui")]
             solid: None,
         }
@@ -213,6 +224,22 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
 
     pub fn invalidate(&mut self) {
         self.dirty = true;
+
+        #[cfg(feature = "ui")]
+        {
+            self.damage = None;
+        }
+    }
+
+    #[cfg(feature = "ui")]
+    pub fn invalidate_rect(&mut self, rect: Rect) {
+        if !self.dirty {
+            self.damage = Some(rect);
+        } else if let Some(damage) = &mut self.damage {
+            *damage = damage.union(rect);
+        }
+
+        self.dirty = true;
     }
 
     /// Retry after release if all slots are busy. The closure receives physical pixels.
@@ -234,89 +261,6 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         })
     }
 
-    #[cfg(feature = "ui")]
-    pub(crate) fn region_surface(&self, backdrop: RegionBackdrop) -> (&WlSurface, (i32, i32)) {
-        if let Some(solid) = self
-            .solid
-            .as_ref()
-            .filter(|solid| solid.supports(self.logical, self.scale(), backdrop))
-        {
-            return (
-                solid.content_surface(),
-                (backdrop.region.x, backdrop.region.y),
-            );
-        }
-
-        (self.surface(), (0, 0))
-    }
-
-    /// Paint a logical region over a uniform premultiplied backdrop.
-    /// A slot with the same region and backdrop only needs its content rewritten.
-    ///
-    /// ```ignore
-    /// let backdrop = RegionBackdrop { region: bounds, color: 0x66000000 };
-    /// view.paint_region(shm, queue, &mut canvas, backdrop, |pixels| {
-    ///     pixels.fill(0xffffffff);
-    /// })?;
-    /// ```
-    #[cfg(feature = "ui")]
-    pub fn paint_region<D>(
-        &mut self,
-        shm: &WlShm,
-        queue: &QueueHandle<D>,
-        canvas: &mut PixelCanvas,
-        mut backdrop: RegionBackdrop,
-        draw: impl FnOnce(&mut [u32]),
-    ) -> Result<bool, Error>
-    where
-        D: Dispatch<WlShmPool, ()>
-            + Dispatch<WlBuffer, Arc<BufferData>>
-            + Dispatch<WlCallback, FrameTicket>
-            + 'static,
-    {
-        if !self.pending() {
-            return Ok(false);
-        }
-
-        let scale = self.scale();
-
-        if let Some(solid) = self
-            .solid
-            .as_mut()
-            .filter(|solid| solid.supports(self.logical, scale, backdrop))
-        {
-            if !solid.paint(
-                (self.logical, backdrop.region),
-                scale,
-                shm,
-                queue,
-                |size, memory| {
-                    canvas.fill_region(size.area(), backdrop.color);
-                    draw(&mut canvas.0);
-                    memory.copy_pixels(0, &canvas.0);
-                },
-            )? {
-                return Ok(false);
-            }
-
-            let surface = self.role.surface();
-            solid.commit(surface, self.logical, backdrop.region, || {
-                if let Some(scale) = self.target.surface_scale_mut() {
-                    scale.place(surface, self.logical);
-                }
-            });
-            self.dirty = false;
-            return Ok(true);
-        }
-
-        backdrop.region = backdrop.region.scaled(scale);
-        self.paint_slot(shm, queue, |size, memory, previous| {
-            let fill_surroundings = *previous != Some(backdrop);
-            canvas.write_region(size, memory, backdrop, fill_surroundings, draw);
-            *previous = Some(backdrop);
-        })
-    }
-
     fn paint_slot<D>(
         &mut self,
         shm: &WlShm,
@@ -333,6 +277,12 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             return Ok(false);
         }
 
+        let damage = SurfaceDamage::Full;
+        #[cfg(feature = "ui")]
+        let damage = self
+            .damage
+            .map_or(damage, |rect| buffer_damage(rect, self.scale()));
+
         let Some(mut slot) = self
             .target
             .acquire(self.role.surface(), self.logical, shm, queue)?
@@ -348,8 +298,13 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
             solid.detach();
         }
 
-        slot.present(SurfaceDamage::Full);
+        slot.present(damage);
         self.dirty = false;
+        #[cfg(feature = "ui")]
+        {
+            self.damage = None;
+        }
+
         Ok(true)
     }
 }

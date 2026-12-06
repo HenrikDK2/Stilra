@@ -55,6 +55,7 @@ packages/<component>/<crate>/
   file-manager/
     files/           bin `files`: standalone file manager
       src/app/properties/  selection dialog pages, inputs and picker policy
+      src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes
@@ -91,7 +92,7 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
-      src/widgets/  themed controls, including tooltips, list choices, drag feedback, file removal menu rows and window previews
+      src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
@@ -122,7 +123,9 @@ libs/                shared libraries
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
       src/drag_icon.rs  Wayland drag icon surface and repaint
-      src/text_field.rs  Wayland keyboard adapter for toolkit text editing
+      src/named/region.rs  named surface painting over a uniform backdrop
+      src/text_field/  Wayland clipboard transfers for toolkit text fields
+      src/text_field.rs  Wayland editing input and credential storage
   support/
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control

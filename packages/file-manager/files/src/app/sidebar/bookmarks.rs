@@ -13,7 +13,11 @@ use files_ops::{
     places::Place,
 };
 
-use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::MenuItem};
+use stilra_app::ui::{
+    Brush, IconKind, Rect, TextEdit,
+    text::Style,
+    widgets::{MenuItem, TextField},
+};
 
 use super::{
     super::{App, menu::Command},
@@ -29,7 +33,7 @@ pub(in crate::app) struct Editor {
     pub reload: bool,
     drag: Option<input::Drag>,
     drop: Option<(usize, Rect)>,
-    rename: Option<(PathBuf, TextEdit)>,
+    pub(in crate::app) rename: Option<(PathBuf, TextEdit)>,
     undo: Option<(PathBuf, usize, Bookmark)>,
     pending: VecDeque<(PathBuf, Edit)>,
     writing: Option<(PathBuf, bool)>,
@@ -92,7 +96,9 @@ impl Editor {
         if let Some((path, edit)) = &self.rename
             && *path == place.path
         {
-            edit.paint_field(brush, area.inset(3), Style::new(13, 500));
+            TextField::new(area.inset(3))
+                .style(Style::new(13, 500))
+                .paint(brush, edit, true);
         } else {
             super::places::paint_row(
                 brush,

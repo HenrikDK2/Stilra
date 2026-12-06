@@ -6,7 +6,9 @@ import time
 from pathlib import Path
 
 from files_fixture import fixture_png
-from visuals import deadline, first_map
+from files_drag_trash import FOCUS
+from files_views import SELECTION
+from visuals import deadline, field_caret, first_map
 
 
 PREVIEW = (86, 116, 138)
@@ -72,11 +74,48 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     with deadline("Properties did not render the image thumbnail"):
         desktop.until_frame(lambda frame: bytes(PREVIEW) * 55 in frame.data)
 
-    desktop.key("F2")
+    selected = desktop.until_frame(
+        lambda frame: field_caret(frame, FOCUS) is not None,
+        trigger=lambda: desktop.key("F2"),
+    )
+    initial = field_caret(selected, FOCUS)
+
+    with deadline("Home did not move the Properties caret to the start"):
+        start = desktop.until_frame(
+            lambda frame: (caret := field_caret(frame, FOCUS)) is not None and caret < initial,
+            trigger=lambda: desktop.key("Home"),
+        )
+
+    left = field_caret(start, FOCUS)
+    desktop.key("Ctrl+a")
+    desktop.text("wrong")
+
+    with deadline("Cut did not move the Properties caret to the start"):
+        desktop.until_frame(
+            lambda frame: field_caret(frame, FOCUS) == left,
+            trigger=lambda: desktop.key("Shift+Home", "Ctrl+x"),
+        )
+
+    trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/plain").strip() == b"wrong"
+
+    with deadline("Paste did not move the Properties caret from the start"):
+        desktop.until_frame(
+            lambda frame: (caret := field_caret(frame, FOCUS)) is not None and caret > left,
+            trigger=lambda: desktop.key("Ctrl+v"),
+        )
+
+    with deadline("Shift+Home did not select the pasted Properties name"):
+        desktop.until_frame(
+            lambda frame: field_caret(frame, FOCUS, selection=bytes(SELECTION)) == left,
+            trigger=lambda: desktop.key("Shift+Home"),
+        )
+
     desktop.text("renamed.png")
     desktop.key("Return")
     trace(b"files-properties-renamed")
     renamed = root / "renamed.png"
+    assert renamed.is_file(), sorted(item.name for item in root.iterdir())
     assert renamed.read_bytes() == fixture_png(PREVIEW) and not image.exists()
     usage(image_size, 1, 0)
 

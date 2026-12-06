@@ -86,6 +86,7 @@ impl State {
         brush: &mut Brush,
         frame: DialogFrame,
         zone: &stilra_time::TimeZone,
+        focused: bool,
     ) {
         frame.paint(brush, &self.title());
         Tabs::new(frame.tabs(), TABS, self.tab).paint(brush);
@@ -95,7 +96,7 @@ impl State {
             picker.paint(brush, self, page);
         } else {
             match self.tab {
-                0 => self.general(brush, page, zone),
+                0 => self.general(brush, page, zone, focused),
                 1 => self.permissions(brush, page),
                 2 => self.details(brush, page),
                 _ => self.storage(brush, page),

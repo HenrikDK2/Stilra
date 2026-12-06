@@ -1,8 +1,9 @@
 //! Wayland seat events for the lock screen.
 
-use super::App;
+use super::{App, Stage};
 use stilra_wlclient::{
-    KeyEvent, KeyMods, OutputId, Seat, SeatHandler, wayland_client::protocol::wl_surface::WlSurface,
+    KeyEvent, KeyMods, OutputId, PointerEvent, Seat, SeatHandler,
+    wayland_client::protocol::wl_surface::WlSurface,
 };
 
 impl SeatHandler for App {
@@ -25,5 +26,19 @@ impl SeatHandler for App {
             self.caps = mods.caps();
             self.redraw();
         }
+    }
+
+    fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
+        if self.stage == Stage::Ready
+            && self.seat.keyboard_focus() == Some(output)
+            && self.painting.text_pointer(&mut self.secret, event)
+        {
+            self.redraw();
+        }
+    }
+
+    fn keyboard_leave(&mut self, _: OutputId) {
+        self.secret.stop_caret();
+        self.redraw();
     }
 }

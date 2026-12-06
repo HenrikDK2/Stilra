@@ -133,7 +133,7 @@ impl Agent {
                 let hitboxes = std::cell::Cell::new(view::Layout::default());
                 let result = Overlay::dialog("stilra-polkit", size)
                     .wake_on(poll.as_fd())
-                    .run(
+                    .run_edit(
                         self,
                         |size| size,
                         |agent, event, _| {
@@ -143,10 +143,22 @@ impl Agent {
                                 dialog.input(event, &hitboxes.get(), &agent.signals, &agent.poll);
                             }
                         },
-                        |agent| agent.update(),
-                        |agent, brush, size| {
-                            hitboxes.set(view::paint(agent.active.as_ref().unwrap(), brush, *size));
-                        },
+                        Agent::update,
+                        (
+                            |agent, brush, size, focused| {
+                                let dialog = agent.active.as_ref().unwrap();
+                                hitboxes.set(view::paint(dialog, brush, *size, focused));
+                            },
+                            |agent, _| {
+                                let dialog = agent.active.as_mut()?;
+                                let (_, echo) = dialog.prompt.as_ref()?;
+                                dialog.picker.is_none().then_some((
+                                    &mut dialog.answer,
+                                    dialog.focus == 2,
+                                    *echo,
+                                ))
+                            },
+                        ),
                     );
                 let dialog = self.active.take().unwrap();
 

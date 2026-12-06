@@ -10,6 +10,7 @@ use stilra_app::lock_screen::{
 
 use stilra_greetd::Prompt;
 use stilra_time::LocalTime;
+use stilra_wlclient::OutputId;
 
 const CHOICES: &[Control] = &[
     Control::Answer,
@@ -141,17 +142,36 @@ impl App {
 
     pub(super) fn answer(
         stage: Stage,
-        secret: &stilra_ui::widgets::Secret,
+        secret: &stilra_ui::TextEdit<stilra_app::text_field::Credential>,
         caps: bool,
     ) -> Answer<'_> {
         match stage {
             Stage::Prompt(Prompt::Visible) => Answer::Visible(secret),
-            Stage::Choose | Stage::Prompt(Prompt::Secret) => Answer::Secret {
-                dots: secret.len(),
-                caps,
-            },
+            Stage::Choose | Stage::Prompt(Prompt::Secret) => Answer::Secret { edit: secret, caps },
             _ => Answer::Hidden,
         }
+    }
+
+    fn advance_caret(&mut self, now: u64, keyboard: Option<OutputId>) -> u64 {
+        if self.field_output != keyboard {
+            self.field_output = keyboard;
+            self.screens.invalidate();
+        }
+
+        let answering = self.answer_focused();
+
+        let (caret_due, damage) = if let Some(picker) = &mut self.picker {
+            self.secret.stop_caret();
+            stilra_app::text_field::advance(picker.field(), keyboard.is_some(), now)
+        } else {
+            stilra_app::text_field::advance(&mut self.secret, keyboard.is_some() && answering, now)
+        };
+
+        if let (Some(output), Some(rect)) = (keyboard, damage) {
+            self.screens.invalidate_rect(output, rect);
+        }
+
+        caret_due.unwrap_or(u64::MAX)
     }
 
     pub(super) fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
@@ -180,6 +200,8 @@ impl App {
             count += 1;
         }
 
+        let keyboard = self.seat.keyboard_focus();
+        let caret_due = self.advance_caret(now, keyboard);
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
@@ -206,7 +228,7 @@ impl App {
         } else {
             None
         };
-        let view = View {
+        let mut view = View {
             time: &self.time,
             user: user.map_or("Sign in", |user| &user.label),
             session: &self.session_labels[self.session],
@@ -235,6 +257,7 @@ impl App {
             note: &self.note,
             failed: self.failed,
             focus: self.focus,
+            field_focused: false,
             enabled: &enabled[..count],
         };
 
@@ -245,10 +268,14 @@ impl App {
         );
         let painted =
             self.screens
-                .paint_scaled_paced(frame.moving, |_, screen, size, scale, memory| {
+                .paint_scaled_paced(frame.moving, |id, screen, size, scale, memory| {
+                    view.field_focused = keyboard == Some(id);
                     screen.draw(Surface { size, scale }, memory, painting, &view, backdrop);
                 })?;
 
-        Ok(ControlFlow::Continue((self.deadline, painted > 0)))
+        Ok(ControlFlow::Continue((
+            self.deadline.min(caret_due),
+            painted > 0,
+        )))
     }
 }

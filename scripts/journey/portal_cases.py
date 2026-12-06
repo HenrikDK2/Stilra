@@ -196,6 +196,11 @@ def bind_shortcut(desktop, bus):
             SHORTCUTS,
         )
         mapped()
+        desktop.key("Ctrl+f")
+        desktop.text("broken")
+        desktop.key("Shift+Home")
+        desktop.text("capture")
+        desktop.key("Return")
         desktop.key("Return", "Ctrl+Shift+j", "Tab", "Tab", "Return")
         ((shortcut, properties),) = result.result()["shortcuts"]
 

@@ -2,6 +2,7 @@ mod clipboard;
 mod compress;
 mod dialog;
 mod extract;
+mod field;
 mod names;
 
 pub(super) use clipboard::wayland::WaylandClipboard;
@@ -9,7 +10,7 @@ pub(super) use clipboard::wayland::WaylandClipboard;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     ffi::OsString,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -290,10 +291,6 @@ impl App {
 impl Operations {
     fn visible_dialog(&self) -> Option<&Dialog> {
         self.confirmation.as_ref().or(self.dialog.as_ref())
-    }
-
-    pub fn cut_names(&self, path: &Path) -> Option<&HashSet<OsString>> {
-        self.cut.get(path)
     }
 
     pub fn overlays_list(&self) -> bool {

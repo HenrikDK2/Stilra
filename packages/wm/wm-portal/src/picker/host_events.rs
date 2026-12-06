@@ -4,7 +4,7 @@ use super::{
     bind::BindOutcome,
     consent::Decision,
     data::Catalog,
-    host::Host,
+    host::{ActiveConsent, Host},
     keys::{self, Reply},
     layout::Layout,
     model::Model,
@@ -32,6 +32,7 @@ impl Host {
             return;
         }
 
+        self.watch_clipboard();
         self.advance();
         self.process();
         self.arm_consent();
@@ -54,6 +55,8 @@ impl Host {
         for event in events {
             redraw |= self.handle(event);
         }
+
+        redraw |= self.field_frame();
 
         if redraw {
             self.sync_thumbs();
@@ -106,11 +109,18 @@ impl Host {
 
                 self.color_reply(reply)
             }
+            Event::Key(kind @ (Kind::Picker | Kind::Bind), key)
+                if self.field_clipboard_key(kind, key) =>
+            {
+                true
+            }
+
             Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
             Event::Key(Kind::Access, key) => self.access_input(|dialog| dialog.key(key)),
             Event::Pointer(Kind::Access, pointer) => {
                 self.access_input(|dialog| dialog.pointer(pointer))
             }
+            Event::Pointer(Kind::Bind, pointer) if self.field_pointer(Kind::Bind, pointer) => true,
             Event::Pointer(Kind::Bind, pointer) => self.bind_input(|bind| {
                 let size = bind.surface.size();
 
@@ -118,29 +128,14 @@ impl Host {
                     .pointer(size.width as i32, size.height as i32, pointer)
             }),
             Event::Key(Kind::Consent, key) => {
-                let Some(consent) = &mut self.consent else {
-                    return false;
-                };
-
-                let (reply, decision) = consent.consent.key(&key);
-
-                self.decide(decision);
-                reply == Reply::Redraw
+                self.consent_input(|consent| consent.consent.key(&key))
             }
-            Event::Pointer(Kind::Consent, pointer) => {
-                let Some(consent) = &mut self.consent else {
-                    return false;
-                };
-
+            Event::Pointer(Kind::Consent, pointer) => self.consent_input(|consent| {
                 let size = consent.surface.size();
-                let (reply, decision) =
-                    consent
-                        .consent
-                        .pointer(size.width as i32, size.height as i32, pointer);
-
-                self.decide(decision);
-                reply == Reply::Redraw
-            }
+                consent
+                    .consent
+                    .pointer(size.width as i32, size.height as i32, pointer)
+            }),
             Event::Key(Kind::Picker, key) => {
                 let reply = self.with_picker(|model, catalog, layout, _| {
                     keys::key(model, catalog, layout, &key)
@@ -148,6 +143,7 @@ impl Host {
 
                 self.reply(reply)
             }
+            Event::Pointer(Kind::Picker, input) if self.field_pointer(Kind::Picker, input) => true,
             Event::Pointer(Kind::Picker, input) => {
                 let reply = self.with_picker(|model, catalog, layout, hover| {
                     pointer::pointer(model, catalog, layout, hover, input)
@@ -237,6 +233,19 @@ impl Host {
             Some(Reply::Redraw) => true,
             _ => false,
         }
+    }
+
+    fn consent_input(
+        &mut self,
+        input: impl FnOnce(&mut ActiveConsent) -> (Reply, Option<Decision>),
+    ) -> bool {
+        let Some(consent) = &mut self.consent else {
+            return false;
+        };
+
+        let (reply, decision) = input(consent);
+        self.decide(decision);
+        reply == Reply::Redraw
     }
 
     fn decide(&mut self, decision: Option<Decision>) {

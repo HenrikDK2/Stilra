@@ -59,6 +59,7 @@ impl Host {
                             layout: &layout,
                             images: &link.state.thumbs.images,
                             hover: active.hover,
+                            keyboard: self.field_focus == Some(Kind::Picker),
                         };
 
                         paint::paint(painter, &view);
@@ -105,7 +106,8 @@ impl Host {
 
         if let Some(bind) = &mut self.bind {
             paint.view(&mut bind.surface, None, dim, |painter, width, height| {
-                bind.ui.paint(painter, width, height);
+                bind.ui
+                    .paint(painter, width, height, self.field_focus == Some(Kind::Bind));
             });
         }
 

@@ -7,7 +7,7 @@ use super::{
 };
 
 use stilra_keymap::keysyms::{
-    BACKSPACE, DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
+    DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
 };
 
 use stilra_ui::grid::Step;
@@ -63,14 +63,8 @@ fn filtering(model: &mut Model, key: &Key) -> Reply {
             model.filtering = false;
         }
         RETURN | KP_ENTER | DOWN => model.filtering = false,
-        BACKSPACE => {
-            model.filter.pop();
-        }
-        _ => {
-            if let Some(ch) = key.text.filter(|ch| !ch.is_control()) {
-                model.filter.push(ch);
-            }
-        }
+        _ if stilra_app::text_field::key_parts(&mut model.filter, key.sym, key.text, key.mods) => {}
+        _ => return Reply::None,
     }
 
     model.focus = 0;

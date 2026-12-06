@@ -37,12 +37,12 @@ mod icon_button;
 mod indicator;
 mod menu;
 pub use menu::{Menu, MenuAction, MenuItem};
-mod password;
 mod picker;
 mod pulse_glow;
 mod row;
 mod section_list;
 mod slider;
+mod text_field;
 #[cfg(feature = "timed")]
 mod timed_indicator;
 mod toggle;
@@ -66,12 +66,12 @@ pub use dropdown::Dropdown;
 pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row};
 pub use icon_button::IconButton;
 pub use indicator::Indicator;
-pub use password::{PasswordField, Secret};
 pub use picker::PickerList;
 pub use pulse_glow::PulseGlow;
 pub use row::Row;
 pub use section_list::SectionList;
 pub use slider::Slider;
+pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;

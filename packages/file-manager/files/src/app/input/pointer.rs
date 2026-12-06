@@ -10,17 +10,7 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
-        if self.menu.is_none()
-            && !self.flash.open()
-            && self.pathbar.pointer(
-                event,
-                self.filter.query.as_mut(),
-                &mut self.text,
-                self.layout.path,
-                self.window.target.scale(),
-            )
-        {
-            self.damage.add(self.layout.path);
+        if self.text_pointer(event) {
             return;
         }
 

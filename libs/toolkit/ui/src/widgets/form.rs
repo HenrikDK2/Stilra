@@ -1,6 +1,6 @@
 use crate::{Rect, TextEdit, interact::State, text::Style};
 
-use super::{Brush, Button, PasswordField};
+use super::{Brush, Button, TextField};
 
 /// One line of form feedback with a themed error state.
 /// ```
@@ -60,21 +60,28 @@ impl<'a> LabeledInput<'a> {
         brush.label_left(self.label, Style::new(13, 500), label, brush.theme.text2);
     }
 
-    pub fn paint_text(&self, brush: &mut Brush, edit: &TextEdit, focused: bool) {
+    pub fn paint_text(
+        &self,
+        brush: &mut Brush,
+        edit: &TextEdit<impl crate::TextStorage>,
+        focused: bool,
+    ) {
         self.paint_label(brush);
-        edit.paint_form_field(brush, self.input(), Style::new(14, 500), focused);
+        TextField::new(self.input()).paint(brush, edit, focused);
     }
 
     pub fn paint_secret(
         &self,
         brush: &mut Brush,
-        text: &str,
+        edit: &TextEdit<impl crate::TextStorage>,
         echo: bool,
         error: bool,
         focused: bool,
     ) {
         self.paint_label(brush);
-        PasswordField::paint_reply(brush, self.input(), text, echo, error, focused);
+        TextField::authentication(self.input(), echo)
+            .error(error)
+            .paint(brush, edit, focused);
     }
 }
 
@@ -143,7 +150,9 @@ impl SuffixField {
     pub fn paint(&self, brush: &mut Brush, edit: &TextEdit, suffix: &str, focused: bool) {
         let field = self.input();
         let style = Style::new(14, 500);
-        edit.paint_form_field(brush, field, style, focused);
+        TextField::new(field)
+            .style(style)
+            .paint(brush, edit, focused);
         let suffix_area = Rect::new(field.right() + 6, field.y, 56, field.height);
         brush.label_left(suffix, style, suffix_area, brush.theme.text2);
     }

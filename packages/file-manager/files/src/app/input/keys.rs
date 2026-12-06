@@ -12,6 +12,10 @@ use super::super::{
 
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
+        if self.text_clipboard_key(event) {
+            return;
+        }
+
         if let Some(menu) = self.menu.as_mut() {
             let action = menu.key(event, self.settings.hidden);
             menu.damage.add(menu.area);
@@ -24,10 +28,6 @@ impl App {
         }
 
         if self.bookmark_edit_key(event) {
-            return;
-        }
-
-        if self.text_clipboard_key(event) {
             return;
         }
 

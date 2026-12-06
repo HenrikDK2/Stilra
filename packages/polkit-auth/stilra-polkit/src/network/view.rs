@@ -1,4 +1,5 @@
-use super::{Dialog, FIELD_HEIGHT, Size};
+use super::{Dialog, FIELD_HEIGHT};
+use stilra_app::Size;
 use stilra_ui::{
     Brush, Rect,
     interact::State,
@@ -7,7 +8,16 @@ use stilra_ui::{
 };
 
 impl Dialog {
-    pub(super) fn paint(&self, brush: &mut Brush, size: Size) {
+    pub(super) fn size(&self) -> Size {
+        let height = 152
+            + FIELD_HEIGHT * self.edit_count() as i32
+            + 48 * i32::from(self.challenge.is_some())
+            + 32 * i32::from(self.remember.is_some());
+
+        Size::new(crate::view::WIDTH, height as u32)
+    }
+
+    pub(super) fn paint(&self, brush: &mut Brush, size: Size, focused: bool) {
         let panel = DialogCard::within(
             Rect::new(0, 0, size.width as i32, size.height as i32),
             size.height as i32,
@@ -34,7 +44,7 @@ impl Dialog {
 
         if let Some(edit) = &self.identity {
             let field = LabeledInput::new(row(top, 56), self.identity_label);
-            field.paint_text(brush, edit, !self.busy && self.focus == index);
+            field.paint_text(brush, edit, focused && !self.busy && self.focus == index);
             controls[index] = field.input();
             index += 1;
             top += FIELD_HEIGHT;
@@ -44,10 +54,10 @@ impl Dialog {
             let field = LabeledInput::new(row(top, 56), &secret.label);
             field.paint_secret(
                 brush,
-                secret.value.text(),
+                &secret.value,
                 secret.echo,
                 self.error.is_some(),
-                !self.busy && self.focus == index,
+                focused && !self.busy && self.focus == index,
             );
             controls[index] = field.input();
             index += 1;

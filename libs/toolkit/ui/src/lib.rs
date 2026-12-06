@@ -49,4 +49,4 @@ pub use stilra_scale::Scale;
 pub use text::Text;
 pub use widgets::{Brush, Widgets};
 mod text_edit;
-pub use text_edit::TextEdit;
+pub use text_edit::{Caret, FieldPointer, TextEdit, TextStorage};

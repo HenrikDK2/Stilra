@@ -1,5 +1,5 @@
-use super::{Brush, Row, Slider, Toggle};
-use crate::{IconKind, Rect, ViewportGrid, interact::State, text::Style};
+use super::{Brush, Row, Slider, TextField, Toggle};
+use crate::{IconKind, Rect, TextEdit, ViewportGrid, interact::State, text::Style};
 
 mod actions;
 use actions::ActionRows;
@@ -18,6 +18,7 @@ pub enum MenuItem<'a> {
     Disabled(&'a str),
     Toggle(&'a str, bool),
     Slider(&'a str, u8),
+    Field(&'a TextEdit, &'a str, bool),
 }
 
 impl MenuItem<'static> {
@@ -149,7 +150,10 @@ impl Menu {
         match item {
             MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
             MenuItem::Row(_) | MenuItem::Submenu(_) => MenuAction::Activate(self.focus),
-            MenuItem::Slider(_, _) | MenuItem::Label(_) | MenuItem::Disabled(_) => MenuAction::Keep,
+            MenuItem::Slider(_, _)
+            | MenuItem::Label(_)
+            | MenuItem::Disabled(_)
+            | MenuItem::Field(..) => MenuAction::Keep,
         }
     }
 
@@ -211,6 +215,12 @@ impl Menu {
             };
 
             let (label, right) = match item {
+                MenuItem::Field(edit, placeholder, focused) => {
+                    TextField::new(row.inset(1))
+                        .placeholder(placeholder)
+                        .paint(brush, edit, focused);
+                    continue;
+                }
                 MenuItem::Label(label) => {
                     brush.label_left(
                         label,

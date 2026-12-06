@@ -119,7 +119,7 @@ pub struct Model {
     pub zone: Zone,
     /// Keyboard focus inside the zone: card, display or setting index.
     pub focus: usize,
-    pub filter: String,
+    pub filter: stilra_ui::TextEdit,
     pub filtering: bool,
     /// Scroll offset of the window grid in pixels.
     pub scroll: i32,
@@ -138,7 +138,7 @@ impl Model {
             choice: None,
             zone: Zone::Grid,
             focus: 0,
-            filter: String::new(),
+            filter: stilra_ui::TextEdit::default(),
             filtering: false,
             scroll: 0,
             remember: 0,
@@ -149,7 +149,7 @@ impl Model {
 
     /// Windows in grid order: most recently focused first, the asking app's last.
     pub fn cards<'a>(&self, catalog: &'a Catalog) -> Vec<Card<'a>> {
-        let needle = self.filter.to_lowercase();
+        let needle = self.filter.value().to_lowercase();
         let mut cards: Vec<Card> = catalog
             .toplevels
             .iter()
@@ -352,7 +352,7 @@ impl Model {
     /// Text of the empty Windows grid.
     pub fn empty_message(&self, catalog: &Catalog) -> String {
         if !self.filter.is_empty() {
-            return format!("No windows match \u{201c}{}\u{201d}", self.filter);
+            return format!("No windows match \u{201c}{}\u{201d}", self.filter.value());
         }
 
         match self.excluded_count(catalog) {

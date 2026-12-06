@@ -1,4 +1,15 @@
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    ops::Range,
+};
+
+/// Clear writable credential bytes even when no ordinary read follows.
+pub fn erase(bytes: &mut [u8]) {
+    for byte in bytes {
+        // SAFETY: Each reference identifies one initialized, exclusively borrowed byte.
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+}
 
 /// Editable UTF-8 credential with fixed storage. Erases removed bytes and
 /// never relocates its allocation while it contains a credential.
@@ -51,6 +62,38 @@ impl SecretInput {
         std::str::from_utf8(&self.storage[..self.used]).expect("input contains complete characters")
     }
 
+    /// Replace a UTF-8 range without relocating the backing storage.
+    pub fn replace(&mut self, range: Range<usize>, value: &str) -> bool {
+        let text = self.text();
+
+        if range.start > range.end
+            || !text.is_char_boundary(range.start)
+            || !text.is_char_boundary(range.end)
+            || value.chars().any(char::is_control)
+        {
+            return false;
+        }
+
+        let retained = self.used - range.len();
+
+        if value.len() > self.storage.len() - retained {
+            return false;
+        }
+
+        let tail = range.start + value.len();
+        self.storage.copy_within(range.end..self.used, tail);
+        self.storage[range.start..tail].copy_from_slice(value.as_bytes());
+        let used = retained + value.len();
+
+        if used < self.used {
+            self.erase_from(used);
+        } else {
+            self.used = used;
+        }
+
+        true
+    }
+
     pub fn pop(&mut self) {
         if let Some(character) = self.text().chars().next_back() {
             self.erase_from(self.used - character.len_utf8());
@@ -62,11 +105,7 @@ impl SecretInput {
     }
 
     fn erase_from(&mut self, start: usize) {
-        for byte in &mut self.storage[start..self.used] {
-            // SAFETY: Each reference identifies one initialized, exclusively borrowed byte.
-            unsafe { std::ptr::write_volatile(byte, 0) };
-        }
-
+        erase(&mut self.storage[start..self.used]);
         self.used = start;
     }
 

@@ -4,6 +4,10 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
+    pub fn damage_field_caret(&mut self, damage: stilra_ui::Rect) {
+        self.reflow.expose(damage);
+    }
+
     /// Repaint old and new indicator positions and dismiss popups anchored to moved cells.
     pub fn damage_indicators(&mut self, damage: stilra_ui::Rect) {
         self.reflow.expose(damage);

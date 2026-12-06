@@ -145,6 +145,26 @@ fn filename(path: &Path) -> String {
 }
 
 impl Dialog {
+    pub(super) fn name_edit(&mut self) -> Option<&mut TextEdit> {
+        self.state.name_active().then_some(&mut self.state.name)
+    }
+
+    pub(super) fn caret_deadline(&mut self, now: u64) -> Option<u64> {
+        let focused = self.state.name_active();
+        let (deadline, damage) =
+            stilra_app::text_field::advance(&mut self.state.name, focused, now);
+        if let Some(rect) = damage {
+            self.damage.add(rect);
+        }
+
+        deadline
+    }
+
+    pub(super) fn blur(&mut self) {
+        self.state.name.stop_caret();
+        self.invalidate();
+    }
+
     fn bounds(&self) -> Rect {
         Rect::new(0, 0, self.size.width as i32, self.size.height as i32)
     }
@@ -247,6 +267,8 @@ impl App {
             return Ok(());
         };
 
+        let focused =
+            self.seat.keyboard_focus() == Some(super::window::Role::Properties(dialog.id));
         let frame = DialogFrame::new(dialog.bounds());
         let state = &dialog.state;
         let window = &mut self.window;
@@ -260,7 +282,7 @@ impl App {
             (&window.shell.shm, &window.shell.queue),
             &mut dialog.damage,
             widgets,
-            |brush| state.paint(brush, frame, &self.zone),
+            |brush| state.paint(brush, frame, &self.zone, focused),
         )?;
 
         if result.is_some() {

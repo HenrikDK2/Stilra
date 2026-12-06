@@ -43,6 +43,12 @@ pub(super) struct CompressEdit {
     invalid: bool,
 }
 
+impl CompressEdit {
+    pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
+        (!self.picking_format).then_some(&mut self.name)
+    }
+}
+
 impl App {
     pub(in crate::app) fn begin_compress(&mut self, target: PathBuf) {
         if !self.archiver_available() {

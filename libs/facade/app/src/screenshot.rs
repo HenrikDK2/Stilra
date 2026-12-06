@@ -1,16 +1,18 @@
 //! Standalone still-capture editor using Wayland layer shell.
 
-use std::{collections::BTreeMap, error::Error, path::PathBuf, thread::JoinHandle};
+use std::{
+    collections::BTreeMap, error::Error, ops::ControlFlow, path::PathBuf, thread::JoinHandle,
+};
 
 use stilra_image::{Image, Level, Png};
 use stilra_ui::{Look, Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
-    LayerSurface, OutputId, Seat, Source,
-    layer::{Anchor, KeyboardInteractivity, Layer},
+    OutputId, Seat, Source,
     still::{Capture, Still},
 };
 
-use crate::{LayerViews, OutputModel, Size, folder_picker::FolderPicker};
+use crate::text_field::{Clipboard, ClipboardClient, Paste};
+use crate::{LayerViews, OutputModel, Runtime, Size, folder_picker::FolderPicker};
 use annotations::{Point, Tool};
 use selection::Selection;
 use topology::Topology;
@@ -23,6 +25,7 @@ mod raster;
 mod selection;
 mod toolbar;
 mod topology;
+mod view;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -76,12 +79,16 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
     let queue = source.handle();
     let look = Look::load();
+    let seat = Seat::<OutputId>::builder()
+        .pointer()
+        .keyboard()
+        .bind(&globals, &queue)?;
+    let text_clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
     let mut editor = Editor {
         displays: LayerViews::bind(&globals, &queue)?,
-        seat: Seat::<OutputId>::builder()
-            .pointer()
-            .keyboard()
-            .bind(&globals, &queue)?,
+        seat,
+        queue: queue.clone(),
+        text_clipboard,
         text: Text::from_look(&look),
         shapes: Shapes::default(),
         capture,
@@ -101,6 +108,8 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         context: None,
         picker: None,
         typing: None,
+        typing_focused: false,
+        caret_damage: None,
         clipboard: None,
         notice: None,
         closed: false,
@@ -108,19 +117,49 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
     source.roundtrip(&mut editor)?;
 
-    while !editor.closed {
-        let Some(()) = editor.update(&queue)? else {
-            break;
-        };
+    let connection = source.connection().clone();
+    let mut runtime = Runtime::new(source)?;
 
-        source.blocking_dispatch(&mut editor)?;
-        editor.apply_pending();
+    if let Some(clipboard) = &editor.text_clipboard {
+        clipboard.watch(&mut runtime)?;
     }
+
+    runtime.run_until(&mut editor, |editor| {
+        editor.apply_pending();
+
+        if editor.closed {
+            return Ok(ControlFlow::Break(()));
+        }
+
+        let focused = editor.typing.is_some() && editor.seat.keyboard_focus().is_some();
+
+        if focused != editor.typing_focused {
+            editor.typing_focused = focused;
+            editor.change();
+        }
+
+        let caret = editor.typing.as_mut().and_then(|edit| {
+            let (due, damage) =
+                crate::text_field::advance(edit, focused, stilra_wlclient::monotonic_ns());
+
+            if let Some(rect) = damage {
+                editor.caret_damage = Some(rect);
+            }
+
+            due
+        });
+
+        if editor.update(&queue)?.is_none() {
+            return Ok(ControlFlow::Break(()));
+        }
+
+        Ok(ControlFlow::Continue(caret))
+    })?;
 
     // Drop the editor and its captures before waiting for the clipboard offer to end.
     let clipboard = editor.clipboard.take();
     drop(editor.displays);
-    source.connection().flush()?;
+    connection.flush()?;
 
     Ok(clipboard)
 }
@@ -155,6 +194,8 @@ struct Editor {
     frames: BTreeMap<String, Still>,
     topology: Topology,
     seat: Seat<OutputId>,
+    queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
+    text_clipboard: Option<Clipboard>,
     look: Look,
     text: Text,
     shapes: Shapes,
@@ -171,9 +212,27 @@ struct Editor {
     context: Option<(OutputId, Point)>,
     picker: Option<FolderPicker>,
     typing: Option<TextEdit>,
+    typing_focused: bool,
+    caret_damage: Option<Rect>,
     notice: Option<String>,
     clipboard: Option<JoinHandle<()>>,
     closed: bool,
+}
+
+crate::delegate_text_clipboard!(Editor);
+
+impl ClipboardClient for Editor {
+    fn text_clipboard(&mut self) -> Option<&mut Clipboard> {
+        self.text_clipboard.as_mut()
+    }
+
+    fn text_paste(&mut self, paste: Paste) {
+        if self.seat.keyboard_focus().is_some()
+            && self.typing.as_mut().is_some_and(|edit| paste.apply(edit))
+        {
+            self.change();
+        }
+    }
 }
 
 enum Command {
@@ -184,85 +243,7 @@ enum Command {
 impl Editor {
     fn change(&mut self) {
         self.revision += 1;
-    }
-
-    fn update(
-        &mut self,
-        queue: &stilra_wlclient::wayland_client::QueueHandle<Self>,
-    ) -> Result<Option<()>> {
-        if self.displays.iter().next().is_none() {
-            return Ok(None);
-        }
-
-        if let Some(selection) = &self.selection
-            && self.displays.layer(selection.output).is_none()
-        {
-            return Ok(None);
-        }
-
-        let model = paint::Model {
-            frames: &self.frames,
-            topology: &self.topology,
-            mode: self.mode,
-            tool: self.tool,
-            color: self.color,
-            width: self.width,
-            selection: self.selection.as_ref(),
-            pointer: self.pointer,
-            focus: self.focus,
-            context: self.context,
-            picker: self.picker.as_ref(),
-            typing: self.typing.as_ref(),
-            notice: self.notice.as_deref(),
-        };
-
-        self.displays.update(
-            queue,
-            |_| {
-                LayerSurface::builder(Layer::Overlay)
-                    .namespace("screenshot")
-                    .anchor(Anchor::all())
-                    .exclusive_zone(-1)
-                    .keyboard(KeyboardInteractivity::Exclusive)
-            },
-            |output, display, mut view| -> Result<()> {
-                display.bounds = extent(view.logical_size());
-
-                if display.revision != self.revision {
-                    let size = view.size();
-                    let scale = view.scale();
-                    let presented = view.paint(
-                        |memory, _| {
-                            display.pixels.resize(size.area(), 0);
-                            model.draw(
-                                output.id(),
-                                output.name(),
-                                display.bounds,
-                                &mut display.pixels,
-                                size,
-                                scale,
-                                &mut self.shapes,
-                                &mut self.text,
-                                &self.look,
-                            );
-                            let damage = paint::damage(&display.previous, &display.pixels, size);
-                            memory.copy_pixels(0, &display.pixels);
-                            std::mem::swap(&mut display.previous, &mut display.pixels);
-                            (damage, false)
-                        },
-                        |_| {},
-                    )?;
-
-                    if presented {
-                        display.revision = self.revision;
-                    }
-                }
-
-                Ok(())
-            },
-        )?;
-
-        Ok(Some(()))
+        self.caret_damage = None;
     }
 
     fn bounds(&self, id: u32) -> Option<Rect> {

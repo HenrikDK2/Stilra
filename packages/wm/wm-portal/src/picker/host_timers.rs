@@ -63,6 +63,7 @@ impl Host {
         let next = [
             self.next_tick.filter(|_| thumbs_active),
             self.arm_at,
+            self.field_due,
             self.buffer_deadline(now),
         ]
         .into_iter()

@@ -18,10 +18,11 @@ use stilra_app::{
     lock_views,
 };
 
+use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};
 use stilra_greetd::{Client, Prompt};
 use stilra_login::{PowerAction, RequestKind};
 use stilra_time::LocalTime;
-use stilra_ui::widgets::Secret;
+use stilra_ui::TextEdit;
 use stilra_wlclient::{OutputId, Seat};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -39,9 +40,12 @@ enum Stage {
 struct App {
     screens: LockViews<Self, Screen>,
     seat: Seat<OutputId>,
+    queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
+    clipboard: Option<Clipboard>,
     stage: Stage,
     focus: Control,
     painting: Painting,
+    field_output: Option<OutputId>,
     time: LocalTime,
     deadline: u64,
     users: Vec<choices::User>,
@@ -58,7 +62,7 @@ struct App {
     suspend: bool,
     background: view::Background,
     appearance: Mailbox<(u64, view::Appearance)>,
-    secret: Secret,
+    secret: TextEdit<Credential>,
     caps: bool,
     note: String,
     failed: bool,
@@ -69,6 +73,29 @@ struct App {
 
 lock_views!(App, screens, granted, finished);
 stilra_wlclient::delegate_seat!(App);
+stilra_app::delegate_text_clipboard!(App);
+
+impl ClipboardClient for App {
+    fn text_clipboard(&mut self) -> Option<&mut Clipboard> {
+        self.clipboard.as_mut()
+    }
+
+    fn text_paste(&mut self, paste: Paste) {
+        if self.seat.keyboard_focus().is_none() {
+            return;
+        }
+
+        let changed = if let Some(picker) = &mut self.picker {
+            picker.paste(paste, &self.users)
+        } else {
+            self.answer_focused() && paste.apply(&mut self.secret)
+        };
+
+        if changed {
+            self.screens.invalidate();
+        }
+    }
+}
 
 impl App {
     fn granted(&mut self) {
@@ -185,6 +212,11 @@ fn run() -> Result<i32> {
         .keyboard()
         .pointer()
         .bind(&globals, &queue)?;
+    let clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
+
+    if let Some(clipboard) = &clipboard {
+        clipboard.watch(&mut runtime)?;
+    }
 
     let suspend = runtime.model_mailbox(|app, available| {
         app.suspend = available;
@@ -229,9 +261,12 @@ fn run() -> Result<i32> {
     let mut app = App {
         screens: LockViews::request(&globals, &queue)?.native_scale(),
         seat,
+        queue,
+        clipboard,
         stage: Stage::Locking,
         focus: Control::Answer,
         painting: Painting::for_greeter(),
+        field_output: None,
         time: LocalTime::now(),
         deadline: 0,
         users,
@@ -250,7 +285,7 @@ fn run() -> Result<i32> {
         })?,
         user,
         session,
-        secret: Secret::default(),
+        secret: Credential::field(input::MAX_ANSWER * 4),
         caps: false,
         note: String::new(),
         failed: false,

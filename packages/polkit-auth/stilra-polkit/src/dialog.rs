@@ -1,11 +1,13 @@
 use super::{HELPER, Request, view::Layout};
 use std::os::fd::AsFd;
-use stilra_app::overlay::Input;
-use stilra_polkit_agent::helper::{Event, Helper};
-use stilra_sys::{
-    event::{Poll, SignalWatch},
-    secret::SecretInput,
+use stilra_app::{
+    overlay::Input,
+    text_field::{self, Credential},
+    ui::TextEdit,
 };
+
+use stilra_polkit_agent::helper::{Event, Helper};
+use stilra_sys::event::{Poll, SignalWatch};
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
@@ -32,7 +34,7 @@ pub struct Dialog {
     pub notice: String,
     pub notice_kind: NoticeKind,
     pub retry: bool,
-    pub answer: SecretInput,
+    pub answer: TextEdit<Credential>,
     pub dirty: bool,
     pub outcome: Outcome,
     pub focus: usize,
@@ -51,7 +53,7 @@ impl Dialog {
             notice: String::new(),
             notice_kind: NoticeKind::Info,
             retry: false,
-            answer: SecretInput::new(2048),
+            answer: Credential::field(2048),
             dirty: true,
             outcome: Outcome::Open,
             focus: 2,
@@ -67,10 +69,10 @@ impl Dialog {
         self.outcome = outcome;
     }
 
-    fn checked_clear(&self) {
+    fn checked_clear(&mut self) {
         #[cfg(debug_assertions)]
         if std::env::var_os("STILRA_TEST_POLKIT_EVENTS").is_some() {
-            assert!(self.answer.is_erased());
+            assert!(self.answer.consume(|answer| answer.is_erased()));
             println!("cleared");
         }
     }
@@ -161,11 +163,11 @@ impl Dialog {
             2 | 4 if self.can_submit() => {
                 self.prompt = None;
 
-                if self
-                    .helper
-                    .as_mut()
-                    .is_none_or(|h| h.submit(&mut self.answer).is_err())
-                {
+                if self.helper.as_mut().is_none_or(|h| {
+                    self.answer
+                        .consume(|answer| h.submit(answer.input()))
+                        .is_err()
+                }) {
                     self.finish(Outcome::Failed);
                 }
 
@@ -179,7 +181,7 @@ impl Dialog {
     }
 
     pub fn can_submit(&self) -> bool {
-        self.prompt.is_some() && !self.answer.text().is_empty()
+        self.prompt.is_some() && !self.answer.is_empty()
     }
 
     fn enabled(&self, control: usize) -> bool {
@@ -254,14 +256,8 @@ impl Dialog {
                     self.dirty = true;
                 }
                 28 | 96 if !key.repeated => self.activate(self.focus),
-                14 if self.focus == 2 => {
-                    self.answer.pop();
-                    self.dirty = true;
-                }
                 _ if self.focus == 2 && self.prompt.is_some() => {
-                    if let Some(ch) = key.text {
-                        self.dirty |= self.answer.push(ch);
-                    }
+                    self.dirty |= text_field::key(&mut self.answer, key);
                 }
                 _ => {}
             },

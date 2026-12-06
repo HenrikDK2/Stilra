@@ -2,6 +2,7 @@
 
 use super::{App, Stage, auth};
 use stilra_app::lock_screen::sign_in::{Control, Layout};
+use stilra_app::text_field::{self, Credential};
 use stilra_greetd::Prompt;
 use stilra_login::PowerAction;
 use stilra_wlclient::{
@@ -10,7 +11,6 @@ use stilra_wlclient::{
 };
 
 pub(super) const ESCAPE: u32 = 1;
-pub(super) const BACKSPACE: u32 = 14;
 pub(super) const TAB: u32 = 15;
 pub(super) const ENTER: u32 = 28;
 pub(super) const KEYPAD_ENTER: u32 = 96;
@@ -19,9 +19,16 @@ const RIGHT: u32 = 106;
 pub(super) const UP: u32 = 103;
 pub(super) const DOWN: u32 = 108;
 const PRIMARY_BUTTON: u32 = 272;
-const MAX_ANSWER: usize = 4096;
+pub(super) const MAX_ANSWER: usize = 4096;
 
 impl App {
+    pub(super) fn answer_focused(&self) -> bool {
+        self.focus == Control::Answer
+            && self.picker.is_none()
+            && self.menu.is_none()
+            && self.enabled().any(|control| control == Control::Answer)
+    }
+
     fn activate(&mut self) {
         if !self.enabled().any(|control| control == self.focus) {
             return;
@@ -34,7 +41,10 @@ impl App {
                 if let Some(user) = self.selected_user() {
                     let request = auth::Request::Create {
                         user: user.name.clone(),
-                        password: std::mem::take(&mut self.secret),
+                        password: std::mem::replace(
+                            &mut self.secret,
+                            Credential::field(MAX_ANSWER * 4),
+                        ),
                     };
 
                     self.request(request);
@@ -44,8 +54,9 @@ impl App {
             (Stage::Choose, Control::Reboot) => self.power(PowerAction::Reboot),
             (Stage::Choose, Control::PowerOff) => self.power(PowerAction::PowerOff),
             (Stage::Prompt(kind), Control::Answer | Control::Submit) => {
-                let answer = matches!(kind, Prompt::Secret | Prompt::Visible)
-                    .then(|| std::mem::take(&mut self.secret));
+                let answer = matches!(kind, Prompt::Secret | Prompt::Visible).then(|| {
+                    std::mem::replace(&mut self.secret, Credential::field(MAX_ANSWER * 4))
+                });
                 self.request(auth::Request::Answer(answer));
             }
             _ => {}
@@ -85,19 +96,31 @@ impl App {
             return;
         }
 
-        if event.key == BACKSPACE {
-            self.secret.pop();
-        } else if let Some(letter) = event.text
-            && !letter.is_control()
-            && !event.mods.ctrl()
-            && self.secret.len() < MAX_ANSWER
+        if let Some(clipboard) = &mut self.clipboard
+            && clipboard.key(
+                &self.queue,
+                self.seat.serial(),
+                &mut self.secret,
+                event,
+                self.stage == Stage::Prompt(Prompt::Visible),
+            )
         {
-            self.secret.push(letter);
-        } else {
+            self.screens.invalidate();
             return;
         }
 
-        self.screens.invalidate();
+        if self.secret.value().len() >= MAX_ANSWER
+            && self.secret.value().chars().count() >= MAX_ANSWER
+            && self.secret.selection().is_empty()
+            && event.text.is_some_and(|character| !character.is_control())
+            && !event.mods.ctrl()
+        {
+            return;
+        }
+
+        if text_field::key(&mut self.secret, event) {
+            self.screens.invalidate();
+        }
     }
 
     fn menu_key(&mut self, mut cursor: usize, event: KeyEvent) {
@@ -175,7 +198,7 @@ impl SeatHandler for App {
         match event.key {
             TAB => self.traverse(event.mods.shift()),
             ENTER | KEYPAD_ENTER => self.activate(),
-            LEFT | RIGHT if self.stage == Stage::Choose => {
+            LEFT | RIGHT if self.stage == Stage::Choose && self.focus != Control::Answer => {
                 self.move_account(if event.key == LEFT { -1 } else { 1 });
             }
             ESCAPE => self.escape(),
@@ -190,7 +213,30 @@ impl SeatHandler for App {
         }
     }
 
+    fn keyboard_leave(&mut self, _: OutputId) {
+        self.secret.stop_caret();
+
+        if let Some(picker) = &mut self.picker {
+            picker.field().stop_caret();
+        }
+
+        self.screens.invalidate();
+    }
+
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
+        if self.seat.keyboard_focus() == Some(output) {
+            let edit = if let Some(picker) = &mut self.picker {
+                self.painting.text_pointer(picker.field(), event)
+            } else {
+                self.answer_focused() && self.painting.text_pointer(&mut self.secret, event)
+            };
+
+            if edit {
+                self.screens.invalidate();
+                return;
+            }
+        }
+
         let PointerEvent::Button {
             button: PRIMARY_BUTTON,
             pressed: false,

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
-    ui::{Brush, TextEdit, text::Style},
+    ui::{Brush, TextEdit, text::Style, widgets::TextField},
     wl::KeyEvent,
 };
 
@@ -14,7 +14,7 @@ use super::{
 pub(super) struct NameEdit {
     path: PathBuf,
     row: Option<usize>,
-    edit: TextEdit,
+    pub(super) edit: TextEdit,
 }
 
 impl NameEdit {
@@ -28,8 +28,9 @@ impl NameEdit {
             return;
         }
 
-        self.edit
-            .paint_field(brush, layout.name_edit(row), Style::new(13, 500));
+        TextField::new(layout.name_edit(row))
+            .style(Style::new(13, 500))
+            .paint(brush, &self.edit, true);
     }
 }
 

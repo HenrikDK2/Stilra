@@ -1,6 +1,6 @@
 use super::{BindOutcome, BindUi, Edit, Key, Reply, Zone};
 
-use stilra_keymap::keysyms::{BACKSPACE, DOWN, ESCAPE, KP_ENTER, RETURN, TAB};
+use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, RETURN, TAB};
 
 impl BindUi {
     pub(super) fn search_key(&mut self, key: &Key) -> (Reply, Option<BindOutcome>) {
@@ -10,21 +10,34 @@ impl BindUi {
                 self.zone = Zone::Rows;
                 return (Reply::Redraw, None);
             }
-            BACKSPACE => {
-                self.query.pop();
-            }
-            _ if let Some(character) = key.text
-                && !key.mods.ctrl()
-                && !character.is_control()
-                && self.query.len() < 256 =>
+            _ if key.text.is_some_and(|character| {
+                !key.mods.ctrl()
+                    && !character.is_control()
+                    && self.query.value().len() - self.query.selection().len()
+                        + character.len_utf8()
+                        > 256
+            }) =>
             {
-                self.query.push(character);
+                return (Reply::None, None);
             }
+
+            _ if stilra_app::text_field::key_parts(
+                &mut self.query,
+                key.sym,
+                key.text,
+                key.mods,
+            ) => {}
 
             _ => return (Reply::None, None),
         }
 
-        let query = self.query.to_lowercase();
+        self.refresh_search();
+
+        (Reply::Redraw, None)
+    }
+
+    pub(in crate::picker) fn refresh_search(&mut self) {
+        let query = self.query.value().to_lowercase();
         self.matches.clear();
         self.matches
             .extend(self.items.iter().enumerate().filter_map(|(index, item)| {
@@ -34,7 +47,13 @@ impl BindUi {
             }));
         self.focus_row(0);
         self.hover = None;
+    }
 
-        (Reply::Redraw, None)
+    pub(in crate::picker) fn search_field(&mut self) -> (&mut stilra_ui::TextEdit, bool) {
+        (&mut self.query, self.edit == Edit::Search)
+    }
+
+    pub(in crate::picker) fn focus_search(&mut self) {
+        self.edit = Edit::Search;
     }
 }

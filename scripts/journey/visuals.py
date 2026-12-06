@@ -19,7 +19,7 @@ TEST_TIME_SCALE = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 FIELD_FOCUS = bytes((247, 181, 74))
 
 
-def field_caret(frame, focus=FIELD_FOCUS):
+def field_caret(frame, focus=FIELD_FOCUS, *, selection=None):
     """Find a focus-colored caret inside a focus-colored horizontal border."""
     border = focus * 32
 
@@ -36,10 +36,21 @@ def field_caret(frame, focus=FIELD_FOCUS):
         while row[right * 3 : right * 3 + 3] == focus:
             right += 1
 
-        for column in range(left + 3, right - 3):
+        # A rounded top edge can start to the right of the first insertion point.
+        middle = frame.row(y + 12)
+        edge = middle.find(focus, max(0, left - 12) * 3, (left + 1) * 3)
+        inside = edge // 3 + 3 if edge >= 0 and edge % 3 == 0 else left + 3
+        end = min(y + 30, frame.height)
+
+        if selection and not any(
+            selection * 24 in frame.row(scan)[inside * 3 : right * 3] for scan in range(y + 4, end)
+        ):
+            continue
+
+        for column in range(inside, right - 3):
             streak = 0
 
-            for scan in range(y + 4, min(y + 30, frame.height)):
+            for scan in range(y + 4, end):
                 pixel = frame.row(scan)[column * 3 : column * 3 + 3]
                 streak = streak + 1 if pixel == focus else 0
 

@@ -10,16 +10,19 @@ use crate::{
 use std::{error::Error, ops::ControlFlow};
 
 use stilra_app::lock_screen::{Identity, Painting, Screen, View, shake};
-use stilra_app::{LockViews, Runtime, lock_views};
+use stilra_app::{
+    LockViews, Runtime, lock_views,
+    text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
+};
+
 use stilra_time::LocalTime;
-use stilra_ui::widgets::Secret;
+use stilra_ui::TextEdit;
 use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 /// Evdev codes of the editing keys.
 const KEY_ESCAPE: u32 = 1;
-const KEY_BACKSPACE: u32 = 14;
 const KEY_ENTER: u32 = 28;
 
 /// Where the client is between asking for the lock and unlocking.
@@ -36,12 +39,15 @@ enum Stage {
 pub struct App {
     stage: Stage,
     seat: Seat<OutputId>,
+    queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
+    clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
-    secret: Secret,
+    secret: TextEdit<Credential>,
     auth: Auth,
     verdicts: stilra_app::Mailbox<Verdict>,
     identity: Identity,
     painting: Painting,
+    field_output: Option<OutputId>,
     caps: bool,
     note: Option<String>,
     shake_started: Option<u64>,
@@ -51,6 +57,22 @@ pub struct App {
 
 lock_views!(App, screens, granted, finished);
 stilra_wlclient::delegate_seat!(App);
+stilra_app::delegate_text_clipboard!(App);
+
+impl ClipboardClient for App {
+    fn text_clipboard(&mut self) -> Option<&mut Clipboard> {
+        self.clipboard.as_mut()
+    }
+
+    fn text_paste(&mut self, paste: Paste) {
+        if self.stage == Stage::Ready
+            && self.seat.keyboard_focus().is_some()
+            && paste.apply(&mut self.secret)
+        {
+            self.redraw();
+        }
+    }
+}
 
 impl App {
     fn type_key(&mut self, event: KeyEvent) {
@@ -58,16 +80,23 @@ impl App {
             return;
         }
 
+        if let Some(clipboard) = &mut self.clipboard
+            && clipboard.key(
+                &self.queue,
+                self.seat.serial(),
+                &mut self.secret,
+                event,
+                false,
+            )
+        {
+            return;
+        }
+
         match event.key {
             KEY_ENTER => return self.submit(),
             KEY_ESCAPE => self.secret.clear(),
-            KEY_BACKSPACE => self.secret.pop(),
-            _ => match event.text {
-                Some(letter) if !letter.is_control() && !event.mods.ctrl() => {
-                    self.secret.push(letter)
-                }
-                _ => return,
-            },
+            _ if text_field::key(&mut self.secret, event) => {}
+            _ => return,
         }
 
         self.note = None;
@@ -82,7 +111,8 @@ impl App {
 
         self.stage = Stage::Checking;
         self.note = Some("Checking…".into());
-        self.auth.check(self.secret.reveal(), self.verdicts.clone());
+        self.auth
+            .check(self.secret.value().to_owned(), self.verdicts.clone());
         self.redraw();
     }
 
@@ -136,10 +166,28 @@ impl App {
             self.redraw();
         }
 
-        let view = View {
+        let output = self
+            .seat
+            .keyboard_focus()
+            .filter(|_| self.stage == Stage::Ready);
+        let focused = output.is_some();
+
+        if self.field_output != output {
+            self.field_output = output;
+            self.redraw();
+        }
+
+        let (caret_due, damage) = text_field::advance(&mut self.secret, focused, now);
+
+        if let (Some(output), Some(rect)) = (output, damage) {
+            self.screens.invalidate_rect(output, rect);
+        }
+
+        let mut view = View {
             identity: &self.identity,
             time: &time,
-            dots: self.secret.len(),
+            edit: &self.secret,
+            focused,
             caps: self.caps,
             note: self.note.as_deref(),
             failed: self.shake_started.is_some() || self.note.as_deref() == Some("Wrong password"),
@@ -147,7 +195,8 @@ impl App {
         };
 
         let background = self.painting.background();
-        let painted = self.screens.paint(|_, screen, size, memory| {
+        let painted = self.screens.paint(|id, screen, size, memory| {
+            view.focused = output == Some(id);
             screen.draw(size, memory, &mut self.painting, &view, |width, height| {
                 crate::background::blurred(width, height, background)
             });
@@ -159,7 +208,10 @@ impl App {
             (60 - u64::from(time.second)) * 1_000_000_000
         };
 
-        Ok((now + interval, painted > 0))
+        Ok((
+            (now + interval).min(caret_due.unwrap_or(u64::MAX)),
+            painted > 0,
+        ))
     }
 
     fn granted(&mut self) {
@@ -186,18 +238,28 @@ pub fn run() -> Result<i32> {
     let auth = Auth::from_env();
     let seat = Seat::<OutputId>::builder()
         .keyboard()
+        .pointer()
         .bind(&globals, &queue)?;
+    let clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
+
+    if let Some(clipboard) = &clipboard {
+        clipboard.watch(&mut runtime)?;
+    }
 
     let identity = Identity::load(auth.user());
+    let screens = LockViews::request(&globals, &queue)?;
     let mut app = App {
         stage: Stage::Locking,
         seat,
-        screens: LockViews::request(&globals, &queue)?,
-        secret: Secret::default(),
+        queue,
+        clipboard,
+        screens,
+        secret: Credential::field(16 * 1024),
         auth,
         verdicts: runtime.model_mailbox(App::verdict)?,
         identity,
         painting: Painting::new(),
+        field_output: None,
         caps: false,
         note: None,
         shake_started: None,

@@ -22,7 +22,7 @@ use wayland_client::{
 };
 
 use stilra_app::PixelCanvas;
-use stilra_sys::event::Timer;
+use stilra_sys::event::{Poll, Timer};
 use stilra_ui::{Look, Shapes, Text};
 
 /// A picker or region overlay on screen.
@@ -68,6 +68,10 @@ pub(super) struct Link {
 pub struct Host {
     pub(super) link: Option<Link>,
     pub(super) timer: Option<Timer>,
+    pub(super) field_wake: Option<Poll>,
+    pub(super) clipboard_watched: bool,
+    pub(super) field_focus: Option<Kind>,
+    pub(super) field_due: Option<Instant>,
     pub(super) active: Option<Active>,
     pub(super) consent: Option<ActiveConsent>,
     pub(super) access: Option<super::access::AccessDialog>,
@@ -96,9 +100,20 @@ pub struct Host {
 
 impl Host {
     pub fn new() -> Self {
+        let timer = Timer::new().ok();
+        let field_wake = Poll::new().ok().filter(|poll| {
+            timer
+                .as_ref()
+                .is_none_or(|timer| timer.watch(poll, 0).is_ok())
+        });
+
         Self {
             link: None,
-            timer: Timer::new().ok(),
+            timer,
+            field_wake,
+            clipboard_watched: false,
+            field_focus: None,
+            field_due: None,
             active: None,
             consent: None,
             access: None,
@@ -129,6 +144,7 @@ impl Host {
 
         let connection = wm.connection().clone();
         let mut state = State::default();
+        self.clipboard_watched = false;
 
         if self.timer.is_some() {
             let idle = Duration::from_secs(30) / super::host_wm::time_scale();
@@ -147,7 +163,10 @@ impl Host {
     }
 
     pub fn timer_fd(&self) -> Option<BorrowedFd<'_>> {
-        self.timer.as_ref().map(AsFd::as_fd)
+        self.field_wake
+            .as_ref()
+            .map(AsFd::as_fd)
+            .or_else(|| self.timer.as_ref().map(AsFd::as_fd))
     }
 
     pub fn open(&mut self, request: PickRequest) {

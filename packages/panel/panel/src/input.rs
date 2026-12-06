@@ -8,6 +8,7 @@ use stilra_wlclient::{
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
+mod field;
 pub(crate) mod keyboard;
 mod pointer;
 mod rail;
@@ -45,6 +46,10 @@ impl SeatHandler for State {
             && let Some(screen) = self.screens.get_mut(key.output)
             && screen.preview_pointer(event, &self.desktop)
         {
+            return;
+        }
+
+        if self.field_pointer(key, event) {
             return;
         }
 
@@ -116,6 +121,10 @@ impl SeatHandler for State {
     }
 
     fn key_event(&mut self, key: SurfaceKey, event: KeyEvent) {
+        if self.field_clipboard_key(key, event) {
+            return;
+        }
+
         if let Some(screen) = self.screens.get_mut(key.output)
             && !screen.preview_key(event.key, &self.desktop)
         {
@@ -125,6 +134,14 @@ impl SeatHandler for State {
 
     fn keyboard_leave(&mut self, key: SurfaceKey) {
         if let Some(screen) = self.screens.get_mut(key.output) {
+            if let Some((_, edit)) = &mut screen.options.reply {
+                edit.stop_caret();
+            }
+
+            if std::mem::take(&mut screen.options.reply_focused) {
+                screen.damage_detail();
+            }
+
             screen.lose_keyboard();
         }
     }

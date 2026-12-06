@@ -12,7 +12,7 @@ use super::{
     },
 };
 
-use stilra_ui::{Rect, text::Style, widgets::Breadcrumb};
+use stilra_ui::{Rect, text::Style};
 
 const TITLE: Style = Style::new(18, 650);
 
@@ -23,6 +23,7 @@ pub struct View<'a> {
     pub layout: &'a Layout,
     pub images: &'a Images,
     pub hover: Option<Hit>,
+    pub keyboard: bool,
 }
 
 impl View<'_> {
@@ -89,32 +90,15 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
 }
 
 fn filter(painter: &mut Painter<'_>, view: &View<'_>) {
-    let rect = view.layout.filter;
-    let theme = painter.theme;
-    let model = view.model;
-
-    let border = if model.filtering {
-        theme.accent
-    } else {
-        theme.border
-    };
-    Breadcrumb::paint_entry_frame(&mut painter.brush(), rect, 10, Some(border));
-
-    let (text, ink) = match (model.filter.is_empty(), model.filtering) {
-        (true, false) => ("Filter windows  /".to_owned(), theme.text3),
-        (true, true) => ("|".to_owned(), theme.text1),
-        (false, true) => (format!("{}|", model.filter), theme.text1),
-        (false, false) => (model.filter.clone(), theme.text1),
-    };
-
-    let text = painter.text.ellipsize(&text, BODY, rect.width - 22);
-    painter.label(
-        &text,
-        BODY,
-        rect.x + 12,
-        rect.y + (rect.height - BODY.line()) / 2,
-        ink,
-    );
+    stilra_ui::widgets::TextField::new(view.layout.filter)
+        .rounded(10, 12)
+        .style(BODY)
+        .placeholder("Filter windows  /")
+        .paint(
+            &mut painter.brush(),
+            &view.model.filter,
+            view.model.filtering && view.keyboard,
+        );
 }
 
 fn tabs(painter: &mut Painter<'_>, view: &View<'_>) {
