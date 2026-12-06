@@ -13,6 +13,8 @@ scripts/bench/bench
 scripts/bench/bench_deadline.py
 scripts/bench/bench_compare.py
 scripts/bench/bench_stage2.py
+scripts/bench/bench_ram.py
+scripts/bench/bench_proc_memory.py
 scripts/bench/bench-ab
 scripts/bench/bench-capture
 scripts/bench/bench-competitors

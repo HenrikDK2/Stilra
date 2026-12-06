@@ -34,7 +34,14 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 /// # }
 /// ```
 pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()> {
-    let launch = Topology::parse(args)?;
+    if let Some(worker) = edit(folder, Topology::parse(args)?)? {
+        let _ = worker.join();
+    }
+
+    Ok(())
+}
+
+fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let (mut source, globals) = Source::<Editor>::connect()?;
     let mut capture = Capture::new(source.connection())?;
     let names: Vec<_> = capture.outputs().map(str::to_owned).collect();
@@ -49,7 +56,7 @@ pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()
         let still = capture.output(output)?;
         let png = export::png(&still.pixels, still.size.width as usize, extent(still.size))?;
         export::write(&png, &folder)?;
-        return Ok(());
+        return Ok(None);
     }
 
     let mut frames = BTreeMap::new();
@@ -102,18 +109,12 @@ pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()
         editor.apply_pending();
     }
 
-    // Close the overlay before keeping the current clipboard offer alive.
+    // Drop the editor and its captures before waiting for the clipboard offer to end.
     let clipboard = editor.clipboard.take();
     drop(editor.displays);
     source.connection().flush()?;
-    drop(editor.capture);
-    drop(source);
 
-    if let Some(worker) = clipboard {
-        let _ = worker.join();
-    }
-
-    Ok(())
+    Ok(clipboard)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

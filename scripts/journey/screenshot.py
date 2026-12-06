@@ -145,11 +145,15 @@ def exercise_editor(desktop):
         before = desktop.until_frame(lambda _: True).crop(*toast)
         desktop.key("Ctrl+c")
         desktop.region(toast, lambda frame: frame.max_difference(before) > 24)
-        copied_size = dimensions(desktop.run("wl-paste", "--type", "image/png"))
+        copied = desktop.run("wl-paste", "--type", "image/png")
+        copied_size = dimensions(copied)
         assert copied_size == region_size, copied_size
 
         with exported(folder, region_size):
             desktop.key("Ctrl+s")
+
+    desktop.step("paste the same PNG after the editor closes")
+    assert desktop.run("wl-paste", "--type", "image/png") == copied
 
     desktop.step("select a real window and save to its own folder")
 

@@ -172,6 +172,11 @@ bench-ab *args:
 bench-stage2 *args:
     python3 scripts/bench/bench_stage2.py --sandbox "$@"
 
+# Compare installed desktop processes in private sessions.
+[positional-arguments]
+bench-ram *args:
+    scripts/dev/sandbox python3 scripts/bench/bench_ram.py "$@"
+
 # Print regressions against a saved Stage 2 run.
 [no-exit-message]
 [positional-arguments]
