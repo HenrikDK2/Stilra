@@ -92,6 +92,20 @@ impl State {
         };
 
         let image = buffer.data::<Image>().expect("leases hold dma-bufs");
+        let size = (image.width, image.height);
+        let next = surface
+            .scaling
+            .current
+            .place(size, surface.scale)
+            .ok()
+            .filter(|placement| !placement.is_identity(size));
+        if surface.scaling.placement.is_some() || next.is_some() {
+            (surface.image_w, surface.image_h) = size;
+        }
+
+        surface.scaling.placement = next;
+        surface.scaling.resample = surface.scaling.placement.is_some();
+
         let (width, height) = (surface.image_w, surface.image_h);
 
         // The placeholder flag set at start makes this a full-image copy.
@@ -100,6 +114,11 @@ impl State {
         }
 
         surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
+
+        crate::gpu::dmabuf::stop_sampling(&mut self.gpu, surface.id);
+        self.finish_scaled_import(index);
+        let surface = &mut self.surfaces[index];
+        surface.refresh_geometry();
 
         if let Some(rect) = surface.rect {
             self.dirty.add(rect);
@@ -110,6 +129,11 @@ impl State {
         }
 
         crate::render::hdr_surface::import(self, index);
+
+        if self.surfaces[index].captured {
+            self.capture_commit(index);
+        }
+
         self.surfaces[index].damage.clear();
 
         false

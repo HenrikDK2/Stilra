@@ -165,17 +165,13 @@ impl State {
         let h = image.height.min(max_h);
         let alpha = image.alpha();
         let ten_bit = image.ten_bit();
-        let new_image = !surface.mapped
-            || (
-                surface.image_w,
-                surface.image_h,
-                surface.alpha,
-                surface.ten_bit,
-            ) != (w, h, alpha, ten_bit);
-        if new_image && let Some(rect) = surface.rect {
-            self.dirty.add(rect)
-        }
-
+        let old_image = (
+            surface.image_w,
+            surface.image_h,
+            surface.alpha,
+            surface.ten_bit,
+        );
+        let new_image = !surface.mapped || old_image != (w, h, alpha, ten_bit);
         surface.alpha = alpha;
         surface.ten_bit = ten_bit;
         surface.image_w = w;
@@ -183,9 +179,23 @@ impl State {
 
         let retain_pixels = std::mem::take(&mut surface.dma.retain_pixels);
 
+        let sampled = !retain && crate::gpu::dmabuf::sampled(&mut self.gpu, surface, buffer);
+
+        if old_image != (surface.image_w, surface.image_h, alpha, ten_bit)
+            && let Some(rect) = surface.rect
+        {
+            self.dirty.add(rect);
+        }
+
         if retain {
+            crate::gpu::dmabuf::stop_sampling(&mut self.gpu, surface.id);
             self.hold_dma(index, buffer, new_image);
-        } else if !retain_pixels && !crate::gpu::dmabuf::sampled(&mut self.gpu, surface, buffer) {
+        } else if sampled {
+            if *surface.current_color() != stilra_color::ColorDescription::default() {
+                self.trace
+                    .push(Event::Number("dmabuf-gpu-color", surface.id.into()));
+            }
+        } else if !retain_pixels {
             if !image.import(surface, w, h, new_image) {
                 image.warn_copy(surface.id, "buffer or synchronization is unreadable");
                 surface.obj.post_error(0u32, "unreadable dma-buffer");

@@ -70,6 +70,7 @@ shader!(ICC, "icc.frag.spv");
 #[repr(C)]
 pub struct Blit {
     pub opacity: f32,
+    pub signal_gain: f32,
 }
 
 /// Premultiplied RGBA in attachment space.
@@ -138,7 +139,7 @@ pub struct Color {
 
 const _: () = {
     use std::mem::{offset_of, size_of};
-    assert!(size_of::<Blit>() == 4 && size_of::<Fill>() == 16);
+    assert!(size_of::<Blit>() == 8 && size_of::<Fill>() == 16);
     assert!(size_of::<Rounded>() == 36 && offset_of!(Rounded, opacity) == 32);
     assert!(size_of::<Blur>() == 48 && offset_of!(Blur, norm) == 44);
     assert!(size_of::<Color>() == 128 && offset_of!(Color, tone) == 112);

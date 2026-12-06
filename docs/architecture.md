@@ -14,6 +14,7 @@ packages/<component>/<crate>/
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing
+      src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain and copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
       tests/support/  Wayland flow client fixtures, including packed RGBA dma-buf import and feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)

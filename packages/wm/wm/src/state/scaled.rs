@@ -39,6 +39,15 @@ impl State {
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
         let changed = surface.scaling.commit();
+
+        if changed
+            && buffer.is_none()
+            && surface.pending.is_none()
+            && crate::gpu::dmabuf::samples_current(&self.gpu, surface)
+        {
+            return self.restore_dma_placement(index);
+        }
+
         let existing_solid = surface
             .solid_pixel
             .filter(|_| changed && surface.pending.is_none());
@@ -156,7 +165,7 @@ impl State {
 
     /// After importing: resamples the damaged area into the physical image
     /// and turns the commit's damage into physical pixels.
-    pub(super) fn finish_scaled_import(&mut self, index: usize) {
+    pub(crate) fn finish_scaled_import(&mut self, index: usize) {
         let surface = &mut self.surfaces[index];
 
         if !surface.scaling.resample {
@@ -240,6 +249,11 @@ impl State {
     /// `index` from its buffer-size pixels at the new physical size.
     /// Surfaces without CPU pixels catch up on their next commit.
     pub(super) fn rescale_image(&mut self, index: usize) {
+        if crate::gpu::dmabuf::samples_current(&self.gpu, &self.surfaces[index]) {
+            self.restore_dma_placement(index);
+            return;
+        }
+
         let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;

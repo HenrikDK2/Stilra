@@ -1,7 +1,7 @@
-use super::{fill_solid_rows, physical_damage};
+use super::{fill_solid_rows, physical_damage, post_placement_error};
 use crate::{
     gpu::Renderer,
-    handlers::viewporter::Swapped,
+    handlers::{linux_dmabuf::Image, viewporter::Swapped},
     scale::{
         resample::{Source, resample},
         surface::Placement,
@@ -9,7 +9,28 @@ use crate::{
     state::{PixelStorage, Rect, State, Surface},
 };
 
+use wayland_server::Resource;
+
 impl State {
+    /// Get buffer-size pixels when geometry can no longer sample in place.
+    pub(super) fn restore_dma_placement(&mut self, index: usize) -> bool {
+        let surface = &self.surfaces[index];
+        let buffer = surface.dma.current.clone().expect("sampled dma-buf");
+        let image = buffer.data::<Image>().expect("sampled dma-buf data");
+        let size = (image.width, image.height);
+
+        match surface.scaling.current.place(size, surface.scale) {
+            Ok(placement) if placement.is_identity(size) => {}
+            Ok(_) => self.import_lease(index, &buffer),
+            Err(problem) => {
+                post_placement_error(&surface.obj, surface.scaling.viewport.as_ref(), problem);
+                return false;
+            }
+        }
+
+        true
+    }
+
     #[inline]
     pub(crate) fn materialize_visible_scaled_pixels(&mut self) {
         let _scale = stilra_trace::profile::span!("scale");

@@ -23,7 +23,7 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, wide=False):
+def run(root, binaries, renderer, cases, output_size=None):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
@@ -38,16 +38,16 @@ def run(root, binaries, renderer, cases, wide=False):
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
 
-        wide_chromium = wide and cases == ["dmabuf-rgba"]
+        chromium = output_size and cases == ["dmabuf-rgba"]
 
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
             env["XKB_DEFAULT_LAYOUT"] = "dk"
 
-        if wide:
-            env.update(STILRA_HEADLESS_SIZE="5120x1440", WM_BENCH_SIZE="5120x1440")
+        if output_size:
+            env.update(STILRA_HEADLESS_SIZE=output_size, WM_BENCH_SIZE=output_size)
 
-        if wide and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
+        if output_size and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
             env.update(
                 WM_BENCH_COMPOSE="1",
                 WM_BENCH_COMPOSE_STAGES="1",
@@ -121,7 +121,7 @@ def run(root, binaries, renderer, cases, wide=False):
         if "WM_PROFILE" in env:
             from stilra_profile.sandbox import Capture
 
-            variant = "-wide" if wide else ""
+            variant = f"-{output_size}" if output_size else ""
             capture = Capture(env, label=f"{renderer}-{'-'.join(cases)}{variant}")
             stack.callback(capture.finish)
 
@@ -150,7 +150,7 @@ def run(root, binaries, renderer, cases, wide=False):
             logs.begin(case)
 
             try:
-                if wide_chromium and "WM_TEST_KMS_TRACE" in env:
+                if chromium and "WM_TEST_KMS_TRACE" in env:
                     chromium_window = chromium_rgba(desktop)
                 else:
                     CASES[case](desktop)
@@ -208,7 +208,7 @@ def run(root, binaries, renderer, cases, wide=False):
                 }, stages
                 assert int(stages["submit_ns"]) > 0, stages
 
-            if wide_chromium:
+            if chromium:
                 logs.begin("check Chromium dma-buf animation cadence and upload budget")
                 check_chromium_cadence(trace, chromium_window)
 
@@ -272,7 +272,9 @@ def worker(binaries, renderer, case, *options):
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
         signal.alarm(90 * TIMEOUT_SCALE)
-        run(Path(home), binaries, renderer, [case], wide="--wide" in options)
+        sizes = {"--wide": "5120x1440", "--fractional-resize": "1920x1080"}
+        output_size = next((sizes[option] for option in options if option in sizes), None)
+        run(Path(home), binaries, renderer, [case], output_size=output_size)
         signal.alarm(0)
 
 
@@ -323,7 +325,7 @@ def suite(binaries, cases):
             started = time.monotonic()
             result = subprocess.run(argv, stdout=progress, stderr=logs)
             elapsed = time.monotonic() - started
-            variant = " wide" if "--wide" in options else ""
+            variant = f" {options[0][2:]}" if options else ""
 
             if result.returncode:
                 progress.seek(0)
@@ -345,7 +347,10 @@ def suite(binaries, cases):
             )
 
         if "dmabuf-rgba" in cases and "vulkan" in renderers:
-            jobs.append(pool.submit(isolate, "dmabuf-rgba", "vulkan", "--wide"))
+            jobs.extend(
+                pool.submit(isolate, "dmabuf-rgba", "vulkan", option)
+                for option in ("--wide", "--fractional-resize")
+            )
 
         runs = [job.result() for job in jobs]
 

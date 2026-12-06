@@ -67,8 +67,9 @@ impl State {
             .as_ref()
             .and_then(Option::as_ref)
             .and_then(|buffer| buffer.data::<Image>());
+        let sdr = self.output_color.is_none();
         let gpu_image = image.filter(|image| {
-            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface)
+            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface, sdr)
         });
         let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
@@ -109,6 +110,8 @@ impl State {
                 surface.dma.retain_pixels = surface.mapped
                     && !surface.dma.placeholder
                     && surface.held.is_none()
+                    && surface.next_color() == *surface.current_color()
+                    && !crate::gpu::dmabuf::samples_current(&self.gpu, surface)
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
@@ -188,6 +191,7 @@ impl State {
             && self.scanout.is_some()
             && surface.dma.queue.is_empty()
             && !surface.dma.restoring
+            && surface.next_color() == *surface.current_color()
             && self.retain_candidate(index);
 
         if latch {
@@ -221,6 +225,14 @@ fn implicit_fence(
 }
 
 impl Pending {
+    /// Last color change waiting to apply before the next commit.
+    pub(crate) fn queued_color(&self) -> Option<Option<stilra_color::ColorDescription>> {
+        self.queue
+            .iter()
+            .rev()
+            .find_map(|commit| commit.color.description)
+    }
+
     pub(crate) fn leave_copy_path(&mut self) {
         self.spare = None;
         self.placeholder = false;

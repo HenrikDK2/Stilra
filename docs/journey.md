@@ -35,9 +35,10 @@ guard. The problem summary must omit an older rotated warning.
 
 `dmabuf-rgba` checks the AB24 path used by Paseo against system memory
 and, on a render node, the exportable modifier with the most planes. The
-wide Vulkan host run opens Chromium at 5120×1440 and scale 1.15, animates
-a strip with keyboard input and checks colored AB24 presentation cadence
-and compositor upload time.
+Vulkan host runs open Chromium at 5120×1440 and 1920×1080 at scale 1.15.
+Keyboard input animates a strip, then the checks verify the converted background
+color, AB24 presentation cadence, upload time and in-place GPU sampling.
+At 1920×1080, Chromium's fractional viewport needs clipping for its 1921-pixel-wide buffer.
 
 `logs` checks that the sandbox rejects a host log directory inside its
 writable build mount before starting the desktop.
