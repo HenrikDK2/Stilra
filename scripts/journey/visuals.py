@@ -8,6 +8,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from frame_pixels import Frame
 from session_io import log_lines
 
 
@@ -145,3 +146,76 @@ def edge_is_blurred(frame, y, minimum_contrast):
         and left[0] - near_left[0] >= 5
         and near_right[0] - right[0] >= 5
     )
+
+
+OUTLINE = bytes((253, 19, 183))
+SUNITY_FILL = (29, 36, 63)
+
+
+def focused_bounds(frame):
+    stride = frame.stride
+    left, top, right, bottom = frame.width, frame.height, 0, 0
+
+    for y in range(frame.height):
+        row = frame.data[y * stride : (y + 1) * stride]
+        start = row.find(OUTLINE)
+
+        if start >= 0 and start % 3 == 0:
+            left = min(left, start // 3)
+            right = max(right, row.rfind(OUTLINE) // 3)
+            top = min(top, y)
+            bottom = y
+
+    if left < right and top < bottom:
+        return left, top, right, bottom
+
+    return None
+
+
+def outline(desktop, message, predicate=lambda bounds: True):
+    bounds = None
+
+    def matches(frame):
+        nonlocal bounds
+        bounds = focused_bounds(frame)
+
+        return bounds is not None and predicate(bounds)
+
+    try:
+        with deadline(message):
+            desktop.until_frame(matches)
+    except AssertionError as error:
+        raise AssertionError(f"{message}; last focused bounds: {bounds}") from error
+
+    return bounds
+
+
+def visible_cursor(desktop):
+    desktop.step("inspect the dark Sunity pointer in a real output capture")
+    activation = (desktop.home / "activation").read_text().splitlines()[0]
+    assert {"XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE"} <= set(activation.split())
+    assert (Path(desktop.env["XCURSOR_PATH"]) / "Sunity-cursors/cursors/left_ptr").is_file()
+
+    def capture():
+        with deadline("grim did not capture the output with its cursor"):
+            frame = Frame.parse(desktop.run("grim", "-c", "-t", "ppm", "-"))
+
+        x = round(400 * frame.width / 1920)
+        y = round(400 * frame.height / 1080)
+
+        return frame.crop(x - 4, y - 4, 36, 36)
+
+    desktop.pointer("move 620 440")
+    baseline = capture()
+
+    try:
+        desktop.pointer("move 400 400")
+        visible = capture()
+        assert visible.max_difference(baseline) > 40, "captured pointer did not become visible"
+        assert any(
+            visible.pixel(x, y) == SUNITY_FILL
+            for y in range(visible.height)
+            for x in range(visible.width)
+        ), "captured pointer did not use the dark Sunity fill"
+    finally:
+        desktop.pointer("move 960 540")

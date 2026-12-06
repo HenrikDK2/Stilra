@@ -14,7 +14,9 @@ fn rejects_truncated_directories_and_out_of_bounds_table_ranges() {
     }
 
     let record = FONT[DIRECTORY_START..directory_end]
-        .chunks_exact(RECORD_SIZE)
+        .as_chunks::<RECORD_SIZE>()
+        .0
+        .iter()
         .position(|record| &record[..4] == b"cmap")
         .unwrap();
     let offset = DIRECTORY_START + record * RECORD_SIZE + 8;

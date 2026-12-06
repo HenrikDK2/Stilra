@@ -124,6 +124,37 @@ fn read_reply(mut reader: impl Read, bytes: &mut Vec<u8>) -> io::Result<Reply> {
     reply(response)
 }
 
+fn invalid() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "Invalid greetd message")
+}
+
+fn reply(response: &str) -> io::Result<Reply> {
+    let mut fields = json::object(response).ok_or_else(invalid)?;
+
+    match fields.remove("type").as_deref() {
+        Some("success") => Ok(Reply::Success),
+        Some("error") => Ok(Reply::Error {
+            denied: fields.remove("error_type").ok_or_else(invalid)? == "auth_error",
+            text: fields.remove("description").ok_or_else(invalid)?,
+        }),
+        Some("auth_message") => {
+            let kind = match fields.remove("auth_message_type").as_deref() {
+                Some("secret") => Prompt::Secret,
+                Some("visible") => Prompt::Visible,
+                Some("info") => Prompt::Info,
+                Some("error") => Prompt::Error,
+                _ => return Err(invalid()),
+            };
+
+            Ok(Reply::Message {
+                kind,
+                text: fields.remove("auth_message").ok_or_else(invalid)?,
+            })
+        }
+        _ => Err(invalid()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -183,36 +214,5 @@ mod tests {
         ] {
             assert!(reply(message).is_err(), "{message}");
         }
-    }
-}
-
-fn invalid() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "Invalid greetd message")
-}
-
-fn reply(response: &str) -> io::Result<Reply> {
-    let mut fields = json::object(response).ok_or_else(invalid)?;
-
-    match fields.remove("type").as_deref() {
-        Some("success") => Ok(Reply::Success),
-        Some("error") => Ok(Reply::Error {
-            denied: fields.remove("error_type").ok_or_else(invalid)? == "auth_error",
-            text: fields.remove("description").ok_or_else(invalid)?,
-        }),
-        Some("auth_message") => {
-            let kind = match fields.remove("auth_message_type").as_deref() {
-                Some("secret") => Prompt::Secret,
-                Some("visible") => Prompt::Visible,
-                Some("info") => Prompt::Info,
-                Some("error") => Prompt::Error,
-                _ => return Err(invalid()),
-            };
-
-            Ok(Reply::Message {
-                kind,
-                text: fields.remove("auth_message").ok_or_else(invalid)?,
-            })
-        }
-        _ => Err(invalid()),
     }
 }

@@ -7,6 +7,7 @@ use super::{
         painter::Painter,
     },
 };
+
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB};
 use stilra_ui::{
     Rect,
@@ -42,7 +43,8 @@ impl AccessDialog {
     }
 
     fn footer(card: DialogCard) -> Rect {
-        card.footer().place(232.min(card.footer().width), 34, 1.0, 0.0)
+        card.footer()
+            .place(232.min(card.footer().width), 34, 1.0, 0.0)
     }
 
     pub fn key(&mut self, key: Key) -> (bool, Option<Decision>) {
@@ -129,6 +131,7 @@ impl Host {
         self.waiting_access.push_back(request);
         self.subscribe();
         self.advance();
+
         true
     }
 
@@ -159,7 +162,8 @@ impl Host {
 
         while let Some(request) = self.waiting_access.pop_front() {
             let Some(surface) = link.overlay(Kind::Access, None, None) else {
-                self.access_answers.push((request.handle, AccessOutcome::Unavailable));
+                self.access_answers
+                    .push((request.handle, AccessOutcome::Unavailable));
                 continue;
             };
 

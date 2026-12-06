@@ -1,6 +1,5 @@
 """Drive the real greeter and session on a private headless display."""
 
-import json
 import os
 import pwd
 import shlex
@@ -16,6 +15,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from desktop import CASES, Desktop
+from greeter_cases import exchange, greeter
 from log_guard import LogGuard
 from pulse_case import pulse
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
@@ -138,47 +138,11 @@ def environment(root, binaries, renderer):
     return env
 
 
-def exchange(peer, stream, kind, reply):
-    (size,) = struct.unpack("=I", stream.read(4))
-    message = json.loads(stream.read(size))
-    assert message["type"] == kind, message["type"]
-    payload = json.dumps(reply).encode()
-    peer.sendall(struct.pack("=I", len(payload)) + payload)
-
-    return message
-
-
-def greeter(stack, env, renderer):
-    process = child(
-        stack,
-        [
-            "wm",
-            "--backend",
-            "headless",
-            "--socket",
-            "journey-greeter",
-            "--size",
-            "800x600",
-            "--renderer",
-            renderer,
-            "--greeter",
-            shutil.which("stilra-greeter", path=env["PATH"]),
-        ],
-        env,
-    )
-
-    for line in process.stdout:
-        if line.strip() == b"drawn":
-            return process
-
-    raise AssertionError(f"greeter exited {process.wait()}")
-
-
 def login(root, stack, env, renderer):
     server = stack.enter_context(socket.socket(socket.AF_UNIX))
     server.bind(env["GREETD_SOCK"])
     server.listen(1)
-    process = greeter(stack, env, renderer)
+    process = greeter(stack, env, renderer, child)
 
     with (root / "keyboard").open("wb", buffering=0) as keyboard:
         for code in (20, 18, 31, 20, 28):  # test, Enter
@@ -212,8 +176,10 @@ def run(root, binaries, renderer, cases):
 
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
+
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
+
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )
@@ -276,7 +242,7 @@ def run(root, binaries, renderer, cases):
             ["systemctl", "--user", "unset-environment", *imported],
         ]
         logs.begin("return to greeter")
-        greeter(stack, env, renderer)
+        greeter(stack, env, renderer, child)
         logs.begin("inspect and bundle diagnostics")
         logs_cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
         subprocess.run(["bash", logs_cli, "--bundle", root / "logs.tar.gz"], check=True, env=env)

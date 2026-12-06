@@ -173,6 +173,7 @@ impl Device {
         if self.modifier_fns.is_none() {
             return Vec::new();
         }
+
         let mut list = DrmFormatModifierPropertiesListEXT::default();
         let mut props = FormatProperties2 {
             p_next: from_mut(&mut list).cast(),
@@ -265,6 +266,7 @@ impl Device {
         if self.modifier_fns.is_none() {
             return Ok((0, Extent3D::default()));
         }
+
         let drm = PhysicalDeviceImageDrmFormatModifierInfoEXT {
             drm_format_modifier: modifier,
             ..Default::default()

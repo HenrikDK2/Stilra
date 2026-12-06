@@ -125,6 +125,7 @@ impl Device {
         };
 
         let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
+
         if selected.modifiers {
             extensions.push(instance::MODIFIERS.as_ptr());
         }
@@ -204,6 +205,7 @@ impl Device {
                 device,
             )?);
         }
+
         result.init_commands(selected.family)?;
 
         Ok(result)

@@ -24,9 +24,12 @@ def changed(desktop, rect, before, minimum=20):
 @contextmanager
 def shim(desktop, name, script):
     path = desktop.home / "bin" / name
+
     with path.open("x") as stream:
         stream.write("#!/bin/sh\n" + script)
+
     path.chmod(0o700)
+
     try:
         yield
     finally:
@@ -36,6 +39,7 @@ def shim(desktop, name, script):
 def installed(desktop, name):
     path = shutil.which(name, path=desktop.env["PATH"])
     assert path
+
     return shlex.quote(path)
 
 
@@ -56,11 +60,13 @@ def configuration(desktop, extra):
 
             for row in rows:
                 offset -= len(row)
+
                 if offset < 0 and b"configuration reload finished" in row:
                     assert b'result="ok"' in row, row
                     return
 
         replace(original + extra)
+
         try:
             yield
         finally:
@@ -86,22 +92,27 @@ def lock(desktop):
         f"LOCK_HELPER={shlex.quote(str(helper))} exec {installed(desktop, 'lock')} "
         f">> {shlex.quote(str(marker))}\n"
     )
+
     with shim(desktop, "lock", script), ExitStack() as stack:
         drawn = (line for line in log_lines(marker, stack) if line == b"drawn\n")
         wallpaper_pixel(desktop)
         baseline = desktop.until_frame(lambda _: True).crop(*CENTER)
         desktop.step("lock with Super+L and unlock with password")
         lock_path = desktop.home / "bin/lock"
+
         with configuration(desktop, f"\nkeybinds {{\n Mod+L = spawn {lock_path}\n}}\n"):
             desktop.key("Super+l")
             next(drawn)
             changed(desktop, CENTER, baseline, 55)
             unlock(baseline)
+
         desktop.step("idle lock and unlock")
+
         try:
             with configuration(desktop, "\nidle {\n dim = off\n lock = 1s\n screen-off = off\n}\n"):
                 next(drawn)
                 changed(desktop, CENTER, baseline, 55)
+
             unlock(baseline)
         finally:
             helper.unlink()
@@ -113,11 +124,13 @@ def osd(desktop):
     wallpaper_pixel(desktop)
     base = desktop.until_frame(lambda _: True)
     desktop.step("volume key changes volume and shows the indicator")
+
     with pulse(desktop.env) as events:
         desktop.key("code115")
         assert events.readline() == b"volume 36044\n"
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)
+
     desktop.step("brightness key shows indicator")
     root = desktop.env["WM_PANEL_BACKLIGHT_ROOT"]
     script = f'OSD_BACKLIGHT_ROOT={shlex.quote(root)} exec {installed(desktop, "osd")} "$@"\n'
@@ -128,6 +141,7 @@ def osd(desktop):
         f" Mod+Escape = spawn {osd_path} power\n"
         "}\n"
     )
+
     with shim(desktop, "osd", script), configuration(desktop, bindings):
         desktop.key("code225")
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
@@ -148,6 +162,7 @@ def calibrate(desktop):
     config = desktop.home / "calibration"
     config.write_text("output {\n scale = 1.15\n}\n")
     argv = ["wm-calibrate", "--config", config]
+
     with subprocess.Popen(argv, env=desktop.env) as process:
         try:
             paper = changed(desktop, rect, before)
@@ -160,5 +175,6 @@ def calibrate(desktop):
             if process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
+
     desktop.golden(EDGE, baseline, tolerance=2)
     assert config.read_text() == "output {\n scale = 1.15\n}\n"

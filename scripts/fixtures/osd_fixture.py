@@ -1,6 +1,5 @@
 """Fakes for the osd flows: a Pulse server with a microphone, and a logind on a private bus."""
 
-
 from picker_flow import FONT_CONFIG as PANEL_FONT_CONFIG
 
 SET_SINK_VOLUME = 36

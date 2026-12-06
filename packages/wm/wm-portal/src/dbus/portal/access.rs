@@ -96,6 +96,7 @@ impl Portal {
                     Some(Value::String(text)) if !text.is_empty() => text.clone(),
                     _ => fallback.to_owned(),
                 };
+
                 let request = AccessRequest {
                     handle: handle.clone(),
                     title: title.clone(),
@@ -113,7 +114,9 @@ impl Portal {
 
                 Ok(())
             }
-            _ => self.bus.send(call.error(INVALID_ARGS, "unknown method or arguments")),
+            _ => self
+                .bus
+                .send(call.error(INVALID_ARGS, "unknown method or arguments")),
         }
     }
 

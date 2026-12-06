@@ -135,6 +135,7 @@ impl OutputTarget {
         let functions = &self.graphics.functions;
         let format = self.format.raw();
         let shared = self.graphics.device.modifier_fns.is_some();
+
         let modifiers = if shared {
             self.exportable_modifiers(format, allowed)?
         } else {
@@ -280,6 +281,7 @@ impl OutputTarget {
         if self.graphics.device.modifier_fns.is_none() {
             return Err(Error::other("output target has private memory"));
         }
+
         let info = MemoryGetFdInfoKHR {
             memory: self.memory,
             handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,

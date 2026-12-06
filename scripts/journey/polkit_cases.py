@@ -20,6 +20,7 @@ PATH = "/org/stilra/PolicyKit1/AuthenticationAgent"
 def call_from(connection, member):
     while True:
         message = connection.receive(timeout=10)
+
         if (
             message.header.message_type == MessageType.method_call
             and message.header.fields.get(HeaderFields.member) == member
@@ -44,12 +45,14 @@ def challenge(desktop, connection, agent, cookie, baseline):
     serial = next(connection.outgoing_serial)
     connection.send(request, serial=serial)
     changed(desktop, CENTER, baseline)
+
     return serial
 
 
 def response(connection, serial):
     while True:
         message = connection.receive(timeout=10)
+
         if message.header.fields.get(HeaderFields.reply_serial) == serial:
             return message
 
@@ -85,8 +88,10 @@ def polkit(desktop):
         )
         assert bus.stdout.readline().decode().startswith(address + ",")
         connection = stack.enter_context(closing(open_dbus_connection(address)))
+
         for name in (LOGIN, AUTHORITY):
             assert connection.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
+
         with subprocess.Popen(
             ["stilra-polkit", "--watch-parent"], env=env, stdin=subprocess.PIPE
         ) as agent:
@@ -122,7 +127,9 @@ def polkit(desktop):
                 desktop.golden(CENTER, baseline, tolerance=2)
             finally:
                 agent.stdin.close()
+
                 if agent.poll() is None:
                     unregister = call_from(connection, "UnregisterAuthenticationAgent")
                     connection.send(new_method_return(unregister))
+
                 assert agent.wait(timeout=10) == 0

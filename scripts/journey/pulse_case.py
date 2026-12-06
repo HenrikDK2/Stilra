@@ -35,8 +35,10 @@ class Client(socketserver.StreamRequestHandler):
     def answer(self, command, body):
         if command == 8:  # AUTH
             return number(35)
+
         if command == 9:  # SET_CLIENT_NAME
             return number(3)
+
         if command == 20:  # GET_SERVER_INFO
             return (
                 b"".join(map(string, (b"Journey", b"1", b"user", b"host")))
@@ -45,6 +47,7 @@ class Client(socketserver.StreamRequestHandler):
                 + b"N"
                 + number(335)
             )
+
         if command == 22:  # GET_SINK_INFO_LIST
             volumes = struct.pack(">II", self.server.volume, self.server.volume)
             return (
@@ -65,12 +68,14 @@ class Client(socketserver.StreamRequestHandler):
                 + b"PN"
                 + LATENCY
             )
+
         if command == 36:  # SET_SINK_VOLUME
             assert body[-10:-8] == b"v\x02", body
             self.server.volume = struct.unpack_from(">I", body, len(body) - 8)[0]
             print(f"volume {self.server.volume}", flush=True)
         else:
             assert command in (24, 30, 35), command  # sources, sink inputs, subscribe
+
         return b""
 
 
@@ -78,6 +83,7 @@ class Client(socketserver.StreamRequestHandler):
 def pulse(env):
     socket_path = Path(env["HOME"]) / "pulse"
     command = [sys.executable, Path(__file__).resolve(), socket_path]
+
     with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as peer:
         try:
             assert peer.stdout.readline() == b"ready\n"
@@ -85,6 +91,7 @@ def pulse(env):
         finally:
             peer.terminate()
             peer.wait(timeout=10)
+
             if socket_path.exists():
                 socket_path.unlink()
 

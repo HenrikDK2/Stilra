@@ -1,6 +1,5 @@
 """Mouse settings from `input` blocks, applied live."""
 
-
 from input_devices import EV_KEY
 
 MOUSE = ("mouse", "Test Mouse")

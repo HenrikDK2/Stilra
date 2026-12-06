@@ -11,49 +11,17 @@ from apps import application
 from frame_pixels import Frame
 from input_devices import Pad
 from session_io import recorded_frames
-from visuals import BLUE, config_edit, deadline, desktop_color, first_map, wm_event
-
-
-OUTLINE = bytes((253, 19, 183))
-SUNITY_FILL = (29, 36, 63)
-
-
-def focused_bounds(frame):
-    stride = frame.stride
-    left, top, right, bottom = frame.width, frame.height, 0, 0
-
-    for y in range(frame.height):
-        row = frame.data[y * stride : (y + 1) * stride]
-        start = row.find(OUTLINE)
-
-        if start >= 0 and start % 3 == 0:
-            left = min(left, start // 3)
-            right = max(right, row.rfind(OUTLINE) // 3)
-            top = min(top, y)
-            bottom = y
-
-    if left < right and top < bottom:
-        return left, top, right, bottom
-
-    return None
-
-
-def outline(desktop, message, predicate=lambda bounds: True):
-    bounds = None
-
-    def matches(frame):
-        nonlocal bounds
-        bounds = focused_bounds(frame)
-
-        return bounds is not None and predicate(bounds)
-
-    try:
-        with deadline(message):
-            desktop.until_frame(matches)
-    except AssertionError as error:
-        raise AssertionError(f"{message}; last focused bounds: {bounds}") from error
-
-    return bounds
+from visuals import (
+    BLUE,
+    config_edit,
+    deadline,
+    desktop_color,
+    first_map,
+    focused_bounds,
+    outline,
+    visible_cursor,
+    wm_event,
+)
 
 
 def client(stack, desktop, argv, label):
@@ -68,16 +36,20 @@ def client(stack, desktop, argv, label):
 
 def workspace_cycle(desktop):
     desktop.step("swipe left with three fingers to switch from foot to workspace four")
+
     with closing(Pad(desktop.home / "touchpad")) as pad:
         start = time.monotonic_ns() // 1000
         fingers = [(0, 400, 250), (1, 550, 300), (2, 700, 250)]
         pad.down(start, *fingers)
+
         for index in range(1, 5):
             pad.move(start + index * 10000, *((slot, x - 65 * index, y) for slot, x, y in fingers))
+
         pad.up(start + 45000, 0, 1, 2)
 
     with deadline("configured swipe left foot visible"):
         desktop_color(desktop, BLUE)
+
     desktop.key("Super+1")
     outline(desktop, "foot did not reappear after swipe")
     desktop.step("send the focused foot window through every workspace")
@@ -239,37 +211,6 @@ def keyboard_focus(desktop):
         assert gtk.poll() is None, "Close targeted the GTK4 window instead of Qt6"
 
 
-def visible_cursor(desktop):
-    desktop.step("inspect the dark Sunity pointer in a real output capture")
-    activation = (desktop.home / "activation").read_text().splitlines()[0]
-    assert {"XCURSOR_THEME", "XCURSOR_PATH", "XCURSOR_SIZE"} <= set(activation.split())
-    assert (Path(desktop.env["XCURSOR_PATH"]) / "Sunity-cursors/cursors/left_ptr").is_file()
-
-    def capture():
-        with deadline("grim did not capture the output with its cursor"):
-            frame = Frame.parse(desktop.run("grim", "-c", "-t", "ppm", "-"))
-
-        x = round(400 * frame.width / 1920)
-        y = round(400 * frame.height / 1080)
-
-        return frame.crop(x - 4, y - 4, 36, 36)
-
-    desktop.pointer("move 620 440")
-    baseline = capture()
-
-    try:
-        desktop.pointer("move 400 400")
-        visible = capture()
-        assert visible.max_difference(baseline) > 40, "captured pointer did not become visible"
-        assert any(
-            visible.pixel(x, y) == SUNITY_FILL
-            for y in range(visible.height)
-            for x in range(visible.width)
-        ), "captured pointer did not use the dark Sunity fill"
-    finally:
-        desktop.pointer("move 960 540")
-
-
 def windows(desktop):
     def settings(config):
         if re.search(r"(?m)^\s*outline-active\s*=", config):
@@ -283,6 +224,7 @@ def windows(desktop):
             config = re.sub(r"(?m)^(\s*direct\s*=).*$", r"\1 allow", config)
         else:
             config += "\nscreenshare {\n direct = allow\n}\n"
+
         return (
             config
             + """
@@ -305,6 +247,7 @@ gestures {
             desktop.step("change foot opacity and check the wallpaper behind it")
             point = (850, 480)
             opaque = desktop.until_frame(lambda frame: frame.pixel(*point) != BLUE).pixel(*point)
+
             with config_edit(desktop, lambda config: config + "\nwindow {\n opacity = 50%\n}\n"):
                 desktop.until_frame(
                     lambda frame: all(
@@ -314,7 +257,9 @@ gestures {
                         )
                     )
                 )
+
             desktop.step("reload a two-column layout with a vacant column and outer gaps")
+
             with config_edit(
                 desktop,
                 lambda config: (
@@ -335,6 +280,7 @@ gaps {
                     "layout and gaps did not inset foot in the left half",
                     lambda box: box[1] > tiled[1] + 25 and box[2] < tiled[2] * 0.6,
                 )
+
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             move_and_resize(desktop)
@@ -364,6 +310,7 @@ gaps {
                     wm_event(desktop, command + rb".*msg=exit status: 0", started)
 
             desktop.step("watch foot fade out with the configured close animation")
+
             with (
                 config_edit(
                     desktop,
@@ -379,6 +326,7 @@ gaps {
                 )
                 desktop.key("Super+d")
                 foot.wait(timeout=4)
+
                 with deadline("closing foot showed no intermediate opacity"):
                     assert any(
                         min(foreground[2], BLUE[2]) + 3
@@ -386,7 +334,6 @@ gaps {
                         < max(foreground[2], BLUE[2]) - 3
                         for data in frames
                     )
-                desktop_color(desktop, BLUE)
 
             with deadline("closing foot did not reveal the desktop"):
                 desktop_color(desktop, BLUE)

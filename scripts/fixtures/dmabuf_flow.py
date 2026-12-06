@@ -3,7 +3,6 @@
 import os
 
 
-
 def available():
     if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
         return True

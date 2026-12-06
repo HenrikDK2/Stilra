@@ -155,6 +155,7 @@ impl Dispatch<WmPanelV1, ()> for Monitor {
 pub fn set_mode(floating: bool) -> Result<(), Box<dyn std::error::Error>> {
     let (_, globals, mut queue) = crate::harness::connect::<Monitor>()?;
     let panel: WmPanelV1 = globals.bind(&queue.handle(), 1..=1, ())?;
+
     let mode = if floating {
         panel::Mode::Floating
     } else {

@@ -117,8 +117,10 @@ def terminal(desktop):
         ):
             started = time.monotonic_ns()
             desktop.key("Super+Return")
+
             with deadline("foot never mapped after changing the terminal setting"):
                 first_map(desktop, rb'app_id=Some\("foot"\)', started)
+
             desktop.key("Super+d")
             started = time.monotonic_ns()
             desktop.key("Super+F8")

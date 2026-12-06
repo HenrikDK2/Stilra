@@ -10,7 +10,7 @@ from directory_events import MODIFY, DirectoryEvents
 from files_cases import appearance, click
 from portal_cases import register_app
 from shell_cases import changed, wallpaper_pixel
-from sharing import MONITOR, Bus, Cast, click as click_logical, start_cast
+from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
 
 
 RAIL_DOCK = (12, 118, 70, 56)
@@ -66,6 +66,7 @@ def panel_interactions(desktop, audio):
     desktop.golden(DRAWER, closed, tolerance=12)
 
     desktop.step("show a toast and open notification history")
+
     with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
         rule = MatchRule(interface=NOTIFICATIONS, member="NotificationClosed")
         connection.send_and_get_reply(message_bus.AddMatch(rule))
@@ -77,11 +78,14 @@ def panel_interactions(desktop, audio):
         click(desktop, 280, 1026)
         changed(desktop, DRAWER, history)
         click(desktop, 270, 1031)
+
         while True:
             message = connection.receive(timeout=5)
+
             if message.header.fields.get(HeaderFields.member) == "NotificationClosed":
                 assert message.body[0] == notification
                 break
+
         desktop.key("Escape", "Escape")
 
     desktop.golden(DRAWER, closed, tolerance=12)
@@ -110,12 +114,15 @@ def dashboard_controls(desktop, closed, audio):
     assert audio.readline().startswith(b"volume ")
     level = desktop.home / "backlight/panel/brightness"
     original = level.read_text()
+
     with DirectoryEvents(level.parent, MODIFY) as events:
         click_logical(desktop, 320, top + 122)
         next(name for name in events.names() if name == b"brightness")
+
     assert level.read_text() != original
 
     desktop.step("toggle network and Bluetooth from the dashboard")
+
     with closing(open_dbus_connection(desktop.env["DBUS_SYSTEM_BUS_ADDRESS"])) as connection:
         watch_properties(connection)
         click_logical(desktop, 134, top + 176)
@@ -129,6 +136,7 @@ def dashboard_controls(desktop, closed, audio):
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.step("play or pause the private MPRIS player")
+
     with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
         watch_properties(connection)
         click_logical(desktop, 346, bottom - 100)
@@ -136,6 +144,7 @@ def dashboard_controls(desktop, closed, audio):
             "s",
             "Paused",
         )
+
     desktop.key("Escape")
 
 
@@ -147,8 +156,10 @@ def watch_properties(connection):
 def property_changed(connection, interface, name):
     while True:
         message = connection.receive(timeout=5)
+
         if message.header.fields.get(HeaderFields.member) == "PropertiesChanged":
             changed_interface, properties, _ = message.body
+
             if changed_interface == interface and name in properties:
                 return properties[name]
 
@@ -159,18 +170,24 @@ def sharing_indicator(desktop):
     baseline = appearance(desktop, rail)
     border = (960, 0, 4, 4)
     unshared = appearance(desktop, border)
+
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
         register_app(bus)
         cast = Cast(bus)
+
         try:
-            assert start_cast(desktop, cast, MONITOR, None)["streams"]
-            changed(desktop, rail, baseline)
-            desktop.step("toggle capture privacy and restore the monitor sharing border")
-            active = changed(desktop, border, unshared)
-            desktop.key("Super+Shift+p")
-            desktop.golden(border, unshared)
-            desktop.key("Super+Shift+p")
-            desktop.golden(border, active)
+            ((node, props),) = start_cast(desktop, cast, MONITOR, None)["streams"]
+
+            with consumer(desktop, cast, node, props) as lines:
+                stream_format(lines)
+                changed(desktop, rail, baseline)
+                desktop.step("toggle capture privacy and restore the monitor sharing border")
+                active = desktop.region(border, lambda area: area.pixel(0, 0) == (242, 85, 90))
+                desktop.key("Super+Shift+p")
+                desktop.golden(border, unshared)
+                desktop.key("Super+Shift+p")
+                desktop.golden(border, active)
         finally:
             cast.close()
+
         desktop.golden(rail, baseline, tolerance=2)

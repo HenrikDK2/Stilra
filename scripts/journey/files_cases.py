@@ -65,6 +65,7 @@ def fixture_png():
 
     header = struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)
     scanline = b"\x00" + bytes((235, 21, 161)) * 24
+
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
@@ -102,9 +103,11 @@ def browse(desktop, folder, thumbnail, listed):
     open_screenshots(desktop, folder, listed)
     bookmarks = desktop.home / "config/gtk-3.0"
     bookmarks.mkdir(exist_ok=True)
+
     with DirectoryEvents(bookmarks, CREATE | MODIFY | MOVED_TO) as events:
         desktop.key("Ctrl+d")
         wait_for(events, bookmarks / "bookmarks")
+
     assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
 
     desktop.step("switch file views and see image pixels in the grid thumbnail")
@@ -121,17 +124,21 @@ def operate(desktop, folder, image, target, listed):
     desktop.key("Alt+Return")
     changed(desktop, DIALOG, before)
     desktop.key("Escape")
+
     with DirectoryEvents(folder, DELETE | MOVED_FROM) as events:
         desktop.key("Home", "code111")
         wait_for(events, image)
+
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Ctrl+z")
         wait_for(events, image)
+
     assert image.read_bytes() == fixture_png()
     assert image.stat().st_mode & 0o777 == 0o600
 
     desktop.step("rename screenshot")
     renamed = folder / "renamed.png"
+
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Home", "F2")
         desktop.text("renamed")
@@ -143,17 +150,21 @@ def operate(desktop, folder, image, target, listed):
     desktop.key("Ctrl+c")
     open_home_folder(desktop, target, listed)
     copied = target / renamed.name
+
     with DirectoryEvents(target, MOVED_TO | CREATE) as events:
         desktop.key("Ctrl+v")
         wait_for(events, copied)
+
     assert copied.read_bytes() == fixture_png()
     click(desktop, *ROW)
     desktop.key("Ctrl+x")
     open_screenshots(desktop, folder, listed)
     renamed.unlink()
+
     with DirectoryEvents(folder, MOVED_TO | CREATE) as events:
         desktop.key("Ctrl+v")
         wait_for(events, renamed)
+
     assert renamed.read_bytes() == fixture_png()
     assert not copied.exists()
 
@@ -175,16 +186,20 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.key("Ctrl+a")
     desktop.text("bundle")
     archive = folder / "bundle.zip"
+
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Return")
         wait_for(events, archive)
+
     copied = isolated / archive.name
     copied.write_bytes(archive.read_bytes())
     open_home_folder(desktop, isolated, listed)
+
     with DirectoryEvents(isolated, CREATE | MOVED_TO) as events:
         click(desktop, 800, ROW[1])
         desktop.key("Return")
         wait_for(events, isolated / "renamed.png")
+
     trace(b"files-op-done kind=extract")
     assert (isolated / "renamed.png").read_bytes() == fixture_png()
 
@@ -215,6 +230,7 @@ def removable(desktop, images, listed, trace):
     baseline = appearance(desktop, SIDEBAR)
     command = [sys.executable, Path(__file__).resolve(), desktop.env["DBUS_SYSTEM_BUS_ADDRESS"]]
     env = desktop.env | {"PYTHONPATH": os.pathsep.join(sys.path)}
+
     with subprocess.Popen(command, env=env, stdout=subprocess.PIPE) as peer:
         try:
             assert peer.stdout.readline() == b"ready\n"
@@ -231,6 +247,7 @@ def removable(desktop, images, listed, trace):
         finally:
             if peer.poll() is None:
                 peer.terminate()
+
             peer.wait(timeout=10)
 
 
@@ -261,11 +278,14 @@ def udisks(address):
             service + ".Filesystem": {"MountPoints": ("aay", [])},
         },
     }
+
     with closing(open_dbus_connection(address)) as connection:
         assert connection.send_and_get_reply(message_bus.RequestName(service, 4)).body == (1,)
         print("ready", flush=True)
+
         while True:
             message = connection.receive()
+
             if message.header.fields.get(HeaderFields.member) == "GetManagedObjects":
                 connection.send(new_method_return(message, "a{oa{sa{sv}}}", (objects,)))
 
@@ -284,8 +304,10 @@ def files(desktop):
     broken = desktop.home / "02-Broken"
     broken.mkdir()
     invalid = broken / "broken.zip"
+
     with zipfile.ZipFile(invalid, "w") as archive:
         archive.writestr("payload.txt", b"archive payload")
+
     invalid.write_bytes(invalid.read_bytes().replace(b"archive payload", b"damaged payload"))
     theme = desktop.home / ".icons/Papirus-Dark"
     icons = theme / "48x48/places"
@@ -306,6 +328,7 @@ def files(desktop):
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {"WM_FILES_TRACE": "1", "WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
     desktop.step("launch Files")
+
     with (
         DirectoryEvents(desktop.home, CREATE) as events,
         subprocess.Popen(
@@ -317,6 +340,7 @@ def files(desktop):
             for line in process.stderr:
                 if all(part in line for part in parts):
                     return
+
             raise AssertionError(f"Files exited before tracing {parts!r}")
 
         def listed(path):
