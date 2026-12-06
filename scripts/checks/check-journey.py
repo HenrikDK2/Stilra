@@ -58,7 +58,7 @@ def steps(include_guest=True):
         return
 
     guest = Path("nix/tests/session.nix").read_text()
-    yield from re.findall(r'machine\.subtest\("([^"]+)"\)', guest)
+    yield from re.findall(r'\bwith subtest\("([^"]+)"\):', guest)
 
 
 def main():

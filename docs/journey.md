@@ -69,12 +69,15 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | `bug/electron-dmabuf` | dmabuf-rgba |
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
+| `bug/greetd-command` | authenticate at the greeter |
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/passwd-shell` | terminal |
+| `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
+| `bug/session-teardown` | start Weston after logout |
 | `bug/terminal-blur` | terminal |
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
