@@ -37,6 +37,9 @@ def snapshot_argument(parser):
 
 def git_revision():
     """Return the HEAD revision, marked when the tree has uncommitted changes."""
+    if revision := os.environ.get("WM_BENCH_REVISION"):
+        return revision
+
     try:
         revision = command("git", "rev-parse", "--verify", "--quiet", "HEAD")
 

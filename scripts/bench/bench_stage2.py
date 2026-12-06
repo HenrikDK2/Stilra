@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
-from bench_build import build_snapshot, snapshot_argument
+from bench_build import build_snapshot, git_revision, snapshot_argument
 from bench_deadline import claim_timed, phase
 from bench_report import hostname_hash
 from bench_slot import ACTIVE
@@ -229,7 +229,9 @@ def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=R
 
 def claim_stage2():
     os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
-    claim_timed()
+
+    if not os.environ.get(ACTIVE):
+        claim_timed()
 
     if os.environ.get(ACTIVE) in (None, "none"):
         sys.exit("Stage 2 benchmarks require a pinned CPU slot")
@@ -244,7 +246,27 @@ def write_report(destination, result):
     print(destination, file=sys.stderr)
 
 
-def main():
+def run_sandboxed(destination):
+    # Keep the host slot lock alive while the isolated child inherits the pin.
+    claim_stage2()
+    target = Path(".target")
+    target.mkdir(exist_ok=True)
+    env = os.environ | {"WM_BENCH_REVISION": git_revision()}
+
+    with tempfile.TemporaryDirectory(dir=target) as directory:
+        report = Path(directory) / "stage2.json"
+        status = sp.call(
+            ["scripts/dev/sandbox", sys.executable, __file__, *sys.argv[1:], "--output", report],
+            env=env,
+        )
+
+        if not status:
+            write_report(destination, json.loads(report.read_text()))
+
+    return status
+
+
+def main(*, sandbox=False):
     parser = argparse.ArgumentParser(
         prog="just bench-stage2",
         description=__doc__,
@@ -303,6 +325,9 @@ def main():
     if args.only and args.output is None:
         parser.error("--only requires --output for the partial report")
 
+    if sandbox:
+        return run_sandboxed(destination)
+
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
@@ -327,4 +352,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sandbox = sys.argv[1:2] == ["--sandbox"]
+
+    if sandbox:
+        del sys.argv[1]
+
+    sys.exit(main(sandbox=sandbox))
