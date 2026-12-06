@@ -15,6 +15,10 @@ use stilra_app::{
 };
 
 use super::App;
+use wl::cursor_shapes::{
+    wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
+    wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+};
 
 pub(super) const DEFAULT_SIZE: Size = Size::new(1240, 780);
 
@@ -37,6 +41,7 @@ pub(super) struct Window {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
     pub activation: Option<wl::activation::Activation<App>>,
+    pub cursor_shapes: Option<WpCursorShapeManagerV1>,
     pub frost: stilra_app::Frost,
     pub frost_region: stilra_app::FrostRegion,
     pub role: wl::Window,
@@ -53,6 +58,7 @@ pub(super) struct Window {
 impl Window {
     pub fn new(globals: &Globals, queue: QueueHandle<App>) -> Result<Self, Error> {
         let activation = wl::activation::Activation::bind(globals, &queue);
+        let cursor_shapes = globals.try_bind(&queue, 1);
         let shell = DesktopShell::bind(globals, queue)?;
         let builder = wl::Window::builder()
             .app_id("files")
@@ -85,6 +91,7 @@ impl Window {
             ),
             dialog_shapes: Shapes::default(),
             activation,
+            cursor_shapes,
             frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),
             frost_region: stilra_app::FrostRegion::default(),
             role,
@@ -109,6 +116,8 @@ wl::delegate_xdg!(App);
 wl::delegate_seat!(App);
 delegate_noop!(App: ignore WlSubcompositor);
 delegate_noop!(App: ignore WlSubsurface);
+delegate_noop!(App: ignore WpCursorShapeManagerV1);
+delegate_noop!(App: ignore WpCursorShapeDeviceV1);
 
 impl XdgHandler for App {
     type Key = Role;
@@ -260,9 +269,7 @@ impl SeatHandler for App {
 
     fn keyboard_leave(&mut self, role: Role) {
         if let Role::Properties(id) = role {
-            if let Some(dialog) = self.properties.as_mut().filter(|dialog| dialog.id == id) {
-                dialog.blur();
-            }
+            self.blur_properties(id);
 
             return;
         }

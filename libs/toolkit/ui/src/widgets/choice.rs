@@ -65,9 +65,14 @@ impl<'a> Tab<'a> {
             (false, false) => theme.text2,
         };
 
+        let style = if self.underline {
+            Style::new(14, if state.selected { 600 } else { 400 })
+        } else {
+            BUTTON
+        };
         brush
             .painter
-            .caption(brush.text, self.label, BUTTON, self.rect, ink);
+            .caption(brush.text, self.label, style, self.rect, ink);
 
         if state.focus {
             brush.painter.focus_ring(self.rect, 10, theme);

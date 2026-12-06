@@ -128,6 +128,17 @@ impl<'a, 'p> Brush<'a, 'p> {
             .label_left(self.text, value, style, area, color);
     }
 
+    /// Paint a right-aligned label, fitting height and ellipsizing to the width.
+    pub fn label_right(&mut self, value: &str, style: Style, area: Rect, color: Rgba) {
+        let scale = self.painter.scale();
+
+        if let Some(label) = self.text.ellipsized(value, style, area, scale) {
+            let (_, width) = scale.physical_span(area.x, area.width);
+            let scroll = label.width() - width;
+            label.draw_left(&mut self.painter.canvas, area, scroll, color, scale);
+        }
+    }
+
     /// Center a single line and shrink it to fit the height.
     pub fn label(&mut self, value: &str, style: impl Into<Style>, area: Rect, color: Rgba) {
         self.painter.label(self.text, value, style, area, color);
@@ -230,6 +241,16 @@ impl<'a, 'p> Brush<'a, 'p> {
 
     /// Paint an opaque popover with a soft edge in its transparent margin.
     pub fn shadowed_popover(&mut self, area: Rect, radius: i32, margin: i32) {
+        self.popover_shadow(area, radius, margin);
+        self.frame(
+            area,
+            radius,
+            Self::solid_window_color(self.theme, false),
+            Some(self.theme.border),
+        );
+    }
+
+    pub(super) fn popover_shadow(&mut self, area: Rect, radius: i32, margin: i32) {
         let strength = self.theme.shadow;
 
         for spread in [margin, margin / 2, margin / 4] {
@@ -242,13 +263,6 @@ impl<'a, 'p> Brush<'a, 'p> {
                 },
             );
         }
-
-        self.frame(
-            area,
-            radius,
-            Self::solid_window_color(self.theme, false),
-            Some(self.theme.border),
-        );
     }
 
     /// Paint a rounded fill and an optional one-pixel stroke.

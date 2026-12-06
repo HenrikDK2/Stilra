@@ -109,6 +109,7 @@ impl App {
             }
             PropertyReply::Edited(result) => {
                 state.work.editing = false;
+                let checksum = state.checksum_pending.take();
 
                 match result {
                     Ok(Edited::Renamed(path)) => {
@@ -129,9 +130,25 @@ impl App {
                             .emit(format_args!("files-properties-permissions-saved"));
                         refresh = true;
                     }
-                    Ok(Edited::Ownership) => refresh = true,
-                    Ok(Edited::Checksum(value)) => state.checksum = value,
-                    Err(error) => state.error = Some(error.to_string()),
+                    Ok(Edited::Ownership) => {
+                        self.trace
+                            .emit(format_args!("files-properties-ownership-saved"));
+                        refresh = true;
+                    }
+                    Ok(Edited::Checksum(value)) => {
+                        if let Some(index) = checksum {
+                            state.checksums[index] = Some(value);
+                            self.trace
+                                .emit(format_args!("files-properties-checksum-saved"));
+                        }
+                    }
+                    Err(error) => {
+                        if !state.editing_name {
+                            state.name = TextEdit::new(filename(&state.paths[0]), 0);
+                        }
+
+                        state.error = Some(error.to_string());
+                    }
                 }
 
                 refresh |= std::mem::take(&mut state.work.refresh_pending);

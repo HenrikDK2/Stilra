@@ -1,3 +1,4 @@
+pub(super) mod details;
 mod general;
 pub(super) mod permissions;
 
@@ -5,15 +6,15 @@ use stilra_app::ui::{
     Rect,
     interact::State as Interaction,
     text::Style,
-    widgets::{Brush, Button, DialogFrame, FormRow, Tabs, capacity_bar},
+    widgets::{Brush, Button, DialogFrame, FormRow, SettingsGroup, Tabs, capacity_bar},
 };
 
 use super::{State, TABS, picker};
 use crate::app::list::bytes;
 
-pub(super) const BODY: Style = Style::new(14, 450);
-pub(super) const CAPTION: Style = Style::new(12, 450);
-pub(super) const TITLE: Style = Style::new(14, 650);
+pub(super) const BODY: Style = Style::new(14, 400);
+pub(super) const CAPTION: Style = Style::new(13, 400);
+pub(super) const NAME: Style = Style::new(21, 600);
 
 #[derive(Clone, Copy)]
 pub(super) struct Page(pub Rect);
@@ -27,22 +28,17 @@ impl Page {
         FormRow::new(self.row(offset, height))
     }
 
-    pub fn line(self, brush: &mut Brush, offset: i32) {
-        brush
-            .painter
-            .line(self.row(offset, 1), brush.theme.separator);
+    pub fn group(self, offset: i32, count: usize) -> SettingsGroup {
+        SettingsGroup::new(self.row(offset, 0), count)
     }
 
     pub fn name(self) -> Rect {
-        let left = self.0.x + 140;
-        Rect::new(left, self.0.y + 21, (self.0.right() - left).max(0), 34)
+        let left = self.0.x + 76;
+        Rect::new(left, self.0.y - 126, (self.0.right() - left).max(0), 36)
     }
 
     pub fn owner(self, group: bool) -> Rect {
-        let width = (self.0.width - 14).max(0) / 2;
-        let left = self.0.x + if group { width + 14 } else { 0 };
-
-        Rect::new(left, self.0.y + 47, width, 38)
+        self.group(0, 2).action(usize::from(group))
     }
 
     pub fn permission(self, class: usize, right: usize) -> Rect {
@@ -51,9 +47,9 @@ impl Page {
 
         Rect::new(
             self.0.x + labels + right as i32 * cell,
-            self.0.y + 176 + class as i32 * 46,
+            self.group(128, 4).row(class + 1).y,
             cell,
-            46,
+            SettingsGroup::ROW_HEIGHT,
         )
     }
 }
@@ -70,14 +66,8 @@ pub(super) fn button(brush: &mut Brush, area: Rect, label: &str, primary: bool, 
     );
 }
 
-pub(super) fn footer_button(frame: DialogFrame, primary: bool) -> Rect {
-    let area = frame.footer();
-
-    if primary {
-        area.place(154, 34, 1., 0.5)
-    } else {
-        Rect::new(area.right() - 230, area.y, 68, 34)
-    }
+pub(super) fn footer_button(frame: DialogFrame) -> Rect {
+    frame.footer().place(154, 34, 1., 0.5)
 }
 
 impl State {
@@ -88,15 +78,16 @@ impl State {
         zone: &stilra_time::TimeZone,
         focused: bool,
     ) {
-        frame.paint(brush, &self.title());
-        Tabs::new(frame.tabs(), TABS, self.tab).paint(brush);
+        frame.paint(brush, "Properties");
         let page = Page(frame.content());
+        self.identity(brush, page, self.entry(), focused);
+        Tabs::new(frame.tabs(), TABS, self.tab).paint(brush);
 
         if let Some(picker) = &self.picker {
             picker.paint(brush, self, page);
         } else {
             match self.tab {
-                0 => self.general(brush, page, zone, focused),
+                0 => self.general(brush, page, zone),
                 1 => self.permissions(brush, page),
                 2 => self.details(brush, page),
                 _ => self.storage(brush, page),
@@ -104,75 +95,24 @@ impl State {
         }
 
         if let Some(error) = &self.error {
-            let area = page.row(page.0.height - 2, 22);
-            brush.label_ellipsized(error, CAPTION, area, brush.theme.danger);
+            let top = if self.tab == 2 {
+                self.details_height()
+            } else {
+                page.0.height - 2
+            };
+            let area = page.row(top, 24);
+            brush.label_left(error, CAPTION, area, brush.theme.danger);
         }
 
-        button(brush, footer_button(frame, false), "Close", false, false);
-
-        if self.picker.is_none() {
-            match self.tab {
-                0 if self.paths.len() == 1 => {
-                    let same = self.name.value() == super::filename(&self.paths[0]);
-                    button(
-                        brush,
-                        footer_button(frame, true),
-                        "Save name",
-                        true,
-                        same || self.work.editing,
-                    );
-                }
-                1 => button(
-                    brush,
-                    footer_button(frame, true),
-                    "Apply permissions",
-                    true,
-                    self.changed_mask == 0 || self.work.editing,
-                ),
-                _ => {}
-            }
-        }
-    }
-
-    fn details(&self, brush: &mut Brush, page: Page) {
-        let Some(data) = self.data.as_ref() else {
-            return;
-        };
-
-        let mut offset = 0;
-
-        for line in data.details.iter().take(6) {
-            if let Some((label, value)) = line.split_once("  ") {
-                page.form(offset, 30).paint(brush, label, value, None);
-                offset += 30;
-            }
-        }
-
-        if offset == 0 {
-            brush.label_left(
-                "No media details available",
-                BODY,
-                page.row(0, 30),
-                brush.theme.text2,
+        if self.tab == 1 && self.changed_mask != 0 {
+            button(
+                brush,
+                footer_button(frame),
+                "Apply permissions",
+                true,
+                self.work.editing,
             );
         }
-
-        if data.entries.len() != 1 || !data.entries[0].regular {
-            return;
-        }
-
-        page.line(brush, 202);
-        brush.label_left("Checksum", TITLE, page.row(211, 32), brush.theme.text1);
-        page.form(244, 44)
-            .paint(brush, "SHA-256", "", Some("Calculate"));
-        page.form(288, 44)
-            .paint(brush, "MD5", "", Some("Calculate"));
-        let message = if self.work.editing {
-            "Calculating…"
-        } else {
-            &self.checksum
-        };
-        brush.label_ellipsized(message, CAPTION, page.row(339, 32), brush.theme.text1);
     }
 
     fn storage(&self, brush: &mut Brush, page: Page) {
@@ -222,7 +162,6 @@ impl State {
                 .paint(brush, "Total", &bytes(space.total), None);
         }
 
-        page.line(brush, 175);
         page.form(184, 32)
             .paint(brush, "Filesystem", &storage.filesystem, None);
         page.form(216, 32)
@@ -237,9 +176,9 @@ impl State {
         );
     }
 
-    pub(super) fn open_picker(&mut self, kind: picker::Kind) {
+    pub(super) fn open_picker(&mut self) {
         if let Some(data) = &self.data {
-            self.picker = Some(picker::Picker::new(kind, data));
+            self.picker = Some(picker::Picker::new(data));
         }
 
         self.editing_name = false;

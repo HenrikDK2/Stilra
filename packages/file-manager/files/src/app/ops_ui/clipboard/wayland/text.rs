@@ -27,6 +27,31 @@ impl Mime {
 }
 
 impl App {
+    pub(in crate::app) fn copy_clipboard_text(&mut self, value: &str) {
+        let Some(clipboard) = &mut self.wayland_clipboard else {
+            return;
+        };
+
+        let source = clipboard.manager.create_data_source(
+            &self.window.shell.queue,
+            Payload::Text(Arc::from(value.as_bytes())),
+        );
+
+        for mime in Mime::ALL {
+            source.offer(mime.name().into());
+        }
+
+        clipboard
+            .device
+            .set_selection(Some(&source), self.seat.serial());
+        clipboard.owner = Some(source);
+        clipboard.publishing = true;
+
+        if std::mem::take(&mut clipboard.cut) {
+            self.clipboard_request(Request::CancelCut);
+        }
+    }
+
     pub(in crate::app) fn text_clipboard_key(&mut self, event: KeyEvent) -> bool {
         let (mods, symbol) = Binding::event(event).parts();
 
