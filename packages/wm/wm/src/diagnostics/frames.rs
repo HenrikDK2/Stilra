@@ -10,8 +10,19 @@ pub(crate) struct Frames {
     buckets: [u32; 64],
     count: u32,
     worst_ns: u64,
+    worst_vulkan: Option<VulkanStages>,
     surface_cost: Cell<Option<SurfaceCost>>,
     sampled: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct VulkanStages {
+    pub upload: u64,
+    pub blur: u64,
+    pub draw: u64,
+    pub submit: u64,
+    pub fence_export: u64,
+    pub wait: u64,
 }
 
 #[derive(Clone, Copy)]
@@ -50,6 +61,7 @@ impl Default for Frames {
             buckets: [0; 64],
             count: 0,
             worst_ns: 0,
+            worst_vulkan: None,
             surface_cost: Cell::new(None),
             sampled: false,
         }
@@ -104,6 +116,12 @@ impl Frames {
                 p50_us = self.percentile_us(50),
                 p99_us = self.percentile_us(99),
                 worst_us = self.worst_ns / 1000,
+                upload_us = self.worst_vulkan.map(|stage| stage.upload / 1000),
+                blur_us = self.worst_vulkan.map(|stage| stage.blur / 1000),
+                draw_us = self.worst_vulkan.map(|stage| stage.draw / 1000),
+                submit_us = self.worst_vulkan.map(|stage| stage.submit / 1000),
+                fence_export_us = self.worst_vulkan.map(|stage| stage.fence_export / 1000),
+                wait_us = self.worst_vulkan.map(|stage| stage.wait / 1000),
                 worst_surface = surface.map(|cost| cost.id),
                 worst_surface_paint_us = surface.map(|cost| cost.elapsed_ns / 1000),
                 "compose time exceeded refresh budget"
@@ -119,7 +137,10 @@ impl State {
             return;
         };
 
-        let now = monotonic_ns();
+        self.record_compose(start, monotonic_ns(), None);
+    }
+
+    pub(crate) fn record_compose(&mut self, start: u64, now: u64, stages: Option<VulkanStages>) {
         let elapsed = now.saturating_sub(start);
         let refresh = self
             .outputs
@@ -144,6 +165,9 @@ impl State {
         frames.buckets[micros.ilog2() as usize] += 1;
         frames.count += 1;
 
-        frames.worst_ns = frames.worst_ns.max(elapsed);
+        if elapsed > frames.worst_ns {
+            frames.worst_ns = elapsed;
+            frames.worst_vulkan = stages;
+        }
     }
 }

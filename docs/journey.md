@@ -30,7 +30,7 @@ and checks that the ext region draws and the connection survives.
 
 `windows` checks paint damage, compose time and fake KMS flip cadence during
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
-and scale 1.15.
+and scale 1.15. After logout it checks the Vulkan compose stage records.
 
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.

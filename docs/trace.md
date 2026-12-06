@@ -58,6 +58,7 @@ For component logs and crash reports, see [Diagnostics](behavior.md#diagnostics)
 | `blur-quality` | cache row spacing | costly damage enables compact blur rows |
 | `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
 | `gpu-damage-px` | pixels | total area of headless Vulkan paint rectangles, including target catch-up (`WM_BENCH_COMPOSE=1`) |
+| `gpu-compose-stages` | `upload_ns=<n> blur_ns=<n> draw_ns=<n> submit_ns=<n> fence_export_ns=<n> wait_ns=<n> blur_rects=<n>` | CPU stage times and number of refiltered backdrop rectangles for a successful Vulkan compose (`WM_BENCH_COMPOSE_STAGES=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `blur-prewarm-pending` | surface id | a software paint used the solid backdrop while a wallpaper build ran |
 | `blur-prewarm-ns` | ns | snapshot and filter time for a published wallpaper batch |

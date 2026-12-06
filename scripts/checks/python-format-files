@@ -93,6 +93,7 @@ scripts/bench/bench-planes
 packages/wm/wm-bench/src/desktop_zero_copy.py
 scripts/bench/bench-zero-copy
 scripts/bench/bench-animations
+scripts/bench/bench-compose-stages
 scripts/fixtures/client_protocol_flows.py
 scripts/fixtures/protocol_batch_flows.py
 scripts/lib/bench_slot.py

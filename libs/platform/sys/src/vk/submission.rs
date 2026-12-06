@@ -1,5 +1,5 @@
 use super::ffi::*;
-use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
+use super::{Canvas, QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
@@ -10,6 +10,13 @@ const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 
 /// `VK_TRUE` for `waitAll` in `vkWaitForFences`.
 const WAIT_ALL: u32 = 1;
+
+#[derive(Default)]
+struct Timing {
+    fence_check_ns: u64,
+    submit_ns: u64,
+    export_ns: u64,
+}
 
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
@@ -23,6 +30,7 @@ pub(super) struct Submission {
     semaphore: Handle,
     /// `fence` belongs to a submission that has not been waited for or reset.
     pending: bool,
+    timing: Option<Timing>,
 }
 
 impl Submission {
@@ -35,6 +43,7 @@ impl Submission {
             fence: null_mut(),
             semaphore: null_mut(),
             pending: false,
+            timing: None,
         };
 
         slot.allocate()?;
@@ -102,10 +111,14 @@ impl Submission {
         // SAFETY: reset pool and fence only after the previous submission completes.
         unsafe {
             if self.pending {
-                check(
-                    (dev.functions.status)(dev.device, self.fence),
-                    "graphics fence pending",
-                )?;
+                let check_started = self.timing.as_ref().map(|_| crate::time::monotonic_ns());
+                let status = (dev.functions.status)(dev.device, self.fence);
+
+                if let (Some(timing), Some(started)) = (&mut self.timing, check_started) {
+                    timing.fence_check_ns = crate::time::monotonic_ns() - started;
+                }
+
+                check(status, "graphics fence pending")?;
                 check(
                     (dev.functions.reset)(dev.device, 1, &self.fence),
                     "vkResetFences",
@@ -159,6 +172,10 @@ impl Submission {
 
         let mut fd = -1;
 
+        if let Some(timing) = &mut self.timing {
+            timing.submit_ns = crate::time::monotonic_ns();
+        }
+
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.
         unsafe {
             check((dev.functions.end)(self.command), "vkEndCommandBuffer")?;
@@ -167,6 +184,11 @@ impl Submission {
                 "vkQueueSubmit",
             )?;
             self.pending = true;
+
+            if let Some(timing) = &mut self.timing {
+                timing.export_ns = crate::time::monotonic_ns();
+            }
+
             check(
                 (dev.functions.export)(dev.device, &export, &mut fd),
                 "vkGetSemaphoreFdKHR",
@@ -204,6 +226,22 @@ impl Submission {
         }
 
         Ok(())
+    }
+}
+
+impl Canvas {
+    /// Time fence readiness, CPU submission and fence export for the next frame.
+    pub fn start_submission_timing(&mut self) {
+        self.slot.timing = Some(Timing::default());
+    }
+
+    /// Stop timing and, if export was reached, return the fence check duration
+    /// and the monotonic times before submission and before export, all in ns.
+    pub fn take_submission_timing(&mut self) -> Option<(u64, u64, u64)> {
+        let timing = self.slot.timing.take()?;
+        let boundaries = (timing.fence_check_ns, timing.submit_ns, timing.export_ns);
+
+        (timing.export_ns != 0).then_some(boundaries)
     }
 }
 
