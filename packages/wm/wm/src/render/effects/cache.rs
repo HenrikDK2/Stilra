@@ -2,7 +2,7 @@ mod batch;
 mod build;
 mod prewarm;
 use super::blur::{Grid, TILE};
-use super::sample::{opaque, sample, translucent};
+use super::sample::{Source, opaque};
 use super::tile::{Entry, PendingBackdrop};
 use crate::{
     render::Damage,
@@ -91,7 +91,8 @@ impl Cache {
         });
         self.history.update(scene, dirty, |id, area, dirty| {
             self.tiles.retain(|key, entry| {
-                if entry.sources.contains(&id) && overlaps(entry.input, area) {
+                if overlaps(entry.input, area) && entry.sources.iter().any(|source| source.0 == id)
+                {
                     dirty.add(Rect::new(key.x, key.y, TILE, TILE));
 
                     if key.sole
@@ -120,15 +121,26 @@ impl Cache {
 
     pub fn damage(&mut self, source: u32, area: Rect, dirty: &mut Damage) {
         self.tiles.retain(|key, entry| {
-            if overlaps(entry.input, area) && entry.sources.contains(&source) {
-                self.retained -= entry.bytes();
-                self.invalidated_tiles += 1;
-                self.invalidated_ns = self.invalidated_ns.saturating_add(entry.build_ns);
-                dirty.add(Rect::new(key.x, key.y, TILE, TILE));
-                false
-            } else {
-                true
+            if !overlaps(entry.input, area) {
+                return true;
             }
+
+            let Some((_, input)) = entry.sources.iter().find(|item| item.0 == source) else {
+                return true;
+            };
+
+            self.invalidated_tiles += 1;
+            self.invalidated_ns = self.invalidated_ns.saturating_add(entry.build_ns);
+            dirty.add(Rect::new(key.x, key.y, TILE, TILE));
+
+            // Keep damage and prewarm accounting. Retain the pixels only if
+            // rebuilding the tile and its dependencies would use the same grid.
+            if self.reduced && entry.stable_quality && !overlaps(*input, area) {
+                return true;
+            }
+
+            self.retained -= entry.bytes();
+            false
         });
     }
 

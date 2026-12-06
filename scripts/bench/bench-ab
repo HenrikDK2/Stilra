@@ -201,7 +201,7 @@ def compare(args, directory, stack):
         os.environ["WM_BENCH_FLOW_CLIENT"] = executable(args.flow_client)
 
     config = directory / "config"
-    config.write_text(EFFECTS if args.effects else "")
+    config.write_text(f"wallpaper = off\n{EFFECTS}" if args.effects else "")
     os.environ.update(
         WM_BENCH_CONFIG=str(config),
         WM_BENCH_COMPOSE="1",

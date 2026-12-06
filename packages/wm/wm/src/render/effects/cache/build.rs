@@ -94,11 +94,18 @@ impl Cache {
         let start = stilra_sys::time::monotonic_ns();
         let sources: Vec<_> = lower().collect();
 
-        let row_step = if (self.reduced || s.stack_root.is_some()) && s.effects.frost == 0 {
+        let reduced_step = if s.effects.frost == 0 {
             grid.scale.min(TILE)
         } else {
             1
         };
+
+        let row_step = if self.reduced || s.stack_root.is_some() {
+            reduced_step
+        } else {
+            1
+        };
+
         let mut nested = HashMap::new();
         let direct = crate::effects::backdrop::Image::from_sources(&sources, input, clamp);
 
@@ -120,49 +127,40 @@ impl Cache {
                 above,
             )
         } else {
+            let mut layers: Vec<_> = sources
+                .iter()
+                .map(|&surface| (surface, Source::new(surface), RecentTile::default()))
+                .collect();
+            let mut fetch = |surface: &Surface, tx, ty| {
+                nested
+                    .entry((surface.id, tx, ty))
+                    .or_insert_with(|| self.tile(scene, surface, tx, ty).0)
+                    .clone()
+            };
+
             let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
                 let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
                 let sy = sy.clamp(clamp.y, clamp.y + clamp.h - 1);
                 let mut out = scene.background;
 
-                for p in &sources {
-                    if (p.effects.blur > 0 || p.effects.frost > 0)
-                        && p.blurs_at(sx, sy)
-                        && translucent(p, sx, sy)
-                    {
+                for (surface, source, recent) in &mut layers {
+                    if source.filters(sx, sy) {
                         let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
-                        let entry = nested
-                            .entry((p.id, tx, ty))
-                            .or_insert_with(|| self.tile(scene, p, tx, ty).0);
-                        out = entry.pixel(sx - tx, sy - ty);
+                        let tile = recent.get((tx, ty), || fetch(surface, tx, ty));
+                        out = tile.pixel(sx - tx, sy - ty);
                     }
 
-                    sample(p, sx, sy, &mut out);
+                    source.sample(sx, sy, &mut out);
                 }
 
                 out
             });
             crate::effects::frost::finish(pixels, s.effects.frost)
         };
-        let mut dependencies: Vec<_> = sources.iter().map(|p| p.id).collect();
-        let mut input = input;
-
-        for tile in nested.values() {
-            for id in &tile.sources {
-                if !dependencies.contains(id) {
-                    dependencies.push(*id);
-                }
-            }
-
-            let other = tile.input;
-            let (left, top) = (input.x.min(other.x), input.y.min(other.y));
-            input = Rect::new(
-                left,
-                top,
-                (input.x + input.w).max(other.x + other.w) - left,
-                (input.y + input.h).max(other.y + other.h) - top,
-            );
-        }
+        let mut dependencies: Vec<_> = sources.iter().map(|p| (p.id, input)).collect();
+        let nested_quality_stable = nested.values().all(|tile| tile.stable_quality);
+        let stable_quality = row_step == reduced_step && nested_quality_stable;
+        let input = dependency_bounds(&mut dependencies, input, nested.values());
 
         let build_ns = stilra_sys::time::monotonic_ns() - start;
         self.build_ns = previous.saturating_add(build_ns);
@@ -172,6 +170,7 @@ impl Cache {
             displaced: std::cell::Cell::new(false),
             build_ns,
             row_step,
+            stable_quality,
             pixels,
             sources: dependencies,
             input,
@@ -202,5 +201,44 @@ impl Cache {
             self.retained += bytes;
             self.tiles.insert(key, entry);
         }
+    }
+}
+
+fn dependency_bounds<'a>(
+    sources: &mut Vec<(u32, Rect)>,
+    mut input: Rect,
+    nested: impl Iterator<Item = &'a std::rc::Rc<Entry>>,
+) -> Rect {
+    // A lower tile reads its own backdrop. Its halo belongs only to those sources.
+    for tile in nested {
+        input = input.union(tile.input);
+
+        for &(id, area) in &tile.sources {
+            if let Some((_, existing)) = sources.iter_mut().find(|source| source.0 == id) {
+                *existing = existing.union(area);
+            } else {
+                sources.push((id, area));
+            }
+        }
+    }
+
+    input
+}
+
+/// Reuse the most recent lower tile while walking adjacent taps.
+#[derive(Default)]
+struct RecentTile {
+    coords: (i32, i32),
+    entry: Option<std::rc::Rc<Entry>>,
+}
+
+impl RecentTile {
+    fn get(&mut self, coords: (i32, i32), build: impl FnOnce() -> std::rc::Rc<Entry>) -> &Entry {
+        if self.coords != coords {
+            self.coords = coords;
+            self.entry = None;
+        }
+
+        self.entry.get_or_insert_with(build)
     }
 }

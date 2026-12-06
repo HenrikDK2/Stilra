@@ -8,7 +8,7 @@ import time
 from unittest.mock import patch
 
 import bench_session as bench
-from desktop import keys, motion, motion_delivery, resize
+from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_game import game_fixed_input
@@ -137,6 +137,7 @@ def workloads(renderer):
     yield client_frames, "off"
     yield client_frames, "on"
     yield client_frames_scaled, "off"
+    yield drag_over_tile, "on"
 
     if renderer == "software":
         yield keys, "off"
@@ -255,6 +256,7 @@ def workload_area(scenario, effects):
         idle: "idle",
         client_frames: "effects" if effects == "on" else "compose",
         client_frames_scaled: "compose",
+        drag_over_tile: "effects",
         keys: "input",
         resize: "resize",
     }[scenario]
@@ -318,6 +320,10 @@ def selected_workloads(size, renderer, full, area, only):
 
         if only:
             return
+
+    if area == "effects" and not full:
+        yield drag_over_tile, "on", "effects"
+        yield short_idle, "on", "effects"
 
     if renderer == "vulkan":
         if size == WIDE and area == "compose" and not full:

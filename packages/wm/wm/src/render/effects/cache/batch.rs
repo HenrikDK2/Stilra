@@ -28,7 +28,7 @@ pub(super) fn tile_range(area: Rect) -> Option<Rect> {
     let rows = (area.y + area.h - 1) / TILE - y + 1;
     let count = i64::from(cols) * i64::from(rows);
 
-    (64..=(BYTE_LIMIT / (TILE_BYTES + size_of::<Entry>() + 4)) as i64)
+    (64..=(BYTE_LIMIT / (TILE_BYTES + size_of::<Entry>() + size_of::<(u32, Rect)>())) as i64)
         .contains(&count)
         .then_some(Rect::new(x, y, cols, rows))
 }
@@ -39,6 +39,7 @@ pub(super) struct WallpaperTiles {
     pub(super) source: u32,
     pub(super) generation: u64,
     pub(super) row_step: i32,
+    stable_quality: bool,
 }
 
 impl WallpaperTiles {
@@ -47,6 +48,12 @@ impl WallpaperTiles {
         let (signature, _) = scene.backdrop(target, scene.bounds);
         let radius = target.effects.blur;
         let frost = target.effects.frost;
+
+        let reduced_step = if frost == 0 {
+            Grid::new(radius).scale.min(TILE)
+        } else {
+            1
+        };
 
         Self {
             key: Key {
@@ -60,11 +67,8 @@ impl WallpaperTiles {
             },
             source,
             generation: 0,
-            row_step: if compact && frost == 0 {
-                Grid::new(radius).scale.min(TILE)
-            } else {
-                1
-            },
+            row_step: if compact { reduced_step } else { 1 },
+            stable_quality: compact || reduced_step == 1,
         }
     }
 
@@ -76,6 +80,8 @@ impl WallpaperTiles {
         halo: i32,
         build_ns: u64,
     ) -> (Key, Entry) {
+        let input = Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo);
+
         (
             Key { x, y, ..self.key },
             Entry {
@@ -84,9 +90,10 @@ impl WallpaperTiles {
                 used: Default::default(),
                 build_ns,
                 row_step: self.row_step,
+                stable_quality: self.stable_quality,
                 pixels,
-                sources: vec![self.source],
-                input: Rect::new(x - halo, y - halo, TILE + 2 * halo, TILE + 2 * halo),
+                sources: vec![(self.source, input)],
+                input,
             },
         )
     }

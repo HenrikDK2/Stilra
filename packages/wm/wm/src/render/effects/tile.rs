@@ -96,8 +96,9 @@ pub(super) struct Entry {
     pub used: std::cell::Cell<u64>,
     pub pixels: Vec<Pixel>,
     pub row_step: i32,
+    pub stable_quality: bool,
     pub build_ns: u64,
-    pub sources: Vec<u32>,
+    pub sources: Vec<(u32, Rect)>,
     pub input: Rect,
 }
 
@@ -105,7 +106,7 @@ impl Entry {
     pub fn bytes(&self) -> usize {
         size_of::<Self>()
             + self.pixels.capacity() * size_of::<Pixel>()
-            + self.sources.capacity() * size_of::<u32>()
+            + self.sources.capacity() * size_of::<(u32, Rect)>()
     }
 
     pub fn periodic(&self) -> bool {
