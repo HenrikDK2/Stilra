@@ -15,6 +15,8 @@ mod session;
 pub(in crate::backend::kms) use session::apply;
 pub(crate) mod setup;
 
+mod fake_cursor;
+
 use crate::{
     render::planes::{CursorPath, Format, MAX_OVERLAYS, PlaneModel, Primary, Slot},
     state::State,
