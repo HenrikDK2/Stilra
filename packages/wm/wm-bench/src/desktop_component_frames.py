@@ -35,10 +35,10 @@ class ClientFrames:
         )
         self.recent = deque(maxlen=12)
         self.focused = False
-        surface = self.wait(SURFACE_ROLE)[1]
+        surface = self.wait(SURFACE_ROLE, timed=False)[1]
         self.surface = rf"wl_surface{OBJECT}{surface}"
 
-    def wait(self, pattern):
+    def wait(self, pattern, *, timed=True):
         deadline = CLOCK() + int(TIMEOUT * 1e9)
 
         while (remaining := (deadline - CLOCK()) / 1e9) > 0:
@@ -51,8 +51,14 @@ class ClientFrames:
             self.focused |= bool(re.search(KEYBOARD_ENTER, line))
             match = re.search(pattern, line)
 
-            if match and (stamp := STAMP.match(line)):
-                return round(float(stamp[1]) * 1e6), match[1] if match.lastindex else None
+            if match:
+                stamp = STAMP.match(line)
+
+                if timed and not stamp:
+                    raise ValueError(f"{self.client.args}: missing Wayland timestamp: {line}")
+
+                ns = round(float(stamp[1]) * 1e6) if stamp else None
+                return ns, match[1] if match.lastindex else None
 
         raise TimeoutError(f"{self.client.args}: missing {pattern}\n" + "\n".join(self.recent))
 
@@ -66,7 +72,7 @@ class ClientFrames:
         paint = self.paint(CONFIGURE)
 
         if not self.focused:
-            self.wait(KEYBOARD_ENTER)
+            self.wait(KEYBOARD_ENTER, timed=False)
 
         return paint
 
