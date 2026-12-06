@@ -4,7 +4,7 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 
 | Surface | Journey case |
 | --- | --- |
-| `action/Close` | Pending |
+| `action/Close` | windows |
 | `action/CycleLayout` | windows |
 | `action/Exit` | greeter-login |
 | `action/Float` | windows |
@@ -37,36 +37,36 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `bin/wm-calibrate` | calibrate |
 | `bin/wm-portal` | webrtc-share |
 | `bug/Print` | screenshot-region |
-| `bug/app-stderr` | Pending |
-| `bug/dark-cursor-pointer-size` | Pending |
+| `bug/app-stderr` | logs |
+| `bug/dark-cursor-pointer-size` | windows |
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
 | `bug/greetd-command` | authenticate at the greeter |
 | `bug/last-session` | Pending |
-| `bug/launcher-blur` | Pending |
+| `bug/launcher-blur` | launcher |
 | `bug/menu-hover-icons` | Pending |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
 | `bug/session-teardown` | start Weston after logout |
-| `bug/terminal-blur` | Pending |
+| `bug/terminal-blur` | terminal |
 | `bug/terminal-content` | terminal |
-| `bug/vulkan-drag` | Pending |
+| `bug/vulkan-drag` | windows |
 | `bug/wallpaper-fill` | wallpaper |
 | `config/animations` | Pending |
-| `config/app` | Pending |
+| `config/app` | windows |
 | `config/files` | Pending |
 | `config/gaps` | Pending |
 | `config/gestures` | Pending |
 | `config/idle` | Pending |
-| `config/input` | Pending |
+| `config/input` | windows |
 | `config/keybinds` | Pending |
 | `config/layout` | Pending |
 | `config/output` | wallpaper |
 | `config/panel` | wallpaper |
 | `config/screenshare` | Pending |
-| `config/theme` | Pending |
+| `config/theme` | windows |
 | `config/wallpaper` | wallpaper |
 | `config/window` | Pending |
 | `files/bookmarks` | Pending |
@@ -116,7 +116,7 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `screenshot/save-as` | Pending |
 | `screenshot/undo-redo` | Pending |
 | `screenshot/window` | Pending |
-| `tool/stilra-logs` | greeter-login |
-| `wallpaper/advance` | Pending |
+| `tool/stilra-logs` | logs |
+| `wallpaper/advance` | wallpaper |
 | `wm/gestures` | Pending |
-| `wm/reload` | Pending |
+| `wm/reload` | reload |

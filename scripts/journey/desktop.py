@@ -2,8 +2,6 @@
 
 import os
 import re
-import signal
-import shutil
 import struct
 import subprocess
 import sys
@@ -16,6 +14,9 @@ from session_io import log_lines, recorded_frames
 from directory_events import DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 
 
+import apps
+import visuals
+import windows as window_cases
 from sharing import share_window
 
 
@@ -157,27 +158,9 @@ def files_trash(desktop):
     png.unlink()
 
 
-def known_map_issue(call, name):
-    remaining = signal.alarm(8)
-    started = os.times().elapsed
-
-    try:
-        call()
-    except TimeoutError:
-        print(f"XFAIL {name}: known map or black frame issue", flush=True)
-    finally:
-        signal.alarm(max(1, remaining - int(os.times().elapsed - started)))
-
-
-def wallpaper(desktop):
-    desktop.step("inspect panel and wallpaper")
-    desktop.mapped(b'namespace="panel"')
-    desktop.mapped(b'namespace="wallpaper"')
-    desktop.region((120, 120, 8, 8), lambda crop: crop.pixel(4, 4) == (34, 96, 142))
-
-
 def panel_dashboard(desktop):
     desktop.step("open calendar and dashboard")
+
     for binding in ("Super+n", "Super+s"):
         rect = (80, 90, 460, 420)
         original = desktop.until_frame(lambda _: True).crop(*rect)
@@ -193,104 +176,11 @@ def power_menu(desktop):
     desktop.key("Escape")
 
 
-def launcher(desktop):
-    desktop.step("open launcher and toggle closed")
-    desktop.key("Super+space")
-    desktop.mapped(b"launcher")
-    desktop.key("Super+space")
-
-
 def calibrate(desktop):
     desktop.step("adjust calibration then discard")
+
     with desktop.launch(["wm-calibrate"], b"calibrat"):
         desktop.key("Right", "Return", "Left", "Escape")
-
-
-def terminal(desktop):
-    home = desktop.home
-
-    def alacritty():
-        desktop.key("Super+Return")
-        desktop.mapped(b"Alacritty")
-        desktop.text("echo hi")
-        desktop.key("Return")
-        desktop.text("journeyproof")
-        desktop.key("Return")
-        desktop.until_frame(
-            lambda frame: (
-                (home / "terminal-env").exists()
-                and any(
-                    frame.pixel(x, y)[1] > max(frame.pixel(x, y)[::2]) + 50
-                    for y in range(10, frame.height // 2, 4)
-                    for x in range(10, frame.width // 2, 4)
-                )
-            )
-        )
-        assert (home / "terminal-env").read_text().splitlines() == [
-            desktop.env["SHELL"],
-            "Sunity-cursors",
-        ]
-
-    desktop.step("open Alacritty and type echo hi")
-    known_map_issue(alacritty, "Alacritty")
-    if (home / "terminal-env").exists():
-        desktop.text("exit")
-        desktop.key("Return")
-        (home / "terminal-env").unlink()
-
-
-def windows(desktop):
-    desktop.step("open foot and move GTK and Qt windows")
-
-    with desktop.launch(["foot"], rb'app_id=Some\("foot"\)'):
-
-        with desktop.launch(["zenity", "--entry", "--title=Journey"], b"zenity"):
-            desktop.text("journey")
-            desktop.step("move resize and tile windows")
-            desktop.key("Super+t")
-            desktop.pointer(
-                "key 125 down",
-                "drag left 1200 480",
-                "move 1310 520",
-                "button left up",
-                "drag right 1250 500",
-                "move 1400 540",
-                "button right up",
-                "key 125 up",
-            )
-            for direction in ("Left", "Right", "Up", "Down"):
-                desktop.key("Super+" + direction, "Super+Shift+" + direction)
-            desktop.key("Super+Tab", "Super+Shift+Tab", "Super+f", "Super+f")
-            desktop.step("send window across workspaces")
-            for digit in "2345678901":
-                desktop.key("Super+Shift+" + digit, "Super+" + digit)
-            desktop.key("Super+Shift+space")
-
-        with desktop.launch(["kdialog", "--inputbox", "Journey"], b"kdialog"):
-            desktop.key("Super+Left", "Super+Right")
-
-
-
-def browser(desktop):
-    home = desktop.home
-    page = home / "journey.html"
-    page.write_text('<body style="background:#25a041"><h1>Journey</h1></body>')
-    profile = home / "firefox-profile"
-    profile.mkdir()
-    (profile / "user.js").write_text('user_pref("browser.aboutwelcome.enabled", false);')
-
-    def firefox():
-        with desktop.launch(
-            ["firefox", "--offline", "--no-remote", "--kiosk", "--profile", profile, page.as_uri()],
-            b"firefox",
-        ):
-            desktop.region((400, 400, 12, 12), lambda area: area.pixel(5, 5) == (37, 160, 65))
-
-    desktop.step("open Firefox local page")
-    known_map_issue(firefox, "Firefox")
-    page.unlink()
-    shutil.rmtree(profile)
-
 
 
 def webrtc_share(desktop):
@@ -299,7 +189,36 @@ def webrtc_share(desktop):
 
 
 def greeter_login(desktop):
-    assert (desktop.home / "activation").read_text().startswith("dbus-update-activation-environment")
+    activation = (desktop.home / "activation").read_text()
+    assert activation.startswith("dbus-update-activation-environment")
+
+
+def terminal(desktop):
+    apps.terminal(desktop)
+
+
+def browser(desktop):
+    apps.browser(desktop)
+
+
+def launcher(desktop):
+    apps.launcher(desktop)
+
+
+def application_logs(desktop):
+    apps.application_logs(desktop)
+
+
+def wallpaper(desktop):
+    visuals.wallpaper(desktop)
+
+
+def reload_config(desktop):
+    visuals.reload_config(desktop)
+
+
+def windows(desktop):
+    window_cases.windows(desktop)
 
 
 CASES = {
@@ -315,4 +234,6 @@ CASES = {
     "osd-power": power_menu,
     "launcher": launcher,
     "calibrate": calibrate,
+    "logs": application_logs,
+    "reload": reload_config,
 }

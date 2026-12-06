@@ -1,0 +1,147 @@
+"""Verify rendered wallpaper, blur and configuration changes."""
+
+import os
+import re
+import signal
+import time
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from session_io import log_lines
+
+
+BLUE = (34, 96, 142)
+RED = (190, 48, 36)
+
+
+@contextmanager
+def deadline(message, seconds=4):
+    remaining = signal.alarm(seconds)
+    started = time.monotonic()
+
+    try:
+        yield
+    except TimeoutError as error:
+        raise AssertionError(message) from error
+    finally:
+        signal.alarm(max(1, remaining - int(time.monotonic() - started)) if remaining else 0)
+
+
+def wm_event(desktop, pattern, after):
+    with ExitStack() as stack:
+        for row in log_lines(desktop.log, stack):
+            timestamp = re.search(rb"\bmono_ns=(\d+)", row)
+
+            if timestamp and int(timestamp[1]) >= after and re.search(pattern, row):
+                return row
+
+
+def first_map(desktop, label, after):
+    return wm_event(desktop, label + rb".*msg=first map", after)
+
+
+@contextmanager
+def config_edit(desktop, change):
+    config = Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra/config"
+    original = config.read_text()
+
+    def save(text):
+        edited = config.with_suffix(".journey")
+        edited.write_text(text)
+        started = time.monotonic_ns()
+        os.replace(edited, config)
+
+        with deadline("wm did not apply the config edit"):
+            wm_event(desktop, rb'result="ok" .*msg=configuration reload finished', started)
+
+    try:
+        save(change(original))
+        yield
+    finally:
+        save(original)
+
+
+def replace_wallpaper(config, settings):
+    return re.sub(r"(?m)^wallpaper \{[^}]*\}", "wallpaper {\n" + settings + "\n}", config)
+
+
+def ppm(path, width, height, colors):
+    path.write_bytes(
+        f"P6\n{width} {height}\n255\n".encode() + b"".join(bytes(color) for color in colors)
+    )
+
+
+def desktop_color(desktop, color):
+    return desktop.until_frame(
+        lambda frame: all(
+            frame.pixel(x, y) == color
+            for x, y in ((120, 120), (frame.width - 30, 30), (frame.width - 30, frame.height - 30))
+        )
+    )
+
+
+def wallpaper(desktop):
+    desktop.step("show a folder slideshow and observe the next image")
+
+    with TemporaryDirectory(dir=desktop.home) as directory:
+        folder = Path(directory)
+        ppm(folder / "01.ppm", 1, 4, [BLUE, RED, RED, BLUE])
+        ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
+        settings = (
+            f"path = {folder}\nmode = fill\ninterval = 300ms\norder = sorted\ntransition = none"
+        )
+
+        with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
+            with deadline("wallpaper did not center-crop the slideshow image and advance"):
+                desktop_color(desktop, RED)
+                desktop_color(desktop, BLUE)
+
+    desktop_color(desktop, BLUE)
+
+
+def reload_config(desktop):
+    desktop.step("edit wallpaper color in the running session and restore it")
+
+    with config_edit(
+        desktop, lambda config: replace_wallpaper(config, "mode = solid\ncolor = #be3024")
+    ):
+        with deadline("saved config did not change the desktop"):
+            desktop_color(desktop, RED)
+
+    desktop_color(desktop, BLUE)
+
+
+@contextmanager
+def blur_backdrop(desktop):
+    with TemporaryDirectory(dir=desktop.home) as directory:
+        image = Path(directory) / "edge.ppm"
+        image.write_bytes(b"P6\n1920 1080\n255\n" + (bytes(RED) * 960 + bytes(BLUE) * 960) * 1080)
+        settings = f"path = {image}\nmode = fill"
+
+        with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
+            with deadline("sharp wallpaper edge did not render"):
+                desktop.until_frame(
+                    lambda frame: (
+                        frame.pixel(120, 120) == RED and frame.pixel(frame.width - 30, 120) == BLUE
+                    )
+                )
+
+            yield
+
+    desktop_color(desktop, BLUE)
+
+
+def edge_is_blurred(frame, y, minimum_contrast):
+    center = frame.width // 2
+    left = frame.pixel(center - 40, y)
+    right = frame.pixel(center + 40, y)
+    near_left = frame.pixel(center - 4, y)
+    near_right = frame.pixel(center + 4, y)
+    contrast = left[0] - right[0]
+
+    return (
+        contrast > minimum_contrast
+        and left[0] - near_left[0] >= 5
+        and near_right[0] - right[0] >= 5
+    )

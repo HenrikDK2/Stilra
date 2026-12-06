@@ -1,0 +1,275 @@
+"""Drive the session's terminal, launcher, browser and Files app launches."""
+
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import time
+from contextlib import ExitStack, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from directory_events import CREATE, MOVED_TO, DirectoryEvents
+from session_io import log_lines
+from visuals import blur_backdrop, config_edit, deadline, edge_is_blurred, first_map
+
+
+@contextmanager
+def application(desktop, argv):
+    child = subprocess.Popen(argv, env=desktop.env)
+
+    try:
+        yield child
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            child.wait(timeout=5)
+
+
+def green_output(frame):
+    return any(
+        green > max(red, blue) + 60
+        for y in range(24, frame.height // 2, 4)
+        for x in range(80, frame.width // 2, 4)
+        for red, green, blue in (frame.pixel(x, y),)
+    )
+
+
+def shell_command(desktop, proof):
+    with DirectoryEvents(proof.parent, MOVED_TO) as events:
+        desktop.text("journeyproof")
+        desktop.key("Return")
+
+        if not proof.exists():
+            assert os.fsencode(proof.name) in events.names(timeout=3), (
+                "terminal command did not run"
+            )
+
+    with deadline("typed command ran but green output did not appear"):
+        desktop.until_frame(green_output)
+
+    assert proof.read_text().splitlines() == [
+        desktop.env["SHELL"],
+        "Sunity-cursors",
+        "24",
+        desktop.env["PATH"],
+        "journey-profile",
+    ]
+    proof.unlink()
+
+
+def terminal(desktop):
+    desktop.step("type a shell command in Alacritty and verify environment and KDE blur")
+    config = Path(desktop.env["XDG_CONFIG_HOME"])
+    shell = Path(desktop.env["SHELL"]).name
+    profile = config / "fish/conf.d/journey.fish" if shell == "fish" else desktop.home / ".profile"
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    original = profile.read_bytes() if profile.exists() else None
+    proof = desktop.home / "terminal-env"
+    command = desktop.home / "bin/journeyproof"
+    original_command = command.read_bytes()
+    command.write_text(
+        "#!/bin/sh\n"
+        "printenv SHELL XCURSOR_THEME XCURSOR_SIZE PATH JOURNEY_PROFILE"
+        ' > "$HOME/terminal-env.tmp"\n'
+        'mv "$HOME/terminal-env.tmp" "$HOME/terminal-env"\n'
+        'printf "\\033[48;2;8;232;29m    journey output    \\033[0m\\n"\n'
+    )
+    profile.write_text(
+        "set -gx JOURNEY_PROFILE journey-profile\n"
+        if shell == "fish"
+        else "export JOURNEY_PROFILE=journey-profile\n"
+    )
+
+    try:
+        with blur_backdrop(desktop):
+            started = time.monotonic_ns()
+            desktop.key("Super+Return")
+
+            try:
+                try:
+                    with deadline("Alacritty never mapped after Super+Return"):
+                        first_map(desktop, rb'app_id=Some\("(?i:alacritty)"\)', started)
+                except AssertionError as error:
+                    log = desktop.log.parent / "apps/alacritty.log"
+
+                    if log.is_file():
+                        raise AssertionError(f"{error}\n{log.read_text()[-1500:]}") from error
+
+                    raise
+
+                shell_command(desktop, proof)
+
+                with deadline("Alacritty opacity 0.7 did not blur the sharp wallpaper edge"):
+                    desktop.until_frame(lambda frame: edge_is_blurred(frame, frame.height // 2, 20))
+            finally:
+                desktop.key("Super+d")
+
+        desktop.step("type a shell command in foot")
+
+        with config_edit(
+            desktop, lambda text: re.sub(r"(?m)^terminal\s*=.*$", "terminal = foot", text)
+        ):
+            started = time.monotonic_ns()
+            desktop.key("Super+Return")
+
+            try:
+                with deadline("foot never mapped after changing the terminal setting"):
+                    first_map(desktop, rb'app_id=Some\("foot"\)', started)
+
+                shell_command(desktop, proof)
+            finally:
+                desktop.key("Super+d")
+    finally:
+        command.write_bytes(original_command)
+        proof.unlink(missing_ok=True)
+        proof.with_suffix(".tmp").unlink(missing_ok=True)
+
+        if original is None:
+            profile.unlink(missing_ok=True)
+        else:
+            profile.write_bytes(original)
+
+
+def browser(desktop):
+    desktop.step("load an offline Firefox page and inspect its pixels")
+
+    with TemporaryDirectory(dir=desktop.home) as directory:
+        root = Path(directory)
+        page = root / "journey.html"
+        page.write_text('<body style="background:#25a041"><h1>Journey</h1></body>')
+        profile = root / "profile"
+        profile.mkdir()
+        (profile / "user.js").write_text(
+            'user_pref("browser.aboutwelcome.enabled", false);\n'
+            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+        )
+        started = time.monotonic_ns()
+
+        args = [
+            "firefox",
+            "--offline",
+            "--no-remote",
+            "--kiosk",
+            "--profile",
+            profile,
+            page.as_uri(),
+        ]
+
+        with application(desktop, args):
+            with deadline("Firefox never mapped its local page", seconds=12):
+                first_map(desktop, rb'app_id=Some\("[^"]*(?i:firefox)[^"]*"\)', started)
+
+            with deadline("Firefox mapped but content stayed black or missed the page color", 8):
+                desktop.region((400, 400, 12, 12), lambda area: area.pixel(5, 5) == (37, 160, 65))
+
+
+def launcher(desktop):
+    desktop.step("toggle the layer launcher and inspect content over blurred wallpaper")
+
+    with blur_backdrop(desktop):
+        area = (710, 310, 500, 380)
+        baseline = desktop.until_frame(lambda _: True).crop(*area)
+        started = time.monotonic_ns()
+        desktop.key("Super+space")
+
+        with deadline("LookApp never mapped after Super+Space"):
+            first_map(desktop, rb'namespace="lookapp"', started)
+
+        def contents(frame):
+            return frame.crop(*area).max_difference(baseline) > 60 and any(
+                edge_is_blurred(frame, y, 4)
+                for y in range(frame.height // 4, frame.height * 3 // 4, 8)
+            )
+
+        try:
+            with deadline("LookApp mapped without visible content over blurred wallpaper"):
+                desktop.until_frame(contents)
+        finally:
+            desktop.key("Super+space")
+
+            with deadline("second Super+Space did not dismiss LookApp"):
+                desktop.golden(area, baseline, tolerance=2)
+
+
+def application_logs(desktop):
+    desktop.step("open a MIME handler from Files and close Files before the handler writes stderr")
+
+    with TemporaryDirectory(dir=desktop.home) as directory:
+        root = Path(directory)
+        folder = root / "folder"
+        folder.mkdir()
+        (folder / "test.journey-log").touch()
+        data = Path(desktop.env["XDG_DATA_HOME"])
+        entry = data / "applications/journey-stderr.desktop"
+        mime = data / "mime/globs2"
+        mime.parent.mkdir(exist_ok=True)
+        original_mime = mime.read_bytes() if mime.exists() else None
+        associations = Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list"
+        original_associations = associations.read_bytes() if associations.exists() else None
+        gate = root / "write-stderr"
+        marker = b"journey stderr after Files exited"
+        writer = root / "journey-stderr"
+        app_log = desktop.log.parent / "apps/journey-stderr.log"
+        os.mkfifo(gate)
+        writer.write_text(f'#!/bin/sh\nread -r line < "{gate}"\nprintf "%s\\n" "$line" >&2\n')
+        writer.chmod(0o700)
+        entry.write_text(
+            f"[Desktop Entry]\nType=Application\nName=Journey stderr\nExec={writer} %f\n"
+            "MimeType=application/x-journey-stderr;\n"
+        )
+        globs = b"100:application/x-journey-stderr:*.journey-log\n"
+        mime.write_bytes((original_mime or b"") + globs)
+        associations.write_bytes(
+            (original_associations or b"") + b"\n[Default Applications]\n"
+            b"application/x-journey-stderr=journey-stderr.desktop;\n"
+        )
+
+        try:
+            started = time.monotonic_ns()
+
+            with application(desktop, ["files", folder]) as files:
+                with deadline("Files did not open the fixture directory"):
+                    first_map(desktop, rb'app_id=Some\("files"\)', started)
+
+                with DirectoryEvents(app_log.parent, CREATE) as events:
+                    desktop.key("Down", "Return")
+
+                    if not app_log.exists():
+                        assert os.fsencode(app_log.name) in events.names(timeout=4), (
+                            "Files did not launch handler"
+                        )
+
+                desktop.key("Ctrl+w")
+                assert files.wait(timeout=4) == 0, "Files did not exit cleanly"
+
+            with deadline("handler did not write stderr after Files exited"), ExitStack() as stack:
+                with gate.open("wb") as stream:
+                    stream.write(marker + b"\n")
+
+                assert marker + b"\n" in log_lines(app_log, stack)
+
+            desktop.step("read problem summary and inspect the support bundle")
+            cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
+            problems = desktop.run("bash", cli, "--problems")
+            assert re.search(rb"Renderer software|Renderer vulkan", problems), problems
+            assert b"level=Error" not in problems, problems
+            bundle = root / "support.tar.gz"
+            desktop.run("bash", cli, "--bundle", bundle)
+
+            with tarfile.open(bundle) as archive:
+                assert marker in archive.extractfile("./apps/journey-stderr.log").read()
+        finally:
+            entry.unlink()
+            app_log.unlink(missing_ok=True)
+
+            if original_mime is None:
+                mime.unlink()
+            else:
+                mime.write_bytes(original_mime)
+
+            if original_associations is None:
+                associations.unlink()
+            else:
+                associations.write_bytes(original_associations)

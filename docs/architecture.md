@@ -84,6 +84,9 @@ libs/                shared libraries
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           host and guest case workers, each with a private headless login
+    apps.py          terminal, launcher, browser and application logs
+    visuals.py       wallpaper, frame predicates and config reload
+    windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, Stage 2 capture and comparisons
   lib/               shared script helpers
