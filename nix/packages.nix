@@ -125,6 +125,7 @@ let
       service=org.freedesktop.FileManager1.service
       install -Dm644 "$data/$service" "$out/share/dbus-1/services/$service"
       substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
+      wrapProgram "$out/bin/files" --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]}
     '';
   };
 

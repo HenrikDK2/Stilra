@@ -21,6 +21,7 @@ const NAMES: &[(IconKind, &str)] = &[
     (IconKind::Monitor, "user-desktop"),
     (IconKind::Folder, "folder"),
     (IconKind::File, "text-x-generic"),
+    (IconKind::Executable, "application-x-executable"),
     (IconKind::Download, "folder-download"),
     (IconKind::Headphones, "folder-music"),
     (IconKind::Picture, "folder-pictures"),

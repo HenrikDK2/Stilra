@@ -52,6 +52,7 @@ pub enum IconKind {
     Home,
     Folder,
     File,
+    Executable,
     Download,
     Picture,
     Trash,

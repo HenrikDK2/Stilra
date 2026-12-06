@@ -21,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 mod app_child;
+mod appimage;
 mod applications;
 mod associations;
 mod dirs;
@@ -35,11 +36,15 @@ mod sessions;
 pub use sessions::wayland_sessions;
 
 pub use app_child::AppChild;
+pub use appimage::read_app_image_icon;
 pub use applications::Applications;
 pub use associations::MimeHandlers;
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use groups::{AppGroup, AppGroups};
-pub use launch::{Children, Launch, default_terminal, executable, is_executable, is_runnable_file};
+pub use launch::{
+    Children, Launch, default_terminal, executable, is_app_image, is_executable, is_runnable_file,
+};
+
 pub use locale::Locale;
 pub use mime::MimeGlobs;

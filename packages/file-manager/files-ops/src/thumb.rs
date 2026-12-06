@@ -9,6 +9,7 @@ use std::{
     },
 };
 
+use stilra_desktop::{is_app_image, read_app_image_icon};
 use stilra_os::{mountinfo, xdg};
 use stilra_sys::{fs::open_regular, time::monotonic_ns};
 
@@ -137,12 +138,19 @@ fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)>
     } = request;
     let file = open_regular(path).ok()?;
     let metadata = file.metadata().ok()?;
+    let app_image = is_app_image(path);
 
-    if metadata.len() > limits.bytes || request.cancelled() {
+    if limits.bytes == 0 || (!app_image && metadata.len() > limits.bytes) || request.cancelled() {
         return None;
     }
 
-    let key = Key::new(&metadata, *size);
+    let source_key = Key::new(&metadata, *size);
+
+    let key = if app_image {
+        source_key.with_variant(limits.bytes)
+    } else {
+        source_key
+    };
     let mut disk = disk;
 
     if let Some(cache) = disk.as_mut() {
@@ -155,9 +163,16 @@ fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)>
         }
     }
 
-    let mut bytes = Vec::new();
-    let mut reader = file.take(limits.bytes.saturating_add(1));
-    reader.read_to_end(&mut bytes).ok()?;
+    let bytes = if app_image {
+        read_app_image_icon(&file, limits.bytes)?
+    } else {
+        let mut bytes = Vec::new();
+        (&file)
+            .take(limits.bytes.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .ok()?;
+        bytes
+    };
 
     if bytes.len() as u64 > limits.bytes || request.cancelled() {
         return None;
@@ -165,7 +180,7 @@ fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)>
 
     let tile = Tile::decode(&bytes, *size, limits.pixels).ok()?;
 
-    if !request.cancelled() && Key::new(&reader.get_ref().metadata().ok()?, *size) == key {
+    if !request.cancelled() && Key::new(&file.metadata().ok()?, *size) == source_key {
         if let Some(cache) = disk {
             let _ = cache.insert(key, &tile, limits.disk);
         }

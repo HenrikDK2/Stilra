@@ -22,9 +22,10 @@ impl Grid {
             .paint(brush, |index| {
                 let id = entries.visible()[index];
                 let kind = entries.kind(id).unwrap_or(Kind::Other);
-                let mut item = GridItem::new(preview(kind, thumbs.tiles.get(id)));
+                let name = entries.name(id);
+                let mut item = GridItem::new(preview(kind, name, thumbs.tiles.get(id)));
 
-                if let Some(name) = entries.name(id) {
+                if let Some(name) = name {
                     item = item.label(name.to_string_lossy());
                 }
 

@@ -226,7 +226,8 @@ impl App {
             (view.ahead.clone(), Priority::Prefetch),
         ] {
             for &id in &entries.visible()[range] {
-                if entries.kind(id) != Some(Kind::File) || !entries.name(id).is_some_and(image_name)
+                if entries.kind(id) != Some(Kind::File)
+                    || !entries.name(id).is_some_and(preview_name)
                 {
                     continue;
                 }
@@ -326,8 +327,14 @@ impl App {
     }
 }
 
-fn image_name(name: &OsStr) -> bool {
-    let Some(extension) = Path::new(name).extension() else {
+fn preview_name(name: &OsStr) -> bool {
+    let path = Path::new(name);
+
+    if stilra_desktop::is_app_image(path) {
+        return true;
+    }
+
+    let Some(extension) = path.extension() else {
         return false;
     };
 

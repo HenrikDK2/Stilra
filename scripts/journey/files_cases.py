@@ -8,7 +8,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
-from files_fixture import corrupt_archive, fixture_png
+from files_fixture import (
+    APPIMAGE_RGB,
+    EXECUTABLE_RGB,
+    corrupt_archive,
+    fixture_appimages,
+    fixture_icon_theme,
+    fixture_png,
+)
 from shell_cases import changed
 
 
@@ -291,17 +298,9 @@ def files(desktop):
     broken = desktop.home / "02-Broken"
     broken.mkdir()
     corrupt_archive(broken / "broken.zip")
-    theme = desktop.home / ".icons/Papirus-Dark"
-    icons = theme / "48x48/places"
-    icons.mkdir(parents=True)
-    (theme / "index.theme").write_text(
-        "[Icon Theme]\nName=Journey\nDirectories=48x48/places\n\n"
-        "[48x48/places]\nSize=48\nType=Fixed\nContext=Places\n"
-    )
-    (icons / "user-home.svg").write_text(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48">'
-        '<path fill="#ec15a1" d="M0 22 24 0 48 22V48H0Z"/></svg>'
-    )
+    appimages = desktop.home / "03-AppImages"
+    fixture_appimages(appimages)
+    fixture_icon_theme(desktop.home / ".icons/Papirus-Dark")
     config = desktop.home / "files-journey.conf"
     config.write_text(
         "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
@@ -341,6 +340,10 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             run_files(desktop, target, listed, trace)
+            desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
+            open_home_folder(desktop, appimages, listed, row=3)
+            desktop.region((240, 97, 360, 34), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
+            desktop.region((240, 131, 360, 34), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
             browse(desktop, folder, image, listed)
             inspect_menu(desktop)
             operate(desktop, folder, image, target, listed, trace)

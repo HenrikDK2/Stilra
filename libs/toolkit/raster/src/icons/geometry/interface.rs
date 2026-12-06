@@ -20,13 +20,18 @@ pub(super) fn build(kind: IconKind, outline: &mut Path) {
             );
             outline.close();
         }
-        IconKind::File => {
+        IconKind::File | IconKind::Executable => {
             polyline(
                 outline,
                 &[(5., 21.), (5., 3.), (13., 3.), (19., 9.), (19., 21.)],
             );
             outline.close();
             polyline(outline, &[(13., 3.), (13., 9.), (19., 9.)]);
+
+            if kind == IconKind::Executable {
+                polyline(outline, &[(10., 11.), (15., 14.5), (10., 18.)]);
+                outline.close();
+            }
         }
         IconKind::Download => {
             polyline(outline, &[(12., 3.), (12., 15.)]);
