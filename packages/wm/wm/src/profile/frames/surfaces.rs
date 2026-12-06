@@ -27,6 +27,7 @@ pub(super) struct Surfaces<'a> {
     presented: HashSet<(u64, u64, u64)>,
     first_receipts: HashMap<u64, u64>,
     first_presents: HashMap<u64, (u64, u64, u64)>,
+    owners: HashMap<u64, (u64, u64)>,
 }
 
 impl<'a> Surfaces<'a> {
@@ -41,6 +42,7 @@ impl<'a> Surfaces<'a> {
         let mut previous_receipts = HashMap::new();
         let mut first_receipts = HashMap::new();
         let mut first_presents = HashMap::new();
+        let mut owners = HashMap::new();
         let presents: HashMap<_, _> = snapshot
             .samples()
             .iter()
@@ -71,6 +73,10 @@ impl<'a> Surfaces<'a> {
                 }
                 "buffer-ready" => {
                     ready.insert((sample.args[0], sample.args[1]), sample.timestamp_ns);
+                }
+                "surface-owner" => {
+                    let [surface, pid, ticks, _] = sample.args;
+                    owners.insert(surface, (pid, ticks));
                 }
                 "frame-surface" => {
                     let [frame, output, surface, _] = sample.args;
@@ -111,6 +117,7 @@ impl<'a> Surfaces<'a> {
             presented: HashSet::new(),
             first_receipts,
             first_presents,
+            owners,
         }
     }
 
@@ -157,6 +164,12 @@ impl<'a> Surfaces<'a> {
                 Some(visible) => write!(out, "{visible}")?,
                 None => out.write_all(b"null")?,
             }
+
+            let (pid, ticks) = self.owners.get(&id).copied().unwrap_or((0, u64::MAX));
+            out.write_all(br#","owner_pid":"#)?;
+            optional(out, (pid != 0).then_some(pid))?;
+            out.write_all(br#","owner_process_start_ticks":"#)?;
+            optional(out, (ticks != u64::MAX).then_some(ticks))?;
 
             let commit = self.commits.get(&(id, generation));
             out.write_all(br#","commit_received_ns":"#)?;

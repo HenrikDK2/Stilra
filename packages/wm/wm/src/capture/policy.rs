@@ -40,6 +40,7 @@ pub(crate) enum Verdict {
 /// Client data of every public client: its executable and what the user answered.
 pub(crate) struct Origin {
     pub(crate) pid: Option<u32>,
+    pub(crate) process_start_ticks: Option<u64>,
     /// `/proc/<pid>/exe` at connect time; empty when it cannot be read.
     pub(crate) exe: String,
     /// The list global is not advertised: `deny` applied when the client connected.
@@ -80,6 +81,7 @@ impl Origin {
 
         Self {
             pid,
+            process_start_ticks: pid.and_then(crate::profile::surfaces::owner_start_ticks),
             list_hidden: policy.mode(&exe) == Direct::Deny,
             trusted: false,
             panel: false,

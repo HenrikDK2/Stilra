@@ -2,6 +2,7 @@ use std::{
     io::{self, Write},
     path::PathBuf,
 };
+use wayland_server::Resource;
 
 pub enum Event {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
@@ -170,6 +171,20 @@ impl crate::State {
                             surface.commit_generation,
                         ]
                     );
+
+                    stilra_trace::profile::observe(false, || {
+                        let client = surface.obj.client()?;
+                        let origin = client.get_data::<crate::capture::policy::Origin>()?;
+                        Some((
+                            "surface-owner",
+                            [
+                                u64::from(surface.id),
+                                origin.pid.map_or(0, u64::from),
+                                origin.process_start_ticks.unwrap_or(u64::MAX),
+                                0,
+                            ],
+                        ))
+                    });
                 }
 
                 stilra_trace::profile::instant!(
