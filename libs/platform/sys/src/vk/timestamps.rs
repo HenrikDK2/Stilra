@@ -6,7 +6,7 @@ use std::{
 };
 
 pub(super) const CALIBRATED: &CStr = c"VK_EXT_calibrated_timestamps";
-const QUERIES: usize = 8;
+const QUERIES: usize = 128;
 const DEVICE: u32 = 0;
 const MONOTONIC: u32 = 1;
 const TOP_OF_PIPE: u32 = 1;

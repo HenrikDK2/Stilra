@@ -6,7 +6,7 @@ use std::{
 
 use stilra_trace::profile::{Sample, Snapshot, json_string};
 
-const STAGES: [&str; 15] = [
+const STAGES: [&str; 17] = [
     "compose",
     "damage",
     "blur",
@@ -18,7 +18,9 @@ const STAGES: [&str; 15] = [
     "submit",
     "fence",
     "flip",
+    "flip_event",
     "feedback",
+    "frame_callbacks",
     "capture",
     "timer_late",
     "gpu",
@@ -67,7 +69,7 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     for sample in snapshot
         .samples()
         .iter()
-        .filter(|sample| matches!(sample.name, "gpu-prepare" | "gpu-effects" | "gpu-output"))
+        .filter(|sample| sample.name.starts_with("gpu-") && sample.args[1] != 0)
     {
         let total = gpu.entry(sample.args[0]).or_default();
         *total = total.saturating_add(sample.args[1]);
@@ -76,7 +78,7 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     let flips: HashMap<_, _> = snapshot
         .samples()
         .iter()
-        .filter(|sample| sample.name == "page-flip")
+        .filter(|sample| matches!(sample.name, "page-flip" | "nested-presented"))
         .map(|sample| (sample.args[0], sample))
         .collect();
     let feedback: HashMap<_, _> = snapshot
@@ -114,6 +116,10 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
 
             if let Some(flip) = flip {
                 stages.add("flip", flip.args[1].saturating_sub(sample.timestamp_ns));
+
+                if let Some(delivery) = flip.timestamp_ns.checked_sub(flip.args[1]) {
+                    stages.add("flip_event", delivery);
+                }
             }
 
             if let Some(Some(duration)) = feedback.get(&sequence) {
@@ -202,7 +208,7 @@ struct Surfaces<'a> {
 impl<'a> Surfaces<'a> {
     fn new(snapshot: &'a Snapshot) -> Self {
         let mut frames = HashMap::<_, Vec<_>>::new();
-        let mut commits = HashMap::new();
+        let mut commits = HashSet::new();
         let mut received = HashMap::new();
 
         for sample in snapshot.samples() {
@@ -212,19 +218,13 @@ impl<'a> Surfaces<'a> {
                     .or_default()
                     .push(sample),
                 "client-commit" => {
-                    commits.insert(sample.args[0], sample);
+                    commits.insert((sample.args[0], sample.timestamp_ns));
                 }
                 "surface-applied" => {
-                    let [id, generation, ..] = sample.args;
+                    let [id, generation, receipt, _] = sample.args;
 
-                    if let Some(commit) = commits.get(&id)
-                        && commit.args[2].wrapping_add(1) == generation
-                        && sample.timestamp_ns
-                            <= commit
-                                .timestamp_ns
-                                .saturating_add(commit.duration_ns.unwrap_or(0))
-                    {
-                        received.insert((id, generation), commit.timestamp_ns);
+                    if commits.contains(&(id, receipt)) {
+                        received.insert((id, generation), receipt);
                     }
                 }
                 _ => {}

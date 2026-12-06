@@ -87,6 +87,7 @@ pub struct Surface {
     pub(crate) pending_drag_offset: Option<(i32, i32)>,
     pub mapped: bool,
     pub commit_generation: u64,
+    pub profile_received_ns: u64,
     pub(super) traced_map: bool,
     pub rect: Option<Rect>,
     /// Animated geometry and opacity this frame; `None` draws at `rect`.

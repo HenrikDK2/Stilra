@@ -6,7 +6,7 @@ mod recorder;
 
 pub use chrome::json_string;
 pub use control::{Endpoint, forward_components};
-pub use recorder::{Snapshot, enabled, start, stop};
+pub use recorder::{Snapshot, enabled, snapshot, start, stop};
 
 /// One timed observation. Instant events carry up to four numeric arguments.
 ///
@@ -36,6 +36,13 @@ pub struct Span {
     epoch: usize,
     timestamp_ns: u64,
     args: [u64; 4],
+}
+
+impl Span {
+    /// Monotonic time at which this span began.
+    pub fn timestamp_ns(&self) -> u64 {
+        self.timestamp_ns
+    }
 }
 
 impl Drop for Span {

@@ -113,6 +113,7 @@ impl Layer<'_> {
 
         // SAFETY: `Uploads::layer` began exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+        canvas.slot.gpu_boundary("gpu-backdrop");
         canvas
             .effects
             .get(self.image)

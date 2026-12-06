@@ -114,6 +114,7 @@ pub(super) struct Commit {
     pub(super) limits: wm_core::floating::Limits,
     pub(super) layer: crate::state::layers::LayerLayout,
     pub(super) serial: Option<u64>,
+    profile_received_ns: u64,
 }
 
 impl Commit {
@@ -161,6 +162,7 @@ impl Commit {
             limits: surface.pending_limits,
             layer: surface.pending_layer,
             serial: None,
+            profile_received_ns: 0,
             callbacks: surface
                 .callbacks
                 .drain(surface.committed_callbacks..callbacks.unwrap_or(surface.callbacks.len()))
@@ -177,6 +179,10 @@ impl Commit {
     // Exchange just the state owned by this commit. Requests received while its
     // fence is pending stay on the surface for the next commit.
     pub(super) fn swap(&mut self, surface: &mut Surface) {
+        std::mem::swap(
+            &mut self.profile_received_ns,
+            &mut surface.profile_received_ns,
+        );
         std::mem::swap(&mut self.drag_offset, &mut surface.pending_drag_offset);
         std::mem::swap(surface.timing.slot(surface.sub.is_some()), &mut self.timing);
         std::mem::swap(&mut surface.pending_geometry, &mut self.geometry);

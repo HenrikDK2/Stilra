@@ -19,6 +19,8 @@ use wayland_server::{
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
+macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:ident,$q:ident|$body:block)=>{impl Dispatch<$m::$t,$data> for State{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,$d:&$data,_:&Connection,$q:&QueueHandle<Self>)$body}};}
+
 mod host;
 pub use host::Host;
 
@@ -45,6 +47,8 @@ pub struct HostEvents {
     pub(crate) over: Option<WlSurface>,
     pub(crate) cursor: cursor::HostCursor,
     pub(crate) capture: capture::Capture,
+    profile_presentation: Option<shared::Presentation>,
+    profile_clock: Option<u32>,
 }
 
 struct Slot {
@@ -86,6 +90,7 @@ impl Nested {
         let shm = g.bind::<wl_shm::WlShm, _, _>(q, 1..=1, ())?;
         let base = g.bind::<xdg_wm_base::XdgWmBase, _, _>(q, 1..=3, ())?;
         let seat = g.bind::<wl_seat::WlSeat, _, _>(q, 1..=5, ())?;
+        s.host.profile_presentation = g.bind(q, 1..=1, ()).ok();
         s.host.cursor.bind(g, q);
         let surface = comp.create_surface(q, ());
         s.host.scaling.bind(&globals, &surface, q, (s.w, s.h));
@@ -206,9 +211,10 @@ impl Nested {
         s.submit_feedback();
         s.dma_release.submit();
         self.surface.frame(&self.queue.handle(), s.seq);
+        let feedback = shared::profile_feedback(s, &self.surface, &self.queue.handle(), s.seq);
         self.surface.commit();
         s.host.paced = true;
-        s.trace_frame(Some(s.outputs[0].id), s.seq, false);
+        s.trace_frame(Some(s.outputs[0].id), s.seq, feedback);
         self.conn.flush()?;
 
         Ok(())
@@ -298,7 +304,6 @@ impl Slot {
 
 delegate_noop!(State: ignore wl_compositor::WlCompositor);
 delegate_noop!(State: ignore wl_shm_pool::WlShmPool);
-macro_rules! events{($m:ident::$t:ident,$data:ty,|$s:ident,$o:ident,$e:ident,$d:ident,$q:ident|$body:block)=>{impl Dispatch<$m::$t,$data> for State{fn event($s:&mut Self,$o:&$m::$t,$e:$m::Event,$d:&$data,_:&Connection,$q:&QueueHandle<Self>)$body}};}
 events!(wl_shm::WlShm, (), |state, _object, event, _data, _queue| {
     if let wl_shm::Event::Format {
         format: WEnum::Value(format @ wl_shm::Format::Xrgb2101010),
@@ -337,14 +342,4 @@ events!(xdg_toplevel::XdgToplevel, (), |s, _o, e, _d, _q| {
 });
 events!(wl_buffer::WlBuffer, usize, |s, _o, _e, tag, _q| {
     resize::buffer_released(s, *tag)
-});
-events!(wl_callback::WlCallback, u64, |s, _o, _e, seq, _q| {
-    s.host.displayed = s.presented.clone();
-    s.host.paced = false;
-    s.finish_dma_release();
-    s.callbacks(None);
-
-    if *seq != 0 {
-        s.trace.push(Event::Number("present", *seq))
-    }
 });

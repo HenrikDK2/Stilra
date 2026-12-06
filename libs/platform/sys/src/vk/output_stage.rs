@@ -98,6 +98,7 @@ impl<'a> Paint<'a> {
 
         // SAFETY: the canvas pass began exactly one inline subpass.
         unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+        canvas.slot.gpu_boundary("gpu-hdr-scene");
 
         if canvas.hdr.is_none() {
             canvas.hdr = Some(OutputStage::new(canvas)?);
@@ -233,6 +234,7 @@ impl Light<'_> {
 
         // SAFETY: `Paint::light` began exactly one inline subpass.
         unsafe { (functions.end_pass)(command) };
+        canvas.slot.gpu_boundary("gpu-hdr-light");
 
         let stage = canvas.hdr.as_ref().unwrap();
         let light = stage.light.set;
@@ -313,6 +315,7 @@ impl Light<'_> {
 
         // SAFETY: the code pass began above as exactly one inline subpass.
         unsafe { (functions.end_pass)(command) };
+        canvas.slot.gpu_boundary("gpu-hdr-code");
         canvas.transition(
             VK_IMAGE_LAYOUT_GENERAL,
             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -337,6 +340,7 @@ impl Light<'_> {
 
             // SAFETY: begin entered exactly one inline code pass.
             unsafe { (functions.end_pass)(command) };
+            canvas.slot.gpu_boundary("gpu-display-overlay");
         }
 
         canvas.release_pq();

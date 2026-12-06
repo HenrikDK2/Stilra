@@ -75,6 +75,7 @@ impl Uploads<'_> {
 
         // SAFETY: the scene pass is active and contains one inline subpass.
         unsafe { (graphics.functions.end_pass)(command) };
+        canvas.slot.gpu_boundary("gpu-sdr-scene");
         let scene = canvas.sdr.as_ref().unwrap();
         scene.barrier(command, Stage::Written);
         let sets = [scene.set, lut];

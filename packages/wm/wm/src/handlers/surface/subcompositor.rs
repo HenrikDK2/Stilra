@@ -159,7 +159,7 @@ impl State {
             return;
         };
 
-        let _commit = stilra_trace::profile::span!(
+        let commit = stilra_trace::profile::span!(
             "client-commit",
             [
                 u64::from(s.id),
@@ -175,6 +175,10 @@ impl State {
                 u64::from(s.output.unwrap_or(0)),
             ]
         );
+
+        if let Some(span) = &commit {
+            s.profile_received_ns = span.timestamp_ns();
+        }
 
         if !s.commit_sync(&mut self.dma_release.syncobj) {
             return;
