@@ -35,15 +35,25 @@ fn taps(
 ) -> Vec<Tap> {
     let one = i64::from(WEIGHT_ONE);
     let last = i64::from(limit - 1);
+    let divisor = 2 * i64::from(target);
+    let span = i64::from(crop_len) * one;
+    let center = (2 * i64::from(range.start) + 1) * span;
+    let mut position = i64::from(crop_start) * one + center / divisor - one / 2;
+    let mut remainder = center % divisor;
+    let step = 2 * span / divisor;
+    let remainder_step = 2 * span % divisor;
 
     range
-        .map(|index| {
-            // Source position of the destination pixel center, in 1/256 px.
-            let center =
-                (2 * i64::from(index) + 1) * i64::from(crop_len) * one / (2 * i64::from(target));
-            let position = (i64::from(crop_start) * one + center - one / 2).max(0);
-            let first = (position >> WEIGHT_BITS).min(last);
-            let weight = (position & (one - 1)) as u32;
+        .map(|_| {
+            let clamped = position.max(0);
+            let first = (clamped >> WEIGHT_BITS).min(last);
+            let weight = (clamped & (one - 1)) as u32;
+
+            // Keep the exact quotient for the next pixel center.
+            remainder += remainder_step;
+            let carry = i64::from(remainder >= divisor);
+            remainder -= carry * divisor;
+            position += step + carry;
 
             Tap {
                 index: first as usize,

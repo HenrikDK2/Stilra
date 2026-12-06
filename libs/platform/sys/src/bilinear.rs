@@ -26,35 +26,41 @@ pub struct HorizontalFilter<const CAPACITY: usize> {
 #[derive(Clone, Copy, Default)]
 struct Block {
     start: usize,
-    first_mask: [u8; 16],
-    next_mask: [u8; 16],
-    weights: [u8; 16],
+    masks: [[u8; 16]; 2],
+    weights: [[u8; 16]; 2],
 }
 
 impl Block {
     fn new(source_width: usize, taps: [(usize, usize, u8); 4]) -> Option<Self> {
         let start = taps[0].0.min(source_width - 4);
-        let mut first_mask = [0; 16];
-        let mut next_mask = [0; 16];
-        let mut weights = [0; 16];
+        let mut masks = [[0; 16]; 2];
+        let mut weights = [[0; 16]; 2];
 
         for (index, (first, next, weight)) in taps.into_iter().enumerate() {
+            // Repeat the first sample when its full weight would need nine bits.
+            let (next, weight) = if weight == 0 {
+                (first, 1)
+            } else {
+                (next, weight)
+            };
+
             if !(start..start + 4).contains(&first) || !(start..start + 4).contains(&next) {
                 return None;
             }
 
             for channel in 0..4 {
-                let lane = index * 4 + channel;
-                first_mask[lane] = ((first - start) * 4 + channel) as u8;
-                next_mask[lane] = ((next - start) * 4 + channel) as u8;
-                weights[lane] = weight;
+                let group = index / 2;
+                let lane = (index % 2 * 4 + channel) * 2;
+                masks[group][lane] = ((first - start) * 4 + channel) as u8;
+                masks[group][lane + 1] = ((next - start) * 4 + channel) as u8;
+                weights[group][lane] = weight.wrapping_neg();
+                weights[group][lane + 1] = weight;
             }
         }
 
         Some(Self {
             start,
-            first_mask,
-            next_mask,
+            masks,
             weights,
         })
     }
@@ -120,28 +126,20 @@ impl<const CAPACITY: usize> HorizontalFilter<CAPACITY> {
 /// The CPU must support SSSE3 and every block must address four source pixels.
 #[target_feature(enable = "ssse3")]
 unsafe fn filter_ssse3(blocks: &[Block], source: &[Pixel], target: &mut [[Pixel; 4]]) {
+    let bias = _mm_set1_epi8(i8::MIN);
+
     for (block, out) in blocks.iter().zip(target) {
         // SAFETY: every block has 16 bytes within source. Each other load or
         // store uses 16 bytes of its own fixed-size array.
         unsafe {
             let input = _mm_loadu_si128(source.as_ptr().add(block.start).cast());
-            let first = _mm_shuffle_epi8(input, _mm_loadu_si128(block.first_mask.as_ptr().cast()));
-            let next = _mm_shuffle_epi8(input, _mm_loadu_si128(block.next_mask.as_ptr().cast()));
-            let zero = _mm_setzero_si128();
-            let low = _mm_sub_epi16(
-                _mm_unpacklo_epi8(next, zero),
-                _mm_unpacklo_epi8(first, zero),
-            );
-            let high = _mm_sub_epi16(
-                _mm_unpackhi_epi8(next, zero),
-                _mm_unpackhi_epi8(first, zero),
-            );
-            // The low 16 product bits contain the entire correction modulo 256.
-            let weights = _mm_loadu_si128(block.weights.as_ptr().cast());
-            let low = _mm_mullo_epi16(low, _mm_unpacklo_epi8(weights, zero));
-            let high = _mm_mullo_epi16(high, _mm_unpackhi_epi8(weights, zero));
-            let correction = _mm_packus_epi16(_mm_srli_epi16::<8>(low), _mm_srli_epi16::<8>(high));
-            _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_add_epi8(first, correction));
+            let signed = _mm_xor_si128(input, bias);
+            let low = _mm_shuffle_epi8(signed, _mm_loadu_si128(block.masks[0].as_ptr().cast()));
+            let high = _mm_shuffle_epi8(signed, _mm_loadu_si128(block.masks[1].as_ptr().cast()));
+            let low = _mm_maddubs_epi16(_mm_loadu_si128(block.weights[0].as_ptr().cast()), low);
+            let high = _mm_maddubs_epi16(_mm_loadu_si128(block.weights[1].as_ptr().cast()), high);
+            let pixels = _mm_packs_epi16(_mm_srai_epi16::<8>(low), _mm_srai_epi16::<8>(high));
+            _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_xor_si128(pixels, bias));
         }
     }
 }
@@ -150,7 +148,7 @@ unsafe fn filter_ssse3(blocks: &[Block], source: &[Pixel], target: &mut [[Pixel;
 /// The CPU must support AVX2 and every block must address four source pixels.
 #[target_feature(enable = "avx2")]
 unsafe fn filter_avx2(blocks: &[[Block; 2]], source: &[Pixel], target: &mut [[[Pixel; 4]; 2]]) {
-    let zero = _mm256_setzero_si256();
+    let bias = _mm256_set1_epi8(i8::MIN);
 
     for ([left, right], out) in blocks.iter().zip(target) {
         // SAFETY: both block spans are within source. Masks and weights each
@@ -160,24 +158,26 @@ unsafe fn filter_avx2(blocks: &[[Block; 2]], source: &[Pixel], target: &mut [[[P
                 _mm_loadu_si128(source.as_ptr().add(right.start).cast()),
                 _mm_loadu_si128(source.as_ptr().add(left.start).cast()),
             );
-            let first = _mm256_set_m128i(
-                _mm_loadu_si128(right.first_mask.as_ptr().cast()),
-                _mm_loadu_si128(left.first_mask.as_ptr().cast()),
+            let low_mask = _mm256_set_m128i(
+                _mm_loadu_si128(right.masks[0].as_ptr().cast()),
+                _mm_loadu_si128(left.masks[0].as_ptr().cast()),
             );
-            let next = _mm256_set_m128i(
-                _mm_loadu_si128(right.next_mask.as_ptr().cast()),
-                _mm_loadu_si128(left.next_mask.as_ptr().cast()),
+            let high_mask = _mm256_set_m128i(
+                _mm_loadu_si128(right.masks[1].as_ptr().cast()),
+                _mm_loadu_si128(left.masks[1].as_ptr().cast()),
             );
-            let weights = _mm256_set_m128i(
-                _mm_loadu_si128(right.weights.as_ptr().cast()),
-                _mm_loadu_si128(left.weights.as_ptr().cast()),
+            let low_weights = _mm256_set_m128i(
+                _mm_loadu_si128(right.weights[0].as_ptr().cast()),
+                _mm_loadu_si128(left.weights[0].as_ptr().cast()),
             );
-            let out_pixels = mix_avx2(
-                _mm256_shuffle_epi8(input, first),
-                _mm256_shuffle_epi8(input, next),
-                _mm256_unpacklo_epi8(weights, zero),
-                _mm256_unpackhi_epi8(weights, zero),
+            let high_weights = _mm256_set_m128i(
+                _mm_loadu_si128(right.weights[1].as_ptr().cast()),
+                _mm_loadu_si128(left.weights[1].as_ptr().cast()),
             );
+            let signed = _mm256_xor_si256(input, bias);
+            let low = _mm256_shuffle_epi8(signed, low_mask);
+            let high = _mm256_shuffle_epi8(signed, high_mask);
+            let out_pixels = mix_avx2(low, high, low_weights, high_weights);
             _mm256_storeu_si256(out.as_mut_ptr().cast(), out_pixels);
         }
     }
@@ -187,6 +187,11 @@ unsafe fn filter_avx2(blocks: &[[Block; 2]], source: &[Pixel], target: &mut [[[P
 pub fn blend_rows(target: &mut [u8], first: &[u8], next: &[u8], weight: u8) {
     assert_eq!(target.len(), first.len());
     assert_eq!(target.len(), next.len());
+
+    if weight == 0 {
+        target.copy_from_slice(first);
+        return;
+    }
 
     let vectorized = if target.len() >= 32 && std::is_x86_feature_detected!("avx2") {
         let (target, _) = target.as_chunks_mut::<32>();
@@ -226,7 +231,8 @@ fn blend_avx2<const MIDPOINT: bool>(
     next: &[[u8; 32]],
     weight: u8,
 ) {
-    let weights = _mm256_set1_epi16(i16::from(weight));
+    let weights = _mm256_set1_epi16(i16::from_le_bytes([weight.wrapping_neg(), weight]));
+    let bias = _mm256_set1_epi8(i8::MIN);
 
     for ((out, first), next) in target.iter_mut().zip(first).zip(next) {
         // SAFETY: every input and output group has 32 bytes.
@@ -239,7 +245,11 @@ fn blend_avx2<const MIDPOINT: bool>(
                 let odd = _mm256_and_si256(_mm256_xor_si256(first, next), _mm256_set1_epi8(1));
                 _mm256_sub_epi8(_mm256_avg_epu8(first, next), odd)
             } else {
-                mix_avx2(first, next, weights, weights)
+                let first = _mm256_xor_si256(first, bias);
+                let next = _mm256_xor_si256(next, bias);
+                let low = _mm256_unpacklo_epi8(first, next);
+                let high = _mm256_unpackhi_epi8(first, next);
+                mix_avx2(low, high, weights, weights)
             };
             _mm256_storeu_si256(out.as_mut_ptr().cast(), pixels);
         }
@@ -247,14 +257,12 @@ fn blend_avx2<const MIDPOINT: bool>(
 }
 
 #[target_feature(enable = "avx2")]
-fn mix_avx2(first: __m256i, next: __m256i, weights_low: __m256i, weights_high: __m256i) -> __m256i {
-    let zero = _mm256_setzero_si256();
-    let first_low = _mm256_unpacklo_epi8(first, zero);
-    let first_high = _mm256_unpackhi_epi8(first, zero);
-    let low = _mm256_sub_epi16(_mm256_unpacklo_epi8(next, zero), first_low);
-    let high = _mm256_sub_epi16(_mm256_unpackhi_epi8(next, zero), first_high);
-    let low = _mm256_srli_epi16::<8>(_mm256_mullo_epi16(low, weights_low));
-    let high = _mm256_srli_epi16::<8>(_mm256_mullo_epi16(high, weights_high));
+fn mix_avx2(low: __m256i, high: __m256i, low_weights: __m256i, high_weights: __m256i) -> __m256i {
+    // Signed samples are biased by -128. The weights sum to 256, so every
+    // product sum fits i16 and shifting before removing the bias rounds down.
+    let low = _mm256_srai_epi16::<8>(_mm256_maddubs_epi16(low_weights, low));
+    let high = _mm256_srai_epi16::<8>(_mm256_maddubs_epi16(high_weights, high));
+    let pixels = _mm256_packs_epi16(low, high);
 
-    _mm256_add_epi8(first, _mm256_packus_epi16(low, high))
+    _mm256_xor_si256(pixels, _mm256_set1_epi8(i8::MIN))
 }
