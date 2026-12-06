@@ -1,7 +1,9 @@
 //! Shared context menu layout and interaction.
 
 use super::{KEY_END, KEY_ENTER, KEY_HOME, KEY_RIGHT, KEY_SPACE, Menu, MenuAction, ROW_HEIGHT};
-use crate::{IconKind, Rect, Scale, Text, icon::Icons, text::Style, widgets::Brush};
+#[cfg(feature = "icons")]
+use crate::icon::Icons;
+use crate::{IconKind, Rect, Scale, Text, text::Style, widgets::Brush};
 
 const INSET: i32 = 8;
 const SHADOW: i32 = 4;
@@ -11,98 +13,10 @@ const GAP: i32 = 24;
 const LABEL: Style = Style::new(13, 400);
 const SHORTCUT: Style = Style::new(11, 400);
 
-/// Artwork for one context menu item.
-///
-/// ```
-/// use stilra_ui::{IconKind, widgets::PopupIcon};
-/// let icon = PopupIcon::Symbol(IconKind::Folder);
-/// ```
-#[derive(Clone, Copy)]
-pub enum PopupIcon<'a> {
-    Symbol(IconKind),
-    Application(&'a str),
-    Image(&'a stilra_icons::PixelIcon),
-}
+mod item;
 
-/// One action in a context menu. A section boundary precedes the action.
-///
-/// ```
-/// use stilra_ui::{IconKind, widgets::PopupItem};
-/// let copy = PopupItem::new("Copy").symbol(IconKind::File).shortcut("Ctrl+C");
-/// ```
-#[derive(Clone, Copy)]
-pub struct PopupItem<'a> {
-    pub label: &'a str,
-    pub icon: Option<PopupIcon<'a>>,
-    pub shortcut: &'a str,
-    pub section: bool,
-    pub enabled: bool,
-    pub destructive: bool,
-    kind: Kind,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Action,
-    Submenu,
-    Separator,
-}
-
-impl<'a> PopupItem<'a> {
-    pub const fn new(label: &'a str) -> Self {
-        Self {
-            label,
-            icon: None,
-            shortcut: "",
-            section: false,
-            enabled: true,
-            destructive: false,
-            kind: Kind::Action,
-        }
-    }
-
-    pub const fn symbol(mut self, icon: IconKind) -> Self {
-        self.icon = Some(PopupIcon::Symbol(icon));
-        self
-    }
-
-    pub const fn application(mut self, id: &'a str) -> Self {
-        self.icon = Some(PopupIcon::Application(id));
-        self
-    }
-
-    pub const fn shortcut(mut self, shortcut: &'a str) -> Self {
-        self.shortcut = shortcut;
-        self
-    }
-
-    pub const fn section(mut self) -> Self {
-        self.section = true;
-        self
-    }
-
-    pub const fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    pub const fn destructive(mut self) -> Self {
-        self.destructive = true;
-        self
-    }
-
-    pub const fn submenu(mut self) -> Self {
-        self.kind = Kind::Submenu;
-        self
-    }
-
-    pub const fn separator() -> Self {
-        let mut item = Self::new("").enabled(false);
-        item.kind = Kind::Separator;
-
-        item
-    }
-}
+use item::Kind;
+pub use item::{PopupIcon, PopupItem};
 
 impl Menu {
     /// Distance between the surface edge and its first menu row.
@@ -243,11 +157,14 @@ impl Menu {
     }
 
     /// Paint one rounded glass surface and its visible content.
+    /// Pass `None` to use glyphs for application icons, including in builds
+    /// without icon theme support.
     pub fn paint_popup<'a>(
         &self,
         brush: &mut Brush,
         area: Rect,
-        icons: Option<&mut Icons>,
+        #[cfg(feature = "icons")] icons: Option<&mut Icons>,
+        #[cfg(not(feature = "icons"))] _icons: Option<&mut ()>,
         count: usize,
         items: impl Fn(usize) -> PopupItem<'a>,
     ) {
@@ -260,6 +177,7 @@ impl Menu {
             .chain(0..self.focus.min(count))
             .find(|&index| items(index).enabled && items(index).kind != Kind::Separator);
         let mut y = inner.y - self.scroll;
+        #[cfg(feature = "icons")]
         let mut icons = icons;
 
         for index in 0..count {
@@ -285,7 +203,15 @@ impl Menu {
 
             if row.intersects(inner) {
                 let selected = item.enabled && self.hover.or(focus) == Some(index);
-                draw_row(brush, row, item, selected, leading, icons.as_deref_mut());
+                draw_row(
+                    brush,
+                    row,
+                    item,
+                    selected,
+                    leading,
+                    #[cfg(feature = "icons")]
+                    icons.as_deref_mut(),
+                );
             }
         }
 
@@ -312,7 +238,7 @@ fn draw_row(
     item: PopupItem<'_>,
     selected: bool,
     leading: bool,
-    icons: Option<&mut Icons>,
+    #[cfg(feature = "icons")] icons: Option<&mut Icons>,
 ) {
     if selected {
         brush.painter.fill(row, 8, brush.theme.hover);
@@ -329,11 +255,13 @@ fn draw_row(
 
     match item.icon {
         Some(PopupIcon::Symbol(icon)) => brush.painter.glyph(0, icon, icon_rect, ICON, ink),
-        Some(PopupIcon::Application(id)) => {
-            if !icons.is_some_and(|icons| brush.painter.app_icon(icons, id, icon_rect, ICON)) {
-                brush.painter.glyph(0, IconKind::File, icon_rect, ICON, ink);
-            }
+        #[cfg(feature = "icons")]
+        Some(PopupIcon::Application(id))
+            if icons.is_some_and(|icons| brush.painter.app_icon(icons, id, icon_rect, ICON)) => {}
+        Some(PopupIcon::Application(_)) => {
+            brush.painter.glyph(0, IconKind::File, icon_rect, ICON, ink);
         }
+        #[cfg(feature = "icons")]
         Some(PopupIcon::Image(icon)) => brush.painter.pixel_icon(icon, icon_rect),
         None => {}
     }

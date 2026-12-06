@@ -46,6 +46,10 @@ lint-format:
 lint-clippy:
     @cargo clippy --quiet --locked --profile flow --workspace --all-targets -- -D warnings
 
+# Check each workspace binary and library crate with its own default features.
+check-packages:
+    @python3 scripts/checks/check-packages.py
+
 # Verify formatting, lints, tests and release compilation.
 check:
     @python3 scripts/dev/check-gate.py
@@ -56,7 +60,7 @@ check-local:
 
 [private]
 [parallel]
-check-preflight: lint-preflight lint-format
+check-preflight: lint-preflight lint-format check-packages
 
 # Run the whole desktop nested in a window on your session: owner only, never agents.
 # Options: --size WxH, --config FILE, --private-bus.

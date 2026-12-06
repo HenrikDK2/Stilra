@@ -30,6 +30,7 @@ scripts/bench/bench-output-color
 scripts/bench/bench-underlay
 scripts/checks/check-deps.py
 scripts/checks/check-lines.py
+scripts/checks/check-packages.py
 scripts/checks/check-python.py
 scripts/checks/check-quality.py
 scripts/fixtures/callback_probe.py
