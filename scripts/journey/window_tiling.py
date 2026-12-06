@@ -236,6 +236,63 @@ gaps {
                 desktop.until_frame(lambda frame: preview_matches(frame, target, outside))
 
         outline(desktop, "drop did not reserve the 25% right zone", lambda box: box == target)
+        next_tile = (starts[0], top + gap, starts[1] - gap - 1, bottom - gap)
+        repeat_zone_drop(desktop, target, next_tile)
+        move_after_drop(desktop, next_tile, (right - left + 1) // 20)
+
+
+def repeat_zone_drop(desktop, origin, target):
+    desktop.step("grab the placed tile, follow the pointer, and drop into the left zone")
+    left, top, _, _ = origin
+    x, y = left + 80, top + 100
+
+    with held_drag(desktop, "left", (x, y)) as send:
+        send("key 42 down")
+        send("key 42 up")
+        outline(
+            desktop,
+            "second Shift-drag jumped away from the tile",
+            lambda box: box[:2] == (left, top),
+        )
+        send(f"move {x - 48} {y + 8}")
+        outline(
+            desktop,
+            "second Shift-drag did not move from the tile by the pointer delta",
+            lambda box: box[:2] == (left - 48, top + 8),
+        )
+        send(f"move {target[2] - 32} {y + 8}")
+
+        with deadline("second Shift-drag did not highlight the left zone"):
+            desktop.until_frame(
+                lambda frame: all(
+                    abs(value - channel * 0.55) <= 2
+                    for value, channel in zip(
+                        frame.pixel(target[0], target[1] + 32), BLUE, strict=True
+                    )
+                )
+            )
+
+    outline(desktop, "second drop did not tile into the left zone", lambda box: box == target)
+
+
+def move_after_drop(desktop, tile, nudge):
+    desktop.step("move the dropped window with a plain drag and the keyboard")
+    left, top, _, _ = tile
+
+    with held_drag(desktop, "left", (left + 80, top + 100)) as send:
+        send(f"move {left + 144} {top + 100}")
+        outline(
+            desktop,
+            "plain drag did not move the dropped tile",
+            lambda box: box[:2] == (left + 64, top),
+        )
+
+    outline(
+        desktop,
+        "keyboard did not nudge the floating window after the plain drag",
+        lambda box: box[:2] == (left + 64 + nudge, top),
+        trigger=lambda: desktop.key("Super+Shift+Right"),
+    )
 
 
 def tile_gaps(desktop, baseline):

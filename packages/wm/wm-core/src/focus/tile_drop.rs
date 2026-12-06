@@ -91,6 +91,7 @@ impl Desktop {
 
         let mut window = self.spaces[source].remove(id).unwrap();
         window.floating = false;
+        window.placed_by_drop = true;
         window.saved = Some(window.rect);
         window.column = target.opening_slot.is_none().then_some(target.column);
         let workspace = target.workspace;

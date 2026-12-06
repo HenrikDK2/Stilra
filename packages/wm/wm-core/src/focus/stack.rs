@@ -33,6 +33,7 @@ impl Desktop {
             }
 
             window.floating = floating;
+            window.placed_by_drop = false;
         }
 
         self.retile(workspace);
@@ -61,6 +62,16 @@ impl Desktop {
         self.stack().any(|w| w == id)
     }
 
+    /// Starts a move of a manually placed tile from its current layout rectangle.
+    pub fn placed_tile(&self, id: u32) -> Option<Rect> {
+        let workspace = self.workspace_on(self.window_monitor(id)?)?;
+        self.spaces[workspace]
+            .windows
+            .iter()
+            .find(|window| window.id == id && window.placed_by_drop && !window.fullscreen)
+            .map(|window| window.rect)
+    }
+
     /// Floats or tiles a window on the active workspace and focuses it.
     /// Returns false when the window is missing or already in that state.
     ///
@@ -78,6 +89,7 @@ impl Desktop {
 
         let mut window = space.windows.remove(i);
         window.floating = floating;
+        window.placed_by_drop = false;
 
         if floating {
             window.slot = i;
