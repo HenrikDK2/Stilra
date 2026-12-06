@@ -25,6 +25,11 @@ pub(super) struct Model<'a> {
     pub width: i32,
     pub selection: Option<&'a Selection>,
     pub pointer: Option<(u32, Point)>,
+    pub target: Option<(u32, Point)>,
+    pub controls: toolbar::Controls,
+    pub folder: &'a str,
+    pub can_capture: bool,
+    pub choosing_destination: bool,
     pub focus: Option<usize>,
     pub context: Option<(u32, Rect)>,
     pub picker: Option<&'a FolderPicker>,
@@ -105,7 +110,10 @@ impl Model<'_> {
             match self.mode {
                 Mode::Region => None,
                 Mode::Output => pointer.map(|_| bounds),
-                Mode::Window => pointer
+                Mode::Window => self
+                    .target
+                    .filter(|(output, _)| *output == id)
+                    .map(|(_, point)| point)
                     .and_then(|point| self.topology.window(name, point).map(|window| window.area)),
             }
         });
@@ -177,7 +185,14 @@ impl Model<'_> {
             }
         }
 
-        Toolbar::new(bounds, crop.filter(|_| confirmed)).paint(
+        let mut controls = self.controls;
+
+        if selection.is_none() {
+            controls.stage = toolbar::Stage::Selection;
+        }
+
+        let selected_tool = selection.and_then(|s| s.marks.selected().map(|(_, tool)| tool));
+        Toolbar::new(bounds, controls, selected_tool.unwrap_or(self.tool)).paint(
             &mut brush,
             toolbar::Style {
                 mode: self.mode,
@@ -187,7 +202,9 @@ impl Model<'_> {
                 pointer,
                 focus: self.focus.filter(|_| pointer.is_some()),
                 history: selection.map_or((false, false), |selection| selection.marks.available()),
-                selected_tool: selection.and_then(|s| s.marks.selected().map(|(_, tool)| tool)),
+                controls,
+                can_capture: self.can_capture,
+                folder: self.folder,
             },
         );
 
@@ -222,11 +239,19 @@ impl Model<'_> {
                 .paint(brush, typing, self.typing_focused);
         }
 
-        if let Some(picker) = self.picker.filter(|_| selected) {
-            picker.paint(brush, bounds, pointer, "Save screenshot", "Save here");
+        if let Some(picker) = self
+            .picker
+            .filter(|_| selected || self.choosing_destination)
+        {
+            let (title, action) = if self.choosing_destination {
+                ("Save location", "Use folder")
+            } else {
+                ("Save screenshot", "Save here")
+            };
+            picker.paint(brush, bounds, pointer, title, action);
         }
 
-        if let Some(notice) = self.notice.filter(|_| selected) {
+        if let Some(notice) = self.notice {
             let width = bounds.width.min(430);
             let area = Rect::new((bounds.width - width) / 2, 48, width, 28);
             brush.popover(area, 7, true);

@@ -103,6 +103,7 @@ impl State {
         }
 
         let mut map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
+        let mut mapped_layer = false;
         let mut opened = None;
 
         if map_change {
@@ -245,6 +246,7 @@ impl State {
                             s.set_outline(self.outline);
                             s.map_generation += 1;
                             s.mapped = true;
+                            mapped_layer = s.layer.is_some();
                             s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 
@@ -357,7 +359,7 @@ impl State {
         }
 
         if map_change {
-            self.arrange()
+            self.arrange_after_commit(mapped_layer);
         } else if self.surfaces[index].ime_popup.is_some() {
             self.position_input_popups();
         }

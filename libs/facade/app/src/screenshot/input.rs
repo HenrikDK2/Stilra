@@ -13,13 +13,15 @@ use super::{
     Command, Editor, Mode, Tool,
     annotations::Point,
     selection::{Selection, pixel_point},
-    toolbar::{Action, COLORS, Toolbar},
+    toolbar::{Action, COLORS, OptionsMenu, Toolbar},
 };
 
 impl Editor {
     fn toolbar(&self, output: u32) -> Option<Toolbar> {
-        self.bounds(output)
-            .map(|bounds| Toolbar::new(bounds, self.active_crop(output)))
+        self.bounds(output).map(|bounds| {
+            let controls = self.controls_on(output);
+            Toolbar::new(bounds, controls, self.style_tool(output))
+        })
     }
 
     fn active_crop(&self, output: u32) -> Option<Rect> {
@@ -32,6 +34,14 @@ impl Editor {
     fn motion(&mut self, id: u32, point: Point) {
         if self.pointer.replace((id, point)) == Some((id, point)) {
             return;
+        }
+
+        if !self.controls.editing()
+            && self
+                .bounds(id)
+                .is_some_and(|bounds| !Toolbar::over_selection(bounds, self.controls, point))
+        {
+            self.target = Some((id, point));
         }
 
         if self.typing.is_none() {
@@ -74,8 +84,11 @@ impl Editor {
         if let Some(picker) = &self.picker {
             match picker.click(bounds, point) {
                 Some(Choice::Folder(path)) => self.choose_folder(path),
-                Some(Choice::Confirm(path)) => self.pending = Some(Command::Save(path)),
-                Some(Choice::Cancel) => self.picker = None,
+                Some(Choice::Confirm(path)) => self.confirm_folder(path),
+                Some(Choice::Cancel) => {
+                    self.picker = None;
+                    self.choosing_destination = false;
+                }
                 None => {}
             }
 
@@ -86,7 +99,7 @@ impl Editor {
             return;
         }
 
-        let toolbar = Toolbar::new(bounds, self.active_crop(id));
+        let toolbar = self.toolbar(id).expect("configured output");
         self.focus = None;
         self.notice = None;
 
@@ -99,11 +112,19 @@ impl Editor {
             return;
         }
 
-        if self.tool == Tool::Select && self.select_mark(id, point) {
+        self.controls.options = OptionsMenu::Closed;
+        self.controls.style = false;
+
+        if self.controls.editing() && self.tool == Tool::Select && !self.controls.cropping() {
+            if self.select_mark(id, point) {
+                self.controls.style = true;
+            }
+
             return;
         }
 
-        if let Some(crop) = self.active_crop(id)
+        if self.controls.editing()
+            && let Some(crop) = self.active_crop(id)
             && crop.contains(point.0, point.1)
             && self.tool != Tool::Select
             && let Some(pixel) = self.source_point(id, point)
@@ -123,8 +144,9 @@ impl Editor {
             return;
         }
 
-        if self.selection.is_none() && self.mode != Mode::Region {
-            self.confirm(id, point);
+        if !self.controls.editing() && self.mode != Mode::Region {
+            self.target = Some((id, point));
+            self.start_capture();
             return;
         }
 
@@ -208,47 +230,6 @@ impl Editor {
         Some(pixel_point(point, area, frame))
     }
 
-    fn confirm(&mut self, output: u32, point: Point) {
-        let Some(bounds) = self.bounds(output) else {
-            return;
-        };
-
-        match self.mode {
-            Mode::Region => {}
-            Mode::Output => {
-                let mut selection = Selection::new(output, bounds);
-                selection.crop.set(bounds);
-                selection.confirmed = true;
-                self.selection = Some(selection);
-            }
-            Mode::Window => {
-                if let Some(name) = self
-                    .displays
-                    .outputs()
-                    .get(output)
-                    .map(|output| output.name())
-                    && let Some(window) = self.topology.window(name, point)
-                {
-                    let mut selection = Selection::new(output, bounds);
-                    selection.crop.set(window.area);
-
-                    // Finish on the capture queue before dispatching more editor input.
-                    match self.capture.window(&window.id) {
-                        Ok(still) => {
-                            selection.window = selection
-                                .crop
-                                .rect()
-                                .map(|area| (area, window.border.surround(still)));
-                            selection.confirmed = true;
-                            self.selection = Some(selection);
-                        }
-                        Err(error) => self.action_failed("window", None, error.as_ref()),
-                    }
-                }
-            }
-        }
-    }
-
     fn choose_folder(&mut self, path: std::path::PathBuf) {
         match FolderPicker::open(path.clone()) {
             Ok(picker) => self.picker = Some(picker),
@@ -262,6 +243,18 @@ impl Editor {
                 );
                 self.notice = Some(format!("Open folder: {error}"));
             }
+        }
+    }
+
+    fn confirm_folder(&mut self, path: std::path::PathBuf) {
+        if self.choosing_destination {
+            self.folder = path;
+            self.picker = None;
+            self.choosing_destination = false;
+            self.controls.options = OptionsMenu::Closed;
+            self.focus = None;
+        } else {
+            self.pending = Some(Command::Save(path));
         }
     }
 }

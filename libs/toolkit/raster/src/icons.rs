@@ -78,6 +78,19 @@ pub enum IconKind {
     Terminal,
     Window,
     WindowMinimize,
+    Pointer,
+    Crop,
+    Rectangle,
+    Ellipse,
+    ArrowUpRight,
+    Pen,
+    Highlighter,
+    Text,
+    Droplet,
+    Pixelate,
+    Undo,
+    Redo,
+    Save,
 }
 
 /// Side length of the grid that `geometry` draws icons on.

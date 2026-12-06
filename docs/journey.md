@@ -280,6 +280,8 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/cancel` | screenshot-region |
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
+| `screenshot/first-press-after-map` | screenshot-region |
+| `screenshot/options` including the Delay dropdown, Cursor switch, Save location picker and delayed Capture at 1.15 | screenshot-region |
 | `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |

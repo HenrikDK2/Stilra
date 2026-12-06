@@ -1,7 +1,11 @@
 //! Standalone still-capture editor using Wayland layer shell.
 
 use std::{
-    collections::BTreeMap, error::Error, ops::ControlFlow, path::PathBuf, thread::JoinHandle,
+    collections::BTreeMap,
+    error::Error,
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+    thread::JoinHandle,
 };
 
 use stilra_image::{Image, Level, Png};
@@ -18,6 +22,7 @@ use selection::Selection;
 use topology::Topology;
 
 mod annotations;
+mod capture;
 mod export;
 mod input;
 mod paint;
@@ -58,15 +63,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
             .filter(|name| names.contains(name))
             .or_else(|| names.first())
             .ok_or("no output")?;
-        let still = capture.output(output)?;
-        let image = Image {
-            width: still.size.width as usize,
-            height: still.size.height as usize,
-            pixels: still.pixels,
-        };
-
-        let png = Png::with_level(Level::Fast).write(&image)?;
-        export::write(&png, &folder)?;
+        save_output(&mut capture, output, &folder)?;
         return Ok(None);
     }
 
@@ -97,6 +94,10 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         folder,
         look,
         mode: Mode::Region,
+        controls: toolbar::Controls::default(),
+        capture_at: None,
+        target: None,
+        choosing_destination: false,
         tool: Tool::Select,
         color: toolbar::COLORS[0],
         width: 3,
@@ -125,6 +126,12 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     }
 
     runtime.run_until(&mut editor, |editor| {
+        let capture_due = editor.capture_due();
+
+        if capture_due.is_some() {
+            return Ok(ControlFlow::Continue(capture_due));
+        }
+
         editor.apply_pending();
 
         if editor.closed {
@@ -162,6 +169,20 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     connection.flush()?;
 
     Ok(clipboard)
+}
+
+fn save_output(capture: &mut Capture, output: &str, folder: &Path) -> Result<()> {
+    let still = capture.output(output)?;
+    let image = Image {
+        width: still.size.width as usize,
+        height: still.size.height as usize,
+        pixels: still.pixels,
+    };
+
+    let png = Png::with_level(Level::Fast).write(&image)?;
+    export::write(&png, folder)?;
+
+    Ok(())
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -202,6 +223,10 @@ struct Editor {
     shapes: Shapes,
     folder: PathBuf,
     mode: Mode,
+    controls: toolbar::Controls,
+    capture_at: Option<(u64, capture::Target)>,
+    target: Option<(OutputId, Point)>,
+    choosing_destination: bool,
     tool: Tool,
     color: Rgba,
     width: i32,

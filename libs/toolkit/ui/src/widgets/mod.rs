@@ -43,6 +43,7 @@ mod pulse_glow;
 mod row;
 mod section_list;
 mod settings_group;
+mod settings_popover;
 mod slider;
 mod text_field;
 #[cfg(feature = "timed")]
@@ -77,12 +78,15 @@ pub use pulse_glow::PulseGlow;
 pub use row::Row;
 pub use section_list::SectionList;
 pub use settings_group::SettingsGroup;
+pub use settings_popover::SettingsPopover;
 pub use slider::Slider;
 pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
+pub use toolbar_button::ToolbarButton;
 pub use tooltip::Tooltip;
+mod toolbar_button;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;

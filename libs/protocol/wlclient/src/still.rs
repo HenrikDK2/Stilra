@@ -33,7 +33,7 @@ pub struct Still {
     pub pixels: Vec<u32>,
 }
 
-/// Capture output or toplevel stills without painting the cursor.
+/// Capture output or toplevel stills, with optional pointer compositing.
 ///
 /// ```no_run
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -51,6 +51,7 @@ pub struct Capture {
     manager: manager::ExtImageCopyCaptureManagerV1,
     shm: wl_shm::WlShm,
     events: Events,
+    cursor: bool,
 }
 
 impl Capture {
@@ -73,11 +74,17 @@ impl Capture {
             manager,
             shm,
             events,
+            cursor: false,
         })
     }
 
     pub fn outputs(&self) -> impl Iterator<Item = &str> {
         self.events.outputs.iter().map(crate::Output::name)
+    }
+
+    /// Include the pointer in subsequent captures when it intersects the source.
+    pub fn include_pointer(&mut self, include: bool) {
+        self.cursor = include;
     }
 
     pub fn output(&mut self, connector: &str) -> Result<Still> {
@@ -123,9 +130,9 @@ impl Capture {
         self.queue.roundtrip(&mut self.events)?;
         self.events.constraints = Constraints::default();
         let handle = self.queue.handle();
-        let session = self
-            .manager
-            .create_session(&source, manager::Options::empty(), &handle, ());
+        let mut options = manager::Options::empty();
+        options.set(manager::Options::PaintCursors, self.cursor);
+        let session = self.manager.create_session(&source, options, &handle, ());
         source.destroy();
         let result = self.read_frame(&session);
         session.destroy();
