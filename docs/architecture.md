@@ -100,12 +100,14 @@ libs/                shared libraries
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
+      src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
+      src/pin.rs       dropped desktop entry resolution and launcher installation
       src/launch/independent.rs and src/scope.rs  independent desktop app launches and systemd scopes
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
@@ -144,6 +146,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, first window settle and no-window expiry
+    dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  run scripts, AppImages and a real terminal from Files
     files_scroll.py  retained Files rows after wheel input

@@ -4,8 +4,8 @@
 use super::{Kind, Rail};
 
 /// Distance between the tops of two app tiles, and the tile height (design px).
-pub(super) const TILE_PITCH: i32 = 48;
-const TILE_HEIGHT: i32 = 44;
+pub(crate) const TILE_PITCH: i32 = 48;
+pub(crate) const TILE_HEIGHT: i32 = 44;
 /// Space kept between the last tile and the control below it.
 const GAP: i32 = 8;
 
@@ -31,7 +31,7 @@ impl Rail {
     }
 
     /// The lowest y the apps may reach: above the LIVE chip when shown, else the status group.
-    fn dock_limit(&self) -> i32 {
+    pub(crate) fn dock_limit(&self) -> i32 {
         let live = self.widgets.iter().find_map(|widget| match widget.kind {
             Kind::Live(count) if count > 0 => Some(widget.rect.y),
             _ => None,

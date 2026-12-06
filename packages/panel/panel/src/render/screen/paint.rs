@@ -268,7 +268,13 @@ impl Screen {
                 shapes,
             );
             content.timed("rail", |content| {
-                painter.rail(rail, content, self.drawer, self.clock_open, launching)
+                painter.rail(
+                    rail,
+                    content,
+                    self.drawer,
+                    self.clock_open,
+                    (launching, &self.dock_preview),
+                )
             });
 
             if let Some(layout) = drawer {

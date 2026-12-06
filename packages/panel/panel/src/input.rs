@@ -57,6 +57,10 @@ impl SeatHandler for State {
             return;
         }
 
+        if !key.popup && self.dock_press(key.output, event) {
+            return;
+        }
+
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => self.hover(Some((x, y))),
             PointerEvent::Leave => self.hover(None),

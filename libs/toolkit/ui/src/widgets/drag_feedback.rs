@@ -52,3 +52,50 @@ pub fn drop_highlight(brush: &mut Brush, area: Rect) {
         brush.painter.ring(bounds, 6, 2, brush.theme.focus);
     }
 }
+
+/// Paint an insertion ghost and its optional add badge within the bounds supplied by `InsertGap`.
+/// ```ignore
+/// stilra_ui::widgets::insert_ghost(brush, bounds, icons, app_id, pixels, true);
+/// ```
+#[cfg(feature = "icons")]
+pub fn insert_ghost(
+    brush: &mut Brush,
+    bounds: Rect,
+    icons: &mut crate::icon::Icons,
+    app_id: &str,
+    pixels: Option<&stilra_icons::PixelIcon>,
+    show_add_badge: bool,
+) {
+    let scale = brush.painter.scale();
+    let side = scale.physical(bounds.width).max(1) as u32;
+    let destination = stilra_raster::Rect::new(
+        scale.physical(bounds.x),
+        scale.physical(bounds.y),
+        side,
+        side,
+    );
+    let source_side = scale.physical(32) as u32;
+
+    if let Some(pixels) = pixels {
+        let side = source_side as usize;
+
+        pixels.with_raster(source_side, |pixels| {
+            brush
+                .painter
+                .canvas
+                .blit_premultiplied(pixels, (side, side), destination);
+        });
+    } else if !icons.paint_scaled(&mut brush.painter.canvas, app_id, source_side, destination) {
+        brush
+            .painter
+            .file_symbol(IconKind::File, bounds, bounds.width, brush.theme.text2);
+    }
+
+    if show_add_badge && bounds.width >= 24 {
+        let badge = Rect::new(bounds.right() - 12, bounds.bottom() - 12, 12, 12);
+        brush.painter.fill(badge, 6, brush.theme.accent);
+        brush
+            .painter
+            .glyph(0, IconKind::Plus, badge, 10, brush.theme.ink);
+    }
+}

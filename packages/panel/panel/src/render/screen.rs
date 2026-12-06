@@ -1,3 +1,5 @@
+#[path = "screen/drop.rs"]
+mod dock_drop;
 #[path = "screen/paint.rs"]
 mod paint;
 #[path = "screen/rail.rs"]
@@ -71,6 +73,7 @@ pub struct Screen {
     /// Scale the surface is drawn at: the compositor's preferred one, else the output's.
     pub scale: Scale,
     pub rail: Option<Rail>,
+    pub(crate) dock_preview: crate::dock_drop::Preview,
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
     launch_damage: stilra_ui::Damage,
@@ -121,6 +124,7 @@ impl Default for Screen {
             logical: (0, 0),
             scale: Scale::ONE,
             rail: None,
+            dock_preview: Default::default(),
             pixels: vec![],
             dirty: vec![],
             launch_damage: Default::default(),

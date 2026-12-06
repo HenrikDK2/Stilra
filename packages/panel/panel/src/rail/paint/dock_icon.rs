@@ -30,13 +30,12 @@ impl Painter<'_> {
     pub(super) fn app_icon(
         &mut self,
         rail: &crate::widgets::Rail,
-        index: usize,
+        (index, rect): (usize, Rect),
         (icons, text, theme): (&mut Icons, &mut Text, &Theme),
         glyph: Rgba,
         launching: Option<(&Launches, Instant)>,
     ) {
         if let Some(app) = rail.app_at(index) {
-            let rect = rail.widgets[index].rect;
             let badge = dock_icon_rect(rect);
 
             if let Some(path) = launching.and_then(|(launches, _)| launches.app_image(&app.key)) {

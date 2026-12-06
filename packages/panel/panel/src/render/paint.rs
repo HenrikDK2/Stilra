@@ -138,7 +138,10 @@ impl<'a> Painter<'a> {
         content: &mut Content,
         origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
         calendar_open: bool,
-        launching: Option<(&crate::desktop::Launches, std::time::Instant)>,
+        (launching, preview): (
+            Option<(&crate::desktop::Launches, std::time::Instant)>,
+            &crate::dock_drop::Preview,
+        ),
     ) {
         use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
@@ -154,6 +157,18 @@ impl<'a> Painter<'a> {
         let drawer_open = origin == Some(Origin::Status);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
+            let mut widget = *widget;
+
+            if matches!(widget.kind, Kind::Dock(_)) {
+                let index = i - rail.dock_start();
+
+                if preview.gap.source() == Some(index) {
+                    continue;
+                }
+
+                widget.rect.y += preview.gap.offset(index);
+            }
+
             if widget.invisible() || !self.clip.intersects(widget.paint_bounds()) {
                 continue;
             }
@@ -202,7 +217,7 @@ impl<'a> Painter<'a> {
 
             self.app_icon(
                 rail,
-                i,
+                (i, rect),
                 (&mut content.icons, &mut content.text, theme),
                 colors.icon,
                 launching,
@@ -218,34 +233,20 @@ impl<'a> Painter<'a> {
                 );
             }
 
-            self.decoration(i, widget, &colors, radius, drawer_open);
+            self.decoration(i, &widget, &colors, radius, drawer_open);
 
-            self.live_chip(&mut content.text, theme, widget, rail.live_open);
+            self.live_chip(&mut content.text, theme, &widget, rail.live_open);
 
             let mut brush = self.brush(&mut content.text, theme);
 
-            match widget.kind {
-                Kind::Cell(_) => {
-                    let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-                    let number = rail.workspace_at(i).unwrap_or(1);
-                    brush.label(numbers[number - 1], Style::Workspace, rect, colors.text);
-                }
-                Kind::Clock => {
-                    let clock = &content.clock;
-
-                    let hour = if content.config.clock12 {
-                        &clock.hour12
-                    } else {
-                        &clock.hour24
-                    };
-
-                    paint_clock(&mut brush, rail.compact, rect, hour, &clock.minute, &colors);
-                }
-                Kind::Layout(layout) => {
-                    brush.label(layout.as_str(), Style::Caption, rect, colors.text);
-                }
-                _ => {}
-            }
+            rail_label(
+                &mut brush,
+                rail,
+                i,
+                &widget,
+                &colors,
+                (&content.clock, content.config.clock12),
+            );
 
             if !indicator {
                 tile.hover(&mut brush, state);
@@ -253,6 +254,52 @@ impl<'a> Painter<'a> {
 
             tile.focus(&mut brush, state);
         }
+
+        self.dock_insert(content, preview);
+    }
+
+    fn dock_insert(&mut self, content: &mut Content, preview: &crate::dock_drop::Preview) {
+        if let Some(bounds) = preview.ghost.filter(|bounds| self.clip.intersects(*bounds))
+            && let Some(art) = &preview.art
+        {
+            stilra_ui::widgets::insert_ghost(
+                &mut self.brush(&mut content.text, &content.config.theme),
+                bounds,
+                &mut content.icons,
+                &art.icon,
+                art.pixels.as_ref(),
+                art.show_add_badge,
+            );
+        }
+    }
+}
+
+fn rail_label(
+    brush: &mut Brush,
+    rail: &Rail,
+    index: usize,
+    widget: &Widget,
+    colors: &Colors,
+    (clock, clock12): (&stilra_app::ClockReading, bool),
+) {
+    let rect = widget.rect;
+
+    match widget.kind {
+        Kind::Cell(_) => {
+            let numbers = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+            let number = rail.workspace_at(index).unwrap_or(1);
+            brush.label(numbers[number - 1], Style::Workspace, rect, colors.text);
+        }
+        Kind::Clock => {
+            let hour = if clock12 {
+                &clock.hour12
+            } else {
+                &clock.hour24
+            };
+            paint_clock(brush, rail.compact, rect, hour, &clock.minute, colors);
+        }
+        Kind::Layout(layout) => brush.label(layout.as_str(), Style::Caption, rect, colors.text),
+        _ => {}
     }
 }
 

@@ -12,29 +12,30 @@ EXECUTABLE_RGB = (231, 103, 27)
 FOLDER_RGB = (87, 155, 237)
 
 
-def fixture_png(color=(235, 21, 161)):
+def fixture_png(color=(235, 21, 161), *, pixels=None):
     def chunk(tag, data):
         body = tag + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
     header = struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)
     scanline = b"\x00" + bytes(color) * 24
+    data = scanline * 24 if pixels is None else b"".join(b"\x00" + row for row in pixels)
 
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(scanline * 24))
+        + chunk(b"IDAT", zlib.compress(data))
         + chunk(b"IEND", b"")
     )
 
 
-def fixture_appimages(folder, *, executable=None):
+def fixture_appimages(folder, *, executable=None, artwork=None):
     folder.mkdir()
 
     with tempfile.TemporaryDirectory() as scratch:
         root = Path(scratch) / "app"
         root.mkdir()
-        (root / "logo.png").write_bytes(fixture_png(APPIMAGE_RGB))
+        (root / "logo.png").write_bytes(artwork or fixture_png(APPIMAGE_RGB))
         (root / ".DirIcon").symlink_to("logo.png")
         # A non-runnable ELF64 header followed by one null section entry.
         ident = b"\x7fELF\x02\x01\x01\x00AI\x02" + bytes(5)
@@ -73,6 +74,24 @@ def fixture_appimages(folder, *, executable=None):
 
         if executable is None:
             (folder / "Malformed.AppImage").write_bytes(header + bytes(64))
+
+    return image
+
+
+def executable_appimage(root, executable, artwork):
+    """Append an AppImage icon filesystem to a real executable."""
+    embedded = fixture_appimages(root / "embedded", artwork=artwork)
+    header = bytearray(executable.read_bytes())
+    assert header[:6] == b"\x7fELF\x02\x01"
+    sections = struct.unpack_from("<Q", header, 40)[0]
+    entry_size, count = struct.unpack_from("<HH", header, 58)
+    section_end = sections + entry_size * count
+    header[8:11] = b"AI\x02"
+    folder = root / "appimage"
+    folder.mkdir()
+    image = folder / "Terminal.AppImage"
+    image.write_bytes(header[:section_end] + embedded.read_bytes()[128:])
+    image.chmod(0o700)
 
     return image
 

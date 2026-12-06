@@ -120,6 +120,39 @@ impl Icons {
         true
     }
 
+    /// Paint a cached app icon at a changing size without creating new cache entries.
+    /// ```ignore
+    /// icons.paint_scaled(&mut canvas, "firefox", 32, bounds);
+    /// ```
+    pub fn paint_scaled(
+        &mut self,
+        canvas: &mut Canvas<'_>,
+        app_id: &str,
+        source_side: u32,
+        bounds: stilra_raster::Rect,
+    ) -> bool {
+        let side = source_side as usize;
+
+        if let Some(icon) = self
+            .windows
+            .get(app_id)
+            .and_then(|source| source.pixels.as_ref())
+        {
+            icon.with_raster(source_side, |pixels| {
+                canvas.blit_premultiplied(pixels, (side, side), bounds);
+            });
+            return true;
+        }
+
+        let Some(raster) = self.get(app_id, source_side, 1) else {
+            return false;
+        };
+
+        canvas.blit_premultiplied(&raster.pixels, (side, side), bounds);
+
+        true
+    }
+
     /// Paint a symbolic icon using its alpha as coverage for `ink`.
     ///
     /// ```ignore

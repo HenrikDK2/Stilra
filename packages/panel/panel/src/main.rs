@@ -15,6 +15,8 @@ mod damage;
 mod desktop;
 #[path = "dashboard/details.rs"]
 mod details;
+#[path = "rail/drop.rs"]
+mod dock_drop;
 #[path = "dashboard/drawer.rs"]
 mod drawer;
 #[path = "rail/icon_idle.rs"]
@@ -82,6 +84,7 @@ fn run() -> Result<()> {
     let mut state = State::new(&globals, &handle, dock_launches)?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
+    state.setup_dock_drop(&mut runtime, &globals)?;
     runtime.roundtrip(&mut state)?;
     let events = runtime.attach(
         services::ServiceEvents(&content),
@@ -153,6 +156,7 @@ fn run() -> Result<()> {
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
+            let drop = state.advance_dock_drop(&mut content, path.as_deref(), now);
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
             let caret = state.reply_caret_deadline(now);
@@ -161,10 +165,8 @@ fn run() -> Result<()> {
             state.desktop.changed = false;
             state.live.changed = false;
 
-            Ok((
-                preview.into_iter().chain(caret).min(),
-                content.icons.has_pending(),
-            ))
+            let deadline = preview.into_iter().chain(drop).chain(caret).min();
+            Ok((deadline, content.icons.has_pending()))
         },
         |state| {
             state.load_icon(&mut content.borrow_mut());
