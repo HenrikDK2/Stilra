@@ -7,14 +7,15 @@ Usage: bench-animations RELEASE [--smoke] [--size WxH]
 Three tiled content windows, then one Super+Tab (retile), Super+Right (focus fade),
 Alt+F4 (close snapshot) or Super+2 (instant workspace switch).
 Rows: compose-ns of the frames between the key and the last matching animation end,
-compared with `animations = off` (WM_TEST_ANIMATIONS=off), then idle wakeups and
-CPU per frame. Vulkan rows add gpu_p50_us, recording until fence completion.
+compared with `animations = off` (WM_TEST_ANIMATIONS=off), then settled PSS,
+idle wakeups and CPU per frame. Vulkan rows time recording until fence completion.
 Fixed content: text, ui and photo windows.
 """
 
 import argparse
 import fcntl
 import json
+import os
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -22,7 +23,7 @@ import time
 
 sys.dont_write_bytecode = True
 import bench_paths
-from bench_stats import counters, stats
+from bench_stats import counters, pss, stats
 from flow_session import BIN, line, session
 
 SIZES = ("1920x1080", "5120x1440")
@@ -92,7 +93,7 @@ def open_windows(current, size):
 
 
 def run_scenario(args, size, scenario, animated):
-    """One session; returns trace rows (ns, event, arg), CPU ns and idle wakeups."""
+    """One session; returns trace rows and process counters."""
     env = {"WM_BENCH_COMPOSE": "1", "WM_TEST_ANIMATIONS": None if animated else "off"}
     extra = ["--size", size, "--renderer", args.renderer]
 
@@ -111,12 +112,13 @@ def run_scenario(args, size, scenario, animated):
         after = counters(pid)
         time.sleep(IDLE_SECONDS)
         idle = counters(pid).voluntary_switches - after.voluntary_switches
+        settled_pss = pss(pid)
         current.finish()
         lines = (current.path / "trace").read_text().splitlines()
 
     rows = [(int(row[0]), row[1], row[2] if len(row) > 2 else "") for row in map(str.split, lines)]
 
-    return rows, after.cpu_ns - before.cpu_ns, idle
+    return rows, after.cpu_ns - before.cpu_ns, idle, settled_pss
 
 
 def animation_frames(rows, scenario, event_name="compose-ns"):
@@ -132,8 +134,12 @@ def animation_frames(rows, scenario, event_name="compose-ns"):
 
 
 def report(args, size, scenario, animated):
-    rows, cpu_ns, idle = run_scenario(args, size, scenario, animated)
+    rows, cpu_ns, idle, settled_pss = run_scenario(args, size, scenario, animated)
     frames = animation_frames(rows, scenario)
+
+    if not frames:
+        raise ValueError(f"{scenario} produced no composed frames")
+
     times = [t for t, _ in frames]
     gaps = sorted(b - a for a, b in zip(times, times[1:]))
     summary = stats([ns // 1000 for _, ns in frames])
@@ -142,6 +148,7 @@ def report(args, size, scenario, animated):
         scenario=scenario,
         size=size,
         renderer=args.renderer,
+        cpus=sorted(os.sched_getaffinity(0)),
         animations="on" if animated else "off",
         frames=summary["n"],
         p50_us=summary["p50"],
@@ -151,13 +158,16 @@ def report(args, size, scenario, animated):
         cpu_us_per_frame=round(cpu_ns / 1000 / max(1, summary["n"]), 1),
         animation_events=len(started),
         idle_wakeups_1s=idle,
+        settled_pss_kib=settled_pss,
     )
 
     if args.renderer == "vulkan":
         # Software fallback frames have no GPU completion; compare the counts.
         gpu = animation_frames(rows, scenario, "gpu-compose-ns")
+        gpu_summary = stats([ns // 1000 for _, ns in gpu])
         result["gpu_frames"] = len(gpu)
-        result["gpu_p50_us"] = stats([ns // 1000 for _, ns in gpu])["p50"] if gpu else None
+        result["gpu_p50_us"] = gpu_summary["p50"]
+        result["gpu_p99_us"] = gpu_summary["p99"]
 
     print(json.dumps(result), flush=True)
 
