@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager, ExitStack
 from contextvars import ContextVar
-import hashlib
 import os
 from pathlib import Path
 import select
@@ -23,6 +22,7 @@ from bench_proc import sample as sample
 from bench_proc import snapshot as snapshot
 from bench_proc import sum_counters as sum_counters
 from bench_proc import window as window
+from bench_wallpaper_fixture import wallpaper_image as wallpaper_image
 
 CLOCK = time.monotonic_ns
 SIZE = os.environ.get("WM_BENCH_SIZE", "800x600")
@@ -50,37 +50,10 @@ XDG_DIRECTORY_VARIABLES = (
 CORPUS_LINES = 256
 CORPUS_WORDS = "build cache target frame output dispatch layout client image compose duration"
 DEFAULT_CORPUS_SEED = 17
-WALLPAPER_SEED = "29"
 MIN_TRACE_EVENTS = 1 << 18
 TRACE_EVENTS_PER_ITERATION = 64
 LOG_TAIL_CHARS = 2000
 resource_observer = ContextVar("resource_observer", default=None)
-WALLPAPER_CACHE = "WM_BENCH_WALLPAPER_CACHE"
-
-
-def wallpaper_image(binary, directory, size):
-    """Reuse an immutable PPM within a run. Every session still loads its own client."""
-    cache = os.environ.get(WALLPAPER_CACHE)
-
-    if not cache:
-        image = directory / "desktop.ppm"
-        sp.run([binary, "wallpaper", size, WALLPAPER_SEED, image], check=True)
-        return image
-
-    identity = binary.stat()
-    inputs = (binary.resolve(), identity.st_dev, identity.st_ino, identity.st_mtime_ns, size)
-    key = hashlib.sha256(repr((inputs, WALLPAPER_SEED)).encode()).hexdigest()
-    cache_dir = Path(cache)
-    cache_dir.mkdir(exist_ok=True)
-    image = cache_dir / f"{key}.ppm"
-
-    if not image.exists():
-        with tempfile.TemporaryDirectory(dir=cache_dir) as scratch:
-            generated = Path(scratch) / "desktop.ppm"
-            sp.run([binary, "wallpaper", size, WALLPAPER_SEED, generated], check=True)
-            generated.replace(image)
-
-    return image
 
 
 def stats(values):
