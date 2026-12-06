@@ -42,9 +42,18 @@ impl State {
         let existing_solid = surface
             .solid_pixel
             .filter(|_| changed && surface.pending.is_none());
+        // A crop-only commit can reuse the retained buffer-size pixels.
+        let retained = surface
+            .scaling
+            .other
+            .as_deref()
+            .filter(|_| changed && surface.pending.is_none())
+            .map(|source| (source.width, source.height));
 
         if existing_solid.is_some() {
             buffer = Some((1, 1));
+        } else if retained.is_some() {
+            buffer = retained;
         }
 
         // Role-less surfaces (cursors) import nothing, so there is nothing to resample.
@@ -103,6 +112,10 @@ impl State {
         }
 
         surface.scaling.placement = next;
+
+        if placement_changed && let Some((width, height)) = retained {
+            surface.damage.add(Rect::new(0, 0, width, height));
+        }
 
         if let Some(color) = existing_solid {
             self.import_solid(index, color);
