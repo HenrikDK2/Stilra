@@ -81,6 +81,8 @@ def terminal_profile(desktop):
         and row["stages_ns"]["compose"] >= row["refresh_ns"]
         for row in frames
     )
+    assert any(row["primary_cause"] == "wm-cpu" for row in frames)
+    assert result["frame_misses"].keys() == {row["output"] for row in frames}
     assert any(row["commits"] > 0 for row in result["surfaces"]), result["surfaces"]
     assert any(
         surface["commit_received_ns"] <= surface["commit_applied_ns"] <= row["frame_ns"]

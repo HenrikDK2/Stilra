@@ -1,10 +1,15 @@
+mod surfaces;
+mod timeline;
+
 use crate::State;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     io::{self, Write},
 };
 
 use stilra_trace::profile::{Sample, Snapshot, json_string};
+use surfaces::Surfaces;
+use timeline::Timeline;
 
 const STAGES: [&str; 18] = [
     "compose",
@@ -67,11 +72,9 @@ impl Stages {
 pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) -> io::Result<()> {
     let mut gpu = HashMap::<_, u64>::new();
 
-    for sample in snapshot
-        .samples()
-        .iter()
-        .filter(|sample| sample.name.starts_with("gpu-") && sample.args[1] != 0)
-    {
+    for sample in snapshot.samples().iter().filter(|sample| {
+        sample.name.starts_with("gpu-") && sample.name != "gpu-done" && sample.args[1] != 0
+    }) {
         let total = gpu.entry(sample.args[0]).or_default();
         *total = total.saturating_add(sample.args[1]);
     }
@@ -92,10 +95,14 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     let mut compose_stall = None;
     let mut previous = None;
     let mut current = Stages::default();
-    let mut surfaces = Surfaces::new(snapshot);
+    let mut rows = Rows {
+        state,
+        surfaces: Surfaces::new(snapshot),
+        timeline: Timeline::new(snapshot),
+    };
 
     for sample in snapshot.samples() {
-        if sample.name == "output-frame" {
+        if matches!(sample.name, "output-frame" | "frame-rejected") {
             let sequence = sample.args[0];
 
             if previous != Some(sequence) {
@@ -127,7 +134,7 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
                 stages.add("feedback", *duration);
             }
 
-            row(out, sample, flip, stages, state, &mut surfaces)?;
+            rows.write(out, sample, flip, stages)?;
         } else if sample.name == "compose-test-stall" {
             compose_stall = sample.duration_ns;
         } else if sample.name == "compose" {
@@ -150,158 +157,71 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     Ok(())
 }
 
-fn row(
-    out: &mut impl Write,
-    sample: &Sample,
-    flip: Option<&Sample>,
-    mut stages: Stages,
-    state: &State,
-    surfaces: &mut Surfaces<'_>,
-) -> io::Result<()> {
-    let [frame, output, refresh_ns, _] = sample.args;
-    write!(out, r#"{{"frame":{frame},"output":"#)?;
-
-    if let Some(head) = state
-        .outputs
-        .iter()
-        .find(|head| u64::from(head.id) == output)
-    {
-        json_string(out, &head.name)?;
-    } else {
-        write!(out, "\"output-{output}\"")?;
-    }
-
-    write!(
-        out,
-        r#","frame_ns":{},"refresh_ns":{refresh_ns},"presented_ns":"#,
-        sample.timestamp_ns
-    )?;
-    optional(out, flip.map(|event| event.args[1]))?;
-    out.write_all(br#","vblank_sequence":"#)?;
-    optional(out, flip.map(|event| event.args[2]))?;
-    out.write_all(br#","duration_ns":"#)?;
-    optional(out, stages.get("compose"))?;
-
-    if let Some(ready) = surfaces.write(out, frame, output, flip.map(|event| event.args[1]))? {
-        stages.add("commit_ready", ready);
-    }
-
-    out.write_all(br#","stages_ns":{"#)?;
-
-    for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(out, "\"{name}\":")?;
-        optional(out, value)?;
-    }
-
-    writeln!(
-        out,
-        r#"}},"miss_reason":{}}}"#,
-        stages.miss_reason(refresh_ns)
-    )
+struct Rows<'a> {
+    state: &'a State,
+    surfaces: Surfaces<'a>,
+    timeline: Timeline<'a>,
 }
 
-struct Surfaces<'a> {
-    frames: HashMap<(u64, u64), Vec<&'a Sample>>,
-    commits: HashMap<(u64, u64), (u64, u64)>,
-    rendered: HashSet<(u64, u64, u64)>,
-    presented: HashSet<(u64, u64, u64)>,
-}
-
-impl<'a> Surfaces<'a> {
-    fn new(snapshot: &'a Snapshot) -> Self {
-        let mut frames = HashMap::<_, Vec<_>>::new();
-        let mut commits = HashSet::new();
-        let mut applied = HashMap::new();
-
-        for sample in snapshot.samples() {
-            match sample.name {
-                "frame-surface" => frames
-                    .entry((sample.args[0], sample.args[1]))
-                    .or_default()
-                    .push(sample),
-                "client-commit" => {
-                    commits.insert((sample.args[0], sample.timestamp_ns));
-                }
-                "surface-applied" => {
-                    let [id, generation, receipt, _] = sample.args;
-
-                    if commits.contains(&(id, receipt)) {
-                        applied.insert((id, generation), (receipt, sample.timestamp_ns));
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        Self {
-            frames,
-            commits: applied,
-            rendered: HashSet::new(),
-            presented: HashSet::new(),
-        }
-    }
-
+impl Rows<'_> {
     fn write(
         &mut self,
         out: &mut impl Write,
-        frame: u64,
-        output: u64,
-        presented_ns: Option<u64>,
-    ) -> io::Result<Option<u64>> {
-        out.write_all(br#","input_to_photon_ns":null,"surfaces":["#)?;
-        let mut longest = None;
-        let mut longest_ready = None;
+        sample: &Sample,
+        flip: Option<&Sample>,
+        mut stages: Stages,
+    ) -> io::Result<()> {
+        let [frame, output, refresh_ns, _] = sample.args;
+        write!(out, r#"{{"frame":{frame},"output":"#)?;
 
-        for (index, surface) in self
-            .frames
-            .get(&(frame, output))
-            .into_iter()
-            .flatten()
-            .enumerate()
+        if let Some(head) = self
+            .state
+            .outputs
+            .iter()
+            .find(|head| u64::from(head.id) == output)
         {
-            let [_, _, id, generation] = surface.args;
+            json_string(out, &head.name)?;
+        } else {
+            write!(out, "\"output-{output}\"")?;
+        }
 
+        write!(
+            out,
+            r#","frame_ns":{},"refresh_ns":{refresh_ns},"presented_ns":"#,
+            sample.timestamp_ns
+        )?;
+        optional(out, flip.map(|event| event.args[1]))?;
+        out.write_all(br#","vblank_sequence":"#)?;
+        optional(out, flip.map(|event| event.args[2]))?;
+        out.write_all(br#","duration_ns":"#)?;
+        optional(out, stages.get("compose"))?;
+
+        let commits = self
+            .surfaces
+            .write(out, frame, output, flip.map(|event| event.args[1]))?;
+
+        if let Some(ready) = commits.longest_ready {
+            stages.add("commit_ready", ready);
+        }
+
+        self.timeline
+            .write(out, sample, flip, stages.get("compose"), &commits)?;
+        out.write_all(br#","stages_ns":{"#)?;
+
+        for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
             if index != 0 {
                 out.write_all(b",")?;
             }
 
-            write!(
-                out,
-                r#"{{"surface_id":{id},"commit_sequence":{generation},"app_id":"#
-            )?;
-
-            super::APP_IDS.with_borrow(|ids| match ids.get(&id) {
-                Some(app_id) => json_string(out, app_id),
-                None => out.write_all(b"null"),
-            })?;
-
-            let commit = self.commits.get(&(id, generation));
-            out.write_all(br#","commit_received_ns":"#)?;
-            optional(out, commit.map(|&(received, _)| received))?;
-            out.write_all(br#","commit_applied_ns":"#)?;
-            optional(out, commit.map(|&(_, applied)| applied))?;
-            let timing = presented_ns
-                .filter(|_| self.presented.insert((id, generation, output)))
-                .zip(commit);
-            let latency =
-                timing.and_then(|(presented, &(received, _))| presented.checked_sub(received));
-            let ready = commit
-                .filter(|_| self.rendered.insert((id, generation, output)))
-                .and_then(|&(received, applied)| applied.checked_sub(received));
-            longest = longest.max(latency);
-            longest_ready = longest_ready.max(ready);
-            out.write_all(br#","commit_to_photon_ns":"#)?;
-            optional(out, latency)?;
-            out.write_all(b"}")?;
+            write!(out, "\"{name}\":")?;
+            optional(out, value)?;
         }
 
-        out.write_all(br#"],"commit_to_photon_ns":"#)?;
-        optional(out, longest)?;
-        Ok(longest_ready)
+        writeln!(
+            out,
+            r#"}},"miss_reason":{}}}"#,
+            stages.miss_reason(refresh_ns)
+        )
     }
 }
 

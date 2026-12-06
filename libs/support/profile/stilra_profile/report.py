@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import frame_misses
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .perf import hot_functions
@@ -159,6 +160,7 @@ def markdown(data):
     lines.extend(session_lines(data["session"]))
     lines.extend(output_lines(data["outputs"]))
     lines.extend(phases.markdown(data["phases"]))
+    lines.extend(frame_misses.markdown(data["frame_misses"]))
     lines.extend(["", "## Worst frames", *map(frame_line, data["worst_frames"])])
     lines.extend(["", "## Processes", *map(process_line, data["processes"][:24])])
 
@@ -243,6 +245,7 @@ def report(directory):
         **summarize_resources(samples, frames, ticks),
         "hot_functions": hot_functions(directory),
     }
+    data["frame_misses"] = frame_misses.summary(frames)
     atomic(directory, "report.md", lambda path: path.write_text(markdown(data)))
     atomic(
         directory,

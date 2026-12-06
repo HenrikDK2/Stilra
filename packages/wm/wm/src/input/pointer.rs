@@ -60,6 +60,7 @@ impl State {
                     dispatch.as_ref().map_or(0, Span::timestamp_ns),
                 ]
             );
+            self.profile_pointer_delivery(button, dispatch.as_ref());
 
             if p.version() >= 5 {
                 p.frame()
@@ -202,6 +203,7 @@ impl State {
                         dispatch.as_ref().map_or(0, Span::timestamp_ns)
                     ]
                 );
+                self.profile_pointer_delivery(0, dispatch.as_ref());
 
                 if p.version() >= 5 {
                     p.frame()
@@ -210,6 +212,22 @@ impl State {
         }
 
         window
+    }
+
+    fn profile_pointer_delivery(&self, button: u32, dispatch: Option<&Span>) {
+        stilra_trace::profile::observe(false, || {
+            let over = self.host.over.as_ref()?;
+            let surface = self.surfaces.iter().find(|surface| surface.obj == *over)?;
+            Some((
+                "pointer-delivery-surface",
+                [
+                    u64::from(surface.id),
+                    u64::from(button),
+                    0,
+                    dispatch.map_or(0, Span::timestamp_ns),
+                ],
+            ))
+        });
     }
 
     /// Topmost input surface at a global point (pointer, touch, tablet).

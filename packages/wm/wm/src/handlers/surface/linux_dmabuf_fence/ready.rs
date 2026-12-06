@@ -12,7 +12,13 @@ impl State {
             for commit in &mut surface.dma.queue {
                 if let Some(fd) = &commit.fence {
                     match sync_file_ready(fd.as_fd()) {
-                        Ok(true) => commit.fence = None,
+                        Ok(true) => {
+                            stilra_trace::profile::instant!(
+                                "buffer-ready",
+                                [u64::from(surface.id), commit.profile_received_ns, 0, 0]
+                            );
+                            commit.fence = None;
+                        }
                         Ok(false) => {}
                         Err(_) => {
                             surface.obj.post_error(0u32, "invalid dma-buf fence");
@@ -145,6 +151,10 @@ impl State {
             match sync_file_ready(copy.completion()) {
                 Ok(false) => return false,
                 Ok(true) => {
+                    stilra_trace::profile::instant!(
+                        "buffer-ready",
+                        [u64::from(surface.id), head.profile_received_ns, 0, 0]
+                    );
                     let _ = self.dma_poll.unwatch(copy.completion());
                 }
                 Err(_) => {

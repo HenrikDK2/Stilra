@@ -196,6 +196,8 @@ impl State {
             scanout.trace_request(&mut self.trace, primary.is_some());
         }
 
+        super::frame_trace::direct(self, primary);
+
         self.scanout = Some(scanout);
         primary
     }
@@ -285,7 +287,7 @@ impl State {
             self.trace
                 .push(Event::Number("kms-test", scanout.request.len() as u64));
 
-            if device.test(&scanout.request).is_err() {
+            if super::frame_trace::test_planes(device, &scanout.request, self.seq).is_err() {
                 return Err(scanout.culprit());
             }
 

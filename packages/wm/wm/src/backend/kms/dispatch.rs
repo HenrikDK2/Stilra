@@ -40,6 +40,7 @@ impl Session<'_> {
                 let e = e?;
 
                 if self.pending == Some(e.user_data) {
+                    super::timing::note_flip_event(&e);
                     self.pending = None;
                     s.finish_dma_release();
 
@@ -70,6 +71,9 @@ impl Session<'_> {
 
             if let Some(deadline) = self.deadline.take() {
                 self.due = true;
+                super::frame_trace::wake(s.seq.wrapping_add(1), deadline, || {
+                    self.timing.next_vblank(deadline)
+                });
                 s.trace
                     .push(Event::Number("kms-repaint-deadline", deadline));
             }

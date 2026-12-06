@@ -126,6 +126,11 @@ impl Mode {
 impl Surface {
     pub(crate) fn input_frame(&mut self, queue: &QueueHandle<Self>) {
         let received = stilra_sys::time::monotonic_ns();
+
+        if std::env::var_os("WM_TEST_PROFILE_CLIENT_LATE").is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
         self.frame(queue);
         println!("received {received}");
     }

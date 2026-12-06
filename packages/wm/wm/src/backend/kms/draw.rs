@@ -1,4 +1,4 @@
-use super::{Session, plan::Result};
+use super::{Session, frame_trace, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::drm;
 
@@ -11,19 +11,23 @@ impl super::FlipMode {
         asynchronous: bool,
     ) -> std::io::Result<()> {
         if *self == Self::AsyncRejected {
-            return request.commit(flags, seq);
+            return frame_trace::atomic(seq, false, || request.commit(flags, seq));
         }
 
         if asynchronous {
-            if request.commit(flags | drm::PAGE_FLIP_ASYNC, seq).is_ok() {
+            if frame_trace::atomic(seq, false, || {
+                request.commit(flags | drm::PAGE_FLIP_ASYNC, seq)
+            })
+            .is_ok()
+            {
                 *self = Self::Async;
                 return Ok(());
             }
 
-            request.commit(flags, seq)?;
+            frame_trace::atomic(seq, false, || request.commit(flags, seq))?;
             *self = Self::AsyncRejected;
         } else {
-            request.commit(flags, seq)?;
+            frame_trace::atomic(seq, false, || request.commit(flags, seq))?;
             *self = Self::Vsync;
         }
 
@@ -42,7 +46,7 @@ impl Session<'_> {
         Ok(())
     }
 
-    fn wait_for_repaint(&mut self) -> std::io::Result<bool> {
+    fn wait_for_repaint(&mut self, sequence: u64) -> std::io::Result<bool> {
         if self.due {
             return Ok(false);
         }
@@ -54,6 +58,7 @@ impl Session<'_> {
         if self.deadline.is_none() {
             self.timer.set_at(deadline)?;
             self.deadline = Some(deadline);
+            frame_trace::scheduled(sequence, deadline);
             stilra_trace::profile::instant!("repaint-scheduled", [deadline, 0, 0, 0]);
         }
 
@@ -140,12 +145,13 @@ impl Session<'_> {
                 return Ok(());
             }
 
-            if !enabled && self.wait_for_repaint()? {
+            if !enabled && self.wait_for_repaint(s.seq.wrapping_add(1))? {
                 return Ok(());
             }
         }
 
         self.cancel_repaint()?;
+        let compose = frame_trace::begin(s, enabled, || self.timing.predicted());
         let software = self.cursor_in_software(s);
         let allow =
             self.cursor_plane.is_some() && !software && self.buffers[self.next].matches_output(s);
@@ -164,6 +170,8 @@ impl Session<'_> {
         if !gpu {
             self.paint_dumb(s, software)?;
         }
+
+        drop(compose);
 
         let b = &mut self.buffers[self.next];
 
@@ -213,10 +221,11 @@ impl Session<'_> {
             };
         s.seq += 1;
         let seq = s.seq;
+        frame_trace::planes(seq, software, self.cursor_plane.is_some() && !software);
         let commit = |request: &drm::AtomicRequest| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();
-            let result = request.commit(flags, seq);
+            let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
             self.watchdog.restart();
             result
         };
@@ -234,6 +243,15 @@ impl Session<'_> {
 
         if let Err(e) = result {
             if !self.modeset {
+                stilra_trace::profile::instant!(
+                    "frame-rejected",
+                    [
+                        seq,
+                        u64::from(s.outputs[0].id),
+                        s.outputs[0].refresh_period_ns(),
+                        1
+                    ]
+                );
                 return Err(e.into());
             }
 
