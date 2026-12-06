@@ -45,6 +45,8 @@ pub struct Screen {
     glass: stilra_ui::Rect,
     /// Context menu of an app tile while its popup is open.
     pub app_menu: Option<crate::app_menu::AppMenu>,
+    pub tray_commands: Vec<crate::tray::Command>,
+    pub tray_tips: Vec<(stilra_tray::ItemId, String, String)>,
     /// App tile under the pointer, waiting for the tooltip delay.
     pub tip_hover: Option<usize>,
     /// The tooltip timer must be restarted or cancelled.
@@ -98,6 +100,8 @@ impl Default for Screen {
             clock_open: false,
             glass: Default::default(),
             app_menu: None,
+            tray_commands: Vec::new(),
+            tray_tips: Vec::new(),
             tip_hover: None,
             tip_arm: false,
             scroll_total: 0.,

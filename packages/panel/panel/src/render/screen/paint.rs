@@ -18,6 +18,7 @@ impl Screen {
             self.dirty = vec![false; rail.widgets.len() + 4 + crate::drawer::CONTROLS.len()];
             self.dirty[0] = true;
             self.rail = Some(rail);
+            self.layout_tray(content);
             self.reflow =
                 super::reflow::repaint(self.logical.0 as i32, self.logical.1 as i32, self.scale);
             self.apply_live();

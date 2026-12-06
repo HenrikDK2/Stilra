@@ -17,7 +17,9 @@ for fresh retained samples and flat compositor residency.
 `wallpaper` checks that a fractional-scale 60 Hz output draws wallpaper when enabled and
 that the primary wallpaper survives disabling it.
 
-`panel-dashboard` first checks that the rail's edge columns and corner pixels
+`panel-dashboard` checks that a private StatusNotifier peer appears, receives
+activation and a submenu item click, and disappears on disconnect at scale 1.15.
+It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
 
@@ -184,6 +186,7 @@ overrides the wide default.
 | `panel/notifications` | panel-dashboard |
 | `panel/running-indicator` | panel-dashboard |
 | `panel/share-indicator` | panel-dashboard |
+| `panel/tray` | panel-dashboard |
 | `panel/workspaces` | panel-dashboard |
 | `portal/GlobalShortcuts` | portal |
 | `portal/Access` | portal |

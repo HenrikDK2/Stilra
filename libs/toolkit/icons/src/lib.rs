@@ -12,6 +12,7 @@ mod file_symbols;
 mod index;
 mod load;
 mod lookup;
+mod pixel_icon;
 mod resolver;
 mod root;
 mod theme;
@@ -24,6 +25,7 @@ use std::collections::VecDeque;
 use stilra_raster::Canvas;
 
 pub use file_symbols::FileSymbols;
+pub use pixel_icon::PixelIcon;
 
 /// Theme used when the config names none; its fallbacks follow.
 pub const DEFAULT_THEME: &str = "Papirus-Dark";

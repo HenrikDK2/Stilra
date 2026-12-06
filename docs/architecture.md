@@ -32,6 +32,7 @@ packages/<component>/<crate>/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
+      src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
       examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
@@ -73,6 +74,7 @@ libs/                shared libraries
       examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
     icons/           lib `stilra-icons`: freedesktop icon themes including NixOS profiles, PNG/SVG loading, cached app icon paint and worker-loaded file symbols
+      src/pixel_icon.rs  bounded per-size cache for embedded icon pixels
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
@@ -82,6 +84,8 @@ libs/                shared libraries
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
+    tray/            lib `stilra-tray`: session-scoped StatusNotifier watcher, host, item snapshots and activation
+    dbusmenu/        lib `stilra-dbusmenu`: signal-driven remote menu pages and action delivery
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
       src/secret_agent/openvpn.rs  OpenVPN external UI subprocess and key-file replies
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
@@ -104,6 +108,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
+    panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations

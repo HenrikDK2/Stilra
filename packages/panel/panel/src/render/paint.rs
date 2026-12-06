@@ -10,6 +10,8 @@ mod detail;
 mod dock_icon;
 #[path = "../dashboard/paint/drawer.rs"]
 mod drawer;
+#[path = "../rail/paint/tray.rs"]
+mod tray;
 
 pub use card::CardView;
 pub use drawer::Marks;
@@ -190,6 +192,16 @@ impl<'a> Painter<'a> {
                 (&mut content.icons, &mut content.text),
                 colors.icon,
             );
+
+            if let Kind::Tray(id) = widget.kind {
+                self.tray_icon(
+                    content.services.tray.as_ref(),
+                    (&mut content.icons, &mut content.text),
+                    id,
+                    rect,
+                    colors.icon,
+                );
+            }
 
             self.decoration(i, widget, &colors, radius, drawer_open);
 

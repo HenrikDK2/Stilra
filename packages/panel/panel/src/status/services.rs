@@ -19,6 +19,7 @@ mod status;
 
 impl crate::State {
     pub(crate) fn apply_commands(&mut self, services: &mut Services) {
+        self.apply_tray_commands(services);
         let mut changed = false;
 
         for (_, screen) in self.screens.iter_mut() {
@@ -47,6 +48,7 @@ impl crate::State {
 const SYSTEM: u32 = 0;
 const MEDIA: u32 = 1;
 const EXPIRY: u32 = 2;
+const TRAY: u32 = 3;
 
 /// Color settings last reported by wm. Absent values mean the protocol lacks the control.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -60,6 +62,7 @@ pub(crate) struct Color {
 pub struct Services {
     pub system: System,
     pub(crate) media: Media,
+    pub(crate) tray: Option<stilra_tray::Tray>,
     pub(crate) color: Color,
     expiry: Timer,
     deadline: Option<Instant>,
@@ -68,6 +71,12 @@ pub struct Services {
 }
 
 impl Services {
+    pub(crate) fn set_tray(&mut self, enabled: bool) {
+        self.tray = enabled
+            .then(stilra_tray::Tray::connect)
+            .and_then(Result::ok);
+    }
+
     pub fn command(
         &mut self,
         panel: Option<&WmPanelV1>,
@@ -177,6 +186,7 @@ impl Services {
                 System::with_bus(None, std::path::Path::new("/sys/class/backlight"))
             })?,
             media: Media::new(),
+            tray: None,
             color: Color::default(),
             expiry: Timer::new()?,
             deadline: None,
@@ -186,6 +196,20 @@ impl Services {
     }
 
     fn dispatch(&mut self, token: u32) -> io::Result<bool> {
+        if token == TRAY {
+            let Some(tray) = &mut self.tray else {
+                return Ok(false);
+            };
+
+            return match tray.dispatch() {
+                Ok(changed) => Ok(changed),
+                Err(_) => {
+                    self.tray = None;
+                    Ok(true)
+                }
+            };
+        }
+
         if token & 3 == SYSTEM {
             let fd = self
                 .system
@@ -277,6 +301,17 @@ impl EventService for ServiceEvents<'_> {
         }
 
         visit(EXPIRY, services.expiry.as_fd(), Interest::READ);
+
+        if let Some(tray) = &services.tray {
+            visit(
+                TRAY,
+                tray.as_fd(),
+                Interest {
+                    writable: tray.wants_write(),
+                    ..Interest::READ
+                },
+            );
+        }
     }
 
     fn ready(&mut self, key: u32) -> io::Result<Option<()>> {

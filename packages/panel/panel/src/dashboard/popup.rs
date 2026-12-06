@@ -9,7 +9,7 @@ use stilra_ui::{Rect, Scale};
 use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceDamage, SurfaceScale};
 
 use wayland_client::{
-    Connection, Dispatch, QueueHandle, delegate_noop,
+    Connection, Dispatch, Proxy, QueueHandle, delegate_noop,
     protocol::{
         wl_compositor::WlCompositor,
         wl_shm::{Format, WlShm},
@@ -136,10 +136,10 @@ impl Screen {
             return;
         }
 
-        self.popup.take();
         let (Some(detail), Some(shell), Some(layer), Some(anchor)) =
             (self.detail, shell, &self.role, anchor)
         else {
+            self.popup.take();
             return;
         };
 
@@ -160,6 +160,23 @@ impl Screen {
             xdg_positioner::ConstraintAdjustment::SlideY
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
+
+        if self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.tray.is_some())
+            && let Some(popup) = self.popup.as_mut()
+            && popup.detail == detail
+            && popup.anchor == anchor
+            && popup.role.version() >= 3
+        {
+            popup.role.reposition(&position, 0);
+            popup.requested = (width, height);
+            position.destroy();
+            return;
+        }
+
+        self.popup.take();
         let surface = compositor.create_surface(queue, ());
         let id = output.id();
         let scale = SurfaceScale::new(scaling, &surface, queue, ScaleTarget::Popup(id));

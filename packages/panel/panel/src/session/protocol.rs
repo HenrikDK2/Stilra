@@ -90,7 +90,7 @@ impl State {
             "ext_background_effect_manager_v1" => {
                 self.blur.manager = Some(registry.bind(name, 1, queue, ()))
             }
-            "xdg_wm_base" => self.xdg = Some(registry.bind(name, 1, queue, ())),
+            "xdg_wm_base" => self.xdg = Some(registry.bind(name, version.min(3), queue, ())),
             _ => crate::desktop::bind(self, registry, name, interface, version, queue),
         }
     }

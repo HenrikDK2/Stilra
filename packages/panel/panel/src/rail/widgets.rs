@@ -37,6 +37,7 @@ pub enum Kind {
     Live(u16),
     Status(Indicator),
     Layout(status::LayoutLabel),
+    Tray(stilra_tray::ItemId),
     Hidden,
     Clock,
 }
@@ -58,6 +59,7 @@ pub struct Widget {
 pub struct Rail {
     pub widgets: Vec<Widget>,
     pub status: Rect,
+    pub tray_top: i32,
     /// Separators inside the status card: above the chevron row, between groups.
     pub status_lines: [Rect; 2],
     /// Line between the switcher and the app section; empty without apps.
@@ -112,6 +114,10 @@ impl Rail {
             )
         }
 
+        for _ in 0..crate::tray::SLOTS {
+            add(Rect::default(), Kind::Hidden);
+        }
+
         // Hidden until a capture session exists; `live/rail.rs` places it above the status group.
         add(rect(9, 0, 54, 44), Kind::Live(0));
 
@@ -124,6 +130,7 @@ impl Rail {
         let mut rail = Self {
             widgets,
             status: Rect::default(),
+            tray_top: 0,
             status_lines: [Rect::default(); 2],
             separator: if plan.apps.is_empty() {
                 Rect::default()
@@ -189,6 +196,7 @@ impl Rail {
 
         self.status = placement.card;
         self.status_lines = placement.lines;
+        self.place_tray();
 
         // A moved card repaints everything; the chip follows the card's top edge and
         // the dock fits above both.

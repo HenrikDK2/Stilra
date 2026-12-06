@@ -147,6 +147,7 @@ dependencies = [
  "stilra-panel-protocol",
  "stilra-raster",
  "stilra-sys",
+ "stilra-tray",
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
@@ -307,6 +308,14 @@ dependencies = [
  "stilra-dbus",
  "stilra-sys",
  "stilra-test",
+]
+
+[[package]]
+name = "stilra-dbusmenu"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-icons",
 ]
 
 [[package]]
@@ -530,6 +539,16 @@ version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+]
+
+[[package]]
+name = "stilra-tray"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-dbusmenu",
+ "stilra-icons",
+ "stilra-log",
 ]
 
 [[package]]

@@ -56,6 +56,10 @@ impl State {
         };
         let kind = rail.widgets[index].kind;
 
+        if let Kind::Tray(id) = kind {
+            return screen.tray_pointer(id, index, self.seat.serial(), event);
+        }
+
         match event {
             PointerEvent::Button {
                 button: BUTTON_RIGHT,
