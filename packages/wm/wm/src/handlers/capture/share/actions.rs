@@ -49,21 +49,21 @@ impl State {
         }
     }
 
-    /// Ask the portal to move a just-started `start` command into an app scope.
+    /// Ask the portal to move a just-started command into an app scope.
     ///
-    /// `label` is the `app` label, escaped per systemd unit-name rules. While a
+    /// Escape `label` per systemd unit-name rules before sending. While a
     /// started portal has not sent `ready` yet (startup), requests wait for it;
     /// with no portal running they are dropped.
     pub(crate) fn share_scope_request(&mut self, pid: u32, label: &str) {
         if let Some(bind) = self.ready_bind() {
-            bind.scope_request(pid, unit_escape(label));
+            bind.scope_request(pid, stilra_desktop::scope::escape(label));
             return;
         }
 
         let queue = &mut self.share.pending_scopes;
 
         if self.programs.portal_running() && queue.len() < MAX_PENDING_SCOPES {
-            queue.push((pid, unit_escape(label)));
+            queue.push((pid, stilra_desktop::scope::escape(label)));
         }
     }
 
@@ -77,21 +77,4 @@ impl State {
             bind.scope_request(pid, desktop_id);
         }
     }
-}
-
-/// Escape `text` like `systemd-escape`: keep ASCII letters, digits, `:`, `_` and
-/// non-leading `.`; `/` becomes `-`; every other byte becomes `\xNN`.
-fn unit_escape(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-
-    for (index, byte) in text.bytes().enumerate() {
-        match byte {
-            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b':' | b'_' => escaped.push(byte as char),
-            b'.' if index > 0 => escaped.push('.'),
-            b'/' => escaped.push('-'),
-            _ => escaped.push_str(&format!("\\x{byte:02x}")),
-        }
-    }
-
-    escaped
 }

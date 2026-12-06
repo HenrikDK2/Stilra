@@ -153,6 +153,9 @@ def environment(root, binaries, renderer, *, scale="1.15"):
     (alacritty / "alacritty.toml").write_text("[window]\nopacity = 0.7\nblur = true\n")
     entries = root / "data/applications"
     entries.mkdir(parents=True)
+    (entries / "journey-foot.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Journey Foot\nExec=foot -a dock-launch-survivor\n"
+    )
     shutil.copy(
         Path(__file__).resolve().parents[2] / "packages/file-manager/files/data/files.desktop",
         entries,

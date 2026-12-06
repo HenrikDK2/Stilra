@@ -95,11 +95,6 @@ impl WindowRequests {
     pub fn restore_in_child(&self, command: &mut Command) {
         self.shared.0.signals.borrow().restore_in_child(command);
     }
-
-    pub fn track(&self, child: stilra_desktop::AppChild) {
-        self.shared.0.children.borrow_mut().push(child);
-        self.shared.reap();
-    }
 }
 
 impl App {

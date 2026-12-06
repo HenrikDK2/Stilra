@@ -32,6 +32,7 @@ pub mod ini;
 mod launch;
 mod locale;
 mod mime;
+pub mod scope;
 mod sessions;
 pub use sessions::wayland_sessions;
 

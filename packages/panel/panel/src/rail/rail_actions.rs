@@ -2,7 +2,8 @@
 
 use crate::{State, app_menu::MenuAction, widgets::Kind};
 use std::path::Path;
-use stilra_desktop::AppGroups;
+use stilra_desktop::{AppGroups, Launch};
+use stilra_sys::event::Signals;
 
 pub enum RailAction {
     /// Go to workspace 1..=10.
@@ -52,7 +53,12 @@ pub fn middle(rail: &crate::widgets::Rail, index: usize) -> Option<RailAction> {
 impl State {
     /// Runs the queued rail actions of every screen. `config` is the config file that
     /// pinning rewrites.
-    pub fn apply_rail_actions(&mut self, dock: &mut AppGroups, config: Option<&Path>) {
+    pub fn apply_rail_actions(
+        &mut self,
+        dock: &AppGroups,
+        config: Option<&Path>,
+        signals: &Signals,
+    ) {
         let queued: Vec<(u32, RailAction)> = self
             .screens
             .iter_mut()
@@ -68,7 +74,7 @@ impl State {
             match action {
                 RailAction::Workspace(number) => self.desktop.switch_workspace(number),
                 RailAction::Launch(key) => {
-                    launch(dock, &key);
+                    self.launch_dock(dock, &key, signals);
                 }
                 RailAction::Activate(ids) => {
                     self.desktop.activate_app(&ids);
@@ -85,15 +91,21 @@ impl State {
                     }
                 }
                 RailAction::OpenMenu { index, serial } => self.open_app_menu(output, index, serial),
-                RailAction::Menu(action) => self.run_menu_action(action, dock, config),
+                RailAction::Menu(action) => self.run_menu_action(action, dock, config, signals),
             }
         }
     }
 
-    fn run_menu_action(&mut self, action: MenuAction, dock: &mut AppGroups, config: Option<&Path>) {
+    fn run_menu_action(
+        &mut self,
+        action: MenuAction,
+        dock: &AppGroups,
+        config: Option<&Path>,
+        signals: &Signals,
+    ) {
         match action {
             MenuAction::NewWindow(key) => {
-                launch(dock, &key);
+                self.launch_dock(dock, &key, signals);
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
             MenuAction::Minimize(handle) => handle.set_minimized(),
@@ -112,10 +124,27 @@ impl State {
             MenuAction::Tray(_) => {}
         }
     }
+
+    fn launch_dock(&self, dock: &AppGroups, key: &str, signals: &Signals) {
+        let Some(mut launch) = dock.launch(key) else {
+            return;
+        };
+
+        signals.restore_in_child(launch.command_mut());
+
+        if let (Some(activation), Some(seat)) = (&self.activation, self.seat.wl_seat()) {
+            let app_id = launch.id().to_owned();
+            activation.request(seat, self.seat.serial(), None, &app_id, move |_, token| {
+                start(launch.activation_token(token), |_| {});
+            });
+        } else {
+            start(launch, |_| {});
+        }
+    }
 }
 
-fn launch(dock: &mut AppGroups, key: &str) {
-    if let Err(error) = dock.launch(key) {
-        stilra_log::warn!("app", "panel: launch {key}: {error}");
+fn start(launch: Launch, started: impl FnOnce(&str) + Send + 'static) {
+    if let Err(error) = launch.spawn_independent_background(started) {
+        stilra_log::warn!("app", "panel: launch: {error}");
     }
 }

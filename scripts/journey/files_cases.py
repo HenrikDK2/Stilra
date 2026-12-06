@@ -17,6 +17,7 @@ from files_fixture import (
     fixture_icon_theme,
     fixture_png,
 )
+from files_launch import install_run_app, keep_run_app, run_files
 from files_scroll import scroll_retained_rows
 from files_views import edit_path, inspect_views
 from shell_cases import changed
@@ -46,37 +47,6 @@ def open_screenshots(desktop, folder, listed):
     listed(folder.parent)
     desktop.key("F6")
     open_row(desktop, folder, listed)
-
-
-def run_files(desktop, folder, listed, trace):
-    image = folder / "A.AppImage"
-    script = folder / "B.sh"
-    image.write_text("#!/bin/sh\n: > .image-ran\n")
-    image.chmod(0o600)
-    script.write_text("#!/bin/sh\n: > .script-ran\n")
-    script.chmod(0o700)
-    open_row(desktop, folder, listed)
-
-    desktop.step("double-click an executable script and run an AppImage from its menu")
-
-    with DirectoryEvents(folder, CREATE) as events:
-        desktop.pointer(
-            "move 600 147",
-            "button left down",
-            "button left up",
-            "button left down",
-            "button left up",
-        )
-        wait_for(events, folder / ".script-ran")
-        click(desktop, *ROW, "right")
-        trace(b"files-menu-ready")
-        desktop.key("Return")
-        wait_for(events, folder / ".image-ran")
-        trace(b"files-keyboard-main")
-
-    assert image.stat().st_mode & 0o777 == 0o700
-    script.unlink()
-    image.unlink()
 
 
 def appearance(desktop, area):
@@ -300,6 +270,7 @@ def files(desktop):
     corrupt_archive(broken / "broken.zip")
     appimages = desktop.home / "03-AppImages"
     fixture_appimages(appimages)
+    install_run_app(desktop.home)
     fixture_icon_theme(desktop.home / ".icons/Papirus-Dark")
     config = desktop.home / "files-journey.conf"
     config.write_text(
@@ -356,6 +327,7 @@ def files(desktop):
             operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)
+            keep_run_app(desktop, open_home_folder, listed, process)
         finally:
             process.terminate()
             process.wait(timeout=10)

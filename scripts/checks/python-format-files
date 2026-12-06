@@ -152,10 +152,12 @@ scripts/journey/drag_cadence.py
 scripts/journey/files_cases.py
 scripts/journey/files_drag_trash.py
 scripts/journey/files_fixture.py
+scripts/journey/files_launch.py
 scripts/journey/files_scroll.py
 scripts/journey/files_views.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
+scripts/journey/launch_survival.py
 scripts/journey/network_secrets.py
 scripts/journey/panel_cases.py
 scripts/journey/panel_tray.py

@@ -24,6 +24,12 @@ pub(crate) const SESSION_ENV: [(&str, &str); 5] = [
 /// Shortest time between two `bell` command starts, so a client cannot fork-bomb the session.
 const BELL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 
+pub struct StartedProgram {
+    pub pid: u32,
+    pub app_id: String,
+    pub token: Option<String>,
+}
+
 pub struct Programs {
     terminal: Option<Launch>,
     launcher: Option<Launch>,
@@ -222,7 +228,7 @@ impl Programs {
         self.start(&words, &socket, None)
     }
 
-    pub fn launch(&mut self, terminal: bool) -> std::io::Result<u32> {
+    pub fn launch(&mut self, terminal: bool) -> std::io::Result<StartedProgram> {
         let launch = if terminal {
             &mut self.terminal
         } else {
@@ -230,18 +236,30 @@ impl Programs {
         };
 
         let launch = launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
-        pass_token(&mut self.activation_token, launch);
+        let token = pass_token(&mut self.activation_token, launch);
 
-        self.children.spawn(launch)
+        let pid = self.children.spawn(launch)?;
+
+        Ok(StartedProgram {
+            pid,
+            app_id: launch.id().into(),
+            token,
+        })
     }
 
     /// Starts the `spawn` command at `index` of `Keys::commands`.
-    pub fn spawn(&mut self, index: usize) -> std::io::Result<u32> {
+    pub fn spawn(&mut self, index: usize) -> std::io::Result<StartedProgram> {
         let launch = self.spawns.get_mut(index).and_then(Option::as_mut);
         let launch = launch.ok_or(std::io::ErrorKind::NotFound)?;
-        pass_token(&mut self.activation_token, launch);
+        let token = pass_token(&mut self.activation_token, launch);
 
-        self.children.spawn(launch)
+        let pid = self.children.spawn(launch)?;
+
+        Ok(StartedProgram {
+            pid,
+            app_id: launch.id().into(),
+            token,
+        })
     }
 
     pub fn has_spawn(&self, index: usize) -> bool {
@@ -338,11 +356,18 @@ impl crate::state::State {
 }
 
 /// Hand the pending activation token to `launch`; without one the child gets none.
-fn pass_token(token: &mut Option<String>, launch: &mut Launch) {
+fn pass_token(token: &mut Option<String>, launch: &mut Launch) -> Option<String> {
     let command = launch.command_mut();
+    let token = token.take();
 
-    match token.take() {
-        Some(token) => command.env("XDG_ACTIVATION_TOKEN", token),
-        None => command.env_remove("XDG_ACTIVATION_TOKEN"),
+    match token.as_deref() {
+        Some(token) => command
+            .env("XDG_ACTIVATION_TOKEN", token)
+            .env("DESKTOP_STARTUP_ID", token),
+        None => command
+            .env_remove("XDG_ACTIVATION_TOKEN")
+            .env_remove("DESKTOP_STARTUP_ID"),
     };
+
+    token
 }

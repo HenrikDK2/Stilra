@@ -322,6 +322,7 @@ dependencies = [
 name = "stilra-desktop"
 version = "0.1.0"
 dependencies = [
+ "stilra-dbus",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -811,6 +812,7 @@ dependencies = [
  "stilra-color",
  "stilra-config",
  "stilra-dbus",
+ "stilra-desktop",
  "stilra-font",
  "stilra-image",
  "stilra-keymap",

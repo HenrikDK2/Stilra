@@ -51,9 +51,7 @@ impl State {
         self.pass_activation_token();
 
         match self.programs.launch(terminal) {
-            Ok(pid) => self
-                .trace
-                .push(crate::trace::Event::Number("spawn", pid.into())),
+            Ok(app) => self.scoped_program(app.pid, &app.app_id, app.token.as_deref()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let setting = if terminal { "terminal" } else { "launcher" };
                 let words =
@@ -74,9 +72,7 @@ impl State {
         self.pass_activation_token();
 
         match self.programs.spawn(index) {
-            Ok(pid) => self
-                .trace
-                .push(crate::trace::Event::Number("spawn", pid.into())),
+            Ok(app) => self.scoped_program(app.pid, &app.app_id, app.token.as_deref()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let spec = self.keys.commands.get(index).map_or("", String::as_str);
                 let words = wm_core::config::command_words(spec).unwrap_or_default();
@@ -94,6 +90,12 @@ impl State {
     pub fn show_notice(&mut self, message: &str) {
         stilra_log::warn!("config", "{message}");
         self.show_banner(message);
+    }
+
+    fn scoped_program(&mut self, pid: u32, app_id: &str, _token: Option<&str>) {
+        self.trace
+            .push(crate::trace::Event::Number("spawn", pid.into()));
+        self.share_scope_request(pid, app_id);
     }
 
     pub(crate) fn show_banner(&mut self, message: &str) {

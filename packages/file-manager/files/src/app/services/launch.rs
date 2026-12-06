@@ -1,7 +1,4 @@
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::path::{Path, PathBuf};
 
 use files_ops::fileops::clipboard::Clipboard;
 use stilra_desktop::Launch;
@@ -14,17 +11,12 @@ impl App {
     }
 
     pub fn terminal(&mut self, path: PathBuf) {
-        let Some(mut launch) = Launch::from_argv(&self.settings.terminal).map(Launch::detached)
-        else {
+        let Some(mut launch) = Launch::from_argv(&self.settings.terminal) else {
             self.report("No terminal is configured".to_owned());
             return;
         };
-        launch
-            .command_mut()
-            .env("PWD", &path)
-            .current_dir(path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null());
+
+        launch.command_mut().env("PWD", &path).current_dir(path);
         self.launch(launch);
     }
 
@@ -38,6 +30,19 @@ impl App {
 
     pub fn launch(&mut self, mut launch: Launch) {
         Clipboard::detach(launch.command_mut());
+
+        if let (Some(activation), Some(seat)) = (&self.window.activation, self.seat.wl_seat()) {
+            let app_id = launch.id().to_owned();
+            activation.request(
+                seat,
+                self.seat.serial(),
+                Some(self.window.role.surface()),
+                &app_id,
+                move |app, token| app.launch_prepared(launch.activation_token(token)),
+            );
+            return;
+        }
+
         self.launch_prepared(launch);
     }
 

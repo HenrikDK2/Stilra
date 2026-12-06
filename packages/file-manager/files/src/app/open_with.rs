@@ -251,9 +251,9 @@ impl App {
             };
 
             launch = launch.arg("-e").args(argv);
-            self.launch(launch.app_id(&app.id).detached());
+            self.launch(launch.app_id(&app.id));
         } else if let Some(launch) = Launch::from_argv(&argv) {
-            self.launch(launch.app_id(&app.id).detached());
+            self.launch(launch.app_id(&app.id));
         }
     }
 }

@@ -15,11 +15,13 @@ use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::Keybo
 
 stilra_wlclient::delegate_core!(State);
 stilra_app::delegate_frost!(State);
+stilra_wlclient::delegate_activation!(State);
 stilra_wlclient::delegate_layer!(State);
 wayland_client::delegate_dispatch!(State:
     [wayland_client::protocol::wl_output::WlOutput: u32] => Outputs);
 
 pub(crate) struct State {
+    pub(crate) activation: Option<stilra_wlclient::activation::Activation<State>>,
     pub(crate) frost: Frost,
     pub(crate) desktop: desktop::Desktop,
     pub(crate) live: live::Capture,
@@ -41,6 +43,7 @@ impl State {
     pub(crate) fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
         let compositor = globals.bind(queue, 4)?;
         let mut state = Self {
+            activation: stilra_wlclient::activation::Activation::bind(globals, queue),
             frost: Frost::bind(globals, &compositor, queue),
             desktop: Default::default(),
             live: live::Capture::new(),

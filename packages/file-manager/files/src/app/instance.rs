@@ -12,7 +12,6 @@ use std::{
 
 use files_ops::fileops::clipboard::Clipboard;
 use stilra_app::Runtime;
-use stilra_desktop::AppChild;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 
 use super::{App, services};
@@ -32,7 +31,6 @@ pub(super) struct Shared(Rc<Resources>);
 struct Resources {
     signals: RefCell<SignalWatch>,
     clipboard: Clipboard,
-    children: RefCell<Vec<AppChild>>,
     openings: RefCell<VecDeque<WindowRequest>>,
 }
 
@@ -41,33 +39,12 @@ impl Shared {
         Ok(Self(Rc::new(Resources {
             signals: RefCell::new(SignalWatch::new()?),
             clipboard: Clipboard::open()?,
-            children: RefCell::default(),
             openings: RefCell::default(),
         })))
     }
 
     pub fn clipboard(&self) -> &Clipboard {
         &self.0.clipboard
-    }
-
-    fn reap(&self) {
-        self.0
-            .children
-            .borrow_mut()
-            .retain_mut(|child| match child.try_wait() {
-                Ok(None) => true,
-                Ok(Some(status)) => {
-                    if !status.success() {
-                        stilra_log::warn!("launch", "Child {} exited with {status}", child.id());
-                    }
-
-                    false
-                }
-                Err(error) => {
-                    stilra_log::warn!("launch", "Could not wait for child {}: {error}", child.id());
-                    false
-                }
-            });
     }
 }
 
@@ -156,8 +133,6 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
                 while let Some(signal) = shared.0.signals.borrow_mut().read()? {
                     stop_requested |= signal == SignalEvent::Stop;
                 }
-
-                shared.reap();
 
                 if stop_requested && !stopping {
                     stopping = true;
