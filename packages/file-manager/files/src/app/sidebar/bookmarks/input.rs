@@ -262,18 +262,9 @@ impl App {
                     self.queue_bookmark(Edit::Rename(path, edit.value().to_owned()));
                 }
             }
-            bindings::BACKSPACE => edit.backspace(),
-            bindings::LEFT => edit.left(),
-            bindings::RIGHT => edit.right(),
-            bindings::HOME => edit.home(),
-            bindings::END => edit.end(),
-            65 | 97 if event.mods.ctrl() => edit.select_all(),
-            _ if !event.mods.ctrl() && !event.mods.alt() && !event.mods.logo() => {
-                if let Some(character) = event.text.filter(|character| !character.is_control()) {
-                    edit.insert(character);
-                }
+            _ => {
+                stilra_app::text_field::key(edit, event);
             }
-            _ => {}
         }
 
         self.damage.add(self.layout.sidebar);

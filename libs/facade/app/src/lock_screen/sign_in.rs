@@ -135,6 +135,7 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
     let submit = layout.submit.offset(view.shake, 0);
     let submit_visible = view.enabled.contains(&Control::Submit) && view.answer.submit_visible();
     let label = Style::new((field.height * 36 / 100).max(10), 400);
+    let editing = view.focus == Control::Answer && view.enabled.contains(&Control::Answer);
 
     match view.answer {
         Answer::Secret { dots, .. } => {
@@ -142,7 +143,7 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
                 .scaled()
                 .reserve_right(submit.width + 10)
                 .error(view.failed)
-                .paint(brush, Default::default());
+                .paint_with_caret(brush, Default::default(), editing);
         }
         Answer::Visible(answer) => {
             tile(brush, field, radius, theme.card);
@@ -154,7 +155,7 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
             );
             let mut bytes = answer.reveal().into_bytes();
             let text = std::str::from_utf8(&bytes).expect("UTF-8 answer");
-            brush.label_left(text, label, area, theme.text1);
+            PasswordField::paint_visible(brush, area, text, label, editing);
             bytes.fill(0);
         }
         Answer::Hidden if submit_visible => {
@@ -164,7 +165,7 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
         Answer::Hidden => {}
     }
 
-    let focus_field = (view.focus == Control::Answer && view.enabled.contains(&Control::Answer))
+    let focus_field = editing
         || (view.focus == Control::Submit
             && !submit_visible
             && view.enabled.contains(&Control::Submit));

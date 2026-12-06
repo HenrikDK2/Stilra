@@ -475,7 +475,7 @@ On KMS devices that lack standalone vblank events, a regular page flip delivers 
 - Print opens the optional `screenshot` client with a frozen copy of each output. Drag a region on one display, or choose Window or Output and confirm the highlighted target by click or Enter. Use the handles to resize a crop. The editor shows its pixel dimensions.
 - Arrow keys move the crop by one logical pixel. Shift+Right or Shift+Down grow it from the top left. Shift+Left or Shift+Up shrink it. Start a new drag to select a different output.
 - The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Text starts at the clicked point. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
-- Copy or Ctrl+C offers `image/png` on the clipboard and keeps the editor open. Save, Ctrl+S or Enter saves to `~/Pictures/Screenshots` and closes the editor. The directory uses the XDG Pictures setting. Ctrl+Shift+S chooses a folder. A successful save sends a notification. Escape closes the picker or discards the editing session without saving.
+- Copy or Ctrl+C puts `image/png` on the clipboard and closes the editor. The clipboard owner stays alive until the selection is replaced or the Wayland session ends. Save, Ctrl+S or Enter saves to `~/Pictures/Screenshots` and closes the editor. The directory uses the XDG Pictures setting. Ctrl+Shift+S chooses a folder and closes the editor after a successful save. A successful save sends a notification. Escape closes the picker or discards the editing session without saving.
 - Shift+Print saves the output under the pointer without opening the editor. Both bindings do nothing if the `screenshot` binary is absent. They do not invoke the portal.
 
 ## Cursor shape
@@ -546,6 +546,12 @@ The NixOS greetd session sends compositor and greeter diagnostics to the journal
 At live KMS startup, wm tries GPU cards before the simpledrm firmware framebuffer unless a card is explicitly selected. When no matching output is connected, wm waits for DRM device events or shutdown. The first-present deadline starts after a matching mode is selected.
 
 See [greeter behavior](design/greeter.md#sign-in).
+
+## Desktop text fields
+
+Files path and filter fields show a focus border, dim placeholder, insertion caret and selection. The caret scrolls into view, blinks on a 1.1 s cycle with two-thirds on, restarts visible on input and stays visible after 10 s idle. Blur stops the deadline. Shift extends the selection. Ctrl+A selects all, and Ctrl+C/X/V copy, cut and paste plain text. Home and End move to the ends. Ctrl+arrows and Ctrl+Backspace/Delete operate by word. Drag selects a range, double-click selects a word and triple-click selects the field.
+
+Focused authentication fields show a caret after the reply or masked dots.
 
 ## Input methods
 

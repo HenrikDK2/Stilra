@@ -28,7 +28,7 @@ impl Editor {
         let result = match command {
             Command::Copy => self.png().and_then(|png| {
                 self.clipboard = Some(copy(png)?);
-                self.notice = Some("PNG copied".into());
+                self.closed = true;
                 Ok(())
             }),
             Command::Save(folder) => self.png().and_then(|png| {

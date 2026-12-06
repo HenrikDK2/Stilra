@@ -1,5 +1,6 @@
 mod drag;
 mod events;
+mod text;
 
 use std::{io, os::fd::AsFd, path::PathBuf, sync::Arc};
 
@@ -31,12 +32,13 @@ const URI_LIST: &str = "text/uri-list";
 const GNOME_FILES: &str = "x-special/gnome-copied-files";
 const ACTIONS: DndAction = DndAction::Copy.union(DndAction::Move);
 
-struct Payload {
-    uris: Arc<[u8]>,
-    gnome: Arc<[u8]>,
+enum Payload {
+    Files { uris: Arc<[u8]>, gnome: Arc<[u8]> },
+    Text(Arc<[u8]>),
 }
 
 enum Incoming {
+    Text(u64),
     Paste {
         folder: PathBuf,
         gnome: bool,
@@ -129,7 +131,7 @@ impl WaylandClipboard {
 
         let source = self.manager.create_data_source(
             queue,
-            Payload {
+            Payload::Files {
                 uris: Arc::from(uris.into_bytes()),
                 gnome: Arc::from(gnome.into_bytes()),
             },
@@ -240,6 +242,7 @@ impl App {
             };
 
             match incoming {
+                Incoming::Text(token) => self.finish_text_paste(token, data),
                 Incoming::Paste {
                     folder,
                     gnome,

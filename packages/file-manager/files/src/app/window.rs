@@ -178,6 +178,8 @@ impl SeatHandler for App {
         self.update_drop_action();
 
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
+            self.trace.emit(format_args!("files-keyboard-main"));
+            self.damage.add(self.layout.path);
             self.queue_space();
             self.refresh_clipboard();
         }
@@ -186,6 +188,12 @@ impl SeatHandler for App {
     fn keyboard_leave(&mut self, role: Role) {
         if role == Role::Main {
             self.input.keyboard_active = false;
+
+            if let Some(edit) = self.pathbar.edit.as_mut().or(self.filter.query.as_mut()) {
+                edit.stop_caret();
+                self.damage.add(self.layout.path);
+            }
+
             self.hide_operation_sheet();
         }
     }

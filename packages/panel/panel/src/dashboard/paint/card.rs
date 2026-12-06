@@ -9,7 +9,7 @@ use crate::{
 };
 
 use stilra_raster::IconKind;
-use stilra_ui::widgets::{Slider, Toggle};
+use stilra_ui::widgets::{PasswordField, Slider, Toggle};
 
 /// What the card shows: its geometry and the control it belongs to.
 #[derive(Clone, Copy)]
@@ -283,7 +283,7 @@ impl Painter<'_> {
         let theme = &content.config.theme;
 
         let mut brush = self.brush(&mut content.text, theme);
-        brush.frame(rect, 10, theme.popover, Some(theme.accent));
+        brush.frame(rect, 10, theme.popover, Some(theme.focus));
 
         let masked;
 
@@ -292,20 +292,30 @@ impl Painter<'_> {
             return;
         }
 
-        let (text, color) = match (prompt, typed.is_empty()) {
-            (Prompt::Reply(_), true) => ("Type a reply…", theme.text3),
-            (Prompt::Password(_), true) => ("Password", theme.text3),
-            (Prompt::Reply(_), false) => (typed.as_str(), theme.text1),
+        let text = match (prompt, typed.is_empty()) {
+            (Prompt::Reply(_), true) => "Type a reply…",
+            (Prompt::Password(_), true) => "Password",
+            (Prompt::Reply(_), false) => typed.as_str(),
             (Prompt::Password(_), false) => {
                 masked = "•".repeat(typed.chars().count());
-                (masked.as_str(), theme.text1)
+                masked.as_str()
             }
             (Prompt::Bluetooth(..), _) => unreachable!(),
         };
 
         let area = Rect::new(rect.x + 12, rect.y, rect.width - 24, rect.height);
 
-        brush.label_left(text, Style::Row, area, color);
+        if typed.is_empty() {
+            brush.label_left(text, Style::Row, area, theme.text3);
+        }
+
+        PasswordField::paint_visible(
+            &mut brush,
+            area,
+            if typed.is_empty() { "" } else { text },
+            Style::Row.into(),
+            true,
+        );
     }
 
     fn pairing_entry(

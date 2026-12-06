@@ -92,18 +92,9 @@ impl App {
             bindings::ENTER | bindings::TAB | 0xfe20 => {
                 self.commit_name(event.sym != bindings::ENTER)
             }
-            bindings::BACKSPACE => name.edit.backspace(),
-            bindings::LEFT => name.edit.left(),
-            bindings::RIGHT => name.edit.right(),
-            bindings::HOME => name.edit.home(),
-            bindings::END => name.edit.end(),
-            97 if event.mods.ctrl() => name.edit.select_all(),
-            _ if !event.mods.ctrl() && !event.mods.alt() && !event.mods.logo() => {
-                if let Some(character) = event.text.filter(|character| !character.is_control()) {
-                    name.edit.insert(character);
-                }
+            _ => {
+                stilra_app::text_field::key(&mut name.edit, event);
             }
-            _ => {}
         }
 
         self.operation_damage();

@@ -134,6 +134,8 @@ overrides the wide default.
 | `bug/prompt-surface-size` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
+| `bug/text-input-caret` | files-trash |
+| `bug/password-caret` | polkit |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
 | `bug/session-teardown` | start Weston after logout |
@@ -212,6 +214,7 @@ overrides the wide default.
 | `screenshot/cancel` | screenshot-region |
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
+| `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` | screenshot-region |

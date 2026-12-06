@@ -51,6 +51,7 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager
+      src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes
 libs/                shared libraries
@@ -102,6 +103,7 @@ libs/                shared libraries
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
+      src/text_field.rs  Wayland keyboard adapter for toolkit text editing
   support/
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control

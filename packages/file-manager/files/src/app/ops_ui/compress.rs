@@ -121,18 +121,9 @@ impl App {
             bindings::LEFT | bindings::UP if edit.picking_format => edit.cycle(-1),
             bindings::RIGHT | bindings::DOWN if edit.picking_format => edit.cycle(1),
             _ if edit.picking_format => {}
-            bindings::BACKSPACE => edit.name.backspace(),
-            bindings::LEFT => edit.name.left(),
-            bindings::RIGHT => edit.name.right(),
-            bindings::HOME => edit.name.home(),
-            bindings::END => edit.name.end(),
-            97 if event.mods.ctrl() => edit.name.select_all(),
-            _ if !event.mods.ctrl() && !event.mods.alt() && !event.mods.logo() => {
-                if let Some(character) = event.text.filter(|character| !character.is_control()) {
-                    edit.name.insert(character);
-                }
+            _ => {
+                stilra_app::text_field::key(&mut edit.name, event);
             }
-            _ => {}
         }
 
         self.operation_damage();
