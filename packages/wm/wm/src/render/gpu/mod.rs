@@ -80,6 +80,7 @@ impl Renderer {
     /// refilter stale cells under it before painting.
     fn merge_dirty(&mut self, state: &mut State) {
         let _damage = stilra_trace::profile::span!("damage");
+        self.capture.record(state);
         scene::erase_indicator(state);
         state.gpu_repair_damage();
         coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);

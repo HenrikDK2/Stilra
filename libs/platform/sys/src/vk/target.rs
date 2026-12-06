@@ -310,6 +310,17 @@ impl QuadPipelines {
         flags: u32,
         chain: *const std::ffi::c_void,
     ) -> Result<Handle> {
+        self.allocate_memory_preferred(requirements, flags, flags, chain)
+    }
+
+    /// Pick the first compatible type with the preferred flags, then try the required flags.
+    pub(super) fn allocate_memory_preferred(
+        &self,
+        requirements: MemoryRequirements,
+        required: u32,
+        preferred: u32,
+        chain: *const std::ffi::c_void,
+    ) -> Result<Handle> {
         let device = &self.device;
         let mut properties = PhysicalDeviceMemoryProperties::default();
 
@@ -317,14 +328,16 @@ impl QuadPipelines {
         // has the Vulkan layout.
         unsafe { (device.instance.functions.memory)(device.physical, &mut properties) };
 
-        let is_compatible = |index: u32| {
-            let allowed = requirements.memory_type_bits & (1 << index) != 0;
-            let type_flags = properties.memory_types[index as usize].property_flags;
-            allowed && type_flags & flags == flags
+        let compatible_type = |flags| {
+            (0..properties.memory_type_count).find(|index| {
+                let allowed = requirements.memory_type_bits & (1 << index) != 0;
+                let type_flags = properties.memory_types[*index as usize].property_flags;
+                allowed && type_flags & flags == flags
+            })
         };
 
-        let index = (0..properties.memory_type_count)
-            .find(|index| is_compatible(*index))
+        let index = compatible_type(preferred)
+            .or_else(|| compatible_type(required))
             .ok_or_else(|| Error::other("no compatible Vulkan graphics memory type"))?;
 
         let info = MemoryAllocateInfo {

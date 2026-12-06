@@ -27,6 +27,7 @@ the rail with no wallpaper between them.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.
+It checks that opening and closing the Files location field updates a monitor stream.
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.
 

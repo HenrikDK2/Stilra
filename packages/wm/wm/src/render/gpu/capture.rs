@@ -1,11 +1,12 @@
 //! Publish completed GPU scene pixels to screencopy and portal readers.
-use super::COMPLETE;
+use super::{COMPLETE, scene};
 use crate::backend::kms::Pixels;
 use crate::state::State;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
+use stilra_sys::vk::Uploads;
 use wm_core::layout::Rect;
 
 pub(crate) const CAPTURE: u64 = COMPLETE + 2;
@@ -17,19 +18,31 @@ pub(super) struct Readback {
 }
 
 impl Readback {
-    pub fn record(&mut self, state: &mut State, enabled: bool) {
+    /// Capture follows scene damage. Scanout image repair and erasing the
+    /// display-only ring are independent of changes to the captured pixels.
+    pub fn record(&mut self, state: &mut State) {
         self.fence = None;
 
-        if enabled {
+        if state.capture.reads_frame() {
             state.capture.record(&state.dirty);
             self.damage = self
                 .damage
                 .into_iter()
                 .chain(state.dirty.iter())
-                .reduce(Rect::union);
+                .reduce(Rect::union)
+                .map(|damage| damage.clip(state.bounds()))
+                .filter(|damage| !damage.is_empty());
         } else {
             self.damage = None;
         }
+    }
+
+    pub fn prepare(&mut self, uploads: &mut Uploads<'_>, enabled: bool) -> Result<()> {
+        self.damage = uploads
+            .capture_output(enabled, self.damage.map(scene::area))?
+            .map(|area| Rect::new(area.x, area.y, area.width as i32, area.height as i32));
+
+        Ok(())
     }
 
     /// KMS and nested presentation own a separate completion event.
@@ -88,6 +101,8 @@ impl State {
             return Ok(());
         }
 
+        let _readback = stilra_trace::profile::span!("capture-readback");
+
         if let Some(bytes) = gpu.canvas.captured_output()? {
             let codes = gpu.canvas.captured_codes()?;
 
@@ -98,6 +113,14 @@ impl State {
             let damage = damage.clip(Rect::new(0, 0, self.w, self.h));
             let stride = self.w as usize * 4;
             let width = damage.w as usize * 4;
+
+            if codes.is_none() && width == stride {
+                let start = damage.y as usize * stride;
+                let end = start + damage.h as usize * stride;
+                self.frame[start..end].copy_from_slice(&bytes[start..end]);
+
+                return Ok(());
+            }
 
             let mut stream_words = if codes.is_some() && self.capture.reads_pq_stream() {
                 self.output_color.as_mut().and_then(|output| {
