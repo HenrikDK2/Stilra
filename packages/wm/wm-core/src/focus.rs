@@ -1,6 +1,7 @@
 //! Per-workspace window order, focus, floating stack and fullscreen state.
 
 mod area;
+mod minimized;
 mod monitors;
 mod navigation;
 mod stack;
@@ -41,6 +42,8 @@ struct Window {
 #[derive(Default)]
 struct Workspace {
     windows: Vec<Window>,
+    /// Hidden windows retain their placement and tiled position.
+    minimized: Vec<(usize, Window)>,
     /// Focused position in `windows`.
     index: usize,
     /// Position in `Desktop::layouts`.
@@ -216,7 +219,10 @@ impl Desktop {
         for space in &mut self.spaces {
             space
                 .windows
-                .reserve(total.saturating_sub(space.windows.len()))
+                .reserve(total.saturating_sub(space.windows.len()));
+            space
+                .minimized
+                .reserve(total.saturating_sub(space.minimized.len()));
         }
     }
 
@@ -276,13 +282,23 @@ impl Desktop {
                 self.retile(i);
                 break;
             }
+
+            if let Some(index) = space
+                .minimized
+                .iter()
+                .position(|(_, window)| window.id == id)
+            {
+                space.minimized.remove(index);
+                break;
+            }
         }
     }
 
     pub fn workspace_of(&self, id: u32) -> Option<usize> {
-        self.spaces
-            .iter()
-            .position(|space| space.windows.iter().any(|w| w.id == id))
+        self.spaces.iter().position(|space| {
+            space.windows.iter().any(|w| w.id == id)
+                || space.minimized.iter().any(|(_, window)| window.id == id)
+        })
     }
 
     pub fn tiled(&self, id: u32) -> bool {
@@ -300,7 +316,12 @@ impl Desktop {
     pub fn fullscreen(&self, id: u32) -> bool {
         self.spaces
             .iter()
-            .flat_map(|space| &space.windows)
+            .flat_map(|space| {
+                space
+                    .windows
+                    .iter()
+                    .chain(space.minimized.iter().map(|(_, window)| window))
+            })
             .any(|w| w.id == id && w.fullscreen)
     }
 
@@ -308,7 +329,12 @@ impl Desktop {
         if let Some(window) = self
             .spaces
             .iter_mut()
-            .flat_map(|space| &mut space.windows)
+            .flat_map(|space| {
+                space
+                    .windows
+                    .iter_mut()
+                    .chain(space.minimized.iter_mut().map(|(_, window)| window))
+            })
             .find(|w| w.id == id)
         {
             window.fullscreen = on;

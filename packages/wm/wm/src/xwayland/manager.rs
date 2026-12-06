@@ -45,6 +45,7 @@ struct Window {
     delete: bool,
     take_focus: bool,
     fullscreen: bool,
+    iconic: Option<bool>,
     maximized: Option<bool>,
     requested_full: Option<bool>,
     accepts_focus: Option<bool>,
@@ -182,6 +183,7 @@ impl Manager {
                                     a.active,
                                     a.state,
                                     a.fullscreen,
+                                    a.hidden,
                                     a.moveresize,
                                     a.max_horz,
                                     a.max_vert,
@@ -278,3 +280,4 @@ mod arrange;
 mod dpi;
 mod events;
 mod properties;
+mod window_state;

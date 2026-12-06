@@ -74,7 +74,11 @@ impl Desktop {
 
 impl super::Workspace {
     fn relocate_windows(&mut self, old: Rect, area: Rect) {
-        for window in &mut self.windows {
+        for window in self
+            .windows
+            .iter_mut()
+            .chain(self.minimized.iter_mut().map(|(_, window)| window))
+        {
             if window.floating {
                 window.rect = relocate(window.rect, old, area);
             }

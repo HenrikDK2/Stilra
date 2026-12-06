@@ -7,6 +7,8 @@ const METADATA_READ_WORDS: u32 = 16384;
 const STATE_ACTION_REMOVE: u32 = 0;
 const STATE_ACTION_ADD: u32 = 1;
 const STATE_ACTION_TOGGLE: u32 = 2;
+const NORMAL_STATE: u32 = 1;
+const ICONIC_STATE: u32 = 3;
 
 /// ClientMessage format used by all window manager messages here.
 const MESSAGE_FORMAT_WORDS: u8 = FORMAT_WORDS;
@@ -89,35 +91,26 @@ impl Atoms {
     }
 
     /// Supply the current state list and reusable scratch space to preserve other states.
-    pub fn set_fullscreen(
+    pub fn set_window_states(
         &self,
         connection: &mut Connection,
         window: u32,
         current_states: &[u32],
-        enabled: bool,
         scratch: &mut Vec<u8>,
     ) -> Sequence {
         scratch.clear();
 
-        for &state in current_states {
-            if state != self.fullscreen {
-                scratch.extend(state.to_le_bytes())
-            }
-        }
-
-        if enabled {
-            scratch.extend(self.fullscreen.to_le_bytes())
-        }
+        scratch.extend(current_states.iter().flat_map(|state| state.to_le_bytes()));
 
         connection.change_property(window, self.state, ATOM_ATOM, FORMAT_WORDS, scratch)
     }
 
-    /// Returns the window and wanted fullscreen state of a `_NET_WM_STATE`
-    /// client message. `currently_fullscreen` resolves the toggle action.
-    pub fn fullscreen_request(
+    /// Returns the window and requested value of one `_NET_WM_STATE` atom.
+    pub fn state_request(
         &self,
         event: Event,
-        currently_fullscreen: bool,
+        atom: u32,
+        currently_enabled: bool,
     ) -> Option<(u32, bool)> {
         let Event::ClientMessage {
             window,
@@ -130,18 +123,34 @@ impl Atoms {
         };
 
         // data[1] and data[2] are the one or two states the message changes.
-        if kind != self.state || !data[1..3].contains(&self.fullscreen) {
+        if kind != self.state || !data[1..3].contains(&atom) {
             return None;
         }
 
         let enabled = match data[0] {
             STATE_ACTION_REMOVE => false,
             STATE_ACTION_ADD => true,
-            STATE_ACTION_TOGGLE => !currently_fullscreen,
+            STATE_ACTION_TOGGLE => !currently_enabled,
             _ => return None,
         };
 
         Some((window, enabled))
+    }
+
+    /// Publish ICCCM NormalState or IconicState with no icon window.
+    pub fn set_iconic(&self, connection: &mut Connection, window: u32, iconic: bool) -> Sequence {
+        let state = if iconic { ICONIC_STATE } else { NORMAL_STATE };
+        let mut data = [0; 8];
+        data[..4].copy_from_slice(&state.to_le_bytes());
+
+        connection.change_property(window, self.wm_state, self.wm_state, FORMAT_WORDS, &data)
+    }
+
+    /// Whether a client requested ICCCM IconicState.
+    pub fn iconic_request(&self, event: Event) -> bool {
+        matches!(event, Event::ClientMessage {
+            kind, format: MESSAGE_FORMAT_WORDS, data, ..
+        } if kind == self.change_state && data[0] == ICONIC_STATE)
     }
 
     pub fn delete_window(&self, connection: &mut Connection, window: u32, time: u32) -> Sequence {

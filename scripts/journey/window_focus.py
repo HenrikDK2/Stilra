@@ -1,9 +1,91 @@
 """Verify keyboard focus moves and text input across real Wayland clients."""
 
 from contextlib import ExitStack
+import time
 
-from visuals import BLUE, TIMEOUT_SCALE, deadline, outline
+from files_cases import click
+from visuals import BLUE, TIMEOUT_SCALE, config_edit, deadline, first_map, outline
 from window_tiling import FOOT, FOOT_MAP, client
+
+
+def minimize_windows(desktop, foot_tile):
+    dock_x, dock_y = 36, 245
+
+    def dock_marker(frame):
+        return frame.pixel(3, dock_y)
+
+    for backend in ("wayland", "x11"):
+        desktop.step(f"minimize a GTK {backend} window and restore its tile from the dock")
+        command = f"env GDK_BACKEND={backend} GSK_RENDERER=cairo GTK_A11Y=none journey-minimize"
+
+        with config_edit(
+            desktop, lambda config: config.replace("terminal = alacritty", f"terminal = {command}")
+        ):
+            started = time.monotonic_ns()
+            desktop.key("Super+Return")
+
+            if backend == "wayland":
+                with deadline("GTK Wayland did not map"):
+                    first_map(desktop, rb"(?i:minimize)", started)
+
+            tile = outline(desktop, "GTK window did not tile", lambda box: box != foot_tile)
+
+            with deadline("GTK dock indicator did not show focus"):
+                active = desktop.until_frame(
+                    lambda frame: dock_marker(frame) != frame.pixel(6, dock_y)
+                )
+
+            x = (tile[0] + tile[2]) // 2
+            y = (tile[1] + tile[3]) // 2
+            click(desktop, x, y)
+            outline(desktop, f"GTK {backend} did not minimize", lambda box: box == foot_tile)
+
+            with deadline("GTK dock indicator did not become hollow"):
+                desktop.until_frame(
+                    lambda frame: (
+                        dock_marker(frame) != dock_marker(active)
+                        and dock_marker(frame) == frame.pixel(6, dock_y)
+                        and frame.pixel(1, dock_y) != frame.pixel(6, dock_y)
+                    )
+                )
+
+            outline(
+                desktop,
+                "dock did not restore GTK to its tile",
+                lambda box: box == tile,
+                trigger=lambda: click(desktop, dock_x, dock_y),
+            )
+
+            if backend == "wayland":
+                desktop.step("minimize the GTK window from its dock menu")
+                menu_area = (90, 155, 210, 160)
+                before = desktop.until_frame(lambda _: True).crop(*menu_area)
+
+                with deadline("dock menu did not open"):
+                    desktop.until_frame(
+                        lambda frame: frame.crop(*menu_area).max_difference(before) > 20,
+                        trigger=lambda: click(desktop, dock_x, dock_y, "right"),
+                    )
+
+                # With no desktop entry, the first enabled action is the window title.
+                minimize = lambda: desktop.key("Down", "Return")
+            else:
+                minimize = lambda: click(desktop, x, y)
+
+            outline(
+                desktop,
+                "GTK did not minimize again",
+                lambda box: box == foot_tile,
+                trigger=minimize,
+            )
+            outline(
+                desktop,
+                "Alt+Tab did not restore GTK to its tile",
+                lambda box: box == tile,
+                trigger=lambda: desktop.key("down:code56", "Tab", "up:code56"),
+            )
+            desktop.key("Super+d")
+            outline(desktop, "foot did not retile after close", lambda box: box == foot_tile)
 
 
 def float_and_retile(desktop, app, tile):

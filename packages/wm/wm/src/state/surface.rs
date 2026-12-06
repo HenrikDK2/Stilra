@@ -25,6 +25,8 @@ pub struct Surface {
     pub xpending: Option<u64>,
     pub xrole: bool,
     pub xfloating: bool,
+    /// X11 transients have no desktop model entry.
+    pub xtransient_minimized: bool,
     pub xoverride: bool,
     /// `_GTK_FRAME_EXTENTS` of the X11 window (left, right, top, bottom, X units).
     pub xextents: Option<[i32; 4]>,

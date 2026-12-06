@@ -81,7 +81,7 @@ impl State {
             let child = self
                 .surfaces
                 .iter()
-                .find(|s| s.modal && s.mapped && s.parent_id == Some(blocked));
+                .find(|s| s.modal && s.rect.is_some() && s.parent_id == Some(blocked));
 
             let Some(child) = child else {
                 break;

@@ -23,6 +23,13 @@
       };
       inherit (packagesFor pkgs) rust libraries buildInputs packages;
       inherit (packages) desktop compositor;
+      journeyGtk = pkgs.runCommandCC "journey-minimize" {
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        buildInputs = [ pkgs.gtk4 ];
+      } ''
+        mkdir -p "$out/bin"
+        $CC ${./scripts/journey/minimize_client.c} -o "$out/bin/journey-minimize" $(pkg-config --cflags --libs gtk4)
+      '';
 
       mkModule = file: { pkgs, ... }: {
         imports = [ file ];
@@ -72,7 +79,7 @@
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          python3Packages.jeepney
+          python3Packages.jeepney journeyGtk
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
@@ -113,7 +120,7 @@
           inherit pkgs packages;
           module = self.nixosModules.stilra;
           suite = import ./nix/tests/journey.nix {
-            inherit pkgs rust buildInputs libraries;
+            inherit pkgs rust buildInputs libraries journeyGtk;
             launcher = lookapp.packages.${system}.default;
             cursors = packages.sunity-cursors;
           };

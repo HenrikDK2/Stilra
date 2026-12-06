@@ -111,6 +111,16 @@ requests!(
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, super::toplevel::Toplevel::new(surface.clone()));
 
+                if top.version() >= 5 {
+                    use xdg_toplevel::WmCapabilities::{Fullscreen, Maximize, Minimize};
+                    top.wm_capabilities(
+                        [Maximize, Fullscreen, Minimize]
+                            .into_iter()
+                            .flat_map(|capability| (capability as u32).to_ne_bytes())
+                            .collect(),
+                    );
+                }
+
                 if let Some(surf) = s.prepare(surface) {
                     crate::profile::remember_app_id(surf.id, surf.app_id.as_deref());
                     surf.app_id = None;

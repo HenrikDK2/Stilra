@@ -36,6 +36,7 @@ impl State {
             xpending: None,
             xrole: false,
             xfloating: false,
+            xtransient_minimized: false,
             xoverride: false,
             xextents: None,
             xowner: 0,
@@ -179,6 +180,7 @@ impl State {
             &mut self.trace,
         );
         s.mapped = false;
+        s.xtransient_minimized = false;
 
         if s.layer.is_some() {
             s.pending_layer = layers::LayerLayout {

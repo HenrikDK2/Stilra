@@ -10,6 +10,7 @@ pub struct WindowInfo {
     pub handle: Option<Window>,
     pub title: String,
     pub active: bool,
+    pub minimized: bool,
 }
 
 impl Desktop {
@@ -75,6 +76,7 @@ impl Desktop {
         for window in self.matching(ids) {
             result.focused |= window.active;
             result.count += 1;
+            result.minimized += usize::from(window.minimized);
         }
 
         result.urgent = self.urgent.iter().flatten().any(|app| ids.contains(app));
@@ -119,6 +121,7 @@ impl Desktop {
                 handle: window.handle.clone(),
                 title: window.title.clone(),
                 active: window.active,
+                minimized: window.minimized,
             })
             .collect()
     }

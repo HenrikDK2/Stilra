@@ -1,4 +1,4 @@
-{ pkgs, rust, buildInputs, libraries, launcher, cursors }:
+{ pkgs, rust, buildInputs, libraries, launcher, cursors, journeyGtk }:
 let
   platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
   bins = platform.buildRustPackage {
@@ -60,7 +60,7 @@ let
     exec ${launcher}/bin/lookapp "$@"
   '';
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland
+    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland journeyGtk
     bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools
   ]);
 in pkgs.writeShellScript "guest-journey" ''

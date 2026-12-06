@@ -16,7 +16,11 @@ impl Workspace {
     pub(super) fn reset_zones(&mut self) {
         self.reserved = false;
 
-        for window in &mut self.windows {
+        for window in self
+            .windows
+            .iter_mut()
+            .chain(self.minimized.iter_mut().map(|(_, window)| window))
+        {
             window.column = None;
         }
     }

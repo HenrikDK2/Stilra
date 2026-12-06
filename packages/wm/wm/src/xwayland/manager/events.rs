@@ -1,3 +1,4 @@
+use super::window_state::handle_visibility_request;
 use super::*;
 use stilra_x11::PropertyRange;
 
@@ -217,6 +218,10 @@ impl Manager {
                     w.serial = None;
                     w.legacy = None;
                     w.rect = None;
+
+                    if w.iconic.take().is_some() {
+                        self.conn.delete_property(window, a.wm_state)?;
+                    }
                 }
 
                 if let Some(surf) = s
@@ -248,6 +253,7 @@ impl Manager {
                     }
 
                     surf.xwindow = None;
+                    surf.xtransient_minimized = false;
                     s.model.remove(surf.id);
 
                     if let Some(r) = surf.rect.take() {
@@ -264,6 +270,10 @@ impl Manager {
                 format: 32,
                 data,
             } => {
+                if handle_visibility_request(s, a, window, kind, event) {
+                    return Ok(());
+                }
+
                 if let Some(w) = self.windows.get_mut(&window) {
                     if (kind == a.moveresize || kind == a.state)
                         && let Some(id) = s
@@ -307,9 +317,9 @@ impl Manager {
                         s.xwindows_changed = true;
                     }
 
-                    if let Some((_, on)) =
-                        a.fullscreen_request(event, w.requested_full.unwrap_or(w.fullscreen))
-                    {
+                    let fullscreen = w.requested_full.unwrap_or(w.fullscreen);
+
+                    if let Some((_, on)) = a.state_request(event, a.fullscreen, fullscreen) {
                         w.requested_full = Some(on);
                         s.xwindows_changed = true;
                     }

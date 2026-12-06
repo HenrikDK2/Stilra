@@ -19,6 +19,7 @@ pub enum MenuAction {
     /// Start another instance of the app with this desktop file ID.
     NewWindow(String),
     Window(WindowHandle),
+    Minimize(WindowHandle),
     /// Write this bookmark list to the config file.
     SetBookmarks(Vec<String>),
     /// Close the focused window of the app with these window app IDs.
@@ -75,13 +76,32 @@ impl AppMenu {
                 };
 
                 rows.push(MenuRow {
-                    label: title.clone(),
+                    label: if window.minimized {
+                        format!("{title} (minimized)")
+                    } else {
+                        title.clone()
+                    },
                     action: MenuAction::Window(handle.clone()),
                     enabled: true,
                     icon: None,
                     separator: false,
                 });
             }
+        }
+
+        if let Some(window) = windows
+            .iter()
+            .find(|window| window.active)
+            .or_else(|| windows.iter().find(|window| !window.minimized))
+            && let Some(handle) = &window.handle
+        {
+            rows.push(MenuRow {
+                label: "Minimize window".into(),
+                action: MenuAction::Minimize(handle.clone()),
+                enabled: true,
+                icon: None,
+                separator: false,
+            });
         }
 
         let mut next = bookmarks.to_vec();

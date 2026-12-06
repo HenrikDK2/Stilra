@@ -82,6 +82,7 @@ overrides the wide default.
 | `action/Fullscreen` | windows |
 | `action/Launcher` | launcher |
 | `action/NextKeyboardLayout` | windows |
+| `action/NextWindow` | windows |
 | `action/PanelClock` | panel-dashboard |
 | `action/ProfileToggle` | windows |
 | `action/ProfileDump` | terminal |
@@ -121,6 +122,7 @@ overrides the wide default.
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |
+| `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |

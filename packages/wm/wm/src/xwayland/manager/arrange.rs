@@ -1,3 +1,4 @@
+use super::window_state::configure_managed;
 use super::*;
 impl Manager {
     pub fn sync(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
@@ -165,9 +166,13 @@ impl Manager {
                 continue;
             }
 
-            let base = match parent {
-                Some(p) => p.rect,
-                None => Some(s.bounds()),
+            let base = if s.surfaces[i].xtransient_minimized {
+                None
+            } else {
+                match parent {
+                    Some(p) => p.rect,
+                    None => Some(s.bounds()),
+                }
             };
 
             // X root units: output pixels at native scale, logical units otherwise.
@@ -270,22 +275,24 @@ impl Manager {
 
             configure_managed(&mut self.conn, id, w, surf, xscale)?;
 
-            let full = s.model.fullscreen(surf.id);
-            let maximized = !s.model.floating(surf.id);
-            let max_changed = w.maximized.is_some_and(|last| last != maximized);
-
-            if full != w.fullscreen || max_changed {
-                if w.maximized.is_some() {
-                    w.maximized = Some(maximized);
-                    w.states
-                        .retain(|&atom| atom != a.max_horz && atom != a.max_vert);
-                    if maximized {
-                        w.states.extend([a.max_horz, a.max_vert]);
+            if surf.mapped && !surf.xoverride {
+                let iconic = surf.xtransient_minimized || s.model.minimized(surf.id);
+                let full = s.model.fullscreen(surf.id);
+                let maximized = w.maximized.map(|old| {
+                    if iconic {
+                        old
+                    } else {
+                        !s.model.floating(surf.id)
                     }
+                });
+
+                if w.iconic != Some(iconic) {
+                    a.set_iconic(&mut self.conn, id, iconic)?;
                 }
 
-                w.fullscreen = full;
-                a.set_fullscreen(&mut self.conn, id, &w.states, full, &mut self.scratch)?;
+                if w.update_states(a, iconic, full, maximized) {
+                    a.set_window_states(&mut self.conn, id, &w.states, &mut self.scratch)?;
+                }
             }
         }
 
@@ -293,48 +300,6 @@ impl Manager {
 
         Ok(focus)
     }
-}
-
-fn configure_managed(
-    conn: &mut Connection,
-    id: u32,
-    window: &mut Window,
-    surface: &crate::state::Surface,
-    scale: crate::scale::Scale,
-) -> io::Result<()> {
-    if window.override_redirect || surface.rect.is_none() {
-        return Ok(());
-    }
-
-    let content = surface.content();
-    let (left, top, width, height) =
-        scale.rect_to_logical((content.x, content.y, content.w, content.h));
-    let [shadow_left, shadow_right, shadow_top, shadow_bottom] =
-        window.extents().unwrap_or_default();
-    let rect = Rect::new(
-        left - shadow_left,
-        top - shadow_top,
-        (width + shadow_left + shadow_right).max(1),
-        (height + shadow_top + shadow_bottom).max(1),
-    );
-
-    // Keep the cache in X units for synthetic ConfigureNotify and scale reloads.
-    if window.rect != Some(rect) {
-        conn.configure_window(
-            id,
-            31,
-            &[
-                rect.x as u32,
-                rect.y as u32,
-                rect.w as u32,
-                rect.h as u32,
-                0,
-            ],
-        )?;
-        window.rect = Some(rect);
-    }
-
-    Ok(())
 }
 
 /// Copies changed frame extents to the surface so its window
