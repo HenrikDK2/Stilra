@@ -54,8 +54,8 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 ## Workflow
 
 - Feature slices run hot-path smoke rows only and answer the checklist.
-- Optimize after feature commit with a fresh agent and fixed base SHA. Remeasure after rebase only if measured paths changed. Commit wins with numbers. Report rejected trials.
-- Stop an area when a round's summed gains (latency, CPU, RAM, GPU, wakes) stay under 5%; binary size never counts; growth up to +16 KB per slice is pre-approved when the gate is clean.
+- Optimize after feature commit on a fixed base SHA. Remeasure after rebase only if measured paths changed. Commit wins with numbers; report rejected trials.
+- Stop an area when a round sums under 5% (latency, CPU, RAM, GPU, wakes); size never counts; +16 KB per slice is pre-approved.
 - Tests: use optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, and keep compilation off cores running timed flows.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue flow suites on overlapping physical cores before timing. Overlap protocol waits in independent sessions and keep pacing and dedicated GPU measurements alone.
