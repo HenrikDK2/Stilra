@@ -14,7 +14,9 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Owner live trial of the desktop | owner |
-| Screenshot package (approved design) | live-screenshot |
+| VM journey green (`just vm-test`) | s2-vm-test |
+| Stage 2: matrix re-measure, game cadence + key-to-flip, compose round 2 (live RADV stages), browser resize, wide drag blur | s2-remeasure, s2-game, s2-compose, s2-resize, s2-drag-blur |
+| Tooling speed (bench slots per CPU pair done) | tool-speed |
 
 ## Next (unblocked, not started)
 
@@ -22,9 +24,11 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - Tooling leftovers: Cargo feature keys without a matching donor, historical rebase/timestamp validation, cold Clippy cost, leaf-edit rebuild variance.
 - Files: existing 1080p viewport checksum mismatch in `bench-files`.
 - File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar.
-- VM journey (`just vm-test`, first optimization phase slice): logout leaves user environment keys the test expects gone; compare with pre-login baseline, then rerun Weston selection and shared software/Vulkan guest cases. Passing: greetd/PAM login, wrong password, virtio input, pkexec, no-damage presentation, fractional lock.
+- Stage 2 input (closed at -1.63%): wide key p99 65 us and motion p99 71 us vs sway-pixman 34 / 40 us; 1080p at parity.
+- Input smoke fixture: `NameError: input_absolute_mouse` in `scripts/fixtures/input_flow.py`.
+- NetworkManager agent: KWallet secret import (Plasma-saved VPN secrets must be re-entered once).
 - Flash to drive: security review (Polkit prompt flow, device identity during authorization, protected-disk detection on real hardware).
-- Stage 2 (paused): wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
+- Stage 2 later areas: wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
 
 - Upstream Wayland dispatch epoll `Vec` (384 B per key turn).
 - Upstream Xwayland: compiled-keymap input and deferred GLX probing (cache trial 57.6 -> 46.4 ms cold map, needs patched Xwayland).
@@ -49,7 +53,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - Files: list and grid, thumbnails, bookmarks, archive operations, removable drives, clipboard and drag, FileManager1 activation and image flashing.
 - Shared APIs: shell client facade, GUI, services, platform and protocol libraries; component crates own app policy.
 - Tooling: scoped lint, cached builds, named headless flows, parser robustness and paired benchmark gate.
-- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur, Chromium RGBA dma-bufs, local KMS swapchain repair damage (drag lag), square edge-flush panel, aspect-based default layouts (3-column on 32:9), PipeWire buffer reset on window resize, journey load flakes, Files executable/AppImage launch, informational session teardown logs, panel presses kept through clock ticks, KMS page flips for callback-only frames without standalone vblank, NixOS-driver VM journey up to fractional lock.
+- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur, Chromium RGBA dma-bufs, local KMS swapchain repair damage (drag lag), square edge-flush panel, aspect-based default layouts (3-column on 32:9), PipeWire buffer reset on window resize, journey load flakes, Files executable/AppImage launch, informational session teardown logs, panel presses kept through clock ticks, KMS page flips for callback-only frames without standalone vblank, NixOS-driver VM journey up to fractional lock, screenshots leave LIVE off, any XKB layout (dk) with system default, instant discrete workspace switches, Shift-drag zone-only preview and layout drop slot, private test/dev state (no owner log writes), dual-protocol blur fix, NetworkManager secret agent (Secret Service + native prompt), Files AppImage icons, windows retile journey race.
+- Stage 2 compose round 1: wide software workspace compose p99 42.4 -> 4.9 ms, 1080p 8.0 -> 1.6 ms, pixels unchanged, -1.8 KB.
 - Stage 2: [cost ranking](benchmarks/cost-ranking.md) and [renderer baseline](benchmarks/2026-12-05-s2-renderer-comparison.md).
 
 ## Stage 2: bug fixing and performance
