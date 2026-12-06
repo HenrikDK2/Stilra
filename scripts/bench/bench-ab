@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 from statistics import median
 import subprocess as sp
@@ -21,7 +22,7 @@ import bench_session as bench
 from bench_deadline import claim_timed, phase
 from bench_drag import GRAB_SCENARIOS, drag_latency
 from bench_compare import comparison, measure_pair, round_report
-from bench_suite import MINIMAL_SAMPLES, area_arguments
+from bench_suite import MINIMAL_SAMPLES, area_arguments, scenario_names
 from desktop import EFFECTS, commit_frames
 from driver import latency
 
@@ -243,6 +244,13 @@ def parse_args():
     )
     parser.add_argument("-n", "--pairs", type=int)
     parser.add_argument("--iterations", type=int)
+    parser.add_argument("--report-dir", type=Path, help="save area reports to a new directory")
+    parser.add_argument(
+        "--only",
+        action="append",
+        choices=scenario_names("game"),
+        help="repeat to select game workloads",
+    )
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
     parser.add_argument(
@@ -269,6 +277,15 @@ def parse_args():
 
     if args.full and not args.area:
         parser.error("--full requires --area")
+
+    if args.report_dir and not args.area:
+        parser.error("--report-dir requires --area")
+
+    if args.report_dir and args.report_dir.exists():
+        parser.error("--report-dir must be a new directory")
+
+    if args.only and args.area != "game":
+        parser.error("--only requires --area game")
 
     if args.area and (not Path(args.a).is_dir() or not Path(args.b).is_dir()):
         parser.error("--area requires two prepared release directories")
@@ -304,7 +321,15 @@ def main():
                 full=args.full,
                 repeats=args.pairs,
                 count=args.iterations,
+                only=args.only,
             )
+
+            if args.report_dir:
+                args.report_dir.mkdir()
+
+                for path in paths:
+                    shutil.copy2(path, args.report_dir / path.name)
+
             round_report(list(comparison(*paths, [], args.area)))
         else:
             compare(args, directory, stack)

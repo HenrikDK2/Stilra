@@ -69,7 +69,7 @@ def fixed_frames(trace, starts):
     }
 
 
-def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=False):
+def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=False, mapped=False):
     """Commit-to-frame latency, compose time and present path of a fullscreen video client.
 
     `compose` forces the composition path; otherwise the opaque output-sized buffer is
@@ -77,7 +77,7 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
     images, the game path). `kms` adds plane scanout against the fake KMS device.
     `syncobj` commits with explicit sync points (dma-buf kinds only).
     """
-    environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer)
+    environment = dict(FULLSCREEN_ENV, WM_BENCH_BUFFER=buffer, WM_BENCH_SHM_MAPPED=str(int(mapped)))
 
     if buffer == "gpu":
         environment.update(GPU_ENV)
@@ -128,14 +128,14 @@ def fullscreen_frames(count, compose, buffer, kms=False, syncobj=False, load=Fal
     }
 
 
-def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=False):
+def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=False, mapped=False):
     """Game row: fullscreen opaque client commit -> present, direct or composed."""
     result = fullscreen_frames(
-        count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj, load=load
+        count, compose=not direct, buffer=buffer, kms=kms, syncobj=syncobj, load=load, mapped=mapped
     )
 
     if kms == "clock":
-        suffix = " (CPU load)" if load else ""
+        suffix = (" (mapped SHM)" if mapped else "") + (" (CPU load)" if load else "")
         return {
             "Fixed game commit->flip" + suffix: result["flip"],
             "Fixed game flip interval" + suffix: result["interval"],
@@ -153,10 +153,14 @@ def game_latency(count, direct, buffer="shm", kms=False, syncobj=False, load=Fal
     return {name: result["latency"]}
 
 
-def game_fixed_input(count, load=True, damage="full"):
+def game_fixed_input(count, load=True, damage="full", mapped=False):
     """Split each virtual key response at the queue, client and fake scanout boundaries."""
     environment = dict(
-        FULLSCREEN_ENV, WM_BENCH_KMS_FAKE="clock", WM_BENCH_BUFFER="shm", WM_BENCH_DAMAGE=damage
+        FULLSCREEN_ENV,
+        WM_BENCH_KMS_FAKE="clock",
+        WM_BENCH_BUFFER="shm",
+        WM_BENCH_DAMAGE=damage,
+        WM_BENCH_SHM_MAPPED=str(int(mapped)),
     )
 
     with patch.dict(os.environ, environment), session(trace=count + WARMUP) as s:
@@ -250,7 +254,11 @@ def game_fixed_input(count, load=True, damage="full"):
         *scanout,
         ("flip", flips),
     ]
-    suffix = (" (cell)" if damage == "cell" else "") + (" (CPU load)" if load else "")
+    suffix = (
+        (" (cell)" if damage == "cell" else "")
+        + (" (mapped SHM)" if mapped else "")
+        + (" (CPU load)" if load else "")
+    )
 
     def elapsed(a, b, target):
         # Kernel flip timestamps discard sub-microsecond precision.

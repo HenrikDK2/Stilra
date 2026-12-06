@@ -97,6 +97,17 @@ def game_input_cell_loaded(count):
     return game_fixed_input(count, damage="cell")
 
 
+def game_fixed_mapped_loaded(count):
+    return game_latency(count, direct=True, kms="clock", load=True, mapped=True)
+
+
+def game_input_mapped_loaded(count):
+    return game_fixed_input(count, mapped=True)
+
+
+GAME_DIAGNOSTICS = (game_fixed_mapped_loaded, game_input_mapped_loaded)
+
+
 def workloads(renderer):
     yield idle, "off"
     yield client_frames, "off"
@@ -222,12 +233,30 @@ def workload_area(scenario, effects):
     }[scenario]
 
 
+def scenario_names(area=None):
+    scenarios = list(workloads("software"))
+    scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
+
+    return sorted(
+        {
+            scenario.__name__
+            for scenario, effects in scenarios
+            if area is None or workload_area(scenario, effects) == area
+        }
+    )
+
+
 def selected_workloads(size, renderer, full, area, only):
     if area == "input":
         yield keys, "off", area
         yield motion_delivery, "off", area
         yield short_idle, "off", area
         return
+
+    if only and area in (None, "game"):
+        for scenario in GAME_DIAGNOSTICS:
+            if scenario.__name__ in only:
+                yield scenario, "off", "game"
 
     if only or full:
         for scenario, effects in workloads(renderer):

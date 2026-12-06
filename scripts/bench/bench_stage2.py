@@ -27,9 +27,9 @@ from bench_suite import (
     area_arguments,
     cold_start,
     idle,
+    scenario_names,
     selected_workloads,
     short_idle,
-    workloads,
 )
 import bench_session as bench
 from desktop_core import EFFECTS, OUTPUT_SIZES
@@ -170,7 +170,9 @@ def capture_rows(
             yield from measure(config, renderers, count, repeats, only, full, area, first)
 
 
-def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None):
+def paired_reports(
+    out, releases, renderers, *, full=False, area=None, repeats=REPEATS, count=None, only=None
+):
     """Snapshot each release once and alternate Stage 2 repeats on one slot."""
     count = count or (SAMPLES if full else MINIMAL_SAMPLES)
     directories = [out / side for side in ("a", "b")]
@@ -196,6 +198,7 @@ def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=R
                     renderers,
                     count,
                     run,
+                    only=only,
                     full=full,
                     area=area,
                     first=run,
@@ -203,7 +206,7 @@ def paired_reports(out, releases, renderers, *, full=False, area=None, repeats=R
             )
 
     return [
-        make_report(snapshot, renderers, count, repeats, results, expanded=full)
+        make_report(snapshot, renderers, count, repeats, results, expanded=bool(full or only))
         for snapshot, results in zip(snapshots, rows)
     ]
 
@@ -276,7 +279,7 @@ def main(*, sandbox=False):
     parser.add_argument(
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
-    scenarios = sorted({scenario.__name__ for scenario, _ in workloads("software")})
+    scenarios = scenario_names()
     parser.add_argument(
         "--only",
         action="append",
@@ -304,8 +307,12 @@ def main(*, sandbox=False):
     if args.smoke:
         suffix += "-smoke"
 
-    if args.only and args.area or args.gpu_dmabuf and args.area:
-        parser.error("--area cannot be combined with --only or --gpu-dmabuf")
+    if args.only and args.area:
+        if args.area != "game" or set(args.only).difference(scenario_names("game")):
+            parser.error("--only with --area requires game workloads and --area game")
+
+    if args.gpu_dmabuf and args.area:
+        parser.error("--gpu-dmabuf runs without --area")
 
     if args.full:
         suffix += "-full"
