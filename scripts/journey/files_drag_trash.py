@@ -78,6 +78,11 @@ def click(desktop, x, y, button="left"):
 
 
 def confirm_frame(desktop, message, trigger):
+    # An operation can finish before the compositor presents the dismissed card.
+    # Start from a clear frame so the next red action belongs to this trigger.
+    with deadline("the previous confirmation stayed visible"):
+        desktop.until_frame(lambda shot: confirm_action(shot) is None)
+
     with deadline(message):
         return desktop.until_frame(confirm_action, trigger=trigger)
 

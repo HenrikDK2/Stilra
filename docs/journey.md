@@ -191,7 +191,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/clipboard` | files-trash |
 | `files/drag-and-drop` | files-trash |
 | `files/delete-permanently` | files-trash |
-| `files/empty-trash` including compact Frost pixels and Empty visibility at zero and after moving a file to Trash, at 1.15 | files-trash |
+| `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
