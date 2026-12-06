@@ -16,7 +16,8 @@ from session_io import log_lines, recorded_frames
 from directory_events import DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 
 
-from sharing import portal, share_window
+from portal_cases import portal
+from sharing import share_window
 from screenshot import exercise_editor
 
 

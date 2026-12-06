@@ -2,6 +2,9 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
+`webrtc-share` marks resize renegotiation as expected to fail. The portal refreshes
+the format and modifier list but leaves the negotiated PipeWire dimensions stale.
+
 | Surface | Journey case |
 | --- | --- |
 | `action/Close` | Pending |
@@ -17,7 +20,7 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `action/Screenshot` | screenshot-region |
 | `action/Send` | windows |
 | `action/SharePrivate` | Pending |
-| `action/ShareStop` | Pending |
+| `action/ShareStop` | webrtc-share |
 | `action/Spawn` | Pending |
 | `action/Swap` | windows |
 | `action/Terminal` | terminal |

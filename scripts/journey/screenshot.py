@@ -45,6 +45,8 @@ def editor(desktop):
     with ExitStack() as stack:
         prior = desktop.log.read_bytes().count(b"\n")
         rows = islice(log_lines(desktop.log, stack), prior, None)
+        modes = (880, 22, 210, 20)
+        idle = desktop.until_frame(lambda _: True).crop(*modes)
         desktop.key("Print")
 
         for row in rows:
@@ -57,6 +59,7 @@ def editor(desktop):
                 client = re.search(rb"InnerClientId \{[^}]+\}", row)[0]
                 break
 
+        desktop.region(modes, lambda frame: frame.max_difference(idle) > 24)
         yield
 
         for row in rows:
@@ -84,7 +87,7 @@ def annotations(desktop):
         x = 265 + (index % 4) * 100
         y = 266 + (index // 4) * 80
 
-        # Blur and pixelate need edges in the wallpaper to show a change.
+        # Blur and pixelate cross earlier marks on the solid wallpaper.
         if index >= 6:
             x, y = 265 + (index - 6) * 100, 265
 
@@ -114,6 +117,8 @@ def annotations(desktop):
 
 def exercise_editor(desktop):
     folder = desktop.home / "Pictures/Screenshots"
+    # Fractional-scale projection rounds the two drag edges separately.
+    region_size = (460, 251)
     desktop.step("Print, annotate a region, undo, redo, copy and save")
 
     with editor(desktop):
@@ -125,9 +130,10 @@ def exercise_editor(desktop):
         before = desktop.until_frame(lambda _: True).crop(*toast)
         desktop.key("Ctrl+c")
         desktop.region(toast, lambda frame: frame.max_difference(before) > 24)
-        assert dimensions(desktop.run("wl-paste", "--type", "image/png")) == (460, 250)
+        copied_size = dimensions(desktop.run("wl-paste", "--type", "image/png"))
+        assert copied_size == region_size, copied_size
 
-        with exported(folder, (460, 250)):
+        with exported(folder, region_size):
             desktop.key("Ctrl+s")
 
     desktop.step("select a real window and save to its own folder")
@@ -135,7 +141,12 @@ def exercise_editor(desktop):
     with desktop.launch(["files"], rb'app_id=Some\("files"\)'), editor(desktop):
         click(desktop, 959, 32)
         click(desktop, 930, 390)
-        desktop.key("Ctrl+Shift+s", "BackSpace")
+        path_row = (710, 380, 500, 35)
+        idle = desktop.until_frame(lambda _: True).crop(*path_row)
+        desktop.key("Ctrl+Shift+s")
+        opened = desktop.region(path_row, lambda frame: frame.max_difference(idle) > 24)
+        desktop.key("BackSpace")
+        desktop.region(path_row, lambda frame: frame.max_difference(opened) > 24)
 
         with exported(folder.parent):
             desktop.key("Return")
