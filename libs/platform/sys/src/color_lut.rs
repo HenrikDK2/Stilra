@@ -1,13 +1,20 @@
 //! Packed output rows using the same trilinear interpolation on RGB lanes.
 use core::arch::x86_64::*;
 
+struct Axis {
+    lower: u32,
+    sdr_row: u32,
+    sdr_plane: u32,
+    fraction: f32,
+}
+
 /// Packed vertices and coordinates for the SIMD row kernels.
 pub struct Grid {
     vertices: Vec<[f32; 4]>,
-    axis: Vec<(usize, f32)>,
+    axis: Vec<Axis>,
     side: usize,
     /// SDR samples after blue interpolation, indexed by blue code then red and green.
-    blue_samples: Vec<[f32; 4]>,
+    blue_samples: Vec<f32>,
 }
 
 impl Grid {
@@ -17,33 +24,46 @@ impl Grid {
     }
 
     /// Prepares grid coordinates for each input code.
+    #[inline(never)]
     pub fn new(side: usize, vertices: Vec<[f32; 4]>, signals: &[f32]) -> Self {
         assert!(side >= 2 && side.checked_pow(3) == Some(vertices.len()));
         assert!(matches!(signals.len(), 256 | 1024));
+        let plane_stride = side * side * 3;
+        assert!(plane_stride <= u32::MAX as usize / signals.len());
         let axis = signals
             .iter()
-            .map(|&signal| {
+            .enumerate()
+            .map(|(code, &signal)| {
                 let position = signal.clamp(0., 1.) * (side - 1) as f32;
                 let lower = (position as usize).min(side - 2);
-                (lower, position - lower as f32)
+                Axis {
+                    lower: lower as u32,
+                    sdr_row: (lower * side * 3) as u32,
+                    sdr_plane: (code * plane_stride) as u32,
+                    fraction: position - lower as f32,
+                }
             })
             .collect::<Vec<_>>();
 
         let mut blue_samples = Vec::new();
 
         if signals.len() == 256 {
-            blue_samples.reserve_exact(256 * side * side);
+            // Each SIMD store writes RGB and the next sample's first lane.
+            blue_samples.resize(256 * plane_stride + 1, 0.);
+            let mut target = blue_samples.as_mut_ptr();
 
-            for &(offset, fraction) in &axis {
+            for entry in &axis {
+                let offset = entry.lower as usize;
+
                 for row in vertices.chunks_exact(side) {
-                    // SAFETY: SSE is required by the x86-64 ABI. Each load and
-                    // store covers one complete RGBA vertex.
+                    // SAFETY: SSE is required by the x86-64 ABI. The loads
+                    // cover two complete vertices. Each store covers three
+                    // output channels and one lane in the padded allocation.
                     unsafe {
                         let low = _mm_loadu_ps(row[offset].as_ptr());
                         let high = _mm_loadu_ps(row[offset + 1].as_ptr());
-                        let mut sample = [0.; 4];
-                        _mm_storeu_ps(sample.as_mut_ptr(), lerp(low, high, _mm_set1_ps(fraction)));
-                        blue_samples.push(sample);
+                        _mm_storeu_ps(target, lerp(low, high, _mm_set1_ps(entry.fraction)));
+                        target = target.add(3);
                     }
                 }
             }
@@ -58,6 +78,7 @@ impl Grid {
     }
 
     /// Maps opaque SDR rows, including their linear-light calibration.
+    #[inline(never)]
     pub fn sdr(&self, source: &[u8], target: &mut [u8], matrix: &SdrMatrix) {
         assert_eq!(self.axis.len(), 256);
         assert_eq!(source.len(), target.len());
@@ -126,18 +147,20 @@ impl Grid {
     fn sample_sdr(&self, [red, green, blue]: [u8; 3]) -> __m128 {
         // SAFETY: SDR callers pass 8-bit codes. The table stores one complete
         // red-green plane for each blue code. Grid construction bounds the
-        // coordinate offsets so the four neighboring vertices fit.
+        // coordinate offsets so the four neighboring vertices fit. Loads read
+        // three channels and one unused lane within the padded allocation.
         unsafe {
-            let (r_base, r) = *self.axis.get_unchecked(usize::from(red));
-            let (g_base, g) = *self.axis.get_unchecked(usize::from(green));
-            let base = (usize::from(blue) * self.side + r_base) * self.side + g_base;
-            let load = |i: usize| _mm_loadu_ps(self.blue_samples.get_unchecked(i).as_ptr());
-            let g = _mm_set1_ps(g);
-            let along_green = |i| lerp(load(i), load(i + 1), g);
+            let red = self.axis.get_unchecked(usize::from(red));
+            let green = self.axis.get_unchecked(usize::from(green));
+            let blue = self.axis.get_unchecked(usize::from(blue));
+            let base = blue.sdr_plane as usize + red.sdr_row as usize + green.lower as usize * 3;
+            let load = |i: usize| _mm_loadu_ps(self.blue_samples.as_ptr().add(i));
+            let g = _mm_set1_ps(green.fraction);
+            let along_green = |i| lerp(load(i), load(i + 3), g);
             lerp(
                 along_green(base),
-                along_green(base + self.side),
-                _mm_set1_ps(r),
+                along_green(base + self.side * 3),
+                _mm_set1_ps(red.fraction),
             )
         }
     }
@@ -149,15 +172,16 @@ impl Grid {
         // construction bounds each offset so the eight neighboring vertices fit.
         // SSE is required by the x86-64 ABI.
         unsafe {
-            let (r_base, r) = *self.axis.get_unchecked(red);
-            let (g_base, g) = *self.axis.get_unchecked(green);
-            let (b_base, b) = *self.axis.get_unchecked(blue);
-            let base = (r_base * self.side + g_base) * self.side + b_base;
+            let red = self.axis.get_unchecked(red);
+            let green = self.axis.get_unchecked(green);
+            let blue = self.axis.get_unchecked(blue);
+            let base = (red.lower as usize * self.side + green.lower as usize) * self.side
+                + blue.lower as usize;
             let plane = self.side * self.side;
             let load = |i: usize| _mm_loadu_ps(self.vertices.get_unchecked(i).as_ptr());
-            let b = _mm_set1_ps(b);
-            let g = _mm_set1_ps(g);
-            let r = _mm_set1_ps(r);
+            let b = _mm_set1_ps(blue.fraction);
+            let g = _mm_set1_ps(green.fraction);
+            let r = _mm_set1_ps(red.fraction);
             let along_blue = |i| lerp(load(i), load(i + 1), b);
             let along_green = |i| lerp(along_blue(i), along_blue(i + self.side), g);
             lerp(along_green(base), along_green(base + plane), r)
@@ -185,7 +209,7 @@ fn lerp(low: __m128, high: __m128, fraction: __m128) -> __m128 {
 /// Lookup tables for an SDR matrix and gamma encoding.
 pub struct SdrMatrix {
     contributions: Box<[[[f32; 4]; 256]; 3]>,
-    encode: Vec<u32>,
+    encode: Box<[u32; Self::CODE_BINS]>,
     weights: [f32; 3],
     peak: f32,
 }
@@ -193,13 +217,15 @@ pub struct SdrMatrix {
 impl SdrMatrix {
     /// Number of low float bits used to locate the transition within a bin.
     pub const CODE_SHIFT: u32 = 15;
-    /// First bin stored in the SDR code table, including the zero sentinel.
+    /// One encoding threshold per signless float bin.
+    pub const CODE_BINS: usize = 1 << (31 - Self::CODE_SHIFT);
+    /// Highest bin guaranteed to encode as zero.
     pub const CODE_BASE: u32 = ((127 - 32) << (23 - Self::CODE_SHIFT)) - 1;
 
     /// Prepares the SIMD kernel with precomputed contributions and code thresholds.
     pub fn new(
         contributions: Box<[[[f32; 4]; 256]; 3]>,
-        encode: Vec<u32>,
+        encode: Box<[u32; Self::CODE_BINS]>,
         weights: [f32; 3],
         peak: f32,
     ) -> Self {
@@ -215,30 +241,36 @@ impl SdrMatrix {
     fn codes(&self, [r, g, b]: [usize; 3]) -> [u8; 3] {
         // SAFETY: all indices are 8-bit channel codes. Each load and store is
         // within one four-float array. SSE is required by the x86-64 ABI.
-        let (mut light, outside) = unsafe {
+        let rgb = unsafe {
             let r = _mm_loadu_ps(self.contributions[0].get_unchecked(r).as_ptr());
             let g = _mm_loadu_ps(self.contributions[1].get_unchecked(g).as_ptr());
             let b = _mm_loadu_ps(self.contributions[2].get_unchecked(b).as_ptr());
-            let mut light = [0.; 4];
             let rgb = _mm_add_ps(_mm_add_ps(r, g), b);
-            _mm_storeu_ps(light.as_mut_ptr(), rgb);
             let outside = _mm_or_ps(
                 _mm_cmplt_ps(rgb, _mm_setzero_ps()),
                 _mm_cmpgt_ps(rgb, _mm_set1_ps(self.peak)),
             );
-            (light, _mm_movemask_ps(outside) != 0)
+
+            if _mm_movemask_ps(outside) == 0 {
+                rgb
+            } else {
+                let mut light = [0.; 4];
+                _mm_storeu_ps(light.as_mut_ptr(), rgb);
+                _mm_loadu_ps(self.compress(light).as_ptr())
+            }
         };
 
-        if outside {
-            light = self.compress(light);
-        }
+        let mut light = [0.; 4];
+
+        // SAFETY: The unaligned store covers the four f32 elements.
+        unsafe { _mm_storeu_ps(light.as_mut_ptr(), rgb) };
 
         [light[0], light[1], light[2]].map(|value| {
-            let bits = value.to_bits() & 0x7fff_ffff;
-            let bin = (bits >> Self::CODE_SHIFT).saturating_sub(Self::CODE_BASE);
-            let carry_offset = self.encode[bin as usize];
-            let mask = (1 << Self::CODE_SHIFT) - 1;
-            ((carry_offset + (bits & mask)) >> Self::CODE_SHIFT) as u8
+            let bits = value.to_bits();
+            // The sign drops out of both the bin index and the output byte.
+            let bin = (bits >> Self::CODE_SHIFT) as u16;
+            let carry_offset = self.encode[usize::from(bin)];
+            (carry_offset.wrapping_add(bits) >> Self::CODE_SHIFT) as u8
         })
     }
 
