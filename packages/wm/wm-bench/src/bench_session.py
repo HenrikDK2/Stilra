@@ -156,7 +156,7 @@ def private_environment(path):
         WM_TEST_SHARE_DIRECT="allow",
         # Latency rows time one input to one frame; animations add frames of their own.
         WM_TEST_ANIMATIONS="off",
-        WM_TEST_IDLE="off",
+        WM_TEST_IDLE="on" if env.get("WM_BENCH_IDLE_STAGES") else "off",
     )
 
     env.update((name, str(path / name)) for name in XDG_DIRECTORY_VARIABLES)
@@ -225,7 +225,7 @@ class Session:
         self.keyboard = self.process([self.bench, "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
 
         if wallpaper is not None:
-            self.wait_wallpaper(wallpaper)
+            self.wait_layer(wallpaper)
 
         receive(self.keyboard, "ready")
 
@@ -295,12 +295,12 @@ class Session:
             stderr=sp.PIPE,
         )
 
-    def wait_wallpaper(self, wallpaper):
-        for message in wallpaper.stderr:
+    def wait_layer(self, process):
+        for message in process.stderr:
             if b"wl_surface" in message and b".enter" in message:
                 return
 
-        raise RuntimeError("wallpaper exited before entering the output")
+        raise RuntimeError(f"{process.args} exited before entering the output")
 
     def process(self, args, **kwargs):
         """Spawn a child in its own session; it is killed when the session ends."""

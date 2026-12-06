@@ -22,7 +22,7 @@ import bench_session as bench
 from bench_deadline import claim_timed, phase
 from bench_drag import GRAB_SCENARIOS, drag_latency
 from bench_compare import comparison, measure_pair, round_report
-from bench_suite import MINIMAL_SAMPLES, area_arguments, scenario_names
+from bench_suite import MINIMAL_SAMPLES, area_accepts_selection, area_arguments, scenario_names
 from desktop import EFFECTS, commit_frames
 from driver import latency
 
@@ -245,8 +245,8 @@ def parse_args():
     parser.add_argument(
         "--only",
         action="append",
-        choices=(*scenario_names("game"), *scenario_names("components")),
-        help="repeat to select game or component workloads",
+        choices=(*scenario_names("game"), *scenario_names("color"), *scenario_names("components")),
+        help="repeat to select game, color or component workloads",
     )
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
@@ -286,11 +286,8 @@ def parse_args():
     if args.report_dir and args.report_dir.exists():
         parser.error("--report-dir must be a new directory")
 
-    if args.only and (
-        args.area not in ("game", "components")
-        or set(args.only).difference(scenario_names(args.area))
-    ):
-        parser.error("--only requires workloads from --area game or --area components")
+    if args.only and not area_accepts_selection(args.area, args.only):
+        parser.error("--only requires matching game, color or component workloads")
 
     if args.area and (not Path(args.a).is_dir() or not Path(args.b).is_dir()):
         parser.error("--area requires two prepared release directories")

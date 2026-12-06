@@ -59,8 +59,9 @@ def load(path):
         key = tuple(row[name] for name in ROW_FIELDS)
         run = row["run"]
         latency = row["latency_ns"]
+        idle = key[0] in ("Idle", "Xwayland idle") or key[0].startswith("Idle ")
 
-        if run in rows[key] or (latency is None) != (key[0] in ("Idle", "Xwayland idle")):
+        if run in rows[key] or (latency is None) != idle:
             raise ValueError(f"{path}: invalid repeat {run} for {key}")
 
         operation, _, renderer, effects = key
@@ -161,6 +162,8 @@ def comparison(before, after, selectors, area=None):
 
             if not any(value is None for value in values):
                 yield label, metric, left, right
+            elif metric == "pss_kib" and not any(value is not None for value in values):
+                continue
             elif metric != "gpu_ns" or any(value is not None for value in left):
                 raise ValueError(f"{label}: incomplete {metric} coverage")
 

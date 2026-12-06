@@ -126,6 +126,8 @@ scripts/dev/sandbox
 scripts/bench/bench_area_apps.py
 scripts/bench/bench_components.py
 scripts/bench/bench_resources.py
+scripts/bench/bench_idle.py
+scripts/bench/bench_color.py
 scripts/bench/bench_suite.py
 scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
