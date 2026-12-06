@@ -11,6 +11,7 @@
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod allocation_probe;
 pub mod ancillary;
+pub mod bilinear;
 pub mod color;
 pub mod color_hdr;
 pub mod color_lut;

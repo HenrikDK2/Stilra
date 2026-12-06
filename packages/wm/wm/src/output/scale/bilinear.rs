@@ -1,9 +1,10 @@
 //! Fast bilinear path for untransformed 8-bit buffers: per-column taps are
-//! computed once per area, rows are read as packed words and four channels
-//! blend per multiply.
+//! computed once per area, and vertical enlargement reuses horizontally
+//! filtered rows.
 
 use super::resample::{Area, Source};
 use super::surface::Placement;
+use stilra_sys::bilinear::{HorizontalFilter, blend_rows};
 
 /// Weight bits; weights run 0..=256.
 const WEIGHT_BITS: u32 = 8;
@@ -11,6 +12,8 @@ const WEIGHT_ONE: u32 = 1 << WEIGHT_BITS;
 /// The even bytes stay in the low word; the odd bytes move to the high word.
 const EVEN: u32 = 0x00ff_00ff;
 const ODD: u32 = 0xff00_ff00;
+/// Two horizontal rows and their taps fit in L1 at this tile width.
+const TILE_COLUMNS: usize = 512;
 
 /// One destination column or row: the first source index and the weight of
 /// the next one.
@@ -90,6 +93,22 @@ pub(super) fn normal(
     let pixels = source.pixels.as_chunks::<4>().0;
     let column_taps = taps(columns.clone(), target_w, crop_x, crop_w, source.width);
     let row_taps = taps(rows.clone(), target_h, crop_y, crop_h, source.height);
+
+    if target_h > crop_h && columns.len() >= 64 && rows.len() >= 8 {
+        let stride = target_w as usize * 4;
+        let offset = rows.start as usize * stride + columns.start as usize * 4;
+        let end = offset + (rows.len() - 1) * stride + columns.len() * 4;
+        enlarge_rows(
+            pixels,
+            source_stride,
+            &mut target[offset..end],
+            stride,
+            &column_taps,
+            &row_taps,
+        );
+        return true;
+    }
+
     let word = |row: usize, column: usize| u32::from_ne_bytes(pixels[row * source_stride + column]);
 
     for (y, row) in rows.zip(row_taps) {
@@ -113,4 +132,66 @@ pub(super) fn normal(
     }
 
     true
+}
+
+fn enlarge_rows(
+    source: &[[u8; 4]],
+    source_stride: usize,
+    target: &mut [u8],
+    target_stride: usize,
+    columns: &[Tap],
+    rows: &[Tap],
+) {
+    let mut filtered = [[0; TILE_COLUMNS * 4]; 2];
+
+    for (tile, taps) in columns.chunks(TILE_COLUMNS).enumerate() {
+        let mut cached = [usize::MAX; 2];
+        let left = tile * TILE_COLUMNS * 4;
+        let bytes = taps.len() * 4;
+        let (groups, tail) = taps.as_chunks::<4>();
+        let filter = HorizontalFilter::<{ TILE_COLUMNS / 4 }>::new(
+            source_stride,
+            groups
+                .iter()
+                .map(|group| group.map(|tap| (tap.index, tap.next, tap.weight as u8))),
+        );
+
+        for (row, out) in rows.iter().zip(target.chunks_mut(target_stride)) {
+            for index in [row.index, row.next] {
+                // Adjacent source rows use different slots. Clamped taps share one.
+                let slot = index % 2;
+
+                if cached[slot] != index {
+                    let start = index * source_stride;
+                    let input = &source[start..start + source_stride];
+                    let output = filtered[slot][..bytes].as_chunks_mut::<4>().0;
+                    let (output_groups, output_tail) = output.as_chunks_mut::<4>();
+
+                    if filter
+                        .as_ref()
+                        .is_some_and(|filter| filter.filter(input, output_groups))
+                    {
+                        horizontal(input, output_tail, tail);
+                    } else {
+                        horizontal(input, output, taps);
+                    }
+
+                    cached[slot] = index;
+                }
+            }
+
+            let upper = &filtered[row.index % 2][..bytes];
+            let lower = &filtered[row.next % 2][..bytes];
+            let out = &mut out[left..left + bytes];
+            blend_rows(out, upper, lower, row.weight as u8);
+        }
+    }
+}
+
+fn horizontal(source: &[[u8; 4]], target: &mut [[u8; 4]], taps: &[Tap]) {
+    for (pixel, tap) in target.iter_mut().zip(taps) {
+        let first = u32::from_ne_bytes(source[tap.index]);
+        let next = u32::from_ne_bytes(source[tap.next]);
+        *pixel = mix(first, next, tap.weight).to_ne_bytes();
+    }
 }

@@ -269,7 +269,7 @@ def parse_args():
     if args.iterations is None:
         if args.area and args.full:
             args.iterations = 1000
-        elif args.area and args.area != "resize":
+        elif args.area and args.area not in ("resize", "video"):
             args.iterations = max(MIN_PAIR_SAMPLES, MINIMAL_SAMPLES)
         else:
             args.iterations = 100

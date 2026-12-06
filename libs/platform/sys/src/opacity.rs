@@ -185,41 +185,33 @@ unsafe fn lerp_rows(first: __m256i, next: __m256i, weight: u8) -> __m256i {
     // SAFETY: the caller guarantees AVX2.
     unsafe {
         let zero = _mm256_setzero_si256();
-        let next_weight = _mm256_set1_epi16(i16::from(weight));
+        let weight = _mm256_set1_epi16(i16::from(weight) * 128);
         _mm256_packus_epi16(
             lerp_lanes(
                 _mm256_unpacklo_epi8(first, zero),
                 _mm256_unpacklo_epi8(next, zero),
                 weight,
-                next_weight,
             ),
             lerp_lanes(
                 _mm256_unpackhi_epi8(first, zero),
                 _mm256_unpackhi_epi8(next, zero),
                 weight,
-                next_weight,
             ),
         )
     }
 }
 
-/// Weighted sum of 16-bit channel lanes. Unsigned sums fit in 16 bits including rounding.
+/// Add the rounded signed difference at a weight out of 32768.
 ///
 /// # Safety
 ///
 /// The CPU must support AVX2.
 #[inline(always)]
-unsafe fn lerp_lanes(first: __m256i, next: __m256i, weight: u8, next_weight: __m256i) -> __m256i {
+unsafe fn lerp_lanes(first: __m256i, next: __m256i, weight: __m256i) -> __m256i {
     // SAFETY: the caller guarantees AVX2.
     unsafe {
-        let first_weight = _mm256_set1_epi16(FULL_WEIGHT as i16 - i16::from(weight));
-        _mm256_srli_epi16::<8>(_mm256_add_epi16(
-            _mm256_add_epi16(
-                _mm256_mullo_epi16(first, first_weight),
-                _mm256_mullo_epi16(next, next_weight),
-            ),
-            _mm256_set1_epi16(128),
-        ))
+        let difference = _mm256_sub_epi16(next, first);
+        _mm256_add_epi16(first, _mm256_mulhrs_epi16(difference, weight))
     }
 }
 
