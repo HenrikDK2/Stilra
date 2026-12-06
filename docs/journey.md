@@ -77,6 +77,7 @@ overrides the wide default.
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/menu-hover-icons` | files-trash |
+| `bug/network-secret-agent` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |

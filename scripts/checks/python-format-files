@@ -129,6 +129,7 @@ scripts/journey/files_cases.py
 scripts/journey/files_fixture.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
+scripts/journey/network_secrets.py
 scripts/journey/panel_cases.py
 scripts/journey/polkit_cases.py
 scripts/journey/portal_cases.py

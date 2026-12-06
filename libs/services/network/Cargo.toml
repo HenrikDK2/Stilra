@@ -5,6 +5,10 @@ edition.workspace = true
 
 [dependencies]
 stilra-dbus = { workspace = true, features = ["object-manager"] }
+stilra-sys = { workspace = true, optional = true }
+
+[features]
+secret-agent = ["dep:stilra-sys"]
 
 [lints]
 workspace = true

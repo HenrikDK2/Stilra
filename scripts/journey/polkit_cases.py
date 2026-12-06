@@ -133,3 +133,7 @@ def polkit(desktop):
                     connection.send(new_method_return(unregister))
 
                 assert agent.wait(timeout=10) == 0
+
+        from network_secrets import run as network_secrets
+
+        network_secrets(desktop, address, env, baseline)

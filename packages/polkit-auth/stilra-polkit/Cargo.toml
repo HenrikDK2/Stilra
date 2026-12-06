@@ -10,6 +10,7 @@ stilra-ui.workspace = true
 stilra-wlclient.workspace = true
 stilra-dbus.workspace = true
 stilra-polkit-agent.workspace = true
+stilra-network = { workspace = true, features = ["secret-agent"] }
 stilra-sys.workspace = true
 
 [lints]

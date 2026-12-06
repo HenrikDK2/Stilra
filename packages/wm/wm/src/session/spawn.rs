@@ -247,7 +247,7 @@ impl Programs {
     /// Runs the `lock --watch` service, which locks on logind requests; absent binary: off.
     pub fn lock_watch(&mut self, run: bool) -> std::io::Result<()> {
         if let Err(error) = self.polkit.configure(run, &self.socket, &self.signals) {
-            stilra_log::warn!("app", "polkit agent launch failed: {error}");
+            stilra_log::warn!("app", "credential agent launch failed: {error}");
         }
 
         self.lock.configure(
@@ -274,7 +274,7 @@ impl Programs {
     }
 
     pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
-        self.polkit.reap();
+        self.polkit.reap(&self.socket, &self.signals);
         self.children.reap();
 
         [
