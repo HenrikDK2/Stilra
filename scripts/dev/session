@@ -24,14 +24,18 @@ state = root / "process.json"
 # WM_PORTAL="": a private session never starts wm-portal on the user's bus.
 env = dict(
     os.environ,
+    HOME=str(root / "home"),
     XDG_RUNTIME_DIR=str(root),
     XDG_CONFIG_HOME=str(root / "config"),
+    XDG_CACHE_HOME=str(root / "cache"),
+    XDG_DATA_HOME=str(root / "data"),
+    XDG_STATE_HOME=str(root / "state"),
     WAYLAND_DISPLAY="wm-session",
     WM_PORTAL="",
     WM_TEST_COMPANIONS="off",
     WM_TEST_SHARE_DIRECT="allow",
 )
-for key in ("WAYLAND_SOCKET", "DISPLAY"):
+for key in ("WAYLAND_SOCKET", "DISPLAY", "STILRA_LOG_DIR"):
     env.pop(key, None)
 
 

@@ -53,10 +53,11 @@ def session_env(args, host_runtime, runtime):
     env = dict(
         os.environ,
         XDG_RUNTIME_DIR=str(runtime),
+        XDG_STATE_HOME=str(runtime / "state"),
         WAYLAND_DISPLAY=str(host_socket(host_runtime)),
     )
 
-    for key in ("WAYLAND_SOCKET", "DISPLAY"):
+    for key in ("WAYLAND_SOCKET", "DISPLAY", "STILRA_LOG_DIR"):
         env.pop(key, None)
 
     if args.private_bus:

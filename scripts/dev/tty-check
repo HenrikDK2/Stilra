@@ -28,6 +28,8 @@ cargo run --locked --release -p wm -- --backend kms --dry-run "$@"
 : "${XDG_RUNTIME_DIR:?log in on a free text VT}"
 logdir=$(mktemp -d "$XDG_RUNTIME_DIR/wm-tty.XXXXXXXX")
 echo "Trace and log directory: $logdir"
+export XDG_STATE_HOME="$logdir/state"
+unset STILRA_LOG_DIR
 set +e
 cargo run --locked --release -p wm -- --backend kms --trace "$logdir/trace" "$@" >"$logdir/log" 2>&1
 status=$?

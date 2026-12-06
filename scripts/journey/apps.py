@@ -220,16 +220,9 @@ def dmabuf_rgba(desktop):
 
 
 def launcher(desktop):
-    desktop.step("toggle the layer launcher and inspect content over blurred wallpaper")
-
     with blur_backdrop(desktop):
         area = (710, 310, 500, 380)
         baseline = desktop.until_frame(lambda _: True).crop(*area)
-        started = time.monotonic_ns()
-        desktop.key("Super+space")
-
-        with deadline("LookApp never mapped after Super+Space"):
-            first_map(desktop, rb'namespace="lookapp"', started)
 
         def contents(frame):
             return frame.crop(*area).max_difference(baseline) > 60 and any(
@@ -237,14 +230,34 @@ def launcher(desktop):
                 for y in range(frame.height // 4, frame.height * 3 // 4, 8)
             )
 
-        try:
-            with deadline("LookApp mapped without visible content over blurred wallpaper"):
-                desktop.until_frame(contents)
-        finally:
+        for action in ("open", "reopen"):
+            desktop.step(f"{action} LookApp and inspect content over blurred wallpaper")
+            started = time.monotonic_ns()
             desktop.key("Super+space")
 
-            with deadline("second Super+Space did not dismiss LookApp"):
+            with deadline("LookApp never mapped after Super+Space"):
+                first_map(desktop, rb'namespace="lookapp"', started)
+
+            try:
+                with deadline("LookApp mapped without visible content over blurred wallpaper"):
+                    desktop.until_frame(contents)
+            finally:
+                desktop.key("Super+space")
+
+            with deadline("Super+Space did not dismiss LookApp"):
                 desktop.golden(area, baseline, tolerance=2)
+
+        desktop.step("verify the ext blur region when a launcher requests both blur protocols")
+        # The pinned headless LookApp does not reproduce the live client's KDE request.
+        fixture = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
+        argv = [fixture, "dual-blur"]
+
+        with application(desktop, argv, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            with child.stderr, deadline("dual-protocol blur client lost its connection"):
+                assert b"blur ready\n" in child.stderr, "dual-protocol blur never committed"
+
+            with deadline("KDE request replaced the ext blur region"):
+                desktop.until_frame(lambda frame: edge_is_blurred(frame, 120, 4))
 
 
 def application_logs(desktop):

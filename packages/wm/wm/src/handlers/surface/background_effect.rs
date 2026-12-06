@@ -37,7 +37,7 @@ global!(manager::ExtBackgroundEffectManagerV1, |_state, object| {
 surface_extension!(
     manager::ExtBackgroundEffectManagerV1,
     GetBackgroundEffect,
-    |surface| surface.blur.claim(),
+    |surface| surface.blur.claim_ext(),
     manager::Error::BackgroundEffectExists,
     "surface already has a background effect object",
 );
@@ -92,15 +92,15 @@ global!(kde_manager::OrgKdeKwinBlurManager);
 requests!(
     kde_manager::OrgKdeKwinBlurManager,
     (),
-    |state, object, request, _data, init| {
+    |state, _object, request, _data, init| {
         match request {
             kde_manager::Request::Create { id, surface } => {
                 let blur = init.init(id, surface.clone());
 
-                if let Some(surface) = state.surface_mut(&surface)
-                    && !surface.blur.claim_kde(blur.id(), || kde_region(None))
-                {
-                    object.post_error(0u32, "surface already has a background effect object");
+                if let Some(surface) = state.surface_mut(&surface) {
+                    // Some clients send both protocols for the same surface.
+                    // Only the active owner can stage or release the effect.
+                    surface.blur.claim_kde(blur.id(), || kde_region(None));
                 }
             }
             kde_manager::Request::Unset { surface } => {

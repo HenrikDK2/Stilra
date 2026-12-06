@@ -122,6 +122,7 @@ class Sandbox:
         root = self.root
         env = {key: os.environ[key] for key in KEEP if key in os.environ}
         env.update(
+            HOME=str(root),
             XDG_RUNTIME_DIR=str(root / "run"),
             PIPEWIRE_RUNTIME_DIR=str(root / "run"),
             XDG_CONFIG_HOME=str(root / "config"),

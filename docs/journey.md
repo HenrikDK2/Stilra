@@ -21,6 +21,13 @@ and, on a render node, the exportable modifier with the most planes. The
 fixture targets that layout because Chromium 158 can display the same local
 page on the old compositor and Paseo is outside the journey shell.
 
+`logs` checks that the sandbox rejects a host log directory inside its
+writable build mount before starting the desktop.
+
+`launcher` opens, dismisses and reopens LookApp over a sharp wallpaper edge.
+A layer client replays the live LookApp ext and KDE blur requests on one surface
+and checks that the ext region draws and the connection survives.
+
 `windows` checks paint damage, compose time and fake KMS flip cadence during
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
 and scale 1.15.

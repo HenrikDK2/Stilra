@@ -34,6 +34,10 @@ case $resolved in
 esac
 
 design_dir=$(cd "$design_dir" && pwd)
+export HOME="$work_dir/home"
+export XDG_CONFIG_HOME="$work_dir/config" XDG_CACHE_HOME="$work_dir/cache"
+export XDG_DATA_HOME="$work_dir/data" XDG_STATE_HOME="$work_dir/state"
+mkdir -p "$HOME"
 for state in "$@"; do
     "$chromium_out/bin/chromium" --headless --hide-scrollbars --no-sandbox \
         --user-data-dir="$work_dir/profile" --window-size=1920,1080 \
