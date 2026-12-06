@@ -271,7 +271,7 @@ The standalone `panel` owns the rail and drawer.
 
 ```
 panel {
-    font      = Noto Sans       # family name or path to .ttf/.otf
+    # font    = Inter           # optional UI face override (family, .ttf or .otf)
     mono      = Noto Sans Mono
     clock     = 24h             # 24h | 12h
     week      = iso             # iso | none: week numbers in the calendar
