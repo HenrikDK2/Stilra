@@ -21,6 +21,14 @@ Tool: [wm-bench](../../packages/wm/wm-bench/).
 
 Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and a photo-like video surface with full damage on each callback.
 
+## Owner captures
+
+1. From a text-console login, run `STILRA_PROFILE=1 stilra-session`. For a desktop chooser, set `STILRA_PROFILE=1` in the session launch environment. Press Super+Shift+F12 when lag happens. Severe or repeated frame misses also save a report automatically.
+2. Run `stilra-profile scenario` and follow the five prompts. The report lists misses and p99 for each phase.
+3. Run `stilra-profile bisect` and repeat the same interaction for each state. The summary compares each state to the baseline. Temporary settings expire after 30 seconds and the config file keeps its original contents.
+
+Find reports under `${XDG_STATE_HOME:-$HOME/.local/state}/stilra/profiles`. Renderer changes need a restart. The cursor-plane comparison requires hardware cursor support.
+
 ## Sandbox profiles
 
 Set `WM_PROFILE` to a host output directory. Each sandbox gets a private subdirectory.

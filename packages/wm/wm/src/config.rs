@@ -9,7 +9,7 @@ use wm_core::config::Config;
 mod source;
 pub(crate) mod startup;
 
-pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload};
+pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload, read_config};
 
 pub fn apply_saved(
     reload: &mut Reload,
@@ -38,6 +38,7 @@ pub fn apply_saved(
             s.programs.configure_reload(&term, &launch, &c, &mut search);
             s.configure_bell_flash(c.bell_flash.unwrap_or_default());
             s.notice.configure(term, launch, path);
+            s.profile_capture.config_saved();
             s.reload(c);
             s.show_errors(&[])?;
             starts.configure(s)?;
@@ -198,6 +199,7 @@ impl State {
         }
 
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
+        self.profile_capture.configure(config.profile_auto_dump);
         self.keys = config.keys;
 
         if !self.keys.pass.is_empty() {

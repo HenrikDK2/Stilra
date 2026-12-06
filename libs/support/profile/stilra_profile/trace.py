@@ -95,6 +95,7 @@ def exports(paths, dropped, overwritten, applied, attribution):
                 "client-commit",
                 "event-handler",
                 "capture-frame",
+                "profile-marker",
             ):
                 attribution[event["name"]].append(event)
 

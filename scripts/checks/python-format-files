@@ -180,10 +180,12 @@ libs/support/profile/stilra_profile/analysis.py
 libs/support/profile/stilra_profile/attribution.py
 libs/support/profile/stilra_profile/metadata.py
 libs/support/profile/stilra_profile/perf.py
+libs/support/profile/stilra_profile/phases.py
 libs/support/profile/stilra_profile/proc.py
 libs/support/profile/stilra_profile/record.py
 libs/support/profile/stilra_profile/report.py
 libs/support/profile/stilra_profile/resources.py
+libs/support/profile/stilra_profile/rolling.py
 libs/support/profile/stilra_profile/sandbox.py
 libs/support/profile/stilra_profile/session.py
 libs/support/profile/stilra_profile/trace.py

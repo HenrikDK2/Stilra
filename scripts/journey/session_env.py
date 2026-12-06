@@ -3,7 +3,9 @@
 import os
 import pwd
 import shutil
+import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 from private_bus import private_bus
@@ -84,6 +86,17 @@ def environment(root, binaries, renderer, *, scale="1.15"):
         'printf "\\033[42m    hi    \\033[0m\\n"\n'
     )
     proof.chmod(0o700)
+
+    source = Path(__file__).resolve().parents[2]
+    profiler = shims / "stilra-profile"
+    profiler.write_text(
+        "#!/bin/sh\n"
+        f"export PYTHONPATH={shlex.quote(str(source / 'libs/support/profile'))}\n"
+        "exec "
+        + shlex.join([sys.executable, str(source / "packages/wm/stilra-profile/cli.py")])
+        + ' "$@"\n'
+    )
+    profiler.chmod(0o700)
 
     for name in ("systemctl", "dbus-update-activation-environment"):
         path = shims / name

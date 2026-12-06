@@ -102,6 +102,7 @@ impl State {
         keyboard: Option<PreparedLayouts>,
     ) -> io::Result<Companions> {
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
+        self.profile_capture.configure(config.profile_auto_dump);
         self.programs
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
         self.programs.configure_bell(config.bell.as_deref());

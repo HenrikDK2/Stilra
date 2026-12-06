@@ -1,4 +1,8 @@
+mod bisect;
+mod capture;
 mod frames;
+
+pub(crate) use capture::Capture;
 
 use crate::State;
 use std::{
@@ -16,6 +20,7 @@ use stilra_sys::event::Poll;
 use stilra_trace::profile;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 2;
+pub(crate) const BISECT_TIMER: u64 = TOKEN + 1;
 
 thread_local! {
     static APP_IDS: RefCell<BTreeMap<u64, String>> = RefCell::default();
@@ -55,15 +60,16 @@ pub(crate) struct Control {
     path: PathBuf,
     headless: bool,
     test_stall_ns: Option<u64>,
+    bisect: bisect::Bisect,
 }
 
 impl Control {
     pub(crate) fn new(
         runtime: &Path,
         name: &str,
-        poll: &Poll,
+        state: &State,
         restricted: bool,
-        headless: bool,
+        backend: &str,
     ) -> io::Result<Option<Self>> {
         if restricted {
             return Ok(None);
@@ -78,12 +84,14 @@ impl Control {
             Err(error) => return Err(error),
         }
 
+        let poll: &Poll = &state.dma_poll;
         let socket = profile::Endpoint::bind(path.clone())?;
         let control = Self {
             socket,
             path,
-            headless,
+            headless: backend == "headless",
             test_stall_ns: None,
+            bisect: bisect::Bisect::new(poll)?,
         };
 
         poll.watch(control.socket.as_fd(), TOKEN)?;
@@ -102,35 +110,71 @@ impl Control {
         }
     }
 
-    pub(crate) fn dispatch(&mut self, state: &State) -> io::Result<()> {
+    pub(crate) fn dispatch(&mut self, state: &mut State, config: Option<&Path>) -> io::Result<()> {
         let Self {
             socket,
             path,
             headless,
             test_stall_ns,
+            bisect,
         } = self;
         socket.dispatch(|command| {
+            if let Some(case) = command.strip_prefix("bisect ") {
+                return bisect.apply(case, config, state).map(str::to_owned);
+            }
+
+            if command == "restore" {
+                bisect.restore(state)?;
+                return Ok("ok".into());
+            }
+
+            if let Some(message) = command.strip_prefix("notice ") {
+                state.show_banner(message);
+                return Ok("ok".into());
+            }
+
             let reply = run_command(command, state, *headless, test_stall_ns)?;
 
-            let forwarded = if let Some(directory) = reply.strip_prefix("ok ") {
+            let forwarded = if command == "dump"
+                && let Some(directory) = reply.strip_prefix("ok ")
+            {
                 format!("dump {directory}")
             } else {
                 command.to_owned()
             };
-            let _ = profile::forward_components(path, &forwarded);
+
+            if matches!(command, "start" | "stop" | "dump")
+                || command.starts_with("dump ")
+                || command.starts_with("rolling ")
+            {
+                let _ = profile::forward_components(path, &forwarded);
+            }
+
             Ok(reply)
         })
     }
 
+    pub(crate) fn expire_bisect(&mut self, state: &mut State) -> io::Result<()> {
+        self.bisect.expire(state)
+    }
+
+    pub(crate) fn flush_captures(control: Option<&Self>, state: &mut State) {
+        if control.is_some() {
+            Capture::flush(state);
+        }
+    }
+
     pub(crate) fn apply_toggle(control: Option<&mut Self>, state: &mut State) {
-        if std::mem::take(&mut state.profile_toggle)
+        if state.profile_capture.take_toggle()
             && let Some(control) = control
         {
             control.toggle(state);
         }
     }
 
-    fn toggle(&mut self, state: &State) {
+    fn toggle(&mut self, state: &mut State) {
+        state.profile_capture.reset_misses();
+
         let command = if profile::enabled() {
             remember_live_app_ids(state);
             profile::stop();
@@ -143,25 +187,40 @@ impl Control {
         let _ = profile::forward_components(&self.path, command);
     }
 
-    pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &State) {
+    pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &mut State) {
         if !state.dirty.is_empty()
             && let Some(ns) = control.and_then(|control| control.test_stall_ns.take())
         {
             let _span = profile::span!("compose-test-stall");
             std::thread::sleep(std::time::Duration::from_nanos(ns));
+            let now = stilra_sys::time::monotonic_ns();
+            let period = state
+                .outputs
+                .first()
+                .map_or(0, |head| head.refresh_period_ns());
+            state.profile_capture.frame(now, ns, period, ns > period);
         }
     }
 }
 
 fn run_command(
     command: &str,
-    state: &State,
+    state: &mut State,
     headless: bool,
     test_stall_ns: &mut Option<u64>,
 ) -> io::Result<String> {
     match command {
         "status" => {}
+        "active" => {
+            return Ok(if profile::enabled() {
+                "ok on"
+            } else {
+                "ok off"
+            }
+            .into());
+        }
         "start" => {
+            state.profile_capture.reset_misses();
             APP_IDS.with_borrow_mut(BTreeMap::clear);
             profile::start();
             *test_stall_ns = headless.then(test_stall).flatten();
@@ -173,11 +232,26 @@ fn run_command(
         }
         "dump" => {
             *test_stall_ns = None;
-            return dump(None, state);
+            return dump(None, state, None);
         }
         command if command.starts_with("dump ") => {
             *test_stall_ns = None;
-            return dump(Some(Path::new(&command[5..])), state);
+            return dump(Some(Path::new(&command[5..])), state, None);
+        }
+        command if command.starts_with("rolling ") => {
+            if !profile::enabled() {
+                return Err(io::Error::other("profiling is off"));
+            }
+
+            let (cutoff, directory) = command[8..]
+                .split_once(' ')
+                .ok_or_else(|| io::Error::other("expected rolling cutoff directory"))?;
+            let cutoff = cutoff.parse().map_err(io::Error::other)?;
+            return dump(Some(Path::new(directory)), state, Some(cutoff));
+        }
+        command if command.starts_with("marker ") && profile::enabled() => {
+            let phase: u64 = command[7..].parse().map_err(io::Error::other)?;
+            stilra_trace::profile::instant!("profile-marker", [phase, 0, 0, 0]);
         }
         _ => return Err(io::Error::other("expected start, stop or dump [directory]")),
     }
@@ -193,7 +267,7 @@ fn test_stall() -> Option<u64> {
     (ns > 0 && ns <= 250_000_000).then_some(ns)
 }
 
-fn dump(directory: Option<&Path>, state: &State) -> io::Result<String> {
+fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Result<String> {
     let directory = match directory {
         Some(path) if path.is_absolute() => path.to_owned(),
         Some(_) => return Err(io::Error::other("profile directory must be absolute")),
@@ -209,7 +283,7 @@ fn dump(directory: Option<&Path>, state: &State) -> io::Result<String> {
     };
 
     remember_live_app_ids(state);
-    let snapshot = profile::snapshot();
+    let snapshot = cutoff.map_or_else(profile::snapshot, profile::snapshot_since);
     fs::create_dir_all(&directory)?;
     write_file(directory.join("wm.trace.json"), |out| {
         snapshot.write_chrome(out)

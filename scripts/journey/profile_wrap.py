@@ -39,7 +39,7 @@ def verify(desktop):
 
     def wrap():
         # Each helper roundtrip drains the virtual keyboard requests before the next batch.
-        for _ in range(144):
+        for _ in range(300):
             desktop.key(*(("Escape",) * 128))
 
     with config_edit(desktop, binding), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:

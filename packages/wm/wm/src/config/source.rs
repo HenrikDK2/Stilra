@@ -128,7 +128,11 @@ pub(super) fn defaults(modifier: u32) -> Loaded {
     Loaded { config, keyboard }
 }
 
-fn read_config(path: Option<&Path>, modifier: u32, required: bool) -> Result<Loaded, Vec<String>> {
+pub(crate) fn read_config(
+    path: Option<&Path>,
+    modifier: u32,
+    required: bool,
+) -> Result<Loaded, Vec<String>> {
     let parse = |source: &str| Config::parse(source, modifier);
 
     let parsed = if let Some(path) = path {

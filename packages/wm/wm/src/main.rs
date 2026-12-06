@@ -160,13 +160,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
-    let mut profile = profile::Control::new(
-        std::path::Path::new(&runtime),
-        name,
-        &poll,
-        restricted,
-        backend == "headless",
-    )?;
+    let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
     s.notice.configure(term, launch, config_path.as_deref());
     companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
@@ -214,7 +208,11 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
 
         match token {
-            profile::TOKEN => profile.as_mut().unwrap().dispatch(&s)?,
+            profile::TOKEN => profile
+                .as_mut()
+                .unwrap()
+                .dispatch(&mut s, config_path.as_deref())?,
+            profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
             handlers::commit_timing::TOKEN => s.timing_wake()?,
             diagnostics::MAP_TIMEOUT => s.map_timeout()?,
@@ -301,7 +299,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         s.schedule_commits()?;
         s.before_draw(&handle);
 
-        profile::Control::stall_next_frame(profile.as_mut(), &s);
+        profile::Control::stall_next_frame(profile.as_mut(), &mut s);
 
         if let Some(k) = &mut kms {
             k.draw(&mut s)?
@@ -311,6 +309,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             headless.draw(&mut s, &poll, measure_compose)?;
         }
 
+        profile::Control::flush_captures(profile.as_ref(), &mut s);
         s.schedule_diagnostics();
 
         if kms.as_ref().is_some_and(|active| active.presented()) {

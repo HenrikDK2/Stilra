@@ -8,7 +8,7 @@ use std::sync::{
 use std::thread::{self, ThreadId};
 
 const LANES: usize = 16;
-const EVENTS_PER_LANE: usize = 32_768;
+const EVENTS_PER_LANE: usize = 65_536;
 static EPOCH: AtomicUsize = AtomicUsize::new(0);
 static RINGS: OnceLock<[Ring; LANES]> = OnceLock::new();
 static CONTROL: LazyLock<Mutex<Control>> = LazyLock::new(|| Mutex::new(Control::default()));
@@ -179,7 +179,7 @@ pub fn stop() -> Snapshot {
     let mut control = CONTROL.lock().unwrap();
 
     if EPOCH.swap(0, SeqCst) != 0 {
-        control.snapshot = collect();
+        control.snapshot = collect(0);
     }
 
     control.snapshot.clone()
@@ -190,25 +190,57 @@ pub fn snapshot() -> Snapshot {
     let control = CONTROL.lock().unwrap();
 
     if enabled() {
-        collect()
+        collect(0)
     } else {
         control.snapshot.clone()
     }
 }
 
-fn collect() -> Snapshot {
+/// Copy observations since a monotonic cutoff while leaving profiling active.
+///
+/// ```
+/// stilra_trace::profile::start();
+/// let recording = stilra_trace::profile::snapshot_since(0);
+/// assert_eq!(recording.dropped(), 0);
+/// ```
+pub fn snapshot_since(cutoff: u64) -> Snapshot {
+    let control = CONTROL.lock().unwrap();
+
+    if enabled() {
+        collect(cutoff)
+    } else {
+        let mut snapshot = control.snapshot.clone();
+        let first = snapshot
+            .samples
+            .partition_point(|sample| sample.timestamp_ns < cutoff);
+        snapshot.samples = snapshot.samples[first..].into();
+        snapshot
+    }
+}
+
+fn collect(cutoff: u64) -> Snapshot {
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
 
     with_local(|lane| {
         let lane = lane.borrow();
-        samples.extend_from_slice(&lane.samples);
+        samples.extend(
+            lane.samples
+                .iter()
+                .filter(|sample| sample.timestamp_ns >= cutoff)
+                .copied(),
+        );
         overwritten = lane.overwritten;
     });
 
     for ring in RINGS.get().unwrap() {
         let lane = ring.samples.lock().unwrap();
-        samples.extend_from_slice(&lane.samples);
+        samples.extend(
+            lane.samples
+                .iter()
+                .filter(|sample| sample.timestamp_ns >= cutoff)
+                .copied(),
+        );
         overwritten = overwritten.saturating_add(lane.overwritten);
     }
 

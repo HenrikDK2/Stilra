@@ -37,6 +37,7 @@ layout centered {
 Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to end of line outside quoted text and color literals; one setting per line. Unknown names are errors except where noted.
 
 Top level:
+- `profile-auto-dump = on|off` defaults to on. While profiling is active, three frame misses within one second or one frame over four refresh periods trigger a rolling dump. Automatic dumps are limited to one every five minutes and the latest 20 are kept.
 - `panel = on|off|@default`, `panel { }`: see Panel. Unknown panel keys warn.
 - `theme { }`: shared color overrides in `#rrggbb` or `#rrggbbaa` form. Omitted tokens keep their built-in defaults. See the [default theme](../libs/toolkit/ui/src/default-theme.conf). Unknown tokens warn.
 - `wallpaper = on|off`, `wallpaper { }`, `window { }`: see Translucency, blur, frost and Floating.
@@ -122,10 +123,12 @@ Tooling:
 | Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
 | Mod+Shift+E | exit wm |
 | Mod+Shift+P | share private: toggle private mode |
+| Mod+Shift+F12 | `profile-dump` saves up to ten seconds of rolling traces and shows the report directory |
 | Mod+Shift+X | share stop: stop every capture session |
 
 `profile toggle` starts or stops the rolling compositor and component
 recording. Bind it under `keybinds` to enable it. It has no default shortcut.
+Set `STILRA_PROFILE=1` before starting the session to enable recording from startup. The dump shortcut shows how to enable recording when it is off.
 
 ## XWayland
 

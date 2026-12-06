@@ -93,7 +93,10 @@ impl State {
 
     pub fn show_notice(&mut self, message: &str) {
         stilra_log::warn!("config", "{message}");
+        self.show_banner(message);
+    }
 
+    pub(crate) fn show_banner(&mut self, message: &str) {
         if let Err(e) = self.notice.timer.set(self.notice.duration_ns.max(1)) {
             stilra_log::warn!("config", "shortcut notice timer: {e}");
             return;

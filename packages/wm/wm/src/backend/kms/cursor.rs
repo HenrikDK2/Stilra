@@ -152,17 +152,17 @@ impl CursorPlane {
     }
 
     /// Move the plane to the sprite for a pointer at `pointer`, switching to a
-    /// new image first when the cursor changed. An image too large for the
-    /// plane turns it off for the software cursor; the next fitting one turns
-    /// it back on at `crtc`.
+    /// new image first when the cursor changed. Software cursor composition
+    /// detaches the plane until a frame can use it again.
     pub(super) fn place(
         &mut self,
         req: &mut drm::AtomicRequest,
         pointer: Rect,
         cursor: &Cursor,
         crtc: u32,
+        software: bool,
     ) -> Result<()> {
-        if !self.fits(cursor) {
+        if software {
             if self.visible {
                 req.set(self.id, &self.fb, 0)?;
                 req.set(self.id, &self.crtc, 0)?;
@@ -199,12 +199,16 @@ impl Session<'_> {
     /// Whether the software cursor draws the pointer this frame: no plane, or an
     /// image larger than the plane buffers. A switch between plane and software
     /// repaints both scanout buffers whole: the sprite is baked into them.
-    pub(super) fn cursor_in_software(&mut self, state: &crate::state::State) -> bool {
+    pub(super) fn cursor_in_software(&mut self, state: &mut crate::state::State) -> bool {
+        state
+            .profile_capture
+            .set_cursor_plane(self.cursor_plane.is_some());
+
         let Some(plane) = &self.cursor_plane else {
             return true;
         };
 
-        let software = !plane.fits(&state.cursor);
+        let software = state.profile_capture.software_cursor() || !plane.fits(&state.cursor);
 
         if software == plane.visible {
             for buffer in &mut self.buffers {

@@ -57,7 +57,7 @@ use wm_core::{
 pub struct State {
     pub(crate) mapping_log: crate::diagnostics::Mapping,
     pub(crate) frame_log: crate::diagnostics::Frames,
-    pub(crate) profile_toggle: bool,
+    pub(crate) profile_capture: crate::profile::Capture,
     pub(crate) presentation_clock: bool,
     pub(crate) diagnostic_time_scale: u32,
     pub(crate) shm_retirement: crate::handlers::ShmRetirement,
@@ -194,7 +194,7 @@ impl State {
         Ok(Self {
             mapping_log: Default::default(),
             frame_log: Default::default(),
-            profile_toggle: false,
+            profile_capture: Default::default(),
             presentation_clock: false,
             diagnostic_time_scale: 1,
             shm_retirement: Default::default(),
