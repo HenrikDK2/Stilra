@@ -1,0 +1,68 @@
+# Profile the desktop
+
+From a terminal inside the Stilra session, run `stilra-profile record 30s`.
+Reproduce the slow interaction while it records, and leave the desktop idle
+briefly if idle cost matters. To control the capture manually, use
+`stilra-profile start`, `stilra-profile status`, and `stilra-profile stop`.
+Use `--no-perf` on `record` or `start` to skip call-stack sampling.
+
+Give the lead the directory printed after recording. It is under
+`$XDG_STATE_HOME/stilra/profiles/` (default `~/.local/state/stilra/profiles/`).
+The capture may include app identities, window information, process names,
+configuration paths and perf symbols. Review it before sharing.
+
+- Read `report.md` for ranked findings, deadline causes, stage and latency
+  percentiles, worst frames, process costs and idle sources.
+- Use `report.json` for full lists and distributions, including sample counts.
+- Open `trace.json` in [Perfetto UI](https://ui.perfetto.dev).
+  Perfetto Trace Processor also reads the Chrome Trace Event JSON.
+- Keep the raw `wm.trace.json`, component traces, `frames.jsonl`,
+  `session.json`, `capture.json`, `samples.jsonl` and optional `perf.data`.
+  Run `stilra-profile report DIR` to rebuild the merged trace and both reports.
+
+## What the recording measures
+
+- Chrome Trace Event spans and counters share Linux monotonic time. The
+  instrumented producers supply presentation observations and attributed
+  deadlines. Missing observations appear as null or an em dash. Stage times
+  can overlap. A reported latency reaches observed presentation, with hardware
+  input and panel scanout outside that measurement.
+- With the rolling producer, a new capture clears its history and export
+  snapshots the ring while it keeps recording. `overwritten_events` counts
+  the oldest events replaced in the ring. `dropped_events` counts other
+  producer losses.
+- Commit rates count compositor-applied generations. Commit latency uses
+  generations with observed presentation. The report groups a surface under
+  its app when a frame supplies the app ID.
+- The collector samples every two seconds plus the capture boundaries. It
+  tracks the compositor, Stilra processes and the eight busiest other
+  same-user processes that advertise the session's Wayland display.
+  CPU percent is relative to one core. Thread and engine deltas require
+  observations at both interval boundaries. Short-lived work can escape
+  sampling. Peak memory means the highest observed sample.
+- The wakeup column uses voluntary context-switch deltas as a proxy, grouped by
+  observed process. Idle rows use sample intervals inside gaps of at least
+  two seconds between observed presentations, or between frame markers when
+  the producer has no presentation timestamps. Actual waker attribution
+  requires scheduler tracepoints such as `sched_wakeup` in `perf sched` or PowerTOP's
+  kernel event accounting. Run-queue wait comes from `schedstat`.
+- GPU times sum nonnegative DRM engine deltas and can exceed wall time
+  across engines. Memory prefers resident bytes where reported and falls
+  back to total bytes. Shared allocations may appear under several clients.
+  The Vulkan memory-budget extension reports the calling process's estimated
+  heap usage. Driver fdinfo lets an external collector sample several
+  processes without injecting an overlay such as MangoHud or requiring debugfs.
+- Optional `perf record -g` samples the compositor, and `perf report`
+  resolves hot functions. Capture continues if perf is absent or denied.
+  Sysprof offers separate system-wide captures and visual analysis.
+
+References: [Perfetto import](https://perfetto.dev/docs/getting-started/other-formats),
+[procfs](https://docs.kernel.org/filesystems/proc.html),
+[PSI](https://docs.kernel.org/accounting/psi.html),
+[schedstat](https://docs.kernel.org/scheduler/sched-stats.html),
+[DRM fdinfo](https://docs.kernel.org/gpu/drm-usage-stats.html),
+[Vulkan memory budget](https://registry.khronos.org/VulkanSC/specs/1.0-extensions/man/html/VK_EXT_memory_budget.html),
+[MangoHud](https://github.com/flightlessmango/MangoHud),
+[Sysprof](https://developer.gnome.org/documentation/tools/sysprof.html),
+[perf](https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf.txt),
+[PowerTOP](https://github.com/fenrus75/powertop).

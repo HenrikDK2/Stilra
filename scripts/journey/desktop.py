@@ -24,6 +24,7 @@ import files_cases
 import greeter_cases
 import panel_cases
 import polkit_cases
+from profile_case import terminal_profile
 import shell_cases
 
 
@@ -175,7 +176,8 @@ def greeter_login(desktop):
 
 
 def terminal(desktop):
-    apps.terminal(desktop)
+    with terminal_profile(desktop):
+        apps.terminal(desktop)
 
 
 def browser(desktop):

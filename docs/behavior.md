@@ -648,6 +648,11 @@ then groups warnings and errors since that compositor started by category
 with newest records first. If the startup record is missing, it uses the
 retained history.
 
+On the running desktop, `stilra-profile record 30s` captures in-process spans
+and Linux resource samples. `start`, `status`, and `stop` control an open-ended
+recording, and `report DIR` re-analyzes a saved recording offline. See
+[profiling](profiling.md) for capture and interpretation.
+
 ## Trace contract
 
 See [trace format and events](trace.md).

@@ -131,7 +131,17 @@ let
 
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 
-  components = { inherit wm panel lock osd files greeter polkit screenshot; };
+  stilra-profile = pkgs.runCommand "stilra-profile-${version}" {
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    meta = { inherit license; };
+  } ''
+    mkdir -p "$out/bin" "$out/lib/stilra-profile"
+    cp -r ${../libs/support/profile}/stilra_profile "$out/lib/stilra-profile/"
+    install -m644 ${../packages/wm/stilra-profile/cli.py} "$out/lib/stilra-profile/cli.py"
+    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" --add-flags "$out/lib/stilra-profile/cli.py"
+  '';
+
+  components = { inherit wm panel lock osd files greeter polkit screenshot stilra-profile; };
   desktop = pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components;
