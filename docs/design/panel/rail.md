@@ -1,87 +1,14 @@
-# Rail interaction design
+# Rail
 
-Reference render (apps: one bookmark running with two windows, workspaces 1 active, 2 empty slot): [rail.png](rail.png).
+Workspace pills show the active workspace, occupied workspaces and an available empty slot. The dock launches bookmarked apps and activates open windows. An app's context menu lists its windows. The LIVE chip appears above the status group during a share.
 
-See [panel](README.md) for geometry and [dashboard](dashboard.md) for status controls.
+The dock uses the window's icon first, then the desktop entry, running AppImage artwork, a themed app icon or initials.
 
-## Rail
+Tray icons sit directly on the rail above the system indicators. Full-color icons keep their colors. Symbolic icons use the theme foreground. Passive and hidden items are omitted. Hover opens a shared `Tooltip`. Click activates the item or opens its menu, and right-click opens its context menu.
 
-| Item | Value |
-| --- | --- |
-| Click on glass between controls | nothing |
-| Keyboard | Tab/arrows move focus ring across visible controls top to bottom; Enter/Space activates; Esc drops focus |
+Up to seven visible tray items and system indicators share one column with a stacked clock. At eight they switch to a compact two-column grid with a one-line clock. The clock and chevron stay anchored as items come and go. The chevron opens [Quick Settings](dashboard.md). The clock shows the date on hover and opens the calendar on click.
 
-## Workspace switcher
+Headless status crops at 1.15 scale.
 
-Single column of 40x24 px pills (x 16, pitch 30), top at y 12. Shown: every occupied workspace, the active one, and one empty slot (lowest number not occupied and not active) when fewer than 10 are shown. Order by number. Label = workspace number (10 shows `0`).
-
-| State | Look | Source |
-| --- | --- | --- |
-| active | accent fill, ink number | `ext_workspace` active flag |
-| occupied | occupied fill, text-1 number, 4 px dot top-right | not hidden |
-| empty slot | 1 px outline, text-3 number | hidden flag |
-| urgent | occupied fill, danger number and dot; `wm_panel_v1` `urgent` event of a window on it that has no focus (xdg-activation without valid token, X11 urgency hint); ends when that window gets focus |
-
-| Input | Result |
-| --- | --- |
-| Left click pill | switch workspace (`ext_workspace` activate + commit; wm traces `action workspace`) |
-| Left click active pill | nothing |
-| Middle / right click | nothing |
-| Scroll over switcher | previous/next visible workspace; no wrap |
-| Drag | none |
-| Hover pill | 8% overlay + preview popup (layout sketch, mode, shortcut) |
-| Keyboard focus + Enter/Space | same as click |
-| Super+1..0 | switch (wm) |
-| Switch by any means | pills re-lay out; hover is cleared until the pointer moves |
-
-Empty state, one workspace: active pill plus one empty slot (2 pills). All 10 occupied: 10 pills, no slot.
-
-## App section
-
-Tiles 44x44 px (x 14, pitch 52) below the separator. Content: bookmarks that are installed (resolved through `.desktop` files), then running apps that are not bookmarked, in window-open order. Running app without a `.desktop` file has no launch action; missing icons fall back as described in [panel behavior](README.md#panel-behavior). Bookmarks: `dock = <desktop ids>` in the `panel` config block. Unset: first installed of terminal (Alacritty, alacritty, foot, kitty, org.wezfurlong.wezterm, wezterm), browser (firefox, chromium, google-chrome, brave-browser), file manager (files, org.gnome.Nautilus, thunar, org.kde.dolphin, pcmanfm, nemo). Unknown or uninstalled ids in the key are skipped. Installing or removing a `.desktop` file in an applications directory updates the tiles at once (directory watch; a directory missing at start is not watched).
-
-| State | Look |
-| --- | --- |
-| bookmarked, not running | icon only |
-| running | icon + 6 px bar on the rail edge |
-| focused | soft fill, accent icon, 20 px bar |
-| several windows | extra 4 px mark above the bar |
-| urgent | danger icon and mark while any window of the app is urgent (same source as the switcher) |
-
-| Input | Result |
-| --- | --- |
-| Left click, not running | launch the `.desktop` entry (`stilra-desktop`, detached) |
-| Left click, running, not focused | activate its first window (`zwlr_foreign_toplevel`; switches workspace) |
-| Left click, focused, several windows | activate the next window of the app, wrapping |
-| Left click, focused, one window | nothing (no minimize in wm) |
-| Middle click | launch another instance (new window); no entry: nothing |
-| Right click | context menu (below) |
-| Hover | 8% overlay; tooltip with app name after 500 ms (below) |
-| Scroll over tile | cycle the app's windows (next/prev) |
-| Keyboard focus + Enter/Space | same as left click |
-
-Empty state, nothing installed and nothing running: no tiles, no separator; switcher and status group stay.
-
-## Popups
-
-All rail popups are `xdg_popup` children of the rail layer surface: attached to the rail's right edge, square, vertically centered on the control, constraint adjustment flip/slide so they stay on the output. Only one rail popup at a time; opening another replaces it.
-
-| Popup | Opens | Contents | Click inside | Closes |
-| --- | --- | --- | --- | --- |
-| Workspace preview | hover pill | sketch, mode, shortcut | nothing, stays open | pointer leaves pill and popup; Esc |
-| App tooltip | hover tile 500 ms | app name, window count | nothing, stays open | pointer leaves tile and tooltip; any click; Esc |
-| App menu | right click tile, or Menu/Shift+F10 on focus | rows below | on empty area (padding): nothing, stays open; on a row: runs it, closes | click outside (the click is consumed, not passed on); Esc; Tab out; app tile removed |
-
-App menu rows (disabled ones are dimmed and ignore clicks):
-
-| Row | Shown when | Action |
-| --- | --- | --- |
-| New window | entry exists | launch |
-| Window titles (up to 8) | running | activate that window |
-| Pin to rail / Unpin | entry exists | rewrite the `dock` line in the config file; the panel reloads from it |
-| Close window | focused window of the app | foreign-toplevel close |
-| Quit all | running | close every window of the app |
-
-Menu keys: Up/Down move, Enter runs, Esc closes. First row focused on open.
-
-Nested mode: popups use the nested output size for flip/slide; clicking outside closes through the same grab as on a real output.
+![Seven items in one column above the stacked clock](rail.png)
+![Eight items in two columns above the one-line clock](compact.png)
