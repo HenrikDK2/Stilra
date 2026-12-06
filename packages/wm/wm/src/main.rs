@@ -205,6 +205,8 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         &mut handle,
         &s.programs.signals,
     )?;
+    let priority = stilra_dbus::LatencyPriority::request();
+    stilra_log::info!("startup", priority = priority, "Latency thread scheduling");
     println!("{name}");
     io::stdout().flush()?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
