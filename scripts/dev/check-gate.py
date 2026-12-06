@@ -164,6 +164,8 @@ def main():
         cache = PassedSuites(target, enabled=not args.local)
         status = run_gate(target, cores, cache)
 
+        STAGE_SUMMARIES.extend(cache.outcomes)
+
         if not status:
             cache.commit()
 

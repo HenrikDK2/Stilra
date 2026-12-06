@@ -168,6 +168,8 @@ class PassedSuites:
     def __init__(self, target, *, enabled):
         self.directory = target / ".stilra-check-passed"
         self.pending = []
+        # Hit or miss per suite, reported by the gate in its summary line.
+        self.outcomes = []
         self.inputs = None
 
         if enabled and not any(os.environ.get(name) for name in SUITE_OUTPUTS):
@@ -216,7 +218,7 @@ class PassedSuites:
 
         suite, digest, _ = key
         matched = (self.directory / f"{suite}-{digest}").is_file()
-        print(f"check cache {suite}: {'hit' if matched else 'miss'}", file=sys.stderr)
+        self.outcomes.append(f"cache {suite} {'hit' if matched else 'miss'}")
 
         return matched
 
