@@ -1,9 +1,13 @@
 //! NetworkManager's user agent and its Secret Service backing store.
 
+mod identity;
 mod openvpn;
 mod profile;
+mod prompt;
+pub use prompt::Prompt;
 mod registration;
 mod requests;
+mod restart;
 mod store;
 
 use self::{
@@ -39,6 +43,7 @@ const STORE: u64 = 2;
 const TIMEOUT: u64 = 3;
 const STOP: u64 = 4;
 const DIALOG: u64 = 5;
+const RESTART_TIMEOUT: u64 = 6;
 const KEYRING_TIMEOUT_NS: u64 = 30_000_000_000;
 
 struct Get {
@@ -48,12 +53,15 @@ struct Get {
     interactive: bool,
     fresh: bool,
     values: Secrets,
-    entered: Vec<String>,
     flags: u32,
     hints: Vec<Value>,
     openvpn: Option<openvpn::OpenVpn>,
     challenge: Option<String>,
-    echo_challenge: bool,
+    identity: Option<String>,
+    identity_update: Option<identity::Update>,
+    saving: Option<Secrets>,
+    error: Option<&'static str>,
+    restart: Option<restart::Activation>,
 }
 
 enum Request {
@@ -72,42 +80,6 @@ impl Job {
     fn matches(&self, path: &str, setting: &str) -> bool {
         matches!(&self.request, Request::Get(get) if get.path == path && get.setting == setting)
     }
-
-    fn prompt(&self, id: u64) -> Option<Prompt<'_>> {
-        let Request::Get(get) = &self.request else {
-            return None;
-        };
-
-        let field = get.fields.missing(&get.values)?;
-
-        Some(Prompt {
-            id,
-            connection: &self.name,
-            field,
-            challenge: get.challenge.as_deref(),
-            echo: get.echo_challenge && field == openvpn::RESPONSE,
-        })
-    }
-}
-
-/// One masked input requested by NetworkManager.
-/// ```no_run
-/// # fn example(agent: &stilra_network::secret_agent::SecretAgent) {
-/// if let Some(prompt) = agent.prompt() {
-///     println!("{} requires {}", prompt.connection, prompt.field);
-/// }
-/// # }
-/// ```
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct Prompt<'a> {
-    /// Changes when a different request takes focus.
-    pub id: u64,
-    pub connection: &'a str,
-    pub field: &'a str,
-    /// OpenVPN's text for the current challenge.
-    pub challenge: Option<&'a str>,
-    /// The VPN plugin explicitly requested visible input.
-    pub echo: bool,
 }
 
 /// Owns the agent registration, asynchronous keyring work and pending requests.
@@ -119,7 +91,7 @@ pub struct Prompt<'a> {
 /// let mut agent = SecretAgent::connect()?;
 /// while agent.dispatch(true)? {
 ///     if agent.prompt().is_some() {
-///         agent.answer(None)?;
+///         agent.cancel_prompt()?;
 ///     }
 /// }
 /// # Ok(())
@@ -137,6 +109,8 @@ pub struct SecretAgent {
     store: Option<Store>,
     dialog: Option<openvpn::Dialog>,
     prompt_id: u64,
+    restarts: Vec<restart::Restart>,
+    restart_timer: Timer,
 }
 
 impl SecretAgent {
@@ -145,6 +119,7 @@ impl SecretAgent {
         let watch = NameWatch::name(&mut bus, NM)?;
         let poll = Poll::new()?;
         let timer = Timer::registered(&poll, TIMEOUT)?;
+        let restart_timer = Timer::registered(&poll, RESTART_TIMEOUT)?;
         poll.watch_service(bus.as_fd(), SYSTEM, true, bus.wants_write(), false)?;
 
         Ok(Self {
@@ -159,6 +134,8 @@ impl SecretAgent {
             store: None,
             dialog: None,
             prompt_id: 0,
+            restarts: Vec::new(),
+            restart_timer,
         })
     }
 
@@ -183,44 +160,6 @@ impl SecretAgent {
         Ok(true)
     }
 
-    pub fn prompt(&self) -> Option<Prompt<'_>> {
-        if self.store.is_some() || self.dialog.is_some() {
-            return None;
-        }
-
-        self.active.as_ref()?.prompt(self.prompt_id)
-    }
-
-    /// Submit the focused field, or cancel the request with `None`.
-    pub fn answer(&mut self, answer: Option<&str>) -> io::Result<()> {
-        if self.prompt().is_none() {
-            return Ok(());
-        }
-
-        let job = self.active.as_mut().unwrap();
-        let Request::Get(get) = &mut job.request else {
-            unreachable!();
-        };
-
-        match answer {
-            Some(answer) if !answer.is_empty() && !answer.contains('\0') => {
-                let key = get.fields.missing(&get.values).unwrap().to_owned();
-                get.entered.push(key.clone());
-                get.values.insert(key, answer.into());
-
-                if get.fields.missing(&get.values).is_none() {
-                    self.save_answer()?;
-                }
-            }
-            Some(_) => (),
-            None => self.finish_error(USER_CANCELED, "Canceled by user")?,
-        }
-
-        self.start_next()?;
-
-        self.arm()
-    }
-
     fn event(&mut self, token: u64) -> io::Result<bool> {
         match token {
             STOP => return Ok(false),
@@ -241,6 +180,10 @@ impl SecretAgent {
                 }
             }
             DIALOG => self.dialog_ready()?,
+            RESTART_TIMEOUT => {
+                self.restart_timer.consume_shared()?;
+                self.expire_restarts()?;
+            }
             TIMEOUT => {
                 self.timer.consume_shared()?;
 
@@ -249,6 +192,8 @@ impl SecretAgent {
                     self.finish_error(NO_SECRETS, "OpenVPN authentication helper timed out")?;
                 } else if self.store.is_some() {
                     self.storage_done(None)?;
+                } else {
+                    self.identity_timeout()?;
                 }
             }
             _ => {}

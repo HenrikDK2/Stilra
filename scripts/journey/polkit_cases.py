@@ -9,7 +9,7 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from shell_cases import CENTER, changed, wallpaper_pixel
-from visuals import field_caret
+from visuals import deadline, field_caret
 
 
 AUTHORITY = "org.freedesktop.PolicyKit1"
@@ -38,16 +38,17 @@ def challenge(desktop, connection, agent, cookie, baseline):
             "org.stilra.journey.authorize",
             "Authorize the journey action",
             "",
-            {},
+            {"command_line": "/run/current-system/sw/bin/true"},
             cookie,
             [("unix-user", {"uid": ("u", os.getuid())})],
         ),
     )
     serial = next(connection.outgoing_serial)
     connection.send(request, serial=serial)
-    prompt = changed(desktop, CENTER, baseline)
+    changed(desktop, CENTER, baseline.crop(*CENTER))
+    prompt = desktop.until_frame(lambda _: True)
 
-    for outside in ((0, 0, 400, 50), (0, 330, 400, 30)):
+    for outside in ((760, 336, 400, 12), (760, 736, 400, 12)):
         assert prompt.crop(*outside).max_difference(baseline.crop(*outside)) <= 2, outside
 
     return serial
@@ -59,6 +60,30 @@ def response(connection, serial):
 
         if message.header.fields.get(HeaderFields.reply_serial) == serial:
             return message
+
+
+def complete_footer(frame, resting, baseline):
+    # Sample inside the rounded buttons near both ends of their 36 logical pixels.
+    # The outer samples must still show card, with wallpaper below the card.
+    top = 637 if resting else 660
+
+    def contrast(first, second):
+        return max(abs(a - b) for a, b in zip(first, second, strict=True))
+
+    for x in (777, 1143):
+        above = frame.pixel(x, top - 4)
+        below = frame.pixel(x, top + 44)
+
+        if contrast(above, below) > 2:
+            return False
+
+        if any(contrast(frame.pixel(x, y), above) < 6 for y in (top + 4, top + 36)):
+            return False
+
+    bottom = top + 66
+    margin = (768, bottom, 384, 4)
+
+    return frame.crop(*margin).max_difference(baseline.crop(*margin)) <= 2
 
 
 def polkit(desktop):
@@ -96,6 +121,12 @@ def polkit(desktop):
         for name in (LOGIN, AUTHORITY):
             assert connection.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
 
+        from network_secrets import run as network_secrets
+
+        wallpaper_pixel(desktop)
+        idle_frame = desktop.until_frame(lambda _: True)
+        baseline = idle_frame.crop(*CENTER)
+
         with subprocess.Popen(
             ["stilra-polkit", "--watch-parent"], env=env, stdin=subprocess.PIPE
         ) as agent:
@@ -112,9 +143,7 @@ def polkit(desktop):
                 destination = DBusAddress(PATH, register.header.fields[HeaderFields.sender], AGENT)
 
                 desktop.step("cancel the polkit action")
-                wallpaper_pixel(desktop)
-                baseline = desktop.until_frame(lambda _: True).crop(*CENTER)
-                serial = challenge(desktop, connection, destination, "cancel", baseline)
+                serial = challenge(desktop, connection, destination, "cancel", idle_frame)
                 desktop.key("Escape")
                 cancelled = response(connection, serial)
                 assert (
@@ -124,16 +153,35 @@ def polkit(desktop):
                 desktop.golden(CENTER, baseline, tolerance=2)
 
                 desktop.step("authenticate the polkit action")
-                serial = challenge(desktop, connection, destination, "authorize", baseline)
-                empty = field_caret(
-                    desktop.region(CENTER, lambda frame: field_caret(frame) is not None)
-                )
-                desktop.until_frame(
-                    lambda frame: (
-                        (caret := field_caret(frame.crop(*CENTER))) is not None and caret > empty
-                    ),
-                    trigger=lambda: desktop.key("s"),
-                )
+                serial = challenge(desktop, connection, destination, "authorize", idle_frame)
+                desktop.step("show both full polkit buttons at 1.15 scale")
+
+                with deadline("Both polkit buttons must fit at 1.15 scale"):
+                    desktop.until_frame(lambda frame: complete_footer(frame, True, idle_frame))
+
+                detail_edge = (780, 710, 360, 12)
+                idle = idle_frame.crop(*detail_edge)
+                desktop.golden(detail_edge, idle, tolerance=2)
+                desktop.key("Shift+Tab", "Return")
+                changed(desktop, detail_edge, idle)
+
+                with deadline("Both polkit buttons must fit when details expand"):
+                    desktop.until_frame(lambda frame: complete_footer(frame, False, idle_frame))
+
+                desktop.key("Tab")
+
+                with deadline("The polkit password caret must move after typing"):
+                    empty = field_caret(
+                        desktop.region(CENTER, lambda frame: field_caret(frame) is not None)
+                    )
+                    desktop.until_frame(
+                        lambda frame: (
+                            (caret := field_caret(frame.crop(*CENTER))) is not None
+                            and caret > empty
+                        ),
+                        trigger=lambda: desktop.key("s"),
+                    )
+
                 desktop.text("ecret")
                 desktop.key("Return")
                 assert response(connection, serial).header.message_type == MessageType.method_return
@@ -146,7 +194,5 @@ def polkit(desktop):
                     connection.send(new_method_return(unregister))
 
                 assert agent.wait(timeout=10) == 0
-
-        from network_secrets import run as network_secrets
 
         network_secrets(desktop, address, env, baseline)

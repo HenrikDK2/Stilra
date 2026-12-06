@@ -96,6 +96,14 @@ impl Scale {
         clamp_i32(value)
     }
 
+    /// Logical length rounded up to allocate a complete physical buffer.
+    pub const fn physical_ceil(self, logical: i32) -> i32 {
+        let units = UNITS_PER_ONE as i64;
+        let value = (logical as i64 * self.0 as i64 + units - 1).div_euclid(units);
+
+        clamp_i32(value)
+    }
+
     /// A span at logical `start` of logical `length` as physical `(start, length)`.
     /// Both edges round, so neighbours that touch in logical space still touch.
     pub const fn physical_span(self, start: i32, length: i32) -> (i32, i32) {

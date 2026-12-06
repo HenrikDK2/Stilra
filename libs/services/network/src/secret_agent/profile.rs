@@ -1,3 +1,7 @@
+mod fields;
+
+pub(super) use fields::{Field, Fields};
+
 use std::collections::BTreeMap;
 use stilra_dbus::{Type, Value};
 
@@ -5,9 +9,9 @@ use super::openvpn;
 
 pub(super) const VPN: &str = "vpn";
 const WIFI: &str = "802-11-wireless-security";
-const EAP: &str = "802-1x";
+pub(super) const EAP: &str = "802-1x";
 const AGENT_OWNED: u32 = 1;
-const NOT_SAVED: u32 = 2;
+pub(super) const NOT_SAVED: u32 = 2;
 const NOT_REQUIRED: u32 = 4;
 
 pub(super) type Secrets = BTreeMap<String, String>;
@@ -67,7 +71,7 @@ impl<'a> Profile<'a> {
         let mut flags = BTreeMap::new();
 
         if setting == VPN {
-            for (key, value) in data {
+            for (&key, &value) in &data {
                 if let Some(key) = key.strip_suffix("-flags")
                     && let Ok(flag) = value.parse::<u32>()
                 {
@@ -85,7 +89,7 @@ impl<'a> Profile<'a> {
         let mut required: Vec<String> = hints
             .iter()
             .filter_map(string)
-            .filter(|key| supported_key(setting, key))
+            .filter(|key| supported_key(setting, key) && identity_key(setting) != Some(*key))
             .map(str::to_owned)
             .collect();
         let hints_present = !required.is_empty();
@@ -94,7 +98,7 @@ impl<'a> Profile<'a> {
             required.extend(
                 flags
                     .iter()
-                    .filter(|(_, flag)| **flag & NOT_REQUIRED == 0)
+                    .filter(|(key, flag)| key.as_str() != "username" && **flag & NOT_REQUIRED == 0)
                     .map(|(key, _)| key.clone()),
             );
 
@@ -131,9 +135,57 @@ impl<'a> Profile<'a> {
 
         Some(Fields {
             allow_other_vpn_keys: setting == VPN && !hints_present && flags.is_empty(),
-            required,
+            required: required.into_iter().map(Field::new).collect(),
             flags,
         })
+    }
+
+    pub fn identity(&self, setting: &str) -> Option<String> {
+        let props = self.settings.get(setting)?;
+
+        match setting {
+            EAP => Some(
+                props
+                    .get("identity")
+                    .and_then(|value| string(value))
+                    .unwrap_or_default()
+                    .into(),
+            ),
+            VPN if props.get("service-type").and_then(|value| string(value))
+                == Some(openvpn::SERVICE) =>
+            {
+                let data = strings(props.get("data")?)?;
+                matches!(
+                    data.get("connection-type"),
+                    Some(&("password" | "password-tls"))
+                )
+                .then(|| data.get("username").copied().unwrap_or_default().into())
+            }
+
+            _ => None,
+        }
+    }
+
+    pub fn supplied(&self, setting: &str) -> Secrets {
+        let Some(props) = self.settings.get(setting) else {
+            return Secrets::new();
+        };
+
+        if setting == VPN {
+            return props
+                .get("secrets")
+                .and_then(|value| strings(value))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(key, value)| (key.into(), value.into()))
+                .collect();
+        }
+
+        props
+            .iter()
+            .filter(|(key, _)| supported_key(setting, key))
+            .filter_map(|(&key, value)| Some((key.into(), string(value)?.into())))
+            .collect()
     }
 
     pub fn openvpn(&self, setting: &str) -> Option<openvpn::OpenVpn> {
@@ -155,7 +207,6 @@ impl<'a> Profile<'a> {
 
         Some(openvpn::OpenVpn {
             data: entries("data"),
-            supplied: entries("secrets"),
         })
     }
 
@@ -174,7 +225,7 @@ impl<'a> Profile<'a> {
                     .unwrap_or_default();
 
                 for (key, secret) in values {
-                    if fields.persist(key) {
+                    if key != "username" && fields.persist(key) {
                         saved.push((setting.into(), key.into(), secret.into()));
                     }
                 }
@@ -194,39 +245,11 @@ impl<'a> Profile<'a> {
     }
 }
 
-pub(super) struct Fields {
-    pub required: Vec<String>,
-    flags: BTreeMap<String, u32>,
-    allow_other_vpn_keys: bool,
-}
-
-impl Fields {
-    pub fn persist(&self, key: &str) -> bool {
-        key != openvpn::RESPONSE
-            && self.flags.get(key).copied().unwrap_or(0) & (AGENT_OWNED | NOT_SAVED | NOT_REQUIRED)
-                == AGENT_OWNED
-    }
-
-    pub fn set_dialog_fields(&mut self, required: Vec<String>) {
-        self.required = required;
-        self.allow_other_vpn_keys = false;
-    }
-
-    pub fn missing(&self, values: &Secrets) -> Option<&str> {
-        if self.allow_other_vpn_keys && !values.is_empty() {
-            return None;
-        }
-
-        self.required
-            .iter()
-            .find(|key| !values.contains_key(*key))
-            .map(String::as_str)
-    }
-
-    pub fn accepts_storage(&self, setting: &str, key: &str) -> bool {
-        supported_key(setting, key)
-            && key != openvpn::RESPONSE
-            && self.flags.get(key).copied().unwrap_or(0) & (NOT_SAVED | NOT_REQUIRED) == 0
+pub(super) fn identity_key(setting: &str) -> Option<&'static str> {
+    match setting {
+        VPN => Some("username"),
+        EAP => Some("identity"),
+        _ => None,
     }
 }
 

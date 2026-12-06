@@ -136,6 +136,7 @@ pub struct SurfaceScale {
     state: Arc<ScaleState>,
     fractional: Option<WpFractionalScaleV1>,
     viewport: Option<WpViewport>,
+    ceil_buffer: bool,
 }
 
 impl SurfaceScale {
@@ -172,6 +173,7 @@ impl SurfaceScale {
             state,
             fractional,
             viewport,
+            ceil_buffer: false,
         }
     }
 
@@ -204,11 +206,23 @@ impl SurfaceScale {
     /// Buffer size for a surface of `logical` size at the current scale.
     pub fn physical(&self, logical: Size) -> Size {
         let scale = self.scale();
+        let pixels = |length| {
+            if self.ceil_buffer {
+                scale.physical_ceil(length)
+            } else {
+                scale.physical(length)
+            }
+        };
 
         Size::new(
-            scale.physical(logical.width as i32) as u32,
-            scale.physical(logical.height as i32) as u32,
+            pixels(logical.width as i32) as u32,
+            pixels(logical.height as i32) as u32,
         )
+    }
+
+    /// Allocate whole pixels at the far edges of a fractional surface.
+    pub fn ceil_buffer(&mut self) {
+        self.ceil_buffer = true;
     }
 
     /// Use a viewport even without a fractional scale manager.

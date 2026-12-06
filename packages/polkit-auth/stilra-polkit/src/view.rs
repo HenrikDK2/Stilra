@@ -1,26 +1,61 @@
 use super::dialog::{Dialog, NoticeKind};
 use stilra_app::Size;
 use stilra_ui::{
-    Brush, Rect,
+    Brush, IconKind, Rect,
+    interact::State,
     text::Style,
-    widgets::{DialogCard, PasswordField},
+    widgets::{
+        DialogActions, DialogCard, DialogHeading, Disclosure, Dropdown, FormNotice, LabeledInput,
+    },
 };
 
-pub const WIDTH: u32 = 384;
+pub(super) const WIDTH: u32 = 384;
 const UNIT: i32 = 4;
 const PAD: i32 = 5 * UNIT;
 const GAP: i32 = 2 * UNIT;
 const CONTROL_HEIGHT: i32 = 9 * UNIT;
 const CAPTION_HEIGHT: i32 = 6 * UNIT;
+const DETAIL_HEIGHT: i32 = 5 * UNIT;
+const MAX_DETAIL_ROWS: usize = 8;
 
-pub fn bounds(size: Size) -> Rect {
-    let width = (size.width as i32 - 16).clamp(0, WIDTH as i32);
-    Rect::new(
-        (size.width as i32 - width) / 2,
-        0,
-        width,
-        size.height as i32,
-    )
+pub fn size(dialog: &Dialog) -> Size {
+    let rows = Rows::new(DialogHeading::MAX_HEIGHT, detail_height(dialog), true);
+
+    Size::new(WIDTH, rows.height() as u32)
+}
+
+fn detail_height(dialog: &Dialog) -> i32 {
+    (1 + dialog.request.challenge.details.len()).min(MAX_DETAIL_ROWS) as i32 * DETAIL_HEIGHT
+}
+
+struct Rows {
+    identity: i32,
+    field: i32,
+    details: i32,
+    notice: i32,
+    actions: i32,
+}
+
+impl Rows {
+    fn new(heading_height: i32, detail_height: i32, notice: bool) -> Self {
+        let identity = PAD + heading_height + GAP;
+        let field = identity + CONTROL_HEIGHT + GAP + DETAIL_HEIGHT;
+        let details = field + CONTROL_HEIGHT + GAP;
+        let notice_y = details + CAPTION_HEIGHT + detail_height + GAP;
+        let actions = notice_y - GAP + PAD + i32::from(notice) * (GAP + CAPTION_HEIGHT);
+
+        Self {
+            identity,
+            field,
+            details,
+            notice: notice_y,
+            actions,
+        }
+    }
+
+    fn height(&self) -> i32 {
+        self.actions + CONTROL_HEIGHT + PAD
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -30,10 +65,7 @@ pub struct Layout {
 
 impl Layout {
     pub fn options(&self, selected: usize, count: usize) -> impl Iterator<Item = (usize, Rect)> {
-        let first = selected / 4 * 4;
-        (first..count.min(first + 4))
-            .enumerate()
-            .map(|(slot, index)| (index, self.controls[1].offset(0, 24 * (slot as i32 + 1))))
+        Dropdown::new(self.controls[1], count).options(selected)
     }
 }
 
@@ -49,197 +81,111 @@ fn custom_prompt(dialog: &Dialog) -> Option<&str> {
 }
 
 pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
-    let area = bounds(size);
+    let area = Rect::new(0, 0, size.width as i32, size.height as i32);
     let width = (area.width - PAD * 2).max(0);
-    let title_width = (width - 30).max(1);
-    let theme = brush.theme;
     let challenge = &dialog.request.challenge;
-    let title_style = Style::new(17, 600);
-    let lines = brush
-        .text
-        .wrap(&challenge.message, title_style, title_width, 2)
-        .to_vec();
-    let title_height = lines.len().max(1) as i32 * 22;
+    let heading = DialogHeading::new(
+        IconKind::Lock,
+        "Administrator authentication",
+        &challenge.message,
+    )
+    .wrap(brush, width);
     let prompt = custom_prompt(dialog);
 
-    let notice = if dialog.notice.is_empty() && dialog.retry {
+    let busy = dialog.prompt.is_none();
+
+    let notice = if busy {
+        "Authenticating…"
+    } else if dialog.notice.is_empty() && dialog.retry {
         "Authentication failed. Try again."
     } else {
         &dialog.notice
     };
 
-    let detail_rows = if dialog.details {
-        1 + challenge.details.len()
+    let detail_height = if dialog.details {
+        detail_height(dialog)
     } else {
         0
     };
-    let detail_height =
-        (detail_rows.min(usize::try_from((area.height - 230).max(20) / 20).unwrap_or(1)) as i32)
-            * 20;
-    let identity_y = PAD + title_height + detail_height + GAP;
-    let field_y = identity_y + CAPTION_HEIGHT + GAP + i32::from(prompt.is_some()) * 20;
-    let buttons_y =
-        field_y + CONTROL_HEIGHT + PAD + i32::from(!notice.is_empty()) * (GAP + CAPTION_HEIGHT);
-    let height = buttons_y + CONTROL_HEIGHT + PAD;
-    let panel = DialogCard::within(area, height);
+    let rows = Rows::new(heading.height(), detail_height, !notice.is_empty());
+    let panel = DialogCard::within(area, rows.height());
     let card = panel.bounds();
     let row = |y, h| Rect::new(card.x + PAD, card.y + y, width, h);
     panel.paint_bordered(brush);
 
-    let info = paint_title(brush, card, &lines);
+    heading.paint(brush, row(PAD, heading.height()));
+    let info = row(rows.details, CAPTION_HEIGHT);
+    let focus = |index| State {
+        focus: dialog.focus == index,
+        ..State::default()
+    };
 
-    for (index, line) in std::iter::once(&challenge.action)
-        .chain(&challenge.details)
-        .take((detail_height / 20) as usize)
-        .enumerate()
-    {
-        brush.label_left(
-            line,
-            Style::new(12, 400),
-            row(PAD + title_height + index as i32 * 20, 20),
-            theme.text2,
-        );
-    }
+    Disclosure::new(info, "Details", dialog.details).paint(brush, focus(0));
 
-    let identity = row(identity_y, CAPTION_HEIGHT);
-    paint_identity(dialog, brush, identity);
-    let answer = row(field_y, CONTROL_HEIGHT);
+    paint_details(
+        brush,
+        row(rows.details + CAPTION_HEIGHT, detail_height),
+        &challenge.action,
+        &challenge.details,
+    );
 
-    if let Some(label) = prompt {
-        brush.label_left(
-            label,
-            Style::new(13, 500),
-            row(field_y - 20, 20),
-            theme.text1,
-        );
-    }
-
-    paint_answer(dialog, brush, answer);
+    let identity = row(rows.identity, CONTROL_HEIGHT);
+    let picker = Dropdown::new(identity, challenge.users.len());
+    picker.paint(brush, &challenge.users[dialog.user].display, focus(1));
+    let field = LabeledInput::new(
+        row(rows.field - DETAIL_HEIGHT, CONTROL_HEIGHT + DETAIL_HEIGHT),
+        prompt.unwrap_or("Password"),
+    );
+    let answer = field.input();
+    field.paint_secret(
+        brush,
+        dialog.answer.text(),
+        dialog.prompt.as_ref().is_some_and(|(_, visible)| *visible),
+        dialog.retry,
+        !busy && dialog.focus == 2,
+    );
 
     if !notice.is_empty() {
-        let color = if dialog.retry || dialog.notice_kind == NoticeKind::Error {
-            theme.danger
+        let feedback = if !busy && (dialog.retry || dialog.notice_kind == NoticeKind::Error) {
+            FormNotice::Error(notice)
         } else {
-            theme.text2
+            FormNotice::Info(notice)
         };
-        brush.label_left(
-            notice,
-            Style::new(13, 400),
-            row(field_y + CONTROL_HEIGHT + GAP, CAPTION_HEIGHT),
-            color,
-        );
+        feedback.paint(brush, row(rows.notice, CAPTION_HEIGHT));
     }
 
-    let [cancel, submit] = paint_buttons(
-        brush,
-        row(buttons_y, CONTROL_HEIGHT),
-        "Authenticate",
-        dialog.can_submit(),
-    );
-    let layout = Layout {
-        controls: [info, identity, answer, cancel, submit],
-    };
+    let mut actions = DialogActions::new("Authenticate")
+        .enabled(dialog.can_submit())
+        .focus(dialog.focus.checked_sub(3));
 
-    paint_picker(dialog, brush, &layout);
-
-    if dialog.focus != 2 {
-        brush
-            .painter
-            .ring(layout.controls[dialog.focus], 8, 1, theme.focus);
+    if busy {
+        actions = actions.busy("Authenticating…");
     }
 
-    layout
-}
-
-pub fn paint_buttons(brush: &mut Brush, row: Rect, submit_label: &str, active: bool) -> [Rect; 2] {
-    let theme = brush.theme;
-    let style = Style::new(14, 550);
-    let mut button_width = |label| brush.text.measure(label, style) + 8 * UNIT;
-    let cancel = Rect::new(row.x, row.y, button_width("Cancel"), row.height);
-    let width = button_width(submit_label);
-    let submit = Rect::new(row.right() - width, row.y, width, row.height);
-
-    for (rect, label, fill, ink) in [
-        (cancel, "Cancel", theme.card, theme.text1),
-        (
-            submit,
-            submit_label,
-            if active { theme.accent } else { theme.card },
-            if active { theme.ink } else { theme.text3 },
-        ),
-    ] {
-        brush.painter.fill(rect, 8, fill);
-
-        if rect == submit && !active {
-            brush.painter.ring(rect, 8, 1, theme.border);
-        }
-
-        brush.label_ellipsized(label, style, rect, ink);
-    }
-
-    [cancel, submit]
-}
-
-fn paint_answer(dialog: &Dialog, brush: &mut Brush, answer: Rect) {
-    if let Some((_, visible)) = &dialog.prompt {
-        PasswordField::paint_reply(
-            brush,
-            answer,
-            dialog.answer.text(),
-            *visible,
-            dialog.retry,
-            dialog.focus == 2,
-        );
-    }
-}
-
-fn paint_picker(dialog: &Dialog, brush: &mut Brush, layout: &Layout) {
-    let theme = brush.theme;
-    let challenge = &dialog.request.challenge;
+    let [cancel, submit] = actions.paint(brush, row(rows.actions, CONTROL_HEIGHT));
 
     if let Some(selected) = dialog.picker {
-        for (index, option) in layout.options(selected, challenge.users.len()) {
-            let name = &challenge.users[index].display;
-            brush.painter.fill(option, 8, theme.card);
+        picker.paint_options(brush, selected, |index| &challenge.users[index].display);
+    }
 
-            if selected == index {
-                brush.painter.ring(option, 8, 1, theme.focus);
-            }
-
-            brush.label_left(name, Style::new(15, 550), option.offset(8, 0), theme.text1);
-        }
+    Layout {
+        controls: [info, identity, answer, cancel, submit],
     }
 }
 
-fn paint_title(brush: &mut Brush, card: Rect, lines: &[String]) -> Rect {
-    let theme = brush.theme;
+fn paint_details(brush: &mut Brush, area: Rect, action: &str, details: &[String]) {
+    let rows = std::iter::once(action).chain(details.iter().map(String::as_str));
 
-    for (index, line) in lines.iter().enumerate() {
-        let title = Rect::new(
-            card.x + PAD,
-            card.y + PAD + index as i32 * 22,
-            (card.width - 2 * PAD - 30).max(1),
-            22,
+    for (index, line) in rows
+        .take((area.height / DETAIL_HEIGHT) as usize)
+        .enumerate()
+    {
+        let row = Rect::new(
+            area.x,
+            area.y + index as i32 * DETAIL_HEIGHT,
+            area.width,
+            DETAIL_HEIGHT,
         );
-        brush.label_left(line, Style::new(17, 600), title, theme.text1);
+        brush.label_left(line, Style::new(12, 400), row, brush.theme.text2);
     }
-
-    let info = Rect::new(card.right() - PAD - 24, card.y + PAD, 24, 24);
-    brush.painter.ring(info.inset(4), 8, 1, theme.text3);
-    brush.label_ellipsized("i", Style::new(12, 600), info, theme.text2);
-
-    info
-}
-
-fn paint_identity(dialog: &Dialog, brush: &mut Brush, identity: Rect) {
-    let theme = brush.theme;
-    let challenge = &dialog.request.challenge;
-
-    let arrow = if challenge.users.len() > 1 {
-        " ▾"
-    } else {
-        ""
-    };
-    let name = format!("as {}{arrow}", challenge.users[dialog.user].display);
-    brush.label_left(&name, Style::new(14, 400), identity, theme.text2);
 }

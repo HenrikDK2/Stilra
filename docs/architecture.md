@@ -41,6 +41,7 @@ packages/<component>/<crate>/
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   polkit-auth/
     stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy and layer UI
+      src/network/view.rs        Network credential card rendering
   on-screen-display/
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   greeter/
@@ -90,6 +91,7 @@ libs/                shared libraries
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
       src/widgets/  themed controls, including tooltip content, list choices, drag feedback and file removal menu rows
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
+      src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
@@ -101,6 +103,10 @@ libs/                shared libraries
     dbusmenu/        lib `stilra-dbusmenu`: signal-driven remote menu pages and action delivery
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
       src/secret_agent/openvpn.rs  OpenVPN external UI subprocess and key-file replies
+      src/secret_agent/profile/fields.rs  Credential fields and secret flags
+      src/secret_agent/prompt.rs    Prompt state and credential submission
+      src/secret_agent/identity.rs  Profile identity edits over NetworkManager Settings
+      src/secret_agent/restart.rs   Activation restart with transient credential reuse
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands
