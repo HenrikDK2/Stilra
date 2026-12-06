@@ -1,6 +1,6 @@
 # Screenshot tool
 
-Print freezes the desktop and opens the selection overlay. The frosted toolbar groups Region, Window and Screen beside Capture. Options holds the delay, cursor and destination settings. The overlay dims pixels outside the crop and shows its physical dimensions.
+Print freezes the desktop and opens the selection overlay. The frosted toolbar groups Region, Window and Screen beside Options and Capture. Both actions use regular Inter and the same size, with a soft accent for Capture. Options shows three flat rows with labels on the left. The delay dropdown opens below its value, the cursor switch includes the pointer, and Save location opens the folder picker. The overlay dims pixels outside the crop and shows its physical dimensions.
 
 The editor uses one frosted toolbar for the annotation tools, history and export. Flat vector buttons use a soft selected fill. Thin dividers separate the groups. Tool settings anchor above the selected icon. Crop mode moves or resizes the capture. Export clips annotations to the crop.
 

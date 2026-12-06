@@ -102,6 +102,7 @@ libs/                shared libraries
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog actions, expanders, choice lists and grouped toolbar actions
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
+      src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)

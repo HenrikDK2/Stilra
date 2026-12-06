@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use stilra_ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
@@ -124,13 +122,13 @@ impl Context {
 }
 
 pub(super) struct Info {
-    pub label: Cow<'static, str>,
+    pub label: &'static str,
     pub icon: Option<IconKind>,
     pub hint: bool,
 }
 
 impl Action {
-    pub(super) fn info(self, model: &Style) -> Info {
+    pub(super) fn info(self) -> Info {
         use IconKind as Icon;
 
         let (label, icon) = match self {
@@ -165,33 +163,17 @@ impl Action {
             Self::SaveAs => ("Save As  Ctrl+Shift+S", None),
             Self::Capture => ("Capture", None),
             Self::Options => ("Options", None),
-            Self::Delay if model.controls.delay == 0 => ("Delay · None", None),
-            Self::Delay => {
-                return Info {
-                    label: format!("Delay · {} s", model.controls.delay).into(),
-                    icon: None,
-                    hint: false,
-                };
-            }
-            Self::Pointer => (
-                if model.controls.pointer {
-                    "Cursor · On"
-                } else {
-                    "Cursor · Off"
-                },
-                None,
-            ),
-            Self::Destination => ("Save location…", None),
-            Self::Color(_) | Self::Width(_) => unreachable!("context control"),
+            Self::Delay
+            | Self::ChooseDelay(_)
+            | Self::Pointer
+            | Self::Destination
+            | Self::Color(_)
+            | Self::Width(_) => unreachable!("popover control"),
         };
 
         let hint = icon.is_some()
             || matches!(self, Self::Mode(_) | Self::SaveAs | Self::Copy | Self::Save);
 
-        Info {
-            label: label.into(),
-            icon,
-            hint,
-        }
+        Info { label, icon, hint }
     }
 }

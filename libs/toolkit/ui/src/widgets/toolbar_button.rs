@@ -19,6 +19,30 @@ pub struct ToolbarButton<'a> {
 }
 
 impl<'a> ToolbarButton<'a> {
+    /// Paint a regular-weight toolbar action, using a subdued fill for the primary action.
+    pub fn paint_label(brush: &mut Brush, area: Rect, label: &str, primary: bool, state: State) {
+        let theme = brush.theme;
+
+        let (fill, ink) = match (primary, state.disabled, state.selected) {
+            (_, true, _) => (theme.off, theme.text3),
+            (true, _, _) => (theme.soft, theme.accent_text),
+            (false, _, true) => (theme.hover, theme.text1),
+            _ => (theme.card, theme.text1),
+        };
+
+        brush.painter.fill(area, 10, fill);
+
+        if (state.hover || state.pressed) && !state.disabled {
+            brush.painter.hover(area, 10, theme);
+        }
+
+        if state.focus {
+            brush.painter.focus_ring_gap(area, 10, 0, theme);
+        }
+
+        brush.caption(label, Style::new(13, 400), area, ink);
+    }
+
     pub fn new(area: Rect, icon: IconKind) -> Self {
         Self {
             area,

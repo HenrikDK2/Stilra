@@ -56,6 +56,11 @@ impl Editor {
             pointer: self.pointer,
             target: self.target,
             controls: self.controls,
+            folder: self
+                .folder
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Folder"),
             can_capture: self.can_capture(),
             choosing_destination: self.choosing_destination,
             focus: self.focus,

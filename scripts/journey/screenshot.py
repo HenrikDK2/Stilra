@@ -30,7 +30,7 @@ def dimensions(png):
 
 
 @contextmanager
-def exported(folder, expected=None, *, expected_bytes=None):
+def exported(folder, expected=None, *, expected_bytes=None, different_from=None):
     folder.mkdir(parents=True, exist_ok=True)
 
     with DirectoryEvents(folder, MOVED_TO) as events:
@@ -41,6 +41,7 @@ def exported(folder, expected=None, *, expected_bytes=None):
     size = dimensions(png)
     assert expected is None or size == expected, size
     assert expected_bytes is None or png == expected_bytes, "clipboard PNG differs from saved PNG"
+    assert different_from is None or png != different_from, "cursor missing from fresh screenshot"
     assert path.stat().st_mode & 0o777 == 0o600
     path.unlink()
 
@@ -290,25 +291,35 @@ def exercise_editor(desktop):
 
     assert set(folder.parent.rglob("*.png")) == prior
 
-    desktop.step("open capture Options and choose delay, cursor and save location")
+    desktop.step("choose a delay, include the cursor and change the save location")
+    modes = (834, 1010, 130, 23)
+    idle = desktop.until_frame(lambda _: True).crop(*modes)
 
     with editor(desktop):
-        click(desktop, 829, 1022)
+        drag(desktop, 230, 230, 690, 480)
+        desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
         click(desktop, 969, 1022)
-        options = (939, 834, 176, 142)
-        initial = desktop.region(options, lambda frame: max(frame.data) > 160)
-        crop_for_review(desktop, "options", (795, 812, 344, 246))
-        click(desktop, 1010, 854)
-        desktop.region(options, lambda frame: frame.max_difference(initial) > 15)
-        click(desktop, 1010, 854)
-        click(desktop, 1010, 854)
-        click(desktop, 1010, 889)
-        click(desktop, 1010, 889)
-        click(desktop, 1010, 924)
+        options = (980, 878, 119, 108)
+        initial = desktop.region(options, lambda frame: max(frame.data) > 140)
+        click(desktop, 1070, 890)
+        desktop.region(options, lambda frame: frame.max_difference(initial) > 40)
+        click(desktop, 1020, 949)
+        delay_value = (992, 880, 86, 20)
+        desktop.region(delay_value, lambda frame: max(frame.crop(0, 0, 40, 20).data) > 125)
+        cursor = (1052, 916, 41, 22)
+        before = desktop.until_frame(lambda _: True).crop(*cursor)
+        click(desktop, 1074, 926)
+        desktop.region(cursor, lambda frame: frame.max_difference(before) > 40)
+        click(desktop, 1074, 962)
         path_row = (710, 380, 500, 35)
         desktop.region(path_row, lambda frame: max(frame.data) > 128)
         desktop.key("BackSpace", "Return")
-        capture_region(desktop)
 
-        with exported(folder.parent, region_size):
+        desktop.step("click Capture, check that the overlay hides and save the PNG with cursor")
+        click(desktop, 1064, 1022)
+        desktop.pointer("move 455 400")
+        desktop.golden(modes, idle)
+        desktop.region((604, 1010, 28, 24), lambda frame: max(frame.data) > 160)
+
+        with exported(folder.parent, region_size, different_from=copied):
             click(desktop, 1251, 1022)

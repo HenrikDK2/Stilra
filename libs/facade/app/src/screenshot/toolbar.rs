@@ -1,4 +1,7 @@
-use stilra_ui::{IconKind, Rect, Rgba, widgets::IconSegmented};
+use stilra_ui::{
+    IconKind, Rect, Rgba,
+    widgets::{Dropdown, IconSegmented, SettingsPopover},
+};
 
 use super::{Mode, Tool, annotations::Point};
 
@@ -8,6 +11,8 @@ pub(super) use context::COLORS;
 use context::Context;
 
 const SIZE: i32 = 31;
+pub(super) const DELAYS: [u8; 3] = [0, 3, 5];
+const DELAY_LABELS: [&str; 3] = ["None", "3 seconds", "5 seconds"];
 const MODES: [Mode; 3] = [Mode::Region, Mode::Window, Mode::Output];
 const MODE_ICONS: [IconKind; 3] = [IconKind::Expand, IconKind::Floating, IconKind::Monitor];
 const TOOLS: [Action; 10] = [
@@ -38,6 +43,7 @@ pub(super) enum Action {
     Capture,
     Options,
     Delay,
+    ChooseDelay(usize),
     Pointer,
     Destination,
 }
@@ -45,10 +51,18 @@ pub(super) enum Action {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Controls {
     pub stage: Stage,
-    pub options: bool,
+    pub options: OptionsMenu,
     pub style: bool,
     pub delay: u8,
     pub pointer: bool,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum OptionsMenu {
+    #[default]
+    Closed,
+    Settings,
+    Delay,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -73,7 +87,8 @@ pub(super) struct Toolbar {
     items: Vec<(Rect, Action)>,
     bounds: Rect,
     bar: Rect,
-    popup: Option<Rect>,
+    popup: Option<SettingsPopover>,
+    delay: Option<Dropdown>,
     context: Option<Context>,
     mode_area: Rect,
     dividers: [Option<Rect>; 2],
@@ -87,6 +102,7 @@ impl Toolbar {
             bounds,
             bar,
             popup: None,
+            delay: None,
             context: None,
             mode_area: Rect::default(),
             dividers: [None, None],
@@ -102,8 +118,13 @@ impl Toolbar {
     }
 
     fn bar(bounds: Rect, editing: bool) -> Rect {
-        let width = if editing { 668 } else { 279 }.min(bounds.width);
-        let height = if editing && width < 668 { 84 } else { 51 };
+        let width = if editing { 668 } else { 280 }.min(bounds.width);
+
+        let height = match editing {
+            true if width < 668 => 84,
+            true => 51,
+            false => 48,
+        };
 
         Rect::new(
             bounds.x + (bounds.width - width) / 2,
@@ -113,53 +134,79 @@ impl Toolbar {
         )
     }
 
-    fn options(bar: Rect) -> Rect {
-        Rect::new(bar.right() - 160, bar.y - 143, 160, 136)
+    fn selection_areas(bar: Rect) -> (Rect, Rect, Rect) {
+        let row = Rect::new(bar.x + 10, bar.y + 7, bar.width - 20, bar.height - 14);
+        let modes = Rect::new(row.x, row.y, 3 * (row.width / 8), row.height);
+        let x = modes.right() + 7;
+        let width = (row.right() - x - 7) / 2;
+        let options = Rect::new(x, row.y, width, row.height);
+        let capture = Rect::new(options.right() + 7, row.y, width, row.height);
+
+        (modes, options, capture)
+    }
+
+    fn options(bar: Rect, bounds: Rect) -> SettingsPopover {
+        SettingsPopover::new(Self::selection_areas(bar).1, bounds, 3)
+    }
+
+    fn delay_field(popup: SettingsPopover, bounds: Rect) -> Dropdown {
+        popup.dropdown(0, DELAYS.len(), bounds)
     }
 
     pub fn over_selection(bounds: Rect, controls: Controls, (x, y): Point) -> bool {
         let bar = Self::bar(bounds, false);
-        bar.contains(x, y) || controls.options && Self::options(bar).contains(x, y)
+
+        if bar.contains(x, y) {
+            return true;
+        }
+
+        if controls.options == OptionsMenu::Closed {
+            return false;
+        }
+
+        let popup = Self::options(bar, bounds);
+
+        popup.area().contains(x, y)
+            || controls.options == OptionsMenu::Delay
+                && Self::delay_field(popup, bounds)
+                    .menu_area()
+                    .is_some_and(|area| area.contains(x, y))
     }
 
     fn selection(&mut self, controls: Controls) {
-        let row = self.bar.inset(10);
-        let cell = row.width / 8;
-        self.mode_area = Rect::new(row.x, row.y, 3 * cell, row.height);
+        let (modes, options, capture) = Self::selection_areas(self.bar);
+        self.mode_area = modes;
+        let cell = modes.width / 3;
 
         for (index, mode) in MODES.into_iter().enumerate() {
             self.items.push((
-                Rect::new(row.x + index as i32 * cell, row.y, cell, row.height),
+                Rect::new(modes.x + index as i32 * cell, modes.y, cell, modes.height),
                 Action::Mode(mode),
             ));
         }
 
-        let x = self.mode_area.right() + 4;
-        let width = (row.right() - x - 4) / 2;
-        self.items
-            .push((Rect::new(x, row.y, width, row.height), Action::Options));
-        self.items.push((
-            Rect::from_edges(x + width + 4, row.y, row.right(), row.bottom()),
-            Action::Capture,
-        ));
+        self.items.push((options, Action::Options));
+        self.items.push((capture, Action::Capture));
 
-        if controls.options {
-            let popup = Self::options(self.bar);
+        if controls.options != OptionsMenu::Closed {
+            let popup = Self::options(self.bar, self.bounds);
             self.popup = Some(popup);
 
             for (index, action) in [Action::Delay, Action::Pointer, Action::Destination]
                 .into_iter()
                 .enumerate()
             {
-                self.items.push((
-                    Rect::new(
-                        popup.x + 8,
-                        popup.y + 8 + index as i32 * 30,
-                        popup.width - 16,
-                        28,
-                    ),
-                    action,
-                ));
+                self.items.push((popup.row(index as i32), action));
+            }
+
+            if controls.options == OptionsMenu::Delay {
+                let delay = Self::delay_field(popup, self.bounds);
+                self.delay = Some(delay);
+                self.items.extend(
+                    delay
+                        .options(0)
+                        .map(|(index, area)| (area, Action::ChooseDelay(index))),
+                );
             }
         }
     }
@@ -217,18 +264,29 @@ impl Toolbar {
             return Some((index, Action::Mode(MODES[index])));
         }
 
+        let in_delay = self
+            .delay
+            .and_then(Dropdown::menu_area)
+            .is_some_and(|area| area.contains(point.0, point.1));
+
         self.items
             .iter()
             .enumerate()
             .find_map(|(index, (rect, action))| {
-                (rect.contains(point.0, point.1) && !matches!(action, Action::Mode(_)))
-                    .then_some((index, *action))
+                (rect.contains(point.0, point.1)
+                    && !matches!(action, Action::Mode(_))
+                    && in_delay == matches!(action, Action::ChooseDelay(_)))
+                .then_some((index, *action))
             })
     }
 
     pub fn covers(&self, (x, y): Point) -> bool {
         self.bar.contains(x, y)
-            || self.popup.is_some_and(|rect| rect.contains(x, y))
+            || self.popup.is_some_and(|popup| popup.area().contains(x, y))
+            || self
+                .delay
+                .and_then(Dropdown::menu_area)
+                .is_some_and(|area| area.contains(x, y))
             || self
                 .context
                 .is_some_and(|context| context.area().contains(x, y))
@@ -238,12 +296,16 @@ impl Toolbar {
         self.items.get(index).map(|(_, action)| *action)
     }
 
+    pub fn index(&self, action: Action) -> Option<usize> {
+        self.items.iter().position(|(_, item)| *item == action)
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }
 }
 
-pub(super) struct Style {
+pub(super) struct Style<'a> {
     pub mode: Mode,
     pub tool: Tool,
     pub color: Rgba,
@@ -253,4 +315,5 @@ pub(super) struct Style {
     pub history: (bool, bool),
     pub controls: Controls,
     pub can_capture: bool,
+    pub folder: &'a str,
 }

@@ -14,30 +14,93 @@ pub use search::DropdownSearch;
 pub struct Dropdown {
     anchor: Rect,
     count: usize,
+    menu_limit: Option<Rect>,
 }
 
 impl Dropdown {
     const PAGE: usize = 4;
+    const MENU_ROW: i32 = 21;
+    const MENU_PAD: i32 = 4;
 
     pub fn new(anchor: Rect, count: usize) -> Self {
-        Self { anchor, count }
+        Self {
+            anchor,
+            count,
+            menu_limit: None,
+        }
+    }
+
+    /// Use a flat field and a single menu surface, placed above the field if needed.
+    pub fn in_menu(mut self, limit: Rect) -> Self {
+        self.menu_limit = Some(limit);
+        self
+    }
+
+    pub fn menu_area(self) -> Option<Rect> {
+        let limit = self.menu_limit?;
+        let height = self.count.min(Self::PAGE) as i32 * Self::MENU_ROW + 2 * Self::MENU_PAD;
+        let below = self.anchor.bottom() + Self::MENU_PAD;
+        let above = self.anchor.y - Self::MENU_PAD - height;
+
+        let y = if below + height <= limit.bottom() {
+            below
+        } else if above >= limit.y {
+            above
+        } else {
+            below.min(limit.bottom() - height).max(limit.y)
+        };
+
+        Some(Rect::new(self.anchor.x, y, self.anchor.width, height))
     }
 
     pub fn options(self, focused: usize) -> impl Iterator<Item = (usize, Rect)> {
         let first = focused / Self::PAGE * Self::PAGE;
+        let menu = self.menu_area();
+
         (first..self.count.min(first + Self::PAGE))
             .enumerate()
             .map(move |(slot, index)| {
-                (
-                    index,
+                let area = if let Some(menu) = menu {
+                    Rect::new(
+                        menu.x + 7,
+                        menu.y + Self::MENU_PAD + slot as i32 * Self::MENU_ROW,
+                        menu.width - 14,
+                        Self::MENU_ROW,
+                    )
+                } else {
                     self.anchor
-                        .offset(0, self.anchor.height * (slot as i32 + 1)),
-                )
+                        .offset(0, self.anchor.height * (slot as i32 + 1))
+                };
+                (index, area)
             })
     }
 
     pub fn paint(&self, brush: &mut Brush, label: &str, state: State) {
         let theme = brush.theme;
+
+        if self.menu_limit.is_some() {
+            if state.selected || state.hover {
+                brush.painter.fill(self.anchor, 7, theme.hover);
+            }
+
+            if state.focus {
+                brush.painter.focus_ring_gap(self.anchor, 7, 0, theme);
+            }
+
+            let arrow = self.anchor.place(14, 14, 1., 0.5).offset(-7, 0);
+            let text = Rect::from_edges(
+                self.anchor.x + 7,
+                self.anchor.y,
+                arrow.x - 7,
+                self.anchor.bottom(),
+            );
+            brush
+                .painter
+                .glyph(1, IconKind::ChevronDown, arrow, 14, theme.text2);
+            brush.label_right(label, Style::new(13, 400), text, theme.text2);
+            return;
+        }
+
         let mut text = self.anchor.inset(8);
 
         if self.count > 1 {
@@ -58,6 +121,54 @@ impl Dropdown {
         }
 
         brush.label_left(label, Style::new(14, 400), text, theme.text2);
+    }
+
+    pub fn paint_menu<'a>(
+        &self,
+        brush: &mut Brush,
+        selected: usize,
+        state: impl Fn(usize) -> State,
+        label: impl Fn(usize) -> &'a str,
+    ) {
+        let Some(menu) = self.menu_area() else {
+            return;
+        };
+
+        let theme = brush.theme;
+        let mut fill = theme.popover.lerp(theme.text1, 0.055);
+        fill.alpha = 255;
+        brush.painter.fill(menu, 9, fill);
+
+        for (index, area) in self.options(selected) {
+            let state = state(index);
+            let active = index == selected;
+
+            if active {
+                brush.painter.fill(area, 6, theme.soft);
+            }
+
+            if state.hover {
+                brush.painter.hover(area, 6, theme);
+            }
+
+            if state.focus {
+                brush.painter.focus_ring_gap(area, 6, 0, theme);
+            }
+
+            brush.label_left(
+                label(index),
+                Style::new(13, 400),
+                area.offset(7, 0),
+                theme.text1,
+            );
+
+            if active {
+                let check = area.place(14, 14, 1., 0.5).offset(-7, 0);
+                brush
+                    .painter
+                    .glyph(2, IconKind::Check, check, 14, theme.accent_text);
+            }
+        }
     }
 
     pub fn paint_options<'a>(

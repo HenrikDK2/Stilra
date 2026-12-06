@@ -27,6 +27,7 @@ pub(super) struct Model<'a> {
     pub pointer: Option<(u32, Point)>,
     pub target: Option<(u32, Point)>,
     pub controls: toolbar::Controls,
+    pub folder: &'a str,
     pub can_capture: bool,
     pub choosing_destination: bool,
     pub focus: Option<usize>,
@@ -203,6 +204,7 @@ impl Model<'_> {
                 history: selection.map_or((false, false), |selection| selection.marks.available()),
                 controls,
                 can_capture: self.can_capture,
+                folder: self.folder,
             },
         );
 

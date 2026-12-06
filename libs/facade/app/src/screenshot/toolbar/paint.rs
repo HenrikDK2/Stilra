@@ -1,24 +1,17 @@
 use stilra_ui::{
-    Brush, IconKind, Rect,
+    Brush, IconKind,
     interact::State,
-    widgets::{Button, IconSegmented, ToolbarButton, Tooltip},
+    widgets::{IconSegmented, ToolbarButton, Tooltip},
 };
 
-use super::{Action, MODE_ICONS, MODES, Style, Toolbar};
+use super::{Action, DELAY_LABELS, DELAYS, MODE_ICONS, MODES, OptionsMenu, Style, Toolbar};
 
 impl Toolbar {
-    pub fn paint(&self, brush: &mut Brush, model: Style) {
+    pub fn paint(&self, brush: &mut Brush, model: Style<'_>) {
         brush.popover(self.bar, 14, false);
 
         if let Some(popup) = self.popup {
-            brush.popover(popup, 10, false);
-            let label = Rect::new(popup.x + 8, popup.bottom() - 36, popup.width - 16, 28);
-            brush.label(
-                "Format · PNG",
-                stilra_ui::text::Style::new(12, 550),
-                label,
-                brush.theme.text2,
-            );
+            popup.paint(brush);
         }
 
         for divider in self.dividers.into_iter().flatten() {
@@ -43,6 +36,7 @@ impl Toolbar {
             selected: match action {
                 Action::Tool(tool) => tool == model.tool && !model.controls.cropping(),
                 Action::Crop => model.controls.cropping(),
+                Action::Options => model.controls.options != OptionsMenu::Closed,
                 _ => false,
             },
             disabled: match action {
@@ -57,11 +51,18 @@ impl Toolbar {
         let mut tooltip = None;
 
         for (index, &(rect, action)) in self.items.iter().enumerate() {
-            let info = action.info(&model);
+            if matches!(
+                action,
+                Action::Delay | Action::ChooseDelay(_) | Action::Pointer | Action::Destination
+            ) {
+                continue;
+            }
+
+            let info = action.info();
             let item = state(index, action);
 
             if item.hover && info.hint && !(self.context.is_some() && item.selected) {
-                tooltip = Some((rect, info.label.clone()));
+                tooltip = Some((rect, info.label));
             }
 
             match action {
@@ -88,31 +89,75 @@ impl Toolbar {
                             index * 2 + 8,
                         );
                     } else {
-                        let button = Button::new(rect, &info.label).radius(
-                            if self.popup.is_some_and(|area| area.contains(rect.x, rect.y)) {
-                                8
-                            } else {
-                                14
-                            },
+                        ToolbarButton::paint_label(
+                            brush,
+                            rect,
+                            info.label,
+                            action == Action::Capture,
+                            item,
                         );
-
-                        let button = if action == Action::Capture {
-                            button.primary()
-                        } else {
-                            button
-                        };
-                        button.paint(brush, item);
                     }
                 }
             }
         }
+
+        self.paint_options(brush, &model, state);
 
         if let Some(context) = self.context {
             context.paint(brush, &model);
         }
 
         if let Some((rect, label)) = tooltip {
-            Tooltip::new(&label).above(brush, rect, self.bounds);
+            Tooltip::new(label).above(brush, rect, self.bounds);
+        }
+    }
+
+    fn paint_options(
+        &self,
+        brush: &mut Brush,
+        model: &Style<'_>,
+        state: impl Fn(usize, Action) -> State,
+    ) {
+        if let Some(popup) = self.popup {
+            let state_for = |action| {
+                self.index(action)
+                    .map_or_else(State::default, |index| state(index, action))
+            };
+
+            let delay = Self::delay_field(popup, self.bounds);
+            let selected = DELAYS
+                .iter()
+                .position(|&value| value == model.controls.delay)
+                .unwrap_or_default();
+            let mut field = state_for(Action::Delay);
+            popup.label(brush, 0, "Delay", field);
+            field.selected = self.delay.is_some();
+            field.hover = false;
+            field.focus = false;
+            delay.paint(brush, DELAY_LABELS[selected], field);
+            popup.switch(
+                brush,
+                1,
+                "Cursor",
+                model.controls.pointer,
+                state_for(Action::Pointer),
+            );
+            popup.folder(
+                brush,
+                2,
+                "Save location",
+                model.folder,
+                state_for(Action::Destination),
+            );
+
+            if self.delay.is_some() {
+                delay.paint_menu(
+                    brush,
+                    selected,
+                    |index| state_for(Action::ChooseDelay(index)),
+                    |index| DELAY_LABELS[index],
+                );
+            }
         }
     }
 }

@@ -13,7 +13,7 @@ use super::{
     Command, Editor, Mode, Tool,
     annotations::Point,
     selection::{Selection, pixel_point},
-    toolbar::{Action, COLORS, Toolbar},
+    toolbar::{Action, COLORS, OptionsMenu, Toolbar},
 };
 
 impl Editor {
@@ -85,7 +85,10 @@ impl Editor {
             match picker.click(bounds, point) {
                 Some(Choice::Folder(path)) => self.choose_folder(path),
                 Some(Choice::Confirm(path)) => self.confirm_folder(path),
-                Some(Choice::Cancel) => self.picker = None,
+                Some(Choice::Cancel) => {
+                    self.picker = None;
+                    self.choosing_destination = false;
+                }
                 None => {}
             }
 
@@ -109,7 +112,7 @@ impl Editor {
             return;
         }
 
-        self.controls.options = false;
+        self.controls.options = OptionsMenu::Closed;
         self.controls.style = false;
 
         if self.controls.editing() && self.tool == Tool::Select && !self.controls.cropping() {
@@ -248,7 +251,8 @@ impl Editor {
             self.folder = path;
             self.picker = None;
             self.choosing_destination = false;
-            self.controls.options = false;
+            self.controls.options = OptionsMenu::Closed;
+            self.focus = None;
         } else {
             self.pending = Some(Command::Save(path));
         }

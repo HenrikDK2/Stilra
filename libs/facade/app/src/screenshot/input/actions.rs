@@ -1,5 +1,5 @@
 use super::*;
-use crate::screenshot::toolbar::Stage;
+use crate::screenshot::toolbar::{DELAYS, OptionsMenu, Stage};
 
 impl Editor {
     pub(super) fn handle_key(&mut self, id: u32, event: KeyEvent) {
@@ -51,8 +51,34 @@ impl Editor {
             return;
         }
 
+        if self.controls.options == OptionsMenu::Delay {
+            match event.key {
+                1 => {
+                    self.controls.options = OptionsMenu::Settings;
+                    self.focus = self
+                        .toolbar(id)
+                        .and_then(|toolbar| toolbar.index(Action::Delay));
+                    return;
+                }
+                103 | 108 => {
+                    self.focus_delay(id, event.key == 108);
+                    return;
+                }
+                28 | 57 if self.focus.is_none() => {
+                    self.controls.options = OptionsMenu::Settings;
+                    return;
+                }
+                _ => {}
+            }
+        }
+
         match event.key {
-            1 if self.controls.options => self.controls.options = false,
+            1 if self.controls.options != OptionsMenu::Closed => {
+                self.controls.options = OptionsMenu::Closed;
+                self.focus = self
+                    .toolbar(id)
+                    .and_then(|toolbar| toolbar.index(Action::Options));
+            }
             1 if self.controls.style => self.controls.style = false,
             1 => self.closed = true,
             15 => self.tab(id, event.mods.shift()),
@@ -69,6 +95,29 @@ impl Editor {
             108 => self.nudge(0, 1, event.mods.shift()),
             _ => {}
         }
+    }
+
+    fn focus_delay(&mut self, id: u32, forward: bool) {
+        let Some(toolbar) = self.toolbar(id) else {
+            return;
+        };
+
+        let selected = DELAYS
+            .iter()
+            .position(|&delay| delay == self.controls.delay)
+            .unwrap_or_default();
+
+        let current = match self.focus.and_then(|index| toolbar.at(index)) {
+            Some(Action::ChooseDelay(index)) => index,
+            _ => selected,
+        };
+
+        let next = if forward {
+            (current + 1).min(DELAYS.len() - 1)
+        } else {
+            current.saturating_sub(1)
+        };
+        self.focus = toolbar.index(Action::ChooseDelay(next));
     }
 
     fn nudge(&mut self, x: i32, y: i32, resize: bool) {
@@ -102,19 +151,25 @@ impl Editor {
             .effect();
         match action {
             Action::Capture => self.start_capture(),
-            Action::Options => {
-                self.controls.options = !self.controls.options;
-                self.focus = None;
+            Action::Options => self.toggle_options(OptionsMenu::Closed, OptionsMenu::Settings),
+            Action::Delay => self.toggle_options(OptionsMenu::Settings, OptionsMenu::Delay),
+            Action::ChooseDelay(index) => {
+                self.controls.delay = DELAYS[index];
+                self.controls.options = OptionsMenu::Settings;
+
+                if self.focus.is_some() {
+                    self.focus = self
+                        .pointer
+                        .and_then(|(id, _)| self.toolbar(id))
+                        .and_then(|toolbar| toolbar.index(Action::Delay));
+                }
             }
-            Action::Delay => {
-                self.controls.delay = match self.controls.delay {
-                    0 => 3,
-                    3 => 5,
-                    _ => 0,
-                };
+            Action::Pointer => {
+                self.controls.pointer = !self.controls.pointer;
+                self.controls.options = OptionsMenu::Settings;
             }
-            Action::Pointer => self.controls.pointer = !self.controls.pointer,
             Action::Destination => {
+                self.controls.options = OptionsMenu::Settings;
                 self.choosing_destination = true;
                 self.choose_folder(self.folder.clone());
             }
@@ -133,7 +188,7 @@ impl Editor {
                 self.tool = Tool::Select;
                 self.focus = None;
                 self.controls.stage = Stage::Selection;
-                self.controls.options = false;
+                self.controls.options = OptionsMenu::Closed;
             }
             Action::Tool(tool) => {
                 self.controls.style =
@@ -182,6 +237,14 @@ impl Editor {
                 }
             }
         }
+    }
+
+    fn toggle_options(&mut self, closed: OptionsMenu, open: OptionsMenu) {
+        self.controls.options = if self.controls.options == closed {
+            open
+        } else {
+            closed
+        };
     }
 
     fn restyle(&mut self, effect: bool) {

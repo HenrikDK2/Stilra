@@ -1,6 +1,11 @@
 use stilra_wlclient::{OutputId, monotonic_ns};
 
-use super::{Editor, Mode, Result, selection::Selection, toolbar::Stage, topology::Window};
+use super::{
+    Editor, Mode, Result,
+    selection::Selection,
+    toolbar::{OptionsMenu, Stage},
+    topology::Window,
+};
 
 pub(super) enum Target {
     Region(OutputId),
@@ -49,7 +54,7 @@ impl Editor {
             return;
         };
 
-        self.controls.options = false;
+        self.controls.options = OptionsMenu::Closed;
         self.focus = None;
         let delay = u64::from(self.controls.delay) * 1_000_000_000;
 
