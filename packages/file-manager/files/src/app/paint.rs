@@ -43,12 +43,12 @@ impl App {
         let count = self.list.entries.visible().len();
         let query = self.filter.query.as_ref();
         let grid = self.settings.grid;
-        let view_toggle = &mut self.view_toggle;
         let thumbs = &self.thumbnails;
 
         let translucent = self.settings.translucent;
         let background = Brush::solid_window_color(theme, translucent);
         let drop_highlight = self.drop_highlight();
+        let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
