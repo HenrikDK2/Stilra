@@ -75,11 +75,17 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
             if layer == 1
                 && let Some(rect) = preview
             {
-                let clip = rect.clip(damage);
+                use crate::render::{
+                    fill::strips,
+                    tile_preview::{COLOR, width},
+                };
 
-                if visible(clip) {
-                    let alpha = f32::from(crate::render::tile_preview::ALPHA) / 255.;
-                    frame.fill(area(clip), [0., 0., 0., alpha])?;
+                for strip in strips(rect, width(rect)) {
+                    let clip = strip.clip(damage);
+
+                    if visible(clip) {
+                        frame.fill(area(clip), COLOR.map(|value| f32::from(value) / 255.))?;
+                    }
                 }
             }
 

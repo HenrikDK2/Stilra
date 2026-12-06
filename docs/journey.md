@@ -76,9 +76,13 @@ It closes foot while its opening animation is still running and checks that
 the desktop reappears without a renderer warning.
 On both headless renderers at scale 1.15 it checks the full-area and two-window
 split at 1920×1080 and the centered master with gapped side columns at
-5120×1440. Center drops check dark pixels inside the preview, unchanged
+5120×1440. Center drops check opaque pixels along the preview outline, unchanged
 pixels outside, and matching final geometry. An explicit one-column layout
 overrides the wide default.
+
+The NetworkManager secrets and panel dashboard cases open a VPN challenge,
+calendar and notification over high-contrast stripes at scale 1.15. Both
+renderers must suppress the stripe energy inside each surface.
 
 | Surface | Journey case |
 | --- | --- |

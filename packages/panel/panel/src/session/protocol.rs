@@ -1,5 +1,5 @@
-use crate::{Result, Screen, blur, desktop, drawer, input, live, services};
-use stilra_app::LayerViews;
+use crate::{Result, Screen, desktop, drawer, input, live, services};
+use stilra_app::{Frost, LayerViews};
 use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
@@ -14,12 +14,13 @@ use wayland_client::{
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 stilra_wlclient::delegate_core!(State);
+stilra_app::delegate_frost!(State);
 stilra_wlclient::delegate_layer!(State);
 wayland_client::delegate_dispatch!(State:
     [wayland_client::protocol::wl_output::WlOutput: u32] => Outputs);
 
 pub(crate) struct State {
-    pub(crate) blur: blur::Blur,
+    pub(crate) frost: Frost,
     pub(crate) desktop: desktop::Desktop,
     pub(crate) live: live::Capture,
     pub(crate) panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
@@ -38,14 +39,15 @@ pub(crate) struct State {
 
 impl State {
     pub(crate) fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
+        let compositor = globals.bind(queue, 4)?;
         let mut state = Self {
-            blur: Default::default(),
+            frost: Frost::bind(globals, &compositor, queue),
             desktop: Default::default(),
             live: live::Capture::new(),
             panel: None,
             color: Default::default(),
             session_actions: Default::default(),
-            compositor: globals.bind(queue, 4)?,
+            compositor,
             xdg: None,
             shm: globals.bind(queue, 1)?,
             scaling: stilra_wlclient::Scaling::bind(globals, queue),
@@ -86,9 +88,6 @@ impl State {
                 let seat = registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(5), queue, ());
                 self.desktop.set_seat(seat.clone());
                 self.seat.attach(seat);
-            }
-            "ext_background_effect_manager_v1" => {
-                self.blur.manager = Some(registry.bind(name, 1, queue, ()))
             }
             "xdg_wm_base" => self.xdg = Some(registry.bind(name, version.min(3), queue, ())),
             _ => crate::desktop::bind(self, registry, name, interface, version, queue),

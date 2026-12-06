@@ -18,6 +18,7 @@ Tool: [wm-bench](../../packages/wm/wm-bench/).
 - RAM values are KiB. Active and settled snapshots capture workload boundaries. Session peaks sample PSS and USS every 100 ms and full-output clipboard export samples every 10 ms. RSS has a kernel high-water mark. Heap PSS counts the main `[heap]` mapping. Anonymous PSS includes mmap arenas and stacks. DRM residency depends on fdinfo support and can overlap CPU-visible pages.
 - Desktop phases include greeter, idle, portal shortcut sessions, notification toasts, thumbnails, panel popup, screenshot editor and clipboard-only, five Wayland windows across workspace switches, a sixth X11 window, OSD, calibration and lock. Timings cover export, session socket readiness, polkit registration, greeter and lock draw, and the first map for wallpaper, screenshots, OSD and calibration.
 - [Stage 2 component inventory](2026-12-06-s2-components.md) ranks the desktop component endpoints and records settled process memory.
+- After a `just journey` build, use `taskset -c 2,10 nix develop -c scripts/dev/sandbox --bench python3 scripts/bench/bench-shell-frost.py .target/flow` to measure calendar, toast and NetworkManager prompt composition and idle wakeups. The script alternates opaque and frosted themes across eight pairs at 5120×1440, at scale 1.15.
 
 Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and a photo-like video surface with full damage on each callback.
 

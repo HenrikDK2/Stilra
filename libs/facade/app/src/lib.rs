@@ -14,6 +14,10 @@ mod cropped_surface;
 mod damage_surface;
 #[cfg(feature = "ui")]
 mod drag_icon;
+#[cfg(feature = "ui")]
+mod frost;
+#[cfg(feature = "ui")]
+pub use frost::{Frost, FrostRegion};
 pub mod keymap;
 mod lane;
 pub mod priority_lanes;

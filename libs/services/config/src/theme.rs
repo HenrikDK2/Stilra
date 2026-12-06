@@ -21,12 +21,15 @@ macro_rules! palette {
         /// ```
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Theme {
+            /// Whether shell glass uses backdrop blur.
+            pub frost: bool,
             $($(#[$doc])* pub $field: Rgba,)*
         }
 
         impl Default for Theme {
             fn default() -> Self {
                 Self {
+                    frost: true,
                     $($field: Rgba::from_u32($default),)*
                 }
             }
@@ -34,7 +37,7 @@ macro_rules! palette {
 
         impl Theme {
             /// Names accepted in a `theme` block.
-            pub const KEYS: &[&str] = &[$($key,)*];
+            pub const KEYS: &[&str] = &["frost", $($key,)*];
 
             /// Sets the token named `key` (config spelling); `false` when unknown.
             pub fn set(&mut self, key: &str, rgba: Rgba) -> bool {
@@ -168,6 +171,16 @@ impl Theme {
         let mut accent = None;
 
         for (key, value) in settings {
+            if key == "frost" {
+                match value {
+                    "on" | "@default" => self.frost = true,
+                    "off" => self.frost = false,
+                    _ => invalid(key, value),
+                }
+
+                continue;
+            }
+
             if !Self::KEYS.contains(&key) {
                 invalid(key, value);
                 continue;

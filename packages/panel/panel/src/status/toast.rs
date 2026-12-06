@@ -1,6 +1,6 @@
 use crate::{Result, State, content::Content, scale::ScaleTarget};
 use stilra_app::{NamedView, PixelCanvas};
-use stilra_ui::{Rect, Shapes, Widgets, text::Style};
+use stilra_ui::{Brush, Rect, Shapes, Widgets};
 use stilra_wlclient::{LayerSurface, Size};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -23,6 +23,7 @@ pub(crate) struct Toasts {
     pub(crate) view: Option<NamedView<ScaleTarget>>,
     canvas: PixelCanvas,
     shapes: Shapes,
+    frost_region: stilra_app::FrostRegion,
     held: bool,
 }
 
@@ -33,6 +34,7 @@ impl Toasts {
             view: None,
             canvas: PixelCanvas::default(),
             shapes: Shapes::default(),
+            frost_region: Default::default(),
             held: false,
         }
     }
@@ -42,6 +44,7 @@ impl Toasts {
         content: &mut Content,
         shm: &WlShm,
         queue: &QueueHandle<State>,
+        frost: &stilra_app::Frost,
     ) -> Result<()> {
         let Some(view) = &mut self.view else {
             return Ok(());
@@ -56,36 +59,38 @@ impl Toasts {
             view.surface().frame(queue, ToastFrame);
         }
 
+        let surface = view.surface().clone();
         view.paint(shm, queue, |size, memory| {
             self.canvas.paint(size, memory, |pixels| {
-                pixels.fill(0);
-                let area = Rect::new(0, 0, logical.width as i32, logical.height as i32);
-                Widgets::new(&mut content.text, theme, &mut self.shapes).draw(
-                    pixels,
-                    area,
-                    scale,
-                    |brush| {
-                        for (index, item) in notifications.toasts().take(ROWS).enumerate() {
-                            let y = index as i32 * (ROW_HEIGHT + ROW_GAP);
-                            brush.popover(Rect::new(0, y, WIDTH, ROW_HEIGHT), 8, false);
-                            brush.label_left(
-                                &item.summary,
-                                Style::new(13, 600),
-                                Rect::new(12, y + 6, WIDTH - 24, 22),
-                                theme.text1,
-                            );
-                            brush.label_left(
-                                &item.body,
-                                Style::new(12, 400),
-                                Rect::new(12, y + 28, WIDTH - 24, 22),
-                                theme.text2,
-                            );
-                        }
+                frost.paint(
+                    (&mut self.frost_region, &surface, queue),
+                    &mut self.shapes,
+                    true,
+                    |shapes| {
+                        pixels.fill(0);
+                        let area = Rect::new(0, 0, logical.width as i32, logical.height as i32);
+                        Widgets::new(&mut content.text, theme, shapes).draw(
+                            pixels,
+                            area,
+                            scale,
+                            |brush| paint_notifications(brush, notifications),
+                        );
                     },
-                );
+                )
             });
         })?;
         Ok(())
+    }
+}
+
+fn paint_notifications(brush: &mut Brush, notifications: &panel_media::Notifications) {
+    for (index, item) in notifications.toasts().take(ROWS).enumerate() {
+        let y = index as i32 * (ROW_HEIGHT + ROW_GAP);
+        brush.notification(
+            Rect::new(0, y, WIDTH, ROW_HEIGHT),
+            &item.summary,
+            &item.body,
+        );
     }
 }
 
@@ -124,6 +129,7 @@ impl State {
                 .next()
                 .is_none()
             {
+                self.toast.frost_region = Default::default();
                 self.toast.view = None;
             } else if let Some(view) = &mut self.toast.view {
                 view.invalidate();
@@ -145,6 +151,6 @@ impl State {
             }
         }
 
-        self.toast.paint(content, &self.shm, queue)
+        self.toast.paint(content, &self.shm, queue, &self.frost)
     }
 }

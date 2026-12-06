@@ -227,7 +227,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
     if let Some(text) = view.account_control
         && view.accounts.is_none()
     {
-        tile(brush, layout.user, radius, theme.glass);
+        brush.prefiltered_glass(layout.user, radius, theme.glass, true);
         brush.caption(text, label, layout.user, theme.text1);
 
         if view.focus == Control::User && view.enabled.contains(&Control::User) {
@@ -236,7 +236,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
     }
 
     let session = layout.session;
-    tile(brush, session, radius, theme.glass);
+    brush.prefiltered_glass(session, radius, theme.glass, true);
     let arrow = session.place(session.height, session.height, 1.0, 0.5);
     let text = Rect::from_edges(
         session.x + layout.px(11),
@@ -255,7 +255,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
 
     if let Some(cursor) = view.menu {
         for (index, row) in layout.session_rows(cursor, view.sessions.len()) {
-            brush.painter.fill(row, layout.px(10), theme.popover);
+            brush.prefiltered_glass(row, layout.px(10), theme.popover, false);
 
             if index == cursor {
                 brush.painter.fill(row, layout.px(10), theme.hover);
@@ -283,7 +283,7 @@ fn paint_power(brush: &mut Brush, layout: &Layout, view: &View) {
         let enabled = view.enabled.contains(&control);
         let ink = if enabled { theme.text1 } else { theme.text3 };
         let radius = layout.px(11);
-        tile(brush, bounds, radius, theme.glass);
+        brush.prefiltered_glass(bounds, radius, theme.glass, true);
         brush
             .painter
             .glyph(2 + control as usize, glyph, bounds, layout.px(21), ink);
@@ -298,7 +298,7 @@ fn paint_power(brush: &mut Brush, layout: &Layout, view: &View) {
                 width,
                 layout.px(28),
             );
-            tile(brush, tooltip, layout.px(8), theme.popover);
+            brush.prefiltered_glass(tooltip, layout.px(8), theme.popover, true);
             brush.caption(label, Style::new(layout.px(14).max(10), 500), tooltip, ink);
         }
     }

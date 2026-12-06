@@ -71,6 +71,7 @@ pub(super) struct PopupMenu {
     pub role: Popup,
     buffer: DamageSurface,
     shapes: Shapes,
+    frost_region: stilra_app::FrostRegion,
     pub configured: bool,
     pub damage: Damage,
 }
@@ -151,6 +152,7 @@ impl PopupMenu {
             damage,
             buffer: DamageSurface::new(Some(scale)),
             shapes: Shapes::default(),
+            frost_region: Default::default(),
             configured: false,
         }
     }

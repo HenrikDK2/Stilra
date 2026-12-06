@@ -111,8 +111,7 @@ impl State {
                 screen.refresh_details(&content.services, false);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
-                screen.sync_blur(&self.blur, &self.compositor, queue);
-                screen.paint(frame, queue, content, &self.desktop)?;
+                screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
                 screen.update_popup(
                     output,
                     &self.xdg,
@@ -120,7 +119,13 @@ impl State {
                     queue,
                     &mut self.live,
                 );
-                screen.paint_popup(&self.shm, queue, content, &self.desktop, &mut self.live)
+                screen.paint_popup(
+                    &self.shm,
+                    queue,
+                    content,
+                    (&self.desktop, &self.frost),
+                    &mut self.live,
+                )
             },
         )
     }

@@ -227,6 +227,22 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         })
     }
 
+    #[cfg(feature = "ui")]
+    pub(crate) fn region_surface(&self, backdrop: RegionBackdrop) -> (&WlSurface, (i32, i32)) {
+        if let Some(solid) = self
+            .solid
+            .as_ref()
+            .filter(|solid| solid.supports(self.logical, self.scale(), backdrop))
+        {
+            return (
+                solid.content_surface(),
+                (backdrop.region.x, backdrop.region.y),
+            );
+        }
+
+        (self.surface(), (0, 0))
+    }
+
     /// Paint a logical region over a uniform premultiplied backdrop.
     /// A slot with the same region and backdrop only needs its content rewritten.
     ///

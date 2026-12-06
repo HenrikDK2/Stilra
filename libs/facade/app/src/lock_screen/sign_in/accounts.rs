@@ -68,7 +68,7 @@ impl AccountsMenu<'_> {
         let panel = Panel::new(layout);
         let theme = brush.theme;
         let label = Style::new(layout.px(16).max(10), 500);
-        tile(brush, panel.frame, layout.px(17), theme.popover);
+        brush.prefiltered_glass(panel.frame, layout.px(17), theme.popover, true);
         tile(brush, panel.back, layout.px(8), theme.card);
         brush.caption("Back", label, panel.back, theme.text2);
 

@@ -18,6 +18,14 @@ pub(super) struct View<'a> {
 }
 
 impl Window {
+    pub fn scroll_list(&mut self, layout: Layout, list: &List) {
+        let highlight = list
+            .hovered
+            .map(|index| layout.list.cell(index, list.scroll));
+        self.target
+            .scroll_region(layout.list.area(), list.scroll, highlight);
+    }
+
     pub fn paint_list_viewport(
         &mut self,
         view: View<'_>,
@@ -44,7 +52,7 @@ impl Window {
                 count: list.entries.visible().len(),
                 scroll: list.scroll,
                 hovered: list.hovered,
-                settled: settled && background.alpha == 255,
+                settled,
             },
             (&self.shell.shm, &self.shell.queue),
             damage,

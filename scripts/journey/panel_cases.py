@@ -16,6 +16,7 @@ from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
 from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
+from visuals import assert_frost, frost_backdrop
 
 
 RAIL_DOCK = (3, 109, 70, 56)
@@ -115,12 +116,16 @@ def panel_interactions(desktop, audio):
     wallpaper_pixel(desktop)
 
     desktop.step("open and close the calendar")
-    calendar = appearance(desktop, CALENDAR)
-    desktop.key("Super+n")
-    changed(desktop, CALENDAR, calendar)
-    desktop.key("Escape")
-    desktop.golden(CALENDAR, calendar, tolerance=2)
 
+    with frost_backdrop(desktop) as backdrop:
+        calendar = backdrop.crop(*CALENDAR)
+        desktop.key("Super+n")
+        frame = desktop.until_frame(lambda shot: shot.crop(*CALENDAR).max_difference(calendar) > 20)
+        assert_frost(frame, backdrop, (345, 734, 72, 12))
+        desktop.key("Escape")
+        desktop.golden(CALENDAR, calendar, tolerance=2)
+
+    wallpaper_pixel(desktop)
     closed = appearance(desktop, DRAWER)
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
@@ -130,9 +135,18 @@ def panel_interactions(desktop, audio):
     with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
         rule = MatchRule(interface=NOTIFICATIONS, member="NotificationClosed")
         connection.send_and_get_reply(message_bus.AddMatch(rule))
-        notification = notify(connection)
-        assert notification > 0
-        desktop.mapped(rb'namespace="notifications"')
+
+        with frost_backdrop(desktop) as backdrop:
+            area = (1818, 31, 72, 12)
+            notification = notify(connection)
+            assert notification > 0
+            desktop.mapped(rb'namespace="notifications"')
+            frame = desktop.until_frame(
+                lambda shot: shot.crop(*area).max_difference(backdrop.crop(*area)) > 20
+            )
+            assert_frost(frame, backdrop, area, limit=9)
+
+        wallpaper_pixel(desktop)
         desktop.key("Super+s")
         history = changed(desktop, DRAWER, closed)
         click(desktop, 271, 1035)

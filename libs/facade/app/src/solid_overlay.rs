@@ -224,6 +224,10 @@ pub(crate) struct SolidOverlay {
 }
 
 impl SolidOverlay {
+    pub(crate) fn content_surface(&self) -> &WlSurface {
+        &self.content.surface
+    }
+
     pub(crate) fn supports(&self, logical: Size, scale: Scale, backdrop: RegionBackdrop) -> bool {
         let output = Rect::new(0, 0, logical.width as i32, logical.height as i32);
 

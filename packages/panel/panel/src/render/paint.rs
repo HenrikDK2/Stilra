@@ -37,11 +37,7 @@ use stilra_ui::{
 /// Rail width in logical pixels; also its exclusive zone.
 pub const RAIL_WIDTH: i32 = 72;
 
-/// Retained rasterizations of one panel surface.
-#[derive(Default)]
-pub struct Shapes {
-    ui: stilra_ui::Shapes,
-}
+pub use stilra_ui::Shapes;
 
 pub struct Painter<'a> {
     ui: stilra_ui::Painter<'a>,
@@ -59,10 +55,8 @@ impl<'a> Painter<'a> {
         clip: Rect,
         shapes: &'a mut Shapes,
     ) -> Self {
-        let Shapes { ui } = shapes;
-
         Self {
-            ui: stilra_ui::Painter::new(pixels, (width, height), scale, ui).with_clip(clip),
+            ui: stilra_ui::Painter::new(pixels, (width, height), scale, shapes).with_clip(clip),
             clip,
             scale,
             height,
@@ -148,13 +142,7 @@ impl<'a> Painter<'a> {
         let theme = &content.config.theme;
         // Flush with the screen edge: square glass, one border line on the inner edge.
         let glass = Rect::new(0, 0, RAIL_WIDTH, self.height);
-        self.round(glass, 0, theme.glass, 0);
-        self.round(
-            Rect::new(RAIL_WIDTH - 1, 0, 1, self.height),
-            0,
-            theme.border,
-            0,
-        );
+        self.brush(&mut content.text, theme).rail_glass(glass);
 
         if rail.separator.width > 0 {
             self.round(rail.separator, 0, theme.separator, 0);

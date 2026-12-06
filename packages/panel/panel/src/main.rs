@@ -3,8 +3,6 @@
 mod app_menu;
 #[path = "rail/app_tip.rs"]
 mod app_tip;
-#[path = "render/blur.rs"]
-mod blur;
 #[path = "dashboard/calendar.rs"]
 mod calendar;
 #[path = "status/clock.rs"]

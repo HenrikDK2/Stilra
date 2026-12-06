@@ -33,6 +33,8 @@ pub(super) enum FirstFrame {
 }
 
 pub(super) struct Window {
+    pub frost: stilra_app::Frost,
+    pub frost_region: stilra_app::FrostRegion,
     pub role: wl::Window,
     pub shell: DesktopShell<App>,
     pub target: DamageSurface,
@@ -70,6 +72,8 @@ impl Window {
         }
 
         Ok(Self {
+            frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),
+            frost_region: stilra_app::FrostRegion::default(),
             role,
             shell,
             target,
@@ -84,6 +88,7 @@ impl Window {
 }
 
 wl::delegate_core!(App);
+stilra_app::delegate_frost!(App);
 wl::delegate_registry!(App);
 wl::delegate_scaling!(App);
 wl::delegate_xdg!(App);

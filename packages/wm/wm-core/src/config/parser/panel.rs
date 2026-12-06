@@ -47,10 +47,13 @@ pub(super) fn setting(
 
     if !known.contains(&key.text) {
         stilra_log::warn!("config", "Unknown {} setting '{}'.", kind.name(), key.text);
-    } else if kind == BlockKind::Theme
-        && value.text != "@default"
-        && let Err(problem) = value.color("theme", Alpha::Optional)
-    {
-        errors.push(problem);
+    } else if kind == BlockKind::Theme && value.text != "@default" {
+        if key.text == "frost" {
+            if !matches!(value.text, "on" | "off") {
+                errors.push(value.unknown("a frost setting", &["on", "off"]));
+            }
+        } else if let Err(problem) = value.color("theme", Alpha::Optional) {
+            errors.push(problem);
+        }
     }
 }

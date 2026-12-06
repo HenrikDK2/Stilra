@@ -52,8 +52,7 @@ impl Painter<'_> {
     ) {
         let at = |rect: Rect| Rect::new(body.x + rect.x, body.y + rect.y, rect.width, rect.height);
 
-        self.round(body, 0, theme.popover, 0);
-        self.round(body, 0, theme.border, 1);
+        self.brush(text, theme).popover(body, 0, true);
 
         for rule in &page.rules {
             self.round(at(*rule), 0, theme.separator, 0);
