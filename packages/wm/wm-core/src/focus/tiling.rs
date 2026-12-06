@@ -37,6 +37,10 @@ impl Workspace {
 
 impl Desktop {
     pub fn replace_layouts(&mut self, layouts: Vec<Layout>) {
+        if self.layouts == layouts {
+            return;
+        }
+
         let was_automatic = has_aspect_default(&self.layouts);
         let automatic = has_aspect_default(&layouts);
 

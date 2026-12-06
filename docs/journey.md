@@ -17,6 +17,8 @@ for fresh retained samples and flat compositor residency.
 `wallpaper` checks that a fractional-scale 60 Hz output draws wallpaper when enabled and
 that the primary wallpaper survives disabling it.
 
+`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration.
+
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
 It checks that the rail's edge columns and corner pixels

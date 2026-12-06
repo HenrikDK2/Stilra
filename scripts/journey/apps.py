@@ -118,13 +118,14 @@ def terminal(desktop):
             finally:
                 desktop.key("Super+d")
 
-        desktop.step("spawn foot from a custom shortcut and type a shell command")
+        desktop.step("spawn two foot shortcuts with different app IDs after a config reload")
 
         with config_edit(
             desktop,
             lambda text: (
                 re.sub(r"(?m)^terminal\s*=.*$", "terminal = foot", text)
-                + "\nkeybinds {\n Mod+F8 = spawn foot\n}\n"
+                + "\nkeybinds {\n Mod+F8 = spawn foot -a foot-first\n"
+                " Mod+F9 = spawn foot -a foot-second\n}\n"
             ),
         ):
             started = time.monotonic_ns()
@@ -139,9 +140,18 @@ def terminal(desktop):
 
             try:
                 with deadline("foot never mapped after the configured spawn shortcut"):
-                    first_map(desktop, rb'app_id=Some\("foot"\)', started)
+                    first_map(desktop, rb'app_id=Some\("foot-first"\)', started)
 
                 shell_command(desktop, proof)
+            finally:
+                desktop.key("Super+d")
+
+            started = time.monotonic_ns()
+            desktop.key("Super+F9")
+
+            try:
+                with deadline("the second foot shortcut did not keep its own app ID"):
+                    first_map(desktop, rb'app_id=Some\("foot-second"\)', started)
             finally:
                 desktop.key("Super+d")
     finally:
