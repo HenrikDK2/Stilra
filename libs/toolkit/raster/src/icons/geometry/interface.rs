@@ -1,5 +1,14 @@
 use super::{IconKind, Path, polyline, rounded_rect};
 
+/// Three by three grid of dots.
+pub(super) fn grid_launcher(solid: &mut Path) {
+    for x in [6., 12., 18.] {
+        for y in [6., 12., 18.] {
+            solid.circle(x, y, 1.7);
+        }
+    }
+}
+
 pub(super) fn build(kind: IconKind, outline: &mut Path) {
     match kind {
         IconKind::Home => {

@@ -90,7 +90,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         DoNotDisturb => do_not_disturb(outline),
         Headphones => headphones(outline),
         Speaker => speaker(outline, solid),
-        GridLauncher => grid_launcher(solid),
+        GridLauncher => interface::grid_launcher(solid),
         Tile => tile(outline),
         Floating => floating(outline),
         Expand => corner_arrows(outline, 19.5),
@@ -337,15 +337,6 @@ fn speaker(outline: &mut Path, solid: &mut Path) {
     rounded_rect(outline, 6., 3.5, 12., 17., 2.5);
     outline.circle(12., 14., 3.2);
     solid.circle(12., 7.6, 0.9);
-}
-
-/// Three by three grid of dots.
-fn grid_launcher(solid: &mut Path) {
-    for x in [6., 12., 18.] {
-        for y in [6., 12., 18.] {
-            solid.circle(x, y, 1.7);
-        }
-    }
 }
 
 /// One tall window beside two stacked windows.
