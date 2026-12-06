@@ -1,11 +1,38 @@
 """Verify Files details rows and tiles through real input and frames."""
 
+from files_drag_trash import click
 from files_fixture import FOLDER_RGB
+from shell_cases import changed
 from visuals import field_caret
 
 
 SELECTION = (43, 82, 125)
 RULE = (113, 90, 139)
+CARD = (73, 51, 102)
+ACCENT = (18, 102, 170)
+
+
+def inspect_menu(desktop, row):
+    desktop.step("inspect file context card and aligned hover")
+    x, y = row
+    rect = (x - 5, y, 317, 225)
+    desktop.pointer("move 120 380")
+    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
+    click(desktop, x, y, "right")
+    card = desktop.region(rect, lambda area: area.pixel(225, 14) == CARD)
+    assert card.pixel(0, 87) == baseline.pixel(0, 87)
+    assert card.pixel(9, 87) != baseline.pixel(9, 87)
+    assert any(card.pixel(x, y) != CARD for x in range(297, 316) for y in range(61, 80))
+    desktop.pointer("move 800 317")
+    hover = desktop.region(rect, lambda area: area.pixel(205, 204) == ACCENT)
+    assert hover.pixel(205, 34) == CARD
+    desktop.step("open and close the Open With chooser")
+    desktop.key("Home", "Down", "Return")
+    changed(desktop, rect, hover)
+    desktop.key("Escape")
+    desktop.pointer("move 120 380")
+    clear = (rect[0], rect[1] + 45, rect[2], rect[3] - 45)
+    desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
 
 
 def edit_path(desktop, trace, focus):
@@ -55,11 +82,8 @@ def edit_path(desktop, trace, focus):
 
 
 def inspect_views(desktop, trace):
-    def click(x, y):
-        desktop.pointer(f"move {x} {y}", "button left down", "button left up")
-
     def show_grid():
-        click(grid_x, toggle_y)
+        click(desktop, grid_x, toggle_y)
         desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
@@ -106,7 +130,7 @@ def inspect_views(desktop, trace):
             and frame.pixel(list_x, toggle_y) == SELECTION
             and frame.pixel(grid_x, toggle_y) != SELECTION
         ),
-        trigger=lambda: click(list_x, toggle_y),
+        trigger=lambda: click(desktop, list_x, toggle_y),
     )
 
 

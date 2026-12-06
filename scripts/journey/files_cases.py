@@ -18,9 +18,9 @@ from files_fixture import (
     fixture_png,
 )
 from files_launch import install_run_app, keep_run_app, run_files
-from files_scroll import scroll_retained_rows
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
-from files_views import SELECTION, edit_path, inspect_details, inspect_views, inspect_zoom
+from files_scroll import scroll_retained_rows
+from files_views import edit_path, inspect_details, inspect_menu, inspect_views, inspect_zoom
 from shell_cases import changed
 
 
@@ -28,8 +28,6 @@ CONTENT = (430, 90, 580, 280)
 SIDEBAR = (110, 75, 235, 440)
 DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
-CARD = (73, 51, 102)
-ACCENT = (18, 102, 170)
 
 
 def open_row(desktop, directory, listed, *, row=0):
@@ -56,29 +54,6 @@ def appearance(desktop, area):
 
 def wait_for(events, path):
     assert any(name == os.fsencode(path.name) for name in events.names(timeout=5)), path
-
-
-def inspect_menu(desktop):
-    desktop.step("inspect file context card and aligned hover")
-    x, y = ROW
-    rect = (x - 5, y, 317, 225)
-    desktop.pointer("move 120 380")
-    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
-    click(desktop, x, y, "right")
-    card = desktop.region(rect, lambda area: area.pixel(225, 14) == CARD)
-    assert card.pixel(0, 87) == baseline.pixel(0, 87)
-    assert card.pixel(9, 87) != baseline.pixel(9, 87)
-    assert any(card.pixel(x, y) != CARD for x in range(297, 316) for y in range(61, 80))
-    desktop.pointer("move 800 317")
-    hover = desktop.region(rect, lambda area: area.pixel(205, 204) == ACCENT)
-    assert hover.pixel(205, 34) == CARD
-    desktop.step("open and close the Open With chooser")
-    desktop.key("Home", "Down", "Return")
-    changed(desktop, rect, hover)
-    desktop.key("Escape")
-    desktop.pointer("move 120 380")
-    clear = (rect[0], rect[1] + 45, rect[2], rect[3] - 45)
-    desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
 
 
 def browse(desktop, folder, thumbnail, listed):
@@ -323,7 +298,7 @@ def files(desktop):
             desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
             desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
             browse(desktop, folder, image, listed)
-            inspect_menu(desktop)
+            inspect_menu(desktop, ROW)
             operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)

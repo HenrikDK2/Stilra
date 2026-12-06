@@ -307,17 +307,6 @@ impl App {
         Ok(())
     }
 
-    pub fn queue_space(&mut self) {
-        for path in self.sidebar.drives.iter().flat_map(|drive| &drive.points) {
-            self.lanes.load(
-                DEVICES_TOKEN,
-                self.mounts.device(path),
-                Priority::Metadata,
-                Task::Space(path.clone()),
-            );
-        }
-    }
-
     pub fn space_after_change(&mut self) {
         self.services
             .space_due

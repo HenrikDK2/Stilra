@@ -5,11 +5,22 @@ use files_ops::{
 
 use stilra_app::ui::{Look, Text};
 
-use super::{App, Direction, Settings};
+use super::{App, DEVICES_TOKEN, Direction, Settings};
 
 const TEXT_TOKEN: u64 = u64::MAX - 16;
 
 impl App {
+    pub fn queue_space(&mut self) {
+        for path in self.sidebar.drives.iter().flat_map(|drive| &drive.points) {
+            self.lanes.load(
+                DEVICES_TOKEN,
+                self.mounts.device(path),
+                Priority::Metadata,
+                Task::Space(path.clone()),
+            );
+        }
+    }
+
     pub(super) fn prepare_text(&mut self) {
         self.queue_text(self.settings.look.clone());
     }
