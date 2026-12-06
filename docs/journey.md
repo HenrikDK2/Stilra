@@ -68,6 +68,7 @@ overrides the wide default.
 | `bin/wm-calibrate` | calibrate |
 | `bin/wm-portal` | webrtc-share |
 | `bug/Print` | screenshot-region |
+| `bug/screenshot-live` | screenshot-region |
 | `bug/app-stderr` | logs |
 | `bug/dark-cursor-pointer-size` | windows |
 | `bug/electron-dmabuf` | dmabuf-rgba |

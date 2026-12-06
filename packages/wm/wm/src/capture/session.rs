@@ -69,6 +69,12 @@ impl Content {
     }
 }
 
+#[derive(PartialEq, Eq)]
+enum Activity {
+    Still,
+    Sharing,
+}
+
 /// A capture session: an ext-image-copy-capture session (output or cursor
 /// sprite), or the damage state a wlr-screencopy manager keeps across its frames.
 pub(crate) struct Session {
@@ -82,6 +88,8 @@ pub(crate) struct Session {
     pub(crate) fence: Option<OwnedFd>,
     /// Frames delivered so far.
     pub(crate) seq: u64,
+    /// A frame was requested after the first delivery, indicating ongoing capture.
+    activity: Activity,
     /// Buffer kind last reported by `capture-format`.
     pub(crate) format: Option<Kind>,
     /// The owner is gone; the session ends with its pending frame.
@@ -114,6 +122,7 @@ impl Session {
             slots: Vec::with_capacity(SLOTS),
             fence: None,
             seq: 0,
+            activity: Activity::Still,
             format: None,
             detached: false,
             window: None,
@@ -123,6 +132,21 @@ impl Session {
             protect: false,
             formats: Formats::Sdr,
         }
+    }
+
+    /// Report the transition from a still to continued capture once per session.
+    pub(crate) fn continue_sharing(&mut self) -> bool {
+        if self.is_sharing() || self.seq == 0 || self.content == Content::Cursor {
+            return false;
+        }
+
+        self.activity = Activity::Sharing;
+
+        true
+    }
+
+    pub(crate) fn is_sharing(&self) -> bool {
+        self.activity == Activity::Sharing
     }
 
     /// Whether frames copy the composed output from `State.frame`.

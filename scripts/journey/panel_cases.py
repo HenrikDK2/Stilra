@@ -9,6 +9,7 @@ from jeepney.io.blocking import open_dbus_connection
 from directory_events import MODIFY, DirectoryEvents
 from files_cases import appearance, click
 from portal_cases import register_app
+from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
 from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
 
@@ -203,7 +204,7 @@ def sharing_indicator(desktop):
 
             with consumer(desktop, cast, node, props) as lines:
                 stream_format(lines)
-                changed(desktop, rail, baseline)
+                desktop.region(rail, live_chip)
                 desktop.step("toggle capture privacy and restore the monitor sharing border")
                 active = desktop.region(border, lambda area: area.pixel(0, 0) == (242, 85, 90))
                 desktop.key("Super+Shift+p")

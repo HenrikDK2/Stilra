@@ -277,6 +277,10 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
             pending.buffer = Some(buffer);
             pending.wait_for_damage = wait_for_damage;
             pending.captured = true;
+
+            if session.continue_sharing() {
+                state.panel_session_started(data.session);
+            }
         }
     }
 
