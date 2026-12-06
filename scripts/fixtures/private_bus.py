@@ -5,8 +5,7 @@ import subprocess
 from contextlib import contextmanager
 from xml.sax.saxutils import escape
 
-from flow_session import line
-from session_io import phase
+from session_io import line, phase
 
 
 @contextmanager

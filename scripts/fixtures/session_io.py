@@ -1,6 +1,8 @@
 """Wait for the compositor's atomic rename of a completed PPM."""
 
+from collections import deque
 import os
+import re
 import signal
 import sys
 import time
@@ -12,6 +14,29 @@ from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 
 
 timings = None
+
+
+def line(stream, pattern):
+    """Read through a readiness marker and attach recent output on failure."""
+    tail = deque(maxlen=48)
+    name = {
+        b"entered": "client_startup",
+        b"frame done": "first_frame",
+        b"panel-frame-ready": "first_frame",
+    }.get(pattern)
+
+    try:
+        with phase(name):
+            for raw in stream:
+                tail.append(raw)
+
+                if re.search(pattern, raw):
+                    return raw
+    except TimeoutError as error:
+        error.add_note(f"waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
+        raise
+
+    raise AssertionError(f"EOF waiting for {pattern!r}\n" + b"".join(tail).decode(errors="replace"))
 
 
 def log_lines(path, stack):

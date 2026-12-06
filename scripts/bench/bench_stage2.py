@@ -283,8 +283,10 @@ def main(*, sandbox=False):
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     expanded = args.full or args.only or args.gpu_dmabuf
     count, repeats = (8, 1) if args.smoke else (SAMPLES if expanded else MINIMAL_SAMPLES, REPEATS)
+
     if args.smoke and args.area == "startup":
         count = 1
+
     suffix = "-software" if args.software_only else ""
 
     if args.gpu_dmabuf:
