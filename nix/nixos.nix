@@ -45,6 +45,7 @@ in {
     services.greetd.settings.general.source_profile = lib.mkDefault true;
     systemd.tmpfiles.rules = [
       "d /var/lib/stilra-greeter 0700 greeter greeter -"
+      "d /var/lib/stilra-greeter/cache 0700 greeter greeter -"
       "d /var/lib/stilra-greeter/logs 0700 greeter greeter -"
     ];
     services.greetd.settings.default_session = {
@@ -53,6 +54,7 @@ in {
         "${pkgs.systemd}/bin/systemd-cat" "--identifier=stilra-greeter"
         "${pkgs.coreutils}/bin/env"
         "XDG_STATE_HOME=/var/lib/stilra-greeter"
+        "XDG_CACHE_HOME=/var/lib/stilra-greeter/cache"
         "STILRA_LOG_DIR=/var/lib/stilra-greeter/logs"
         "XDG_DATA_DIRS=${config.services.displayManager.sessionData.desktops}/share:/run/current-system/sw/share:/usr/share"
       ] ++ lib.optional (greeter.users != []) "STILRA_GREETER_USERS=${lib.concatStringsSep " " greeter.users}" ++ [

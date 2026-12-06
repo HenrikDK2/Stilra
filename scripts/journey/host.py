@@ -24,6 +24,7 @@ from visuals import TIMEOUT_SCALE, first_map
 
 def run(root, binaries, renderer, cases, wide=False):
     setup = time.monotonic()
+    uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
@@ -80,7 +81,10 @@ def run(root, binaries, renderer, cases, wide=False):
                 )
 
         start_buses(stack, root, env)
-        start_audio_video(stack, env, child)
+
+        if uses_portal:
+            start_audio_video(stack, env, child)
+
         fixtures = binaries / "examples/panel-fixtures"
         peers = child(stack, [fixtures, "nm", "bluez", "power", "mpris"], env)
         ready = []
@@ -109,7 +113,10 @@ def run(root, binaries, renderer, cases, wide=False):
         assert display == f"wayland-stilra-{session.pid}", display
         env["WAYLAND_DISPLAY"] = display
         env["STILRA_SESSION"] = "1"
-        start_frontend(stack, env, child)
+
+        if uses_portal:
+            start_frontend(stack, env, child)
+
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio
         desktop.mapped(b'namespace="panel"')

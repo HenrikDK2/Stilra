@@ -8,6 +8,9 @@ guest checks that the target is active and queries the ScreenCast portal version
 through the frontend after login. The headless run opens a GTK dialog through
 Xwayland and checks its startup diagnostics.
 
+`greeter-choices` exercises authentication, restart, and session selection
+with the public desktop portal and PipeWire absent.
+
 `windows` wraps the compositor profile with keyboard input and checks two dumps
 for fresh retained samples and flat compositor residency.
 
@@ -156,6 +159,7 @@ overrides the wide default.
 | `files/thumbnails` | files-trash |
 | `files/trash` | files-trash |
 | `files/undo` | files-trash |
+| `greeter/input-after-restart` | greeter-choices |
 | `greeter/session-selection` | greeter-choices |
 | `greeter/wrong-password` | greeter-choices |
 | `lock/idle` | lock |
@@ -202,6 +206,9 @@ overrides the wide default.
 
 | Guest coverage | Subtest |
 | --- | --- |
+| The same greeter compositor draws after the late-loaded virtio GPU supplies a DRM output | display arrives at the greeter |
+| greetd gives the greeter a writable private cache | display arrives at the greeter |
+| `systemctl soft-reboot` starts a new greeter on the same kernel before real keyboard login | soft reboot at the greeter, authenticate at the greeter |
 | Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
 | Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
 | Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |

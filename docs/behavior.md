@@ -512,9 +512,11 @@ OpenVPN's auth dialog runs in external UI mode and supplies the fields required 
 
 ## Greeter
 
-The NixOS greetd session sends compositor and greeter diagnostics to the journal under `stilra-greeter`.
+The NixOS greetd session sends compositor and greeter diagnostics to the journal under `stilra-greeter` and uses `/var/lib/stilra-greeter/cache` for its private writable cache.
 
 `wm --greeter /absolute/path/to/stilra-greeter` runs the login screen on a private inherited Wayland connection. It uses fixed compositor settings and disables the public socket, Xwayland, application shortcuts, desktop companions, user configuration, and idle actions. wm exits with the greeter and stops it on compositor teardown. The live greeter uses the compositor's logind-managed KMS backend. On handoff it drops KMS and waits for logind to release session control before wm exits and greetd launches the selected session.
+
+At live KMS startup, wm tries GPU cards before the simpledrm firmware framebuffer unless a card is explicitly selected. When no matching output is connected, wm waits for DRM device events or shutdown. The first-present deadline starts after a matching mode is selected.
 
 See [greeter behavior](design/greeter.md#sign-in).
 

@@ -192,7 +192,8 @@ fn select(
 impl Plan {
     pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
         let Some(dir) = &opts.snapshot else {
-            let plan = Self::discover(opts, |path| Card::open(path, false))?;
+            let plan = Self::discover(opts, |path| Card::open(path, false))?
+                .ok_or("no matching connected output")?;
             let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
             let gpu = renderer.open("kms", size)?;
             println!(

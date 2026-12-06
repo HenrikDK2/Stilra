@@ -87,11 +87,13 @@ in pkgs.testers.nixosTest {
     documentation.man.enable = false;
     # Headless frame recordings use tmpfs, including 5120x1440 PPMs.
     virtualisation = { memorySize = 6144; cores = 2; qemu.options = [ "-vga virtio" "-device virtio-keyboard-pci" "-device virtio-mouse-pci" ]; };
+    # Bind the display only after the greeter starts so the driver generates real DRM events.
+    boot.blacklistedKernelModules = [ "virtio_gpu" ];
     # Under TCG, greetd can reach logind before udev has assigned the guest devices to the seat.
     systemd.services.greetd = {
       after = [ "systemd-udev-trigger.service" ];
       preStart = ''
-        ${config.systemd.package}/bin/udevadm wait --timeout=90 --settle /dev/dri/card0
+        ${config.systemd.package}/bin/udevadm settle --timeout=90
       '';
     };
     systemd.services.journey-logs = {
@@ -157,10 +159,32 @@ in pkgs.testers.nixosTest {
     logs = machine.shared_dir / "guest"
     guard = LogGuard(logs)
     with guard:
-        guard.begin("authenticate at the greeter", kms_rules)
+        guard.begin("display arrives at the greeter", kms_rules)
         machine.start()
-        with subtest("authenticate at the greeter"):
+        with subtest("display arrives at the greeter"):
+            event(r"category=kms msg=waiting for a connected DRM output", "SYSLOG_IDENTIFIER=stilra-greeter")
+            machine.succeed("test ! -e /dev/dri/card0")
+            compositor = r"pgrep -u greeter -x '(wm|\.wm-wrapped)'"
+            pid = machine.succeed(compositor).strip()
+            cache = "/var/lib/stilra-greeter/cache"
+            machine.succeed(f"grep -qzFx 'XDG_CACHE_HOME={cache}' /proc/{pid}/environ")
+            machine.succeed(f"runuser -u greeter -- test -w {cache}")
+            machine.succeed("${pkgs.kmod}/bin/modprobe virtio_gpu")
             greeter()
+            assert machine.succeed(compositor).strip() == pid
+        guard.begin("soft reboot at the greeter", kms_rules)
+        with subtest("soft reboot at the greeter"):
+            boot = machine.succeed("cat /proc/sys/kernel/random/boot_id")
+            invocation = machine.succeed("systemctl show -p InvocationID --value greetd.service")
+            after = after_now()
+            machine.execute("systemctl soft-reboot", check_return=False, check_output=False)
+            # The virtio console stays connected while its guest shell restarts.
+            machine.connected = False
+            machine.connect()
+            greeter(after)
+            assert machine.succeed("cat /proc/sys/kernel/random/boot_id") == boot
+            assert machine.succeed("systemctl show -p InvocationID --value greetd.service") != invocation
+        with subtest("authenticate at the greeter"):
             event(r"^Started User Manager for UID 1000\.$", "UNIT=user@1000.service")
             baseline = manager_environment()
             guard.begin("reject wrong password", [
