@@ -28,7 +28,8 @@ MACHINE_LOCK = f"{LOCK_DIRECTORY}/wm-bench.lock"
 SLOT_LOCK = f"{LOCK_DIRECTORY}/wm-bench-slot-{{}}.lock"
 PAIR_LOCK = f"{LOCK_DIRECTORY}/wm-bench-pair-{{}}.lock"
 QUEUE_LOCK = f"{LOCK_DIRECTORY}/wm-bench-queue.lock"
-QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-queue"
+# Old runners use a separate FIFO with blank tickets. Their machine and group locks still apply.
+QUEUE_DIRECTORY = Path(LOCK_DIRECTORY) / "wm-bench-slot-queue"
 QUEUE_POLL_SECONDS = 0.05
 LEGACY_CORES_PER_SLOT = 2
 ACTIVE = "WM_BENCH_SLOT_ACTIVE"
@@ -109,7 +110,8 @@ def ticket(candidates):
         sequence = max((int(path.name) for path in QUEUE_DIRECTORY.iterdir()), default=0) + 1
         path = QUEUE_DIRECTORY / str(sequence)
         owner = lock(path, fcntl.LOCK_EX)
-        owner.write(" ".join(map(str, candidates)) or EXCLUSIVE)
+        requested = " ".join(map(str, candidates)) or EXCLUSIVE
+        owner.write(f"{os.getpid()} {requested}\n")
         owner.flush()
 
     try:
@@ -132,14 +134,19 @@ def eligible_slots(own, candidates):
         if stale := lock(path, fcntl.LOCK_EX | fcntl.LOCK_NB):
             with stale:
                 path.unlink()
-        else:
-            requested = path.read_text().split()
 
-            # Old worktrees leave blank tickets. Honor their global queue position.
-            if not candidates or not requested or requested == [EXCLUSIVE]:
-                return None
+            continue
 
-            blocked.update(map(int, requested))
+        pid, *requested = path.read_text().split()
+
+        if not Path(f"/proc/{pid}").exists():
+            path.unlink()
+            continue
+
+        if not candidates or requested == [EXCLUSIVE]:
+            return None
+
+        blocked.update(map(int, requested))
 
     raise RuntimeError("benchmark ticket disappeared")
 
