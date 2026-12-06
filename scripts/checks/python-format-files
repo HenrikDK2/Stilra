@@ -64,6 +64,7 @@ packages/wm/wm-bench/src/desktop_component_frames.py
 packages/wm/wm-bench/src/desktop_game.py
 packages/wm/wm-bench/src/desktop_config.py
 packages/wm/wm-bench/src/desktop_core.py
+packages/wm/wm-bench/src/desktop_input.py
 packages/wm/wm-bench/src/desktop_wallpaper.py
 packages/wm/wm-bench/src/driver_latency.py
 packages/wm/wm-bench/src/driver_resources.py

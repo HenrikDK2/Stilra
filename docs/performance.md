@@ -47,7 +47,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
 - Separate CPU submission, GPU execution and presentation on the same worst frame.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
-- Use real GPU acquire fences. Match presentation feedback and animation cadence to display-clock flips.
+- Use real GPU acquire fences. Match feedback, animation cadence, and cursor-plane changes to display-clock flips.
 - Sample per-process idle memory, CPU and wakes after the desktop parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
 - Score CPU per event. Count shared workload samples once.

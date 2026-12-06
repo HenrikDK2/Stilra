@@ -38,11 +38,18 @@ pub(crate) enum Mode {
     ReadyMotion,
     /// Redraw on each key press and report the resulting frame callback.
     KeyFrames,
+    /// Redraw on each pointer press and report the resulting frame callback.
+    ClickFrames,
+    /// Ask for a frame callback on motion without attaching a new buffer.
+    CursorFrames,
 }
 
 impl Mode {
     pub(crate) fn bind_seat(self, seat: &wl_seat::WlSeat, queue: &QueueHandle<Surface>) {
-        if self == Self::ReadyMotion {
+        if matches!(
+            self,
+            Self::ReadyMotion | Self::ClickFrames | Self::CursorFrames
+        ) {
             seat.get_pointer(queue, ());
         } else {
             seat.get_keyboard(queue, ());
@@ -51,11 +58,14 @@ impl Mode {
 
     /// External drivers wait for this frame before issuing the next resize or key.
     pub(crate) fn report_driven_frame(self) -> bool {
-        if !matches!(self, Self::ResizeFrames | Self::KeyFrames) {
+        if !matches!(
+            self,
+            Self::ResizeFrames | Self::KeyFrames | Self::ClickFrames | Self::CursorFrames
+        ) {
             return false;
         }
 
-        if self == Self::KeyFrames {
+        if matches!(self, Self::KeyFrames | Self::ClickFrames) {
             println!("callback {}", stilra_sys::time::monotonic_ns());
         }
 
@@ -76,6 +86,8 @@ impl Mode {
             Some("ready-keys") => Self::ReadyKeys,
             Some("ready-motion") => Self::ReadyMotion,
             Some("key-frames") => Self::KeyFrames,
+            Some("click-frames") => Self::ClickFrames,
+            Some("cursor-frames") => Self::CursorFrames,
             _ => Self::Still,
         }
     }
@@ -89,6 +101,7 @@ impl Mode {
                 | Self::Commits
                 | Self::Step
                 | Self::KeyFrames
+                | Self::ClickFrames
         )
     }
 
@@ -103,27 +116,43 @@ impl Mode {
     /// One-shot work the next frame callback performs instead of committing.
     pub(crate) fn first_callback_action(self) -> FirstCallback {
         match self {
-            Self::ReadyKeys | Self::ReadyMotion => FirstCallback::ReportShown,
+            Self::ReadyKeys | Self::ReadyMotion | Self::CursorFrames => FirstCallback::ReportShown,
             Self::Gated => FirstCallback::WaitForStart,
             _ => FirstCallback::Commit,
         }
     }
 }
 
+impl Surface {
+    pub(crate) fn input_frame(&mut self, queue: &QueueHandle<Self>) {
+        let received = stilra_sys::time::monotonic_ns();
+        self.frame(queue);
+        println!("received {received}");
+    }
+}
+
 impl Dispatch<wl_pointer::WlPointer, ()> for Surface {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &wl_pointer::WlPointer,
         event: wl_pointer::Event,
         _: &(),
         _: &Connection,
-        _: &QueueHandle<Self>,
+        queue: &QueueHandle<Self>,
     ) {
         match event {
             wl_pointer::Event::Enter { .. } => println!("pointer-enter"),
-            wl_pointer::Event::Motion { .. } => {
+            wl_pointer::Event::Motion { .. } if state.mode == Mode::CursorFrames => {
+                state.surface.frame(queue, ());
+                state.surface.commit();
+            }
+            wl_pointer::Event::Motion { .. } if state.mode == Mode::ReadyMotion => {
                 println!("motion {}", stilra_sys::time::monotonic_ns());
             }
+            wl_pointer::Event::Button {
+                state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed),
+                ..
+            } if state.mode == Mode::ClickFrames => state.input_frame(queue),
             _ => {}
         }
     }

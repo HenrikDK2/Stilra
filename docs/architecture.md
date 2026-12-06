@@ -16,7 +16,7 @@ packages/<component>/<crate>/
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
       tests/support/  Wayland flow client fixtures, including packed RGBA dma-buf import and feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
-    wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
+    wm-bench/        bin `wm-bench`: key and pointer injection, delivery and fake KMS flip latency, resource measurement
       src/desktop_component_frames.py  editor, calibration, power menu and lock workloads
       src/desktop_game.py  fixed-refresh input-to-flip workload
                      `scripts/bench/bench_{churn,energy,energy_idle}.py`: Stage 2 lifecycle, light-load and per-process idle rows

@@ -26,12 +26,12 @@ delegate_noop!(Surface: ignore WpTearingControlV1);
 
 /// Benchmark client state: one surface, its buffers and the mode driving commits.
 pub(crate) struct Surface {
-    surface: wl_surface::WlSurface,
+    pub(super) surface: wl_surface::WlSurface,
     buffers: crate::buffers::Buffers,
     shm: wl_shm::WlShm,
     /// Bound when `WM_BENCH_BUFFER=udmabuf|gpu`: buffers go through linux-dmabuf.
     dmabuf: Option<ZwpLinuxDmabufV1>,
-    mode: Mode,
+    pub(super) mode: Mode,
     first_callback: FirstCallback,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
@@ -49,7 +49,7 @@ pub(crate) struct Surface {
 
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
-    fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
+    pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
         self.waiting_for_release = self
             .buffers
             .attach(&self.surface, queue_handle, self.sync.as_mut())
@@ -73,8 +73,11 @@ impl Surface {
                 .feedback(&self.surface, queue_handle, ());
         }
 
-        let commit_stamp = matches!(self.mode, Mode::Commits | Mode::KeyFrames)
-            .then(stilra_sys::time::monotonic_ns);
+        let commit_stamp = matches!(
+            self.mode,
+            Mode::Commits | Mode::KeyFrames | Mode::ClickFrames
+        )
+        .then(stilra_sys::time::monotonic_ns);
         self.surface.commit();
 
         if let Some(commit_stamp) = commit_stamp {
