@@ -12,7 +12,8 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
-from bench_suite import STARTUP_SAMPLES, area_arguments, row_area
+from bench_churn import MAX_CYCLES
+from bench_suite import STARTUP_SAMPLES, area_arguments
 
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")
@@ -41,6 +42,41 @@ PRIMARY = {
     "wakeups": "wakeups",
 }
 RESOURCE_METRICS = ("cpu_ns", "rss_kib", "pss_kib", "wakeups", "gpu_ns")
+MINIMAL_RESOURCE_AREAS = {"idle", "files", "panel", "swipe", "churn", "energy", "energy-idle"}
+
+
+def row_area(operation, effects):
+    """Identify rows in saved reports that predate explicit area metadata."""
+    if "game" in operation.lower():
+        return "game"
+
+    if operation.startswith("Idle "):
+        return "idle"
+
+    if operation.startswith("Swipe "):
+        return "swipe"
+
+    if operation.startswith("DMA-BUF"):
+        return "compose"
+
+    if "resize" in operation.lower():
+        return "resize"
+
+    return {
+        "Idle": "idle",
+        "Key press": "input",
+        "Pointer motion": "input",
+        "Cold first frame": "startup",
+        "Output share copy": "capture",
+        "ICC commit/frame": "color",
+        "ICC CPU/frame": "color",
+        "HDR ICC commit/frame": "color",
+        "HDR ICC CPU/frame": "color",
+        "Night light commit/frame": "color",
+        "Night light CPU/frame": "color",
+        "Uncorrected commit/frame": "color",
+        "Uncorrected CPU/frame": "color",
+    }.get(operation, "effects" if effects == "on" else "compose")
 
 
 def load(path):
@@ -61,7 +97,7 @@ def load(path):
         latency = row["latency_ns"]
         idle = key[0] in ("Idle", "Xwayland idle") or key[0].startswith("Idle ")
 
-        if run in rows[key] or (latency is None) != idle:
+        if run in rows[key] or (latency is None) != (idle or row.get("area") == "energy"):
             raise ValueError(f"{path}: invalid repeat {run} for {key}")
 
         operation, _, renderer, effects = key
@@ -74,6 +110,8 @@ def load(path):
             "Xwayland cold connect/frame"
         ):
             count = 1
+        elif areas[key] == "churn":
+            count = min(count, MAX_CYCLES)
 
         if latency and latency["n"] != count:
             raise ValueError(f"{path}: wrong sample count for {key}")
@@ -99,7 +137,7 @@ def load(path):
             report["schema"] == 2
             and not report.get("expanded")
             and operation != "Idle"
-            and areas[key] not in ("idle", "files", "panel", "swipe")
+            and areas[key] not in MINIMAL_RESOURCE_AREAS
         ):
             for metric in ("cpu_ns", "rss_kib", "pss_kib", "wakeups"):
                 metrics.pop(metric)

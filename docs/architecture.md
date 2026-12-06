@@ -18,6 +18,9 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
       src/desktop_game.py  fixed-refresh input-to-flip workload
+                     `scripts/bench/bench_{churn,energy,energy_idle}.py`: Stage 2 lifecycle, light-load and per-process idle rows
+                     `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
+                     `packages/wm/wm-bench/src/surface_probe.rs`: pending frame callback workload
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
       src/picker/host_configure.rs  picker surface configure handling

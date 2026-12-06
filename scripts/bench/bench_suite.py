@@ -16,6 +16,9 @@ from desktop_game import game_fixed_input
 from desktop_wallpaper import wallpaper
 from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland, xwayland_cadence
+from bench_churn import churn
+from bench_energy import blink, cursor, typing, video
+from bench_energy_idle import idle_desktop, idle_slideshow
 
 MINIMAL_SAMPLES = 8
 STARTUP_SAMPLES = 4
@@ -36,6 +39,9 @@ AREAS = (
     "idle",
     "xwayland",
     "components",
+    "churn",
+    "energy",
+    "energy-idle",
     *EXTERNAL_AREAS,
 )
 
@@ -241,11 +247,14 @@ def scenario_names(area=None):
     if area == "color":
         return sorted(scenario.__name__ for scenario in COLOR_WORKLOADS)
 
+    if area == "energy-idle":
+        return ["idle_desktop", "idle_slideshow"]
+
     scenarios = list(workloads("software"))
     scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
 
     return sorted(
-        (set(COMPONENT_SCENARIOS) if area is None else set())
+        (set(COMPONENT_SCENARIOS) | set(scenario_names("energy-idle")) if area is None else set())
         | {
             scenario.__name__
             for scenario, effects in scenarios
@@ -255,7 +264,9 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    return area in ("game", "color", "components") and set(names).issubset(scenario_names(area))
+    return area in ("game", "color", "components", "energy-idle") and set(names).issubset(
+        scenario_names(area)
+    )
 
 
 def selected_workloads(size, renderer, full, area, only):
@@ -292,6 +303,27 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area == "color":
             return
+
+    if area == "churn":
+        if size == NARROW:
+            yield churn, "off", area
+
+        return
+
+    if area == "energy":
+        for scenario in (short_idle, cursor, blink, video, typing):
+            yield scenario, "off", area
+
+        return
+
+    if area == "energy-idle":
+        if size == NARROW and (not only or "idle_desktop" in only):
+            yield idle_desktop, "off", area
+
+        if not only or "idle_slideshow" in only:
+            yield idle_slideshow, "off", area
+
+        return
 
     if area == "video":
         yield video_scaled, "off", area
@@ -374,37 +406,3 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area is None or owner == area:
             yield scenario, effects, owner
-
-
-def row_area(operation, effects):
-    """Identify rows in saved reports that predate explicit area metadata."""
-    if "game" in operation.lower():
-        return "game"
-
-    if operation.startswith("Idle "):
-        return "idle"
-
-    if operation.startswith("Swipe "):
-        return "swipe"
-
-    if operation.startswith("DMA-BUF"):
-        return "compose"
-
-    if "resize" in operation.lower():
-        return "resize"
-
-    return {
-        "Idle": "idle",
-        "Key press": "input",
-        "Pointer motion": "input",
-        "Cold first frame": "startup",
-        "Output share copy": "capture",
-        "ICC commit/frame": "color",
-        "ICC CPU/frame": "color",
-        "HDR ICC commit/frame": "color",
-        "HDR ICC CPU/frame": "color",
-        "Night light commit/frame": "color",
-        "Night light CPU/frame": "color",
-        "Uncorrected commit/frame": "color",
-        "Uncorrected CPU/frame": "color",
-    }.get(operation, "effects" if effects == "on" else "compose")

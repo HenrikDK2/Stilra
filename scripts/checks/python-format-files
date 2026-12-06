@@ -126,6 +126,10 @@ scripts/dev/seed-target.py
 scripts/dev/sandbox
 scripts/bench/bench_area_apps.py
 scripts/bench/bench_components.py
+scripts/bench/bench_churn.py
+scripts/bench/bench_energy.py
+scripts/bench/bench_energy_idle.py
+scripts/fixtures/callback_probe.py
 scripts/bench/bench_resources.py
 scripts/bench/bench_idle.py
 scripts/bench/bench_color.py

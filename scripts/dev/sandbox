@@ -115,6 +115,8 @@ def run():
         "/workspace",
     ]
     args.extend(("--dev-bind-try", "/dev/udmabuf", "/dev/udmabuf"))
+    powercap = "/sys/devices/virtual/powercap"
+    args.extend(("--ro-bind-try", powercap, powercap))
     nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
 
     if nodes and os.environ.get("JOURNEY_GPU") != "cpu":
