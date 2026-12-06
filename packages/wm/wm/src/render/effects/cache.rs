@@ -2,7 +2,7 @@ mod batch;
 mod build;
 mod prewarm;
 use super::blur::{Grid, TILE};
-use super::sample::{Source, opaque};
+use super::sample::{SampleCache, SampledTile, Source, opaque};
 use super::tile::{Entry, PendingBackdrop};
 use crate::{
     render::Damage,
@@ -184,6 +184,7 @@ impl Cache {
         }
 
         let mut recomputed = self.cold_wallpaper(scene, s, area, tiles);
+        let mut samples = SampleCache::default();
 
         for ty in area.y / TILE..(area.y + area.h + TILE - 1) / TILE {
             for tx in area.x / TILE..(area.x + area.w + TILE - 1) / TILE {
@@ -216,10 +217,10 @@ impl Cache {
                     && !s.blur_limited()
                     && self.warmed.insert((s.id, s.effects.blur, s.effects.frost))
                 {
-                    recomputed += self.warm(scene, s);
+                    recomputed += self.warm(scene, s, &mut samples);
                 }
 
-                let (entry, fresh) = self.tile(scene, s, x, y);
+                let (entry, fresh) = self.tile(scene, s, x, y, &mut samples);
                 recomputed += u64::from(fresh);
                 entry.blend(s, r, x, y, frame, stride);
             }
