@@ -134,6 +134,12 @@ def run(root, binaries, renderer, cases, wide=False):
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio
         desktop.mapped(b'namespace="panel"')
+        if "WM_TEST_KMS_TRACE" in env:
+            startup = next(
+                row for row in desktop.log.read_text().splitlines()
+                if f'component=wm category=startup session="{display}" ' in row
+            )
+            desktop.compositor_pid = int(startup.split(" pid=", 1)[1].split()[0])
         selection = f'category=renderer renderer="{renderer}" backend="headless"'
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
         print(selected.split("category=renderer ", 1)[1], flush=True)

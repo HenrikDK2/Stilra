@@ -30,7 +30,10 @@ and checks that the ext region draws and the connection survives.
 
 `windows` checks paint damage, compose time and fake KMS flip cadence during
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
-and scale 1.15. After logout it checks the Vulkan compose stage records.
+and scale 1.15. It attributes missed vblanks to host starvation only when the
+compositor thread's scheduler samples show a run-queue wait longer than a
+refresh covering that vblank. Other misses count against the 95% target.
+After logout it checks the Vulkan compose stage records.
 
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.

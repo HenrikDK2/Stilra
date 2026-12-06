@@ -16,6 +16,7 @@ def environment(root, binaries, renderer, *, scale="1.15"):
             "XDG_DATA_DIRS",
             "VK_DRIVER_FILES",
             "XCURSOR_PATH",
+            "WM_TEST_KMS_DRAG_STALL_MS",
         )
         if key in os.environ
     }

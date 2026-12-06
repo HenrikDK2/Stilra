@@ -6,7 +6,7 @@ mod seat;
 use super::{Options, Phase, plan::vrr, timing};
 
 use crate::{state::State, trace::Event};
-use std::io;
+use std::{io, time::Duration};
 use stilra_sys::{
     drm::FlipEvent,
     event::{Poll, Timer},
@@ -33,6 +33,7 @@ pub(crate) struct Clock {
     sequence: u32,
     cursor: Option<wm_core::layout::Rect>,
     measure: bool,
+    drag_stall: Option<Duration>,
 }
 
 impl Options {
@@ -55,6 +56,11 @@ impl Options {
             sequence: 0,
             cursor: None,
             measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
+            drag_stall: std::env::var("WM_TEST_KMS_DRAG_STALL_MS")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .filter(|millis| *millis != 0)
+                .map(Duration::from_millis),
         })
     }
 }
@@ -220,6 +226,12 @@ impl Clock {
                 .trace
                 .push(Event::Number("kms-latch", self.sequence.into()));
             if state.gpu.is_some() {
+                if let Some(delay) = self.drag_stall
+                    && state.drag.is_some()
+                {
+                    std::thread::sleep(delay);
+                }
+
                 if state.dirty.is_empty() {
                     state.dirty.add(state.bounds());
                 }
