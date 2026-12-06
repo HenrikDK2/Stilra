@@ -274,6 +274,10 @@ pub(crate) fn convert(state: &mut State) {
         return;
     };
 
+    let _icc = output
+        .icc
+        .as_ref()
+        .and_then(|_| stilra_trace::profile::span!("icc"));
     let full = output.frame.len() != state.frame.len();
 
     if full {

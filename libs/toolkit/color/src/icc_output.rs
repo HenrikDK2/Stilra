@@ -152,8 +152,18 @@ fn sdr_matrix(transform: &Transform) -> SdrMatrix {
             [r, g, b, 0.]
         })
     }));
-    let encode = (SdrMatrix::CODE_BASE + 1..=peak.to_bits() >> CODE_SHIFT).map(|bin| {
+    let last = peak.to_bits() >> CODE_SHIFT;
+    let encode = (0..SdrMatrix::CODE_BINS as u32).map(|bin| {
         let start = bin << CODE_SHIFT;
+
+        if bin <= SdrMatrix::CODE_BASE {
+            return start.wrapping_neg();
+        }
+
+        if bin > last {
+            return (255_u32 << CODE_SHIFT).wrapping_sub(start);
+        }
+
         let low = rows.sdr_code(f32::from_bits(start));
         let next = rows.sdr_code(f32::from_bits(start + BIN_SIZE - 1));
         let mut right = BIN_SIZE;
@@ -174,12 +184,16 @@ fn sdr_matrix(transform: &Transform) -> SdrMatrix {
         }
 
         // Crossing the threshold carries into the next code.
-        ((u32::from(low) + 1) << CODE_SHIFT) - right
+        (((u32::from(low) + 1) << CODE_SHIFT) - right).wrapping_sub(start)
     });
 
     SdrMatrix::new(
         contributions,
-        std::iter::once(0).chain(encode).collect(),
+        encode
+            .collect::<Vec<_>>()
+            .into_boxed_slice()
+            .try_into()
+            .expect("SDR encoder table length"),
         shader.dst_y,
         peak,
     )
