@@ -12,6 +12,7 @@ compose->consumer wake latency and wm-portal CPU per frame with continuous
 full-damage and typing content. Not part of `just check`: it needs daemons.
 """
 
+import json
 import os
 import re
 import select
@@ -19,6 +20,7 @@ import signal
 import subprocess as sp
 import sys
 import time
+from bisect import bisect_right
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -29,7 +31,7 @@ from session_io import dump_frame
 from share_real_portal import Bus, Cast
 from share_real_sandbox import REPO, Sandbox
 
-from bench_session import stats
+from bench_stats import counters, peak_rss_kib, pss, stats
 
 SIZES = ("1920x1080", "5120x1440")
 PICK = "0 output:WM-1"
@@ -136,7 +138,7 @@ def open_stream(sandbox, output):
     # `size` is the source in compositor coordinates, not the stream's pixels.
     assert tuple(properties["size"]) == output, properties
     assert properties["source_type"] == 1, properties
-    print(f"  stream node={node} {properties}")
+    print(f"  stream node={node} {properties}", file=sys.stderr)
 
     return cast, node, properties
 
@@ -232,38 +234,104 @@ def damaged_share(frame, stream):
     return area / (stream[0] * stream[1])
 
 
-def bench(sandbox, binary, output, content, dmabuf=False):
+def read_commits(stdout, commits):
+    raw = os.read(stdout.fileno(), 65536) if select.select([stdout], [], [], 0)[0] else b""
+
+    for line in raw.splitlines():
+        if line.startswith(b"commit "):
+            commits.append(int(line.split()[1]))
+
+
+def bench(sandbox, binary, output, content, dmabuf=False, count=FRAMES, native=False):
     """Per consumer frame: compose->wake µs, damaged share, repeated pts; portal CPU µs/frame."""
     surface = sandbox.spawn(
         "surface",
-        [sandbox.bin / "wm-bench", "surface", "animate"],
+        [sandbox.bin / "wm-bench", "surface", "commits" if native else "animate"],
         env=CONTENT[content],
         stdout=sp.PIPE,
+        bufsize=0,
     )
     line(surface.stdout, b"enter")
     cast, node, properties = open_stream(sandbox, output)
     serial = properties.get("pipewire-serial", node)
     consumer = Consumer(sandbox, binary, cast.remote(), serial, [], dmabuf)
     format_line = consumer.expect("format")
-    assert format_line.endswith("modifier=0x0" if dmabuf else "modifier=none"), format_line
+    width, height = output if native else stream_size(output)
+    modifier = "0x0" if dmabuf else "none"
+    assert format_line == f"format {width}x{height} fmt=BGRx modifier={modifier}", format_line
     portal = sandbox.portal_pid()
+
+    commits = []
 
     for _ in range(WARMUP):
         consumer.frame()
+        if native:
+            read_commits(surface.stdout, commits)
 
+    before = counters(sandbox.wm.pid)
     cpu = schedstat_ns(portal)
-    frames = [consumer.frame() for _ in range(FRAMES)]
+    frames = []
+
+    for _ in range(count):
+        frames.append(consumer.frame())
+        if native:
+            read_commits(surface.stdout, commits)
+
     cpu = schedstat_ns(portal) - cpu
+    after = counters(sandbox.wm.pid)
+    pss_kib = pss(sandbox.wm.pid) + pss(portal)
+    rss_kib = peak_rss_kib(sandbox.wm.pid) + peak_rss_kib(portal)
     consumer.stop()
     cast.close()
     surface.kill()
 
-    hops = [(int(frame["wake"]) - int(frame["pts"])) / 1000 for frame in frames]
-    damage = sum(damaged_share(frame, stream_size(output)) for frame in frames) / FRAMES
+    latency = [int(frame["wake"]) - int(frame["pts"]) for frame in frames]
+    hops = [sample / 1000 for sample in latency]
+
+    if native:
+        indices = [bisect_right(commits, int(frame["pts"])) - 1 for frame in frames]
+        assert min(indices) >= 0, "missing surface commits before timed capture"
+        latency = [int(frame["wake"]) - commits[index] for frame, index in zip(frames, indices)]
+
+    damage = sum(damaged_share(frame, (width, height)) for frame in frames) / count
     # A repeated pts is the same composed frame delivered again.
     repeats = sum(1 for older, newer in zip(frames, frames[1:]) if older["pts"] == newer["pts"])
 
-    return dict(hop=stats(hops), cpu=cpu / FRAMES / 1000, damage=damage, repeats=repeats)
+    return dict(
+        hop=stats(hops),
+        cpu=cpu / count / 1000,
+        damage=damage,
+        repeats=repeats,
+        latency_ns=stats(latency),
+        cpu_ns_per_frame=(after.cpu_ns - before.cpu_ns + cpu) // count,
+        pss_kib=pss_kib,
+        rss_kib=rss_kib,
+        wakeups=after.voluntary_switches - before.voluntary_switches,
+    )
+
+
+def suite(bin_dir, size, renderer, count):
+    output = tuple(int(n) for n in size.split("x"))
+    binary = bin_dir.parent / "share-real/consumer"
+
+    if not binary.exists():
+        binary = build_consumer(bin_dir)
+
+    memories = [False]
+
+    if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
+        memories.append(True)
+
+    for dmabuf in memories:
+        config = DMABUF_CONFIG if dmabuf else None
+        with Sandbox(
+            bin_dir, size, f"{PICK} size=native", config=config, renderer=renderer
+        ) as sandbox:
+            for content in CONTENT:
+                row = bench(sandbox, binary, output, content, dmabuf, count, native=True)
+                memory = "DmaBuf" if dmabuf else "MemFd"
+                row["operation"] = f"Commit to PipeWire ({content}, {memory})"
+                print(json.dumps(row), flush=True)
 
 
 def run(bin_dir, binary, size, with_bench):
@@ -311,6 +379,12 @@ def run_dmabuf(bin_dir, binary, size, with_bench):
 
 def main():
     bin_dir = Path(sys.argv[1]).resolve()
+
+    if sys.argv[2:3] == ["--suite"]:
+        size, renderer, count = sys.argv[3:]
+        suite(bin_dir, size, renderer, int(count))
+        return
+
     with_bench = "--bench" in sys.argv
     binary = build_consumer(bin_dir)
     rows = []

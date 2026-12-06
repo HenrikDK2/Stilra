@@ -12,6 +12,7 @@ from bench_deadline import phase
 
 SNAPSHOT_BINARIES = ("wm", "wm-bench", "wallpaper")
 FLOW_CLIENT = "examples/flow-client"
+PORTAL_FRONTEND = "examples/portal-frontend"
 WALLPAPER_KERNELS = "examples/wallpaper-kernels"
 MPRIS_EVENTS = "examples/mpris-events"
 COMPONENT_CLIENTS = {
@@ -22,6 +23,7 @@ COMPONENT_CLIENTS = {
 }
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
 COMPANIONS = {
+    "capture": ("wm-portal", "screenshot"),
     "churn": ("files",),
     "energy-idle": (
         "files",
@@ -103,6 +105,7 @@ class Snapshot:
                 *companions,
                 WALLPAPER_KERNELS,
                 MPRIS_EVENTS,
+                PORTAL_FRONTEND,
                 *COMPONENT_CLIENTS.values(),
             )
             if (self.directory / name).is_file()
@@ -126,6 +129,7 @@ def build_release(input_trace, examples):
             *(["--features", "wm/input-trace"] if input_trace else []),
             "--example",
             "flow-client",
+            *(["--example", "portal-frontend"] if PORTAL_FRONTEND in examples else []),
         ],
         check=True,
     )
@@ -168,7 +172,7 @@ def build_release(input_trace, examples):
 def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None):
     """Build or reuse a release, then copy its binaries below `out/release`."""
     snapshot = Snapshot(out / "release", prebuilt=release is not None)
-    examples = ()
+    examples = (PORTAL_FRONTEND,) if area == "capture" else ()
     clients = ()
 
     if area == "components":

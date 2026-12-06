@@ -15,7 +15,7 @@ from bench_report import hostname_hash, make_stage2_report as make_report, recor
 from bench_stage2_host import claim_stage2, run_sandboxed
 from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
-from bench_area_apps import app_rows
+from bench_area_apps import app_rows, capture_app_rows
 from bench_components import mpris_rows, wallpaper_rows
 from bench_suite import (
     DEFAULT_GAME_ROWS,
@@ -198,6 +198,9 @@ def capture_rows(
 
             if not only or "mpris_events" in only:
                 yield from mpris_rows(snapshot, count, repeats, first)
+
+    if area == "capture" and not only:
+        yield from capture_app_rows(snapshot.directory, renderers, count, repeats, first)
 
 
 def paired_reports(

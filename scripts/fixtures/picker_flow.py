@@ -33,17 +33,7 @@ BUS_POLICY = """<allow send_destination="*" eavesdrop="true"/>
 
 
 @contextmanager
-def bus():
-    """A private session bus; yields its address."""
-    with (
-        tempfile.TemporaryDirectory(prefix="wm-bus-") as directory,
-        private_bus(Path(directory), policy=BUS_POLICY) as address,
-    ):
-        yield address
-
-
-@contextmanager
-def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
+def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1, renderer=None):
     """Headless wm that spawns the real wm-portal on a private bus.
 
     The portal's protocol debug goes to its own FIFO (`s.portal_log`): sharing
@@ -51,7 +41,11 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
     """
     portal = str(BIN / "wm-portal")
 
-    with bus() as address, tempfile.TemporaryDirectory(prefix="wm-portal-log-") as directory:
+    with (
+        tempfile.TemporaryDirectory(prefix="wm-bus-") as bus_dir,
+        private_bus(Path(bus_dir), policy=BUS_POLICY) as address,
+        tempfile.TemporaryDirectory(prefix="wm-portal-log-") as directory,
+    ):
         fifo = Path(directory) / "log"
         os.mkfifo(fifo)
         # Read-write open never blocks; the portal's redirect then finds a reader.
@@ -65,6 +59,7 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
         }
 
         with session(
+            *(("--renderer", renderer) if renderer else ()),
             "--size",
             f"{size[0]}x{size[1]}",
             "--outputs",
@@ -76,7 +71,8 @@ def picker_session(config=FONT_CONFIG, env=None, size=SIZE, outputs=1):
 
             # wm's protocol debug on stderr is read late, if at all: a full 64 KiB pipe blocks
             # wm. Every advertised global lengthens each client's registry dump.
-            fcntl.fcntl(s.wm.stderr.fileno(), F_SETPIPE_SZ, 1 << 20)
+            if environment["WAYLAND_DEBUG"]:
+                fcntl.fcntl(s.wm.stderr.fileno(), F_SETPIPE_SZ, 1 << 20)
 
             # Requests need a portal that owns its bus name.
             line(log, rb"-> wm_share_v1@\d+\.ready")
