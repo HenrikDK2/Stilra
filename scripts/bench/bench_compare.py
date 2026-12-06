@@ -13,7 +13,8 @@ import tempfile
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
 from bench_churn import MAX_CYCLES
-from bench_suite import STARTUP_SAMPLES, area_arguments
+from bench_idle import STARTUP_SAMPLES
+from bench_suite import area_arguments
 
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")

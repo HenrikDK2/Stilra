@@ -183,3 +183,13 @@ def reload(config, source, lines, pidfd, dump):
                 break
 
         dump_frame(pidfd, dump)
+
+
+WORKLOADS = (cadence, single_busy, drag, replug)
+SCENARIOS = sorted(scenario.__name__ for scenario in WORKLOADS)
+
+
+def workloads(only):
+    for scenario in WORKLOADS:
+        if not only or scenario.__name__ in only:
+            yield scenario, "off", "multimonitor"

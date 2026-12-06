@@ -11,12 +11,27 @@ from jeepney import HeaderFields, MessageType, message_bus, new_method_return
 import bench_session as bench
 from bench_deadline import scenario_deadline
 from bench_xwayland import XWaylandRun
+from desktop_core import events
 
 LOGIN = "org.freedesktop.login1"
 AUTHORITY = "org.freedesktop.PolicyKit1"
 NETWORK_MANAGER = "org.freedesktop.NetworkManager"
 IDLE_SETTLE_SECONDS = 0.1
 IDLE_SECONDS = 2
+STARTUP_SAMPLES = 4
+
+
+def cold_start(_count):
+    """Time fresh compositor processes through their first headless frame."""
+    samples = []
+
+    for _ in range(STARTUP_SAMPLES):
+        with bench.session(trace=True) as session:
+            trace = events(session)
+            first = next(stamp for stamp, name, _ in trace if name == "frame")
+            samples.append(first - session.started_ns)
+
+    return {"Cold first frame": samples}
 
 
 def idle(_count, seconds=IDLE_SECONDS, *, x11=False, desktop=False):

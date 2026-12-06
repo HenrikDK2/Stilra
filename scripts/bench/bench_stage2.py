@@ -17,15 +17,14 @@ from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
 from bench_area_apps import app_rows
 from bench_components import mpris_rows, wallpaper_rows
+from bench_idle import STARTUP_SAMPLES, cold_start
 from bench_suite import (
     DEFAULT_GAME_ROWS,
     EXTERNAL_AREAS,
     GPU_GAME_WORKLOADS,
     MINIMAL_SAMPLES,
-    STARTUP_SAMPLES,
     area_accepts_selection,
     area_arguments,
-    cold_start,
     scenario_names,
     churn,
     selected_workloads,

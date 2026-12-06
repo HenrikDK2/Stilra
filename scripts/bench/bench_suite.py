@@ -6,10 +6,10 @@ from shutil import which
 import subprocess as sp
 from unittest.mock import patch
 
+import bench_multimonitor
 import bench_session as bench
 from bench_color import COLOR_WORKLOADS
-from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
-from bench_multimonitor import cadence, drag, replug, single_busy
+from bench_idle import cold_start, desktop_idle, idle, short_idle, xwayland_idle
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
@@ -22,7 +22,6 @@ from bench_energy import blink, cursor, typing, video
 from bench_energy_idle import idle_desktop, idle_slideshow
 
 MINIMAL_SAMPLES = 8
-STARTUP_SAMPLES = 4
 NARROW = "1920x1080"
 WIDE = "5120x1440"
 AREA_ALIASES = {"blur": "effects", "icc": "color"}
@@ -139,19 +138,6 @@ def workloads(renderer):
     yield game_input_cell_loaded, "off"
 
 
-def cold_start(_count):
-    """Time fresh compositor processes through their first headless frame."""
-    samples = []
-
-    for _ in range(STARTUP_SAMPLES):
-        with bench.session(trace=True) as session:
-            trace = events(session)
-            first = next(stamp for stamp, name, _ in trace if name == "frame")
-            samples.append(first - session.started_ns)
-
-    return {"Cold first frame": samples}
-
-
 def capture_copy(count, kind="shm"):
     """Time the compositor copy for full-output SHM sharing."""
     with patch.dict(os.environ, {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"}):
@@ -241,12 +227,9 @@ def workload_area(scenario, effects):
     }[scenario]
 
 
-MULTIMONITOR_WORKLOADS = (cadence, single_busy, drag, replug)
-
-
 def scenario_names(area=None):
     if area == "multimonitor":
-        return sorted(scenario.__name__ for scenario in MULTIMONITOR_WORKLOADS)
+        return bench_multimonitor.SCENARIOS
 
     if area == "components":
         return COMPONENT_SCENARIOS
@@ -277,9 +260,7 @@ def area_accepts_selection(area, names):
 
 def selected_workloads(size, renderer, full, area, only):
     if area == "multimonitor":
-        for scenario in MULTIMONITOR_WORKLOADS:
-            if not only or scenario.__name__ in only:
-                yield scenario, "off", area
+        yield from bench_multimonitor.workloads(only)
 
         return
 
