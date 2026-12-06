@@ -4,7 +4,56 @@ import os
 from pathlib import Path
 
 from files_drag_trash import click, open_path
-from visuals import deadline
+from visuals import deadline, field_caret
+
+
+FIELD_SELECTION = bytes((43, 82, 125))
+
+
+def edit_path(desktop, trace, focus):
+    desktop.step("see the Files location caret, focus border and selection")
+    bounds = (0, 0, 1450, 78)
+
+    def find_caret(frame):
+        return field_caret(frame, focus)
+
+    before = desktop.until_frame(
+        lambda frame: find_caret(frame.crop(*bounds)) is not None,
+        trigger=lambda: desktop.key("Ctrl+l"),
+    ).crop(*bounds)
+    initial = find_caret(before)
+    typed = desktop.until_frame(
+        lambda frame: (caret := find_caret(frame.crop(*bounds))) is not None and caret > initial,
+        trigger=lambda: desktop.text("W"),
+    ).crop(*bounds)
+    caret = find_caret(typed)
+    desktop.region(
+        bounds,
+        lambda frame: find_caret(frame) is None and focus * 32 in frame.data,
+    )
+    trace(b"files-caret-idle")
+    desktop.region(bounds, lambda frame: find_caret(frame) == caret)
+    desktop.until_frame(
+        lambda frame: FIELD_SELECTION * 32 in frame.crop(*bounds).data,
+        trigger=lambda: desktop.key("Shift+Home"),
+    )
+
+    def cut():
+        desktop.key("Ctrl+x")
+        trace(b"files-clipboard set")
+
+    desktop.until_frame(
+        lambda frame: (
+            focus * 32 in (pixels := frame.crop(*bounds).data)
+            and FIELD_SELECTION * 32 not in pixels
+        ),
+        trigger=cut,
+    )
+    desktop.until_frame(
+        lambda frame: find_caret(frame.crop(*bounds)) == caret,
+        trigger=lambda: desktop.key("Ctrl+v"),
+    )
+    desktop.key("Escape")
 
 
 def seed_path_expansion(home, config):
@@ -107,6 +156,7 @@ def inspect_breadcrumb(desktop, listed):
     ]
     assert abs((left - changed_x[0]) - (changed_x[-1] - right)) <= 1, changed_x
     assert hovered.pixel(current_x, sample_y) == idle.pixel(current_x, sample_y)
+
     with deadline("Files crumbs did not open their folders"):
         click(desktop, current_x, y)
         listed(current)
@@ -114,6 +164,7 @@ def inspect_breadcrumb(desktop, listed):
         listed(parent)
         click(desktop, (root_left + root_right) // 2, y)
         listed(Path("/"))
+
     desktop.pointer("move 120 380")
     desktop.key("Alt+Home")
     listed(desktop.home)

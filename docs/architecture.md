@@ -57,6 +57,7 @@ packages/<component>/<crate>/
   file-manager/
     files/           bin `files`: standalone file manager
       src/app/input/item_click.rs  pointer press and animation damage for file items
+      src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device

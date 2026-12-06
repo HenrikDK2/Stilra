@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
-from files_breadcrumb import expand_path_field, inspect_breadcrumb, seed_path_expansion
+from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_drag_trash import (
     FOCUS,
     click,
@@ -30,7 +30,6 @@ from files_launch import install_mime_apps, verify_default, install_run_app, kee
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
-    edit_path,
     inspect_details,
     inspect_grid_pitch,
     inspect_menu,

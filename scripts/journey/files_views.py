@@ -5,7 +5,7 @@ import re
 from files_drag_trash import LIST_SOFT, click, open_path
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
-from visuals import deadline, field_caret
+from visuals import deadline
 
 
 SELECTION = (43, 82, 125)
@@ -63,52 +63,6 @@ def rename_text(desktop, trace):
     trace(b"files-clipboard set")
     assert desktop.run("wl-paste", "--type", "text/plain").strip() == b"wrong"
     desktop.text("renamed")
-
-
-def edit_path(desktop, trace, focus):
-    desktop.step("see the Files location caret, focus border and selection")
-    bounds = (0, 0, 1450, 78)
-
-    def find_caret(frame):
-        return field_caret(frame, focus)
-
-    before = desktop.until_frame(
-        lambda frame: find_caret(frame.crop(*bounds)) is not None,
-        trigger=lambda: desktop.key("Ctrl+l"),
-    ).crop(*bounds)
-    initial = find_caret(before)
-    typed = desktop.until_frame(
-        lambda frame: (caret := find_caret(frame.crop(*bounds))) is not None and caret > initial,
-        trigger=lambda: desktop.text("W"),
-    ).crop(*bounds)
-    caret = find_caret(typed)
-    desktop.region(
-        bounds,
-        lambda frame: find_caret(frame) is None and focus * 32 in frame.data,
-    )
-    trace(b"files-caret-idle")
-    desktop.region(bounds, lambda frame: find_caret(frame) == caret)
-    desktop.until_frame(
-        lambda frame: bytes(SELECTION) * 32 in frame.crop(*bounds).data,
-        trigger=lambda: desktop.key("Shift+Home"),
-    )
-
-    def cut():
-        desktop.key("Ctrl+x")
-        trace(b"files-clipboard set")
-
-    desktop.until_frame(
-        lambda frame: (
-            focus * 32 in (pixels := frame.crop(*bounds).data)
-            and bytes(SELECTION) * 32 not in pixels
-        ),
-        trigger=cut,
-    )
-    desktop.until_frame(
-        lambda frame: find_caret(frame.crop(*bounds)) == caret,
-        trigger=lambda: desktop.key("Ctrl+v"),
-    )
-    desktop.key("Escape")
 
 
 def details_selection(frame):

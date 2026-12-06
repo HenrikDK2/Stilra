@@ -1,9 +1,8 @@
+mod query;
+
 use std::path::{Path, PathBuf};
 
-use files_ops::{
-    lanes::Priority,
-    loader::{PathQuery, Task},
-};
+use files_ops::loader::PathQuery;
 
 use stilra_app::{
     ui::{
@@ -115,23 +114,6 @@ pub(super) enum EditTarget {
 }
 
 impl super::App {
-    pub(super) fn path_expanded(&mut self, path: PathBuf, query: PathQuery) {
-        if !self.pathbar.query_active(&query) {
-            return;
-        }
-
-        if query.complete {
-            self.lanes.load(
-                self.navigation.generation,
-                self.mounts.device(&path),
-                Priority::Visible,
-                Task::Complete(path, query),
-            );
-        } else {
-            self.navigate(path, Direction::Visit);
-        }
-    }
-
     pub(super) fn path_pointer(&mut self, event: PointerEvent) -> bool {
         let crumbs = &mut self.pathbar.crumbs;
 
