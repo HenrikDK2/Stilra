@@ -20,7 +20,14 @@ from files_fixture import (
 from files_launch import install_run_app, keep_run_app, run_files
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
-from files_views import edit_path, inspect_details, inspect_menu, inspect_views, inspect_zoom, rename_text
+from files_views import (
+    edit_path,
+    inspect_details,
+    inspect_menu,
+    inspect_views,
+    inspect_zoom,
+    rename_text,
+)
 from shell_cases import changed
 
 
