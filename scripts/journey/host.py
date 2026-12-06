@@ -267,7 +267,8 @@ def suite(binaries, cases):
 
     if "logs" in cases:
         # A writable mount of the target would expose this pretend host log directory.
-        target = Path(binaries).resolve().parent
+        target = Path(__file__).resolve().parents[2] / ".target"
+        target.mkdir(exist_ok=True)
 
         with tempfile.TemporaryDirectory(dir=target) as host_logs:
             marker = Path(host_logs) / "wm.log"

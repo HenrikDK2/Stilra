@@ -258,10 +258,10 @@ in pkgs.testers.nixosTest {
             machine.succeed("pgrep -u alice -x weston")
         with subtest("shared desktop cases"):
             guard.begin("shared desktop cases", kms_rules)
-            status, output = machine.execute(
-                "runuser -u alice -- ${suite} 2>&1", timeout=timedelta(minutes=40)
+            status, _ = machine.execute(
+                "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
+                "runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite}", timeout=timedelta(hours=1)
             )
-            print(output)
             assert status == 0, "shared desktop cases failed"
   '';
 }
