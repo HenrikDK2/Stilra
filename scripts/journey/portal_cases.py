@@ -1,6 +1,7 @@
 """Screenshot, color picking and global shortcuts through the private portal."""
 
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 from itertools import islice
@@ -10,6 +11,7 @@ from urllib.parse import unquote, urlsplit
 from jeepney import DBusAddress, MatchRule, new_method_call
 from jeepney.low_level import MessageType
 from session_io import log_lines
+from visuals import config_edit, deadline, first_map, outline_bounds
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS / "bench"))
@@ -67,6 +69,44 @@ def check_screenshot(shot):
 
 
 def portal(desktop):
+    desktop.step("read dark appearance through the Settings portal")
+
+    with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+        settings = "org.freedesktop.portal.Settings"
+        appearance = "org.freedesktop.appearance"
+        assert bus.call("ReadOne", "ss", (appearance, "color-scheme"), settings) == (("u", 1),)
+        (groups,) = bus.call("ReadAll", "as", ([appearance],), settings)
+        assert groups[appearance]["color-scheme"] == ("u", 1)
+        assert groups[appearance]["accent-color"] == ("(ddd)", (245 / 255, 165 / 255, 36 / 255))
+
+    desktop.step("render a dark GTK dialog using session appearance")
+
+    def dark_dialog(frame):
+        bounds = outline_bounds(frame, bytes((68, 164, 218)))
+
+        if bounds is None:
+            return False
+
+        left, top, right, bottom = bounds
+        center = frame.pixel((left + right) // 2, (top + bottom) // 2)
+
+        return max(center) < 80
+
+    shortcut = (
+        "\nkeybinds {\n Mod+F8 = spawn env GTK_A11Y=none GSK_RENDERER=cairo "
+        "zenity --text-info --filename=/dev/null\n}\n"
+    )
+
+    with config_edit(desktop, lambda config: config + shortcut):
+        started = time.monotonic_ns()
+        desktop.key("Super+F8")
+
+        with deadline("GTK dialog did not render dark"):
+            first_map(desktop, rb'app_id=Some\("zenity"\)', started)
+            desktop.until_frame(dark_dialog)
+
+        desktop.key("Super+d")
+
     desktop.step("deny a Firefox-style screenshot, then grant it for a different app")
 
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as denied:

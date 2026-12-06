@@ -100,6 +100,32 @@ palette! {
 }
 
 impl Theme {
+    /// Loads appearance from an explicit config or the standard Stilra config.
+    ///
+    /// ```
+    /// let theme = stilra_config::Theme::load(None);
+    /// let dark = theme.prefers_dark();
+    /// ```
+    pub fn load(path: Option<&std::path::Path>) -> Self {
+        let path = path
+            .map(std::path::Path::to_path_buf)
+            .or_else(crate::default_path);
+
+        match path.and_then(|path| std::fs::read_to_string(path).ok()) {
+            Some(source) => Self::parse(&source, "stilra"),
+            None => Self::default(),
+        }
+    }
+
+    /// Whether the main panel surface is darker than middle gray.
+    pub fn prefers_dark(&self) -> bool {
+        let Rgba {
+            red, green, blue, ..
+        } = self.popover;
+        // Rec. 709 weights on encoded sRGB components.
+        2126 * u32::from(red) + 7152 * u32::from(green) + 722 * u32::from(blue) < 128 * 10_000
+    }
+
     /// Reads only the appearance tokens from the system config for the login screen.
     pub fn for_greeter() -> Self {
         let path = "/etc/stilra/config";

@@ -103,6 +103,20 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
         environment.push(("SHELL", shell.as_os_str()));
     }
 
+    let theme = stilra_config::Theme::load(None);
+    let gtk_default = theme.prefers_dark().then_some("Adwaita:dark");
+    let toolkit_overrides = [
+        ("GTK_THEME", gtk_default),
+        ("QT_QPA_PLATFORMTHEME", Some("xdgdesktopportal")),
+    ]
+    .map(|(name, default)| (name, env::var_os(name).or_else(|| default.map(Into::into))));
+
+    for (name, value) in &toolkit_overrides {
+        if let Some(value) = value.as_deref() {
+            environment.push((name, value));
+        }
+    }
+
     let inherited = PROFILE_ENV
         .iter()
         .copied()
