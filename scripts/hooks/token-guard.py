@@ -31,6 +31,12 @@ BROAD_LIST = re.compile(
 LIST_FILTER = re.compile(r"\s*\|\s*(?:rg|grep|wc)\b")
 OUTPUT_SINK = re.compile(r"\s*(?:\|\s*(?:head|tail)(?:\s|$)|(?:[12]?>)?>(?!&))")
 GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
+# Prefixes that only change how a command runs: CPU pinning, dev shell, env, timeout.
+WRAPPER = re.compile(
+    r"((?:^|[;&|(\n])\s*)"
+    r"(?:(?:taskset\s+-c\s+\S+|nix\s+develop(?:\s+\S+)?\s+-c|env(?:\s+\w+=\S+)*|timeout\s+\S+)\s+)+"
+)
+SHELL_BODY = re.compile(r"\b(?:ba)?sh\s+-c\s+(['\"])(.*?)\1", re.S)
 COMMIT_MESSAGE = re.compile(r"(?:-m|--message)(?:=|\s+)(?:\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
 # Flags that make `git branch` list every branch; a pattern or action word bounds it.
 BRANCH_LIST_FLAGS = {"-a", "-r", "-v", "-vv", "-av", "-rv", "--all", "--remotes", "--verbose"}
@@ -39,6 +45,19 @@ LOG_BOUND = re.compile(
     r"-\d+|-n\d*|--max-count|--since|--after|--grep|--author|-S|-G|-L|--|.*\.\..*"
 )
 GIT_SUMMARIES = {"--stat", "--name-only", "--name-status", "--shortstat", "--numstat"}
+
+
+def unwrapped(command: str) -> str:
+    """Expose the command behind wrappers so the checks see what actually runs.
+
+    AGENTS.md has agents prefix heavy commands with `taskset`, and Codex workers wrap
+    whole pipelines in `bash -c '...'`. Neither hides a read or a git listing from
+    the guard: wrappers are stripped and `-c` bodies are appended as extra lines.
+    """
+    command = WRAPPER.sub(lambda match: match.group(1), command)
+    bodies = [body for _, body in SHELL_BODY.findall(command)]
+
+    return "\n".join([command, *(WRAPPER.sub(lambda match: match.group(1), b) for b in bodies)])
 
 
 def without_messages(command: str) -> str:
@@ -222,7 +241,7 @@ def broad_git_listing(command: str) -> str | None:
 
 def main() -> None:
     event = json.load(sys.stdin)
-    command = event.get("tool_input", {}).get("command", "")
+    command = unwrapped(event.get("tool_input", {}).get("command", ""))
     cwd = pathlib.Path(event.get("cwd") or ".")
 
     if SLEEP.search(command) or UNTIL_LOOP.search(command) or PID_POLL.search(command):
