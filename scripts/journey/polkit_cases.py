@@ -44,7 +44,10 @@ def challenge(desktop, connection, agent, cookie, baseline):
     )
     serial = next(connection.outgoing_serial)
     connection.send(request, serial=serial)
-    changed(desktop, CENTER, baseline)
+    prompt = changed(desktop, CENTER, baseline)
+
+    for outside in ((0, 0, 400, 50), (0, 330, 400, 30)):
+        assert prompt.crop(*outside).max_difference(baseline.crop(*outside)) <= 2, outside
 
     return serial
 
