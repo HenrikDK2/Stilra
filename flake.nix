@@ -5,9 +5,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     rust-overlay.url = "github:oxalica/rust-overlay";
     rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+    lookapp.url = "github:kunkka19xx/look/1e7318089b0f2b6ad1ec373114cda61948daf79c";
   };
 
-  outputs = { self, nixpkgs, rust-overlay, ... }:
+  outputs = { self, nixpkgs, rust-overlay, lookapp, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs {
@@ -66,7 +67,7 @@
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
-          mesa alacritty firefox zenity kdePackages.kdialog fuzzel
+          mesa alacritty firefox zenity kdePackages.kdialog fuzzel wl-clipboard lookapp.packages.${system}.default
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
@@ -74,6 +75,8 @@
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         JOURNEY_FONTS = "${pkgs.noto-fonts}/share/fonts";
+        FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.noto-fonts ]; };
+        XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
         WM_APPS_MESA = "${pkgs.mesa}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
         # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
@@ -104,7 +107,15 @@
       nixosModules.stilra = mkModule ./nix/nixos.nix;
 
       checks.${system} = {
-        session = import ./nix/tests/session.nix { inherit pkgs packages; module = self.nixosModules.stilra; };
+        session = import ./nix/tests/session.nix {
+          inherit pkgs packages;
+          module = self.nixosModules.stilra;
+          suite = import ./nix/tests/journey.nix {
+            inherit pkgs rust buildInputs libraries;
+            launcher = lookapp.packages.${system}.default;
+            cursors = packages.sunity-cursors;
+          };
+        };
         config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
         greeter-module = import ./nix/greeter-check.nix {
           inherit nixpkgs pkgs system;

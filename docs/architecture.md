@@ -83,7 +83,7 @@ libs/                shared libraries
     trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose
-  journey/           headless login and desktop interactions
+  journey/           host and guest case workers, each with a private headless login
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, Stage 2 capture and comparisons
   lib/               shared script helpers

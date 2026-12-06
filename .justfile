@@ -96,7 +96,7 @@ journey *cases:
     @cargo flow-build --quiet --locked --workspace --bins
     @cargo flow-build --quiet --locked -p panel --example panel-fixtures
     @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
-    @scripts/dev/sandbox python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
+    @python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
 journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"

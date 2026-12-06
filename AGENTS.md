@@ -57,7 +57,7 @@ Prefix `nix develop -c`.
 
 ## Tests
 
-- All tests and headless runs go through scripts/dev/sandbox (bubblewrap); nothing touches the real HOME, sessions or devices.
+- All tests and headless runs use scripts/dev/sandbox. Allow renderD* and read-only DRM/PCI sysfs for Mesa; isolate HOME, sessions, card*, input and uinput.
 - Journey fails on the first unexpected warn/error log line.
 
 - Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.

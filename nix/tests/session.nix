@@ -1,4 +1,4 @@
-{ pkgs, packages, module }:
+{ pkgs, packages, module, suite }:
 let
   # Read past records and then follow new ones without a polling race.
   journalEvent = pkgs.writeScript "wait-journal-event" ''
@@ -170,5 +170,7 @@ in pkgs.testers.nixosTest {
         machine.succeed("test -S /run/user/1000/test-weston")
         with machine.subtest("start Weston after logout"):
             machine.succeed("pgrep -u alice -x weston")
+        with machine.subtest("shared desktop cases on software and Vulkan"):
+            machine.succeed("runuser -u alice -- ${suite}", timeout=1800)
   '';
 }

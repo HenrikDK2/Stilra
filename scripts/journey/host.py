@@ -43,6 +43,7 @@ def environment(root, binaries, renderer):
             "FONTCONFIG_FILE",
             "XDG_DATA_DIRS",
             "VK_DRIVER_FILES",
+            "XCURSOR_PATH",
         )
         if key in os.environ
     }
@@ -84,17 +85,13 @@ def environment(root, binaries, renderer):
         WM_TEST_EVDEV=f"keyboard:journey:{root}/keyboard",
         STILRA_SESSION_BACKEND="headless",
         STILRA_HEADLESS_RENDERER=renderer,
-        WM_VK_RENDER_NODE="0",
-        VK_LOADER_DRIVERS_SELECT="lvp_icd*",
-        LIBGL_ALWAYS_SOFTWARE="1",
         WM_TEST_ANIMATIONS="off",
         MOZ_ENABLE_WAYLAND="1",
         GDK_BACKEND="wayland",
         WM_BENCH_SIZE="1920x1080",
         XDG_PICTURES_DIR=str(root / "Pictures"),
         QT_QPA_PLATFORM="wayland",
-        WM_TERMINAL="alacritty",
-        WM_LAUNCHER="fuzzel --namespace=launcher",
+        WM_LAUNCHER="lookapp",
         WM_PANEL_BACKLIGHT_ROOT=str(root / "backlight"),
     )
 
@@ -107,7 +104,7 @@ def environment(root, binaries, renderer):
     pictures.mkdir()
     (pictures / "blue.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
     config.write_text(
-        "output {\n scale = 1.15\n}\npanel {\n dock = files\n}\n"
+        "terminal = alacritty\noutput {\n scale = 1.15\n}\npanel {\n dock = files\n}\n"
         + f"wallpaper {{\n path = {pictures}\n mode = fill\n interval = 1h\n}}\n"
     )
     alacritty = config.parents[1] / "alacritty"
@@ -120,7 +117,16 @@ def environment(root, binaries, renderer):
         entries,
     )
     mesa = Path(os.environ["WM_APPS_MESA"])
-    env["VK_DRIVER_FILES"] = str(next((mesa / "share/vulkan/icd.d").glob("lvp_icd.*.json")))
+    env["__EGL_VENDOR_LIBRARY_FILENAMES"] = str(mesa / "share/glvnd/egl_vendor.d/50_mesa.json")
+    env["LIBGL_DRIVERS_PATH"] = str(mesa / "lib/dri")
+    nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
+    node = str(nodes[0]) if nodes else "0"
+    env["WM_VK_RENDER_NODE"] = node
+    drivers = mesa / "share/vulkan/icd.d"
+    env["VK_DRIVER_FILES"] = ":".join(map(str, sorted(drivers.glob("*.json" if nodes else "lvp_icd*.json"))))
+    if not nodes:
+        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+    print(f"{renderer} render node {node}", flush=True)
     os.mkfifo(root / "keyboard")
 
     return env
@@ -228,12 +234,18 @@ def run(root, binaries, renderer, cases):
         start_frontend(stack, env, child)
         desktop = Desktop(env, stack, logs)
         desktop.mapped(b'namespace="panel"')
-        print(f"{renderer} setup {time.monotonic() - setup:.2f}s", flush=True)
+        selection = f'category=renderer renderer="{renderer}" backend="headless"'
+        selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
+        print(selected.split("category=renderer ", 1)[1], flush=True)
+        print(f"{renderer} {' '.join(cases)} setup {time.monotonic() - setup:.2f}s", flush=True)
         for case in cases:
             started = time.monotonic()
             logs.begin(case)
             try:
                 CASES[case](desktop)
+            except Exception as error:
+                error.add_note(f"{renderer} {case}: {logs.step}")
+                raise
             finally:
                 print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
         logs.begin("log out")
@@ -278,15 +290,41 @@ def timeout(*_):
     raise TimeoutError("journey event deadline expired")
 
 
-if __name__ == "__main__":
+def worker(binaries, renderer, case):
     signal.signal(signal.SIGALRM, timeout)
-    cases = sys.argv[2:] or tuple(CASES)
+    with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
+        signal.alarm(90)
+        run(Path(home), binaries, renderer, [case])
+        signal.alarm(0)
+
+
+def suite(binaries, cases):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cases = cases or list(CASES)
     if missing := set(cases) - CASES.keys():
         sys.exit(f"unknown journey cases: {sorted(missing)}")
-    for renderer in ("software", "vulkan"):
-        started = time.monotonic()
-        with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
-            signal.alarm(90)
-            run(Path(home), Path(sys.argv[1]).resolve(), renderer, cases)
-            signal.alarm(0)
-        print(f"{renderer} {time.monotonic() - started:.2f}s", flush=True)
+    renderers = os.environ.get("JOURNEY_RENDERERS", "software,vulkan").split(",")
+    if set(renderers) - {"software", "vulkan"}:
+        sys.exit(f"unknown renderers: {renderers}")
+
+    def isolate(case, renderer):
+        argv = ["scripts/dev/sandbox", sys.executable, __file__, "--worker", binaries, renderer, case]
+        with tempfile.TemporaryFile() as logs:
+            result = subprocess.run(argv, stderr=logs)
+            if result.returncode:
+                logs.seek(0)
+                sys.stderr.buffer.write(logs.read())
+                print(f"{renderer} {case} FAILED ({result.returncode})", flush=True)
+            return result.returncode
+
+    with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:
+        jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
+        return int(any([job.result() for job in jobs]))
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "--worker":
+        worker(Path(sys.argv[2]).resolve(), *sys.argv[3:])
+    else:
+        sys.exit(suite(Path(sys.argv[1]).resolve(), sys.argv[2:]))

@@ -16,11 +16,16 @@ from share_real_portal import DESKTOP, Bus, Cast
 
 
 def prepare(root, env):
-    portals = root / "portals"
-    portals.mkdir()
-
-    for name in ("wm.portal", "wm-portals.conf"):
-        shutil.copy(SCRIPTS.parent / "packages/wm/wm-portal/data" / name, portals)
+    config = root / "config/xdg-desktop-portal"
+    config.mkdir()
+    portals = root / "data/xdg-desktop-portal/portals"
+    portals.mkdir(parents=True)
+    source = SCRIPTS.parent / "packages/wm/wm-portal/data"
+    shutil.copy(source / "wm.portal", portals)
+    shutil.copy(source / "wm-portals.conf", config)
+    (root / "data/applications/org.stilra.Journey.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Desktop Journey\nExec=python3\n"
+    )
 
     services = root / "services"
     services.mkdir()
@@ -64,6 +69,7 @@ def share_window(desktop):
     bus = Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])
 
     try:
+        bus.call("Register", "sa{sv}", ("org.stilra.Journey", {}), "org.freedesktop.host.portal.Registry")
         token = None
 
         for mode, source in ((2, 3), (4, 3), (2, 1)):

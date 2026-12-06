@@ -40,9 +40,13 @@ def run():
             "--clearenv", "--ro-bind", "/nix/store", "/nix/store", "--ro-bind", repo, repo,
             "--bind", target, target, "--proc", "/proc", "--tmpfs", "/tmp",
             "--tmpfs", "/home/journey", "--tmpfs", runtime, "--chmod", "0700", runtime,
-            "--dir", "/dev", "--tmpfs", "/dev/shm", "--chdir", repo]
-    for name in ("null", "zero", "urandom", "random"):
-        args.extend(("--dev-bind", f"/dev/{name}", f"/dev/{name}"))
+            "--dev", "/dev", "--tmpfs", "/dev/shm", "--chdir", repo]
+    nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
+    if nodes and os.environ.get("JOURNEY_GPU") != "cpu":
+        for node in nodes:
+            args.extend(("--dev-bind", node, node))
+        for path in (Path("/sys/dev/char"), Path("/sys/class/drm"), *Path("/sys/devices").glob("pci*")):
+            args.extend(("--ro-bind", path, path))
     for path in ("/bin/sh", "/usr/bin/env", "/etc/passwd", "/etc/group", "/etc/os-release"):
         args.extend(("--ro-bind", path, path))
     args.extend(("--ro-bind", os.environ["JOURNEY_FONTS"], "/usr/share/fonts"))
@@ -69,6 +73,13 @@ def run():
         if key in os.environ:
             clean[key] = os.environ[key]
     clean["XDG_DATA_DIRS"] = "/usr/share:" + clean.get("XDG_DATA_DIRS", "")
+    if lookapp := shutil.which("lookapp"):
+        binary = Path(lookapp).resolve()
+        if binary.is_relative_to("/nix/store"):
+            clean["PATH"] += ":" + str(binary.parent)
+    for key in ("JOURNEY_RENDERERS", "JOURNEY_WORKERS", "XCURSOR_PATH"):
+        if key in os.environ:
+            clean[key] = os.environ[key]
     for key, value in clean.items():
         args.extend(("--setenv", key, value))
     before = snapshot(home)
