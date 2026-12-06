@@ -104,7 +104,7 @@ def start_agents(session, env, connection):
     reply(connection, "Get", "v", (("s", "bench"),))
     reply(connection, "RegisterAuthenticationAgent")
     network = session.process([binary, "--watch-parent", "--network"], env=env, stdin=sp.PIPE)
-    reply(connection, "Register")
+    reply(connection, "RegisterWithCapabilities")
 
     return polkit, network
 
