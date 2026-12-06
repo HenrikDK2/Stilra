@@ -51,10 +51,14 @@ def main():
     print(f"worktree {root} on {branch}, {divergence()}")
     print(f"HEAD {git('log', '-1', '--format=%h %s')}")
     print(f"main {git('log', '-1', '--format=%h %s', 'main')}")
-    print(f"dirty {len(dirty)}" + (f": {' '.join(line[3:] for line in dirty[:8])}" if dirty else ""))
+    names = " ".join(line[3:] for line in dirty[:8])
+    nodes = " ".join(render_nodes) or "none"
+    nix = "yes" if shutil.which("nix") else "no"
+
+    print(f"dirty {len(dirty)}" + (f": {names}" if dirty else ""))
     print(f"worktrees {worktrees}")
     print(f"cpus {cpu_ranges(os.sched_getaffinity(0))}")
-    print(f"nix {'yes' if shutil.which('nix') else 'no'}, render nodes {' '.join(render_nodes) or 'none'}")
+    print(f"nix {nix}, render nodes {nodes}")
 
 
 if __name__ == "__main__":
