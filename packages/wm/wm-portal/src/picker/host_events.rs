@@ -80,6 +80,10 @@ impl Host {
                 self.bind_decide(Some(BindOutcome::Deny));
                 false
             }
+            Event::Closed(Kind::Access) => {
+                self.access_decide(super::AccessOutcome::Unavailable);
+                false
+            }
             Event::Closed(_) => {
                 self.finish(PickOutcome::Cancelled);
                 false
@@ -113,6 +117,10 @@ impl Host {
                 self.color_reply(reply)
             }
             Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
+            Event::Key(Kind::Access, key) => self.access_input(|dialog| dialog.key(key)),
+            Event::Pointer(Kind::Access, pointer) => {
+                self.access_input(|dialog| dialog.pointer(pointer))
+            }
             Event::Pointer(Kind::Bind, pointer) => self.bind_input(|bind| {
                 let size = bind.surface.size();
 
@@ -194,6 +202,7 @@ impl Host {
                 .and_then(|active| active.color_surface.as_mut()),
             Kind::Consent => self.consent.as_mut().map(|consent| &mut consent.surface),
             Kind::Bind => self.bind.as_mut().map(|bind| &mut bind.surface),
+            Kind::Access => self.access.as_mut().map(|dialog| &mut dialog.surface),
         }
     }
 
@@ -210,7 +219,7 @@ impl Host {
             Kind::Picker => {
                 self.preselect();
             }
-            Kind::Consent => {}
+            Kind::Consent | Kind::Access => {}
             Kind::Bind => {
                 if let Some(bind) = &mut self.bind {
                     bind.ui.resize(height);

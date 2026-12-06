@@ -2,6 +2,9 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
+`webrtc-share` marks resize renegotiation as expected to fail. The portal refreshes
+the format and modifier list but leaves the negotiated PipeWire dimensions stale.
+
 | Surface | Journey case |
 | --- | --- |
 | `action/Close` | windows |
@@ -17,7 +20,7 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `action/Screenshot` | screenshot-region |
 | `action/Send` | windows |
 | `action/SharePrivate` | Pending |
-| `action/ShareStop` | Pending |
+| `action/ShareStop` | webrtc-share |
 | `action/Spawn` | Pending |
 | `action/Swap` | windows |
 | `action/Terminal` | terminal |
@@ -104,21 +107,22 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `panel/running-indicator` | panel-dashboard |
 | `panel/share-indicator` | panel-dashboard |
 | `panel/workspaces` | panel-dashboard |
-| `portal/GlobalShortcuts` | Pending |
+| `portal/GlobalShortcuts` | portal |
+| `portal/Access` | portal |
 | `portal/Inhibit` | Pending |
-| `portal/PickColor` | Pending |
+| `portal/PickColor` | portal |
 | `portal/ScreenCast` | webrtc-share |
-| `portal/Screenshot` | webrtc-share |
-| `screenshot/annotation-tools` | Pending |
+| `portal/Screenshot` | portal |
+| `screenshot/annotation-tools` | screenshot-region |
 | `screenshot/arrow` | screenshot-region |
-| `screenshot/cancel` | Pending |
-| `screenshot/copy` | Pending |
-| `screenshot/output` | Pending |
+| `screenshot/cancel` | screenshot-region |
+| `screenshot/copy` | screenshot-region |
+| `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` | screenshot-region |
-| `screenshot/save-as` | Pending |
-| `screenshot/undo-redo` | Pending |
-| `screenshot/window` | Pending |
+| `screenshot/save-as` | screenshot-region |
+| `screenshot/undo-redo` | screenshot-region |
+| `screenshot/window` | screenshot-region |
 | `tool/stilra-logs` | logs |
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | Pending |

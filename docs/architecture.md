@@ -17,7 +17,7 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
     wm-bench/        bin `wm-bench`: key and pointer injection, latency/resource measurement
     wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
-    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
+    wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts), grants, PipeWire stream producer, picker
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel

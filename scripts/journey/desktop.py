@@ -17,6 +17,8 @@ from directory_events import MOVED_TO, DirectoryEvents
 import apps
 import visuals
 import windows as window_cases
+from portal_cases import portal
+from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
 import greeter_cases
@@ -126,7 +128,7 @@ def save_region(desktop):
 
 
 def screenshot_region(desktop):
-    save_region(desktop).unlink()
+    exercise_editor(desktop)
 
 
 def files_trash(desktop):
@@ -158,7 +160,7 @@ def greeter_choices(desktop):
 
 
 def webrtc_share(desktop):
-    with desktop.launch(["foot"], rb'app_id=Some\("foot"\)'):
+    with desktop.launch(["files"], rb'app_id=Some\("files"\)'):
         share_window(desktop)
 
 
@@ -204,6 +206,7 @@ CASES = {
     "firefox": browser,
     "screenshot-region": screenshot_region,
     "webrtc-share": webrtc_share,
+    "portal": portal,
     "panel-dashboard": panel_dashboard,
     "osd-power": power_menu,
     "launcher": launcher,

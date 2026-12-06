@@ -19,6 +19,18 @@ use stilra_image::Image;
 pub struct Real(pub Host);
 
 impl Picker for Real {
+    fn open_access(&mut self, request: super::AccessRequest) -> bool {
+        self.0.open_access(request)
+    }
+
+    fn close_access(&mut self, handle: &str) {
+        self.0.close_access(handle);
+    }
+
+    fn take_access(&mut self) -> Vec<(String, super::AccessOutcome)> {
+        std::mem::take(&mut self.0.access_answers)
+    }
+
     fn open(&mut self, request: PickRequest) {
         self.0.open(request);
     }

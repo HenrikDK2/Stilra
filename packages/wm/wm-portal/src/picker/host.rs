@@ -70,6 +70,9 @@ pub struct Host {
     pub(super) timer: Option<Timer>,
     pub(super) active: Option<Active>,
     pub(super) consent: Option<ActiveConsent>,
+    pub(super) access: Option<super::access::AccessDialog>,
+    pub(super) waiting_access: VecDeque<super::AccessRequest>,
+    pub(super) access_answers: Vec<(String, super::AccessOutcome)>,
     pub(super) waiting: VecDeque<PickRequest>,
     pub(super) waiting_consent: VecDeque<super::ConsentRequest>,
     /// GlobalShortcuts approval dialog on screen and those waiting for it.
@@ -98,6 +101,9 @@ impl Host {
             timer: Timer::new().ok(),
             active: None,
             consent: None,
+            access: None,
+            waiting_access: VecDeque::new(),
+            access_answers: Vec::new(),
             waiting: VecDeque::new(),
             waiting_consent: VecDeque::new(),
             bind: None,
@@ -187,6 +193,7 @@ impl Host {
     pub(super) fn advance(&mut self) {
         self.show_waiting_consent();
         self.show_waiting_bind();
+        self.show_waiting_access();
 
         let ready = self.link.as_ref().is_some_and(|link| link.state.ready());
 

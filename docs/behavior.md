@@ -426,9 +426,11 @@ See [output setup and lifecycle](design/multi-output.md#outputs).
 
 ## Screenshots
 
+- The desktop portal asks Grant or Deny for an app's first noninteractive screenshot. The portal frontend stores the decision for that app.
+
 - Print opens the optional `screenshot` client with a frozen copy of each output. Drag a region on one display, or choose Window or Output and confirm the highlighted target by click or Enter. Use the handles to resize a crop. The editor shows its pixel dimensions.
 - Arrow keys move the crop by one logical pixel. Shift+Right or Shift+Down grow it from the top left. Shift+Left or Shift+Up shrink it. Start a new drag to select a different output.
-- The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
+- The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Text starts at the clicked point. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
 - Copy or Ctrl+C offers `image/png` on the clipboard and keeps the editor open. Save, Ctrl+S or Enter saves to `~/Pictures/Screenshots` and closes the editor. The directory uses the XDG Pictures setting. Ctrl+Shift+S chooses a folder. A successful save sends a notification. Escape closes the picker or discards the editing session without saving.
 - Shift+Print saves the output under the pointer without opening the editor. Both bindings do nothing if the `screenshot` binary is absent. They do not invoke the portal.
 

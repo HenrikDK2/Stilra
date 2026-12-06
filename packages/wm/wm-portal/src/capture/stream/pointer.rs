@@ -10,7 +10,7 @@ use super::session::{Buffers, Stream};
 use crate::capture::CaptureEvent;
 use stilra_pipewire::link::{CursorFrame, FrameMeta};
 
-use std::{fs::File, io::Read, os::fd::OwnedFd};
+use std::{fs::File, os::fd::OwnedFd, os::unix::fs::FileExt};
 use stilra_pipewire::meta::Region;
 
 const NSEC_PER_SEC: u64 = 1_000_000_000;
@@ -25,7 +25,8 @@ pub(super) fn read_sprite(fd: OwnedFd, width: u32, height: u32) -> Option<Vec<u8
     }
 
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    File::from(fd).read_exact(&mut pixels).ok()?;
+    // The fd still has the compositor's write offset.
+    File::from(fd).read_exact_at(&mut pixels, 0).ok()?;
 
     Some(pixels)
 }
