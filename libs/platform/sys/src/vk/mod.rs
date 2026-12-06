@@ -80,6 +80,7 @@ pub struct Device {
     device: Handle,
     /// Device-level function table, also used by other `vk` modules.
     functions: DeviceFns,
+    modifier_fns: Option<ModifierFns>,
     queue: Handle,
     /// Queue family of `queue`, with graphics and compute support.
     family: u32,
@@ -124,6 +125,9 @@ impl Device {
         };
 
         let mut extensions = instance::REQUIRED.map(|name| name.as_ptr()).to_vec();
+        if selected.modifiers {
+            extensions.push(instance::MODIFIERS.as_ptr());
+        }
 
         if selected.copy_supported {
             extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
@@ -177,6 +181,7 @@ impl Device {
             })?;
 
         let mut result = Self {
+            modifier_fns: None,
             instance,
             physical: selected.physical,
             device,
@@ -193,6 +198,12 @@ impl Device {
             driver: selected.driver,
         };
 
+        if selected.modifiers {
+            result.modifier_fns = Some(ModifierFns::load(
+                result.instance.functions.device_proc,
+                device,
+            )?);
+        }
         result.init_commands(selected.family)?;
 
         Ok(result)

@@ -173,6 +173,12 @@ impl Submission {
             )?;
         }
 
+        // A SYNC_FD export can return -1 for already completed work. Private
+        // targets only need a readable descriptor for the compositor event loop.
+        if fd == -1 && dev.modifier_fns.is_none() {
+            return Ok(crate::eventfd::EventFd::new(1, false)?.into_fd());
+        }
+
         if fd < 0 {
             return Err(Error::other(
                 "graphics sync_file export returned no descriptor",

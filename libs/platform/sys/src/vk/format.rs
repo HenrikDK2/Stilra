@@ -170,6 +170,9 @@ impl Device {
     /// All DRM format modifiers the driver reports for `format`, via the two-call
     /// `VkDrmFormatModifierPropertiesListEXT` query.
     pub(super) fn modifier_properties(&self, format: u32) -> Vec<DrmFormatModifierPropertiesEXT> {
+        if self.modifier_fns.is_none() {
+            return Vec::new();
+        }
         let mut list = DrmFormatModifierPropertiesListEXT::default();
         let mut props = FormatProperties2 {
             p_next: from_mut(&mut list).cast(),
@@ -259,6 +262,9 @@ impl Device {
         usage: u32,
         flags: u32,
     ) -> Result<(u32, Extent3D)> {
+        if self.modifier_fns.is_none() {
+            return Ok((0, Extent3D::default()));
+        }
         let drm = PhysicalDeviceImageDrmFormatModifierInfoEXT {
             drm_format_modifier: modifier,
             ..Default::default()

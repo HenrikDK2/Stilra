@@ -29,8 +29,8 @@ const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
 
 /// Persistent BGRA8 attachment. CPU access requires an explicit transfer.
 ///
-/// The image uses an exportable DRM format modifier and dedicated DMA-BUF
-/// memory, so `export_dmabuf` can share it as a DMA-BUF fd.
+/// DRM modifier targets use dedicated exportable memory. On a headless device
+/// without modifier support the attachment stays in private device memory.
 pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
@@ -57,12 +57,26 @@ pub(super) enum Layout {
 
 impl OutputTarget {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
-        Self::with_modifiers(graphics, width, height, Format::AR24, None)
+        Self::allocate(graphics, width, height, Format::AR24, None)
     }
 
     /// A target of `format` whose modifier the driver picks among `allowed` (every
     /// exportable one when `None`), for example the modifiers a KMS plane scans out.
     pub fn with_modifiers(
+        graphics: Rc<QuadPipelines>,
+        width: u32,
+        height: u32,
+        format: Format,
+        allowed: Option<&[u64]>,
+    ) -> Result<Self> {
+        if graphics.device.modifier_fns.is_none() {
+            return Err(Error::other("scanout requires DRM format modifiers"));
+        }
+
+        Self::allocate(graphics, width, height, format, allowed)
+    }
+
+    fn allocate(
         graphics: Rc<QuadPipelines>,
         width: u32,
         height: u32,
@@ -115,13 +129,17 @@ impl OutputTarget {
         Ok(modifiers)
     }
 
-    /// Creates the image with a driver-chosen exportable modifier and binds
-    /// dedicated DMA-BUF memory to it.
+    /// Create a modifier-backed image when available, otherwise use optimal tiling.
     fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
         let format = self.format.raw();
-        let modifiers = self.exportable_modifiers(format, allowed)?;
+        let shared = self.graphics.device.modifier_fns.is_some();
+        let modifiers = if shared {
+            self.exportable_modifiers(format, allowed)?
+        } else {
+            Vec::new()
+        };
 
         let list = ImageDrmFormatModifierListCreateInfoEXT {
             drm_format_modifier_count: modifiers.len() as u32,
@@ -136,7 +154,11 @@ impl OutputTarget {
         };
 
         let info = ImageCreateInfo {
-            p_next: from_ref(&external).cast(),
+            p_next: if shared {
+                from_ref(&external).cast()
+            } else {
+                null()
+            },
             image_type: VK_IMAGE_TYPE_2D,
             format,
             extent: Extent3D {
@@ -147,7 +169,11 @@ impl OutputTarget {
             mip_levels: 1,
             array_layers: 1,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            tiling: VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT,
+            tiling: if shared {
+                VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT
+            } else {
+                0
+            }, // OPTIMAL
             usage: OUTPUT_USAGE,
             ..Default::default()
         };
@@ -164,18 +190,26 @@ impl OutputTarget {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.allocate_exportable_memory(requirements)
+        self.allocate_target_memory(requirements, shared)
     }
 
-    /// Allocates dedicated DMA-BUF-exportable memory and binds it to the image.
-    fn allocate_exportable_memory(&mut self, requirements: MemoryRequirements) -> Result<()> {
+    /// Bind dedicated memory, enabling export only for modifier-backed images.
+    fn allocate_target_memory(
+        &mut self,
+        requirements: MemoryRequirements,
+        shared: bool,
+    ) -> Result<()> {
         let export = ExportMemoryAllocateInfo {
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
 
         let dedicated = MemoryDedicatedAllocateInfo {
-            p_next: from_ref(&export).cast(),
+            p_next: if shared {
+                from_ref(&export).cast()
+            } else {
+                null()
+            },
             image: self.image,
             ..Default::default()
         };
@@ -243,6 +277,9 @@ impl OutputTarget {
     }
 
     pub fn export_dmabuf(&self) -> Result<OwnedFd> {
+        if self.graphics.device.modifier_fns.is_none() {
+            return Err(Error::other("output target has private memory"));
+        }
         let info = MemoryGetFdInfoKHR {
             memory: self.memory,
             handle_type: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,

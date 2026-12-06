@@ -78,6 +78,7 @@ impl Selection {
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
+            None if backend == "headless" => crate::handlers::linux_dmabuf::device_number()?,
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
         };
 
