@@ -2,7 +2,13 @@ use crate::state::State;
 use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
 impl State {
-    pub(super) fn deliver_key(&mut self, time: u32, key: u32, down: bool) {
+    pub(super) fn deliver_key(
+        &mut self,
+        time: u32,
+        key: u32,
+        down: bool,
+        dispatch: Option<&stilra_trace::profile::Span>,
+    ) {
         let i = key as usize;
         self.serial = self.serial.wrapping_add(1);
 
@@ -40,7 +46,12 @@ impl State {
                 );
                 stilra_trace::profile::instant!(
                     "key-delivery",
-                    [u64::from(time), u64::from(key), u64::from(self.serial), 0]
+                    [
+                        u64::from(time),
+                        u64::from(key),
+                        u64::from(self.serial),
+                        dispatch.map_or(0, stilra_trace::profile::Span::timestamp_ns),
+                    ]
                 );
 
                 #[cfg(feature = "input-trace")]

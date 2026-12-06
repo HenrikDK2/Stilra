@@ -6,7 +6,7 @@ use std::{
 
 use stilra_trace::profile::{Sample, Snapshot, json_string};
 
-const STAGES: [&str; 17] = [
+const STAGES: [&str; 18] = [
     "compose",
     "damage",
     "blur",
@@ -22,6 +22,7 @@ const STAGES: [&str; 17] = [
     "feedback",
     "frame_callbacks",
     "capture",
+    "commit_ready",
     "timer_late",
     "gpu",
 ];
@@ -153,7 +154,7 @@ fn row(
     out: &mut impl Write,
     sample: &Sample,
     flip: Option<&Sample>,
-    stages: Stages,
+    mut stages: Stages,
     state: &State,
     surfaces: &mut Surfaces<'_>,
 ) -> io::Result<()> {
@@ -180,7 +181,11 @@ fn row(
     optional(out, flip.map(|event| event.args[2]))?;
     out.write_all(br#","duration_ns":"#)?;
     optional(out, stages.get("compose"))?;
-    surfaces.write(out, frame, output, flip.map(|event| event.args[1]))?;
+
+    if let Some(ready) = surfaces.write(out, frame, output, flip.map(|event| event.args[1]))? {
+        stages.add("commit_ready", ready);
+    }
+
     out.write_all(br#","stages_ns":{"#)?;
 
     for (index, (name, value)) in STAGES.iter().zip(stages.0).enumerate() {
@@ -201,7 +206,8 @@ fn row(
 
 struct Surfaces<'a> {
     frames: HashMap<(u64, u64), Vec<&'a Sample>>,
-    received: HashMap<(u64, u64), u64>,
+    commits: HashMap<(u64, u64), (u64, u64)>,
+    rendered: HashSet<(u64, u64, u64)>,
     presented: HashSet<(u64, u64, u64)>,
 }
 
@@ -209,7 +215,7 @@ impl<'a> Surfaces<'a> {
     fn new(snapshot: &'a Snapshot) -> Self {
         let mut frames = HashMap::<_, Vec<_>>::new();
         let mut commits = HashSet::new();
-        let mut received = HashMap::new();
+        let mut applied = HashMap::new();
 
         for sample in snapshot.samples() {
             match sample.name {
@@ -224,7 +230,7 @@ impl<'a> Surfaces<'a> {
                     let [id, generation, receipt, _] = sample.args;
 
                     if commits.contains(&(id, receipt)) {
-                        received.insert((id, generation), receipt);
+                        applied.insert((id, generation), (receipt, sample.timestamp_ns));
                     }
                 }
                 _ => {}
@@ -233,7 +239,8 @@ impl<'a> Surfaces<'a> {
 
         Self {
             frames,
-            received,
+            commits: applied,
+            rendered: HashSet::new(),
             presented: HashSet::new(),
         }
     }
@@ -244,9 +251,10 @@ impl<'a> Surfaces<'a> {
         frame: u64,
         output: u64,
         presented_ns: Option<u64>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Option<u64>> {
         out.write_all(br#","input_to_photon_ns":null,"surfaces":["#)?;
         let mut longest = None;
+        let mut longest_ready = None;
 
         for (index, surface) in self
             .frames
@@ -271,18 +279,29 @@ impl<'a> Surfaces<'a> {
                 None => out.write_all(b"null"),
             })?;
 
-            out.write_all(br#","commit_to_photon_ns":"#)?;
-            let latency = presented_ns
+            let commit = self.commits.get(&(id, generation));
+            out.write_all(br#","commit_received_ns":"#)?;
+            optional(out, commit.map(|&(received, _)| received))?;
+            out.write_all(br#","commit_applied_ns":"#)?;
+            optional(out, commit.map(|&(_, applied)| applied))?;
+            let timing = presented_ns
                 .filter(|_| self.presented.insert((id, generation, output)))
-                .zip(self.received.get(&(id, generation)))
-                .and_then(|(presented, received)| presented.checked_sub(*received));
+                .zip(commit);
+            let latency =
+                timing.and_then(|(presented, &(received, _))| presented.checked_sub(received));
+            let ready = commit
+                .filter(|_| self.rendered.insert((id, generation, output)))
+                .and_then(|&(received, applied)| applied.checked_sub(received));
             longest = longest.max(latency);
+            longest_ready = longest_ready.max(ready);
+            out.write_all(br#","commit_to_photon_ns":"#)?;
             optional(out, latency)?;
             out.write_all(b"}")?;
         }
 
         out.write_all(br#"],"commit_to_photon_ns":"#)?;
-        optional(out, longest)
+        optional(out, longest)?;
+        Ok(longest_ready)
     }
 }
 

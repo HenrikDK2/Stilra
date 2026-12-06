@@ -65,6 +65,11 @@ impl Trace {
         self.events.push(event);
     }
 
+    // The corresponding key-dispatch span already records this in the profiler.
+    pub(crate) fn key(&mut self, key: u32, down: bool) {
+        self.events.push(Event::Key(key, down));
+    }
+
     pub fn write(&self) -> io::Result<()> {
         self.events.write(|out, ns, event| match event {
             Event::Dmabuf(id, fmt, modifier, exporter, cpu) => writeln!(

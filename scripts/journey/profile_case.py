@@ -29,13 +29,18 @@ def terminal_profile(desktop):
     assert Path(finished) == folder
     assert profile("status") == "inactive"
     assert folder.parent == Path(env["XDG_STATE_HOME"]) / "stilra/profiles"
-    wm = json.loads((folder / "wm.trace.json").read_text())["traceEvents"]
+    wm_export = json.loads((folder / "wm.trace.json").read_text())
+    wm = wm_export["traceEvents"]
     merged = json.loads((folder / "trace.json").read_text())["traceEvents"]
     span = next(event for event in wm if event.get("ph") in ("X", "B"))
     assert span in merged
+    dispatches = {round(event["ts"] * 1000) for event in wm if event["name"] == "key-dispatch"}
+    deliveries = [event for event in wm if event["name"] == "key-delivery"]
+    assert deliveries and all(event["args"]["arg3"] in dispatches for event in deliveries)
     assert len(merged) > len(wm)
     assert any(event.get("ph") == "C" and event["name"] == "Process resources" for event in merged)
     result = json.loads((folder / "report.json").read_text())
+    assert result["overwritten_events"]["wm.trace.json"] == wm_export["overwrittenEvents"]
     assert result["session"]["renderer"] == env["STILRA_HEADLESS_RENDERER"], result["session"]
     assert result["outputs"] and result["worst_frames"]
     frames = [json.loads(line) for line in (folder / "frames.jsonl").read_text().splitlines()]
@@ -43,7 +48,8 @@ def terminal_profile(desktop):
         row["name"] for row in result["session"]["outputs"]
     }
     stage_names = "compose damage blur shadow scale icc upload record submit fence flip feedback"
-    stages = set(f"{stage_names} capture timer_late gpu".split())
+    extra_stages = "capture timer_late gpu flip_event frame_callbacks commit_ready"
+    stages = set(f"{stage_names} {extra_stages}".split())
     assert all(stages <= row["stages_ns"].keys() for row in frames)
     assert any(
         row["miss_reason"] == "compose_over_budget"
@@ -51,6 +57,13 @@ def terminal_profile(desktop):
         for row in frames
     )
     assert any(row["commits"] > 0 for row in result["surfaces"]), result["surfaces"]
+    assert any(
+        surface["commit_received_ns"] <= surface["commit_applied_ns"] <= row["frame_ns"]
+        for row in frames
+        for surface in row["surfaces"]
+        if surface["commit_received_ns"] is not None
+    )
+    assert any(row["stages_ns"]["commit_ready"] is not None for row in frames)
     assert result["apps"], result["surfaces"]
     assert any(row["name"] == "wm" for row in result["processes"]), result["processes"]
     findings = result["findings"]

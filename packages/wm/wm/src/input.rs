@@ -225,12 +225,21 @@ impl State {
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
-        let _dispatch = stilra_trace::profile::span!(
+        self.key_from_device(time, key, down, None);
+    }
+
+    pub(crate) fn key_from_device(&mut self, time: u32, key: u32, down: bool, source: Option<u64>) {
+        let dispatch = stilra_trace::profile::span!(
             "key-dispatch",
-            [u64::from(time), u64::from(key), u64::from(down), 0]
+            [
+                u64::from(time),
+                u64::from(key),
+                u64::from(down),
+                source.unwrap_or(0)
+            ]
         );
         self.note_input();
-        self.trace.push(Event::Key(key, down));
+        self.trace.key(key, down);
         let i = key as usize;
 
         if i >= self.pressed.len() {
@@ -311,6 +320,6 @@ impl State {
             return;
         }
 
-        self.deliver_key(time, key, down);
+        self.deliver_key(time, key, down, dispatch.as_ref());
     }
 }

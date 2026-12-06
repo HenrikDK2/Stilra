@@ -8,6 +8,19 @@ use wayland_server::{
 
 use stilra_sys::evdev;
 
+#[inline]
+fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize) {
+    stilra_trace::profile::instant!(
+        "evdev-input",
+        [
+            device.event_timestamp_ns(event).unwrap_or(0),
+            u64::from(event.kind),
+            u64::from(event.code),
+            slot as u64,
+        ]
+    );
+}
+
 impl Session<'_> {
     #[expect(
         clippy::too_many_lines,
@@ -103,25 +116,18 @@ impl Session<'_> {
             let routed = device.routed.is_some();
 
             if device.routed.as_ref().is_some_and(|route| !route.keyboard) {
+                if stilra_trace::profile::enabled() {
+                    for event in &batch[..count] {
+                        profile_input(&device.device, event, slot);
+                    }
+                }
+
                 self.route_records(slot, &batch[..count], s);
                 continue;
             }
 
             for e in &batch[..count] {
-                stilra_trace::profile::instant!(
-                    "evdev-input",
-                    [
-                        self.inputs[slot]
-                            .as_ref()
-                            .unwrap()
-                            .device
-                            .event_timestamp_ns(e)
-                            .unwrap_or(0),
-                        u64::from(e.kind),
-                        u64::from(e.code),
-                        slot as u64,
-                    ]
-                );
+                profile_input(&self.inputs[slot].as_ref().unwrap().device, e, slot);
                 let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();
@@ -247,7 +253,12 @@ impl Session<'_> {
                         }
 
                         if down || s.pressed[i] {
-                            s.key(time, code.into(), down)
+                            let source = if stilra_trace::profile::enabled() {
+                                device.device.event_timestamp_ns(e)
+                            } else {
+                                None
+                            };
+                            s.key_from_device(time, code.into(), down, source);
                         }
                     }
                     (2, code @ 0..=1) => {
