@@ -29,7 +29,7 @@ Prefix `nix develop -c`.
 
 ## Rules
 
-- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Lead's batch merge runs the full gate; fix failures it routes back.
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Lead merges. Rebase once at end, earlier only if main touches your files or rules. Same conflict twice: report, stop. Lead's batch merge runs the full gate; fix failures it routes back. Merge conflict only in docs: lead resolves, runs `just check-docs` only; next merge gate covers code.
 - One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
