@@ -45,6 +45,7 @@ pub(crate) struct Origin {
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
     trusted: bool,
+    panel: bool,
     /// Allowed until the client disconnects (consent answer `session`).
     allowed: AtomicBool,
     /// Consent was denied: later sessions stop at creation, no second dialog.
@@ -81,12 +82,22 @@ impl Origin {
             pid,
             list_hidden: policy.mode(&exe) == Direct::Deny,
             trusted: false,
+            panel: false,
             exe,
             allowed: AtomicBool::new(false),
             denied: AtomicBool::new(false),
             gone: AtomicBool::new(false),
             sandbox: None,
         }
+    }
+
+    /// Only set on the public socket while the panel's child PID is held by wm.
+    pub(crate) fn identify_panel(&mut self, pid: Option<u32>) {
+        self.panel = pid.is_some() && self.pid == pid;
+    }
+
+    pub(crate) fn is_panel(&self, pid: Option<u32>) -> bool {
+        self.panel && self.pid == pid && self.sandbox.is_none()
     }
 
     /// Only the socketpair inherited by the explicitly launched screenshot client.

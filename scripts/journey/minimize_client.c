@@ -11,8 +11,19 @@ static void activate(GtkApplication *app, gpointer data)
     (void)data;
     GtkWindow *window = GTK_WINDOW(gtk_application_window_new(app));
     GtkWidget *button = gtk_button_new_with_label("Minimize");
+    const char *color = g_getenv("WM_JOURNEY_MINIMIZE_COLOR");
 
     gtk_window_set_title(window, "Journey minimize");
+    if (color) {
+        GtkCssProvider *provider = gtk_css_provider_new();
+        char *style = g_strdup_printf("button { background: %s; background-image: none; }", color);
+        gtk_css_provider_load_from_string(provider, style);
+        gtk_style_context_add_provider_for_display(
+            gtk_widget_get_display(button), GTK_STYLE_PROVIDER(provider),
+            GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+        g_free(style);
+        g_object_unref(provider);
+    }
     g_signal_connect(button, "clicked", G_CALLBACK(minimize), window);
     gtk_window_set_child(window, button);
     gtk_window_present(window);
@@ -20,7 +31,7 @@ static void activate(GtkApplication *app, gpointer data)
 
 int main(int argc, char **argv)
 {
-    GtkApplication *app = gtk_application_new("org.stilra.JourneyMinimize", G_APPLICATION_DEFAULT_FLAGS);
+    GtkApplication *app = gtk_application_new("org.stilra.JourneyMinimize", G_APPLICATION_NON_UNIQUE);
     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);
     int status = g_application_run(G_APPLICATION(app), argc, argv);
     g_object_unref(app);

@@ -77,6 +77,7 @@ impl State {
         for (_, screen) in self.screens.iter_mut() {
             screen.update_desktop(&plan, &self.desktop, &content.services, content.measure);
             screen.layout_tray(content);
+            screen.refresh_previews(&self.desktop);
         }
 
         let Some(sources) = self.desktop.window_icons.for_groups(&plan.apps) else {
@@ -114,6 +115,7 @@ impl State {
                 screen.check_app_menu();
                 screen.sync_live(&self.live);
                 screen.paint(frame, queue, content, (&self.desktop, &self.frost))?;
+                screen.sync_previews(self.panel.as_ref(), output, queue);
                 screen.update_popup(
                     output,
                     &self.xdg,

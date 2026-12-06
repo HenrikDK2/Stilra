@@ -1,4 +1,5 @@
 use super::workspace;
+use crate::handlers::capture::share::protocol::wm_share_session_v1;
 use crate::handlers::*;
 use ::wayland_server;
 use wm_core::action::Action;
@@ -9,6 +10,7 @@ const _: &[u8] =
     include_bytes!("../../../../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml");
 
 mod __interfaces {
+    use crate::handlers::capture::share::protocol::__interfaces::*;
     wayland_scanner::generate_interfaces!(
         "../../../libs/protocol/panel-protocol/protocols/wm-panel-v1.xml"
     );
@@ -227,7 +229,7 @@ impl State {
 }
 
 pub fn register(display: &DisplayHandle) {
-    display.create_global::<State, WmPanelV1, _>(9, ());
+    display.create_global::<State, WmPanelV1, _>(WmPanelV1::interface().version, ());
 }
 restricted!(WmPanelV1, |state, obj| {
     state.flush_panel();
@@ -256,14 +258,28 @@ restricted!(WmPanelV1, |state, obj| {
 impl Dispatch<WmPanelV1, ()> for State {
     fn request(
         state: &mut State,
-        _: &Client,
+        client: &Client,
         _: &WmPanelV1,
         req: wm_panel_v1::Request,
         _: &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, State>,
+        display: &DisplayHandle,
+        init: &mut DataInit<'_, State>,
     ) {
         match req {
+            wm_panel_v1::Request::Preview {
+                toplevel,
+                max_width,
+                max_height,
+                session,
+            } => {
+                state.preview_window(
+                    (client, display),
+                    toplevel,
+                    (max_width, max_height),
+                    session,
+                    init,
+                );
+            }
             wm_panel_v1::Request::SetMode {
                 workspace: n,
                 mode: WEnum::Value(mode),

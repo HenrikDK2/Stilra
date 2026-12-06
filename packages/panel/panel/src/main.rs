@@ -28,6 +28,8 @@ mod paint;
 mod pin;
 #[path = "dashboard/popup.rs"]
 mod popup;
+#[path = "rail/previews.rs"]
+mod previews;
 #[path = "session/protocol.rs"]
 mod protocol;
 #[path = "status/providers.rs"]
@@ -123,19 +125,7 @@ fn run() -> Result<()> {
         Ok(())
     })?;
 
-    runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
-        let mut content = content.borrow_mut();
-        content.dock.reload();
-        state.desktop.window_icons.changed = true;
-        state.desktop.changed = true;
-
-        // Flows wait for this line: earlier repaints are not this reload's.
-        if content.measure {
-            stilra_log::info!("app", "applications reloaded");
-        }
-
-        Ok(())
-    })?;
+    watch_applications(&mut runtime, &content)?;
 
     runtime.run_with_idle(
         &mut state,
@@ -154,6 +144,7 @@ fn run() -> Result<()> {
             }
 
             let mut content = content.borrow_mut();
+            state.finish_preview_hover();
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
@@ -171,6 +162,25 @@ fn run() -> Result<()> {
             Ok(())
         },
     )
+}
+
+fn watch_applications<'a>(
+    runtime: &mut Runtime<'a, State>,
+    content: &'a RefCell<Content>,
+) -> Result<()> {
+    runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
+        let mut content = content.borrow_mut();
+        content.dock.reload();
+        state.desktop.window_icons.changed = true;
+        state.desktop.changed = true;
+
+        // Flows wait for this line: earlier repaints are not this reload's.
+        if content.measure {
+            stilra_log::info!("app", "applications reloaded");
+        }
+
+        Ok(())
+    })
 }
 
 fn main() {

@@ -33,6 +33,7 @@ const AUTO_HALF_ABOVE: i32 = 3840;
 pub(crate) enum Purpose {
     Stream,
     Thumbnail,
+    Preview,
     Still,
 }
 
@@ -301,7 +302,7 @@ impl Stream {
     /// content that outgrew the pool until the portal replaces it, stays cropped.
     pub(crate) fn crop(&self) -> Rect {
         let crop = match self.placement {
-            Some(placement) if !self.fit => placement.content,
+            Some(placement) if !self.fit || self.purpose == Purpose::Preview => placement.content,
             _ => Rect::new(0, 0, self.size.0, self.size.1),
         };
 

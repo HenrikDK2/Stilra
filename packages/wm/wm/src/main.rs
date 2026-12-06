@@ -252,7 +252,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
             5 => headless.tick(&mut s, refresh)?,
-            1 => socket::accept_clients(socket.as_ref().unwrap(), &s.policy, &mut handle)?,
+            1 => socket::accept_clients(socket.as_ref().unwrap(), &s, &mut handle)?,
             2 => {
                 d.dispatch_clients(&mut s)?;
                 s.cleanup();

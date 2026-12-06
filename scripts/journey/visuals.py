@@ -262,6 +262,16 @@ OUTLINE = bytes((253, 19, 183))
 SUNITY_FILL = (29, 36, 63)
 
 
+def focus_outline(config):
+    if re.search(r"(?m)^\s*outline-active\s*=", config):
+        return re.sub(r"(?m)^(\s*outline-active\s*=).*$", r"\1 #fd13b7", config)
+
+    if re.search(r"(?m)^theme\s*\{", config):
+        return re.sub(r"(?m)^theme\s*\{", "theme {\n outline-active = #fd13b7", config)
+
+    return config + "\ntheme {\n outline-active = #fd13b7\n}\n"
+
+
 def outline_bounds(frame, color):
     stride = frame.stride
     left, top, right, bottom = frame.width, frame.height, 0, 0

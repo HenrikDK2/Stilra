@@ -146,6 +146,7 @@ dependencies = [
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-raster",
+ "stilra-share-protocol",
  "stilra-sys",
  "stilra-tray",
  "stilra-ui",
@@ -447,6 +448,7 @@ dependencies = [
 name = "stilra-panel-protocol"
 version = "0.1.0"
 dependencies = [
+ "stilra-share-protocol",
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
@@ -507,6 +509,7 @@ name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [
  "stilra-image",
+ "stilra-sys",
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",

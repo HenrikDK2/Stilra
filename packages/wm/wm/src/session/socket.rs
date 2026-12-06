@@ -42,11 +42,12 @@ pub fn watch(
 /// Accepts every waiting client on `socket` into the display.
 pub fn accept_clients(
     socket: &ListeningSocket,
-    policy: &crate::capture::policy::Policy,
+    state: &State,
     handle: &mut wayland_server::DisplayHandle,
 ) -> Result<(), Box<dyn std::error::Error>> {
     while let Some(client) = socket.accept()? {
-        let origin = crate::capture::policy::Origin::new(&client, policy);
+        let mut origin = crate::capture::policy::Origin::new(&client, &state.policy);
+        origin.identify_panel(state.programs.panel_pid());
         handle.insert_client(client, std::sync::Arc::new(origin))?;
     }
 

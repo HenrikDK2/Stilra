@@ -20,6 +20,7 @@ from visuals import (
     deadline,
     desktop_color,
     first_map,
+    focus_outline,
     focused_bounds,
     outline,
     visible_cursor,
@@ -170,12 +171,7 @@ def windows(desktop):
     verify_callbacks("wm-bench", desktop.env, 4 * TIMEOUT_SCALE)
 
     def settings(config):
-        if re.search(r"(?m)^\s*outline-active\s*=", config):
-            config = re.sub(r"(?m)^(\s*outline-active\s*=).*$", r"\1 #fd13b7", config)
-        elif re.search(r"(?m)^theme\s*\{", config):
-            config = re.sub(r"(?m)^theme\s*\{", "theme {\n outline-active = #fd13b7", config)
-        else:
-            config += "\ntheme {\n outline-active = #fd13b7\n}\n"
+        config = focus_outline(config)
 
         if re.search(r"(?m)^screenshare\s*\{", config):
             config = re.sub(r"(?m)^(\s*direct\s*=).*$", r"\1 allow", config)

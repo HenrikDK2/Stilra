@@ -6,7 +6,9 @@ const _: &[u8] = include_bytes!("../protocols/wm-panel-v1.xml");
 
 pub mod panel {
     use ::wayland_client;
+    use stilra_share_protocol::client::wm_share_session_v1;
     mod __interfaces {
+        use stilra_share_protocol::client::__interfaces::*;
         wayland_scanner::generate_interfaces!("protocols/wm-panel-v1.xml");
     }
 

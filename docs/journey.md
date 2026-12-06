@@ -31,6 +31,11 @@ It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
 It launches foot from the dock and closes it after restarting the panel.
+It hovers a dock app with two GTK windows
+on separate workspaces, checks both preview frames and the absence of a share
+indicator, and verifies that selection switches workspaces and focuses the window.
+It restores the minimized window from its preview, closes it with the hover
+button, and checks the remaining single preview.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.

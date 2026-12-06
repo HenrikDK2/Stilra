@@ -13,11 +13,15 @@ const _: &[u8] = include_bytes!("../protocols/wm-share-v1.xml");
 
 pub mod picker;
 
+#[cfg(feature = "thumbnail-client")]
+pub mod thumbnail;
+
 #[cfg(feature = "client")]
 pub mod client {
     use ::wayland_client;
 
-    mod __interfaces {
+    #[doc(hidden)]
+    pub mod __interfaces {
         wayland_scanner::generate_interfaces!("protocols/wm-share-v1.xml");
     }
 

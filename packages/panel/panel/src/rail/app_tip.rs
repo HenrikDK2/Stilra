@@ -8,8 +8,10 @@ use crate::{
 
 use std::{io, time::Duration};
 use stilra_app::Timeout;
+use stilra_panel_protocol::panel::wm_panel_v1::REQ_PREVIEW_SINCE;
 use stilra_raster::IconKind;
 use stilra_ui::widgets::Tooltip;
+use wayland_client::Proxy;
 
 /// Hover time before the tooltip opens.
 const DELAY: Duration = Duration::from_millis(500);
@@ -56,15 +58,16 @@ impl Screen {
     }
 
     pub fn close_tip(&mut self) {
-        if matches!(self.detail, Some(Detail::AppTip(_))) {
+        if matches!(self.detail, Some(Detail::AppTip(_) | Detail::Previews(_))) {
             self.detail = None;
         }
 
         self.tip = None;
+        self.previews = None;
     }
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
-    fn show_tip(&mut self, content: &Content) {
+    fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
         let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
             return;
         };
@@ -85,20 +88,25 @@ impl Screen {
             return;
         };
 
-        let windows = match rail.widgets[index].kind {
-            Kind::Dock(windows) => windows.count,
-            _ => 0,
-        };
+        let running = matches!(rail.widgets[index].kind, Kind::Dock(windows) if windows.count > 0);
 
-        let description = match windows {
-            0 => "Not running".into(),
-            1 => "1 window".into(),
-            many => format!("{many} windows"),
-        };
+        if previews && running {
+            let windows = desktop.app_windows(&app.ids);
+
+            if !windows.is_empty() {
+                self.previews = Some(crate::previews::Previews::new(app.key.clone(), windows));
+                self.detail = Some(Detail::Previews(index));
+                return;
+            }
+        }
 
         self.tip = Some(Tip {
             name: app.name.clone(),
-            description,
+            description: if running {
+                String::new()
+            } else {
+                "Not running".into()
+            },
         });
         self.detail = Some(Detail::AppTip(index));
     }
@@ -125,7 +133,13 @@ impl State {
     /// The tooltip delay passed.
     pub fn show_tooltips(&mut self, content: &Content) {
         for (_, screen) in self.screens.iter_mut() {
-            screen.show_tip(content);
+            screen.show_tip(
+                content,
+                &self.desktop,
+                self.panel
+                    .as_ref()
+                    .is_some_and(|panel| panel.version() >= REQ_PREVIEW_SINCE),
+            );
         }
     }
 }

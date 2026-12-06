@@ -3,6 +3,12 @@ use std::{ffi::OsString, path::PathBuf, process::Child};
 use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
 
+impl super::Programs {
+    pub(crate) fn panel_pid(&self) -> Option<u32> {
+        self.panel.pid()
+    }
+}
+
 pub struct Companion {
     name: &'static str,
     args: Option<Vec<OsString>>,
@@ -11,6 +17,10 @@ pub struct Companion {
 }
 
 impl Companion {
+    pub fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
     pub fn running(&self) -> bool {
         self.child.is_some()
     }

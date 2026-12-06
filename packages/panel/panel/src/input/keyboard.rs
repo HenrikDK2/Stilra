@@ -4,15 +4,15 @@ use crate::drawer::SliderKey;
 use stilra_wlclient::KeyEvent;
 
 // wl_keyboard.key uses Linux evdev keycodes.
-const KEY_ESCAPE: u32 = 1;
-const KEY_ENTER: u32 = 28;
+pub(crate) const KEY_ESCAPE: u32 = 1;
+pub(crate) const KEY_ENTER: u32 = 28;
 const KEY_SPACE: u32 = 57;
 const KEY_BACKSPACE: u32 = 14;
 const KEY_TAB: u32 = 15;
-const KEY_UP: u32 = 103;
-const KEY_LEFT: u32 = 105;
-const KEY_RIGHT: u32 = 106;
-const KEY_DOWN: u32 = 108;
+pub(crate) const KEY_UP: u32 = 103;
+pub(crate) const KEY_LEFT: u32 = 105;
+pub(crate) const KEY_RIGHT: u32 = 106;
+pub(crate) const KEY_DOWN: u32 = 108;
 const KEY_HOME: u32 = 102;
 const KEY_END: u32 = 107;
 const KEY_PAGE_UP: u32 = 104;

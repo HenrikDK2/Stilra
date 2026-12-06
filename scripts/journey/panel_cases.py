@@ -4,6 +4,7 @@ import os
 import re
 import select
 import shutil
+import subprocess
 import time
 from contextlib import closing
 from pathlib import Path
@@ -15,6 +16,7 @@ from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
 from dock_launch import dock_launch
+from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
 from launch_survival import launched_foot
@@ -121,6 +123,7 @@ def panel_interactions(desktop, audio):
     click(desktop, 650, 450)
     desktop.key("Ctrl+w")
     wallpaper_pixel(desktop)
+    dock_previews(desktop)
 
     desktop.step("open and close the calendar")
 

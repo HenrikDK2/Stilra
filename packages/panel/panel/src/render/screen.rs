@@ -51,6 +51,7 @@ pub struct Screen {
     /// Scroll distance gathered towards the next step.
     pub scroll_total: f64,
     pub tip: Option<crate::app_tip::Tip>,
+    pub previews: Option<crate::previews::Previews>,
     pub drawer_pointer: Interact,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
@@ -104,6 +105,7 @@ impl Default for Screen {
             tip_arm: false,
             scroll_total: 0.,
             tip: None,
+            previews: None,
             drawer_pointer: Interact::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),

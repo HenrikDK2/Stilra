@@ -77,7 +77,7 @@ libs/                shared libraries
     wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility and request dispatch declarations
     x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms and metadata
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1
-    share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings, `client` and `server` features
+    share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings and opt-in damage-driven thumbnail client
     dbus/            lib `stilra-dbus`: D-Bus wire client, optional Unix FD passing, object server and RTKit requests
     pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
@@ -91,7 +91,7 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
-      src/widgets/  themed controls, including tooltip content, list choices, drag feedback and file removal menu rows
+      src/widgets/  themed controls, including tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
