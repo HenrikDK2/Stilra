@@ -74,9 +74,9 @@ impl SettingsPopover {
         self.label(brush, index, label, state);
         let field = self.field(self.row(index));
         let theme = brush.theme;
-        let icon = field.place(14, 14, 0., 0.5).offset(-20, 0);
+        let icon = field.place(14, 14, 0., 0.5).offset(-24, 0);
         let arrow = field.place(14, 14, 1., 0.5).offset(-7, 0);
-        let text = Rect::from_edges(icon.right() + 8, field.y, arrow.x - 7, field.bottom());
+        let text = Rect::from_edges(icon.right() + 4, field.y, arrow.x - 4, field.bottom());
         brush
             .painter
             .glyph(3, IconKind::Folder, icon, 14, theme.text2);

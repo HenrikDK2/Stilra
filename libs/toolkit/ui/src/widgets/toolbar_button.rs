@@ -40,7 +40,7 @@ impl<'a> ToolbarButton<'a> {
             brush.painter.focus_ring_gap(area, 10, 0, theme);
         }
 
-        brush.caption(label, Style::new(13, 400), area, ink);
+        brush.caption(label, Style::new(13, 400), area.offset(-1, -1), ink);
     }
 
     pub fn new(area: Rect, icon: IconKind) -> Self {
