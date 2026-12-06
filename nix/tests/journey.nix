@@ -58,7 +58,7 @@ in pkgs.writeShellScript "guest-journey" ''
   export XDG_DESKTOP_PORTAL_LIBEXEC=${pkgs.xdg-desktop-portal}/libexec
   export JOURNEY_WORKERS=1 JOURNEY_GPU=cpu
   # TCG runs both the compositor and lavapipe on emulated CPUs.
-  export JOURNEY_TIMEOUT_SCALE=4
+  export JOURNEY_TIMEOUT_SCALE=4 WM_TEST_TIME_SCALE=4
   if ! scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \
       vulkaninfo --summary >"$root/vulkan.log" 2>&1 ||
       ! grep -q 'deviceName.*llvmpipe' "$root/vulkan.log"; then

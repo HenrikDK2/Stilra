@@ -88,19 +88,22 @@ def desktop_color(desktop, color, *, trigger=None):
 
 def wallpaper(desktop):
     desktop.step("show a folder slideshow and slide to the next image")
+    time_scale = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 
     with TemporaryDirectory(dir=desktop.home) as directory:
         folder = Path(directory)
         ppm(folder / "01.ppm", 1, 4, [BLUE, RED, RED, BLUE])
         ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
         settings = (
-            f"path = {folder}\nmode = fill\ninterval = 300ms\norder = sorted\n"
-            "transition = slide\nduration = 70ms"
+            f"path = {folder}\nmode = fill\ninterval = {300 * time_scale}ms\n"
+            "order = sorted\ntransition = slide\nduration = 70ms"
         )
 
         with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
-            with deadline("wallpaper did not center-crop the slideshow image and advance"):
+            with deadline("wallpaper did not center-crop the red slideshow image", 4 * time_scale):
                 desktop_color(desktop, RED)
+
+            with deadline("wallpaper did not advance to the blue slideshow image", 4 * time_scale):
                 desktop_color(desktop, BLUE)
 
     desktop_color(desktop, BLUE)

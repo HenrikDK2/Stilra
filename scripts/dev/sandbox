@@ -192,7 +192,13 @@ def run():
         if binary.is_relative_to("/nix/store"):
             clean["PATH"] += ":" + str(binary.parent)
 
-    for key in ("JOURNEY_RENDERERS", "JOURNEY_TIMEOUT_SCALE", "JOURNEY_WORKERS", "XCURSOR_PATH"):
+    for key in (
+        "JOURNEY_RENDERERS",
+        "JOURNEY_TIMEOUT_SCALE",
+        "JOURNEY_WORKERS",
+        "WM_TEST_TIME_SCALE",
+        "XCURSOR_PATH",
+    ):
         if key in os.environ:
             clean[key] = os.environ[key]
 
