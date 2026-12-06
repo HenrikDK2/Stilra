@@ -163,6 +163,7 @@ overrides the wide default.
 | `screenshot/arrow` | screenshot-region |
 | `screenshot/cancel` | screenshot-region |
 | `screenshot/copy` | screenshot-region |
+| `screenshot/clipboard-after-close` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` | screenshot-region |
