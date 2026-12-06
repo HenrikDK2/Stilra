@@ -1,6 +1,7 @@
 """Cold and warm thumbnail fill on private, software-rendered outputs."""
 
 import json
+import hashlib
 import struct
 import time
 from pathlib import Path
@@ -61,7 +62,7 @@ def measure(size, source, cache, warm):
         )
         line(app.stderr, b"files-thumbnails-flushed")
         line(app.stderr, rb"files-idle timers=0\b")
-        image = display.frame().data
+        image = display.frame()
         idle = counters(app.pid).voluntary_switches
         time.sleep(IDLE_SECONDS)
         wakes = (counters(app.pid).voluntary_switches - idle) / IDLE_SECONDS
@@ -77,12 +78,13 @@ def measure(size, source, cache, warm):
             "gpu_ms": 0,
             "client_pss_kib": pss(app.pid),
             "idle_switches_per_sec": wakes,
+            "samples": [ns for _, ns in samples],
         }
 
     return image, report
 
 
-def thumbnail_bench():
+def thumbnail_bench(suite_size=None):
     with TemporaryDirectory(prefix="files-thumb-bench-") as directory:
         root = Path(directory)
         source = root / "photos"
@@ -94,11 +96,25 @@ def thumbnail_bench():
             image, extension = (png, "png") if index % 2 == 0 else (jpeg, "jpg")
             (source / f"tile-{index:03d}.{extension}").write_bytes(image)
 
-        for size in SIZES:
+        if suite_size is not None:
+            for index in range(10_000 - COUNT):
+                (source / f"z-text-{index:05d}.txt").touch()
+
+        for size in SIZES if suite_size is None else (suite_size,):
             cache = root / size
             cold, cold_report = measure(size, source, cache, False)
             warm, warm_report = measure(size, source, cache, True)
-            assert cold == warm, size
+            assert cold.data == warm.data, size
+
+            if suite_size is not None:
+                # The header shows the temporary directory used for each run.
+                body = cold.crop(0, 80, cold.width, cold.height - 160)
+                checksum = hashlib.sha256(body.data).hexdigest()
 
             for report in (cold_report, warm_report):
+                samples = report.pop("samples")
+
+                if suite_size is not None:
+                    report.update(samples=samples, checksum=checksum)
+
                 print(json.dumps(report), flush=True)

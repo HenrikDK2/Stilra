@@ -79,7 +79,8 @@ def record(binary, size, renderer, samples):
             display.stack.callback(pad.close)
             window = ResourceWindow()
             window.observe(display.wm.pid, "start")
-            periods = samples if size == SIZES[0] else samples * 2
+            # Keep sending at touchpad rate through missed flips on wide outputs.
+            periods = samples if size == SIZES[0] else max(120, samples * 2)
             start = drive(pad, (periods + 20) * 2)
             end = time.monotonic_ns()
             window.observe(display.wm.pid, "end")
