@@ -41,7 +41,10 @@ impl State {
                     self.gpu_scanned_out(fence.as_fd(), false);
 
                     if self.has_gpu_target() {
-                        gpu.profile_fence = stilra_trace::profile::span!("fence");
+                        gpu.profile_fence = stilra_trace::profile::span!(
+                            "fence",
+                            [gpu.profile_frame.unwrap_or(0), 0, 0, 0]
+                        );
 
                         if let Err(error) =
                             gpu.capture

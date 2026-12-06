@@ -11,6 +11,8 @@ Xwayland and checks its startup diagnostics.
 `greeter-choices` exercises authentication, restart, and session selection
 with the public desktop portal and PipeWire absent.
 
+`terminal` checks the Vulkan blur share, GPU completion markers and per-surface commit rates.
+
 `windows` wraps the compositor profile with keyboard input and checks two dumps
 for fresh retained samples and flat compositor residency.
 

@@ -1,4 +1,4 @@
-use super::{Canvas, Device, Instance, Uploads, check, ffi::*, instance::SelectedDevice};
+use super::{Canvas, Device, Instance, Paint, Uploads, check, ffi::*, instance::SelectedDevice};
 use std::{
     ffi::CStr,
     ptr::{null, null_mut},
@@ -6,7 +6,7 @@ use std::{
 };
 
 pub(super) const CALIBRATED: &CStr = c"VK_EXT_calibrated_timestamps";
-const QUERIES: usize = 128;
+const QUERIES: usize = 512;
 const DEVICE: u32 = 0;
 const MONOTONIC: u32 = 1;
 const TOP_OF_PIPE: u32 = 1;
@@ -97,12 +97,15 @@ pub struct GpuTiming {
     pub duration_ns: u64,
     pub start_ns: Option<u64>,
     pub uncertainty_ns: Option<u64>,
+    pub calibrated: bool,
+    pub surface: u32,
 }
 
 pub(super) struct Queries {
     device: Rc<Device>,
     pool: Handle,
-    names: [&'static str; QUERIES],
+    stages: [(&'static str, u32); QUERIES],
+    submitted_ns: u64,
     count: usize,
 }
 
@@ -124,7 +127,8 @@ impl Queries {
         Some(Self {
             device,
             pool,
-            names: [""; QUERIES],
+            stages: [("", 0); QUERIES],
+            submitted_ns: 0,
             count: 0,
         })
     }
@@ -141,8 +145,10 @@ impl Queries {
         self.count = 1;
     }
 
-    pub fn mark(&mut self, command: Handle, stage: &'static str) {
-        if self.count == 0 || self.count == QUERIES {
+    pub fn mark(&mut self, command: Handle, stage: &'static str, surface: u32) {
+        let limit = QUERIES - usize::from(stage != "gpu-output");
+
+        if self.count == 0 || self.count >= limit {
             return;
         }
 
@@ -150,15 +156,19 @@ impl Queries {
 
         // SAFETY: count indexes an unset query in this command buffer's timestamp pool.
         unsafe { (support.functions.stamp)(command, BOTTOM_OF_PIPE, self.pool, self.count as u32) };
-        self.names[self.count] = stage;
+        self.stages[self.count] = (stage, surface);
         self.count += 1;
     }
 
-    pub fn read(&mut self, mut report: impl FnMut(GpuTiming)) {
-        if self.count < 2 {
-            return;
-        }
+    pub fn ready_to_read(&self) -> bool {
+        self.count >= 2
+    }
 
+    pub fn submitted(&mut self) {
+        self.submitted_ns = crate::time::monotonic_ns();
+    }
+
+    pub fn read(&mut self, mut report: impl FnMut(GpuTiming)) {
         let support = self.device.timestamps.as_ref().unwrap();
         let mut ticks = [0_u64; QUERIES];
         // SAFETY: each query writes one u64 to ticks. No WAIT flag is set.
@@ -179,24 +189,41 @@ impl Queries {
             return;
         }
 
-        let calibration = support.calibrate(self.device.device);
+        let observed_ns = crate::time::monotonic_ns();
+        let delta_ns = |delta: i128| (delta as f64 * support.period).round() as u64;
+        let mut elapsed = 0;
+        let duration_ns = |pair: &[u64]| {
+            delta_ns((i128::from(pair[1]) - i128::from(pair[0])).rem_euclid(support.wrap))
+        };
 
-        for (index, pair) in ticks[..self.count].windows(2).enumerate() {
-            let delta = (i128::from(pair[1]) - i128::from(pair[0])).rem_euclid(support.wrap);
-            let start_ns = calibration.and_then(|([device, cpu], _)| {
+        let duration: u64 = ticks[..self.count].windows(2).map(duration_ns).sum();
+        let slack = observed_ns
+            .saturating_sub(self.submitted_ns)
+            .saturating_sub(duration);
+        let calibration = support.calibrate(self.device.device);
+        let (start, uncertainty) = calibration
+            .and_then(|([device, cpu], deviation)| {
                 let half = support.wrap / 2;
-                let delta = (i128::from(pair[0]) - i128::from(device) + half)
+                let delta = (i128::from(ticks[0]) - i128::from(device) + half)
                     .rem_euclid(support.wrap)
                     - half;
-                u64::try_from(i128::from(cpu) + (delta as f64 * support.period).round() as i128)
-                    .ok()
-            });
+                let start = i128::from(cpu) + (delta as f64 * support.period).round() as i128;
+                Some((u64::try_from(start).ok()?, deviation))
+            })
+            .unwrap_or((self.submitted_ns + slack / 2, slack.div_ceil(2)));
+
+        for (index, pair) in ticks[..self.count].windows(2).enumerate() {
+            let duration_ns = duration_ns(pair);
+            let (stage, surface) = self.stages[index + 1];
             report(GpuTiming {
-                stage: self.names[index + 1],
-                duration_ns: (delta as f64 * support.period).round() as u64,
-                start_ns,
-                uncertainty_ns: calibration.map(|(_, deviation)| deviation),
+                stage,
+                duration_ns,
+                start_ns: Some(start + elapsed),
+                uncertainty_ns: Some(uncertainty),
+                calibrated: calibration.is_some(),
+                surface,
             });
+            elapsed += duration_ns;
         }
 
         self.count = 0;
@@ -232,5 +259,22 @@ impl Uploads<'_> {
     /// End the current measured GPU interval at this position in the command stream.
     pub fn gpu_boundary(&mut self, stage: &'static str) {
         self.canvas.slot.gpu_boundary(stage);
+    }
+
+    /// End an upload interval attributable to a surface.
+    pub fn gpu_upload_boundary(&mut self, surface: u32) {
+        let stage = if surface == 0 {
+            "gpu-upload"
+        } else {
+            "gpu-upload-surface"
+        };
+        self.canvas.slot.gpu_surface_boundary(stage, surface);
+    }
+}
+
+impl Paint<'_> {
+    /// End a scene interval, optionally attributing it to a surface.
+    pub fn gpu_boundary(&mut self, stage: &'static str, surface: u32) {
+        self.canvas.slot.gpu_surface_boundary(stage, surface);
     }
 }

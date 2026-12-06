@@ -229,6 +229,12 @@ fn draw(
         return Ok(());
     }
 
+    let _draw = stilra_trace::profile::span!("surface-scene", [surface.id.into(), 0, 0, 0]);
+
+    if focus {
+        frame.gpu_boundary("gpu-scene", 0);
+    }
+
     // Backdrops show every border in the inactive color.
     let color = place.border.map(|color| {
         if focus {
@@ -262,7 +268,7 @@ fn draw(
         place.opacity
     };
 
-    if let Some(mut color) = surface.solid_pixel {
+    let result = if let Some(mut color) = surface.solid_pixel {
         if state.effects_enabled && surface.force_opaque {
             color[3] = 255;
         }
@@ -270,7 +276,13 @@ fn draw(
         solid(frame, &place, clip, color, opacity)
     } else {
         blit(frame, surface.id, &place, clip, opacity)
+    };
+
+    if focus {
+        frame.gpu_boundary("gpu-scene-surface", surface.id);
     }
+
+    result
 }
 
 #[inline(never)]

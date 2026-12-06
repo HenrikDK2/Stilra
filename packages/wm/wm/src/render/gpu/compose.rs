@@ -1,5 +1,6 @@
 use super::{Renderer, coalesce, color, effects, hdr, lost, scene};
 use crate::diagnostics::{Frames, VulkanStages};
+use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
@@ -135,15 +136,26 @@ impl Renderer {
             let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
 
             if fresh || repaint {
+                let _upload = surfaces::upload(surf.id, true);
+                uploads.gpu_upload_boundary(0);
                 uploads.write(surf.id, scene::area(bounds), pixels, &surf.solid_rows)?;
+                uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
-                let clipped = damage.iter().map(|r| r.clip(bounds));
-                coalesce::coalesce(clipped, coalesce::UPLOAD, &mut self.merged);
+                coalesce::coalesce(
+                    damage.iter().map(|r| r.clip(bounds)),
+                    coalesce::UPLOAD,
+                    &mut self.merged,
+                );
 
-                for &r in &self.merged {
-                    if scene::visible(r) {
+                if !self.merged.is_empty() {
+                    let _upload = surfaces::upload(surf.id, self.merged.as_slice() == [bounds]);
+                    uploads.gpu_upload_boundary(0);
+
+                    for &r in &self.merged {
                         uploads.write(surf.id, scene::area(r), pixels, &surf.solid_rows)?;
                     }
+
+                    uploads.gpu_upload_boundary(surf.id);
                 }
             }
 
@@ -153,7 +165,7 @@ impl Renderer {
         }
 
         drop(upload);
-        uploads.gpu_boundary("gpu-prepare");
+        uploads.gpu_boundary("gpu-upload");
         let uploaded = prepared.as_ref().map(|_| monotonic_ns());
         let blur = stilra_trace::profile::span!("blur");
         let (backdrops, refiltered) = effects::prepare(state, &mut uploads, &mut self.caches)?;
@@ -175,17 +187,28 @@ impl Renderer {
         let mut ready = false;
         self.canvas.gpu_timings(|timing| {
             ready = true;
-            let args = [
-                frame,
-                timing.duration_ns,
-                timing.uncertainty_ns.unwrap_or(0),
-                u64::from(timing.start_ns.is_some()),
-            ];
 
             if let Some(start) = timing.start_ns {
+                let uncertainty = timing.uncertainty_ns.unwrap_or(0);
+                let alignment = u64::from(timing.calibrated);
+                let args = [
+                    frame,
+                    timing.duration_ns,
+                    uncertainty,
+                    if timing.surface == 0 {
+                        alignment
+                    } else {
+                        u64::from(timing.surface)
+                    },
+                ];
                 stilra_trace::profile::interval(timing.stage, start, timing.duration_ns, args);
-            } else {
-                stilra_trace::profile::instant!(timing.stage, args);
+
+                if timing.stage == "gpu-output" {
+                    stilra_trace::profile::instant!(
+                        "gpu-done",
+                        [frame, start + timing.duration_ns, uncertainty, alignment]
+                    );
+                }
             }
         });
 
@@ -207,6 +230,7 @@ fn record_and_submit(
             .map(|r| r.clip(state.bounds()))
             .filter(|r| scene::visible(*r))
             .map(scene::area);
+        let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
         return uploads.tuned_output(
             color::LUT,
             &hdr::shader(&output.transform, true),
@@ -226,7 +250,7 @@ fn record_and_submit(
     drop(record);
     lost::check(lost::Point::Submit)?;
 
-    let _submit = stilra_trace::profile::span!("submit");
+    let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
 
     hdr::submit(state, paint)
 }

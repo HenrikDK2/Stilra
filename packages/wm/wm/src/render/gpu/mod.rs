@@ -217,7 +217,10 @@ impl State {
                     self.dma_release.submit();
                 }
 
-                gpu.profile_fence = stilra_trace::profile::span!("fence");
+                gpu.profile_fence = stilra_trace::profile::span!(
+                    "fence",
+                    [gpu.profile_frame.unwrap_or(0), 0, 0, 0]
+                );
                 gpu.pending = Some(fd);
                 self.dirty.clear();
 

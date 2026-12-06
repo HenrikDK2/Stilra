@@ -119,3 +119,31 @@ Startup ends at the first frame callback. Navigation ends at the first commit wi
 - The round score gives each metric category one vote. It averages signed percent gains within each category, then sums them. Latency uses p99 and RAM uses PSS. Other percentiles and RSS stay visible for diagnosis. Unavailable GPU measurements are skipped. A primary metric rising from zero makes the stop verdict undefined.
 `scripts/bench/bench-competitors` writes a dated `*-competitors.json` in this directory. Use `--output` for exploratory runs. Pass `--pairs 8 --case sway-pixman` to alternate wm and sway-pixman on each size. Each pair identifies its competitor and records execution order. Count only complete pairs. The ranking selects the latest dated file and compares the lowest median for matching output, workload and units. Callback intervals and compositor submission latency have different endpoints.
 Run with `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` for sway composition rows. Stock sway can hand a tiled video buffer straight to its headless output. Compare the stock row as a user-visible workload and the composition row for rendering cost.
+
+
+## GPU profile checks
+
+- `nix develop -c taskset -c 2,10 just dmabuf-gpu-profile` exercises the Vulkan copier with real GPU-backed client buffers and requires a steady-state readback warning in Costly clients.
+- `nix develop -c taskset -c 2,10 just journey terminal` checks the GPU blur share and compares it with the visible backdrop.
+- GPU pass p50/p99 use per-frame totals for frames that ran the pass. Shares divide aggregate pass time by aggregate timestamped GPU frame time. Calibrated alignment uses Linux monotonic time. The fallback bounds the offset by submission and fence observation and reports the uncertainty.
+- GPU clock correlation pairs frame timestamps with recent read-only AMD sysfs samples in `gpu-state.jsonl`. Costly clients ranks measured compositor spans and attributed GPU work. CPU time in this table is the union of each surface's measured compositor intervals. Readback, full upload and CPU conversion warn after at least three events spanning 100 ms. `report.json` includes counts and per-second rates by surface and Wayland connection for the recording.
+- Hardware cursor and scanout planes run outside the Vulkan command stream. The compositor uses CPU blending when it has to embed the cursor in a capture.
+
+The profiler overhead run alternated eight release pairs on CPUs 2,10. Each arm ran 32 measured SHM commits or floating-window drag inputs on a private headless display. The on arm enabled `STILRA_PROFILE=1` for the compositor. The collector ran separately in the readback and GPU clock checks. Cells give the medians across sessions, with the off arm first. CPU, GPU and switches cover the workload window.
+
+| Driver | Size | Workload | p50 latency ms | p99 latency ms | CPU ms | GPU ms | PSS KiB | Voluntary switches |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| RADV | 1920×1080 | Compose | 2.26 → 2.11 | 3.35 → 5.90 | 71.3 → 72.7 | 21.7 → 21.7 | 52,564 → 54,862 | 130.5 → 131.5 |
+| RADV | 1920×1080 | Windows | 0.31 → 0.32 | 1.95 → 2.35 | 23.2 → 24.3 | 5.36 → 5.57 | 36,406 → 38,572 | 98 → 101 |
+| RADV | 5120×1440 | Compose | 6.37 → 8.89 | 13.54 → 14.34 | 206.7 → 213.8 | 40.0 → 40.7 | 99,884 → 102,036 | 129 → 125 |
+| RADV | 5120×1440 | Windows | 0.26 → 0.28 | 1.98 → 2.14 | 26.9 → 29.4 | 6.37 → 6.38 | 38,975 → 41,083 | 102.5 → 100.5 |
+| lavapipe | 1920×1080 | Compose | 10.32 → 10.30 | 15.58 → 16.49 | 703.9 → 699.5 | — | 124,575 → 127,965 | 457 → 1,363 |
+| lavapipe | 1920×1080 | Windows | 9.89 → 10.42 | 14.93 → 18.59 | 746.6 → 773.1 | — | 105,889 → 108,905 | 436 → 1,191.5 |
+| lavapipe | 5120×1440 | Compose | 26.34 → 28.67 | 39.62 → 39.10 | 1,632.1 → 1,765.3 | — | 203,070 → 208,764 | 445 → 1,397.5 |
+| lavapipe | 5120×1440 | Windows | 18.99 → 18.32 | 31.16 → 26.14 | 1,343.5 → 1,400.7 | — | 148,448 → 157,162 | 461 → 1,185 |
+
+Latency, CPU and reported GPU time stayed within the run's noise gates. Both RADV windows rows and the wide lavapipe windows row exceeded the PSS gate. All lavapipe rows exceeded the switch gate. Mesa's lavapipe flushes its pipe context at completion-stage timestamp writes. [Mesa timestamp implementation](https://chromium.googlesource.com/external/gitlab.freedesktop.org/mesa/mesa/%2B/0e20c07faef2b9768a6ce7ccade1962775581fdf/src/gallium/frontends/lavapipe/lvp_execute.c)
+
+A second eight-pair run covered the six flagged rows. Lavapipe switches rose 2.60–3.02× across all four rows. RADV 1080p windows again exceeded the PSS gate (36,586 → 38,871 KiB). Both RADV windows rows crossed the p50 latency gate on the repeat (0.228 → 0.242 ms at 1080p and 0.242 → 0.259 ms at 5120×1440). The enabled profiler exceeds the overhead target.
+
+In a RADV 1080p blur recording, vertical, horizontal and downsample passes accounted for 52.9% of measured GPU time. The forced readback validation warned on 101 readbacks at 320×240 and 1920×1080. The wide fixture stopped at its pixel assertion with profiling enabled and with the original fixture run with profiling disabled.

@@ -217,6 +217,8 @@ impl State {
             ten_bit: surface.ten_bit,
         };
 
+        let _resample = crate::profile::surfaces::resample(surface.id);
+
         for &area in &areas {
             let _scale = stilra_trace::profile::span!("scale");
             resample(&source, &placement, &mut target, area);

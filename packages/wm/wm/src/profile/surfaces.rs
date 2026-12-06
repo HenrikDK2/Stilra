@@ -1,0 +1,96 @@
+use crate::{
+    handlers::{Buffer, linux_dmabuf::Image, single_pixel_buffer::SolidPixel},
+    state::Surface,
+};
+
+use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
+use wayland_server::Resource;
+use wm_core::layout::Rect;
+
+pub(crate) fn applied(surface: &mut Surface) {
+    surface.commit_generation = surface.commit_generation.wrapping_add(1);
+    let received_ns = std::mem::take(&mut surface.profile_received_ns);
+    stilra_trace::profile::instant!(
+        "surface-applied",
+        [surface.id.into(), surface.commit_generation, received_ns, 0]
+    );
+}
+
+pub(crate) fn attachment(surface: &Surface) {
+    if !stilra_trace::profile::enabled() {
+        return;
+    }
+
+    let Some(Some(buffer)) = &surface.pending else {
+        return;
+    };
+
+    let (kind, format, modifier, width, height) = if let Some(image) = buffer.data::<Image>() {
+        (2, image.format, image.modifier, image.width, image.height)
+    } else if let Some(image) = buffer.data::<Buffer>() {
+        let format = match (image.alpha, image.ten_bit) {
+            (false, false) => *b"XR24",
+            (true, false) => *b"AR24",
+            (false, true) => *b"XR30",
+            (true, true) => *b"AR30",
+        };
+
+        (1, format, 0, image.w, image.h)
+    } else if buffer.data::<SolidPixel>().is_some() {
+        (3, *b"RGBA", 0, 1, 1)
+    } else {
+        return;
+    };
+
+    let id = u64::from(surface.id);
+
+    if let Some(client) = surface.obj.client() {
+        let client_id = BuildHasherDefault::<DefaultHasher>::new().hash_one(client.id());
+        stilra_trace::profile::instant!("surface-client", [id, client_id, 0, 0]);
+    }
+
+    let extent = Rect::new(0, 0, width, height);
+    let area = u64::from(width as u32) * u64::from(height as u32);
+    let damaged: u64 = surface
+        .damage
+        .iter()
+        .map(|rect| rect.clip(extent))
+        .map(|rect| u64::from(rect.w as u32) * u64::from(rect.h as u32))
+        .sum();
+    let geometry = &surface.scaling.current;
+    let flags = u64::from(geometry.source.is_some())
+        | (u64::from(geometry.destination.is_some()) << 1)
+        | (u64::from(surface.color.is_some()) << 2);
+
+    stilra_trace::profile::instant!(
+        "surface-buffer",
+        [
+            id,
+            kind | (u64::from(u32::from_le_bytes(format)) << 32),
+            modifier,
+            (u64::from(width as u32) << 32) | u64::from(height as u32),
+        ]
+    );
+    stilra_trace::profile::instant!(
+        "surface-buffer-geometry",
+        [
+            id,
+            u64::from(geometry.buffer_scale as u32) << 32 | u64::from(surface.scale.units_120()),
+            damaged.min(area),
+            flags,
+        ]
+    );
+}
+
+pub(crate) fn resample(surface: u32) -> Option<stilra_trace::profile::Span> {
+    stilra_trace::profile::span!("surface-resample", [surface.into(), 0, 0, 0])
+}
+
+pub(crate) fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::Span> {
+    let path = if full {
+        "surface-full-upload"
+    } else {
+        "surface-damage-upload"
+    };
+    stilra_trace::profile::span!(path, [surface.into(), 0, 0, 0])
+}

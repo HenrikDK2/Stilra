@@ -158,11 +158,12 @@ impl Canvas {
         };
     }
 
-    pub(super) fn record_capture(&self) {
+    pub(super) fn record_capture(&mut self) {
         if let (Some(staging), Some(area)) = (&self.capture, self.capture_area) {
             if let Some(scene) = &self.sdr {
                 self.record_codes(scene.image, staging, area);
                 self.record_host_read_barrier();
+                self.slot.gpu_boundary("gpu-capture-readback");
                 return;
             }
 
@@ -181,6 +182,7 @@ impl Canvas {
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             );
             self.record_host_read_barrier();
+            self.slot.gpu_boundary("gpu-capture-readback");
         }
     }
 
@@ -246,6 +248,7 @@ impl Canvas {
             }
 
             self.record_codes(image, self.capture_codes.as_ref().unwrap(), area);
+            self.slot.gpu_boundary("gpu-capture-readback");
             self.codes_recorded = true;
         }
 

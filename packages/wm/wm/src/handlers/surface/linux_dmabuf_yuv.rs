@@ -125,6 +125,8 @@ impl Image {
             return false;
         };
 
+        let _conversion =
+            stilra_trace::profile::span!("surface-cpu-conversion", [surface.id.into(), 0, 0, 0]);
         let decoding = surface.dma.yuv.get_or_insert_default();
 
         if decoding.prepare(key) {

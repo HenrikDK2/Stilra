@@ -1,4 +1,5 @@
 mod frames;
+pub(crate) mod surfaces;
 
 use crate::State;
 use std::{

@@ -5,6 +5,7 @@ from collections import defaultdict
 from itertools import chain, pairwise
 
 from .resources import delta, gpu_memory, intervals
+from .gpu_clients import gpu_pass, observed
 
 
 def counter(name, ns, pid, args):
@@ -88,6 +89,8 @@ def exports(paths, dropped, overwritten, applied, attribution):
         if "overwrittenEvents" in data:
             overwritten[path.name] = data["overwrittenEvents"]
 
+        gpu_lane = None
+
         for event in data["traceEvents"]:
             if path.name == "wm.trace.json" and event.get("name") in (
                 "key-dispatch",
@@ -104,6 +107,21 @@ def exports(paths, dropped, overwritten, applied, attribution):
 
                 if isinstance(surface, int) and isinstance(commit, int):
                     applied.setdefault(surface, set()).add(commit)
+
+            if path.name == "wm.trace.json" and observed(event):
+                attribution["gpu_clients"].append(event)
+
+            if path.name == "wm.trace.json" and gpu_pass(event):
+                if gpu_lane is None:
+                    gpu_lane = {"pid": event["pid"], "tid": 2147483647}
+                    yield {
+                        **gpu_lane,
+                        "name": "thread_name",
+                        "ph": "M",
+                        "args": {"name": "Vulkan GPU"},
+                    }
+
+                event = {**event, **gpu_lane, "cat": "Vulkan"}
 
             yield event
 
