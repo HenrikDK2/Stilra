@@ -2,7 +2,7 @@
 
 from contextlib import ExitStack
 
-from visuals import outline
+from visuals import BLUE, deadline, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
 
@@ -65,6 +65,9 @@ def keyboard_focus(desktop):
 
 
 def danish_text(desktop):
+    def center(frame):
+        return frame.pixel(frame.width // 2, frame.height // 2)
+
     with ExitStack() as stack:
         foot = client(
             stack,
@@ -72,5 +75,12 @@ def danish_text(desktop):
             [*FOOT, "sh", "-c", 'IFS= read -r line; [ "$line" = "æ ø å" ]'],
             FOOT_MAP,
         )
+
+        with deadline("foot did not draw after mapping"):
+            desktop.until_frame(lambda frame: center(frame) != BLUE)
+
         desktop.key("code39", "space", "code40", "space", "code26", "Return")
         assert foot.wait(timeout=4) == 0, "Foot did not receive æ ø å"
+
+    with deadline("closing foot did not reveal the center of the desktop"):
+        desktop.until_frame(lambda frame: center(frame) == BLUE)

@@ -34,6 +34,8 @@ and scale 1.15.
 
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.
+It closes foot while its opening animation is still running and checks that
+the desktop reappears without a renderer warning.
 On both headless renderers at scale 1.15 it checks the full-area and two-window
 split at 1920×1080 and the centered master with gapped side columns at
 5120×1440. Center drops check dark pixels inside the preview, unchanged
@@ -95,6 +97,7 @@ overrides the wide default.
 | `bug/terminal-blur` | terminal |
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
+| `bug/vulkan-upload-region` | windows |
 | `bug/wallpaper-fill` | wallpaper |
 | `bug/workspace-switch-motion` | windows |
 | `config/animations` | windows |

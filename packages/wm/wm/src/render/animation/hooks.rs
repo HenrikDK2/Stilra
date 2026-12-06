@@ -209,8 +209,16 @@ impl State {
     /// Keeps a closing window's last buffer for the close animation. Call
     /// before the surface drops its pixels.
     pub(crate) fn animate_close(&mut self, index: usize) {
-        let surface = &self.surfaces[index];
+        let surface = &mut self.surfaces[index];
         let id = surface.id;
+
+        self.anim.tracks.retain(|track| track.id != id);
+
+        // The closing snapshot owns the pixels. Stop drawing the live surface
+        // at its last animated position, even when it closes without a snapshot.
+        if let Some(visual) = surface.visual.take() {
+            self.dirty.add(visual.visible());
+        }
 
         let eligible = window(surface)
             && surface.held.is_none()
@@ -246,7 +254,6 @@ impl State {
             base: Some(base),
         };
 
-        self.anim.tracks.retain(|t| t.id != id);
         self.anim.ghosts.push(Ghost::take(surface, clock, path));
         self.trace.push(Event::Animation("close", id, true));
     }
