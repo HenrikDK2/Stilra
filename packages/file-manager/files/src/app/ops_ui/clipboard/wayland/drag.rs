@@ -1,5 +1,5 @@
 use stilra_app::{
-    ui::{IconKind, Widgets, widgets::ItemPreview},
+    ui::Widgets,
     wl::{BUTTON_LEFT, Error, PointerEvent},
 };
 
@@ -81,10 +81,10 @@ impl App {
             return false;
         };
 
-        let icon = match crate::app::list::preview(kind, path.file_name(), None) {
-            ItemPreview::Icon(icon, _) => icon,
-            _ => IconKind::File,
-        };
+        self.release_item_click();
+        let id = self.list.entries.visible()[press.row];
+        let preview =
+            crate::app::list::preview(kind, path.file_name(), self.thumbnails.tiles.get(id));
 
         let mut paths = self.selected_paths();
 
@@ -94,7 +94,7 @@ impl App {
 
         let device = self.mounts.device(self.current());
 
-        let icon = DragIcon::new(&self.window.shell, icon, paths.len());
+        let icon = DragIcon::from_preview(&self.window.shell, preview, paths.len());
         let clipboard = self.wayland_clipboard.as_mut().unwrap();
         let source = clipboard.source(&self.window.shell.queue, &paths, false);
         source.set_actions(ACTIONS | DndAction::Ask);

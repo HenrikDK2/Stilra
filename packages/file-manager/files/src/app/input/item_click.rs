@@ -1,0 +1,60 @@
+use stilra_app::{
+    ui::widgets::ItemClick,
+    wl::{BUTTON_LEFT, PointerEvent},
+};
+
+use stilra_sys::time::monotonic_ns;
+
+use crate::app::{App, theme::Animations};
+
+impl App {
+    pub(super) fn item_click_pointer(&mut self, event: PointerEvent) {
+        match event {
+            PointerEvent::Button {
+                pressed: true,
+                button: BUTTON_LEFT,
+                x,
+                y,
+            } if self.settings.animations == Animations::On
+                && self.menu.is_none()
+                && !self.flash.open()
+                && !self.ops.overlays_list() =>
+            {
+                if let Some(index) = self.list.hit(self.layout, x as i32, y as i32) {
+                    let id = self.list.entries.visible()[index];
+                    let click = ItemClick::press(self.list.entries.selected(id));
+
+                    if let Some((previous, _, _)) = self.list.click.replace((index, id, click)) {
+                        self.damage_item(previous);
+                    }
+
+                    self.damage_item(index);
+                }
+            }
+
+            PointerEvent::Button {
+                pressed: false,
+                button: BUTTON_LEFT,
+                ..
+            }
+            | PointerEvent::Leave => self.release_item_click(),
+            _ => {}
+        }
+    }
+
+    pub(in crate::app) fn release_item_click(&mut self) {
+        if let Some((index, _, click)) = &mut self.list.click
+            && !click.released()
+        {
+            click.release(monotonic_ns());
+            let index = *index;
+            self.damage_item(index);
+        }
+    }
+
+    fn damage_item(&mut self, index: usize) {
+        let view = self.layout.list;
+        self.damage
+            .add(view.cell(index, self.list.scroll).intersection(view.area()));
+    }
+}

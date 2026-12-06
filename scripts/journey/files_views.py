@@ -1,9 +1,9 @@
 """Verify Files details rows and tiles through real input and frames."""
 
-from files_drag_trash import click
+from files_drag_trash import click, open_path
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
-from visuals import field_caret
+from visuals import deadline, field_caret
 
 
 SELECTION = (43, 82, 125)
@@ -17,7 +17,7 @@ def inspect_menu(desktop, row, trace):
     x, y = row
     rect = (x, y, 560, 370)
     desktop.pointer("move 120 380")
-    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
+    baseline = desktop.until_frame(details_selection).crop(*rect)
     click(desktop, x, y, "right")
     trace(b"files-menu-default app=journey-open")
     line = trace(b"files-menu-ready", b"child=false")
@@ -109,17 +109,18 @@ def edit_path(desktop, trace, focus):
     desktop.key("Escape")
 
 
+def details_selection(frame):
+    return bytes(ACCENT) * 12 in frame.crop(250, 98, 220, 32).data
+
+
 def inspect_views(desktop, trace):
     def show_grid():
         click(desktop, grid_x, toggle_y)
         desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
-    desktop.step("see selection bands and separators across the details view")
-    list_frame = desktop.until_frame(
-        lambda frame: frame.pixel(600, 114) == SELECTION,
-        trigger=lambda: desktop.key("Home"),
-    )
+    desktop.step("see the filename pill and separators in Details")
+    list_frame = desktop.until_frame(details_selection, trigger=lambda: desktop.key("Home"))
     list_x, toggle_y = next(
         (620 + offset // 3 + 10, y)
         for y in range(14, 58)
@@ -131,26 +132,47 @@ def inspect_views(desktop, trace):
     row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
 
     desktop.step("click the grid segment and see the icon view")
-    grid_frame = desktop.until_frame(
+    desktop.until_frame(
         lambda frame: (
-            frame.pixel(850, 114) != SELECTION
-            and frame.pixel(grid_x, toggle_y) == SELECTION
+            frame.pixel(grid_x, toggle_y) == SELECTION
             and frame.pixel(list_x, toggle_y) != SELECTION
-            and bytes(SELECTION) * 32 in frame.crop(235, 65, 690, 145).data
         ),
         trigger=show_grid,
-    ).crop(0, 0, 1000, 445)
-    top = next(y for y in range(65, 145) if bytes(SELECTION) * 32 in grid_frame.row(y)[705:])
-    icon_line = top + 50
-    left = next(x for x in range(235, 560) if grid_frame.pixel(x, top + 14) == SELECTION)
+    )
+
+    desktop.step("click a grid item and see its icon backing and filename pill")
+    item = (425, 65, 190, 190)
+
+    def icon_run(frame, y):
+        left, _, width, _ = item
+        return frame.row(y)[3 * left : 3 * (left + width)].find(bytes(FOLDER_RGB) * 55)
+
+    unselected = desktop.until_frame(
+        lambda frame: (
+            bytes(FOLDER_RGB) * 55 in frame.crop(*item).data
+            and bytes(ACCENT) * 16 not in frame.crop(*item).data
+            and bytes(SELECTION) * 32 not in frame.crop(*item).data
+        ),
+        trigger=lambda: desktop.key("Escape"),
+    )
+    icon_y = next(y for y in range(85, 180) if icon_run(unselected, y) >= 0) + 15
+    icon_x = item[0] + icon_run(unselected, icon_y) // 3
+
+    with deadline("Grid click did not show a filename pill"):
+        selected = desktop.until_frame(
+            lambda frame: (
+                bytes(ACCENT) * 16 in frame.crop(icon_x - 8, icon_y + 35, 136, 88).data
+                and bytes(SELECTION) * 32 not in frame.crop(*item).data
+            ),
+            trigger=lambda: click(desktop, icon_x + 30, icon_y),
+        )
 
     assert len(row_rules) >= 3, row_rules
     assert all(list_frame.pixel(850, y) == RULE for y in row_rules)
-    assert list_frame.pixel(850, 114) == SELECTION
-    assert grid_frame.pixel(left + 18, icon_line) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 140) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 195) != SELECTION
-    assert bytes(FOLDER_RGB) * 55 in grid_frame.row(icon_line)
+    assert list_frame.pixel(850, 114) != SELECTION
+    assert selected.pixel(icon_x - 4, icon_y) != unselected.pixel(icon_x - 4, icon_y)
+    assert selected.pixel(icon_x + 30, icon_y) == FOLDER_RGB
+    assert selected.pixel(icon_x - 30, icon_y) == unselected.pixel(icon_x - 30, icon_y)
     desktop.step("click the details segment and see the rows return")
     desktop.until_frame(
         lambda frame: (
@@ -211,6 +233,48 @@ def inspect_zoom(desktop):
         trigger=lambda: desktop.key("Ctrl+0"),
     )
     desktop.key("Ctrl+2", "Ctrl+0", "Ctrl+1")
+
+
+def inspect_grid_pitch(desktop, listed):
+    desktop.step("measure consecutive grid rows at all four zoom levels")
+    folder = desktop.home / ".grid-pitch"
+    folder.mkdir()
+
+    for index in range(48):
+        (folder / f"{index:02}").mkdir()
+
+    open_path(desktop, folder, listed)
+
+    def pitch(frame):
+        starts = []
+        previous = False
+
+        for y in range(82, 580):
+            artwork = bytes(FOLDER_RGB) * 30 in frame.row(y)[3 * 260 : 3 * 1250]
+
+            if artwork and not previous:
+                starts.append(y)
+
+            previous = artwork
+
+        return starts[1] - starts[0] if len(starts) >= 2 else 0
+
+    for icon, keys in (
+        (48, ("Ctrl+2", "Ctrl+0", "Ctrl+-", "Ctrl+-")),
+        (64, ("Ctrl+=",)),
+        (96, ("Ctrl+=",)),
+        (128, ("Ctrl+=",)),
+    ):
+        expected = (icon + 60) * 1.15
+
+        with deadline(f"Grid row pitch at {icon}px artwork differs from {expected:.1f}px"):
+            desktop.until_frame(
+                lambda frame: abs(pitch(frame) - expected) <= 1,
+                trigger=lambda: desktop.key(*keys),
+            )
+
+    desktop.key("Ctrl+0", "Ctrl+1", "Alt+Home")
+    listed(desktop.home)
 
 
 def inspect_details(desktop, target, listed, open_row):

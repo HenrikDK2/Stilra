@@ -31,6 +31,7 @@ from files_scroll import scroll_retained_rows
 from files_views import (
     edit_path,
     inspect_details,
+    inspect_grid_pitch,
     inspect_menu,
     inspect_views,
     inspect_zoom,
@@ -331,6 +332,7 @@ def files(desktop):
             trace(b"files-config-reloaded")
             install_mime_apps(desktop)
             inspect_zoom(desktop)
+            inspect_grid_pitch(desktop, listed)
             inspect_details(desktop, target, listed, open_row)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")

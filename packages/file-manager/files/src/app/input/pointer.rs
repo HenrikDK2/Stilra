@@ -20,6 +20,8 @@ impl App {
             return;
         }
 
+        self.item_click_pointer(event);
+
         if !self.flash.open() && (self.file_drag_pointer(event) || self.bookmark_pointer(event)) {
             return;
         }

@@ -1,3 +1,4 @@
+mod item_click;
 mod keys;
 mod pointer;
 

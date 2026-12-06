@@ -56,6 +56,7 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager
+      src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
@@ -100,6 +101,7 @@ libs/                shared libraries
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
+      src/widgets/views/selection.rs  list and grid item artwork, filename pills and press animation
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)

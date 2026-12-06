@@ -80,5 +80,6 @@ pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
+pub use views::{ItemClick, ItemSelection};
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;

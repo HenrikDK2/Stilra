@@ -35,15 +35,15 @@ impl App {
             return Ok(None);
         }
 
-        let start = monotonic_ns();
+        let (start, available) = (monotonic_ns(), self.navigation_buttons());
         let layout = self.layout;
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
-        let available = self.navigation_buttons();
-        let count = self.list.entries.visible().len();
-        let query = self.filter.query.as_ref();
-        let grid = self.settings.grid;
-        let thumbs = &self.thumbnails;
+        let (grid, thumbs) = (self.settings.grid, &self.thumbnails);
+        let (count, query) = (
+            self.list.entries.visible().len(),
+            self.filter.query.as_ref(),
+        );
 
         let translucent = self.settings.translucent;
         let background = Brush::solid_window_color(theme, translucent);
@@ -52,8 +52,8 @@ impl App {
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
-        let zone = &self.zone;
-        let cut = self.ops.cut_names(current);
+        let item_animation = list.click.map(|_| start);
+        let (zone, cut) = (&self.zone, self.ops.cut_names(current));
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let view = super::viewport::View {
             layout,
@@ -68,6 +68,7 @@ impl App {
                 && !self.navigation.inflight_metadata
                 && !self.ops.overlays_list()
                 && !self.flash.open()
+                && item_animation.is_none()
                 && cut.is_none()
                 && drop_highlight.is_none(),
         };
@@ -110,9 +111,10 @@ impl App {
 
                 if !viewport {
                     if grid.active && count != 0 {
-                        grid.paint(brush, layout, list, thumbs);
+                        grid.paint(brush, layout, list, thumbs, item_animation);
                     } else {
-                        list.paint_rows(brush, layout, row_labels, zone, &thumbs.tiles);
+                        let tiles = (&thumbs.tiles, item_animation);
+                        list.paint_rows(brush, layout, row_labels, zone, tiles);
                     }
 
                     if let Some(names) = cut {
@@ -141,11 +143,11 @@ impl App {
             },
         )?;
 
-        if result.is_some() {
+        Ok(result.map(|slots| {
             self.painted(start, count);
-        }
 
-        Ok(result.map(|slots| if viewport { slots.max(2) } else { slots }))
+            if viewport { slots.max(2) } else { slots }
+        }))
     }
 
     fn can_paint(&mut self) -> bool {
@@ -160,6 +162,23 @@ impl App {
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
+        }
+
+        if let Some((index, id, click)) = self.list.click
+            && click.released()
+        {
+            let view = self.layout.list;
+            let area = view.cell(index, self.list.scroll).intersection(view.area());
+
+            if self.list.entries.visible().get(index) == Some(&id) && !area.is_empty() {
+                self.damage.add(area);
+
+                if click.finished(monotonic_ns()) {
+                    self.list.click = None;
+                }
+            } else {
+                self.list.click = None;
+            }
         }
 
         !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })

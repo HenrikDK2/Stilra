@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
+from files_fixture import fixture_png
 from visuals import deadline, first_map
 
 
@@ -232,14 +233,16 @@ def open_path(desktop, path, listed):
 
 
 def move_files(desktop, source, listed, trace):
-    desktop.step("see drag icon and accepting folder before moving a file")
+    desktop.step("see the dragged thumbnail, count badge and accepting folder")
     folder = source / "Drop"
     folder.mkdir(parents=True)
-    item = source / "drag.txt"
-    item.write_text("Wayland drag")
+    item = source / "drag.png"
+    item.write_bytes(fixture_png())
     second = source / "preview.txt"
     second.write_text("Second selected file")
     open_path(desktop, source, listed)
+    thumbnail = bytes((235, 21, 161))
+    desktop.region((240, 145, 300, 49), lambda shot: thumbnail * 8 in shot.data)
     desktop.pointer("move 600 147", "button left down", "button left up")
     desktop.key("Shift+Down")
 
@@ -249,7 +252,10 @@ def move_files(desktop, source, listed, trace):
     with deadline("Drag icon or folder highlight missing"):
         frame = desktop.until_frame(
             lambda shot: (
-                FOCUS * 12 in shot.crop(*target).data and FOCUS * 12 in shot.crop(*icon).data
+                FOCUS * 12 in shot.crop(*target).data
+                and FOCUS * 12 in shot.crop(*icon).data
+                and thumbnail * 8 in shot.crop(*icon).data
+                and bytes((18, 102, 170)) * 12 in shot.crop(*icon).data
             ),
             trigger=lambda: desktop.pointer(
                 "move 600 147", "button left down", "move 660 155", "move 600 113"
@@ -260,12 +266,12 @@ def move_files(desktop, source, listed, trace):
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.pointer("button left up")
-        assert b"drag.txt" in events.names(timeout=5)
+        assert b"drag.png" in events.names(timeout=5)
 
     trace(b"files-op-done kind=move status=ok")
     assert not item.exists()
     assert not second.exists()
-    assert (folder / item.name).read_text() == "Wayland drag"
+    assert (folder / item.name).read_bytes() == fixture_png()
     assert (folder / second.name).read_text() == "Second selected file"
 
     return folder
@@ -308,10 +314,10 @@ def drop_into_peer(desktop, folder, listed):
                     )
 
                 desktop.pointer("button left up")
-                assert b"drag.txt" in events.names(timeout=5)
+                assert b"drag.png" in events.names(timeout=5)
 
-            assert (target / "drag.txt").read_text() == "Wayland drag"
-            assert (folder / "drag.txt").exists()
+            assert (target / "drag.png").read_bytes() == fixture_png()
+            assert (folder / "drag.png").exists()
         finally:
             peer.terminate()
             peer.wait(timeout=10)

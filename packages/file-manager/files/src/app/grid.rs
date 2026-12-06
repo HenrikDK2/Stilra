@@ -111,7 +111,7 @@ impl Grid {
 
     fn size(self) -> (i32, i32) {
         if self.active {
-            (GRID_WIDTHS[self.steps[1]], self.icon_size() + 16)
+            (GRID_WIDTHS[self.steps[1]], self.icon_size() + 8)
         } else {
             (self.list_icon_size(), self.list_icon_size())
         }

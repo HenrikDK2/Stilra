@@ -4,17 +4,17 @@ The default dark theme uses a breadcrumb path above the file pane and a sidebar 
 
 ## Details and grid
 
-Details view uses sortable columns and thin separators between rows. Hover and selection span the row. Grid view puts the icon or thumbnail and up to two filename lines inside one rounded highlight. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
+Details view uses sortable columns, thin separators and full-row hover. Both views select the artwork with a subtle rounded backing and the filename with an accent pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows keep the same spacing at every zoom and show up to two filename lines. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
 
 ![Dark details view showing the sidebar, path and rows](main.png)
 
-![Dark grid view showing folder art and a selected tile](grid.png)
+![Grid selection mockup at 1.15 showing the icon backing and filename pill](grid.png)
 
 ## Drag feedback
 
-During a file drag, an icon follows the pointer. Multiple items use stacked icons and a count. The badge shows the current action and a focus outline marks an accepting folder, sidebar row, breadcrumb or file pane. Hovering over a folder opens it after one second.
+During a file drag, the grabbed item's thumbnail, AppImage art or theme icon follows the pointer. Multiple items add a stack and an accent count badge. A label shows the current action and a focus outline marks an accepting folder, sidebar row, breadcrumb or file pane. Hovering over a folder opens it after one second.
 
-![Two selected files dragged onto a folder with the Move badge and target outline](drag.png)
+![Drag mockup at 1.15 showing the thumbnail, count badge, Move label and target outline](drag.png)
 
 Drops default to Move on the same volume and Copy across volumes or into another client. Ctrl requests Copy, Shift requests Move, and Ctrl+Shift requests a link within the same Files window. In Bookmarks, the plus button adds the current folder and a thin line marks the insertion point when reordering.
 

@@ -68,7 +68,7 @@ impl Window {
                             ..layout
                         },
                         ("", None),
-                        (zone, None),
+                        (zone, None, None),
                         position,
                     );
                 });
