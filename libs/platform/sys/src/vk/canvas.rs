@@ -9,9 +9,8 @@ use super::output_stage::OutputStage;
 use super::staging::Staging;
 use super::submission::Submission;
 use super::texture::{
-    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT,
-    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_UNDEFINED, VK_QUEUE_FAMILY_IGNORED,
-    color_range, record_image_barrier,
+    Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+    VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
 
 use super::upload::{UploadRing, Uploads};

@@ -51,9 +51,9 @@ impl Renderer {
 
         if trace_enabled && result.is_ok() {
             let (cached, retired) = self.canvas.texture_counts();
-            state
-                .trace
-                .push(Event::Text(format!("vk-textures cached={cached} retired={retired}").into()));
+            state.trace.push(Event::Text(
+                format!("vk-textures cached={cached} retired={retired}").into(),
+            ));
         }
 
         result
