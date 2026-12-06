@@ -11,23 +11,48 @@ from pathlib import Path
 from apps import application
 from visuals import deadline, first_map
 
+REFERENCE_SWATCH = (102, 108, 240)
+REFERENCE_SWATCH_PQ = (416, 408, 570)
+
+
+def configure_output(env, *, hdr):
+    if hdr:
+        config = Path(env["XDG_CONFIG_HOME"]) / "stilra/config"
+
+        with config.open("a") as source:
+            source.write("\noutput WM-1 {\n hdr = yes\n}\n")
+
+
+def run(desktop, *, hdr):
+    dmabuf = desktop.env["WM_VK_RENDER_NODE"] != "0"
+    tagged = chromium_rgba(desktop, dmabuf=dmabuf, hdr=hdr)
+
+    if dmabuf and desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+        shm = chromium_rgba(desktop, dmabuf=False, hdr=hdr)
+        desktop.step("compare Chromium reference white across buffer types")
+        check_reference_white(tagged[3], shm[3], hdr)
+
+    return tagged
+
 
 def chromium_variants(renderers):
     if "software" in renderers:
         yield "software", "--fractional-resize"
+        yield "software", "--fractional-resize", "--hdr"
 
     if "vulkan" in renderers:
         yield "vulkan", "--wide"
         yield "vulkan", "--fractional-resize"
         yield "vulkan", "--fractional-resize", "--lavapipe"
+        yield "vulkan", "--fractional-resize", "--hdr"
 
 
-def chromium_rgba(desktop, *, dmabuf):
+def chromium_rgba(desktop, *, dmabuf, hdr):
     desktop.step("animate Chromium at fractional scale")
     root = Path(desktop.env["HOME"])
     page = root / "rgba.html"
     page.write_text("""<style>
-body { margin: 0; background: #246; }
+body { margin: 0; background: #666cf0; }
 #strip { width: 400px; height: 100vh; background: linear-gradient(65deg,#b32,#b9a);
          will-change: transform; }
 </style>
@@ -61,13 +86,17 @@ addEventListener("keydown", () => {
         "--no-default-browser-check",
         "--disable-background-networking",
         "--enable-logging=stderr",
-        f"--user-data-dir={root / 'chromium'}",
+        f"--user-data-dir={root / ('chromium-gpu' if dmabuf else 'chromium-shm')}",
         f"--app={page.as_uri()}",
     ]
     fractional_resize = desktop.env.get("WM_BENCH_SIZE") == "1920x1080"
 
     if not dmabuf:
         argv.append("--disable-gpu")
+
+    if hdr:
+        # Keep the surface SDR so the compositor does the conversion to PQ.
+        argv.append("--force-color-profile=srgb")
 
     if fractional_resize:
         argv.append("--window-size=1440,1000")
@@ -125,8 +154,9 @@ addEventListener("keydown", () => {
             frame = desktop.until_frame(strip_moved, trigger=lambda: desktop.key("space"))
 
         if fractional_resize:
-            check_fractional_paths(desktop, surface, first, last, dmabuf)
+            check_fractional_paths(desktop, surface, first, last, dmabuf, hdr)
 
+        assert frame.maxval == (1023 if hdr else 255), frame.maxval
         return surface, first, last, frame.pixel(800, 100)
 
 
@@ -148,7 +178,7 @@ def profile_command(desktop, command):
     assert reply.startswith("ok"), reply
 
 
-def check_fractional_paths(desktop, surface, first, last, dmabuf):
+def check_fractional_paths(desktop, surface, first, last, dmabuf, hdr):
     desktop.step("check steady-state Chromium texture paths at fractional scale")
     folder = desktop.home / "chromium-profile"
     profile_command(desktop, f"dump {folder}")
@@ -164,18 +194,50 @@ def check_fractional_paths(desktop, surface, first, last, dmabuf):
         for event in surface_events
         if event["name"] == "surface-buffer-geometry"
     ), "Chromium did not commit a cropped destination at scale 1.15"
-    assert "surface-readback" not in paths, paths
 
     if dmabuf:
-        unexpected = {"surface-resample", "surface-full-upload"}
-        assert unexpected.isdisjoint(paths), unexpected.intersection(paths)
-        assert "surface-zero-copy" in paths, paths
+        assert any(
+            event["args"]["arg1"] >> 32 == int.from_bytes(b"AB24", "little")
+            for event in surface_events
+            if event["name"] == "surface-buffer"
+        ), "Chromium did not commit AB24 dma-bufs"
+
+        if not hdr and desktop.env["STILRA_HEADLESS_RENDERER"] == "vulkan":
+            unexpected = {"surface-readback", "surface-resample", "surface-full-upload"}
+            assert unexpected.isdisjoint(paths), unexpected.intersection(paths)
+            assert "surface-zero-copy" in paths, paths
+        else:
+            assert "surface-readback" in paths, paths
     else:
+        assert "surface-readback" not in paths, paths
         assert any(
             event["args"]["arg1"] & 0xFFFF_FFFF == 1
             for event in surface_events
             if event["name"] == "surface-buffer"
         ), "Chromium did not commit SHM buffers"
+
+
+def check_reference_white(tagged, shm, hdr):
+    # This swatch rounds to the same 8-bit codes with either Chromium transfer.
+    expected = REFERENCE_SWATCH_PQ if hdr else REFERENCE_SWATCH
+    print(f"Chromium reference white: tagged {tagged}, SHM {shm}", flush=True)
+    assert shm == expected, (shm, expected)
+    assert all(abs(actual - reference) <= 1 for actual, reference in zip(tagged, shm)), (
+        tagged,
+        shm,
+    )
+
+
+def check_trace(logs, trace, window, hdr):
+    surface = window[0]
+
+    if hdr:
+        logs.begin("check Chromium uses tagged SDR on HDR output")
+        assert any(f" color surface={surface} primaries=srgb tf=srgb " in row for row in trace)
+        return
+
+    logs.begin("check Chromium dma-buf animation cadence and upload budget")
+    check_chromium_cadence(trace, window)
 
 
 def check_chromium_cadence(trace, window):
@@ -203,10 +265,9 @@ def check_chromium_cadence(trace, window):
             copied += event == "dmabuf-import"
 
     assert copied == 0 and sampled >= 12, (copied, sampled)
-    # Chromium sends #246 at 80 nits. Standard SDR uses 203 nits.
-    assert all(abs(actual - expected) <= 5 for actual, expected in zip(background, (22, 45, 67))), (
-        background
-    )
+    assert all(
+        abs(actual - expected) <= 1 for actual, expected in zip(background, REFERENCE_SWATCH)
+    ), background
 
     assert len(presents) >= 12 and len(uploads) >= 12, (presents, uploads)
     intervals = [end - start for start, end in zip(presents, presents[1:])]

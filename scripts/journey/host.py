@@ -10,7 +10,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 from desktop import CASES, Desktop
-from chromium_rgba import check_chromium_cadence, chromium_rgba, chromium_variants
+import chromium_rgba
 from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
@@ -23,7 +23,7 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, output_size=None, lavapipe=False):
+def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
@@ -46,6 +46,8 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False):
 
         if output_size:
             env.update(STILRA_HEADLESS_SIZE=output_size, WM_BENCH_SIZE=output_size)
+
+        chromium_rgba.configure_output(env, hdr=hdr)
 
         if chromium or (output_size and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0"):
             env["WM_TEST_ANIMATION_FRAMES_PAUSE"] = str(root / "frames.pause")
@@ -154,7 +156,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False):
 
             try:
                 if chromium:
-                    chromium_window = chromium_rgba(desktop, dmabuf="WM_TEST_KMS_TRACE" in env)
+                    chromium_window = chromium_rgba.run(desktop, hdr=hdr)
                 else:
                     CASES[case](desktop)
             except Exception as error:
@@ -212,8 +214,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False):
                 assert int(stages["submit_ns"]) > 0, stages
 
             if chromium:
-                logs.begin("check Chromium dma-buf animation cadence and upload budget")
-                check_chromium_cadence(trace, chromium_window)
+                chromium_rgba.check_trace(logs, trace, chromium_window, hdr)
 
         if files is not None:
             assert files.wait() == 0
@@ -277,7 +278,15 @@ def worker(binaries, renderer, case, *options):
         signal.alarm(90 * TIMEOUT_SCALE)
         sizes = {"--wide": "5120x1440", "--fractional-resize": "1920x1080"}
         output_size = next((sizes[option] for option in options if option in sizes), None)
-        run(Path(home), binaries, renderer, [case], output_size, lavapipe="--lavapipe" in options)
+        run(
+            Path(home),
+            binaries,
+            renderer,
+            [case],
+            output_size,
+            lavapipe="--lavapipe" in options,
+            hdr="--hdr" in options,
+        )
         signal.alarm(0)
 
 
@@ -320,7 +329,7 @@ def suite(binaries, cases):
             started = time.monotonic()
             result = subprocess.run(argv, stdout=progress, stderr=logs)
             elapsed = time.monotonic() - started
-            variant = f" {options[0][2:]}" if options else ""
+            variant = "".join(f" {option[2:]}" for option in options)
 
             if result.returncode:
                 progress.seek(0)
@@ -346,7 +355,7 @@ def suite(binaries, cases):
         if "dmabuf-rgba" in cases:
             jobs.extend(
                 pool.submit(isolate, "dmabuf-rgba", *variant)
-                for variant in chromium_variants(renderers)
+                for variant in chromium_rgba.chromium_variants(renderers)
             )
 
         runs = [job.result() for job in jobs]

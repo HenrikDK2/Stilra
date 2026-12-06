@@ -12,7 +12,7 @@ pub(super) fn signal_gain(image: &Image, color: &ColorDescription, adjust: bool)
     }
 
     match &image.format {
-        b"AB24" | b"XB24" | b"AR24" | b"XR24" if adjust => color.sdr_signal_gain(),
+        b"AB24" | b"XB24" | b"AR24" | b"XR24" if adjust && color.is_sdr_passthrough() => Some(1.),
         _ => None,
     }
 }

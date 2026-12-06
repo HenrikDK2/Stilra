@@ -71,29 +71,46 @@ impl Default for ColorDescription {
 }
 
 impl ColorDescription {
-    /// Scale premultiplied electrical RGB into standard SDR when no gamut or
-    /// tone mapping is needed. Alpha stays unchanged.
+    /// Anchor relative RGB to the output reference white while preserving the
+    /// primary volume's black and peak ratios. HDR transfers and explicit
+    /// mastering and content light levels retain their declared luminances.
     ///
     /// ```
     /// use stilra_color::ColorDescription;
-    /// assert_eq!(ColorDescription::default().sdr_signal_gain(), Some(1.));
+    /// let output = ColorDescription::default().with_reference_white(100.);
+    /// assert_eq!(output.luminance.reference_white, 100.);
     /// ```
-    pub fn sdr_signal_gain(&self) -> Option<f32> {
-        let white = self.luminance.reference_white;
+    pub fn with_reference_white(mut self, white: f32) -> Self {
+        if matches!(
+            self.transfer,
+            Transfer::Linear | Transfer::Gamma22 | Transfer::Srgb
+        ) {
+            let luminance = &mut self.luminance;
+            luminance.min = luminance.min / luminance.reference_white * white;
+            luminance.max = luminance.max / luminance.reference_white * white;
+            luminance.reference_white = white;
+        }
 
-        (self.primaries == Primaries::Srgb
+        self
+    }
+
+    /// Whether relative RGB can enter the standard SDR scene unchanged.
+    ///
+    /// ```
+    /// use stilra_color::ColorDescription;
+    /// assert!(ColorDescription::default().is_sdr_passthrough());
+    /// ```
+    pub fn is_sdr_passthrough(&self) -> bool {
+        self.primaries == Primaries::Srgb
             && self.transfer == Transfer::Gamma22
-            && white > 0.
-            && white <= SDR_REFERENCE_WHITE
-            && self.luminance.max <= SDR_REFERENCE_WHITE
+            && self.luminance.max <= self.luminance.reference_white
             && self
                 .luminance
                 .max_cll
                 .is_none_or(|peak| peak <= SDR_REFERENCE_WHITE)
             && self
                 .mastering
-                .is_none_or(|display| display.max <= SDR_REFERENCE_WHITE))
-        .then(|| (white / SDR_REFERENCE_WHITE).powf(1. / 2.2))
+                .is_none_or(|display| display.max <= SDR_REFERENCE_WHITE)
     }
 }
 

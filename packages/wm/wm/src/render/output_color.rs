@@ -247,7 +247,7 @@ impl OutputColor {
         if copy {
             Transform::new(&self.description, &self.description, Options::default())
         } else {
-            Transform::new(source, &self.description, self.options())
+            Transform::from_surface(source, &self.description, self.options())
         }
     }
 
