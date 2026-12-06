@@ -239,12 +239,14 @@ static void on_process(void *data)
 	}
 
 	if (self->webrtc && pixels && stride > 0 && buffer->datas[0].chunk->size > 0) {
-		struct spa_meta_cursor *cursor = spa_buffer_find_meta_data(buffer, SPA_META_Cursor, sizeof(*cursor));
 		uint32_t hash = 2166136261u;
 		for (uint32_t y = 0; y < size.height; y++)
 			for (uint32_t x = 0; x < size.width * 4; x++)
 				hash = (hash ^ pixels[(size_t)y * stride + x]) * 16777619u;
 		printf(" hash=%08x", hash);
+	}
+	if (self->webrtc) {
+		struct spa_meta_cursor *cursor = spa_buffer_find_meta_data(buffer, SPA_META_Cursor, sizeof(*cursor));
 		if (cursor && spa_meta_cursor_is_valid(cursor))
 			printf(" cursor=%d,%d", cursor->position.x, cursor->position.y);
 	}
