@@ -155,3 +155,6 @@ def click_to_flip(count):
 
 def cursor_to_flip(count):
     return input_frames(count, "cursor")
+
+
+FLIP_WORKLOADS = (key_to_flip, cursor_to_flip, click_to_flip)

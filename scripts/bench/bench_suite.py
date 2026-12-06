@@ -14,7 +14,7 @@ from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
 from desktop_core import events
 from desktop_game import game_fixed_input
-from desktop_input import click_to_flip, cursor_to_flip, key_to_flip
+from desktop_input import FLIP_WORKLOADS
 from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland, xwayland_cadence
 from bench_churn import churn
@@ -332,12 +332,9 @@ def selected_workloads(size, renderer, full, area, only):
         return
 
     if area == "input":
-        yield keys, "off", area
-        yield motion_delivery, "off", area
-        yield key_to_flip, "off", area
-        yield cursor_to_flip, "off", area
-        yield click_to_flip, "off", area
-        yield short_idle, "off", area
+        for scenario in (keys, motion_delivery, *FLIP_WORKLOADS, short_idle):
+            yield scenario, "off", area
+
         return
 
     if area == "resize":
