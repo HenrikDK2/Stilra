@@ -147,7 +147,7 @@ let
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
       wrapProgram "$out/bin/files" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools ]} \
-        --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share"'
+        --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
     '';
   };
 

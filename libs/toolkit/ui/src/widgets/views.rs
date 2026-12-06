@@ -150,14 +150,19 @@ impl ItemPreview<'_> {
     }
 
     pub fn paint_label(self, brush: &mut Brush, area: Rect, label: &str) {
-        let icon = Rect::new(area.x + 7, area.y, 24, area.height);
+        self.paint_label_sized(brush, area, label, 20);
+    }
+
+    /// Paints a list label with a preview at the given logical pixel size.
+    pub fn paint_label_sized(self, brush: &mut Brush, area: Rect, label: &str, size: i32) {
+        let icon = Rect::new(area.x + 7, area.y, size + 4, area.height);
 
         let preview = match self {
-            Self::Image(..) => Rect::new(icon.x + 1, icon.y + (icon.height - 22) / 2, 22, 22),
+            Self::Image(..) => icon.place(size + 2, size + 2, 0.5, 0.5),
             Self::Glyph(..) | Self::Icon(..) => icon,
         };
 
-        self.paint(brush, preview, 4, 20);
+        self.paint(brush, preview, 4, size);
         let label_area =
             Rect::from_edges(icon.right() + 6, area.y, area.right() - 6, area.bottom());
         brush.label_left(label, Style::new(13, 450), label_area, brush.theme.text1);
@@ -311,12 +316,13 @@ pub fn column_headers<'a>(
 
         if let Some(descending) = descending {
             let marker = Rect::new(label.right() - 17, column.y, 17, column.height);
-            brush.caption(
-                if descending { "▴" } else { "▾" },
-                Style::new(13, 500),
-                marker,
-                brush.theme.text2,
-            );
+
+            let icon = if descending {
+                crate::IconKind::ChevronDown
+            } else {
+                crate::IconKind::ChevronUp
+            };
+            brush.painter.glyph(0, icon, marker, 14, brush.theme.text2);
         }
     }
 }

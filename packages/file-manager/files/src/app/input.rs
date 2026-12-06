@@ -25,7 +25,7 @@ pub(super) struct Input {
     header_click: Option<u64>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
-    scroll_rest: f64,
+    pub(super) scroll_rest: f64,
     pub keyboard_active: bool,
 }
 
@@ -83,6 +83,11 @@ impl App {
         self.menu = Some(PopupMenu::new(self, kind, at, target));
     }
 
+    fn show_shortcuts(&mut self) {
+        let area = self.layout.items;
+        self.show_menu(MenuKind::Shortcuts, (area.x, area.y), None);
+    }
+
     fn hide_menu(&mut self) {
         if let Some(menu) = self.menu.take() {
             self.lanes.cancel(menu.token);
@@ -130,7 +135,7 @@ impl App {
         match command {
             Some(Command::NewWindow) => self.new_window(),
             Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
-            Some(Command::Shortcuts) => self.show_menu(MenuKind::Shortcuts, self.input.at, None),
+            Some(Command::Shortcuts) => self.show_shortcuts(),
             Some(Command::SortMenu) => self.show_menu(MenuKind::Sort, self.input.at, None),
             Some(Command::Sort(column)) => self.sort_by(column),
             Some(Command::Terminal(path)) => {

@@ -44,6 +44,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Default)]
 pub(super) struct Services {
     places_pending: bool,
+    pub(super) text_pending: bool,
     pending_mounts: Option<Vec<Mount>>,
     space_due: Option<u64>,
     trim_due: Option<u64>,
@@ -58,7 +59,8 @@ pub(super) fn window(
     stilra_udisks::flash::discover_decoder();
     let trace = Trace::new();
     let path = request.directory.clone();
-    let settings = Settings::load(config);
+    let mut settings = Settings::load(config);
+    settings.grid.apply_zoom(shared.zoom());
     let (mut runtime, globals) = Runtime::<App>::connect()?;
     let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
@@ -79,6 +81,7 @@ pub(super) fn window(
 
     let mut app = App {
         window,
+        view_toggle: settings.grid.view_toggle(),
         settings,
         config: config.to_owned(),
         instance: WindowRequests::new(shared, request),
@@ -118,10 +121,10 @@ pub(super) fn window(
     app.update_mounts(&mut mounts)?;
     app.navigate(path, Direction::Reload);
     app.queue_places();
+    app.prepare_text();
     app.lookup_archiver();
     app.lanes
         .load(TIME_ZONE_TOKEN, None, Priority::Visible, Task::TimeZone);
-    app.relayout();
 
     app.watch_properties(&mut runtime)?;
     app.register_flash(&mut runtime)?;
@@ -215,7 +218,7 @@ impl App {
         self.paint_properties()?;
 
         if (self.window.first_frame >= window::FirstFrame::Submitted
-            || !self.services.places_pending)
+            || (!self.services.places_pending && !self.services.text_pending))
             && let Some(slots) = self.paint()?
         {
             self.services.trim_due = (slots > 1).then_some(now + QUIET_NS);
@@ -304,31 +307,23 @@ impl App {
         Ok(())
     }
 
-    pub fn queue_space(&mut self) {
-        for path in self.sidebar.drives.iter().flat_map(|drive| &drive.points) {
-            self.lanes.load(
-                DEVICES_TOKEN,
-                self.mounts.device(path),
-                Priority::Metadata,
-                Task::Space(path.clone()),
-            );
-        }
-    }
-
     pub fn space_after_change(&mut self) {
         self.services
             .space_due
             .get_or_insert_with(|| monotonic_ns() + QUIET_NS);
     }
 
-    fn reload(&mut self, settings: Settings) {
+    fn reload(&mut self, mut settings: Settings) {
+        settings.grid.apply_zoom(self.instance.zoom());
+        self.view_toggle = settings.grid.view_toggle();
+
         if self.settings.hidden_mounts != settings.hidden_mounts
             && let Ok(mut file) = File::open("/proc/self/mountinfo")
         {
             let _ = self.update_mounts(&mut file);
         }
 
-        self.text = Text::from_look(&settings.look);
+        self.update_text(&settings);
         let device_rows_changed = self.settings.device_rows != settings.device_rows;
         self.settings = settings;
         self.lookup_archiver();

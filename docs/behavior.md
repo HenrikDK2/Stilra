@@ -325,7 +325,7 @@ files {
     sort             = name      # name | size | modified | type; " desc" reverses
     folders-first    = yes
     hidden           = no
-    grid-size        = 144       # 96 | 144 | 192
+    grid-size        = 192       # initial grid tile width: 96 | 144 | 192 | 224
     single-click     = no
     thumbnails       = local     # local | all | none
     thumbnail-max    = 64MB      # larger files keep the type glyph
@@ -356,7 +356,10 @@ files {
 See [Files behavior](design/files/README.md#files-behavior).
 
 - Grid tiles group themed artwork and up to two filename lines inside one rounded hover or selection highlight. Longer names end with an ellipsis. Selecting one tile shows its name in the footer.
-- Details view aligns columns under sortable headers and draws a separator between rows. Hover and selection span the row width.
+- Details view aligns columns under sortable headers, shows sort direction with a chevron, and draws a separator between rows. Hover and selection span the row width. Labels use the shared Inter default with system font fallback. Size and date use tabular digits.
+- Right-click empty space for New window, Show hidden files, and Keyboard shortcuts. The same actions are available with Ctrl+N, Ctrl+H, and F1. The grid's empty-area menu also offers Sort by.
+- The header groups Details and Grid in one control. Its selection highlight slides over 150 ms and switches instantly when animations are disabled.
+- Ctrl+scroll, Ctrl+=, and Ctrl+- change item size. Ctrl+0 restores the default size for the current view. Grid icons use 48, 64, 96, or 128 logical pixels, with 96 as the default. Details rows use 34, 38, 42, or 52 logical pixels, with 42 as the default. Each view remembers its level across mode switches and after Files exits.
 - Breadcrumbs use even chevrons and a drive icon for the filesystem root. Device capacity text uses the UI font.
 - The sidebar shows the total number of items in the home Trash and supported Trash directories on mounted volumes. Empty asks once before permanently deleting their contents. The footer shows scan and deletion progress, and the count refreshes when the operation completes. A broken or missing trash record does not prevent deleting its payload.
 - Delete inside Trash asks once, then permanently removes the selected items and their matching Trash records. Every item context menu offers Delete permanently beside Move to Trash, with Shift+Delete as its shortcut. The confirmation shows the selected item count. Deletion includes folder contents, refreshes the Trash count, and reports errors in Files.

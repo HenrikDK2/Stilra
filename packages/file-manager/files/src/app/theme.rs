@@ -21,6 +21,7 @@ use super::{
 pub(super) struct Settings {
     pub look: Look,
     pub grid: Grid,
+    pub animations: Animations,
     pub sort: Sort,
     pub hidden: bool,
     pub single_click: bool,
@@ -42,6 +43,27 @@ pub(super) enum DeviceRows {
     Mounted,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Animations {
+    On,
+    Off,
+}
+
+impl Animations {
+    fn set(&mut self, enabled: Option<bool>) -> bool {
+        enabled.is_some_and(|enabled| {
+            *self = if enabled { Self::On } else { Self::Off };
+            true
+        })
+    }
+
+    fn apply_test_override(&mut self) {
+        if env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
+            *self = Self::Off;
+        }
+    }
+}
+
 impl Settings {
     pub fn load(path: &Path) -> Self {
         Self::parse(&fs::read_to_string(path).unwrap_or_default())
@@ -51,6 +73,7 @@ impl Settings {
         let mut settings = Self {
             look: Look::parse(source),
             grid: Grid::default(),
+            animations: Animations::On,
             sort: Sort::default(),
             hidden: false,
             single_click: false,
@@ -98,6 +121,12 @@ impl Settings {
                     inherited_terminal = command(value);
                     inherited_terminal.is_some()
                 }
+                [] if key == "animations" => settings.animations.set(match value {
+                    "on" => Some(true),
+                    "off" => Some(false),
+                    _ => None,
+                }),
+                ["animations"] if key == "enabled" => settings.animations.set(yes_no(value)),
                 ["files"] => match key {
                     "terminal" if value == "inherit" => {
                         terminal = None;
@@ -136,6 +165,8 @@ impl Settings {
                 );
             }
         }
+
+        settings.animations.apply_test_override();
 
         if let Some(terminal) = terminal
             .or_else(|| {

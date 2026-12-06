@@ -1,11 +1,38 @@
 """Verify Files details rows and tiles through real input and frames."""
 
+from files_drag_trash import click
 from files_fixture import FOLDER_RGB
+from shell_cases import changed
 from visuals import field_caret
 
 
 SELECTION = (43, 82, 125)
 RULE = (113, 90, 139)
+CARD = (73, 51, 102)
+ACCENT = (18, 102, 170)
+
+
+def inspect_menu(desktop, row):
+    desktop.step("inspect file context card and aligned hover")
+    x, y = row
+    rect = (x - 5, y, 317, 225)
+    desktop.pointer("move 120 380")
+    baseline = desktop.until_frame(lambda frame: frame.pixel(850, 114) == SELECTION).crop(*rect)
+    click(desktop, x, y, "right")
+    card = desktop.region(rect, lambda area: area.pixel(225, 14) == CARD)
+    assert card.pixel(0, 87) == baseline.pixel(0, 87)
+    assert card.pixel(9, 87) != baseline.pixel(9, 87)
+    assert any(card.pixel(x, y) != CARD for x in range(297, 316) for y in range(61, 80))
+    desktop.pointer("move 800 317")
+    hover = desktop.region(rect, lambda area: area.pixel(205, 204) == ACCENT)
+    assert hover.pixel(205, 34) == CARD
+    desktop.step("open and close the Open With chooser")
+    desktop.key("Home", "Down", "Return")
+    changed(desktop, rect, hover)
+    desktop.key("Escape")
+    desktop.pointer("move 120 380")
+    clear = (rect[0], rect[1] + 45, rect[2], rect[3] - 45)
+    desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
 
 
 def edit_path(desktop, trace, focus):
@@ -56,25 +83,35 @@ def edit_path(desktop, trace, focus):
 
 def inspect_views(desktop, trace):
     def show_grid():
-        desktop.key("Ctrl+2", "Home")
+        click(desktop, grid_x, toggle_y)
+        desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
     desktop.step("see selection bands and separators across the details view")
-    bounds = (0, 0, 1000, 445)
     list_frame = desktop.until_frame(
         lambda frame: frame.pixel(600, 114) == SELECTION,
         trigger=lambda: desktop.key("Home"),
-    ).crop(*bounds)
-    row_rules = [y for y in range(124, 245) if list_frame.pixel(600, y) == RULE]
+    )
+    list_x, toggle_y = next(
+        (620 + offset // 3 + 10, y)
+        for y in range(14, 58)
+        if (offset := list_frame.row(y)[3 * 620 :].find(bytes(SELECTION) * 20)) >= 0
+        and offset % 3 == 0
+    )
+    grid_x = list_x + 37
 
-    desktop.step("see one grid highlight behind folder art and filename")
+    row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
+
+    desktop.step("click the grid segment and see the icon view")
     grid_frame = desktop.until_frame(
         lambda frame: (
-            frame.pixel(600, 114) != SELECTION
+            frame.pixel(850, 114) != SELECTION
+            and frame.pixel(grid_x, toggle_y) == SELECTION
+            and frame.pixel(list_x, toggle_y) != SELECTION
             and bytes(SELECTION) * 32 in frame.crop(235, 65, 690, 145).data
         ),
         trigger=show_grid,
-    ).crop(*bounds)
+    ).crop(0, 0, 1000, 445)
     top = next(y for y in range(65, 145) if bytes(SELECTION) * 32 in grid_frame.row(y)[705:])
     icon_line = top + 50
     left = next(x for x in range(235, 560) if grid_frame.pixel(x, top + 14) == SELECTION)
@@ -83,7 +120,164 @@ def inspect_views(desktop, trace):
     assert all(list_frame.pixel(850, y) == RULE for y in row_rules)
     assert list_frame.pixel(850, 114) == SELECTION
     assert grid_frame.pixel(left + 18, icon_line) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 124) == SELECTION
-    assert grid_frame.pixel(left + 18, top + 154) != SELECTION
+    assert grid_frame.pixel(left + 18, top + 140) == SELECTION
+    assert grid_frame.pixel(left + 18, top + 195) != SELECTION
     assert bytes(FOLDER_RGB) * 55 in grid_frame.row(icon_line)
-    desktop.key("Ctrl+1")
+    desktop.step("click the details segment and see the rows return")
+    desktop.until_frame(
+        lambda frame: (
+            row_pitch(frame) in (48, 49)
+            and frame.pixel(list_x, toggle_y) == SELECTION
+            and frame.pixel(grid_x, toggle_y) != SELECTION
+        ),
+        trigger=lambda: click(desktop, list_x, toggle_y),
+    )
+
+
+def row_pitch(frame):
+    rules = [
+        y
+        for y in range(125, 365)
+        if frame.pixel(600, y) == RULE and frame.pixel(600, y - 1) != RULE
+    ]
+
+    return rules[1] - rules[0] if len(rules) >= 2 else 0
+
+
+def inspect_zoom(desktop):
+    desktop.step("zoom details rows by keyboard and wheel and reset the size")
+    desktop.until_frame(lambda frame: row_pitch(frame) in (48, 49))
+    desktop.until_frame(
+        lambda frame: row_pitch(frame) in (59, 60),
+        trigger=lambda: desktop.key("Ctrl+="),
+    )
+
+    def wheel_out():
+        desktop.pointer("move 600 200", "key 29 down", "scroll down", "key 29 up")
+
+    desktop.until_frame(lambda frame: row_pitch(frame) in (48, 49), trigger=wheel_out)
+    desktop.until_frame(
+        lambda frame: row_pitch(frame) in (43, 44),
+        trigger=lambda: desktop.key("Ctrl+-"),
+    )
+
+    desktop.step("zoom grid artwork and keep a separate details level")
+
+    def grid_preview(frame, minimum):
+        return any(bytes(FOLDER_RGB) * minimum in frame.row(y)[3 * 235 :] for y in range(80, 205))
+
+    desktop.until_frame(
+        lambda frame: grid_preview(frame, 65),
+        trigger=lambda: desktop.key("Ctrl+2", "Home"),
+    )
+    desktop.until_frame(
+        lambda frame: grid_preview(frame, 115),
+        trigger=lambda: desktop.key("Ctrl+="),
+    )
+    desktop.until_frame(
+        lambda frame: row_pitch(frame) in (43, 44),
+        trigger=lambda: desktop.key("Ctrl+1"),
+    )
+    desktop.until_frame(
+        lambda frame: row_pitch(frame) in (48, 49),
+        trigger=lambda: desktop.key("Ctrl+0"),
+    )
+    desktop.key("Ctrl+2", "Ctrl+0", "Ctrl+1")
+
+
+def inspect_details(desktop, target, listed, open_row):
+    fixtures = ((".hidden", 500), ("A.txt", 1100), ("B.txt", 8800))
+
+    for name, size in fixtures:
+        (target / name).write_bytes(bytes(size))
+
+    open_row(desktop, target, listed)
+    inspect_size_labels(desktop)
+
+    for name, _ in fixtures:
+        (target / name).unlink()
+
+    desktop.key("Alt+Home")
+    listed(desktop.home)
+    desktop.pointer("move 400 77", "button left down", "button left up")
+
+
+def inspect_size_labels(desktop):
+    desktop.step("show hidden files with Ctrl+H and see tabular size labels")
+    frame = desktop.until_frame(
+        lambda frame: row_pitch(frame) == 48 and frame.pixel(600, 242) != RULE
+    )
+    rule_y = next(y for y in range(125, 160) if frame.pixel(600, y) == RULE)
+    left = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+    right = next(x for x in range(610, frame.width) if frame.pixel(x, rule_y) != RULE)
+    size_left = left + (right - left) * 47 // 100
+    size_right = size_left + (right - size_left) // 4
+    first = (size_left + 4, rule_y - 37, 58, 25)
+    second = (first[0], first[1] + 48, first[2], first[3])
+
+    def labels(frame):
+        return frame.crop(*first), frame.crop(*second)
+
+    def digits(frame):
+        upper, lower = labels(frame)
+        suffix = upper.crop(27, 0, 27, upper.height)
+
+        return (
+            upper != lower
+            and suffix == lower.crop(27, 0, 27, lower.height)
+            and len(set(suffix.data)) > 3
+        )
+
+    details = desktop.until_frame(digits)
+    before = labels(details)
+
+    for label in before:
+        ink = [
+            x
+            for x in range(label.width)
+            if any(min(label.pixel(x, y)) > 85 for y in range(label.height))
+        ]
+        assert 33 <= ink[-1] - ink[0] <= 40, ink
+
+    desktop.until_frame(
+        lambda frame: labels(frame)[0] != before[0] and labels(frame)[1] == before[0],
+        trigger=lambda: desktop.key("Ctrl+h"),
+    )
+    desktop.until_frame(
+        lambda frame: labels(frame) == before,
+        trigger=lambda: desktop.key("Ctrl+h"),
+    )
+
+    desktop.step("sort details by size and see a chevron in the header")
+    marker = (size_right - 31, 65, 27, 28)
+    original = details.crop(*marker)
+
+    def sort_size():
+        desktop.pointer(f"move {size_left + 18} 77", "button left down", "button left up")
+
+    def chevron(frame, descending):
+        area = frame.crop(*marker)
+        points = [
+            (x, y)
+            for y in range(area.height)
+            for x in range(area.width)
+            if area.pixel(x, y) != original.pixel(x, y)
+        ]
+
+        if not points:
+            return False
+
+        left = min(x for x, _ in points)
+        right = max(x for x, _ in points)
+        middle = (left + right) // 2
+        wing = [y for x, y in points if x in (left, right)]
+        tip = [y for x, y in points if x == middle]
+
+        return (
+            right - left >= 5
+            and tip
+            and (max(tip) > max(wing) if descending else min(tip) < min(wing))
+        )
+
+    desktop.until_frame(lambda frame: chevron(frame, False), trigger=sort_size)
+    desktop.until_frame(lambda frame: chevron(frame, True), trigger=sort_size)

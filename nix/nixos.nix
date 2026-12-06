@@ -20,6 +20,7 @@ in {
     environment.systemPackages = [ stilraPackages.compositor ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
+    fonts.packages = [ pkgs.inter ];
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];
     xdg.portal = lib.mkIf cfg.components.portal {

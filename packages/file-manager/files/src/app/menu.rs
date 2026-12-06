@@ -20,7 +20,7 @@ use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
-    More,
+    Empty(bool),
     Context(u32, bool),
     Archive(bool, u32),
     Folder,
@@ -28,7 +28,6 @@ pub(super) enum MenuKind {
     Device,
     Bookmark(bool, Option<u32>),
     Shortcuts,
-    GridMore,
     Sort,
     OpenWith,
 }
@@ -98,7 +97,7 @@ impl PopupMenu {
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported))
         .then_some(8 + usize::from(compress.is_some()));
-        let height = paint::height(kind, target.is_some(), compress, flash_row.is_some());
+        let height = paint::height(kind, compress, flash_row.is_some());
 
         let card_width = 272;
         let size = Size::new(card_width + 2 * paint::SHADOW as u32, height);

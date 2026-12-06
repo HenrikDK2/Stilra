@@ -165,7 +165,8 @@ impl List {
                 |brush, row, id| {
                     self.paint_entry(
                         brush,
-                        layout.fields(row),
+                        layout,
+                        row,
                         id,
                         (zone, tiles.and_then(|tiles| tiles.get(id))),
                     );
@@ -176,7 +177,8 @@ impl List {
     fn paint_entry(
         &self,
         brush: &mut Brush,
-        [name_area, size_area, date_area, type_area]: [Rect; 4],
+        layout: Layout,
+        row: Rect,
         id: EntryId,
         (zone, thumbnail): (&TimeZone, Option<&Tile>),
     ) {
@@ -184,14 +186,20 @@ impl List {
             return;
         };
 
+        let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
         let directory = kind.is_directory();
-        preview(kind, Some(name), thumbnail).paint_label(brush, name_area, &name.to_string_lossy());
+        preview(kind, Some(name), thumbnail).paint_label_sized(
+            brush,
+            name_area,
+            &name.to_string_lossy(),
+            layout.list_icon_size,
+        );
 
         if let Some(size) = self.entries.size(id).filter(|_| !directory) {
             brush.label_left(
                 &bytes(size),
-                Style::mono(12),
+                Style::new(12, 450),
                 size_area.inset(6),
                 brush.theme.text2,
             );
@@ -206,7 +214,7 @@ impl List {
             );
             brush.label_left(
                 &label,
-                Style::mono(12),
+                Style::new(12, 450),
                 date_area.inset(6),
                 brush.theme.text2,
             );

@@ -3,6 +3,7 @@ pub(super) use stilra_app::keymap::{
     BACKSPACE, Binding, DOWN, END, ENTER, ESC, HOME, LEFT, PAGE_DOWN, PAGE_UP, RIGHT, TAB, UP,
 };
 
+const F1: u32 = 0xffbe;
 const CTRL_ALT: u8 = CTRL | ALT;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub(super) enum Action {
     ViewGrid,
     ZoomIn,
     ZoomOut,
+    ZoomReset,
+    Shortcuts,
 }
 
 stilra_app::app_keymap! {
@@ -77,5 +80,7 @@ stilra_app::app_keymap! {
         ViewGrid: "view-grid", [(CTRL, 50)],
         ZoomIn: "zoom-in", [(CTRL, 43 | 61), (CTRL_SHIFT, 43)],
         ZoomOut: "zoom-out", [(CTRL, 45)],
+        ZoomReset: "zoom-reset", [(CTRL, 48)],
+        Shortcuts: "shortcuts", [(0, F1)],
     }
 }

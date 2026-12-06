@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use stilra_app::{
-    ui::{Brush, IconKind, Rect, Widgets, text::Style},
+    ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::IconSegmented},
     wl::Error,
 };
 
@@ -48,6 +48,7 @@ impl App {
         let translucent = self.settings.translucent;
         let background = Brush::solid_window_color(theme, translucent);
         let drop_highlight = self.drop_highlight();
+        let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
@@ -95,8 +96,7 @@ impl App {
                 brush.window_background(layout.full, translucent);
 
                 if layout.header.intersects(clip) {
-                    header(brush, layout, available);
-                    grid.paint_switch(brush, layout);
+                    header(brush, layout, available, view_toggle, start);
                     pathbar.paint(brush, layout.path, query, self.input.keyboard_active);
                 }
 
@@ -146,14 +146,21 @@ impl App {
         Ok(result.map(|slots| if viewport { slots.max(2) } else { slots }))
     }
 
-    fn can_paint(&self) -> bool {
+    fn can_paint(&mut self) -> bool {
         use super::window::FirstFrame;
 
-        self.window.first_frame != FirstFrame::Unconfigured
-            && self.started
-            && self.window.target.ready()
-            && (!self.damage.is_empty()
-                || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true }))
+        if self.window.first_frame == FirstFrame::Unconfigured
+            || !self.started
+            || !self.window.target.ready()
+        {
+            return false;
+        }
+
+        if self.view_toggle.needs_frame() {
+            self.damage.add(self.layout.view_toggle());
+        }
+
+        !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })
     }
 
     fn navigation_buttons(&self) -> [bool; 3] {
@@ -240,13 +247,18 @@ fn footer_labels<'a>(
     (text, device)
 }
 
-fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
+fn header(
+    brush: &mut Brush,
+    layout: Layout,
+    available: [bool; 3],
+    view_toggle: &mut IconSegmented<2>,
+    now: u64,
+) {
     let icons = [
         IconKind::ChevronLeft,
         IconKind::ChevronRight,
         IconKind::ChevronUp,
         IconKind::Search,
-        IconKind::List,
         IconKind::Minus,
         IconKind::Close,
     ];
@@ -268,7 +280,15 @@ fn header(brush: &mut Brush, layout: Layout, available: [bool; 3]) {
         Rect::new(area.x, area.bottom() - 1, area.width, 1),
         brush.theme.separator,
     );
+
+    let toggle = layout.view_toggle();
+
+    if toggle.intersects(brush.painter.clip()) {
+        view_toggle.paint(brush, toggle, now);
+    }
 }
+
+pub(super) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);
 
 fn paint_footer(
     brush: &mut Brush,
@@ -292,6 +312,6 @@ fn paint_footer(
             Some(*space),
         );
         let info = Rect::new(area.right() - 224, area.y, 216, area.height);
-        brush.label_left(label, Style::new(11, 450), info, brush.theme.text3);
+        brush.label_left(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
     }
 }
