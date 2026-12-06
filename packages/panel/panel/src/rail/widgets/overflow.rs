@@ -4,7 +4,7 @@
 use super::{Kind, Rail};
 
 /// Distance between the tops of two app tiles, and the tile height (design px).
-pub(super) const TILE_PITCH: i32 = 52;
+pub(super) const TILE_PITCH: i32 = 48;
 const TILE_HEIGHT: i32 = 44;
 /// Space kept between the last tile and the control below it.
 const GAP: i32 = 8;

@@ -120,19 +120,31 @@ def ppm(path, width, height, colors):
 
 
 @contextmanager
-def frost_backdrop(desktop):
+def frost_backdrop(desktop, *, horizontal=False):
     frame = desktop.until_frame(lambda _: True)
 
     with TemporaryDirectory(dir=desktop.home) as directory:
         image = Path(directory) / "stripes.ppm"
-        row = bytes(16 if x // 5 % 2 == 0 else 240 for x in range(frame.width) for _ in range(3))
-        image.write_bytes(f"P6\n{frame.width} {frame.height}\n255\n".encode() + row * frame.height)
+
+        if horizontal:
+            rows = [bytes((level,)) * (frame.width * 3) for level in (16, 240)]
+            pixels = b"".join(rows[y // 5 % 2] for y in range(frame.height))
+        else:
+            row = bytes(
+                16 if x // 5 % 2 == 0 else 240 for x in range(frame.width) for _ in range(3)
+            )
+            pixels = row * frame.height
+
+        image.write_bytes(f"P6\n{frame.width} {frame.height}\n255\n".encode() + pixels)
         settings = f"path = {image}\nmode = fill"
 
         with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
 
             def stripes_visible(shot):
-                levels = [shot.pixel(x, 100)[0] for x in range(500, 530)]
+                levels = [
+                    shot.pixel(500, index)[0] if horizontal else shot.pixel(index, 100)[0]
+                    for index in range(500, 530)
+                ]
                 return min(levels) <= 20 and max(levels) >= 235
 
             yield desktop.until_frame(stripes_visible)

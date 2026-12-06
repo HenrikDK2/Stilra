@@ -278,7 +278,7 @@ theme {
 
 The standalone `panel` owns the rail and drawer.
 
-- Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and popups attach to the rail's right edge with no notch. The dock window preview popup uses 12 px rounded corners. The drawer and other popups use square corners.
+- Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Frost covers its full width at every output scale. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and popups attach to the rail's right edge with no notch. The dock window preview popup uses 12 px rounded corners. The drawer and other popups use square corners.
 
 ```
 panel {
@@ -296,6 +296,7 @@ panel {
 
 - Active and attention StatusNotifier items sit above system indicators on the rail surface. The two groups share icon dimensions and hover and pressed states. App-provided symbolic variants use the theme foreground, and full-color icons keep their original colours. Muted, recording and attention states can use the accent. Passive items and IDs in `tray-hidden` are hidden. Hover shows application and system tooltips. Left click activates or opens a menu-only item, middle click secondary-activates, the wheel scrolls, and right click opens the application's menu. Existing session watchers keep ownership. XEmbed icons are unsupported.
 - Up to seven tray items and system indicators use one column and a stacked clock. More use a two-column grid and a one-line clock. The dashboard chevron and clock stay anchored as items change. If the rail runs out of space, trailing tray entries stay off the rail. The clock uses tabular numerals in the configured UI body face, shows the date on hover, and opens the calendar on click.
+- Workspace cells, dock tiles, and tray and status cells have 4 px gaps. The upper divider has 8 px above and below it. The lower divider is centered between the chevron and clock. The stacked clock has 20 px between its line centers.
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Dock launches run the desktop entry's `Exec` with the panel's session environment and a fresh activation token when available. Apps stay open when the panel restarts.

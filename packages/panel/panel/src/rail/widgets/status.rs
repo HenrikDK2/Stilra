@@ -5,9 +5,8 @@ use crate::paint::RAIL_WIDTH;
 use stilra_ui::Rect;
 
 pub const GLYPH: i32 = 20;
-const CELL: i32 = 28;
-const PITCH: i32 = 30;
-const GROUP_GAP: i32 = 4;
+const CELL: i32 = 24;
+const PITCH: i32 = CELL + 4;
 const MIN_TRAY_TOP: i32 = 100;
 const COMPACT_THRESHOLD: usize = 7;
 
@@ -59,19 +58,14 @@ impl Rail {
         let compact = tray_count + status_count > COMPACT_THRESHOLD;
         let columns = if compact { 2 } else { 1 };
         let clock = self.widgets[chevron + 1].rect;
-        let line = Rect::new(22, clock.y - 3, 28, 1);
-        let chevron_top = line.y - GROUP_GAP - CELL;
-        let status_bottom = chevron_top - GROUP_GAP;
-        let status_top = status_bottom - rows(status_count, columns) * PITCH;
-        let tray_bottom = status_top - GROUP_GAP;
-        let capacity = ((tray_bottom - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;
+        // Center the separator between the visible chevron and the first clock line.
+        let line = Rect::new(22, clock.y - if compact { 2 } else { 7 }, 28, 1);
+        let chevron_top = clock.y - 12 - CELL;
+        let status_top = chevron_top - rows(status_count, columns) * PITCH;
+        let capacity = ((status_top - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;
         let visible_tray = tray_count.min(capacity);
 
-        let tray_top = if visible_tray == 0 {
-            status_top
-        } else {
-            tray_bottom - rows(visible_tray, columns) * PITCH
-        };
+        let tray_top = status_top - rows(visible_tray, columns) * PITCH;
         let old_top = self.tray_top;
         let mut moved = self.compact != compact || self.indicator_line != line;
         self.compact = compact;

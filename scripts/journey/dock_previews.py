@@ -19,7 +19,7 @@ def dock_previews(desktop):
 def preview_interactions(desktop):
     first = (224, 56, 120)
     second = (67, 175, 96)
-    dock = (41, 220)  # App after Files, below two occupied workspaces and the empty slot.
+    dock = (41, 205)  # App after Files, below two occupied workspaces and the empty slot.
     frames = ((197, 250), (455, 250))
     live = (3, 520, 70, 260)
 

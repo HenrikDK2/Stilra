@@ -12,12 +12,12 @@ if __name__ != "__main__":
     from visuals import config_edit, deadline
 
 
-FOOT = (22, 126)
-NO_WINDOW = (22, 186)
-GLOW = (36, 104, 13, 7)
-NO_WINDOW_GLOW = (36, 164, 13, 7)
-RUNNING = (1, 115, 4, 22)
-FOOT_ICON = (31, 116, 19, 19)
+FOOT = (22, 119)
+NO_WINDOW = (22, 174)
+GLOW = (36, 97, 13, 7)
+NO_WINDOW_GLOW = (36, 152, 13, 7)
+RUNNING = (1, 108, 4, 22)
+FOOT_ICON = (31, 109, 19, 19)
 
 
 def hovered(desktop, point, region):

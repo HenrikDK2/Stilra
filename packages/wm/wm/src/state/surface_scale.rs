@@ -173,6 +173,7 @@ impl State {
         self.rescale_image(index);
 
         let surface = &mut self.surfaces[index];
+        surface.blur.set_scale(scale);
         surface.refresh_geometry();
         surface.configured = None;
         surface.send_preferred_scale();
