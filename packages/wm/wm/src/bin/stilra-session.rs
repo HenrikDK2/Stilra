@@ -10,6 +10,7 @@ use stilra_login::Accounts;
 use stilra_sys::event::SignalWatch;
 
 const SHUTDOWN_GRACE_NS: u64 = 3_000_000_000;
+const SESSION_TARGET: &str = "stilra-session.target";
 const PROFILE_ENV: &[&str] = &[
     "PATH",
     "XDG_RUNTIME_DIR",
@@ -124,15 +125,9 @@ fn run(
     environment: &[(&str, &OsStr)],
     imported: &[&str],
 ) -> io::Result<ExitStatus> {
-    let mut import = Command::new("timeout");
+    let mut import = helper_command("dbus-update-activation-environment");
     import
-        .args([
-            "-k",
-            "1",
-            "10",
-            "dbus-update-activation-environment",
-            "--systemd",
-        ])
+        .arg("--systemd")
         .args(imported)
         .envs(environment.iter().copied());
     signals.restore_in_child(&mut import);
@@ -141,6 +136,17 @@ fn run(
     if !status.success() {
         return Err(io::Error::other(format!(
             "Stilra could not import the Wayland session environment: {status}"
+        )));
+    }
+
+    let mut start = helper_command("systemctl");
+    start.args(["--user", "start", SESSION_TARGET]);
+    signals.restore_in_child(&mut start);
+    let status = signals.wait_child(start.spawn()?, SHUTDOWN_GRACE_NS)?;
+
+    if !status.success() {
+        return Err(io::Error::other(format!(
+            "Stilra could not start the graphical session target: {status}"
         )));
     }
 
@@ -195,7 +201,7 @@ fn teardown(signals: &SignalWatch, imported: &[&str]) {
     cleanup(
         signals,
         "systemctl",
-        ["--user", "stop", "graphical-session.target"],
+        ["--user", "stop", SESSION_TARGET, "graphical-session.target"],
     );
     // D-Bus activation can overwrite entries with empty values but cannot remove them.
     let empty = imported.iter().map(|name| format!("{name}="));
@@ -214,8 +220,8 @@ fn cleanup(
     helper: &str,
     args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
 ) {
-    let mut command = Command::new("timeout");
-    command.args(["-k", "1", "10", helper]).args(args);
+    let mut command = helper_command(helper);
+    command.args(args);
     signals.restore_in_child(&mut command);
 
     match command.status() {
@@ -223,4 +229,11 @@ fn cleanup(
         Ok(status) => stilra_log::warn!("cleanup", helper = helper, "exited with {status}"),
         Err(error) => stilra_log::warn!("cleanup", helper = helper, "{error}"),
     }
+}
+
+fn helper_command(helper: &str) -> Command {
+    let mut command = Command::new("timeout");
+    command.args(["-k", "1", "10", helper]);
+
+    command
 }

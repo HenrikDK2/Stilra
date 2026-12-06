@@ -82,7 +82,17 @@ def login_attempt(peer, stream, user, password, outcome):
     return exchange(peer, stream, kind, {"type": "success"})
 
 
-def login(root, stack, env, renderer, *, size="800x600", observe=lambda _: None, session_env=None):
+def login(
+    root,
+    stack,
+    env,
+    renderer,
+    *,
+    size="800x600",
+    observe=lambda _: None,
+    session_env=None,
+    stderr=None,
+):
     server = stack.enter_context(socket.socket(socket.AF_UNIX))
     server.bind(env["GREETD_SOCK"])
     server.listen(1)
@@ -101,7 +111,7 @@ def login(root, stack, env, renderer, *, size="800x600", observe=lambda _: None,
     environment = env | (session_env or {}) | dict(item.split("=", 1) for item in request["env"])
     observe("session exec")
 
-    return child(stack, command, environment)
+    return child(stack, command, environment, stderr=stderr)
 
 
 def greeter_choices(desktop):

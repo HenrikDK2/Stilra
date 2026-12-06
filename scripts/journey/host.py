@@ -92,7 +92,14 @@ def run(root, binaries, renderer, cases, wide=False):
         frames = root / "frames"
         frames.mkdir()
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
-        session = login(root, stack, env, renderer, session_env=frame_environment)
+        session_stderr = None
+
+        if "greeter-login" in cases:
+            session_stderr = stack.enter_context((root / "session.stderr").open("wb"))
+
+        session = login(
+            root, stack, env, renderer, session_env=frame_environment, stderr=session_stderr
+        )
         env.update(frame_environment)
         display = session.stdout.readline().decode().strip()
         assert display == f"wayland-stilra-{session.pid}", display
@@ -196,7 +203,8 @@ def run(root, binaries, renderer, cases, wide=False):
         assert {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME"} <= set(imported)
         assert calls == [
             ["dbus-update-activation-environment", "--systemd", *imported],
-            ["systemctl", "--user", "stop", "graphical-session.target"],
+            ["systemctl", "--user", "start", "stilra-session.target"],
+            ["systemctl", "--user", "stop", "stilra-session.target", "graphical-session.target"],
             ["dbus-update-activation-environment", *(key + "=" for key in imported)],
             ["systemctl", "--user", "unset-environment", *imported],
         ]
