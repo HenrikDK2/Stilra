@@ -1,20 +1,57 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::state::State;
+use crate::{state::State, trace::Event};
 use std::io;
+use stilra_sys::time::monotonic_ns;
+use stilra_trace::profile;
 
 impl Clock {
-    /// Compose one frame on the GPU renderer or the software scanout path.
-    pub(super) fn compose(&self, state: &mut State) -> io::Result<()> {
-        if state.gpu.is_some() {
-            // Test-only stall proves the journey still fails on compositor delays.
-            if let Some(delay) = self.drag_stall
-                && state.drag.is_some()
-            {
-                std::thread::sleep(delay);
-            }
+    pub(super) fn compose_frame(
+        &self,
+        state: &mut State,
+        enabled: bool,
+        cursor_only: bool,
+    ) -> io::Result<()> {
+        let sequence = state.seq.wrapping_add(1);
+        let start = (self.measure && !cursor_only).then(monotonic_ns);
+        let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
 
+        if cursor_only {
+            state.seq = sequence;
+            state.trace_frame(Some(state.outputs[0].id), sequence, true);
+        } else {
+            self.compose(state)?;
+        }
+
+        drop(compose);
+
+        if profile::enabled() {
+            let plane = state.fake_cursor_attached();
+            super::super::frame_trace::planes(sequence, !plane, plane);
+        }
+
+        if let Some(start) = start {
+            state.trace.push(Event::Number(
+                "fake-compose-ns",
+                monotonic_ns().saturating_sub(start),
+            ));
+        }
+
+        Ok(())
+    }
+
+    /// Compose one frame on the GPU renderer or the software scanout path.
+    fn compose(&self, state: &mut State) -> io::Result<()> {
+        // Test-only stall proves the journey still fails on compositor delays.
+        if let Some(delay) = self.drag_stall
+            && (state.drag.is_some()
+                || self.profile_test == Some(super::profile_test::Delay::Compose))
+        {
+            std::thread::sleep(delay);
+        }
+
+        if state.gpu.is_some() {
             if state.dirty.is_empty() {
                 state.dirty.add(state.bounds());
             }

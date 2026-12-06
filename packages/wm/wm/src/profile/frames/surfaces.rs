@@ -1,0 +1,183 @@
+use super::{json_string, optional};
+use std::{
+    collections::{HashMap, HashSet},
+    io::{self, Write},
+};
+
+use stilra_trace::profile::{Sample, Snapshot};
+
+#[derive(Default)]
+pub(super) struct Commits {
+    pub first_applied: Option<u64>,
+    pub last_applied: Option<u64>,
+    pub last_received: Option<u64>,
+    pub buffer_ready: Option<u64>,
+    pub input: Option<u64>,
+    pub longest_ready: Option<u64>,
+    pub oldest_received: Option<u64>,
+    pub oldest_surface: Option<u64>,
+}
+
+pub(super) struct Surfaces<'a> {
+    frames: HashMap<(u64, u64), Vec<&'a Sample>>,
+    inputs: HashMap<u64, Vec<(u64, u64)>>,
+    ready: HashMap<(u64, u64), u64>,
+    commits: HashMap<(u64, u64), (u64, u64, u64)>,
+    rendered: HashSet<(u64, u64, u64)>,
+    presented: HashSet<(u64, u64, u64)>,
+}
+
+impl<'a> Surfaces<'a> {
+    pub(super) fn new(snapshot: &'a Snapshot) -> Self {
+        let mut frames = HashMap::<_, Vec<_>>::new();
+        let mut commits = HashSet::new();
+        let mut applied = HashMap::new();
+
+        let mut inputs = HashMap::<_, Vec<_>>::new();
+        let mut kernel_input = HashMap::new();
+        let mut ready = HashMap::new();
+        let mut previous_receipts = HashMap::new();
+
+        for sample in snapshot.samples() {
+            match sample.name {
+                "evdev-input" if sample.args[1] == 1 => {
+                    kernel_input.insert((sample.thread, sample.args[2]), sample);
+                }
+                "key-delivery-surface" | "pointer-delivery-surface" if sample.args[3] != 0 => {
+                    let [surface, code, _, dispatch] = sample.args;
+                    let arrival = (sample.name == "key-delivery-surface" || code != 0)
+                        .then(|| kernel_input.get(&(sample.thread, code)))
+                        .flatten()
+                        .filter(|input| {
+                            input.args[0] != 0
+                                && dispatch.saturating_sub(input.timestamp_ns) < 1_000_000
+                                && input.timestamp_ns <= dispatch
+                        })
+                        .map_or(dispatch, |input| input.args[0]);
+                    inputs
+                        .entry(surface)
+                        .or_default()
+                        .push((sample.timestamp_ns, arrival));
+                }
+                "buffer-ready" => {
+                    ready.insert((sample.args[0], sample.args[1]), sample.timestamp_ns);
+                }
+                "frame-surface" => frames
+                    .entry((sample.args[0], sample.args[1]))
+                    .or_default()
+                    .push(sample),
+                "client-commit" => {
+                    commits.insert((sample.args[0], sample.timestamp_ns));
+                }
+                "surface-applied" => {
+                    let [id, generation, receipt, _] = sample.args;
+
+                    if commits.contains(&(id, receipt)) {
+                        let previous = previous_receipts.insert(id, receipt).unwrap_or(0);
+                        applied.insert((id, generation), (receipt, sample.timestamp_ns, previous));
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        Self {
+            frames,
+            inputs,
+            ready,
+            commits: applied,
+            rendered: HashSet::new(),
+            presented: HashSet::new(),
+        }
+    }
+
+    pub(super) fn write(
+        &mut self,
+        out: &mut impl Write,
+        frame: u64,
+        output: u64,
+        presented_ns: Option<u64>,
+    ) -> io::Result<Commits> {
+        out.write_all(br#","surfaces":["#)?;
+        let mut longest = None;
+        let mut commits = Commits::default();
+
+        for (index, surface) in self
+            .frames
+            .get(&(frame, output))
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let [_, _, id, generation] = surface.args;
+
+            if index != 0 {
+                out.write_all(b",")?;
+            }
+
+            write!(
+                out,
+                r#"{{"surface_id":{id},"commit_sequence":{generation},"app_id":"#
+            )?;
+
+            super::super::APP_IDS.with_borrow(|ids| match ids.get(&id) {
+                Some(app_id) => json_string(out, app_id),
+                None => out.write_all(b"null"),
+            })?;
+
+            let commit = self.commits.get(&(id, generation));
+            out.write_all(br#","commit_received_ns":"#)?;
+            optional(out, commit.map(|&(received, _, _)| received))?;
+            out.write_all(br#","commit_applied_ns":"#)?;
+            optional(out, commit.map(|&(_, applied, _)| applied))?;
+            let timing = presented_ns
+                .filter(|_| self.presented.insert((id, generation, output)))
+                .zip(commit);
+            let latency =
+                timing.and_then(|(presented, &(received, _, _))| presented.checked_sub(received));
+            if let Some(&(received, applied, previous)) =
+                commit.filter(|_| self.rendered.insert((id, generation, output)))
+            {
+                commits.first_applied = Some(
+                    commits
+                        .first_applied
+                        .map_or(applied, |first| first.min(applied)),
+                );
+                commits.last_applied = commits.last_applied.max(Some(applied));
+                commits.last_received = commits.last_received.max(Some(received));
+                commits.buffer_ready = commits
+                    .buffer_ready
+                    .max(self.ready.get(&(id, received)).copied());
+                commits.longest_ready = commits.longest_ready.max(applied.checked_sub(received));
+
+                if commits
+                    .oldest_received
+                    .is_none_or(|oldest| received < oldest)
+                {
+                    commits.oldest_received = Some(received);
+                    commits.oldest_surface = Some(id);
+                }
+
+                if let Some(inputs) = self.inputs.get(&id) {
+                    let before = inputs.partition_point(|&(delivery, _)| delivery <= received);
+
+                    if let Some(&(_, input)) = inputs[..before]
+                        .last()
+                        .filter(|&&(delivery, _)| delivery > previous)
+                    {
+                        commits.input = commits.input.max(Some(input));
+                    }
+                }
+            }
+
+            longest = longest.max(latency);
+            out.write_all(br#","commit_to_photon_ns":"#)?;
+            optional(out, latency)?;
+            out.write_all(b"}")?;
+        }
+
+        out.write_all(br#"],"commit_to_photon_ns":"#)?;
+        optional(out, longest)?;
+        Ok(commits)
+    }
+}

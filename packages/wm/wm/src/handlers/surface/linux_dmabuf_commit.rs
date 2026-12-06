@@ -114,7 +114,7 @@ pub(super) struct Commit {
     pub(super) limits: wm_core::floating::Limits,
     pub(super) layer: crate::state::layers::LayerLayout,
     pub(super) serial: Option<u64>,
-    profile_received_ns: u64,
+    pub(super) profile_received_ns: u64,
 }
 
 impl Commit {

@@ -32,6 +32,14 @@ Find reports under `${XDG_STATE_HOME:-$HOME/.local/state}/stilra/profiles`. Rend
 ## Sandbox profiles
 
 Set `WM_PROFILE` to a host output directory. Each sandbox gets a private subdirectory.
+
+`frames.jsonl` includes the planned and observed KMS timeline, atomic attempts (including TEST_ONLY), and a primary cause plus any contributing causes. The **Why frames missed** section in `report.md` groups those causes and stage percentiles by output. An `unobserved` cause marks a late frame whose recorded spans cannot establish why. A GPU fence wake measures when the compositor handled readiness. When available, GPU timestamps give completion time and include clock alignment uncertainty. Buffers whose fences are waited on inside KMS have no compositor-observed readiness timestamp.
+
+Run the fault attribution bench on an assigned CPU pair. The scheduler case pins wm and the competing processes to CPU 1. Use `--overhead` for eight alternating recording-off/on pairs at each output size, or add `--size WIDTHxHEIGHT` to select one size.
+
+```sh
+WM_PROFILE=/tmp/frame-profile nix develop -c taskset -c 1,9 scripts/dev/sandbox --bench python3 scripts/bench/bench-frame-profile .target/release/wm-bench --renderer software --frames 48
+```
 Session reports include Perfetto traces, frame records and procfs samples. Perf counters
 stay off inside the sandbox. Profile only the rows under investigation.
 

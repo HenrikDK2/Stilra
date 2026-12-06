@@ -2,6 +2,7 @@
 
 mod compose;
 mod controls;
+mod profile_test;
 mod seat;
 
 use super::{Options, Phase, plan::vrr, timing};
@@ -19,6 +20,7 @@ pub(crate) use controls::{NODES, POINTER};
 enum Wake {
     Repaint(u64),
     Fence,
+    TestGpu(u64),
     Complete { at: u64, flip: bool, held: bool },
 }
 
@@ -36,6 +38,7 @@ pub(crate) struct Clock {
     cursor_generation: u64,
     measure: bool,
     drag_stall: Option<Duration>,
+    profile_test: Option<profile_test::Delay>,
 }
 
 impl Options {
@@ -64,6 +67,7 @@ impl Options {
                 .and_then(|value| value.parse::<u64>().ok())
                 .filter(|millis| *millis != 0)
                 .map(Duration::from_millis),
+            profile_test: profile_test::Delay::from_env(),
         })
     }
 }
@@ -72,7 +76,12 @@ impl Clock {
     pub(in crate::backend) fn frame_pending(&self) -> bool {
         matches!(
             self.wake,
-            Some(Wake::Fence | Wake::Repaint(_) | Wake::Complete { flip: true, .. })
+            Some(
+                Wake::Fence
+                    | Wake::TestGpu(_)
+                    | Wake::Repaint(_)
+                    | Wake::Complete { flip: true, .. }
+            )
         )
     }
 
@@ -168,11 +177,13 @@ impl Clock {
 
     pub(in crate::backend) fn draw(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
         if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
+            stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
+
             if state.gpu.is_none() {
                 crate::backend::headless::compose(state, self.measure);
             }
 
-            return self.arm_flip(timer, true);
+            return self.commit_flip(state.seq, timer, true);
         }
 
         if self.phase != Phase::Active || self.wake.is_some() {
@@ -199,9 +210,10 @@ impl Clock {
         if flip
             && !enabled
             && enabled == self.enabled
-            && let Some(at) = self.timing.deadline(monotonic_ns())
+            && let Some(at) = self.repaint_deadline(monotonic_ns())
         {
             timer.set_at(at)?;
+            super::frame_trace::scheduled(state.seq.wrapping_add(1), at);
             self.wake = Some(Wake::Repaint(at));
             return Ok(());
         }
@@ -238,9 +250,7 @@ impl Clock {
             state
                 .trace
                 .push(Event::Number("kms-latch", self.sequence.into()));
-            if !cursor_only {
-                self.compose(state)?;
-            }
+            self.compose_frame(state, enabled, cursor_only)?;
         }
 
         self.enabled = enabled;
@@ -251,13 +261,11 @@ impl Clock {
             return Ok(());
         }
 
-        self.arm_flip(timer, flip)
+        self.commit_flip(state.seq, timer, flip)
     }
 
-    fn arm_flip(&mut self, timer: &Timer, flip: bool) -> io::Result<()> {
+    fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
         // A repaint can cross a refresh boundary before the frame is ready.
-        let submitted = monotonic_ns();
-
         let at = if self.enabled {
             // A variable-refresh fake accepts the next frame as soon as it is submitted.
             submitted
@@ -283,9 +291,13 @@ impl Clock {
     pub(in crate::backend) fn tick(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
         match self.wake.take() {
             Some(Wake::Repaint(at)) => {
+                super::frame_trace::wake(state.seq.wrapping_add(1), at, || {
+                    self.timing.next_vblank(at)
+                });
                 state.trace.push(Event::Number("kms-repaint-deadline", at));
                 self.submit(state, timer, true, self.vrr.enabled(state))?;
             }
+            Some(Wake::TestGpu(sequence)) => self.test_gpu_ready(sequence, timer)?,
             Some(Wake::Complete { at, flip, .. }) => {
                 if flip && let Some(seat) = &mut self.seat {
                     seat.presented();
@@ -301,7 +313,7 @@ impl Clock {
                     crtc: 1,
                 };
 
-                self.timing.observe(timing::timestamp(&event), self.enabled);
+                self.timing.observe_event(&event, self.enabled);
                 let refresh = if self.enabled { 0 } else { self.refresh_mhz };
                 state.finish_dma_release();
                 timing::complete(state, &event, refresh, false);

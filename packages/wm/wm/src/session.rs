@@ -19,6 +19,7 @@ use idle::screensaver::ScreenSaver;
 pub(crate) fn ready(socket_name: &str) -> io::Result<()> {
     let priority = stilra_dbus::LatencyPriority::request();
     stilra_log::info!("startup", priority = priority, "Latency thread scheduling");
+    crate::backend::kms::frame_trace::latency_grant(priority);
     println!("{socket_name}");
 
     io::stdout().flush()

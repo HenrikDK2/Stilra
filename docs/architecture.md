@@ -106,7 +106,7 @@ libs/                shared libraries
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
-    profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame and GPU/client analysis
+    profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     apps.py          terminal, launcher, browser and application logs

@@ -40,6 +40,8 @@ def counters(path):
         "utime": int(fields[11]),
         "stime": int(fields[12]),
         "started": int(fields[19]),
+        "last_cpu": int(fields[36]) if len(fields) > 36 else None,
+        "scheduler_policy": int(fields[38]) if len(fields) > 38 else None,
     }
 
 

@@ -19,12 +19,28 @@ struct SchedulingParameters {
 
 unsafe extern "C" {
     fn gettid() -> i32;
+    fn sched_getcpu() -> i32;
     fn getrlimit(resource: i32, limit: *mut Limit) -> i32;
     fn setrlimit(resource: i32, limit: *const Limit) -> i32;
     fn getpriority(which: i32, who: u32) -> i32;
     fn setpriority(which: i32, who: u32, priority: i32) -> i32;
     fn sched_getscheduler(pid: i32) -> i32;
     fn sched_setscheduler(pid: i32, policy: i32, params: *const SchedulingParameters) -> i32;
+}
+
+/// CPU executing the calling thread at the time of the query.
+pub fn current_cpu() -> Option<u32> {
+    // SAFETY: sched_getcpu takes no arguments and returns a CPU number or -1.
+    unsafe { sched_getcpu() }.try_into().ok()
+}
+
+/// Linux scheduling policy of the calling thread, without RESET_ON_FORK.
+pub fn current_policy() -> Option<u32> {
+    // SAFETY: PID zero queries the calling thread.
+    let policy = unsafe { sched_getscheduler(0) };
+    u32::try_from(policy)
+        .ok()
+        .map(|policy| policy & !(SCHED_RESET_ON_FORK as u32))
 }
 
 /// Kernel thread ID for a scheduling request, such as an RTKit request.

@@ -1,0 +1,169 @@
+use super::{Commits, Frame, end};
+
+pub(super) struct FrameTimes {
+    pub(super) variable: bool,
+    pub(super) planned: Option<u64>,
+    pub(super) deadline: Option<u64>,
+    pub(super) target: Option<u64>,
+    pub(super) wake: Option<u64>,
+    pub(super) compose_end: Option<u64>,
+    pub(super) gpu_done: Option<u64>,
+    pub(super) wake_delay: u64,
+    pub(super) scheduling: u64,
+}
+
+impl FrameTimes {
+    pub(super) fn new(frame: &Frame<'_>, refresh: u64, input: Option<u64>) -> Self {
+        let variable = frame.repaint.is_some_and(|repaint| repaint.args[2] != 0);
+        let planned = frame
+            .wake
+            .map(|event| event.args[2])
+            .or_else(|| frame.repaint.map(|event| event.args[1]))
+            .filter(|&time| time != 0 && !variable);
+        let lead = (refresh / 2).min(4_000_000);
+        let deadline = frame
+            .wake
+            .map(|event| event.args[1])
+            .or_else(|| planned.map(|time| time.saturating_sub(lead)));
+        let target = planned.map(|planned| match input {
+            Some(input) if input < planned && refresh != 0 => {
+                planned - (planned - input - 1) / refresh * refresh
+            }
+            _ => planned,
+        });
+        let wake = frame.wake.or(frame.repaint).map(|event| event.timestamp_ns);
+        let compose_end = frame.compose.map(end);
+        let gpu_done = frame
+            .test_gpu_done
+            .or_else(|| frame.gpu_done.map(|event| event.args[1]))
+            .or(frame.gpu_fence);
+        let wake_delay = frame.armed.zip(frame.wake).map_or(0, |(armed, wake)| {
+            wake.args[3]
+                .saturating_sub(armed.args[2])
+                .min(wake.timestamp_ns.saturating_sub(wake.args[1]))
+        });
+        let scheduling = frame
+            .compose
+            .map_or(0, |event| event.args[1])
+            .saturating_add(wake_delay);
+
+        Self {
+            variable,
+            planned,
+            deadline,
+            target,
+            wake,
+            compose_end,
+            gpu_done,
+            wake_delay,
+            scheduling,
+        }
+    }
+
+    pub(super) fn causes(
+        &self,
+        frame: &Frame<'_>,
+        commits: &Commits,
+        rejected: bool,
+        slow_compose: bool,
+    ) -> Vec<&'static str> {
+        classify(CauseEvidence {
+            planned: self.planned,
+            deadline: self.deadline,
+            target: self.target,
+            wake: self.wake,
+            compose_end: self.compose_end,
+            gpu_earliest: self
+                .gpu_done
+                .map(|done| done.saturating_sub(frame.gpu_done.map_or(0, |event| event.args[2]))),
+            atomic_end: frame.commits.iter().map(|event| end(event)).max(),
+            wake_delay: self.wake_delay,
+            scheduling: self.scheduling,
+            slow_compose,
+            rejected: rejected || frame.commits.iter().any(|event| event.args[1] != 0),
+            idle: frame.repaint.is_some_and(|event| event.args[3] == 0)
+                && commits.last_received.is_none(),
+            last_received: commits.last_received,
+            buffer_ready: commits.buffer_ready,
+        })
+    }
+}
+
+struct CauseEvidence {
+    planned: Option<u64>,
+    deadline: Option<u64>,
+    target: Option<u64>,
+    wake: Option<u64>,
+    compose_end: Option<u64>,
+    gpu_earliest: Option<u64>,
+    atomic_end: Option<u64>,
+    wake_delay: u64,
+    scheduling: u64,
+    slow_compose: bool,
+    rejected: bool,
+    idle: bool,
+    last_received: Option<u64>,
+    buffer_ready: Option<u64>,
+}
+
+fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
+    let after = |boundary: Option<u64>, time| {
+        boundary
+            .zip(time)
+            .is_some_and(|(boundary, time)| time > boundary)
+    };
+
+    let after_vblank = |time| after(evidence.planned, time);
+    let overrun = evidence
+        .planned
+        .zip(evidence.compose_end)
+        .map_or(0, |(target, end)| end.saturating_sub(target));
+    let late_wake = after_vblank(evidence.wake)
+        || (overrun > 0
+            && evidence
+                .deadline
+                .zip(evidence.wake)
+                .is_some_and(|(deadline, wake)| wake.saturating_sub(deadline) >= overrun));
+    let late_compose = after_vblank(evidence.compose_end);
+    let late_gpu = after_vblank(evidence.gpu_earliest);
+    let gpu_overrun = evidence
+        .planned
+        .zip(evidence.gpu_earliest)
+        .map_or(0, |(target, end)| end.saturating_sub(target));
+    // A late wake can leave too little time for GPU work even when CPU compose fits.
+    let scheduling_miss = (overrun > 0 && evidence.scheduling >= overrun)
+        || (gpu_overrun > 0 && evidence.wake_delay >= gpu_overrun)
+        || (late_wake && evidence.wake_delay > 0);
+    let mut causes: Vec<_> = [
+        ("scheduling", scheduling_miss),
+        (
+            "client-late",
+            after(evidence.target, evidence.last_received),
+        ),
+        (
+            "buffer-not-ready",
+            after(evidence.deadline, evidence.buffer_ready),
+        ),
+        ("deadline-plan", late_wake),
+        (
+            "wm-cpu",
+            evidence.slow_compose || (late_compose && !late_wake),
+        ),
+        ("gpu", late_gpu),
+        (
+            "kms-commit",
+            evidence.rejected || (after_vblank(evidence.atomic_end) && !late_compose && !late_gpu),
+        ),
+        ("idle", evidence.idle),
+    ]
+    .into_iter()
+    .filter_map(|(cause, applies)| applies.then_some(cause))
+    .collect();
+
+    // Missing timing evidence cannot distinguish driver scheduling from an unobserved fence.
+    if causes.is_empty() {
+        causes.push("unobserved");
+    }
+
+    causes
+}

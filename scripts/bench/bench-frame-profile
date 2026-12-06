@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Verify frame attribution and measure recording overhead on a private fake KMS clock."""
+
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile
+from unittest.mock import patch
+
+import bench_paths  # noqa: F401
+import bench_session
+from bench_session import receive, session, stats
+from bench_slot import claim
+from desktop_core import events
+
+
+CASES = {
+    "client": "client-late",
+    "compose": "wm-cpu",
+    "gpu": "gpu",
+    "busy": "kms-commit",
+    "scheduling": "scheduling",
+}
+
+
+@contextmanager
+def capture_mode(profile, capture):
+    with patch.dict(os.environ, STILRA_PROFILE=str(int(profile))):
+        if not capture:
+            os.environ.pop("WM_PROFILE", None)
+
+        yield
+
+
+def preempt(display):
+    os.sched_setaffinity(display.wm.pid, {1})
+
+    for _ in range(6):
+        child = display.process(
+            [
+                "taskset",
+                "-c",
+                "1",
+                sys.executable,
+                "-c",
+                "print('running', flush=True)\nwhile True: pass",
+            ],
+            stdout=subprocess.PIPE,
+        )
+        receive(child, "running")
+
+
+def workload(count, renderer, *, delay="", profile=False, capture=False):
+    common = {
+        "WM_BENCH_KMS_FAKE": "clock",
+        "WM_BENCH_BUFFER": "shm",
+        "WM_BENCH_CONTENT": "video",
+        "WM_BENCH_DAMAGE": "full",
+        "WM_BENCH_SHADOW": "1",
+        "WM_BENCH_COMPOSE": "1",
+        "WM_BENCH_RENDERER": renderer,
+        "WM_TEST_FRAME_PROFILE_DELAY": delay,
+        "WM_TEST_KMS_DRAG_STALL_MS": "20" if delay == "compose" else "",
+    }
+
+    with (
+        capture_mode(profile, capture),
+        patch.dict(os.environ, common),
+        session(trace=count, wallpaper=False) as display,
+    ):
+        env = dict(display.env)
+
+        if delay == "client":
+            env["WM_TEST_PROFILE_CLIENT_LATE"] = "1"
+
+        client = display.process(
+            [display.bench, "surface", "key-frames", "fullscreen"],
+            env=env,
+            stdout=subprocess.PIPE,
+        )
+        receive(client, "shown")
+
+        if delay == "scheduling":
+            preempt(display)
+
+        samples = []
+        presses = []
+
+        for _ in range(count):
+            pressed = display.send("a")
+            presses.append(pressed)
+
+            for _ in range(2):
+                receive(client)
+
+            samples.append(int(receive(client).split()[1]) - pressed)
+            receive(client, "shown")
+
+        trace = list(events(display))
+        capture_dir = display.capture.directory if capture else None
+
+    compose = [
+        int(value) for at, name, value in trace if name == "fake-compose-ns" and at >= presses[0]
+    ]
+
+    return samples, compose, capture_dir, presses[0]
+
+
+def self_test(count, renderer):
+    for delay, expected in CASES.items():
+        _, _, directory, start = workload(count, renderer, delay=delay, profile=True, capture=True)
+        report = json.loads((directory / "report.json").read_text())
+        assert not any(report["overwritten_events"].values()), directory
+        frames = [
+            json.loads(line) for line in (directory / "frames.jsonl").read_text().splitlines()
+        ]
+        affected = [row for row in frames if (row["input_arrival_ns"] or 0) >= start]
+
+        if delay == "scheduling":
+            affected = [
+                row
+                for row in affected
+                if row["missed_vblank"] and (row["scheduler_delay_ns"] or 0) >= 500_000
+            ]
+
+        hits = sum(row["primary_cause"] == expected for row in affected)
+        print(f"{renderer} | {expected} | {hits}/{len(affected)} | {directory}", flush=True)
+        assert affected and hits / len(affected) >= 0.8, (expected, directory)
+
+
+def overhead(count, renderer, sizes):
+    for size in sizes:
+        bench_session.SIZE = size
+
+        for pair in range(8):
+            for enabled in (bool(pair % 2), not pair % 2):
+                input_ns, compose_ns, _, _ = workload(count, renderer, profile=enabled)
+                assert len(compose_ns) == count, len(compose_ns)
+
+                for stage, samples in (("input", input_ns), ("compose", compose_ns)):
+                    print(
+                        json.dumps(
+                            {
+                                "renderer": renderer,
+                                "size": size,
+                                "pair": pair + 1,
+                                "enabled": enabled,
+                                "stage": stage,
+                                **stats(samples),
+                            }
+                        ),
+                        flush=True,
+                    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="wm-bench executable beside wm")
+    parser.add_argument("--overhead", action="store_true")
+    parser.add_argument("--size", choices=("1920x1080", "5120x1440"))
+    parser.add_argument("--renderer", choices=("software", "vulkan"), required=True)
+    parser.add_argument("--frames", type=int, default=32)
+    args = parser.parse_args()
+    claim()
+    os.environ["WM_BENCH_EXE"] = str(args.binary.resolve())
+
+    if not args.overhead and "WM_PROFILE" not in os.environ:
+        parser.error("set WM_PROFILE to a profile output directory")
+
+    with NamedTemporaryFile(mode="w", prefix="frame-profile-config-") as config:
+        config.write("profile-auto-dump = off\n")
+        config.flush()
+
+        with patch.dict(os.environ, WM_BENCH_CONFIG=config.name):
+            if args.overhead:
+                sizes = (args.size,) if args.size else ("1920x1080", "5120x1440")
+                overhead(args.frames, args.renderer, sizes)
+            else:
+                self_test(args.frames, args.renderer)
+
+
+if __name__ == "__main__":
+    main()
