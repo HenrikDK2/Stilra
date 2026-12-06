@@ -1,30 +1,87 @@
 use std::sync::atomic::Ordering;
 
-use files_ops::fileops::{Details, Kind};
+use files_ops::fileops::{Answer, Details};
 use stilra_app::ui::{
-    Brush, Rect,
+    Brush, Rect, Text, Theme, Widgets,
     interact::State,
     text::Style,
-    widgets::{ButtonStrip, DialogCard, OperationProgress},
+    widgets::{DialogCard, Kind, OperationProgress},
 };
 
-use super::{Dialog, Layout, Operations, checkbox, sheet};
+use stilra_app::wl::Error;
+
+use super::{Dialog, Layout, Operations, actions, checkbox, delete_content, sheet};
+use crate::app::window::Window;
+
+impl Window {
+    pub(in crate::app) fn paint_confirmations(
+        &mut self,
+        operations: &Operations,
+        layout: Layout,
+        text: &mut Text,
+        theme: &Theme,
+    ) -> Result<bool, Error> {
+        let Some(surface) = &mut self.dialog_surface else {
+            return Ok(false);
+        };
+
+        if let Some(card) = operations.dialog_card(layout, text) {
+            let bounds = card.bounds();
+            let area = Rect::new(0, 0, bounds.width, bounds.height);
+            let local = DialogCard::within(area, bounds.height);
+
+            if surface.paint_frosted(
+                (&self.shell.shm, &self.shell.queue, &self.frost),
+                bounds,
+                self.target.scale(),
+                Widgets::new(text, theme, &mut self.dialog_shapes),
+                |brush| operations.paint_dialog_card(brush, local),
+            )? {
+                return Ok(true);
+            }
+        }
+
+        surface.hide();
+        Ok(false)
+    }
+}
 
 impl Operations {
-    pub(in super::super) fn paint_sheet(&self, brush: &mut Brush, layout: Layout) {
-        let card = sheet(layout);
+    pub(in crate::app) fn paint_dialog_card(&self, brush: &mut Brush, card: DialogCard) {
+        self.paint_sheet_content(brush, card);
+    }
+
+    pub(in super::super) fn paint_sheet(&self, brush: &mut Brush, layout: Layout, separate: bool) {
+        if separate {
+            sheet(layout).paint_scrim(brush);
+            return;
+        }
+
+        let card = self
+            .dialog_card(layout, brush.text)
+            .unwrap_or_else(|| sheet(layout));
+        card.paint_scrim(brush);
+        self.paint_sheet_content(brush, card);
+    }
+
+    fn paint_sheet_content(&self, brush: &mut Brush, card: DialogCard) {
         let line = |offset| card.row(offset, 28);
+
+        if let Some(Dialog::Delete(kind, paths, confirm)) = self.visible_dialog() {
+            let (title, body, button) = delete_content(*kind, paths.len());
+            confirm.paint_card(brush, card, title, &body, button);
+            return;
+        }
 
         let title = match self.visible_dialog() {
             Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
             Some(Dialog::Conflict { .. }) => "Name already in use",
             Some(Dialog::Error { .. }) => "File operation stopped",
-            Some(Dialog::Delete(Kind::EmptyTrash, ..)) => "Empty Trash?",
-            Some(Dialog::Delete(..)) => "Delete permanently?",
+            Some(Dialog::Delete(..)) => unreachable!(),
             None => "File operations",
         };
 
-        card.paint(brush, title);
+        card.paint_content(brush, title, card.row(12, 28));
 
         match self.visible_dialog() {
             Some(Dialog::LargeExtract { .. }) => {
@@ -41,41 +98,40 @@ impl Operations {
             Some(Dialog::Error { message, .. }) => {
                 brush.label_left(message, Style::new(13, 450), line(50), brush.theme.text2);
             }
-            Some(Dialog::Delete(kind, paths, confirm)) => {
-                let (label, button) = if *kind == Kind::EmptyTrash {
-                    (
-                        "Permanently delete items from Trash on all mounted volumes?".into(),
-                        "Empty Trash",
-                    )
-                } else {
-                    let count = paths.len();
-                    let items = if count == 1 { "item" } else { "items" };
-                    (
-                        format!("Permanently delete {count} selected {items}?"),
-                        "Delete permanently",
-                    )
-                };
-                brush.label_left(&label, Style::new(13, 450), line(50), brush.theme.text2);
-                confirm.paint(brush, card.footer(), ["Cancel", button], None);
-            }
+            Some(Dialog::Delete(..)) => unreachable!(),
             None => self.paint_progress(brush, line(52), card.footer()),
         }
 
         if let Some(dialog) = self.visible_dialog() {
             let choices = dialog.choices();
 
-            ButtonStrip::new(card.footer(), choices.len()).paint(
-                brush,
-                choices.iter().map(|&(answer, label)| {
-                    (
-                        label,
-                        State {
-                            focus: dialog.selected() == Some(answer),
-                            ..State::default()
-                        },
-                    )
-                }),
-            );
+            let state = |answer| State {
+                focus: dialog.selected() == Some(answer),
+                ..State::default()
+            };
+
+            let buttons = actions(card, dialog);
+
+            if matches!(dialog, Dialog::Conflict { .. }) {
+                buttons.paint_actions(
+                    brush,
+                    choices.iter().map(|&(answer, label)| {
+                        let kind = if answer == Answer::Replace {
+                            Kind::Destructive
+                        } else {
+                            Kind::Secondary
+                        };
+                        (label, kind, state(answer))
+                    }),
+                );
+            } else {
+                buttons.paint(
+                    brush,
+                    choices
+                        .iter()
+                        .map(|&(answer, label)| (label, state(answer))),
+                );
+            }
         }
     }
 
@@ -133,7 +189,7 @@ fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: b
         .file_name()
         .unwrap_or_default()
         .to_string_lossy();
-    brush.label_left(&name, Style::new(14, 600), line(44), brush.theme.text1);
+    brush.label_ellipsized(&name, Style::new(14, 600), line(44), brush.theme.text1);
 
     for (offset, title, metadata, newer, preview) in [
         (
@@ -184,7 +240,7 @@ fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: b
             metadata.len(),
             if newer { " · NEWER" } else { "" }
         );
-        brush.label_left(&label, Style::new(12, 450), area, brush.theme.text2);
+        brush.label_ellipsized(&label, Style::new(12, 450), area, brush.theme.text2);
     }
 
     if details.other_conflicts > 0 {

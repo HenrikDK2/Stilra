@@ -83,6 +83,8 @@ impl App {
             window.scroll_list(layout, list);
         }
 
+        let separate_dialog = window.paint_confirmations(&self.ops, layout, text, theme)?;
+
         let result = window.target.paint_frosted_widgets(
             (window.role.surface(), self.view_size),
             (&window.shell.shm, &window.shell.queue),
@@ -134,7 +136,7 @@ impl App {
                     stilra_app::ui::widgets::drop_highlight(brush, area);
                 }
 
-                self.ops.paint(brush, layout, list.scroll);
+                self.ops.paint(brush, layout, list.scroll, separate_dialog);
                 self.flash.paint(brush, layout);
             },
         )?;

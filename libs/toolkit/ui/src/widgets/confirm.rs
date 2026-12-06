@@ -1,6 +1,10 @@
-use crate::{Rect, interact::State};
+use crate::{Rect, Text, interact::State, text::Style};
 
-use super::{Brush, Button, Kind};
+use super::{Brush, Button, DialogCard, dialog_controls::trailing_actions};
+
+const BODY: Style = Style::new(13, 450);
+const LINE_HEIGHT: i32 = 18;
+const MAX_LINES: usize = 3;
 
 /// Outcome of activating one of a confirmation dialog's two controls.
 ///
@@ -115,14 +119,41 @@ impl ConfirmDialog {
     }
 
     fn button(self, decision: Decision, footer: Rect) -> Rect {
-        let width = (footer.width - self.gap).max(0) / 2;
-
-        let offset = match decision {
+        let index = match decision {
             Decision::Cancel => 0,
-            Decision::Accept => width + self.gap,
+            Decision::Accept => 1,
         };
 
-        Rect::new(footer.x + offset, footer.y, width, footer.height)
+        trailing_actions(footer, self.gap, [78, 144])[index]
+    }
+
+    /// Size a confirmation card for its heading, wrapped message and actions.
+    pub fn card(self, text: &mut Text, backdrop: Rect, title: &str, body: &str) -> DialogCard {
+        let preferred = text
+            .measure(title, DialogCard::TITLE)
+            .max(text.measure(body, BODY))
+            .max(78 + self.gap + 144);
+        let card = DialogCard::centered(backdrop, (preferred + 32).min(420), 0);
+        let lines = text.wrap(body, BODY, card.row(0, 0).width.max(1), MAX_LINES);
+        let height = 94 + lines.len().max(1) as i32 * LINE_HEIGHT;
+
+        DialogCard::centered(backdrop, card.bounds().width, height)
+    }
+
+    /// Paint the heading, wrapped message and buttons on a glass card.
+    pub fn paint_card(
+        self,
+        brush: &mut Brush,
+        card: DialogCard,
+        title: &str,
+        body: &str,
+        accept: &str,
+    ) {
+        card.paint_content(brush, title, card.row(12, 28));
+        let area = card.row(42, card.footer().y - card.bounds().y - 46);
+        brush.paragraph(body, BODY, area, MAX_LINES, brush.theme.text2);
+
+        self.paint(brush, card.footer(), ["Cancel", accept], None);
     }
 
     pub fn hit(self, x: i32, y: i32, footer: Rect) -> Option<Decision> {
@@ -153,11 +184,15 @@ impl ConfirmDialog {
             ..State::default()
         };
 
-        let cancel = Button::new(self.button(Decision::Cancel, footer), labels[0]);
-        let accept = Button::new(self.button(Decision::Accept, footer), labels[1]);
+        let cancel = Button::new(self.button(Decision::Cancel, footer), labels[0])
+            .radius(8)
+            .focus_gap(0);
+        let accept = Button::new(self.button(Decision::Accept, footer), labels[1])
+            .radius(8)
+            .focus_gap(0);
 
         let accept = if self.destructive {
-            accept.kind(Kind::Plain).fill(brush.theme.danger)
+            accept.destructive()
         } else {
             accept.primary()
         };

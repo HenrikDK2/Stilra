@@ -186,9 +186,23 @@ impl App {
         self.sidebar.bookmarks = bookmarks;
         self.drop_layout_changed();
 
-        if let Some(trash) = self.sidebar.places.iter().find(|place| place.trash) {
+        if let Some(trash) = self
+            .sidebar
+            .places
+            .iter()
+            .find(|place| place.trash_count.is_some())
+        {
             self.trace
                 .emit(format_args!("files-trash label={}", trash.name));
+        }
+
+        if !self.sidebar.can_empty_trash()
+            && self
+                .menu
+                .as_ref()
+                .is_some_and(|menu| matches!(menu.kind, super::super::menu::MenuKind::Place(true)))
+        {
+            self.hide_menu();
         }
 
         if let Some(path) = path {

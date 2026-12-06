@@ -255,6 +255,10 @@ impl App {
         if self.services.trim_due.is_some_and(|due| now >= due) {
             self.window.target.trim();
 
+            if let Some(surface) = &mut self.window.dialog_surface {
+                surface.trim();
+            }
+
             if let Some(viewport) = &mut self.window.viewport {
                 viewport.trim();
             }

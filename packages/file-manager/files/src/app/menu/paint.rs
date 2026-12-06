@@ -23,7 +23,8 @@ pub(super) fn height(kind: MenuKind, compress: Option<MenuItem<'_>>, flash: bool
         MenuKind::Context(..) | MenuKind::Archive(..) => 8,
         MenuKind::Empty(grid) => 7 + usize::from(grid),
         MenuKind::Folder => 10,
-        MenuKind::Place | MenuKind::Bookmark(false, _) => 2,
+        MenuKind::Place(empty_trash) => 2 + usize::from(empty_trash),
+        MenuKind::Bookmark(false, _) => 2,
         MenuKind::Shortcuts => 9,
         MenuKind::OpenWith => 10,
     };

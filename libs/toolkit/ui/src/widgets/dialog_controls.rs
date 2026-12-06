@@ -106,9 +106,7 @@ impl<'a> DialogActions<'a> {
 
     pub fn paint(&self, brush: &mut Brush, row: Rect) -> [Rect; 2] {
         let mut width = |label| brush.text.measure(label, super::BUTTON) + 32;
-        let cancel = Rect::new(row.x, row.y, width("Cancel"), row.height);
-        let submit_width = width(self.submit);
-        let submit = Rect::new(row.right() - submit_width, row.y, submit_width, row.height);
+        let [cancel, submit] = trailing_actions(row, 8, [width("Cancel"), width(self.submit)]);
         Button::new(cancel, "Cancel").radius(8).focus_gap(0).paint(
             brush,
             State {
@@ -131,4 +129,16 @@ impl<'a> DialogActions<'a> {
 
         [cancel, submit]
     }
+}
+
+pub(super) fn trailing_actions(row: Rect, gap: i32, [cancel, submit]: [i32; 2]) -> [Rect; 2] {
+    let gap = gap.min(row.width.max(0));
+    let available = (row.width - gap).max(0);
+    let overflow = (cancel + submit - available).max(0);
+    let cancel = cancel.saturating_sub((overflow + 1) / 2).max(0);
+    let submit = submit.min(available - cancel);
+    let submit = Rect::new(row.right() - submit, row.y, submit, row.height);
+    let cancel = Rect::new(submit.x - gap - cancel, row.y, cancel, row.height);
+
+    [cancel, submit]
 }

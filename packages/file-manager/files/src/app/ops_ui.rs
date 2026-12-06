@@ -313,7 +313,7 @@ impl Operations {
         ))
     }
 
-    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32) {
+    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, separate_dialog: bool) {
         self.paint_extract(brush, layout);
 
         if let Some(name) = &self.name {
@@ -344,7 +344,7 @@ impl Operations {
         }
 
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
-            self.paint_sheet(brush, layout);
+            self.paint_sheet(brush, layout, separate_dialog);
         }
 
         self.paint_compress(brush, layout);

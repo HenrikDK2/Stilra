@@ -24,4 +24,4 @@ Properties opens a transient window with General, Permissions, Details and Stora
 
 ## Files behavior
 
-The shared theme supplies the panel, selection and focus colors. Files uses an opaque window by default. Trash shows an item count. Empty and Delete permanently open a confirmation dialog. See [settings and keyboard bindings](../../behavior.md#files) and [operation lanes](../../decisions/0005-files-worker-lanes.md).
+The shared theme supplies the panel, selection and focus colors. Files uses an opaque window by default and draws compact Frost confirmations on a child surface. Trash shows an item count and offers Empty when the count is positive. See [settings and keyboard bindings](../../behavior.md#files) and [operation lanes](../../decisions/0005-files-worker-lanes.md).

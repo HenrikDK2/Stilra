@@ -34,6 +34,8 @@ pub(super) enum FirstFrame {
 }
 
 pub(super) struct Window {
+    pub dialog_surface: Option<CroppedSurface>,
+    pub dialog_shapes: Shapes,
     pub activation: Option<wl::activation::Activation<App>>,
     pub frost: stilra_app::Frost,
     pub frost_region: stilra_app::FrostRegion,
@@ -75,6 +77,13 @@ impl Window {
         }
 
         Ok(Self {
+            dialog_surface: CroppedSurface::new(
+                globals,
+                &shell.compositor,
+                role.surface(),
+                &shell.queue,
+            ),
+            dialog_shapes: Shapes::default(),
             activation,
             frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),
             frost_region: stilra_app::FrostRegion::default(),

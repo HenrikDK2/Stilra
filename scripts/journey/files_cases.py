@@ -8,7 +8,15 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
-from files_drag_trash import FOCUS, click, drag_files, seed_trash, trash_cases
+from files_drag_trash import (
+    FOCUS,
+    click,
+    confirm_frame,
+    drag_files,
+    seed_trash,
+    trash_button,
+    trash_cases,
+)
 from files_fixture import (
     APPIMAGE_RGB,
     EXECUTABLE_RGB,
@@ -92,6 +100,15 @@ def operate(desktop, folder, image, target, listed, trace):
         wait_for(events, image)
 
     trace(b"files-op-done kind=trash status=ok")
+    desktop.step("see Empty return after moving a file to Trash")
+    trace(b"files-trash label=Trash (1)")
+    x, y = trash_button(desktop)
+    click(desktop, x - 65, y, "right")
+    trace(b"files-menu-ready")
+    confirm_frame(
+        desktop, "Trash menu did not offer Empty Trash", lambda: desktop.key("End", "Return")
+    )
+    desktop.key("Escape")
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Ctrl+z")
@@ -297,7 +314,13 @@ def files(desktop):
             wait_for(events, marker)
             trace(b"files-symbols-ready")
             edit_path(desktop, trace, FOCUS)
+            original_config = config.read_text()
+            dialog_config = original_config.replace("translucent = yes", "translucent = no")
+            config.write_text(dialog_config.replace("#493366", "#493366d9"))
+            trace(b"files-config-reloaded")
             trash_cases(desktop, trash, listed, trace)
+            config.write_text(original_config)
+            trace(b"files-config-reloaded")
             drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             inspect_properties(desktop, target, sample, listed, trace, open_row)

@@ -66,7 +66,11 @@ impl PopupMenu {
                 MenuItem::Row("Bookmark"),
                 MenuItem::Row("Properties"),
             ],
-            MenuKind::Place => &[MenuItem::Row("Open"), MenuItem::Row("Open in terminal")],
+            MenuKind::Place(empty_trash) => &[
+                MenuItem::Row("Open"),
+                MenuItem::Row("Open in terminal"),
+                MenuItem::Row("Empty Trash"),
+            ][..2 + usize::from(empty_trash)],
             MenuKind::Device => &[
                 MenuItem::Row("Open"),
                 MenuItem::Row("Open in terminal"),
@@ -158,7 +162,7 @@ impl PopupMenu {
                 self.target.clone().map(Command::Run)
             }
             (
-                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Place | MenuKind::Device,
+                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Place(_) | MenuKind::Device,
                 MenuAction::Activate(0),
             ) if let Some(target) = &self.target => Some(Command::Open(target.clone())),
 
@@ -172,6 +176,7 @@ impl PopupMenu {
             (MenuKind::Device, MenuAction::Activate(2)) => {
                 self.target.clone().map(Command::DeviceProperties)
             }
+            (MenuKind::Place(true), MenuAction::Activate(2)) => Some(Command::EmptyTrash),
             (MenuKind::Context(..), MenuAction::Activate(7))
             | (MenuKind::Folder, MenuAction::Activate(9)) => {
                 self.target.clone().map(Command::Properties)
@@ -193,7 +198,7 @@ impl PopupMenu {
 
                 Some(Command::Operation(action))
             }
-            (MenuKind::Place | MenuKind::Folder | MenuKind::Device, MenuAction::Activate(1)) => {
+            (MenuKind::Place(_) | MenuKind::Folder | MenuKind::Device, MenuAction::Activate(1)) => {
                 Some(Command::Terminal(self.target.clone()))
             }
             _ => None,

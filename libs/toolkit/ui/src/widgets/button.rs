@@ -9,6 +9,8 @@ pub const BUTTON: Style = Style::new(13, 650);
 pub enum Kind {
     /// Accent fill: the main action.
     Primary,
+    /// Neutral fill with red ink for an irreversible action.
+    Destructive,
     /// Card fill with a border.
     Secondary,
     /// Fill and ink chosen by the caller ([`Button::fill`]); no border.
@@ -62,6 +64,10 @@ impl<'a> Button<'a> {
         self.kind(Kind::Primary)
     }
 
+    pub fn destructive(self) -> Self {
+        self.kind(Kind::Destructive)
+    }
+
     pub fn kind(mut self, kind: Kind) -> Self {
         self.kind = kind;
         self
@@ -103,7 +109,7 @@ impl<'a> Button<'a> {
         let fill = match (self.kind, state.disabled) {
             (_, true) => theme.off,
             (Kind::Primary, false) => theme.accent,
-            (Kind::Secondary, false) => theme.card,
+            (Kind::Secondary | Kind::Destructive, false) => theme.card,
             (Kind::Plain, false) => Rgba::default(),
         };
 
@@ -129,6 +135,7 @@ impl<'a> Button<'a> {
         let ink = match (self.kind, state.disabled) {
             (_, true) => theme.text3,
             (Kind::Primary, false) => theme.ink,
+            (Kind::Destructive, false) => Rgba::opaque(255, 140, 144),
             _ => theme.text1,
         };
 
