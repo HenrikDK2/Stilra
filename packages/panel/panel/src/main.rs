@@ -125,19 +125,7 @@ fn run() -> Result<()> {
         Ok(())
     })?;
 
-    runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
-        let mut content = content.borrow_mut();
-        content.dock.reload();
-        state.desktop.window_icons.changed = true;
-        state.desktop.changed = true;
-
-        // Flows wait for this line: earlier repaints are not this reload's.
-        if content.measure {
-            stilra_log::info!("app", "applications reloaded");
-        }
-
-        Ok(())
-    })?;
+    watch_applications(&mut runtime, &content)?;
 
     runtime.run_with_idle(
         &mut state,
@@ -174,6 +162,25 @@ fn run() -> Result<()> {
             Ok(())
         },
     )
+}
+
+fn watch_applications<'a>(
+    runtime: &mut Runtime<'a, State>,
+    content: &'a RefCell<Content>,
+) -> Result<()> {
+    runtime.watch_directories(&stilra_desktop::application_dirs(), |state| {
+        let mut content = content.borrow_mut();
+        content.dock.reload();
+        state.desktop.window_icons.changed = true;
+        state.desktop.changed = true;
+
+        // Flows wait for this line: earlier repaints are not this reload's.
+        if content.measure {
+            stilra_log::info!("app", "applications reloaded");
+        }
+
+        Ok(())
+    })
 }
 
 fn main() {
