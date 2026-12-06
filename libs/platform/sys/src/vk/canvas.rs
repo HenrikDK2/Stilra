@@ -109,7 +109,7 @@ impl Canvas {
 
     /// Release resources removed by the last frame once the submission has finished.
     pub fn reap_completed(&mut self) -> Result<()> {
-        self.completed()?;
+        self.slot.confirm_completion()?;
         self.retired.clear();
         self.effects.reap_completed();
 

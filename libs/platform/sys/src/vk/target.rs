@@ -29,8 +29,8 @@ const OUTPUT_USAGE: u32 = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
 
 /// Persistent BGRA8 attachment. CPU access requires an explicit transfer.
 ///
-/// DRM modifier targets use dedicated exportable memory. On a headless device
-/// without modifier support the attachment stays in private device memory.
+/// Offscreen targets use optimal tiling in private memory. Scanout targets use
+/// dedicated exportable memory and a DRM format modifier.
 pub struct OutputTarget {
     pub(super) graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
@@ -40,6 +40,8 @@ pub struct OutputTarget {
     pub(super) framebuffer: Handle,
     pub(super) extent: Extent2D,
     pub(super) format: Format,
+    /// Also selects DRM modifier tiling at image creation.
+    pub(super) shared: bool,
     /// What the last recorded command left the image in.
     pub(super) layout: Layout,
 }
@@ -57,7 +59,7 @@ pub(super) enum Layout {
 
 impl OutputTarget {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
-        Self::allocate(graphics, width, height, Format::AR24, None)
+        Self::allocate(graphics, width, height, Format::AR24, false, None)
     }
 
     /// A target of `format` whose modifier the driver picks among `allowed` (every
@@ -73,7 +75,7 @@ impl OutputTarget {
             return Err(Error::other("scanout requires DRM format modifiers"));
         }
 
-        Self::allocate(graphics, width, height, format, allowed)
+        Self::allocate(graphics, width, height, format, true, allowed)
     }
 
     fn allocate(
@@ -81,6 +83,7 @@ impl OutputTarget {
         width: u32,
         height: u32,
         format: Format,
+        shared: bool,
         allowed: Option<&[u64]>,
     ) -> Result<Self> {
         if width == 0 || height == 0 {
@@ -95,6 +98,7 @@ impl OutputTarget {
             framebuffer: null_mut(),
             extent: Extent2D { width, height },
             format,
+            shared,
             layout: Layout::Undefined,
         };
 
@@ -129,14 +133,13 @@ impl OutputTarget {
         Ok(modifiers)
     }
 
-    /// Create a modifier-backed image when available, otherwise use optimal tiling.
+    /// Create a modifier-backed scanout image or a private optimally tiled attachment.
     fn create_image(&mut self, allowed: Option<&[u64]>) -> Result<()> {
         let device = self.graphics.device.device;
         let functions = &self.graphics.functions;
         let format = self.format.raw();
-        let shared = self.graphics.device.modifier_fns.is_some();
 
-        let modifiers = if shared {
+        let modifiers = if self.shared {
             self.exportable_modifiers(format, allowed)?
         } else {
             Vec::new()
@@ -155,7 +158,7 @@ impl OutputTarget {
         };
 
         let info = ImageCreateInfo {
-            p_next: if shared {
+            p_next: if self.shared {
                 from_ref(&external).cast()
             } else {
                 null()
@@ -170,7 +173,7 @@ impl OutputTarget {
             mip_levels: 1,
             array_layers: 1,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            tiling: if shared {
+            tiling: if self.shared {
                 VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT
             } else {
                 0
@@ -191,22 +194,18 @@ impl OutputTarget {
             (functions.image_requirements)(device, self.image, &mut requirements);
         }
 
-        self.allocate_target_memory(requirements, shared)
+        self.allocate_target_memory(requirements)
     }
 
     /// Bind dedicated memory, enabling export only for modifier-backed images.
-    fn allocate_target_memory(
-        &mut self,
-        requirements: MemoryRequirements,
-        shared: bool,
-    ) -> Result<()> {
+    fn allocate_target_memory(&mut self, requirements: MemoryRequirements) -> Result<()> {
         let export = ExportMemoryAllocateInfo {
             handle_types: VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
             ..Default::default()
         };
 
         let dedicated = MemoryDedicatedAllocateInfo {
-            p_next: if shared {
+            p_next: if self.shared {
                 from_ref(&export).cast()
             } else {
                 null()
@@ -278,7 +277,7 @@ impl OutputTarget {
     }
 
     pub fn export_dmabuf(&self) -> Result<OwnedFd> {
-        if self.graphics.device.modifier_fns.is_none() {
+        if !self.shared {
             return Err(Error::other("output target has private memory"));
         }
 

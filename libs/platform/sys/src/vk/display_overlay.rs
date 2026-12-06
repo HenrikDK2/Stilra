@@ -19,16 +19,22 @@ struct ClearRect {
 
 impl Paint<'_> {
     /// Overwrite a rectangle on either an SDR or a PQ color attachment.
-    pub(super) fn overwrite(&mut self, area: Area, color: [f32; 4]) -> Result<()> {
-        let x = area.x - self.origin.0;
-        let y = area.y - self.origin.1;
+    pub fn overwrite(&mut self, area: Area, color: [f32; 4]) -> Result<()> {
+        let x = area.x.checked_sub(self.origin.0);
+        let y = area.y.checked_sub(self.origin.1);
 
-        if x < 0
+        let Some((x, y)) = x.zip(y) else {
+            return Err(Error::other("clear rectangle outside attachment"));
+        };
+
+        if area.width == 0
+            || area.height == 0
+            || x < 0
             || y < 0
             || u64::from(x as u32) + u64::from(area.width) > u64::from(self.extent.width)
             || u64::from(y as u32) + u64::from(area.height) > u64::from(self.extent.height)
         {
-            return Err(Error::other("display decoration outside attachment"));
+            return Err(Error::other("clear rectangle outside attachment"));
         }
 
         let attachment = ClearAttachment {

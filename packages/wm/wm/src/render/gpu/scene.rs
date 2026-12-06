@@ -69,7 +69,7 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
             continue;
         }
 
-        frame.fill(area(damage), background)?;
+        frame.overwrite(area(damage), background)?;
 
         for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
             if layer == 1
