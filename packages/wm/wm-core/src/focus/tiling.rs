@@ -13,6 +13,26 @@ impl Workspace {
     pub(super) fn use_default_layout(&mut self, layouts: &[Layout]) {
         self.layout = usize::from(self.aspect == OutputAspect::Wide && has_aspect_default(layouts));
     }
+
+    pub(super) fn opening_rect(&self, layout: &Layout, slot: usize) -> Rect {
+        let area = self.area;
+        let mut rect = Rect::default();
+        layout.arrange(
+            area.w,
+            area.h,
+            self.tiled() + 1,
+            self.gap_scale,
+            |i, tile| {
+                if i == slot {
+                    rect = tile;
+                }
+            },
+        );
+        rect.x += area.x;
+        rect.y += area.y;
+
+        rect
+    }
 }
 
 impl Desktop {
@@ -98,21 +118,9 @@ impl Desktop {
     /// Rectangle a new tiled window would get on the active workspace.
     pub fn next_window(&self) -> Rect {
         let space = &self.spaces[self.active()];
-        let area = space.area;
         let layout = &self.layouts[space.layout];
-        let tiled = space.tiled();
-        let opening_slot = layout.opening_slot(tiled);
-        let mut rect = Rect::default();
-        layout.arrange(area.w, area.h, tiled + 1, space.gap_scale, |i, tile| {
-            if i == opening_slot {
-                rect = tile
-            }
-        });
 
-        rect.x += area.x;
-        rect.y += area.y;
-
-        rect
+        space.opening_rect(layout, layout.opening_slot(space.tiled()))
     }
 
     pub fn cycle_layout(&mut self, forward: bool) {

@@ -59,8 +59,8 @@ pub(super) fn software(state: &State) -> bool {
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
-    let preview = state.tile_preview();
-    let split = preview.visible();
+    let preview = state.tile_preview_bounds();
+    let split = preview.is_some();
 
     for damage in state.dirty.iter() {
         let damage = damage.clip(scene.bounds);
@@ -72,24 +72,15 @@ pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops)
         frame.fill(area(damage), background)?;
 
         for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
-            for highlight in (layer == 1)
-                .then(|| preview.highlights(&state.model))
-                .into_iter()
-                .flatten()
+            if layer == 1
+                && let Some(rect) = preview
             {
-                crate::render::tile_preview::spans(
-                    highlight,
-                    state.scale,
-                    damage,
-                    |rect, rgba| {
-                        let [red, green, blue, alpha] =
-                            rgba.map(|channel| f32::from(channel) / 255.);
-                        frame.fill(
-                            area(rect),
-                            [red * alpha, green * alpha, blue * alpha, alpha],
-                        )
-                    },
-                )?;
+                let clip = rect.clip(damage);
+
+                if visible(clip) {
+                    let alpha = f32::from(crate::render::tile_preview::ALPHA) / 255.;
+                    frame.fill(area(clip), [0., 0., 0., alpha])?;
+                }
             }
 
             for surface in scene.paint_stage(layer, split) {

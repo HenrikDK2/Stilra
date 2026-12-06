@@ -60,10 +60,10 @@ Top level:
 - `columns`: widths left to right, as percentages or bare weights; normalized to the output width.
 - `fill`: column for window 1, 2, ...; default left to right. Names: `left`, `right` (2 columns), plus `middle` (3 columns); any count: `1st`, `2nd`, `3rd`, `4th`... or `1`, `2`.... A column may repeat or be absent (absent and not `extra`: a spacer).
 - `extra`: column that stacks all further windows; default the last in `fill`.
-- `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank. A manual tile drop reserves all columns on its workspace until the workspace changes layout.
+- `empty`: `collapse` (default) shares empty columns' width among the others; `keep` leaves them blank. A drop into a manually chosen column reserves all columns on its workspace until the workspace changes layout.
 - Windows in a column stack vertically, equally split. Each workspace remembers its layout.
-- At a logical width at least three times the logical height, the built-in default is `centered`. The first window takes the middle 50%, the second takes the right 25% and the third takes the left 25%. Further windows alternate right and left, stacking vertically. Empty columns keep their width and appear as Shift-drag zones. Gaps apply before splitting the available width.
-- Other outputs default to `master-stack`. One window fills the usable area. Two split it evenly. With more windows, the master stays on the left and the others stack on the right.
+- At a logical width at least three times the logical height, the built-in default is `centered`. The first window takes the middle 50%, the second takes the right 25% and the third takes the left 25%. Further windows alternate right and left, stacking vertically. Empty columns keep their width and accept Shift-drops. Gaps apply before splitting the available width.
+- Other outputs default to `master-stack`. The first tiled window fills the usable area, including on a Shift-drop. Two windows split it evenly. With more windows, the master stays on the left and the others stack on the right.
 - Automatic layout selection follows the output when a workspace is shown there and when its logical size changes. Cycling layouts selects a layout for the workspace until it is removed from the config.
 
 `keybinds`:
@@ -161,7 +161,7 @@ Tooling:
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
-- The preview shows every configured column on the output under the cursor, including empty columns. The nearest column receives the drop. The window fills an empty column or joins the bottom of its stack. The active highlight glides and fades beneath floating windows. Zones use a translucent accent fill, 6 logical px corners and a 2 logical px outline in the active outline color.
+- An empty, unreserved built-in master-stack layout uses the whole usable area for the first drop. Otherwise the nearest configured column on the output under the cursor receives the drop. If the column matches the normal opening slot and the layout has no manual column reservations, the drop uses the normal opening slot and its resulting geometry. Otherwise the window fills the chosen empty column or joins the bottom of its stack and reserves the columns. The preview places a 45% black fill beneath floating windows exactly over the resulting tile, including when a stack gains a row.
 - Set `tile-drag-key` in the `window` block. `Shift` (either Shift key) is the default. Named keys and evdev `code<N>` work. Escape always cancels.
 - Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.

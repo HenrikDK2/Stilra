@@ -71,7 +71,8 @@ impl State {
             && !self.session_lock.locked()
             && self.model.floating(drag.id)
         {
-            self.model.tile_drop_at(self.output_at((x, y)), x as i32)
+            self.model
+                .tile_drop_at(self.output_at((x, y)), x as i32, drag.placement.target)
         } else {
             None
         };

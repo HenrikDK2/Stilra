@@ -26,10 +26,12 @@ a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
 and scale 1.15.
 
 `windows` checks equal physical gaps between tiles, output edges and the
-panel at scale 1.15, then checks the full Shift-drag preview and empty-zone drop.
-On both headless renderers at scale 1.15 it also checks the full-area and
-two-window split at 1920×1080, and the centered master with gapped right and
-left columns at 5120×1440. An explicit one-column layout overrides the wide default.
+panel at scale 1.15, then checks the Shift-drag preview and empty-zone drop.
+On both headless renderers at scale 1.15 it checks the full-area and two-window
+split at 1920×1080 and the centered master with gapped side columns at
+5120×1440. Center drops check dark pixels inside the preview, unchanged
+pixels outside, and matching final geometry. An explicit one-column layout
+overrides the wide default.
 
 | Surface | Journey case |
 | --- | --- |

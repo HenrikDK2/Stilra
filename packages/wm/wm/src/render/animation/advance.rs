@@ -26,7 +26,6 @@ impl State {
         self.advance_tracks(now);
         self.advance_ghosts(now);
         self.advance_fades(now);
-        self.advance_tile_preview(now);
     }
 
     fn advance_tracks(&mut self, now: u64) {

@@ -1,19 +1,14 @@
-use super::{Desktop, Workspace};
+use super::{Desktop, Workspace, tiling::has_aspect_default};
 use crate::layout::Rect;
 
-/// One version of the complete layout on an output.
+/// A drop's insertion slot and final geometry for one layout revision.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct TileZones {
+pub struct TileDrop {
     monitor: usize,
     workspace: usize,
     revision: u64,
-}
-
-/// Column chosen in the tiled layout shown on an output.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct TileDrop {
-    pub zones: TileZones,
     column: usize,
+    opening_slot: Option<usize>,
     pub rect: Rect,
 }
 
@@ -29,38 +24,64 @@ impl Workspace {
 
 impl Desktop {
     /// Picks the closest configured column, including columns without windows.
-    pub fn tile_drop_at(&self, monitor: usize, x: i32) -> Option<TileDrop> {
+    pub fn tile_drop_at(
+        &self,
+        monitor: usize,
+        x: i32,
+        previous: Option<TileDrop>,
+    ) -> Option<TileDrop> {
         let workspace = self.workspace_on(monitor)?;
         let space = &self.spaces[workspace];
-        let (column, rect) = space.zones.closest(x)?;
+        let layout = &self.layouts[space.layout];
+        let empty_master_stack = space.layout == 0
+            && has_aspect_default(&self.layouts)
+            && !space.reserved
+            && space.windows.first().is_none_or(|window| window.floating);
+
+        let column = if empty_master_stack {
+            // The first master occupies the whole usable area, including its center.
+            layout.slot_column(layout.opening_slot(0))
+        } else {
+            space.zones.closest(x)?
+        };
+
+        if let Some(target) = previous
+            && target.monitor == monitor
+            && target.column == column
+            && self.drop_current(target)
+        {
+            return Some(target);
+        }
+
+        let slot = layout.opening_slot(space.tiled());
+        let opening_slot = (!space.reserved && layout.slot_column(slot) == column).then_some(slot);
+        let rect = opening_slot.map_or_else(
+            || {
+                space
+                    .zones
+                    .append_rect(layout, space.area, space.gap_scale, column)
+            },
+            |slot| space.opening_rect(layout, slot),
+        );
 
         Some(TileDrop {
-            zones: TileZones {
-                monitor,
-                workspace,
-                revision: space.tile_revision,
-            },
+            monitor,
+            workspace,
+            revision: space.tile_revision,
             column,
+            opening_slot,
             rect,
         })
     }
 
-    fn zones_current(&self, zones: TileZones) -> bool {
-        self.workspace_on(zones.monitor) == Some(zones.workspace)
-            && self.spaces[zones.workspace].tile_revision == zones.revision
+    fn drop_current(&self, target: TileDrop) -> bool {
+        self.workspace_on(target.monitor) == Some(target.workspace)
+            && self.spaces[target.workspace].tile_revision == target.revision
     }
 
-    /// Enumerates the rectangles from the same layout revision as the target.
-    pub fn tile_zones(&self, zones: TileZones) -> impl Iterator<Item = Rect> + '_ {
-        self.zones_current(zones)
-            .then(|| self.spaces[zones.workspace].zones.rects())
-            .into_iter()
-            .flatten()
-    }
-
-    /// Appends a floating window to the chosen column and keeps every column reserved.
+    /// Tiles a floating window in the slot predicted for the chosen column.
     pub fn tile_drop(&mut self, id: u32, target: TileDrop) -> bool {
-        if !self.zones_current(target.zones) {
+        if !self.drop_current(target) {
             return false;
         }
 
@@ -71,13 +92,13 @@ impl Desktop {
         let mut window = self.spaces[source].remove(id).unwrap();
         window.floating = false;
         window.saved = Some(window.rect);
-        window.column = Some(target.column);
-        let workspace = target.zones.workspace;
+        window.column = target.opening_slot.is_none().then_some(target.column);
+        let workspace = target.workspace;
         let space = &mut self.spaces[workspace];
-        space.reserved = true;
-        space.index = space.tiled();
+        space.reserved |= window.column.is_some();
+        space.index = target.opening_slot.unwrap_or_else(|| space.tiled());
         space.windows.insert(space.index, window);
-        self.focused = target.zones.monitor;
+        self.focused = target.monitor;
 
         if source != workspace {
             self.retile(source);

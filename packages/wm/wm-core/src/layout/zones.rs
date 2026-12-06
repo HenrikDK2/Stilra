@@ -63,11 +63,7 @@ impl Zones {
         self.vertical = Some(vertical);
     }
 
-    pub(crate) fn rects(&self) -> impl Iterator<Item = Rect> + Clone + '_ {
-        self.columns.iter().map(|zone| zone.rect)
-    }
-
-    pub(crate) fn closest(&self, x: i32) -> Option<(usize, Rect)> {
+    pub(crate) fn closest(&self, x: i32) -> Option<usize> {
         let right = self.columns.partition_point(|zone| zone.rect.x <= x);
         let left = right.saturating_sub(1);
         let rect = self.columns.get(left)?.rect;
@@ -75,10 +71,39 @@ impl Zones {
         if let Some(after) = self.columns.get(right)
             && after.rect.x - x < x - (rect.x + rect.w - 1)
         {
-            return Some((right, after.rect));
+            return Some(right);
         }
 
-        Some((left, rect))
+        Some(left)
+    }
+
+    /// Predicts the bottom row using the same fitted gaps as the next rebuild.
+    pub(crate) fn append_rect(
+        &self,
+        layout: &Layout,
+        area: Rect,
+        scale: u32,
+        column: usize,
+    ) -> Rect {
+        let zone = &self.columns[column];
+        let rows = zone.rows + 1;
+        let most_rows = self.columns.iter().map(|zone| zone.rows).max().unwrap_or(0);
+        let vertical = spacing(
+            area.h,
+            most_rows.max(rows) as i32,
+            layout.scaled_gaps(scale),
+        );
+        let height = area.h - 2 * vertical.edge - vertical.between * (rows as i32 - 1);
+        let span = ColumnSpan {
+            x: zone.rect.x,
+            width: zone.rect.w,
+        };
+
+        let mut top = (i64::from(height) * (rows - 1) as i64 / rows as i64) as i32;
+        let mut rect = row_rect(span, &vertical, height, rows, rows - 1, &mut top);
+        rect.y += area.y;
+
+        rect
     }
 
     pub(crate) fn next_row(&mut self, column: usize) -> Rect {
