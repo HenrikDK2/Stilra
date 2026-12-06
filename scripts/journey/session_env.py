@@ -61,7 +61,7 @@ def reject_foreign_activation(root, binaries, env):
     assert not list(state.rglob("*")), f"Portal activation wrote Stilra state in {state}"
 
 
-def environment(root, binaries, renderer, *, scale="1.15", cases=()):
+def environment(root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False):
     env = {
         key: os.environ[key]
         for key in (
@@ -167,7 +167,7 @@ def environment(root, binaries, renderer, *, scale="1.15", cases=()):
     mesa = Path(os.environ["WM_APPS_MESA"])
     env["__EGL_VENDOR_LIBRARY_FILENAMES"] = str(mesa / "share/glvnd/egl_vendor.d/50_mesa.json")
     env["LIBGL_DRIVERS_PATH"] = str(mesa / "lib/dri")
-    nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
+    nodes = [] if lavapipe else sorted(Path("/dev/dri").glob("renderD[0-9]*"))
     node = str(nodes[0]) if nodes else "0"
     env["WM_VK_RENDER_NODE"] = node
     drivers = mesa / "share/vulkan/icd.d"

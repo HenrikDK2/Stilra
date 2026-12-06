@@ -10,6 +10,18 @@ const ANY_MEMORY_PROPERTIES: u32 = 0;
 /// Imported source image: the dma-buf to fence and the producer's write fence.
 type ImportedSource<'p> = (BorrowedFd<'p>, OwnedFd);
 
+fn modifier_matches(
+    properties: &DrmFormatModifierPropertiesEXT,
+    modifier: u64,
+    planes: usize,
+    disjoint: bool,
+) -> bool {
+    properties.drm_format_modifier == modifier
+        && properties.drm_format_modifier_plane_count as usize == planes
+        && (!disjoint
+            || properties.drm_format_modifier_tiling_features & VK_FORMAT_FEATURE_DISJOINT_BIT != 0)
+}
+
 impl Work {
     /// Create `image` with modifier tiling and dma-buf external memory.
     /// `modifier` is the head of a DRM format modifier create-info chain;
@@ -132,11 +144,7 @@ impl Work {
             .image_support_with(format, modifier, usage, flags)?;
         let disjoint = flags & VK_IMAGE_CREATE_DISJOINT_BIT != 0;
         let advertised = |properties: &DrmFormatModifierPropertiesEXT| {
-            let tiling = properties.drm_format_modifier_tiling_features;
-
-            properties.drm_format_modifier == modifier
-                && properties.drm_format_modifier_plane_count as usize == planes.len()
-                && (!disjoint || tiling & VK_FORMAT_FEATURE_DISJOINT_BIT != 0)
+            modifier_matches(properties, modifier, planes.len(), disjoint)
         };
 
         // Evaluated in order: the modifier list query runs only for plausible requests.
@@ -251,5 +259,74 @@ impl Work {
         }
 
         Ok(memory)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modifier_table_requires_matching_memory_planes() {
+        let tiled = 0x0200_0000_28a6_7f04;
+        // Model driver entries, including a modifier with a separate metadata plane.
+        let table = [
+            DrmFormatModifierPropertiesEXT {
+                drm_format_modifier: 0,
+                drm_format_modifier_plane_count: 1,
+                drm_format_modifier_tiling_features: VK_FORMAT_FEATURE_DISJOINT_BIT,
+            },
+            DrmFormatModifierPropertiesEXT {
+                drm_format_modifier: tiled,
+                drm_format_modifier_plane_count: 2,
+                drm_format_modifier_tiling_features: 0,
+            },
+        ];
+        let accepts = |modifier, planes, disjoint| {
+            table
+                .iter()
+                .any(|entry| modifier_matches(entry, modifier, planes, disjoint))
+        };
+
+        assert!(accepts(tiled, 2, false));
+        assert!(!accepts(tiled, 1, false));
+        assert!(!accepts(tiled, 2, true));
+        assert!(!accepts(tiled + 1, 2, false));
+        assert!(accepts(0, 1, true));
+    }
+
+    #[test]
+    fn packed_modifier_metadata_shares_the_image_allocation() {
+        let image = crate::memory::anonymous_file().unwrap();
+        let other = crate::memory::anonymous_file().unwrap();
+        image.set_len(8192).unwrap();
+        other.set_len(8192).unwrap();
+        let pixels = Plane {
+            fd: image.as_fd(),
+            offset: 0,
+            stride: 256,
+        };
+
+        let metadata = Plane {
+            fd: image.as_fd(),
+            offset: 4096,
+            stride: 64,
+        };
+
+        let planes = [pixels, metadata];
+        let shared = PlaneFiles::new(&planes).unwrap();
+        assert_eq!(shared.create_flags(), 0);
+        let layouts = shared.layouts(Format::AB24, &planes).unwrap();
+        assert_eq!((layouts[1].offset, layouts[1].row_pitch), (4096, 64));
+
+        let split_planes = [
+            Plane { ..planes[0] },
+            Plane {
+                fd: other.as_fd(),
+                ..planes[1]
+            },
+        ];
+        let split = PlaneFiles::new(&split_planes).unwrap();
+        assert!(split.layouts(Format::AB24, &split_planes).is_err());
     }
 }

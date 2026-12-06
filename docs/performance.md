@@ -27,7 +27,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Work only on visible damage and skip unchanged inputs. Pan retained opaque content or repaint exposed bands when cropping is unavailable.
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
 - Try known fast paths first. Check per frame and fall back on mismatch. Set thresholds so misses cost nothing.
-- Stream source rows and chunks into final storage. Batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
+- Stream into final storage. Batch syscalls and barriers. Crop and scale textures on-device without readback. Upload damaged SHM texels only.
 - Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on inputs and versions; cache misses; bound entries and bytes.
 - Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.

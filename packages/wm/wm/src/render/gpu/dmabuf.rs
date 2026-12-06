@@ -5,7 +5,7 @@ mod color;
 
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
-use crate::state::{PixelStorage, State, Surface};
+use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
 use color::signal_gain;
 pub(crate) use color::{refresh_color, restore_color_pixels};
@@ -123,6 +123,11 @@ impl Imports {
             None => WriteFence::Implicit,
         };
 
+        let crop = surface.scaling.placement.map(|placement| {
+            let (x, y, width, height) = placement.crop;
+            [x, y, width, height]
+        });
+
         uploads.dmabuf(
             surface.id,
             texture,
@@ -130,6 +135,7 @@ impl Imports {
                 alpha,
                 signal_gain,
                 writes,
+                crop,
             },
         )?;
 
@@ -217,21 +223,13 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     };
 
-    if !placement.is_identity(size) {
+    if !image.samples_placement(placement) {
         return true;
     }
 
     let key = image.next_key(surface);
-    let (width, height) = gpu.canvas.size();
-    let output = (width as i32, height as i32);
-    // Fractional fullscreen sizes can round past the physical output.
-    // Keep the native image extent and let the scene's scissor crop it.
-    let rounded = surface
-        .scale
-        .size_to_physical(surface.scale.size_to_logical(output));
-    let fits = size.0 <= output.0.max(rounded.0) && size.1 <= output.1.max(rounded.1);
 
-    !(fits && gpu.import(buffer, image, surface.id, key))
+    !gpu.import(buffer, image, surface.id, key)
 }
 
 /// A GPU dma-buf leaving a KMS plane: true when the Vulkan renderer composes and
@@ -317,20 +315,12 @@ impl Imports {
 
     /// Marks `surface.pixels` as not holding the sampled buffer, sized for it.
     fn stale_pixels(&mut self, surface: &mut Surface, gain: f32) {
-        self.stale.insert(surface.id, gain);
-        surface.hdr = None;
-
-        let rows = surface.image_h as usize;
-        let bytes = surface.image_w as usize * 4 * rows;
-
-        if surface.pixels.len() != bytes {
-            surface.pixels = PixelStorage::new(bytes);
+        if self.stale.insert(surface.id, gain).is_none() {
+            surface.solid_rows.clear();
         }
 
-        surface
-            .solid_rows
-            .resize(if surface.alpha { rows } else { 0 }, None);
-        surface.solid_rows.fill(None);
+        surface.hdr = None;
+        surface.resize_sampled((surface.image_w, surface.image_h));
     }
 }
 
@@ -350,7 +340,12 @@ pub(crate) fn sampled(
     let key = image.and_then(|image| image.current_key(surface));
     let gain = image
         .filter(|image| {
-            image.map.is_none() && surface.dma.active_copy.is_none() && !surface.scaling.resample
+            image.map.is_none()
+                && surface.dma.active_copy.is_none()
+                && surface
+                    .scaling
+                    .placement
+                    .is_none_or(|placement| image.samples_placement(placement))
         })
         .and_then(|image| signal_gain(image, surface.current_color(), true));
 
@@ -363,7 +358,11 @@ pub(crate) fn sampled(
         }
     {
         let image = image.expect("sampled dma-buf data");
-        (surface.image_w, surface.image_h) = (image.width, image.height);
+        (surface.image_w, surface.image_h) = surface
+            .scaling
+            .placement
+            .map_or((image.width, image.height), |placement| placement.physical);
+        surface.scaling.other = None;
         gpu.imports.stale_pixels(surface, gain);
         return true;
     }

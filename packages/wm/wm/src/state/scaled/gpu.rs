@@ -1,4 +1,4 @@
-use super::{fill_solid_rows, physical_damage, post_placement_error};
+use super::{MAX_SIDE, fill_solid_rows, post_placement_error};
 use crate::{
     gpu::Renderer,
     handlers::{linux_dmabuf::Image, viewporter::Swapped},
@@ -11,8 +11,31 @@ use crate::{
 
 use wayland_server::Resource;
 
+impl Image {
+    pub(crate) fn samples_placement(&self, placement: Placement) -> bool {
+        let size = (self.width, self.height);
+        let (x, y, width, height) = placement.crop;
+
+        if size.0 > MAX_SIDE || size.1 > MAX_SIDE {
+            return false;
+        }
+
+        placement.is_identity(size)
+            || (matches!(&self.format, b"AR24" | b"XR24" | b"AB24" | b"XB24")
+                && placement.transform.is_normal()
+                && x >= 0
+                && y >= 0
+                && width > 0
+                && height > 0
+                && width <= size.0 - x
+                && height <= size.1 - y
+                && placement.physical.0 > 0
+                && placement.physical.1 > 0)
+    }
+}
+
 impl State {
-    /// Get buffer-size pixels when geometry can no longer sample in place.
+    /// Apply geometry to the sampled image, or restore pixels for CPU transforms.
     pub(super) fn restore_dma_placement(&mut self, index: usize) -> bool {
         let surface = &self.surfaces[index];
         let buffer = surface.dma.current.clone().expect("sampled dma-buf");
@@ -20,7 +43,20 @@ impl State {
         let size = (image.width, image.height);
 
         match surface.scaling.current.place(size, surface.scale) {
-            Ok(placement) if placement.is_identity(size) => {}
+            Ok(placement) if image.samples_placement(placement) => {
+                let surface = &mut self.surfaces[index];
+                surface.scaling.placement = (!placement.is_identity(size)).then_some(placement);
+                surface.scaling.resample = false;
+                surface.resize_sampled(placement.physical);
+                surface.damage.clear();
+                surface
+                    .damage
+                    .add(Rect::new(0, 0, placement.physical.0, placement.physical.1));
+
+                if let Some(rect) = surface.rect {
+                    self.dirty.add(rect);
+                }
+            }
             Ok(_) => self.import_lease(index, &buffer),
             Err(problem) => {
                 post_placement_error(&surface.obj, surface.scaling.viewport.as_ref(), problem);
@@ -44,6 +80,31 @@ impl State {
 }
 
 impl Surface {
+    /// Keep a physical-sized fallback for software while a host copy is pending.
+    pub(crate) fn resize_sampled(&mut self, (width, height): (i32, i32)) {
+        (self.image_w, self.image_h) = (width, height);
+        let rows = height as usize;
+        let bytes = width as usize * 4 * rows;
+
+        if self.pixels.len() != bytes {
+            self.pixels = PixelStorage::new(bytes);
+        }
+
+        self.solid_rows
+            .resize(if self.alpha { rows } else { 0 }, None);
+    }
+
+    pub(super) fn project_sampled_damage(&mut self, placement: Placement) {
+        let bounds = self.damage.iter().reduce(Rect::union);
+        self.damage.clear();
+
+        if let Some(rect) = bounds {
+            // Include adjacent source texels used by the bilinear filter.
+            let footprint = rect.inset_by(-1);
+            self.damage.add(placement.physical_damage(footprint));
+        }
+    }
+
     pub(super) fn can_sample_native(&self, placement: Placement) -> bool {
         !self.ten_bit
             && self.hdr.is_none()
@@ -64,7 +125,7 @@ impl Surface {
             .map(|rect| {
                 // Linear filtering can change pixels just outside the damaged texels.
                 let footprint = Rect::new(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2);
-                physical_damage(footprint, &placement)
+                placement.physical_damage(footprint)
             })
             .collect();
 
@@ -79,8 +140,8 @@ impl Surface {
         self.solid_rows.clear();
         self.damage.clear();
 
-        for (x, y, w, h) in areas {
-            self.damage.add(Rect::new(x, y, w, h));
+        for area in areas {
+            self.damage.add(area);
         }
     }
 

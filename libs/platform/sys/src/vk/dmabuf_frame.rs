@@ -33,7 +33,12 @@ pub enum WriteFence<'a> {
 ///
 /// ```
 /// use stilra_sys::vk::{DmabufDraw, WriteFence};
-/// let draw = DmabufDraw { alpha: true, signal_gain: 1., writes: WriteFence::Implicit };
+/// let draw = DmabufDraw {
+///     alpha: true,
+///     signal_gain: 1.,
+///     writes: WriteFence::Implicit,
+///     crop: None,
+/// };
 /// assert!(draw.alpha);
 /// ```
 pub struct DmabufDraw<'a> {
@@ -43,6 +48,8 @@ pub struct DmabufDraw<'a> {
     pub signal_gain: f32,
     /// Synchronization for client writes.
     pub writes: WriteFence<'a>,
+    /// Packed RGB source rectangle [x, y, width, height] in buffer pixels.
+    pub crop: Option<[i32; 4]>,
 }
 
 struct Entry {
@@ -50,6 +57,15 @@ struct Entry {
     texture: DmabufTexture,
     set: Handle,
     signal_gain: f32,
+    crop: [i32; 4],
+}
+
+pub(super) struct Binding<'a> {
+    pub set: Handle,
+    pub ycbcr: Option<&'a YcbcrPipelines>,
+    pub height: u32,
+    pub signal_gain: f32,
+    pub crop: [i32; 4],
 }
 
 /// Device objects for fence waits, created at the first dma-buf frame.
@@ -82,18 +98,19 @@ impl DmabufFrame {
 
     /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
     /// Y'CbCr pipelines it is drawn with.
-    pub fn binding(&self, id: u32) -> Option<(Handle, Option<&YcbcrPipelines>, u32, f32)> {
+    pub fn binding(&self, id: u32) -> Option<Binding<'_>> {
         self.entries
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| {
                 let texture = &entry.texture.0;
-                (
-                    entry.set,
-                    texture.ycbcr(),
-                    texture.height,
-                    entry.signal_gain,
-                )
+                Binding {
+                    set: entry.set,
+                    ycbcr: texture.ycbcr(),
+                    height: texture.height,
+                    signal_gain: entry.signal_gain,
+                    crop: entry.crop,
+                }
             })
     }
 
@@ -282,6 +299,7 @@ impl Uploads<'_> {
             texture: texture.clone(),
             set: texture.0.set(draw.alpha),
             signal_gain: draw.signal_gain,
+            crop: draw.crop.unwrap_or_default(),
         });
 
         Ok(())

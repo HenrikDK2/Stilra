@@ -80,6 +80,33 @@ impl Placement {
             && self.crop == (0, 0, buffer.0, buffer.1)
             && self.physical == buffer
     }
+
+    /// Physical area a buffer damage rect can change, widened for rounding
+    /// and filtering. Transformed buffers damage everything.
+    pub fn physical_damage(&self, rect: Rect) -> Rect {
+        let (width, height) = self.physical;
+        let (crop_x, crop_y, crop_w, crop_h) = self.crop;
+
+        if !self.transform.is_normal() || crop_w <= 0 || crop_h <= 0 {
+            return Rect::new(0, 0, width, height);
+        }
+
+        let map = |value: i32, start: i32, length: i32, target: i32| {
+            (i64::from(value) - i64::from(start)) * i64::from(target) / i64::from(length)
+        };
+
+        let left = map(rect.x, crop_x, crop_w, width) - 1;
+        let top = map(rect.y, crop_y, crop_h, height) - 1;
+        let right = map(rect.x.saturating_add(rect.w), crop_x, crop_w, width) + 2;
+        let bottom = map(rect.y.saturating_add(rect.h), crop_y, crop_h, height) + 2;
+
+        let left = left.clamp(0, i64::from(width)) as i32;
+        let top = top.clamp(0, i64::from(height)) as i32;
+        let right = right.clamp(0, i64::from(width)) as i32;
+        let bottom = bottom.clamp(0, i64::from(height)) as i32;
+
+        Rect::new(left, top, right - left, bottom - top)
+    }
 }
 
 impl Geometry {
