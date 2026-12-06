@@ -7,7 +7,11 @@ SELECTION = (43, 82, 125)
 RULE = (113, 90, 139)
 
 
-def inspect_views(desktop):
+def inspect_views(desktop, trace):
+    def show_grid():
+        desktop.key("Ctrl+2", "Home")
+        trace(b"files-tile-symbols-ready")
+
     desktop.step("see selection bands and separators across the details view")
     bounds = (0, 0, 1000, 445)
     list_frame = desktop.until_frame(
@@ -22,7 +26,7 @@ def inspect_views(desktop):
             frame.pixel(600, 114) != SELECTION
             and bytes(SELECTION) * 32 in frame.crop(235, 65, 690, 145).data
         ),
-        trigger=lambda: desktop.key("Ctrl+2", "Home"),
+        trigger=show_grid,
     ).crop(*bounds)
     top = next(y for y in range(65, 145) if bytes(SELECTION) * 32 in grid_frame.row(y)[705:])
     icon_line = top + 50

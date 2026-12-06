@@ -47,6 +47,16 @@ impl Shapes {
         self.file_symbols = Some(symbols);
     }
 
+    /// Adds themed artwork without replacing existing sizes.
+    #[cfg(feature = "icons")]
+    pub fn add_file_symbols(&mut self, symbols: stilra_icons::FileSymbols) {
+        if let Some(loaded) = &mut self.file_symbols {
+            loaded.extend(symbols);
+        } else {
+            self.set_file_symbols(symbols);
+        }
+    }
+
     #[cfg(feature = "icons")]
     pub(crate) fn paint_file_symbol(
         &mut self,

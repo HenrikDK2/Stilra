@@ -36,6 +36,7 @@ const PLACES_TOKEN: u64 = 0;
 const DEVICES_TOKEN: u64 = 1;
 const TIME_ZONE_TOKEN: u64 = u64::MAX;
 const FILE_SYMBOLS_TOKEN: u64 = u64::MAX - 14;
+const TILE_SYMBOLS_TOKEN: u64 = u64::MAX - 15;
 const QUIET_NS: u64 = 1_000_000_000;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -46,6 +47,7 @@ pub(super) struct Services {
     pending_mounts: Option<Vec<Mount>>,
     space_due: Option<u64>,
     trim_due: Option<u64>,
+    tile_symbols_requested: bool,
 }
 
 pub(super) fn window(
@@ -228,6 +230,16 @@ impl App {
             }
 
             self.queue_metadata();
+
+            if self.settings.grid.active && !self.services.tile_symbols_requested {
+                self.services.tile_symbols_requested = self.lanes.load(
+                    TILE_SYMBOLS_TOKEN,
+                    None,
+                    Priority::Visible,
+                    Task::TileSymbols,
+                );
+            }
+
             self.queue_thumbnails(now);
         }
 

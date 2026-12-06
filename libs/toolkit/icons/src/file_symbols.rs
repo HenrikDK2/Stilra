@@ -8,7 +8,7 @@ use super::{
 };
 
 const SMALL: u32 = 48;
-const TILE_SIDES: &[u32] = &[48, 64, 74, 92];
+const TILE_SIDES: &[u32] = &[64, 74, 92];
 const THEMES: &[&str] = &[
     DEFAULT_THEME,
     "Papirus",
@@ -43,24 +43,37 @@ pub struct FileSymbols(Vec<(IconKind, Raster)>);
 
 impl FileSymbols {
     pub fn load() -> Self {
+        Self::load_sizes(|_| &[SMALL])
+    }
+
+    /// Loads the larger folder artwork needed by a tile view.
+    pub fn load_tiles() -> Self {
+        Self::load_sizes(|kind| match kind {
+            IconKind::Monitor
+            | IconKind::Folder
+            | IconKind::Download
+            | IconKind::Headphones
+            | IconKind::Picture
+            | IconKind::Play => TILE_SIDES,
+            _ => &[],
+        })
+    }
+
+    fn load_sizes(sizes: impl Fn(IconKind) -> &'static [u32]) -> Self {
         let mut themes = theme::chain(THEMES, &dirs::icon_dirs());
         let pixmaps = dirs::pixmap_dirs();
         let mut symbols = Vec::new();
 
         for &(kind, name) in NAMES {
-            let sides = match kind {
-                IconKind::Monitor
-                | IconKind::Folder
-                | IconKind::Download
-                | IconKind::Headphones
-                | IconKind::Picture
-                | IconKind::Play => TILE_SIDES,
-                _ => &[SMALL],
-            };
+            let resolutions = sizes(kind);
+
+            if resolutions.is_empty() {
+                continue;
+            }
 
             let first = symbols.len();
 
-            for &side in sides {
+            for &side in resolutions {
                 let mut search = Search::named(name, side);
                 let mut budget = u32::MAX;
 
@@ -80,18 +93,32 @@ impl FileSymbols {
         Self(symbols)
     }
 
+    /// Adds artwork loaded separately, such as tile variants.
+    pub fn extend(&mut self, symbols: Self) {
+        self.0.extend(symbols.0);
+    }
+
     /// Premultiplied square artwork as (side, pixels).
     pub fn image(&self, kind: IconKind) -> Option<(usize, &[u32])> {
-        self.image_at(kind, SMALL)
+        let (_, raster) = self
+            .0
+            .iter()
+            .find(|(symbol, raster)| *symbol == kind && raster.side == SMALL)?;
+        Some((raster.side as usize, &raster.pixels))
     }
 
     /// Picks the closest loaded artwork to a physical destination side.
     pub fn image_at(&self, kind: IconKind, side: u32) -> Option<(usize, &[u32])> {
+        if side <= SMALL {
+            return self.image(kind);
+        }
+
         let (_, raster) = self
             .0
             .iter()
             .filter(|(symbol, _)| *symbol == kind)
             .min_by_key(|(_, raster)| (raster.side.abs_diff(side), raster.side < side))?;
+
         Some((raster.side as usize, &raster.pixels))
     }
 }

@@ -343,7 +343,7 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             trace(b"files-symbols-ready")
-            inspect_views(desktop)
+            inspect_views(desktop, trace)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
             open_home_folder(desktop, appimages, listed, row=3)
