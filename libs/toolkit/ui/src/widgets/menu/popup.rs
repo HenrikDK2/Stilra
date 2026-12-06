@@ -11,98 +11,10 @@ const GAP: i32 = 24;
 const LABEL: Style = Style::new(13, 400);
 const SHORTCUT: Style = Style::new(11, 400);
 
-/// Artwork for one context menu item.
-///
-/// ```
-/// use stilra_ui::{IconKind, widgets::PopupIcon};
-/// let icon = PopupIcon::Symbol(IconKind::Folder);
-/// ```
-#[derive(Clone, Copy)]
-pub enum PopupIcon<'a> {
-    Symbol(IconKind),
-    Application(&'a str),
-    Image(&'a stilra_icons::PixelIcon),
-}
+mod item;
 
-/// One action in a context menu. A section boundary precedes the action.
-///
-/// ```
-/// use stilra_ui::{IconKind, widgets::PopupItem};
-/// let copy = PopupItem::new("Copy").symbol(IconKind::File).shortcut("Ctrl+C");
-/// ```
-#[derive(Clone, Copy)]
-pub struct PopupItem<'a> {
-    pub label: &'a str,
-    pub icon: Option<PopupIcon<'a>>,
-    pub shortcut: &'a str,
-    pub section: bool,
-    pub enabled: bool,
-    pub destructive: bool,
-    kind: Kind,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Action,
-    Submenu,
-    Separator,
-}
-
-impl<'a> PopupItem<'a> {
-    pub const fn new(label: &'a str) -> Self {
-        Self {
-            label,
-            icon: None,
-            shortcut: "",
-            section: false,
-            enabled: true,
-            destructive: false,
-            kind: Kind::Action,
-        }
-    }
-
-    pub const fn symbol(mut self, icon: IconKind) -> Self {
-        self.icon = Some(PopupIcon::Symbol(icon));
-        self
-    }
-
-    pub const fn application(mut self, id: &'a str) -> Self {
-        self.icon = Some(PopupIcon::Application(id));
-        self
-    }
-
-    pub const fn shortcut(mut self, shortcut: &'a str) -> Self {
-        self.shortcut = shortcut;
-        self
-    }
-
-    pub const fn section(mut self) -> Self {
-        self.section = true;
-        self
-    }
-
-    pub const fn enabled(mut self, enabled: bool) -> Self {
-        self.enabled = enabled;
-        self
-    }
-
-    pub const fn destructive(mut self) -> Self {
-        self.destructive = true;
-        self
-    }
-
-    pub const fn submenu(mut self) -> Self {
-        self.kind = Kind::Submenu;
-        self
-    }
-
-    pub const fn separator() -> Self {
-        let mut item = Self::new("").enabled(false);
-        item.kind = Kind::Separator;
-
-        item
-    }
-}
+use item::Kind;
+pub use item::{PopupIcon, PopupItem};
 
 impl Menu {
     /// Distance between the surface edge and its first menu row.
