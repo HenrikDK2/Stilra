@@ -27,6 +27,7 @@ FLOORS = {
     "binary_bytes": 0,
     "missed": 1,
     "cpu_ns_per_frame": 1_000,
+    "cpu_ns_per_event": 1_000,
 }
 # Metrics summed by the round stop rule. Binary size is reported but never
 # counted (owner decision): disk size does not decide whether an area is done.
@@ -34,6 +35,7 @@ PRIMARY = {
     "p99": "latency",
     "cpu_ns": "CPU",
     "cpu_ns_per_frame": "CPU",
+    "cpu_ns_per_event": "CPU",
     "pss_kib": "RAM",
     "gpu_ns": "GPU",
     "wakeups": "wakeups",
@@ -58,7 +60,7 @@ def load(path):
         run = row["run"]
         latency = row["latency_ns"]
 
-        if run in rows[key] or (latency is None) != (key[0] == "Idle"):
+        if run in rows[key] or (latency is None) != (key[0] in ("Idle", "Xwayland idle")):
             raise ValueError(f"{path}: invalid repeat {run} for {key}")
 
         operation, _, _, effects = key
@@ -67,7 +69,9 @@ def load(path):
 
         if operation == "Cold first frame":
             count = STARTUP_SAMPLES
-        elif operation.endswith("CPU/frame"):
+        elif operation.endswith(("CPU/frame", "CPU/event")) or operation == (
+            "Xwayland cold connect/frame"
+        ):
             count = 1
 
         if latency and latency["n"] != count:
@@ -78,6 +82,15 @@ def load(path):
 
         if operation.endswith("CPU/frame"):
             metrics = {"cpu_ns_per_frame": latency["p50"]}
+        elif operation.endswith("CPU/event"):
+            for name in LATENCY:
+                del metrics[name]
+
+            metrics["cpu_ns_per_event"] = latency["p50"]
+        elif areas[key] == "xwayland":
+            # The CPU/event row owns the mixed run's shared resource window.
+            if operation not in ("Xwayland idle", "Xwayland Vulkan XCB frame interval"):
+                metrics = {name: latency[name] for name in LATENCY}
         elif (
             report["schema"] == 2
             and not report.get("expanded")

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from shutil import which
 import subprocess as sp
 import time
 from unittest.mock import patch
@@ -12,7 +13,7 @@ from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_core import events
 from desktop_game import game_fixed_input
 from desktop_zero_copy import game_latency
-from bench_xwayland import xwayland
+from bench_xwayland import XWaylandRun, xwayland, xwayland_cadence
 from icc_fixture import P3, lut_profile
 
 IDLE_SETTLE_SECONDS = 0.1
@@ -59,11 +60,15 @@ def area_arguments(parser):
     parser.add_argument("--list-areas", action="version", version=" ".join((*AREAS, *AREA_ALIASES)))
 
 
-def idle(_count, seconds=IDLE_SECONDS):
+def idle(_count, seconds=IDLE_SECONDS, *, x11=False):
     """Measure a settled, mapped client with no input or updates."""
     with bench.session() as session:
-        client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
-        bench.receive(client, "shown")
+        if x11:
+            XWaylandRun(session, 0, {}).x_client()
+        else:
+            client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
+            bench.receive(client, "shown")
+
         # The first callback can reach the client before startup has drained.
         session.mark("idle-gap")
         time.sleep(IDLE_SETTLE_SECONDS)
@@ -72,7 +77,11 @@ def idle(_count, seconds=IDLE_SECONDS):
         time.sleep(seconds)
         session.finish()
 
-    return {"Idle": []}
+    return {"Xwayland idle" if x11 else "Idle": []}
+
+
+def xwayland_idle(count):
+    return idle(count, seconds=1, x11=True)
 
 
 def game(count):
@@ -232,6 +241,9 @@ def mixed_xwayland(count):
         "Xwayland key": result["x_key"],
         "Xwayland focus/frame": result["mixed_focus_frame"],
         "Xwayland map/frame": result["map_frame"],
+        "Xwayland cold connect/frame": result["cold_connect_frame"],
+        "Xwayland configure": result["configure"],
+        "Xwayland property/configure CPU/event": result["property_configure_cpu"],
     }
 
 
@@ -268,6 +280,15 @@ def selected_workloads(size, renderer, full, area, only):
 
         if not full:
             return
+
+    if area == "xwayland":
+        yield mixed_xwayland, "off", area
+        yield xwayland_idle, "off", area
+
+        if which("vkcube"):
+            yield xwayland_cadence, "off", area
+
+        return
 
     if area == "input":
         yield keys, "off", area
@@ -327,9 +348,6 @@ def selected_workloads(size, renderer, full, area, only):
 
     if full and size == WIDE:
         rows.append((cold_start, "off", "startup"))
-
-    if area == "xwayland" and (full or size == NARROW):
-        rows.append((mixed_xwayland, "off", "xwayland"))
 
     if area == "effects":
         rows.append((compose_cpu, "on", "effects"))

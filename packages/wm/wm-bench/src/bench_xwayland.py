@@ -1,7 +1,11 @@
 """Mixed native/X11 input, window lifecycle and metadata workload."""
 
 from bisect import bisect_right
+from itertools import pairwise
+import json
+import os
 from pathlib import Path
+from shutil import which
 import subprocess as sp
 from bench_session import TIMEOUT, WARMUP, descendants, receive, session, stats, stop
 
@@ -11,6 +15,7 @@ SAMPLE_NAMES = (
     "mixed_focus_frame",
     "map_frame",
     "cold_connect_frame",
+    "configure",
     "property_configure_cpu",
 )
 TRACE_EVENT_NAMES = ("focus", "frame", "map", "x_map_request")
@@ -27,19 +32,35 @@ class XWaylandRun:
         self.s = s
         self.iterations = iterations
         self.samples = samples
+        (self.authority,) = self.s.path.glob("wm-X*-*.auth")
         self.compositor_pid = self.find_compositor_pid()
 
     def find_compositor_pid(self):
         """Pid named by the X authority file the compositor created."""
         # Profiling wrappers may be the immediate process; the authority is
         # named for the compositor that created this private Wayland socket.
-        (authority,) = self.s.path.glob("wm-X*-*.auth")
-        pid = int(authority.stem.rsplit("-", 1)[1])
+        pid = int(self.authority.stem.rsplit("-", 1)[1])
 
         if pid != self.s.wm.pid and pid not in descendants(self.s.wm.pid):
             raise RuntimeError("foreign X authority")
 
         return pid
+
+    def run_cube(self, frames):
+        display = self.authority.stem.split("-")[1].removeprefix("X")
+        environment = dict(self.s.env, DISPLAY=f":{display}", XAUTHORITY=str(self.authority))
+
+        if mesa := os.environ.get("WM_APPS_MESA"):
+            drivers = Path(mesa) / "share/vulkan/icd.d"
+            environment["VK_DRIVER_FILES"] = ":".join(map(str, sorted(drivers.glob("*.json"))))
+
+        client = self.s.process(
+            [which("vkcube"), "--wsi", "xcb", "--present_mode", "2", "--c", str(frames)],
+            env=environment,
+        )
+
+        if client.wait(timeout=TIMEOUT + frames / 20) != 0:
+            raise RuntimeError("vkcube XCB failed")
 
     def x_client(self, work="keys", count=0):
         """Start an X11 client; return (process, connect timestamp)."""
@@ -58,20 +79,19 @@ class XWaylandRun:
         """Key injection to client receipt, after warm-up."""
         for index in range(self.iterations + WARMUP):
             sent = self.s.send("a")
-            tag, received = receive(client).split()
-            assert tag == "key"
+            _, received = receive(client, "key ", prefix=True).split()
 
             if index >= WARMUP:
                 self.samples[sample_name].append(int(received) - sent)
 
-    def alternate_focus(self, native, anchor):
+    def alternate_focus(self, native, anchor, to_native, to_x11):
         """Switch focus between the native and X client; return post-warm-up send times."""
         sends = []
 
         for index in range(self.iterations + WARMUP):
-            to_native = index % 2 == 0
-            sent = self.s.send("Super+Left" if to_native else "Super+Right")
-            receive(native if to_native else anchor, "enter")
+            native_turn = index % 2 == 0
+            sent = self.s.send(to_native if native_turn else to_x11)
+            receive(native if native_turn else anchor, "enter")
 
             if index >= WARMUP:
                 sends.append(sent)
@@ -86,11 +106,15 @@ class XWaylandRun:
 
         client, _ = self.x_client("properties", properties)
         schedstat = Path(f"/proc/{self.compositor_pid}/schedstat")
+        timeout = max(TIMEOUT, properties // PROPERTY_TIMEOUT_DIVISOR)
         start = int(schedstat.read_text().split()[0])
         client.stdin.write(b"start\n")
-        receive(client, "done", timeout=max(TIMEOUT, properties // PROPERTY_TIMEOUT_DIVISOR))
+        done = receive(client, "done ", timeout=timeout, prefix=True)
         end = int(schedstat.read_text().split()[0])
+        latencies = json.loads(done.removeprefix("done "))
+        assert len(latencies) == properties
         self.samples["property_configure_cpu"].append((end - start) // properties)
+        self.samples["configure"].extend(latencies)
 
     def trace_times(self):
         """Timestamps of the traced events of interest, by event name."""
@@ -126,9 +150,30 @@ def record_trace_samples(run, times, sends, cold_connect_ns, maps, windows):
         run.samples["mixed_focus_frame"].append(frame - sent)
 
 
+def xwayland_cadence(count):
+    """Measure compositor frame intervals for a FIFO Vulkan XCB client."""
+    frames = 2 * (count + WARMUP + 1)
+
+    with session(trace=frames) as s:
+        run = XWaylandRun(s, count, {})
+        run.run_cube(frames)
+        s.finish()
+        times = run.trace_times()
+
+    (mapped,) = times["map"]
+    start = bisect_right(times["frame"], mapped) + WARMUP
+    stamps = times["frame"][start : start + count + 1]
+
+    return {"Xwayland Vulkan XCB frame interval": [end - start for start, end in pairwise(stamps)]}
+
+
 def xwayland(n, maps, repeats, properties, windows, size, *, raw=False):
     """Client receipt timestamps, compositor trace spans, private wm scheduler CPU."""
     samples = {name: [] for name in SAMPLE_NAMES}
+    width, height = map(int, size.split("x"))
+    # The second window sits to the right in the default ultrawide layout.
+    left, right = "Super+Left", "Super+Right"
+    to_native, to_x11 = (right, left) if width >= 3 * height else (left, right)
 
     for _ in range(repeats):
         with session(trace=n + maps + windows + TRACE_SLACK_EVENTS) as s:
@@ -143,10 +188,10 @@ def xwayland(n, maps, repeats, properties, windows, size, *, raw=False):
             native = s.process([s.bench, "surface", "keys"], stdout=sp.PIPE)
             receive(native, "enter")
             run.measure_keys(native, "native_key")
-            s.send("Super+Right")
+            s.send(to_x11)
             receive(anchor, "enter")
             run.measure_keys(anchor, "x_key")
-            sends = run.alternate_focus(native, anchor)
+            sends = run.alternate_focus(native, anchor, to_native, to_x11)
             run.measure_property_cpu(properties, windows)
             s.finish()
             times = run.trace_times()

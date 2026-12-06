@@ -47,6 +47,7 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Use real GPU acquire fences. Match presentation feedback to display-clock flips.
 - Sample idle only after the compositor parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
+- Count CPU per event in the CPU category. Count shared workload resource samples once.
 - Know the limits: proxies exclude input hardware, scanout and panel; PSS splits shared pages; context switches approximate wakeups; check baseline ISA (SSE2) before trusting SIMD wins.
 
 ## Workflow
