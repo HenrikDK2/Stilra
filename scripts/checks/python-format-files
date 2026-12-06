@@ -91,6 +91,7 @@ scripts/bench/share-real
 scripts/bench/share_real_portal.py
 scripts/bench/share_real_sandbox.py
 scripts/bench/bench-panel-blur
+scripts/bench/bench-shell-frost.py
 scripts/bench/bench_stats.py
 scripts/bench/bench_swipe.py
 scripts/fixtures/frame_pixels.py

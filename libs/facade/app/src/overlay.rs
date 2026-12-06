@@ -3,7 +3,7 @@
 
 use std::error::Error;
 
-use crate::{NamedView, PixelCanvas, RegionBackdrop, Runtime, SolidProtocols};
+use crate::{Frost, FrostRegion, NamedView, PixelCanvas, RegionBackdrop, Runtime, SolidProtocols};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::{Painter, Shapes};
@@ -57,6 +57,8 @@ pub struct Overlay {
     view: Option<NamedView<()>>,
     canvas: PixelCanvas,
     shapes: Shapes,
+    frost: Frost,
+    frost_region: FrostRegion,
     /// The compositor closed the surface.
     closed: bool,
     input: Vec<Input>,
@@ -68,6 +70,7 @@ stilra_wlclient::delegate_layer!(Overlay);
 stilra_wlclient::delegate_seat!(Overlay);
 stilra_wlclient::delegate_scaling!(Overlay);
 crate::delegate_solid_overlay!(Overlay);
+crate::delegate_frost!(Overlay);
 
 impl OutputHandler for Overlay {
     fn outputs(&mut self) -> &mut Outputs {
@@ -218,6 +221,8 @@ impl Overlay {
             view: None,
             canvas: PixelCanvas::default(),
             shapes: Shapes::default(),
+            frost: Frost::bind(&globals, &compositor, &queue),
+            frost_region: FrostRegion::default(),
             closed: false,
             input: Vec::new(),
         };
@@ -287,35 +292,36 @@ impl Overlay {
         let scale = view.scale();
         let size = view.size();
         let logical = (size.width as i32, size.height as i32);
+        let frost = &self.frost;
+        let frost_region = &mut self.frost_region;
+        let shapes = &mut self.shapes;
+        let queue = &self.queue;
 
         if let Some(bounds) = bounds {
             let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
             let bounds = bounds.intersection(surface);
-            view.paint_region(
-                &self.shm,
-                &self.queue,
-                &mut self.canvas,
-                RegionBackdrop {
-                    region: bounds,
-                    color: self.background,
-                },
-                |pixels| {
-                    paint(
-                        &mut Painter::in_region(pixels, bounds, scale, &mut self.shapes),
-                        size,
-                    );
-                },
-            )?;
+            let backdrop = RegionBackdrop {
+                region: bounds,
+                color: self.background,
+            };
+
+            let (surface, origin) = view.region_surface(backdrop);
+            let surface = surface.clone();
+            view.paint_region(&self.shm, queue, &mut self.canvas, backdrop, |pixels| {
+                shapes.begin_frost(frost.supported());
+                paint(&mut Painter::in_region(pixels, bounds, scale, shapes), size);
+                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), origin);
+            })?;
             return Ok(());
         }
 
-        view.paint(&self.shm, &self.queue, |physical, memory| {
+        let surface = view.surface().clone();
+        view.paint(&self.shm, queue, |physical, memory| {
             self.canvas.paint(physical, memory, |pixels| {
+                shapes.begin_frost(frost.supported());
                 pixels.fill(self.background);
-                paint(
-                    &mut Painter::new(pixels, logical, scale, &mut self.shapes),
-                    size,
-                );
+                paint(&mut Painter::new(pixels, logical, scale, shapes), size);
+                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), (0, 0));
             });
         })?;
 

@@ -1,6 +1,10 @@
 use wm_core::layout::Rect;
 
-pub(crate) const ALPHA: u8 = 115;
+pub(crate) const COLOR: [u8; 4] = [160, 176, 208, 255];
+
+pub(crate) fn width(rect: Rect) -> i32 {
+    2.min(rect.w / 2).min(rect.h / 2)
+}
 
 pub(super) fn paint_tile_preview(
     preview: Option<Rect>,
@@ -9,15 +13,18 @@ pub(super) fn paint_tile_preview(
     painted: &mut Option<Rect>,
     background: [u8; 4],
 ) {
-    let Some(area) = preview
-        .map(|rect| rect.clip(damage))
-        .filter(|area| !area.is_empty())
-    else {
+    let Some(rect) = preview else {
         return;
     };
 
+    let area = rect.clip(damage);
+
+    if area.is_empty() {
+        return;
+    }
+
     let (frame, stride) = target;
     let under = super::animated::beneath(frame, stride, damage, *painted, background);
-    super::fill::blend_rect(frame, stride, area, [0, 0, 0, ALPHA]);
+    super::fill::blend_strips(frame, stride, rect, damage, COLOR, width(rect));
     *painted = Some(under.union(area));
 }

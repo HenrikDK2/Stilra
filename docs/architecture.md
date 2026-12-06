@@ -104,7 +104,7 @@ libs/                shared libraries
     config/          lib `stilra-config`: lexer, UTF-8 and parser diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
-    app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
+    app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/text_field.rs  Wayland keyboard adapter for toolkit text editing
   support/
@@ -122,7 +122,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
-  bench/             benchmark scenarios, desktop procfs sampling, Stage 2 capture and comparisons
+  bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
     bench_color.py   matched ICC, night-light and uncorrected output workloads
     bench_ram.py     paired private desktop workloads and per-process memory reports
     bench_ram_services.py  private service reply milestones for desktop trials

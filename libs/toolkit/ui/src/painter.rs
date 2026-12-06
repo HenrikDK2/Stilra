@@ -101,6 +101,22 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// Fill shell glass and collect its logical silhouette for backdrop blur.
+    pub(crate) fn glass(
+        &mut self,
+        rect: Rect,
+        radius: i32,
+        mut color: Rgba,
+        frost: bool,
+        prefiltered: bool,
+    ) {
+        if color.alpha < 255 && !(frost && (prefiltered || self.shapes.frost_shape(rect, radius))) {
+            color.alpha = 255;
+        }
+
+        self.fill(rect, radius, color);
+    }
+
     /// Rounded rectangle filled with straight RGBA `rgba`.
     pub fn fill(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
         if rgba.alpha == 0 || rect.is_empty() || !self.clip.intersects(rect) {

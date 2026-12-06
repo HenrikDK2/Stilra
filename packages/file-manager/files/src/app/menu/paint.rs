@@ -104,11 +104,14 @@ impl PopupMenu {
         let properties =
             matches!(self.kind, MenuKind::Properties).then_some(self.properties.as_slice());
         let model = &mut self.model;
-        self.buffer.paint_widgets(
+        self.buffer.paint_frosted_widgets(
             (self.role.surface(), size),
             (&window.shell.shm, &window.shell.queue),
-            &mut self.damage,
-            Widgets::new(text, &settings.look.theme, &mut self.shapes),
+            (
+                &mut self.damage,
+                Widgets::new(text, &settings.look.theme, &mut self.shapes),
+            ),
+            (&window.frost, &mut self.frost_region),
             |brush| {
                 brush.shadowed_popover(card, 14, SHADOW);
 

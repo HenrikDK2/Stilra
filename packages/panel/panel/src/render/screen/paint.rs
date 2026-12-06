@@ -1,6 +1,8 @@
 use super::*;
+use crate::{Result, State};
 use stilra_app::ViewFrame;
 use stilra_wlclient::{BufferedFrame, SurfaceDamage};
+use wayland_client::QueueHandle;
 
 impl Screen {
     fn prepare_rail(
@@ -125,7 +127,7 @@ impl Screen {
         mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        desktop: &crate::desktop::Desktop,
+        (desktop, frost): (&crate::desktop::Desktop, &stilra_app::Frost),
     ) -> Result<()> {
         let size = frame.size();
         let len = (size.width as usize)
@@ -145,15 +147,25 @@ impl Screen {
         }
 
         let mut measurement = None;
+        let surface = self.surface.as_ref().unwrap().clone();
+        let mut region = std::mem::take(&mut self.frost_region);
+        let mut shapes = std::mem::take(&mut self.shapes);
         let painted = frame.paint_frame(
             |slot| {
-                measurement = self.draw(slot, queue, content);
+                measurement = frost.paint(
+                    (&mut region, &surface, queue),
+                    &mut shapes,
+                    self.dirty[0],
+                    |shapes| self.draw(slot, queue, content, shapes),
+                );
                 (SurfaceDamage::None, moving)
             },
             |_| {},
-        )?;
+        );
+        self.shapes = shapes;
+        self.frost_region = region;
 
-        if painted {
+        if painted? {
             if let Some((start, backing_bytes)) = measurement {
                 self.report_reflow(self.dirty[0]);
                 Self::report_paint(&self.dirty, start, backing_bytes);
@@ -171,6 +183,7 @@ impl Screen {
         slot: &mut BufferedFrame<'_, Option<stilra_ui::Damage>, State>,
         queue: &QueueHandle<State>,
         content: &mut Content,
+        shapes: &mut Shapes,
     ) -> Option<(std::time::Instant, usize)> {
         let start = content.measure.then(std::time::Instant::now);
         let (w, h) = self.logical;
@@ -211,7 +224,7 @@ impl Screen {
                 h as i32,
                 self.scale,
                 rect,
-                &mut self.shapes,
+                shapes,
             );
             content.timed("rail", |content| {
                 painter.rail(rail, content, self.drawer, self.clock_open)

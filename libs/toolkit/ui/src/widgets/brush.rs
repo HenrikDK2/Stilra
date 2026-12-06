@@ -23,6 +23,16 @@ pub struct Widgets<'a> {
 }
 
 impl<'a> Widgets<'a> {
+    /// Begin collecting translucent surface shapes for this frame.
+    pub fn begin_frost(&mut self, supported: bool) {
+        self.shapes.begin_frost(supported);
+    }
+
+    /// Logical rounded glass shapes collected while painting.
+    pub fn frost_shapes(&self) -> &[(Rect, i32)] {
+        self.shapes.frost_shapes()
+    }
+
     pub fn new(text: &'a mut Text, theme: &'a Theme, shapes: &'a mut Shapes) -> Self {
         Self {
             text,
@@ -149,12 +159,73 @@ impl<'a, 'p> Brush<'a, 'p> {
 
     /// Paint a popover surface, optionally with a one-pixel theme border.
     pub fn popover(&mut self, area: Rect, radius: i32, border: bool) {
-        self.frame(
-            area,
-            radius,
-            self.theme.popover,
-            border.then_some(self.theme.border),
+        self.glass_surface(area, radius, self.theme.popover, border, false);
+    }
+
+    /// Paint a notification with its summary and body on themed glass.
+    pub fn notification(&mut self, area: Rect, summary: &str, body: &str) {
+        self.popover(area, 8, false);
+        let line = |top| Rect::new(area.x + 12, area.y + top, area.width - 24, 22);
+        self.label_left(summary, Style::new(13, 600), line(6), self.theme.text1);
+        self.label_left(body, Style::new(12, 400), line(28), self.theme.text2);
+    }
+
+    /// Paint panel glass, optionally with a one-pixel theme border.
+    pub fn panel_glass(&mut self, area: Rect, border: bool) {
+        self.glass_surface(area, 0, self.theme.glass, border, false);
+    }
+
+    /// Paint the window background, optionally using the glass theme color.
+    pub fn window_background(&mut self, area: Rect, translucent: bool) {
+        if translucent {
+            self.panel_glass(area, false);
+        } else {
+            self.painter
+                .fill(area, 0, Self::solid_window_color(self.theme, false));
+        }
+    }
+
+    /// Color for opaque content buffers that cover a window's background.
+    pub fn solid_window_color(theme: &Theme, translucent: bool) -> Rgba {
+        Rgba {
+            alpha: 255,
+            ..if translucent {
+                theme.glass
+            } else {
+                theme.popover
+            }
+        }
+    }
+
+    /// Paint edge-to-edge panel glass with a border on the inner edge.
+    pub fn rail_glass(&mut self, area: Rect) {
+        self.panel_glass(area, false);
+        self.painter.fill(
+            Rect::new(area.right() - 1, area.y, 1, area.height),
+            0,
+            self.theme.border,
         );
+    }
+
+    /// Paint glass over an already filtered backdrop in the current buffer.
+    pub fn prefiltered_glass(&mut self, area: Rect, radius: i32, color: Rgba, border: bool) {
+        self.glass_surface(area, radius, color, border, true);
+    }
+
+    fn glass_surface(
+        &mut self,
+        area: Rect,
+        radius: i32,
+        color: Rgba,
+        border: bool,
+        prefiltered: bool,
+    ) {
+        self.painter
+            .glass(area, radius, color, self.theme.frost, prefiltered);
+
+        if border {
+            self.painter.ring(area, radius, 1, self.theme.border);
+        }
     }
 
     /// Paint a popover with a soft edge extending into its transparent margin.

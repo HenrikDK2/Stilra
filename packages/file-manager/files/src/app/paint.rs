@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use stilra_app::{
-    ui::{Brush, IconKind, Rect, Rgba, Widgets, text::Style},
+    ui::{Brush, IconKind, Rect, Widgets, text::Style},
     wl::Error,
 };
 
@@ -45,7 +45,8 @@ impl App {
         let grid = self.settings.grid;
         let thumbs = &self.thumbnails;
 
-        let background = background(theme, self.settings.translucent);
+        let translucent = self.settings.translucent;
+        let background = Brush::solid_window_color(theme, translucent);
         let drop_highlight = self.drop_highlight();
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
@@ -60,6 +61,7 @@ impl App {
             background,
             zone,
             settled: !grid.active
+                && !(translucent && theme.frost)
                 && !thumbs.tiles.has_tiles()
                 && self.navigation.metadata.is_none()
                 && !self.navigation.inflight_metadata
@@ -77,22 +79,20 @@ impl App {
             && drop_highlight.is_none()
             && matches!(self.scroll_paint, ScrollPaint::Copy { .. })
         {
-            let highlight = list
-                .hovered
-                .map(|index| layout.list.cell(index, list.scroll));
-            window
-                .target
-                .scroll_region(layout.list.area(), list.scroll, highlight);
+            window.scroll_list(layout, list);
         }
 
-        let result = window.target.paint_widgets(
+        let result = window.target.paint_frosted_widgets(
             (window.role.surface(), self.view_size),
             (&window.shell.shm, &window.shell.queue),
-            &mut self.damage,
-            Widgets::new(text, theme, &mut window.shapes),
+            (
+                &mut self.damage,
+                Widgets::new(text, theme, &mut window.shapes),
+            ),
+            (&window.frost, &mut window.frost_region),
             |brush| {
                 let clip = brush.painter.clip();
-                brush.painter.fill(layout.full, 0, background);
+                brush.window_background(layout.full, translucent);
 
                 if layout.header.intersects(clip) {
                     header(brush, layout, available);
@@ -197,17 +197,6 @@ impl App {
             self.view_size.height,
             now - start
         ));
-    }
-}
-
-fn background(theme: &stilra_app::ui::Theme, translucent: bool) -> Rgba {
-    if translucent {
-        theme.glass
-    } else {
-        Rgba {
-            alpha: 255,
-            ..theme.popover
-        }
     }
 }
 

@@ -52,6 +52,7 @@ pub struct Popup {
     configured: bool,
     pub dirty: bool,
     target: BufferedSurface,
+    frost_region: stilra_app::FrostRegion,
     pub media_page: usize,
     media_title: String,
     pixels: Vec<u32>,
@@ -203,6 +204,7 @@ impl Screen {
             requested: (width, height),
             configured: false,
             dirty: true,
+            frost_region: Default::default(),
             target: BufferedSurface::builder()
                 .format(Format::Argb8888)
                 .slots(1)
@@ -222,7 +224,7 @@ impl Screen {
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        desktop: &crate::desktop::Desktop,
+        (desktop, frost): (&crate::desktop::Desktop, &stilra_app::Frost),
         live: &mut crate::live::Capture,
     ) -> Result<()> {
         let Some(popup) = &mut self.popup else {
@@ -240,7 +242,7 @@ impl Screen {
             live,
         };
 
-        popup.paint(shm, queue, content, data, &mut self.popup_shapes)
+        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))
     }
 }
 
@@ -255,7 +257,7 @@ impl Popup {
         queue: &QueueHandle<State>,
         content: &mut Content,
         data: crate::details::DetailData<'_>,
-        shapes: &mut Shapes,
+        (shapes, frost): (&mut Shapes, &stilra_app::Frost),
     ) -> Result<()> {
         if self.detail == Detail::Status(Control::Media) {
             let (_, title) = Control::Media.description(&content.services);
@@ -286,26 +288,33 @@ impl Popup {
             .resize(size.width as usize * size.height as usize, 0);
         self.pixels.fill(0);
         let rect = Rect::new(0, 0, width, height);
-        let mut painter = Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
+        frost.paint(
+            (&mut self.frost_region, &self.surface, queue),
+            shapes,
+            true,
+            |shapes| {
+                let mut painter =
+                    Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
 
-        if self.detail == Detail::Live {
-            let hover = data.live.pointer;
-            let page = data.live.popover();
-            let theme = &content.config.theme;
-            painter.live_popover(&mut content.text, theme, body, page, &hover);
-        } else if let (Detail::AppMenu(_), Some(menu)) = (self.detail, data.menu) {
-            painter.app_menu(body, menu, content);
-        } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
-            let mut brush = painter.brush(&mut content.text, &content.config.theme);
-            tip.widget().paint(&mut brush, body);
-        } else if self.detail == Detail::Calendar {
-            painter.calendar_popup(content, data.calendar, body);
-        } else if self.detail == Detail::Status(Control::Media) {
-            painter.media_title(body, content, &self.media_title, &mut self.media_page);
-        } else {
-            painter.detail(body, self.detail, content, data.desktop);
-        }
-
+                if self.detail == Detail::Live {
+                    let hover = data.live.pointer;
+                    let page = data.live.popover();
+                    let theme = &content.config.theme;
+                    painter.live_popover(&mut content.text, theme, body, page, &hover);
+                } else if let (Detail::AppMenu(_), Some(menu)) = (self.detail, data.menu) {
+                    painter.app_menu(body, menu, content);
+                } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
+                    let mut brush = painter.brush(&mut content.text, &content.config.theme);
+                    tip.widget().paint(&mut brush, body);
+                } else if self.detail == Detail::Calendar {
+                    painter.calendar_popup(content, data.calendar, body);
+                } else if self.detail == Detail::Status(Control::Media) {
+                    painter.media_title(body, content, &self.media_title, &mut self.media_page);
+                } else {
+                    painter.detail(body, self.detail, content, data.desktop);
+                }
+            },
+        );
         slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
         slot.present_with(SurfaceDamage::None, false, |surface| {
@@ -326,6 +335,7 @@ impl Popup {
 
 impl Drop for Popup {
     fn drop(&mut self) {
+        self.frost_region = Default::default();
         self.role.destroy();
         self.xdg.destroy();
         self.surface.destroy();

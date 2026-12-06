@@ -33,6 +33,7 @@ struct ShapeKey {
 /// ```
 #[derive(Default)]
 pub struct Shapes {
+    frost: Option<Vec<(crate::Rect, i32)>>,
     masks: HashMap<ShapeKey, Mask>,
     arcs: HashMap<(i32, i32, u16), Mask>,
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
@@ -41,6 +42,34 @@ pub struct Shapes {
 }
 
 impl Shapes {
+    /// Begin collecting translucent surface shapes for this frame.
+    pub fn begin_frost(&mut self, supported: bool) {
+        if supported {
+            self.frost.get_or_insert_with(Vec::new).clear();
+        } else {
+            self.frost = None;
+        }
+    }
+
+    pub(crate) fn frost_shape(&mut self, area: crate::Rect, radius: i32) -> bool {
+        let Some(shapes) = &mut self.frost else {
+            return false;
+        };
+
+        let shape = (area, radius);
+
+        if !area.is_empty() && !shapes.contains(&shape) {
+            shapes.push(shape);
+        }
+
+        true
+    }
+
+    /// Logical rounded glass shapes collected while painting.
+    pub fn frost_shapes(&self) -> &[(crate::Rect, i32)] {
+        self.frost.as_deref().unwrap_or_default()
+    }
+
     /// Enables theme artwork for file icons on this surface.
     #[cfg(feature = "icons")]
     pub fn set_file_symbols(&mut self, symbols: stilra_icons::FileSymbols) {

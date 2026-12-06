@@ -123,13 +123,9 @@ def preview_matches(frame, target, outside, before=None):
     def original(x, y):
         return before.pixel(x, y) if before else BLUE
 
-    return all(
-        all(
-            abs(value - channel * 0.55) <= 2
-            for value, channel in zip(frame.pixel(x, y), original(x, y), strict=True)
-        )
-        for x, y in inside
-    ) and all(frame.pixel(x, y) == original(x, y) for x, y in outside)
+    return all(frame.pixel(x, y) == (160, 176, 208) for x, y in inside) and all(
+        frame.pixel(x, y) == original(x, y) for x, y in outside
+    )
 
 
 def client(stack, desktop, argv, label):
@@ -264,12 +260,7 @@ def repeat_zone_drop(desktop, origin, target):
 
         with deadline("second Shift-drag did not highlight the left zone"):
             desktop.until_frame(
-                lambda frame: all(
-                    abs(value - channel * 0.55) <= 2
-                    for value, channel in zip(
-                        frame.pixel(target[0], target[1] + 32), BLUE, strict=True
-                    )
-                )
+                lambda frame: frame.pixel(target[0], target[1] + 32) == (160, 176, 208)
             )
 
     outline(desktop, "second drop did not tile into the left zone", lambda box: box == target)

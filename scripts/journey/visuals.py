@@ -108,6 +108,47 @@ def ppm(path, width, height, colors):
     )
 
 
+@contextmanager
+def frost_backdrop(desktop):
+    frame = desktop.until_frame(lambda _: True)
+
+    with TemporaryDirectory(dir=desktop.home) as directory:
+        image = Path(directory) / "stripes.ppm"
+        row = bytes(16 if x // 5 % 2 == 0 else 240 for x in range(frame.width) for _ in range(3))
+        image.write_bytes(f"P6\n{frame.width} {frame.height}\n255\n".encode() + row * frame.height)
+        settings = f"path = {image}\nmode = fill"
+
+        with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
+
+            def stripes_visible(shot):
+                levels = [shot.pixel(x, 100)[0] for x in range(500, 530)]
+                return min(levels) <= 20 and max(levels) >= 235
+
+            yield desktop.until_frame(stripes_visible)
+
+
+def assert_frost(frame, backdrop, area, *, limit=16):
+    x, y, width, height = area
+
+    def differences(image, row):
+        levels = [image.pixel(col, row)[0] for col in range(x, x + width)]
+        return [right - left for left, right in zip(levels, levels[1:])]
+
+    rows = []
+
+    for row in range(y, y + height):
+        reference = differences(backdrop, row)
+        raw = sum(value * value for value in reference)
+        assert raw / (width - 1) > 2500, area
+        # Measure the high-frequency component in phase with the original stripe edges.
+        # This leaves out unrelated text and the slow gradients left by the blur.
+        aligned = sum(a * b for a, b in zip(differences(frame, row), reference, strict=True))
+        rows.append(aligned * aligned / (raw * (width - 1)))
+
+    result = sorted(rows)[len(rows) // 2]
+    assert result < limit, f"sharp backdrop at {area}: squared high-frequency energy {result:.2f}"
+
+
 def desktop_color(desktop, color, *, trigger=None):
     return desktop.until_frame(
         lambda frame: all(

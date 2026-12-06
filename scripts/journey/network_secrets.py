@@ -10,6 +10,7 @@ from jeepney.io.blocking import open_dbus_connection
 
 from polkit_cases import call_from, response
 from shell_cases import CENTER, changed
+from visuals import assert_frost, frost_backdrop
 
 
 NM = "org.freedesktop.NetworkManager"
@@ -20,7 +21,7 @@ SESSION = "/org/freedesktop/secrets/session/test"
 ITEM = "/org/freedesktop/secrets/collection/default/item"
 
 
-def prompt_frame(desktop, before, previous_label=None):
+def prompt_frame(desktop, before, previous_label=None, *, frost=False):
     # 384x160 logical at 1.15 scale, centered on the 1920x1080 output.
     label = (760, 500, 300, 22)
     idle_label = before.crop(*label)
@@ -38,6 +39,9 @@ def prompt_frame(desktop, before, previous_label=None):
         (1184, 446, 36, 189),
     ):
         assert frame.crop(*outside).max_difference(before.crop(*outside)) <= 2, outside
+
+    if frost:
+        assert_frost(frame, before, (1100, 568, 64, 8))
 
     return frame.crop(*label)
 
@@ -185,16 +189,19 @@ def exercise(desktop, connection, baseline):
 
     desktop.golden(CENTER, baseline, tolerance=2)
 
-    before = desktop.until_frame(lambda _: True)
     desktop.step("send a fresh challenge response alongside the stored password")
-    serial = get(connection, agent, "stored", 5, hints=hints, openvpn=True)
-    stored_password(connection, serial)
-    prompt_frame(desktop, before)
-    desktop.text("123456")
-    desktop.key("Return")
-    expected = {"password": "stored-secret", "challenge-response": "123456"}
-    assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
+
+    with frost_backdrop(desktop) as striped:
+        serial = get(connection, agent, "stored", 5, hints=hints, openvpn=True)
+        stored_password(connection, serial)
+        prompt_frame(desktop, striped, frost=True)
+        desktop.text("123456")
+        desktop.key("Return")
+        expected = {"password": "stored-secret", "challenge-response": "123456"}
+        assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
+
     desktop.golden(CENTER, baseline, tolerance=2)
+    before = desktop.until_frame(lambda _: True)
 
     desktop.step("enter missing VPN fields in card-sized prompts")
     serial = get(connection, agent, "missing", 1, hints=("password", "private-key-password"))

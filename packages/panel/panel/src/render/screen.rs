@@ -5,7 +5,7 @@ mod rail;
 #[path = "screen/reflow.rs"]
 mod reflow;
 use crate::{
-    Content, Result, State,
+    Content,
     config::Config,
     damage,
     paint::{Painter, Shapes},
@@ -17,17 +17,14 @@ use stilra_ui::{
     interact::{Change, Focus, Interact},
 };
 
-use wayland_client::{
-    Proxy, QueueHandle,
-    protocol::{wl_compositor::WlCompositor, wl_surface::WlSurface},
-};
+use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
 
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::{
     KeyboardInteractivity, ZwlrLayerSurfaceV1,
 };
 
 pub struct Screen {
-    blur: Option<crate::blur::Effect>,
+    frost_region: stilra_app::FrostRegion,
     /// Part of the open detail card under the pointer.
     pub card_hit: Option<crate::drawer::CardHit>,
     pub options: crate::details::Options,
@@ -84,7 +81,7 @@ pub struct Screen {
 impl Default for Screen {
     fn default() -> Self {
         Self {
-            blur: None,
+            frost_region: Default::default(),
             card_hit: None,
             options: Default::default(),
             drawer_click: None,
@@ -143,23 +140,6 @@ impl Screen {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
             role.set_size(if drawer { 404 } else { 72 }, 0);
             surface.commit()
-        }
-    }
-
-    /// Keeps the blur region on the glass; the next paint commits it.
-    pub fn sync_blur(
-        &mut self,
-        blur: &crate::blur::Blur,
-        compositor: &WlCompositor,
-        queue: &QueueHandle<State>,
-    ) {
-        let Some(surface) = &self.surface else { return };
-
-        if self.logical.1 != 0
-            && blur.sync(&mut self.blur, surface, compositor, self.logical.1, queue)
-            && let Some(dirty) = self.dirty.first_mut()
-        {
-            *dirty = true;
         }
     }
 

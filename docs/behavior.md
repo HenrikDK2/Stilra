@@ -39,7 +39,7 @@ Syntax: `name = value` settings; `name [label] { ... }` blocks; `#` comments to 
 Top level:
 - `profile-auto-dump = on|off` defaults to on. While profiling is active, three frame misses within one second or one frame over four refresh periods trigger a rolling dump. Automatic dumps are limited to one every five minutes and the latest 20 are kept.
 - `panel = on|off|@default`, `panel { }`: see Panel. Unknown panel keys warn.
-- `theme { }`: shared color overrides in `#rrggbb` or `#rrggbbaa` form. Omitted tokens keep their built-in defaults. See the [default theme](../libs/toolkit/ui/src/default-theme.conf). Unknown tokens warn.
+- `theme { }`: shared colors in `#rrggbb` or `#rrggbbaa` form. `frost = on` (default) blurs the backdrop of translucent shell glass within its rounded shape. `frost = off` makes shell glass opaque. Omitted tokens keep their built-in defaults. See the [default theme](../libs/toolkit/ui/src/default-theme.conf). Unknown tokens warn.
 - `wallpaper = on|off`, `wallpaper { }`, `window { }`: see Translucency, blur, frost and Floating.
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
@@ -173,7 +173,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
 - A left-button move of a window tiled by a placement drop starts at its current tile and preserves the pointer offset within it.
-- An empty, unreserved built-in master-stack layout uses the whole usable area for the first drop. Otherwise the nearest configured column on the output under the cursor receives the drop. If the column matches the normal opening slot and the layout has no manual column reservations, the drop uses the normal opening slot and its resulting geometry. Otherwise the window fills the chosen empty column or joins the bottom of its stack and reserves the columns. The preview places a 45% black fill beneath floating windows exactly over the resulting tile, including when a stack gains a row.
+- An empty, unreserved built-in master-stack layout uses the whole usable area for the first drop. Otherwise the nearest configured column on the output under the cursor receives the drop. If the column matches the normal opening slot and the layout has no manual column reservations, the drop uses the normal opening slot and its resulting geometry. Otherwise the window fills the chosen empty column or joins the bottom of its stack and reserves the columns. The preview places an opaque outline beneath floating windows around the resulting tile, including when a stack gains a row.
 - Set `tile-drag-key` in the `window` block. `Shift` (either Shift key) is the default. Named keys and evdev `code<N>` work. Escape always cancels.
 - Floating automatically: windows with a parent (dialogs), windows whose min and max size are equal, and apps with `floating = yes` in their `app` block. Dialogs center on their parent.
 - Limits: client min/max size respected; at least 32 px of the window stays on the output.
