@@ -5,6 +5,11 @@ mod actions;
 use actions::ActionRows;
 
 /// One menu control and its current value.
+///
+/// ```
+/// use stilra_ui::widgets::MenuItem;
+/// let [move_to_trash, delete_permanently] = MenuItem::file_removal(true);
+/// ```
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
     Row(&'a str),
@@ -13,6 +18,18 @@ pub enum MenuItem<'a> {
     Disabled(&'a str),
     Toggle(&'a str, bool),
     Slider(&'a str, u8),
+}
+
+impl MenuItem<'static> {
+    /// Adjacent file removal controls. Set `can_trash` to false inside Trash.
+    pub fn file_removal(can_trash: bool) -> [Self; 2] {
+        let move_to_trash = if can_trash { Self::Row } else { Self::Disabled };
+
+        [
+            move_to_trash("Move to Trash"),
+            Self::Row("Delete permanently    Shift+Delete"),
+        ]
+    }
 }
 
 /// Result of a key or click. Changes carry the index of the declared item.

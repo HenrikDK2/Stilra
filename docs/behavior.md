@@ -354,6 +354,10 @@ See [Files behavior](design/files/README.md#files-behavior).
 - Grid tiles group themed artwork and up to two filename lines inside one rounded hover or selection highlight. Longer names end with an ellipsis. Selecting one tile shows its name in the footer.
 - Details view aligns columns under sortable headers and draws a separator between rows. Hover and selection span the row width.
 - Breadcrumbs use even chevrons and a drive icon for the filesystem root. Device capacity text uses the UI font.
+- The sidebar shows the total number of items in the home Trash and supported Trash directories on mounted volumes. Empty asks once before permanently deleting their contents. The footer shows scan and deletion progress, and the count refreshes when the operation completes. A broken or missing trash record does not prevent deleting its payload.
+- Delete inside Trash asks once, then permanently removes the selected items and their matching Trash records. Every item context menu offers Delete permanently beside Move to Trash, with Shift+Delete as its shortcut. The confirmation shows the selected item count. Deletion includes folder contents, refreshes the Trash count, and reports errors in Files.
+- Drag selected items between Files and native Wayland clients using `text/uri-list`. A drag surface follows the pointer across windows and shows the item icon, with a stack and count for multiple items. Files outlines accepting folders, places, breadcrumbs and the empty area of the current folder. Hover a folder for one second to open it. Hover an edge of the file list to scroll.
+- Files defaults to move within one volume and copy across volumes or from another client. Ctrl requests copy and Shift requests move. Ctrl+Shift makes symbolic links when dragging within a Files window. A cursor and drag badge show the action.
 
 - Double-click or Enter runs regular files with an execute bit and regular `*.AppImage` files. The context menu starts with Run and still offers Open with. Non-executable text opens with its configured editor. Run adds owner execute permission to an AppImage with no execute bits, then launches it in a detached session with its containing directory as the working directory. Launch errors appear in the Files error dialog. Child stderr uses the application log.
 
@@ -364,9 +368,10 @@ See [Files behavior](design/files/README.md#files-behavior).
 | Line | When |
 | --- | --- |
 | `files-ready` | first frame presented |
+| `files-trash label=Trash (<count>)` | sidebar places updated |
 | `files-listed n=<entries>` | listing of the shown folder complete |
 | `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
-| `files-op-done kind=<copy\|move\|trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
+| `files-op-done kind=<copy\|move\|link\|trash\|empty-trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
 | `files-compress-dialog` | archive name and format dialog opened |
 | `files-menu-ready` | context popup configured |

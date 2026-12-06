@@ -167,6 +167,9 @@ overrides the wide default.
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
+| `files/drag-and-drop` | files-trash |
+| `files/delete-permanently` | files-trash |
+| `files/empty-trash` | files-trash |
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` | files-trash |

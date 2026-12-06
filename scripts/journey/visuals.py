@@ -19,9 +19,9 @@ TEST_TIME_SCALE = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 FIELD_FOCUS = bytes((247, 181, 74))
 
 
-def field_caret(frame):
+def field_caret(frame, focus=FIELD_FOCUS):
     """Find a focus-colored caret inside a focus-colored horizontal border."""
-    border = FIELD_FOCUS * 32
+    border = focus * 32
 
     for y in range(frame.height - 14):
         x = frame.row(y).find(border)
@@ -33,7 +33,7 @@ def field_caret(frame):
         right = left + 32
         row = frame.row(y)
 
-        while row[right * 3 : right * 3 + 3] == FIELD_FOCUS:
+        while row[right * 3 : right * 3 + 3] == focus:
             right += 1
 
         for column in range(left + 3, right - 3):
@@ -41,7 +41,7 @@ def field_caret(frame):
 
             for scan in range(y + 4, min(y + 30, frame.height)):
                 pixel = frame.row(scan)[column * 3 : column * 3 + 3]
-                streak = streak + 1 if pixel == FIELD_FOCUS else 0
+                streak = streak + 1 if pixel == focus else 0
 
                 if streak >= 6:
                     return column

@@ -1,32 +1,36 @@
 """Verify Files details rows and tiles through real input and frames."""
 
 from files_fixture import FOLDER_RGB
-from visuals import FIELD_FOCUS, field_caret
+from visuals import field_caret
 
 
 SELECTION = (43, 82, 125)
 RULE = (113, 90, 139)
 
 
-def edit_path(desktop, trace):
+def edit_path(desktop, trace, focus):
     desktop.step("see the Files location caret, focus border and selection")
     bounds = (0, 0, 1450, 78)
+
+    def find_caret(frame):
+        return field_caret(frame, focus)
+
     before = desktop.until_frame(
-        lambda frame: field_caret(frame.crop(*bounds)) is not None,
+        lambda frame: find_caret(frame.crop(*bounds)) is not None,
         trigger=lambda: desktop.key("Ctrl+l"),
     ).crop(*bounds)
-    initial = field_caret(before)
+    initial = find_caret(before)
     typed = desktop.until_frame(
-        lambda frame: (caret := field_caret(frame.crop(*bounds))) is not None and caret > initial,
+        lambda frame: (caret := find_caret(frame.crop(*bounds))) is not None and caret > initial,
         trigger=lambda: desktop.text("W"),
     ).crop(*bounds)
-    caret = field_caret(typed)
+    caret = find_caret(typed)
     desktop.region(
         bounds,
-        lambda frame: field_caret(frame) is None and FIELD_FOCUS * 32 in frame.data,
+        lambda frame: find_caret(frame) is None and focus * 32 in frame.data,
     )
     trace(b"files-caret-idle")
-    desktop.region(bounds, lambda frame: field_caret(frame) == caret)
+    desktop.region(bounds, lambda frame: find_caret(frame) == caret)
     desktop.until_frame(
         lambda frame: bytes(SELECTION) * 32 in frame.crop(*bounds).data,
         trigger=lambda: desktop.key("Shift+Home"),
@@ -38,13 +42,13 @@ def edit_path(desktop, trace):
 
     desktop.until_frame(
         lambda frame: (
-            FIELD_FOCUS * 32 in (pixels := frame.crop(*bounds).data)
+            focus * 32 in (pixels := frame.crop(*bounds).data)
             and bytes(SELECTION) * 32 not in pixels
         ),
         trigger=cut,
     )
     desktop.until_frame(
-        lambda frame: field_caret(frame.crop(*bounds)) == caret,
+        lambda frame: find_caret(frame.crop(*bounds)) == caret,
         trigger=lambda: desktop.key("Ctrl+v"),
     )
     desktop.key("Escape")

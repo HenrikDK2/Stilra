@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use files_ops::fileops::Details;
+use files_ops::fileops::{Details, Kind};
 use stilra_app::ui::{
     Brush, Rect,
     interact::State,
@@ -19,6 +19,7 @@ impl Operations {
             Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
             Some(Dialog::Conflict { .. }) => "Name already in use",
             Some(Dialog::Error { .. }) => "File operation stopped",
+            Some(Dialog::Delete(Kind::EmptyTrash, ..)) => "Empty Trash?",
             Some(Dialog::Delete(..)) => "Delete permanently?",
             None => "File operations",
         };
@@ -40,10 +41,22 @@ impl Operations {
             Some(Dialog::Error { message, .. }) => {
                 brush.label_left(message, Style::new(13, 450), line(50), brush.theme.text2);
             }
-            Some(Dialog::Delete(paths, confirm)) => {
-                let label = format!("Delete {} selected items?", paths.len());
+            Some(Dialog::Delete(kind, paths, confirm)) => {
+                let (label, button) = if *kind == Kind::EmptyTrash {
+                    (
+                        "Permanently delete items from Trash on all mounted volumes?".into(),
+                        "Empty Trash",
+                    )
+                } else {
+                    let count = paths.len();
+                    let items = if count == 1 { "item" } else { "items" };
+                    (
+                        format!("Permanently delete {count} selected {items}?"),
+                        "Delete permanently",
+                    )
+                };
                 brush.label_left(&label, Style::new(13, 450), line(50), brush.theme.text2);
-                confirm.paint(brush, card.footer(), ["Cancel", "Delete"], None);
+                confirm.paint(brush, card.footer(), ["Cancel", button], None);
             }
             None => self.paint_progress(brush, line(52), card.footer()),
         }
@@ -78,7 +91,9 @@ impl Operations {
             } else {
                 (
                     active.progress.completed.load(Ordering::Relaxed),
-                    active.total,
+                    active
+                        .total
+                        .max(active.progress.total.load(Ordering::Relaxed)),
                 )
             };
             let bytes = active.progress.bytes.load(Ordering::Relaxed);

@@ -25,10 +25,10 @@ pub(super) fn height(
     let rows = match kind {
         MenuKind::More | MenuKind::Device => 3,
         MenuKind::GridMore | MenuKind::Sort | MenuKind::Bookmark(true, _) => 4,
-        MenuKind::Context(..) if target => 7,
+        MenuKind::Context(..) if target => 8,
         MenuKind::Context(..) => 4,
-        MenuKind::Archive(..) => 7,
-        MenuKind::Folder => 9,
+        MenuKind::Archive(..) => 8,
+        MenuKind::Folder => 10,
         MenuKind::Place | MenuKind::Bookmark(false, _) => 2,
         MenuKind::Shortcuts => 6,
         MenuKind::OpenWith | MenuKind::Properties => 10,

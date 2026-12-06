@@ -94,20 +94,17 @@ impl App {
             Action::Paste => self.paste_into(self.current().to_owned()),
             Action::Rename => self.begin_rename(),
             Action::NewFolder => self.begin_folder(),
-            Action::Trash => {
+            Action::Trash | Action::Delete => {
                 let sources = self.selected_paths();
 
                 if !sources.is_empty() {
-                    self.enqueue(Job::new(Kind::Trash, sources, None));
-                }
-            }
-            Action::Delete => {
-                let sources = self.selected_paths();
-
-                if !sources.is_empty() {
-                    self.ops.confirmation = Some(Dialog::delete(sources));
-                    self.ops.sheet = true;
-                    self.operation_damage();
+                    if action == Action::Delete || files_ops::places::in_trash(self.current()) {
+                        self.ops.confirmation = Some(Dialog::delete(sources));
+                        self.ops.sheet = true;
+                        self.operation_damage();
+                    } else {
+                        self.enqueue(Job::new(Kind::Trash, sources, None));
+                    }
                 }
             }
             Action::Undo | Action::Redo => {
@@ -203,6 +200,13 @@ impl App {
                 self.ops.dialog = None;
                 self.space_after_change();
 
+                if matches!(
+                    job.kind,
+                    Kind::Delete | Kind::EmptyTrash | Kind::Trash | Kind::Undo | Kind::Redo
+                ) {
+                    self.queue_places();
+                }
+
                 if job.kind == Kind::Extract {
                     self.report_skipped_extract(&job.progress);
                 }
@@ -233,7 +237,14 @@ impl App {
         }
     }
 
-    pub(super) fn hide_operation_sheet(&mut self) {
+    pub(super) fn blur_operation_sheet(&mut self) {
+        // A popup can release keyboard focus after opening a confirmation.
+        if self.ops.confirmation.is_none() {
+            self.hide_operation_sheet();
+        }
+    }
+
+    fn hide_operation_sheet(&mut self) {
         if self.ops.sheet {
             self.ops.sheet = false;
             self.ops.confirmation = None;
@@ -247,11 +258,10 @@ impl App {
     }
 
     pub(super) fn operation_deadline(&mut self, now: u64) -> Option<u64> {
-        let archive = self
-            .ops
-            .active
-            .as_ref()
-            .is_some_and(|active| matches!(active.label, "extract" | "compress"));
+        let archive =
+            self.ops.active.as_ref().is_some_and(|active| {
+                matches!(active.label, "extract" | "compress" | "empty-trash")
+            });
 
         if !(self.ops.sheet || archive)
             || self.ops.visible_dialog().is_some()
@@ -319,6 +329,16 @@ impl Operations {
         {
             let label = if matches!(active.label, "extract" | "compress") {
                 compress::archive_pill(active)
+            } else if active.label == "empty-trash" {
+                use std::sync::atomic::Ordering::Relaxed;
+                let done = active.progress.completed.load(Relaxed);
+                let total = active.progress.total.load(Relaxed);
+
+                if total == 0 {
+                    "Scanning Trash…".into()
+                } else {
+                    format!("Emptying Trash · {done}/{total}")
+                }
             } else {
                 format!("{} · {} queued", active.label, self.waiting.len())
             };

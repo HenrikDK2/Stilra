@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_drag_trash import FOCUS, click, drag_files, seed_trash, trash_cases
 from files_fixture import (
     APPIMAGE_RGB,
     EXECUTABLE_RGB,
@@ -27,10 +28,6 @@ DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
 CARD = (73, 51, 102)
 ACCENT = (18, 102, 170)
-
-
-def click(desktop, x, y, button="left"):
-    desktop.pointer(f"move {x} {y}", f"button {button} down", f"button {button} up")
 
 
 def open_row(desktop, directory, listed, *, row=0):
@@ -307,11 +304,12 @@ def files(desktop):
     config = desktop.home / "files-journey.conf"
     config.write_text(
         "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
-        "theme {\n popover = #493366\n accent = #1266aa\n"
-        " accent-soft = #2b527d\n separator = #715a8b\n}\n"
+        "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n"
+        f" separator = #715a8b\n card = #315677\n focus = #{FOCUS.hex()}\n}}\n"
     )
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {"WM_FILES_TRACE": "1", "WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
+    trash = seed_trash(env)
     desktop.step("launch Files")
 
     with (
@@ -344,7 +342,9 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             trace(b"files-symbols-ready")
-            edit_path(desktop, trace)
+            edit_path(desktop, trace, FOCUS)
+            trash_cases(desktop, trash, listed, trace)
+            drag_files(desktop, listed, trace)
             inspect_views(desktop, trace)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")

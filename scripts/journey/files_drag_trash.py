@@ -1,0 +1,264 @@
+"""Empty seeded Trash and deliver a file to a second Wayland client."""
+
+import subprocess
+import time
+from pathlib import Path
+
+from directory_events import CREATE, MOVED_TO, DirectoryEvents
+from visuals import deadline, first_map
+
+
+FOCUS = bytes((25, 231, 242))
+EMPTY = bytes((49, 86, 119))
+RECEIVER = bytes((135, 47, 105))
+POPOVER = bytes((73, 51, 102))
+DESTRUCTIVE = bytes((255, 107, 94))
+CONFIRM_BUTTON_AREA = (1100, 620, 310, 64)
+DELETE_KEY = "code111"  # Linux evdev KEY_DELETE
+
+
+def drag_files(desktop, listed, trace):
+    dragged = move_files(desktop, desktop.home / ".drag-source", listed, trace)
+    drop_into_peer(desktop, dragged, listed)
+    desktop.key("Alt+Home")
+    listed(desktop.home)
+
+
+def save_preview(desktop, frame, name, rect):
+    artifacts = Path("/workspace/.target")
+
+    if artifacts.is_dir():
+        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
+        (artifacts / f"files-{name}-{renderer}.ppm").write_bytes(frame.crop(*rect).ppm())
+
+
+def seed_trash(env):
+    trash = Path(env["XDG_DATA_HOME"]) / "Trash"
+    payloads, records = (trash / name for name in ("files", "info"))
+    payloads.mkdir(parents=True, mode=0o700)
+    records.mkdir(mode=0o700)
+
+    for name in ("regular", "missing-metadata"):
+        (payloads / name).write_text(name)
+
+    (records / "regular.trashinfo").write_bytes(b"malformed record")
+    (records / "orphan.trashinfo").write_bytes(b"")
+    nested = payloads / "folder" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "child.txt").write_text("Permanently remove this tree")
+    (records / "folder.trashinfo").write_text("[Trash Info]\nPath=/original/folder\n")
+
+    return payloads, records
+
+
+def color_run(frame, color):
+    for y in range(frame.height):
+        row = frame.data[y * frame.width * 3 : (y + 1) * frame.width * 3]
+        start = row.find(color * 16)
+
+        if start >= 0 and start % 3 == 0:
+            return start // 3 + 8, y
+
+    return None
+
+
+def trash_button(desktop):
+    banner = (0, 100, 1920, 180)
+
+    with deadline("Trash has no Empty button"):
+        frame = desktop.until_frame(lambda shot: color_run(shot.crop(*banner), EMPTY))
+
+    x, y = color_run(frame.crop(*banner), EMPTY)
+
+    return x, y + banner[1]
+
+
+def click(desktop, x, y, button="left"):
+    desktop.pointer(f"move {x} {y}", f"button {button} down", f"button {button} up")
+
+
+def confirm_frame(desktop, message, trigger):
+    with deadline(message):
+        return desktop.until_frame(
+            lambda shot: (
+                POPOVER * 24 in shot.crop(800, 450, 700, 245).data
+                and color_run(shot.crop(*CONFIRM_BUTTON_AREA), DESTRUCTIVE)
+            ),
+            trigger=trigger,
+        )
+
+
+def accept_confirmation(desktop, frame):
+    x, y = color_run(frame.crop(*CONFIRM_BUTTON_AREA), DESTRUCTIVE)
+    click(desktop, CONFIRM_BUTTON_AREA[0] + x, CONFIRM_BUTTON_AREA[1] + y + 3)
+
+
+def trash_cases(desktop, trash, listed, trace):
+    delete_from_trash(desktop, trash, listed, trace)
+    empty_trash(desktop, trash, trace)
+    delete_from_menu(desktop, trash, listed, trace)
+
+
+def delete_from_trash(desktop, trash, listed, trace):
+    desktop.step("confirm Delete in Trash and remove the folder and matching trashinfo")
+    payloads, records = trash
+    x, y = trash_button(desktop)
+    click(desktop, x - 65, y)
+    listed(payloads)
+    click(desktop, 600, 113)
+
+    confirmation = confirm_frame(
+        desktop, "Delete in Trash did not ask for confirmation", lambda: desktop.key(DELETE_KEY)
+    )
+    assert (payloads / "folder" / "nested" / "child.txt").is_file()
+    assert (records / "folder.trashinfo").is_file()
+    accept_confirmation(desktop, confirmation)
+    trace(b"files-op-done kind=delete status=ok")
+    trace(b"files-trash label=Trash (2)")
+    assert not (payloads / "folder").exists()
+    assert not (records / "folder.trashinfo").exists()
+    assert (records / "regular.trashinfo").is_file()
+
+
+def empty_trash(desktop, trash, trace):
+    desktop.step("confirm Empty Trash with corrupt and missing metadata")
+    x, y = trash_button(desktop)
+    confirmation = confirm_frame(
+        desktop, "Empty Trash confirmation did not appear", lambda: click(desktop, x, y)
+    )
+    save_preview(desktop, confirmation, "empty-trash", (770, 425, 750, 290))
+    assert len(list(trash[0].iterdir())) == 2
+    accept_confirmation(desktop, confirmation)
+    trace(b"files-op-done kind=empty-trash status=ok")
+    trace(b"files-trash label=Trash (0)")
+    assert all(not list(directory.iterdir()) for directory in trash)
+
+
+def delete_from_menu(desktop, trash, listed, trace):
+    desktop.step("confirm Delete permanently from the item context menu outside Trash")
+    source = desktop.home / ".permanent-delete"
+    source.mkdir()
+    item = source / "remove.txt"
+    item.write_text("Delete directly")
+    shortcut = source / "shortcut.txt"
+    shortcut.write_text("Delete directly with the keyboard")
+    open_path(desktop, source, listed)
+    click(desktop, 600, 113, "right")
+    trace(b"files-menu-ready")
+    confirmation = confirm_frame(
+        desktop,
+        "Delete permanently context action did not ask for confirmation",
+        lambda: desktop.key("Home", *(["Down"] * 6), "Return"),
+    )
+    assert item.is_file()
+    accept_confirmation(desktop, confirmation)
+    trace(b"files-op-done kind=delete status=ok")
+    assert not item.exists()
+
+    desktop.key("F5")
+    listed(source)
+    desktop.key("Home")
+    confirmation = confirm_frame(
+        desktop,
+        "Shift+Delete did not ask for confirmation",
+        lambda: desktop.key(f"Shift+{DELETE_KEY}"),
+    )
+    assert shortcut.is_file()
+    accept_confirmation(desktop, confirmation)
+    trace(b"files-op-done kind=delete status=ok")
+    assert not shortcut.exists()
+    assert all(not list(directory.iterdir()) for directory in trash)
+
+
+def open_path(desktop, path, listed):
+    desktop.key("Ctrl+l", "Ctrl+a")
+    desktop.text(str(path))
+    desktop.key("Return")
+    listed(path)
+
+
+def move_files(desktop, source, listed, trace):
+    desktop.step("see drag icon and accepting folder before moving a file")
+    folder = source / "Drop"
+    folder.mkdir(parents=True)
+    item = source / "drag.txt"
+    item.write_text("Wayland drag")
+    second = source / "preview.txt"
+    second.write_text("Second selected file")
+    open_path(desktop, source, listed)
+    desktop.pointer("move 600 147", "button left down", "button left up")
+    desktop.key("Shift+Down")
+
+    target = (400, 98, 175, 30)
+    icon = (601, 114, 100, 85)
+
+    with deadline("Drag icon or folder highlight missing"):
+        frame = desktop.until_frame(
+            lambda shot: (
+                FOCUS * 12 in shot.crop(*target).data and FOCUS * 12 in shot.crop(*icon).data
+            ),
+            trigger=lambda: desktop.pointer(
+                "move 600 147", "button left down", "move 660 155", "move 600 113"
+            ),
+        )
+
+    save_preview(desktop, frame, "drag", (240, 80, 550, 125))
+
+    with DirectoryEvents(folder, MOVED_TO) as events:
+        desktop.pointer("button left up")
+        assert b"drag.txt" in events.names(timeout=5)
+
+    trace(b"files-op-done kind=move status=ok")
+    assert not item.exists()
+    assert not second.exists()
+    assert (folder / item.name).read_text() == "Wayland drag"
+    assert (folder / second.name).read_text() == "Second selected file"
+
+    return folder
+
+
+def drop_into_peer(desktop, folder, listed):
+    desktop.step("drop text/uri-list into a second Files client")
+    open_path(desktop, folder, listed)
+    destination = desktop.home / ".drag-receiver"
+    target = destination / "Drop"
+    target.mkdir(parents=True)
+    config = destination / ".files.conf"
+    config.write_text(f"theme {{\n card = #872f69\n focus = #{FOCUS.hex()}\n}}\n")
+    env = desktop.env.copy()
+    env.pop("DBUS_SESSION_BUS_ADDRESS")
+    started = time.monotonic_ns()
+
+    with subprocess.Popen(["files", "--config", str(config), str(destination)], env=env) as peer:
+        try:
+            first_map(desktop, rb'app_id=Some\("files"\)', started)
+            banner = (0, 100, 1920, 180)
+
+            def client_buttons(shot):
+                strip = shot.crop(*banner)
+                return all(color_run(strip, color) for color in (EMPTY, RECEIVER))
+
+            frame = desktop.until_frame(client_buttons).crop(*banner)
+            source_x, _ = color_run(frame, EMPTY)
+            receiver_x, _ = color_run(frame, RECEIVER)
+
+            with DirectoryEvents(target, CREATE | MOVED_TO) as events:
+                with deadline("Second Files client did not accept the drag"):
+                    desktop.until_frame(
+                        lambda shot: FOCUS * 12 in shot.crop(receiver_x + 60, 98, 70, 28).data,
+                        trigger=lambda: desktop.pointer(
+                            f"move {source_x + 140} 113",
+                            "button left down",
+                            f"move {source_x + 150} 140",
+                            f"move {receiver_x + 140} 113",
+                        ),
+                    )
+
+                desktop.pointer("button left up")
+                assert b"drag.txt" in events.names(timeout=5)
+
+            assert (target / "drag.txt").read_text() == "Wayland drag"
+            assert (folder / "drag.txt").exists()
+        finally:
+            peer.terminate()
+            peer.wait(timeout=10)

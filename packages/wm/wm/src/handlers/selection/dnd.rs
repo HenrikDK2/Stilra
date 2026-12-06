@@ -1,6 +1,7 @@
 use super::{dnd_grab::Grab, dnd_offer::DragOffer, toplevel_drag::Extension};
 use crate::handlers::*;
 use std::sync::Mutex;
+use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wl_data_device::WlDataDevice;
 use wl_data_device_manager::DndAction;
 use wl_data_offer::WlDataOffer;
@@ -35,7 +36,7 @@ pub(crate) struct DragDrop {
 }
 
 impl State {
-    pub(crate) fn update_dnd_modifiers(&self) {
+    pub(crate) fn update_dnd_modifiers(&mut self) {
         if let Some(offer) = self
             .drag_drop
             .as_ref()
@@ -44,6 +45,35 @@ impl State {
         {
             DragOffer::modifiers(offer, self.mods[0]);
         }
+
+        self.update_dnd_cursor();
+    }
+
+    pub(super) fn update_dnd_cursor(&mut self) {
+        let Some(drag) = self.drag_drop.as_ref() else {
+            return;
+        };
+
+        if !matches!(drag.grab, Grab::Pointer(_)) || drag.source.is_none() || drag.moving.is_some()
+        {
+            return;
+        }
+
+        let action = drag
+            .target
+            .as_ref()
+            .and_then(|target| target.offer.as_ref())
+            .filter(|offer| offer.is_alive())
+            .map(DragOffer::action);
+
+        let shape = match action {
+            Some(DndAction::Copy) => Shape::Copy,
+            Some(DndAction::Move) => Shape::Move,
+            Some(DndAction::Ask) => Shape::DndAsk,
+            _ => Shape::NoDrop,
+        };
+
+        self.set_cursor_shape(shape as u32);
     }
 
     pub(super) fn start_dnd(
@@ -105,6 +135,7 @@ impl State {
             target: None,
         });
         self.update_dnd(0);
+        self.update_dnd_cursor();
     }
 
     pub(crate) fn update_dnd(&mut self, time: u32) -> bool {
@@ -127,12 +158,15 @@ impl State {
             drag.source.is_some() || drag.origin.id().same_client_as(&surface.id())
         });
 
+        let mut target_changed = false;
+
         if drag.target.as_ref().is_some_and(|target| {
             !target.device.is_alive()
                 || hit
                     .as_ref()
                     .is_none_or(|(surface, ..)| *surface != target.surface)
         }) {
+            target_changed = true;
             leave(drag.target.take().unwrap());
 
             if let Some(source) = &drag.source {
@@ -154,6 +188,7 @@ impl State {
                     .and_then(|source| DragOffer::create(device, source));
                 self.serial = self.serial.wrapping_add(1);
                 device.enter(self.serial, &surface, x, y, offer.as_ref());
+                target_changed = true;
                 drag.target = Some(Target {
                     device: device.clone(),
                     surface,
@@ -163,6 +198,10 @@ impl State {
         }
 
         self.drag_drop = Some(drag);
+
+        if target_changed {
+            self.update_dnd_cursor();
+        }
 
         true
     }
@@ -198,6 +237,10 @@ impl State {
 
     pub(super) fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
         self.position_drag_icon(drag.icon.as_ref(), None);
+
+        if matches!(drag.grab, Grab::Pointer(_)) && drag.source.is_some() && drag.moving.is_none() {
+            self.set_cursor_shape(Shape::Default as u32);
+        }
 
         let dropped = drop
             && drag.target.as_ref().is_some_and(|target| {

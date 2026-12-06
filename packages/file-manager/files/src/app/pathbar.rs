@@ -53,6 +53,16 @@ impl PathBar {
         self.crumbs.hit(x, y).cloned()
     }
 
+    pub fn drop_target(&self, x: i32, y: i32) -> Option<(Rect, &Path)> {
+        if self.edit.is_some() {
+            return None;
+        }
+
+        self.crumbs
+            .hit_region(x, y)
+            .map(|(area, path)| (area, path.as_path()))
+    }
+
     pub fn layout(&mut self, area: Rect, path: &Path, text: &mut Text) {
         self.crumbs
             .layout(area, text, path.ancestors(), crumb_label);

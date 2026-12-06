@@ -20,7 +20,7 @@ pub(super) enum Dialog {
     LargeExtract {
         focus: usize,
     },
-    Delete(Vec<PathBuf>, ConfirmDialog),
+    Delete(Kind, Vec<PathBuf>, ConfirmDialog),
     Conflict {
         details: Box<Details>,
         all: bool,
@@ -39,7 +39,15 @@ impl Dialog {
     }
 
     pub fn delete(paths: Vec<PathBuf>) -> Self {
-        Self::Delete(paths, ConfirmDialog::new().destructive())
+        Self::Delete(Kind::Delete, paths, ConfirmDialog::new().destructive())
+    }
+
+    pub fn empty_trash() -> Self {
+        Self::Delete(
+            Kind::EmptyTrash,
+            Vec::new(),
+            ConfirmDialog::new().destructive(),
+        )
     }
 
     pub fn conflict(details: Box<Details>) -> Self {
@@ -140,6 +148,12 @@ fn checkbox(card: DialogCard) -> Rect {
 }
 
 impl App {
+    pub(in crate::app) fn confirm_empty_trash(&mut self) {
+        self.ops.confirmation = Some(Dialog::empty_trash());
+        self.ops.sheet = true;
+        self.operation_damage();
+    }
+
     pub(in super::super) fn operation_key(&mut self, event: KeyEvent) -> bool {
         if self.compress_key(event) {
             return true;
@@ -157,7 +171,7 @@ impl App {
             return false;
         }
 
-        if let Some(Dialog::Delete(_, confirm)) = self.ops.confirmation.as_mut() {
+        if let Some(Dialog::Delete(_, _, confirm)) = self.ops.confirmation.as_mut() {
             if let Some(decision) = confirm.key(event.key) {
                 self.delete_decision(decision);
             }
@@ -225,7 +239,7 @@ impl App {
         let card = sheet(self.layout);
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
-            Some(Dialog::Delete(_, confirm)) => {
+            Some(Dialog::Delete(_, _, confirm)) => {
                 if let Some(decision) = confirm.hit(x, y, card.footer()) {
                     self.delete_decision(decision);
                 }
@@ -265,9 +279,9 @@ impl App {
         self.ops.sheet = self.ops.paused.is_some();
 
         if decision == Decision::Accept
-            && let Some(Dialog::Delete(paths, _)) = dialog
+            && let Some(Dialog::Delete(kind, paths, _)) = dialog
         {
-            self.enqueue(Job::new(Kind::Delete, paths, None));
+            self.enqueue(Job::new(kind, paths, None));
         }
     }
 }

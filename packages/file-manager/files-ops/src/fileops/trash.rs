@@ -8,6 +8,10 @@ use std::{
 
 use super::transfer::checkpoint;
 
+mod empty;
+pub(crate) use empty::{contains, roots};
+pub(super) use empty::{delete, empty_item, pending};
+
 pub(super) struct Stored {
     source: PathBuf,
     destination: PathBuf,
@@ -141,10 +145,8 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
 
     let shared = mount.point.join(".Trash");
     let fallback = mount.point.join(format!(".Trash-{uid}"));
-    let root = if shared
-        .symlink_metadata()
-        .is_ok_and(|metadata| metadata.is_dir() && metadata.mode() & 0o1000 != 0)
-    {
+
+    let root = if shared_directory(&shared) {
         let private = shared.join(uid.to_string());
 
         if trash_directory(&private, uid, false).is_ok() {
@@ -159,26 +161,31 @@ fn location(source: &Path, uid: u32) -> io::Result<(PathBuf, PathBuf, bool)> {
     Ok((root, original.to_owned(), false))
 }
 
+fn shared_directory(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_dir() && metadata.mode() & 0o1000 != 0)
+}
+
 fn trash_directory(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     match DirBuilder::new().mode(0o700).create(path) {
         Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-            let metadata = path.symlink_metadata()?;
-
-            // Existing home trashes may have been created with the desktop's umask.
-            // Top-directory trashes still have to be private on a shared filesystem.
-            let forbidden = if home { 0o022 } else { 0o077 };
-
-            if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & forbidden == 0 {
-                Ok(())
-            } else {
-                Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "Unsafe Trash directory",
-                ))
-            }
-        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => validate(path, uid, home),
         Err(error) => Err(error),
+    }
+}
+
+fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
+    let metadata = path.symlink_metadata()?;
+    // Existing home trashes may have been created with the desktop's umask.
+    let forbidden = if home { 0o022 } else { 0o077 };
+
+    if metadata.is_dir() && metadata.uid() == uid && metadata.mode() & forbidden == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Unsafe Trash directory",
+        ))
     }
 }
 

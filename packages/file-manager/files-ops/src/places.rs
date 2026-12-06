@@ -10,6 +10,7 @@ pub struct Place {
     pub name: String,
     pub path: PathBuf,
     pub available: bool,
+    pub trash: bool,
 }
 
 pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
@@ -39,14 +40,16 @@ pub fn places(bookmark_file: Option<PathBuf>) -> (Vec<Place>, Vec<Place>) {
         }
     }
 
-    if let Some(trash) = trash_files()
-        && let Ok(items) = fs::read_dir(&trash)
-    {
-        let count = items.count();
-
-        if count > 0 {
-            places.push(place(format!("Trash ({count})"), trash));
-        }
+    if let Some(path) = trash_files() {
+        let count = super::fileops::trash::roots()
+            .into_iter()
+            .flatten()
+            .map(|root| root.count())
+            .sum::<usize>();
+        places.push(Place {
+            trash: true,
+            ..place(format!("Trash ({count})"), path)
+        });
     }
 
     let bookmarks = bookmark_file
@@ -73,11 +76,17 @@ pub fn trash_files() -> Option<PathBuf> {
     xdg::data_home().map(|directory| directory.join("Trash/files"))
 }
 
+/// Whether a Files location belongs to the home or mounted-volume Trash.
+pub fn in_trash(path: &Path) -> bool {
+    super::fileops::trash::contains(path)
+}
+
 fn place(name: impl Into<String>, path: PathBuf) -> Place {
     let available = Path::is_dir(&path);
     Place {
         name: name.into(),
         path,
         available,
+        trash: false,
     }
 }

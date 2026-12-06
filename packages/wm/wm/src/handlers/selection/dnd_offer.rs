@@ -24,6 +24,16 @@ pub(super) struct DragOffer {
 }
 
 impl DragOffer {
+    pub(super) fn action(object: &WlDataOffer) -> DndAction {
+        let offer = object.data::<Mutex<Self>>().unwrap().lock().unwrap();
+
+        if offer.accepted {
+            offer.action
+        } else {
+            DndAction::empty()
+        }
+    }
+
     fn actions(&self) -> DndAction {
         super::dnd::source(&self.source)
             .lock()
@@ -241,5 +251,8 @@ requests!(
 
             _ => {}
         }
+
+        drop(offer);
+        state.update_dnd_cursor();
     }
 );
