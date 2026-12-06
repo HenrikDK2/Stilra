@@ -69,6 +69,8 @@ def git_revision():
 
         if command("git", "status", "--porcelain"):
             revision += " (uncommitted)"
+    except FileNotFoundError:
+        revision = "unknown"
     except sp.CalledProcessError:
         revision = "uncommitted"
 
