@@ -75,6 +75,7 @@ def run_files(desktop, folder, listed, trace):
         trace(b"files-menu-ready")
         desktop.key("Return")
         wait_for(events, folder / ".image-ran")
+        trace(b"files-keyboard-main")
 
     assert image.stat().st_mode & 0o777 == 0o700
     script.unlink()

@@ -178,6 +178,7 @@ impl SeatHandler for App {
         self.update_drop_action();
 
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
+            self.trace.emit(format_args!("files-keyboard-main"));
             self.damage.add(self.layout.path);
             self.queue_space();
             self.refresh_clipboard();
