@@ -23,6 +23,7 @@ use cache::{Cache, Key, Lookup};
 use load::Raster;
 use resolver::{Load, Resolver};
 use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
 use stilra_raster::Canvas;
 
 pub use file_symbols::FileSymbols;
@@ -56,6 +57,7 @@ pub struct Icons {
     loading: Option<(Key, Load)>,
     windows: HashMap<String, WindowIcon>,
     processes: HashMap<u32, Option<Vec<u8>>>,
+    app_images: VecDeque<(PathBuf, window::AppImageIcon)>,
 }
 
 impl Default for Icons {
@@ -70,6 +72,7 @@ impl Icons {
         let mut replacement = Self::new(theme);
         std::mem::swap(&mut self.windows, &mut replacement.windows);
         std::mem::swap(&mut self.processes, &mut replacement.processes);
+        std::mem::swap(&mut self.app_images, &mut replacement.app_images);
         *self = replacement;
     }
 
@@ -82,6 +85,7 @@ impl Icons {
             loading: None,
             windows: HashMap::new(),
             processes: HashMap::new(),
+            app_images: VecDeque::new(),
         }
     }
 

@@ -11,7 +11,7 @@ from window_tiling import FOOT, FOOT_MAP, client
 
 def dock_reflow(desktop, dock_x, dock_y):
     desktop.step("hover minimized GTK while a trailing dock tile disappears")
-    trailing_y = dock_y + 60  # One 52 logical pixel dock row at scale 1.15.
+    trailing_y = dock_y + 55  # One 48 logical pixel dock row at scale 1.15.
 
     def trailing_tile(frame):
         return frame.pixel(3, trailing_y) != frame.pixel(6, trailing_y)
@@ -65,7 +65,7 @@ def accent_outline(desktop):
 
 
 def minimize_windows(desktop, foot_tile):
-    dock_x, dock_y = 36, 245
+    dock_x, dock_y = 36, 229  # Center of the third tile at scale 1.15.
 
     def dock_marker(frame):
         return frame.pixel(3, dock_y)

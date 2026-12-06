@@ -2,6 +2,7 @@
 
 use super::*;
 use std::collections::BTreeMap;
+use std::{ffi::OsString, os::unix::ffi::OsStringExt};
 use stilra_icons::{PixelIcon, WindowIcon};
 
 #[derive(Default)]
@@ -94,6 +95,21 @@ impl WindowIcons {
     }
 }
 
+impl State {
+    fn show_panel(&mut self, origin: panel::Origin) {
+        let output = self
+            .seat
+            .keyboard_focus()
+            .or(self.seat.pointer_focus())
+            .map(|key| key.output)
+            .or_else(|| self.screens.iter().next().map(|(id, _)| id));
+
+        if let Some(screen) = output.and_then(|id| self.screens.get_mut(id)) {
+            screen.show(origin);
+        }
+    }
+}
+
 impl Dispatch<WmPanelV1, ()> for State {
     fn event(
         state: &mut Self,
@@ -105,7 +121,11 @@ impl Dispatch<WmPanelV1, ()> for State {
     ) {
         match event {
             panel::Event::LaunchStarted { id, app_id } => {
-                state.desktop.launches.started(Some(id), app_id)
+                state.desktop.launches.started(Some(id), app_id, None)
+            }
+            panel::Event::LaunchAppImageStarted { id, app_id, path } => {
+                let path = OsString::from_vec(path).into();
+                state.desktop.launches.started(Some(id), app_id, Some(path));
             }
             panel::Event::LaunchMapped { id } => state.desktop.launches.matched(id),
             panel::Event::NotificationHold { held } => state.notifications_held = held != 0,
@@ -139,17 +159,7 @@ impl Dispatch<WmPanelV1, ()> for State {
             }
             panel::Event::Show {
                 origin: wayland_client::WEnum::Value(origin),
-            } => {
-                let output = state
-                    .seat
-                    .keyboard_focus()
-                    .or(state.seat.pointer_focus())
-                    .map(|key| key.output)
-                    .or_else(|| state.screens.iter().next().map(|(id, _)| id));
-                if let Some(screen) = output.and_then(|id| state.screens.get_mut(id)) {
-                    screen.show(origin);
-                }
-            }
+            } => state.show_panel(origin),
             panel::Event::Workspace { workspace, mode } if (1..=10).contains(&workspace) => {
                 let index = workspace as usize - 1;
                 state.desktop.pending_workspace = index;

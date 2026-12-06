@@ -16,7 +16,7 @@ use stilra_ui::{
 
 /// Top of the switcher, and the pill size and pitch (design px).
 const CELL_TOP: i32 = 12;
-const CELL_PITCH: i32 = 30;
+const CELL_PITCH: i32 = 28;
 const CELL_SIZE: (i32, i32) = (40, 24);
 
 /// What the rail's variable sections show.
@@ -103,8 +103,8 @@ impl Rail {
         }
 
         let switcher_end = CELL_TOP + plan.numbers.len() as i32 * CELL_PITCH;
-        let separator_top = switcher_end + 2;
-        let dock_top = separator_top + 13;
+        let separator_top = switcher_end + 4;
+        let dock_top = separator_top + 1 + 8;
 
         for (row, app) in plan.apps.iter().enumerate() {
             add(

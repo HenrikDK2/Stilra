@@ -5,6 +5,7 @@ use crate::{desktop::Launches, text::Style};
 use std::time::Instant;
 use stilra_color::Rgba;
 use stilra_icons::Icons;
+use stilra_raster::IconKind;
 use stilra_ui::{Rect, Text, Theme};
 
 /// Logical size of an app icon inside its 44 px tile.
@@ -36,13 +37,22 @@ impl Painter<'_> {
     ) {
         if let Some(app) = rail.app_at(index) {
             let rect = rail.widgets[index].rect;
+            let badge = dock_icon_rect(rect);
 
-            self.dock_icon(rect, &app.key, icons, text, glyph);
+            if let Some(path) = launching.and_then(|(launches, _)| launches.app_image(&app.key)) {
+                if let Some(icon) = icons.app_image(path) {
+                    self.ui.pixel_icon(icon, badge);
+                } else {
+                    self.ui.glyph(index, IconKind::Executable, badge, 24, glyph);
+                }
+            } else {
+                self.dock_icon(rect, &app.key, icons, text, glyph);
+            }
 
             if let Some((launches, now)) = launching
                 && let Some(glow) = launches.glow(&app.key, now)
             {
-                glow.paint(&mut self.ui, dock_icon_rect(rect), theme);
+                glow.paint(&mut self.ui, badge, theme);
             }
         }
     }

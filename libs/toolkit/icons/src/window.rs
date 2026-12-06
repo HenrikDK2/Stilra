@@ -1,6 +1,6 @@
 //! Cached window icon sources and background AppImage extraction.
 
-use crate::{Icons, PixelIcon};
+use crate::{Icons, PixelIcon, load, pixel_icon::straight_argb};
 use std::{
     collections::HashMap,
     ffi::OsStr,
@@ -10,10 +10,29 @@ use std::{
         fd::{AsFd, BorrowedFd},
         unix::ffi::OsStrExt,
     },
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use stilra_sys::{fs::open_regular, pool::Background};
+
+const APP_IMAGE_CACHE: usize = 32;
+const APP_IMAGE_SIDE: u32 = 96;
+const LIMIT: u64 = 1 << 20;
+
+enum Job {
+    Process(u32),
+    AppImage(PathBuf),
+}
+
+enum Artwork {
+    Process(u32, Option<Vec<u8>>),
+    AppImage(PathBuf, Option<Vec<u32>>),
+}
+
+pub(super) enum AppImageIcon {
+    Pending,
+    Ready(Option<PixelIcon>),
+}
 
 /// Artwork advertised by a running app and its process fallback.
 ///
@@ -37,18 +56,40 @@ pub struct WindowIcon {
 /// icons.update_windows(Default::default(), &worker, |_| {});
 /// # Ok::<(), std::io::Error>(())
 /// ```
-pub struct ProcessIcons(Background<(u32, Option<Vec<u8>>), u32>);
+pub struct ProcessIcons(Background<Artwork, Job>);
 
 impl ProcessIcons {
     pub fn new() -> io::Result<Self> {
-        Background::with_jobs("appimage-icons", |pid| (pid, extract(pid))).map(Self)
+        Background::with_jobs("appimage-icons", |job| match job {
+            Job::Process(pid) => Artwork::Process(pid, extract(pid)),
+            Job::AppImage(path) => {
+                let pixels = app_image_pixels(&path);
+                Artwork::AppImage(path, pixels)
+            }
+        })
+        .map(Self)
     }
 
     pub fn complete(&self, icons: &mut Icons, mut changed: impl FnMut(&str)) {
         let mut results = Vec::new();
         self.0.finished(&mut results);
 
-        for (pid, bytes) in results {
+        for result in results {
+            let (pid, bytes) = match result {
+                Artwork::Process(pid, bytes) => (pid, bytes),
+                Artwork::AppImage(path, pixels) => {
+                    if let Some((_, entry)) =
+                        icons.app_images.iter_mut().find(|(key, _)| *key == path)
+                    {
+                        let side = APP_IMAGE_SIDE as usize;
+                        let icon = pixels.and_then(|pixels| PixelIcon::argb(side, side, pixels));
+                        *entry = AppImageIcon::Ready(icon);
+                    }
+
+                    continue;
+                }
+            };
+
             let Some(process) = icons.processes.get_mut(&pid) else {
                 continue;
             };
@@ -83,6 +124,37 @@ impl AsFd for ProcessIcons {
 }
 
 impl Icons {
+    /// Queue artwork for a launch, sharing results and misses by executable path.
+    pub fn request_app_image(&mut self, path: &Path, worker: &ProcessIcons) {
+        if self.app_images.iter().any(|(key, _)| key == path) {
+            return;
+        }
+
+        if self.app_images.len() == APP_IMAGE_CACHE {
+            let Some(index) = self
+                .app_images
+                .iter()
+                .position(|(_, icon)| matches!(icon, AppImageIcon::Ready(_)))
+            else {
+                return;
+            };
+
+            self.app_images.remove(index);
+        }
+
+        self.app_images
+            .push_back((path.to_owned(), AppImageIcon::Pending));
+        worker.0.submit(Job::AppImage(path.to_owned()));
+    }
+
+    /// Return the embedded artwork once the worker has loaded it.
+    pub fn app_image(&self, path: &Path) -> Option<&PixelIcon> {
+        self.app_images.iter().find_map(|(key, icon)| match icon {
+            AppImageIcon::Ready(Some(icon)) if key == path => Some(icon),
+            _ => None,
+        })
+    }
+
     /// Replace the running app sources, keeping unaffected rasters and cached process misses.
     pub fn update_windows(
         &mut self,
@@ -120,7 +192,7 @@ impl Icons {
                     self.processes.entry(source.pid)
             {
                 slot.insert(None);
-                worker.0.submit(source.pid);
+                worker.0.submit(Job::Process(source.pid));
             }
         }
 
@@ -128,8 +200,19 @@ impl Icons {
     }
 }
 
+fn app_image_pixels(path: &Path) -> Option<Vec<u32>> {
+    let file = open_regular(path).ok()?;
+    let bytes = stilra_desktop::read_app_image_icon(&file, LIMIT)?;
+    let mut raster = load::decode(&bytes, APP_IMAGE_SIDE)?;
+    raster
+        .pixels
+        .iter_mut()
+        .for_each(|pixel| *pixel = straight_argb(*pixel));
+
+    Some(raster.pixels)
+}
+
 fn extract(pid: u32) -> Option<Vec<u8>> {
-    const LIMIT: u64 = 1 << 20;
     let process = format!("/proc/{pid}");
     let exe = File::open(format!("{process}/exe")).ok();
 

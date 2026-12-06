@@ -1,6 +1,7 @@
 //! Dock launch feedback, sampled when the layer surface can draw.
 
 use super::Desktop;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_desktop::AppGroups;
 use stilra_ui::widgets::PulseGlow;
@@ -21,6 +22,7 @@ struct Launch {
     key: String,
     resolved: bool,
     first_window: Option<u64>,
+    app_image: Option<PathBuf>,
     expires: Instant,
     phase: Phase,
 }
@@ -57,7 +59,7 @@ impl Launches {
         self.items.is_empty()
     }
 
-    pub fn started(&mut self, id: Option<u32>, key: String) {
+    pub fn started(&mut self, id: Option<u32>, key: String, app_image: Option<PathBuf>) {
         if self.items.len() == MAX_LAUNCHES {
             self.items.remove(0);
         }
@@ -67,6 +69,7 @@ impl Launches {
             key,
             resolved: false,
             first_window: None,
+            app_image,
             expires: Instant::now() + self.wait,
             phase: Phase::Pending,
         });
@@ -90,6 +93,21 @@ impl Launches {
 
     pub fn contains(&self, key: &str) -> bool {
         self.items.iter().any(|launch| launch.key == key)
+    }
+
+    pub fn app_images(&self) -> impl Iterator<Item = &Path> {
+        self.items.iter().filter_map(Self::pending_app_image)
+    }
+
+    pub fn app_image(&self, key: &str) -> Option<&Path> {
+        Self::pending_app_image(self.items.iter().rev().find(|launch| launch.key == key)?)
+    }
+
+    fn pending_app_image(launch: &Launch) -> Option<&Path> {
+        match launch.phase {
+            Phase::Pending => launch.app_image.as_deref(),
+            Phase::Settling(_) => None,
+        }
     }
 
     pub fn glow(&self, key: &str, now: Instant) -> Option<PulseGlow> {
@@ -185,8 +203,13 @@ impl Desktop {
         self.next_seq
     }
 
-    pub(crate) fn local_launch_started(&mut self, app_id: &str, first_window: u64) {
-        self.launches.started(None, app_id.to_owned());
+    pub(crate) fn local_launch_started(
+        &mut self,
+        app_id: String,
+        first_window: u64,
+        app_image: Option<PathBuf>,
+    ) {
+        self.launches.started(None, app_id, app_image);
 
         if let Some(launch) = self.launches.items.last_mut() {
             launch.first_window = Some(first_window);

@@ -15,7 +15,7 @@ from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
 from input_devices import Fake
-from log_guard import LogGuard
+from log_guard import LogGuard, assert_sandbox_log_isolation
 from pulse_case import pulse
 from session_env import environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
@@ -295,25 +295,17 @@ def suite(binaries, cases):
         sys.exit(f"unknown renderers: {renderers}")
 
     if "logs" in cases:
-        # A writable mount of the target would expose this pretend host log directory.
-        target = Path(__file__).resolve().parents[2] / ".target"
-        target.mkdir(exist_ok=True)
-
-        with tempfile.TemporaryDirectory(dir=target) as host_logs:
-            marker = Path(host_logs) / "wm.log"
-            sandbox_marker = Path("/workspace/.target") / marker.relative_to(target)
-            result = subprocess.run(
-                ["scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
-                env=dict(os.environ, STILRA_LOG_DIR=host_logs),
-                capture_output=True,
-            )
-            assert result.returncode == 1, result
-            assert b"sandbox build output overlaps host state:" in result.stderr, result.stderr
-            assert not marker.exists(), marker
+        assert_sandbox_log_isolation()
 
     def isolate(case, renderer, *options):
+        sandbox_options = []
+
+        if case == "panel-dashboard":
+            sandbox_options = ["--appimage-runtime", binaries / "examples/flow-client"]
+
         argv = [
             "scripts/dev/sandbox",
+            *sandbox_options,
             sys.executable,
             __file__,
             "--worker",

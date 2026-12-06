@@ -15,7 +15,7 @@ from jeepney.io.blocking import open_dbus_connection
 from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
-from dock_launch import dock_launch
+from dock_launch import appimage_launch, dock_launch
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
@@ -50,7 +50,9 @@ def notify(connection):
 
 
 def desktop_panel(desktop):
+    panel_frost(desktop)
     dock_launch(desktop)
+    appimage_launch(desktop)
     dock_icons(desktop)
     tray(desktop)
     panel_interactions(desktop, desktop.audio)
@@ -96,6 +98,18 @@ def panel_flush(desktop):
             assert frame.pixel(column, row) != WALLPAPER, (column, row)
 
 
+def panel_frost(desktop):
+    desktop.step("see frost soften the striped wallpaper across every rail column")
+
+    with frost_backdrop(desktop, horizontal=True) as frame:
+        for column in range(RAIL_PIXELS):
+            levels = [frame.pixel(column, row)[0] for row in range(500, 530)]
+            contrast = max(levels) - min(levels)
+            assert contrast < 12, f"sharp wallpaper behind rail column {column}: {contrast}"
+
+    wallpaper_pixel(desktop)
+
+
 def window_after_panel(desktop):
     desktop.step("see the tiled window start right after the panel")
     frame = desktop.until_frame(lambda shot: shot.pixel(RAIL_PIXELS + 40, 540) != WALLPAPER)
@@ -129,14 +143,18 @@ def panel_interactions(desktop, audio):
 
     with frost_backdrop(desktop) as backdrop:
         calendar = backdrop.crop(*CALENDAR)
-        desktop.key("Super+n")
+        click(desktop, 41, backdrop.height - 43)
         frame = desktop.until_frame(lambda shot: shot.crop(*CALENDAR).max_difference(calendar) > 20)
         assert_frost(frame, backdrop, (345, 734, 72, 12))
         desktop.key("Escape")
         desktop.golden(CALENDAR, calendar, tolerance=2)
 
-    wallpaper_pixel(desktop)
-    closed = appearance(desktop, DRAWER)
+    desktop.pointer("move 650 450")
+    wallpaper = bytes(WALLPAPER) * (DRAWER[2] * DRAWER[3])
+
+    with deadline("calendar and its hover tip did not clear"):
+        closed = desktop.region(DRAWER, lambda crop: crop.data == wallpaper)
+
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
 
@@ -205,7 +223,7 @@ def keep_dock_app(desktop):
 
 def dashboard_controls(desktop, closed, audio):
     desktop.step("show battery and change dashboard volume and brightness")
-    desktop.key("Super+s")
+    click(desktop, 41, 985)
     changed(desktop, DRAWER, closed)
     # The dashboard is bottom anchored. Its rows are measured in logical
     # pixels and compositor frames and pointer events use physical pixels.

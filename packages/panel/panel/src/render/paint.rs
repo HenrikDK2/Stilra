@@ -272,9 +272,10 @@ fn paint_clock(
         let label = std::str::from_utf8(&time[..hour.len() + 3]).unwrap_or_default();
         brush.label(label, Style::CompactTime, rect, colors.text);
     } else {
-        let half = rect.height / 2;
-        let hours = Rect::new(rect.x, rect.y, rect.width, half);
-        let minutes = Rect::new(rect.x, rect.y + half, rect.width, half);
+        let line_height = 20;
+        let top = rect.y + (rect.height - 2 * line_height) / 2;
+        let hours = Rect::new(rect.x, top, rect.width, line_height);
+        let minutes = Rect::new(rect.x, top + line_height, rect.width, line_height);
         brush.label(hour, Style::Time, hours, colors.text);
         brush.label(minute, Style::Time, minutes, colors.detail);
     }

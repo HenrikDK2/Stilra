@@ -28,11 +28,16 @@ after enabling the secondary, then checks the primary again after disabling it.
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
+It measures equal tray row pitch, horizontal centering, and equal space on both
+sides of the lower divider at scale 1.15.
 It checks dock pixels for an unintegrated AppImage's embedded icon and for a
 window-supplied icon that takes priority over that embedded icon.
+It runs an AppImage from Files, holds the first window, and checks for embedded
+pixels in the pulsing launch tile before releasing the window to map.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
+It checks that frost softens striped wallpaper across every rail column at scale 1.15.
 It launches foot from the dock and closes it after restarting the panel.
 It hovers a dock app with two GTK windows
 on separate workspaces, checks both preview frames and the absence of a share

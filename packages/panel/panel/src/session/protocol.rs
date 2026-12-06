@@ -1,4 +1,5 @@
 use crate::{Result, Screen, desktop, drawer, input, live, services};
+use std::path::PathBuf;
 use stilra_app::{Frost, LayerViews, Mailbox, Runtime};
 use stilra_wlclient::{Globals, LayerHandler, OutputHandler, Outputs, Size};
 use wayland_client::{
@@ -20,11 +21,13 @@ stilra_wlclient::delegate_layer!(State);
 wayland_client::delegate_dispatch!(State:
     [wayland_client::protocol::wl_output::WlOutput: u32] => Outputs);
 
+type DockLaunch = (String, u64, Option<PathBuf>);
+
 pub(crate) struct State {
     pub(crate) activation: Option<stilra_wlclient::activation::Activation<State>>,
     pub(crate) frost: Frost,
     pub(crate) desktop: desktop::Desktop,
-    pub(crate) dock_launches: Mailbox<(String, u64)>,
+    pub(crate) dock_launches: Mailbox<DockLaunch>,
     pub(crate) live: live::Capture,
     pub(crate) panel: Option<stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1>,
     pub(crate) color: services::Color,
@@ -46,16 +49,20 @@ pub(crate) struct State {
 impl State {
     pub(crate) fn watch_dock_launches(
         runtime: &mut Runtime<'_, Self>,
-    ) -> Result<Mailbox<(String, u64)>> {
-        runtime.model_mailbox(|state: &mut Self, (app_id, first_window): (String, u64)| {
-            state.desktop.local_launch_started(&app_id, first_window);
-        })
+    ) -> Result<Mailbox<DockLaunch>> {
+        runtime.model_mailbox(
+            |state: &mut Self, (app_id, first_window, app_image): DockLaunch| {
+                state
+                    .desktop
+                    .local_launch_started(app_id, first_window, app_image);
+            },
+        )
     }
 
     pub(crate) fn new(
         globals: &Globals,
         queue: &QueueHandle<Self>,
-        dock_launches: Mailbox<(String, u64)>,
+        dock_launches: Mailbox<DockLaunch>,
     ) -> Result<Self> {
         let compositor = globals.bind(queue, 4)?;
         let mut state = Self {

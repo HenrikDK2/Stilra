@@ -44,7 +44,7 @@ impl State {
             .blur
             .commit_slot(s.sub.is_some())
             .take()
-            .is_some_and(|region| s.blur.apply(&region));
+            .is_some_and(|region| s.blur.apply(&region, s.scale));
 
         let alpha_changed = s
             .alpha_modifier

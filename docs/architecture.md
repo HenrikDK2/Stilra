@@ -80,7 +80,7 @@ libs/                shared libraries
   protocol/
     wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility and request dispatch declarations
     x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms and metadata
-    panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1
+    panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1 and activation launch metadata
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings and opt-in damage-driven thumbnail client
     dbus/            lib `stilra-dbus`: D-Bus wire client, optional Unix FD passing, object server and RTKit requests
     pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine

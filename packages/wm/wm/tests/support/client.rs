@@ -104,7 +104,7 @@ mod toplevel_drag_client;
 mod window_client;
 #[expect(clippy::too_many_lines, reason = "quality backlog: client setup")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mode = std::env::args().nth(1).unwrap();
+    let mode = std::env::args().nth(1).unwrap_or_default();
 
     if let Some(result) = modes::run(&mode) {
         return result;

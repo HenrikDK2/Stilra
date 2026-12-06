@@ -1,6 +1,6 @@
 //! Request a compositor activation token without blocking the event loop.
 
-use std::sync::Mutex;
+use std::{os::unix::ffi::OsStrExt, path::Path, sync::Mutex};
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -13,6 +13,7 @@ use wayland_protocols::xdg::activation::v1::client::{
 };
 
 use crate::Globals;
+use metadata_protocol::WmLaunchMetadataV1;
 
 type Callback<D> = Box<dyn FnOnce(&mut D, &str) + Send + Sync>;
 
@@ -29,16 +30,20 @@ pub struct PendingActivation<D>(Mutex<Option<Callback<D>>>);
 /// ```
 pub struct Activation<D> {
     protocol: XdgActivationV1,
+    metadata: Option<WmLaunchMetadataV1>,
     queue: QueueHandle<D>,
 }
 
 impl<D: 'static> Activation<D>
 where
-    D: Dispatch<XdgActivationV1, ()> + Dispatch<XdgActivationTokenV1, PendingActivation<D>>,
+    D: Dispatch<XdgActivationV1, ()>
+        + Dispatch<XdgActivationTokenV1, PendingActivation<D>>
+        + Dispatch<WmLaunchMetadataV1, ()>,
 {
     pub fn bind(globals: &Globals, queue: &QueueHandle<D>) -> Option<Self> {
         Some(Self {
             protocol: globals.bind(queue, 1).ok()?,
+            metadata: globals.bind(queue, 1).ok(),
             queue: queue.clone(),
         })
     }
@@ -49,6 +54,18 @@ where
         serial: u32,
         surface: Option<&WlSurface>,
         app_id: &str,
+        done: impl FnOnce(&mut D, &str) + Send + Sync + 'static,
+    ) {
+        self.request_with_app_image(seat, serial, surface, (app_id, None), done);
+    }
+
+    /// Also tell Stilra which AppImage will run so the shell can show its artwork.
+    pub fn request_with_app_image(
+        &self,
+        seat: &WlSeat,
+        serial: u32,
+        surface: Option<&WlSurface>,
+        (app_id, app_image): (&str, Option<&Path>),
         done: impl FnOnce(&mut D, &str) + Send + Sync + 'static,
     ) {
         let token = self.protocol.get_activation_token(
@@ -62,7 +79,23 @@ where
             token.set_surface(surface);
         }
 
+        if let (Some(metadata), Some(path)) = (&self.metadata, app_image) {
+            metadata.set_app_image(&token, path.as_os_str().as_bytes().to_vec());
+        }
+
         token.commit();
+    }
+}
+
+impl<D: Dispatch<WmLaunchMetadataV1, ()>> Dispatch<WmLaunchMetadataV1, (), D> for Activation<D> {
+    fn event(
+        _: &mut D,
+        _: &WmLaunchMetadataV1,
+        _: metadata_protocol::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<D>,
+    ) {
     }
 }
 
@@ -104,6 +137,9 @@ where
 }
 
 #[doc(hidden)]
+pub use stilra_panel_protocol::panel::wm_launch_metadata_v1 as metadata_protocol;
+
+#[doc(hidden)]
 pub use wayland_protocols::xdg::activation::v1::client::{
     xdg_activation_token_v1 as token_protocol, xdg_activation_v1 as protocol,
 };
@@ -114,14 +150,17 @@ macro_rules! delegate_activation {
     ($state:ty) => {
         const _: () = {
             use $crate::activation::{
-                Activation, PendingActivation, protocol::XdgActivationV1,
-                token_protocol::XdgActivationTokenV1,
+                Activation, PendingActivation, metadata_protocol::WmLaunchMetadataV1,
+                protocol::XdgActivationV1, token_protocol::XdgActivationTokenV1,
             };
             $crate::wayland_client::delegate_dispatch! {
                 $state: [XdgActivationV1: ()] => Activation<$state>
             }
             $crate::wayland_client::delegate_dispatch! {
                 $state: [XdgActivationTokenV1: PendingActivation<$state>] => Activation<$state>
+            }
+            $crate::wayland_client::delegate_dispatch! {
+                $state: [WmLaunchMetadataV1: ()] => Activation<$state>
             }
         };
     };

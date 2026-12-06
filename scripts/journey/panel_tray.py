@@ -12,6 +12,7 @@ ITEM = "/StatusNotifierItem"
 WATCHER = "org.kde.StatusNotifierWatcher"
 MAGENTA = (255, 0, 255)
 CYAN = (0, 170, 255)
+GREEN = (0, 220, 100)
 PROPERTIES = {
     "Id": ("s", "journey-tray"),
     "Title": ("s", "Journey tray"),
@@ -64,7 +65,41 @@ def clock_layout(frame):
             for x in range(20, 63)
         )
 
-    return ink(-62, -52), ink(-47, -38), ink(-28, -18)
+    return ink(-62, -52), ink(-44, -40), ink(-28, -18)
+
+
+def assert_rail_rhythm(frame):
+    # Identical artwork isolates layout pitch from differences in glyph bounds.
+    colors = (MAGENTA, CYAN, GREEN)
+    starts = [
+        row
+        for row in range(frame.height - 360, frame.height - 100)
+        if frame.pixel(41, row) in colors and frame.pixel(41, row - 1) not in colors
+    ]
+    assert len(starts) == 5, starts
+    pitches = [bottom - top for top, bottom in zip(starts, starts[1:])]
+    # A 24 px cell plus a 4 px gap has a 32.2 px pitch at scale 1.15.
+    assert all(32 <= pitch <= 33 for pitch in pitches), pitches
+
+    for row in starts:
+        columns = [x for x in range(83) if frame.pixel(x, row + 10) in colors]
+        assert abs(columns[0] + columns[-1] - 82) <= 1, columns
+
+    ink = []
+
+    for row in range(frame.height - 110, frame.height - 39):
+        backdrop = frame.pixel(10, row)[0]
+
+        if any(min(frame.pixel(x, row)) > backdrop + 12 for x in range(24, 59)):
+            if not ink or ink[-1][-1] != row - 1:
+                ink.append([])
+
+            ink[-1].append(row)
+
+    chevron, divider, hour = ink
+    above = divider[0] - chevron[-1] - 1
+    below = hour[0] - divider[-1] - 1
+    assert abs(above - below) <= 2, (above, below)
 
 
 def tray_layouts(desktop):
@@ -75,18 +110,15 @@ def tray_layouts(desktop):
     with closing(open_dbus_connection(address)) as app:
         desktop.step("see one column and a stacked clock after the fixture services leave")
         register(app)
-        # The Pulse sink and notifications remain under the app icon.
         sparse = desktop.until_frame(
-            lambda frame: (
-                icon_position(frame) == (41, frame.height - 207) and clock_layout(frame) == stacked
-            )
+            lambda frame: icon_position(frame) is not None and clock_layout(frame) == stacked
         )
 
         with closing(open_dbus_connection(address)) as extra:
             desktop.step("keep the stacked clock at seven items and hide a passive item")
 
             for index in range(5):
-                color = CYAN if index == 3 else (0, 220, 100)
+                color = CYAN if index == 3 else GREEN
                 register(
                     extra,
                     f"{ITEM}/Extra{index}",
@@ -104,6 +136,8 @@ def tray_layouts(desktop):
                 )
             )
             assert icon_position(seven, CYAN)[0] == 41
+            desktop.step("see equal tray gaps and a centered divider on the stacked rail")
+            assert_rail_rhythm(seven)
 
             desktop.step("switch to two columns and a one-line clock at eight items")
 

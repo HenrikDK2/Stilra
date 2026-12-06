@@ -67,6 +67,10 @@ impl State {
             return;
         }
 
+        for path in self.desktop.launches.app_images() {
+            content.icons.request_app_image(path, worker);
+        }
+
         if content.measure {
             // Flows wait for this line: the rail now reflects the window count.
             eprintln!("desktop windows {}", self.desktop.window_count());

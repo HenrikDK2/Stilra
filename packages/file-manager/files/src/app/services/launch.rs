@@ -33,11 +33,12 @@ impl App {
 
         if let (Some(activation), Some(seat)) = (&self.window.activation, self.seat.wl_seat()) {
             let app_id = launch.id().to_owned();
-            activation.request(
+            let app_image = launch.app_image().map(Path::to_owned);
+            activation.request_with_app_image(
                 seat,
                 self.seat.serial(),
                 Some(self.window.role.surface()),
-                &app_id,
+                (&app_id, app_image.as_deref()),
                 move |app, token| app.launch_prepared(launch.activation_token(token)),
             );
             return;
