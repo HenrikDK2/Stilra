@@ -134,6 +134,7 @@ scripts/journey/polkit_cases.py
 scripts/journey/portal_cases.py
 scripts/journey/pulse_case.py
 scripts/journey/screenshot.py
+scripts/journey/session_env.py
 scripts/journey/shell_cases.py
 scripts/journey/visuals.py
 scripts/journey/windows.py
