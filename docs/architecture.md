@@ -119,6 +119,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     launch_survival.py  app lifetime across Files and panel exits
     apps.py          terminal, launcher, browser and application logs
+    files_launch.py  run scripts, AppImages and a real terminal from Files
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance

@@ -46,24 +46,3 @@ def launched_foot(desktop, app_id, trigger):
             assert select.select([fd], [], [], 5)[0], "Foot did not exit after SIGTERM"
 
         os.close(fd)
-
-
-def install_run_app(home):
-    launches = home / "04-Launch"
-    launches.mkdir()
-    script = launches / "Run foot"
-    script.write_text("#!/bin/sh\nexec foot -a files-launch-survivor\n")
-    script.chmod(0o700)
-
-
-def keep_run_app(desktop, open_folder, listed, process):
-    desktop.step("run foot from Files and close Files")
-    folder = desktop.home / "04-Launch"
-    open_folder(desktop, folder, listed, row=4)
-
-    with launched_foot(desktop, "files-launch-survivor", lambda: desktop.key("Home", "Return")):
-        desktop.key("Super+Shift+2", "Ctrl+w")
-        assert process.wait(timeout=5) == 0
-        desktop.key("Super+2")
-
-    desktop.key("Super+1")
