@@ -13,8 +13,6 @@ const MAX_TITLES: usize = 8;
 const ROW_HEIGHT: i32 = 28;
 const PADDING: i32 = 6;
 const WIDTH: i32 = 240;
-/// Space the notch takes left of the body.
-const NOTCH: i32 = 12;
 
 #[derive(Clone)]
 pub enum MenuAction {
@@ -119,9 +117,9 @@ impl AppMenu {
         }
     }
 
-    /// Popup size including the notch.
+    /// Popup size.
     pub fn size(&self) -> (i32, i32) {
-        (WIDTH + NOTCH, self.view.actions_height(self.rows.len()))
+        (WIDTH, self.view.actions_height(self.rows.len()))
     }
 }
 

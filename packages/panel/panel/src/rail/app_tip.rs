@@ -13,11 +13,11 @@ pub struct Tip {
 }
 
 impl Tip {
-    /// Popup size including the notch.
+    /// Popup size.
     pub fn size(&self) -> (i32, i32) {
         let characters = self.name.chars().count().max(11) as i32;
 
-        ((characters * 8 + 28).clamp(120, 300) + 12, 52)
+        ((characters * 8 + 28).clamp(120, 300), 52)
     }
 
     /// Second line of the tooltip.

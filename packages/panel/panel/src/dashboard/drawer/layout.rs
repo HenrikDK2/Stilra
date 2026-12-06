@@ -70,8 +70,8 @@ const MEDIA_HEIGHT: i32 = 60;
 const ROW_HEIGHT: i32 = 48;
 /// Width of the content column inside the glass; the glass starts right of the rail.
 const CONTENT_WIDTH: i32 = 304;
-const CONTENT_X: i32 = 94;
-const GLASS_X: i32 = 80;
+const CONTENT_X: i32 = 86;
+const GLASS_X: i32 = 72;
 const GLASS_WIDTH: i32 = 332;
 /// Height of the note shown when no control exists.
 pub const EMPTY_HEIGHT: i32 = 36;

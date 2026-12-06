@@ -2,18 +2,17 @@
 
 [Mockup](mockup.html) (`?state=expanded` or `?state=rail`), [status render](dark.png), [clock render](expanded.png). See [rail](rail.md) and [dashboard](dashboard.md) for controls.
 
-- Rail: 72 px wide, 8 px top/bottom/left margins. Top to bottom: workspace pills, separator, app tiles, flexible gap, LIVE chip, status, clock. Hide trailing app tiles that overlap the chip or status.
-- Drawer: bottom anchored, 332 px wide, 8 px from rail, height fits content. Popovers: 304 px wide.
-- Spacing: 4 px grid, steps 2/4/6/8/10/12/14 px. Drawer padding 14 px, card gaps 8 px, card padding 12 px. Radii: surfaces 20 px, popovers 18 px, cards/tiles 14 px, buttons/cells 8–10 px.
+- Rail: 72 px wide, flush with the left edge and full height, square, no margins or shadow. Top to bottom: workspace pills, separator, app tiles, flexible gap, LIVE chip, status, clock. Hide trailing app tiles that overlap the chip or status.
+- Drawer: bottom anchored, 332 px wide, attached to the rail, height fits content. Popovers: 304 px wide, attached to the rail.
+- Spacing: 4 px grid, steps 2/4/6/8/10/12/14 px. Drawer padding 14 px, card gaps 8 px, card padding 12 px. Radii: rail, drawer and popovers 0 px, cards/tiles 14 px, buttons/cells 8–10 px.
 - Type: Inter, Cantarell, Noto Sans, system-ui. Noto Sans Mono for numbers, workspaces and time. Clock: 46 px light/accent colon in drawer, 20 px mono semibold on rail. Headings 13–14 px/650, body 12.5–13 px, secondary 11–11.5 px, labels 10–10.5 px.
-- Glass: 28 px blur, 1.5 saturation, 1 px border and inner top highlight, opacity 0.78–0.94. Shadows: `0 18px 50px` on surfaces, `0 14px 36px` on popovers.
-- States: 8–9% hover tint, 2 px focus outline with 2 px offset. Empty workspace: 3.5% fill, hairline, text-3. Occupied: 10–11% fill, text-1, 4 px dot. Active: accent fill. Toggle icons: accent on, neutral off, muted slash unavailable. Open disclosure, output selector and popup owner: accent tint and 1.5 px inset ring. Drawer trigger stays tinted.
+- Glass: 28 px blur, 1.5 saturation, 1 px border and inner top highlight, opacity 0.78–0.94.- States: 8–9% hover tint, 2 px focus outline with 2 px offset. Empty workspace: 3.5% fill, hairline, text-3. Occupied: 10–11% fill, text-1, 4 px dot. Active: accent fill. Toggle icons: accent on, neutral off, muted slash unavailable. Open disclosure, output selector and popup owner: accent tint and 1.5 px inset ring. Drawer trigger stays tinted.
 
 [Theme tokens](../../../libs/toolkit/ui/src/default-theme.conf).
 
 ## Panel behavior
 
-- Surfaces: rail reserves 80 px (margin 8 + `exclusive_zone` 72; wm adds the anchored-edge margin to the zone), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets the rounded glass (20 px corners, rows of rectangles) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
+- Surfaces: rail reserves 72 px (`exclusive_zone` 72, no margin), LEFT|TOP|BOTTOM anchor. Drawer opens by resizing the same layer surface (no reflow). Popovers and workspace preview are `xdg_popup` children. Blur behind glass: the rail sets its whole surface (one rectangle) as `ext_background_effect_manager_v1` blur region when blur is advertised, else plain glass; it re-sets it when the surface height or the capability changes.
 - Wayland: `ext_workspace_manager_v1` supplies workspaces; `zwlr_foreign_toplevel_manager_v1` supplies windows, focus and activation; `ext_foreign_toplevel_list_v1` supplies title, app ID and stable per-map ID. Both window lists include managed XWayland windows. wm ignores minimize. Private `wm_panel_v1` supplies layout sketches, tiling modes and mode toggles.
 - Services: clock and calendar read TZif from `/etc/localtime`. In-house D-Bus clients use NetworkManager (Wi-Fi and Ethernet devices), BlueZ (adapter), UPower (aggregate battery), logind and sysfs (backlight), MPRIS (player). Panel owns `org.freedesktop.Notifications`. Volume uses a PipeWire Pulse sink. On disconnect or absent startup socket, inotify triggers reconnection and resync on appearance.
 - Hardware and service availability updates rail and dashboard controls live, with no gaps, timers or polling. Do not disturb and notification controls require the notification service. The system tile is always present.

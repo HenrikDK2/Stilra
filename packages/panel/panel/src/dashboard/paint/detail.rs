@@ -1,6 +1,5 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
-use stilra_color::Rgba;
 
 impl Painter<'_> {
     pub fn media_title(
@@ -13,7 +12,7 @@ impl Painter<'_> {
         const LINES_PER_PAGE: usize = 3;
         const LINE_HEIGHT: i32 = 20;
         let theme = &content.config.theme;
-        self.brush(&mut content.text, theme).popover(rect, 18, true);
+        self.brush(&mut content.text, theme).popover(rect, 0, true);
         let width = rect.width - 24;
         let style = stilra_ui::text::Style::from(Style::Title).scaled(self.scale);
         let lines = content
@@ -51,33 +50,6 @@ impl Painter<'_> {
         }
     }
 
-    pub fn notch(&mut self, width: i32, center: i32, rgba: Rgba) {
-        use stilra_raster::{Color, FillRule, Mask, Path};
-        let extent = self.scale.physical(width);
-
-        if extent <= 0 {
-            return;
-        }
-
-        let mask = self.notch.get_or_insert_with(|| {
-            let mut path = Path::new();
-            let side = extent as f32;
-            path.move_to(side, 0.);
-            path.line_to(0., side * 0.5);
-            path.line_to(side, side);
-            path.close();
-            let mut mask = Mask::new(extent as usize, extent as usize);
-            mask.fill(&path, FillRule::NonZero);
-            mask
-        });
-        self.ui.canvas.composite(
-            mask,
-            0,
-            self.scale.physical(center) - extent / 2,
-            Color::from(rgba),
-        );
-    }
-
     pub fn detail(
         &mut self,
         rect: Rect,
@@ -87,7 +59,7 @@ impl Painter<'_> {
     ) {
         use crate::popup::Detail;
         let theme = &content.config.theme;
-        self.brush(&mut content.text, theme).popover(rect, 18, true);
+        self.brush(&mut content.text, theme).popover(rect, 0, true);
         let mut label = |value: &str, y, color| {
             let area = Rect::new(rect.x + 12, y, rect.width - 24, 24);
 

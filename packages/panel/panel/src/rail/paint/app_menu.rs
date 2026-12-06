@@ -7,7 +7,7 @@ impl Painter<'_> {
     pub fn app_menu(&mut self, body: Rect, menu: &AppMenu, content: &mut Content) {
         let theme = &content.config.theme;
 
-        self.brush(&mut content.text, theme).popover(body, 14, true);
+        self.brush(&mut content.text, theme).popover(body, 0, true);
 
         menu.view
             .paint_actions(body, menu.rows.len(), |index, rect, state| {

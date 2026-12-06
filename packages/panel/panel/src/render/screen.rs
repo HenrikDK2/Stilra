@@ -137,7 +137,7 @@ impl stilra_app::OutputModel for Screen {
 impl Screen {
     pub fn resize(&self, drawer: bool) {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
-            role.set_size(if drawer { 412 } else { 72 }, 0);
+            role.set_size(if drawer { 404 } else { 72 }, 0);
             surface.commit()
         }
     }

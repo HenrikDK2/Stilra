@@ -64,7 +64,7 @@ Empty state, nothing installed and nothing running: no tiles, no separator; swit
 
 ## Popups
 
-All rail popups are `xdg_popup` children of the rail layer surface: 10 px right of the rail, vertically centered on the control, 12 px notch aimed at it, constraint adjustment flip/slide so they stay on the output. Only one rail popup at a time; opening another replaces it.
+All rail popups are `xdg_popup` children of the rail layer surface: attached to the rail's right edge, square, vertically centered on the control, constraint adjustment flip/slide so they stay on the output. Only one rail popup at a time; opening another replaces it.
 
 | Popup | Opens | Contents | Click inside | Closes |
 | --- | --- | --- | --- | --- |

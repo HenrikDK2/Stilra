@@ -15,7 +15,7 @@ impl Painter<'_> {
             week_numbers: calendar.week_numbers,
         };
 
-        self.brush(&mut content.text, theme).popover(body, 18, true);
+        self.brush(&mut content.text, theme).popover(body, 0, true);
 
         self.calendar_time(content, &geometry);
         let theme = &content.config.theme;
