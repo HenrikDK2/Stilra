@@ -100,6 +100,7 @@ pub(super) fn window(
         input: Default::default(),
         filter: Default::default(),
         menu: None,
+        properties: None,
         flash: Default::default(),
         property_watch: files_ops::properties::PropertyWatch::new().ok(),
         ops: Default::default(),
@@ -211,6 +212,7 @@ impl App {
         }
 
         self.paint_drag()?;
+        self.paint_properties()?;
 
         if (self.window.first_frame >= window::FirstFrame::Submitted
             || !self.services.places_pending)

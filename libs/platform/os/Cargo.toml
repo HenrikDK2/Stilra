@@ -3,5 +3,8 @@ name = "stilra-os"
 version.workspace = true
 edition.workspace = true
 
+[dependencies]
+stilra-sys.workspace = true
+
 [lints]
 workspace = true

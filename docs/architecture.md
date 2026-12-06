@@ -51,10 +51,12 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager
+      src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes
       src/fileops/trash/empty.rs  mounted Trash enumeration, counts and deletion
+      src/properties/  live selection metadata, previews and properties tasks
 libs/                shared libraries
   platform/
     display/         lib `stilra-display`: EDID, CTA and DisplayID capabilities, luminance overrides and DRM HDR metadata encoding
@@ -63,6 +65,7 @@ libs/                shared libraries
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
+      src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
     input/           lib `stilra-input`: pointing device logic without I/O
@@ -86,6 +89,7 @@ libs/                shared libraries
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
       src/widgets/  themed controls, including tooltip content, list choices, drag feedback and file removal menu rows
+      src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)

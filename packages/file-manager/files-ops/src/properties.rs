@@ -1,137 +1,202 @@
+mod details;
 mod watch;
 
 use std::{
-    fs::{self, File},
-    io::{self, Read},
+    fs, io,
     os::unix::fs::MetadataExt,
-    path::Path,
-    sync::Arc,
+    path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicBool},
 };
 
-use stilra_image::ImageMetadata;
-use stilra_os::mountinfo;
+use stilra_os::{file_usage::Usage, permissions};
+use stilra_sys::{fs::Space, rename};
+
+use crate::apps::Choices;
 pub use watch::{PropertyLease, PropertyWatch};
 
+/// One dialog's asynchronously loaded metadata and editable state.
 pub struct Properties {
-    pub bytes: u64,
-    pub files: u64,
-    pub folders: u64,
-    pub incomplete: bool,
-    pub modified: i64,
-    pub mode: u32,
+    pub entries: Vec<Entry>,
+    pub choices: Option<Choices>,
+    pub mime_description: Option<String>,
+    pub accounts: Accounts,
     pub details: Vec<String>,
-    pub lease: Option<PropertyLease>,
+    pub storage: Vec<Storage>,
+    pub preview: Option<stilra_image::Image>,
+}
+
+pub struct Entry {
+    pub mode: u32,
+    pub uid: u32,
+    pub gid: u32,
+    pub directory: bool,
+    pub regular: bool,
+    pub created: Option<i64>,
+    pub modified: i64,
+    pub accessed: i64,
+    pub link: Option<PathBuf>,
+}
+
+#[derive(Default)]
+pub struct Accounts {
+    pub users: Vec<(u32, String)>,
+    pub groups: Vec<(u32, String)>,
+}
+
+pub struct Storage {
+    pub filesystem: String,
+    pub mount: PathBuf,
+    pub device: PathBuf,
+    pub drive: Option<String>,
+    pub space: Option<Space>,
+}
+
+pub enum Edit {
+    Rename(PathBuf, String),
+    Default(String, Box<stilra_desktop::DesktopEntry>),
+    Mode {
+        paths: Vec<PathBuf>,
+        mask: u32,
+        mode: u32,
+        recursive: bool,
+    },
+    Owner {
+        paths: Vec<PathBuf>,
+        uid: Option<u32>,
+        gid: Option<u32>,
+        recursive: bool,
+    },
+    Checksum(PathBuf, Checksum),
+}
+
+#[derive(Clone, Copy)]
+pub enum Checksum {
+    Sha256,
+    Md5,
+}
+
+pub enum Edited {
+    Renamed(PathBuf),
+    Default,
+    Permissions,
+    Ownership,
+    Checksum(String),
+}
+
+impl Edit {
+    pub fn run(self) -> io::Result<Edited> {
+        match self {
+            Self::Rename(source, name) => {
+                if name.is_empty() || name == "." || name == ".." || name.contains('/') {
+                    return Err(io::Error::other("Enter a single file name"));
+                }
+
+                let destination = source.with_file_name(name);
+                rename::exclusive(&source, &destination)?;
+                Ok(Edited::Renamed(destination))
+            }
+            Self::Default(mime, app) => {
+                stilra_desktop::MimeHandlers::set_default(&mime, &app)?;
+                Ok(Edited::Default)
+            }
+            Self::Mode {
+                paths,
+                mask,
+                mode,
+                recursive,
+            } => {
+                permissions::apply(&paths, mask, mode, recursive)?;
+                Ok(Edited::Permissions)
+            }
+            Self::Owner {
+                paths,
+                uid,
+                gid,
+                recursive,
+            } => {
+                permissions::change_owner(&paths, uid, gid, recursive)?;
+                Ok(Edited::Ownership)
+            }
+            Self::Checksum(path, algorithm) => {
+                details::checksum(&path, algorithm).map(Edited::Checksum)
+            }
+        }
+    }
 }
 
 impl Properties {
-    pub fn read(path: &Path, watch: Option<Arc<PropertyWatch>>) -> io::Result<Self> {
-        let metadata = fs::symlink_metadata(path)?;
-        let mut properties = Self {
-            bytes: metadata.len(),
-            files: 0,
-            folders: 0,
-            incomplete: false,
-            modified: metadata.mtime(),
-            mode: metadata.mode(),
-            details: Vec::new(),
-            lease: watch.map(PropertyLease::new),
+    pub fn read(paths: &[PathBuf]) -> io::Result<Self> {
+        let entries = paths
+            .iter()
+            .map(|path| Entry::read(path))
+            .collect::<io::Result<Vec<_>>>()?;
+
+        let regular = match (paths, entries.as_slice()) {
+            ([path], [entry]) if entry.regular => Some(path.as_path()),
+            _ => None,
         };
 
-        if metadata.is_dir() {
-            properties.bytes = 0;
-            properties.sum(path);
-        } else if metadata.is_file() {
-            properties.image(path);
-        }
+        let choices = regular.map(Choices::load);
+        let mime_description = choices
+            .as_ref()
+            .and_then(|choices| stilra_desktop::MimeGlobs::description(&choices.mime));
+        let (details, preview) = regular.zip(choices.as_ref()).map_or_else(
+            || (Vec::new(), None),
+            |(path, choices)| details::read(path, &choices.mime),
+        );
 
-        if let Ok(source) = fs::read("/proc/self/mountinfo") {
-            let mount = mountinfo::parse(&source)
-                .filter(|mount| path.starts_with(&mount.point))
-                .max_by_key(|mount| mount.point.as_os_str().len());
-
-            if let Some(mount) = mount {
-                properties
-                    .details
-                    .push(format!("Filesystem  {}", mount.filesystem));
-                properties
-                    .details
-                    .push(format!("Mount  {}", mount.point.display()));
-                let id = format!("{}:{}", mount.device[0], mount.device[1]);
-
-                if let Some(model) = drive_model(&id) {
-                    properties.details.push(format!("Drive  {model}"));
-                }
-            }
-        }
-
-        Ok(properties)
+        Ok(Self {
+            entries,
+            choices,
+            mime_description,
+            accounts: Accounts {
+                users: details::accounts("passwd"),
+                groups: details::accounts("group"),
+            },
+            details,
+            preview,
+            storage: details::storage(paths),
+        })
     }
 
-    fn sum(&mut self, root: &Path) {
-        let mut pending = vec![root.to_owned()];
-
-        while let Some(path) = pending.pop() {
-            if let Some(lease) = &mut self.lease {
-                lease.add(&path);
+    pub fn scan(
+        paths: &[PathBuf],
+        stop: &AtomicBool,
+        watch: Option<Arc<PropertyWatch>>,
+        progress: impl FnMut(Usage),
+    ) -> (Usage, Option<PropertyLease>) {
+        let mut lease = watch.map(PropertyLease::new);
+        let usage = Usage::scan(paths, stop, progress, |directory| {
+            if let Some(lease) = &mut lease {
+                lease.add(directory);
             }
+        });
 
-            let Ok(entries) = fs::read_dir(path) else {
-                self.incomplete = true;
-                continue;
-            };
-
-            for entry in entries {
-                let Ok(entry) = entry else {
-                    self.incomplete = true;
-                    continue;
-                };
-
-                let Ok(metadata) = entry.metadata() else {
-                    self.incomplete = true;
-                    continue;
-                };
-
-                if metadata.is_dir() {
-                    self.folders += 1;
-                    pending.push(entry.path());
-                } else {
-                    self.files += 1;
-                    self.bytes = self.bytes.saturating_add(metadata.len());
-                }
-            }
-        }
-    }
-
-    fn image(&mut self, path: &Path) {
-        let mut header = Vec::new();
-
-        if File::open(path)
-            .and_then(|file| file.take(256 * 1024).read_to_end(&mut header))
-            .is_ok()
-            && let Some(image) = ImageMetadata::read(&header)
-        {
-            self.details
-                .push(format!("Image  {} × {}", image.width, image.height));
-
-            if let Some(exif) = image.exif {
-                self.details
-                    .extend(exif.date_time_original.map(|date| format!("Taken  {date}")));
-                self.details
-                    .extend(exif.model.map(|camera| format!("Camera  {camera}")));
-            }
-        }
+        (usage, lease)
     }
 }
 
-fn drive_model(id: &str) -> Option<String> {
-    let block = fs::canonicalize(Path::new("/sys/dev/block").join(id)).ok()?;
+impl Entry {
+    fn read(path: &Path) -> io::Result<Self> {
+        let metadata = fs::symlink_metadata(path)?;
 
-    let disk = if block.join("partition").exists() {
-        block.parent()?
-    } else {
-        &block
-    };
-    let model = fs::read_to_string(disk.join("device/model")).ok()?;
-
-    Some(model.trim().to_owned())
+        Ok(Self {
+            mode: metadata.mode(),
+            uid: metadata.uid(),
+            gid: metadata.gid(),
+            directory: metadata.is_dir(),
+            regular: metadata.is_file(),
+            created: metadata.created().ok().and_then(|time| {
+                time.duration_since(std::time::UNIX_EPOCH)
+                    .ok()
+                    .map(|age| age.as_secs() as i64)
+            }),
+            modified: metadata.mtime(),
+            accessed: metadata.atime(),
+            link: metadata
+                .is_symlink()
+                .then(|| fs::read_link(path).ok())
+                .flatten(),
+        })
+    }
 }

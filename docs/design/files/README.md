@@ -18,6 +18,10 @@ During a file drag, an icon follows the pointer. Multiple items use stacked icon
 
 Drops default to Move on the same volume and Copy across volumes or into another client. Ctrl requests Copy, Shift requests Move, and Ctrl+Shift requests a link within the same Files window. In Bookmarks, the plus button adds the current folder and a thin line marks the insertion point when reordering.
 
+## Properties
+
+Properties opens a transient window with General, Permissions, Details and Storage tabs. General places the thumbnail beside the name field and aligns location and default application actions in one column. Permissions groups owner and group pickers above access rows. See [Files behavior](../../behavior.md#files).
+
 ## Files behavior
 
 The shared theme supplies the panel, selection and focus colors. Files uses an opaque window by default. Trash shows an item count. Empty and Delete permanently open a confirmation dialog. See [settings and keyboard bindings](../../behavior.md#files) and [operation lanes](../../decisions/0005-files-worker-lanes.md).

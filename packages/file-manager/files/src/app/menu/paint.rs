@@ -31,7 +31,7 @@ pub(super) fn height(
         MenuKind::Folder => 10,
         MenuKind::Place | MenuKind::Bookmark(false, _) => 2,
         MenuKind::Shortcuts => 6,
-        MenuKind::OpenWith | MenuKind::Properties => 10,
+        MenuKind::OpenWith => 10,
     };
 
     let rows = rows + usize::from(compress.is_some()) + usize::from(flash);
@@ -101,8 +101,6 @@ impl PopupMenu {
         let hint = self.archiver_hint.then(|| self.hint_area());
 
         let open_with = matches!(self.kind, MenuKind::OpenWith).then(|| self.open_with.items());
-        let properties =
-            matches!(self.kind, MenuKind::Properties).then_some(self.properties.as_slice());
         let model = &mut self.model;
         self.buffer.paint_frosted_widgets(
             (self.role.surface(), size),
@@ -115,13 +113,7 @@ impl PopupMenu {
             |brush| {
                 brush.shadowed_popover(card, 14, SHADOW);
 
-                if let Some(properties) = properties {
-                    model.paint_indexed(brush, rows, properties.len().max(1), |index| {
-                        super::super::properties::item(properties, index)
-                    });
-                } else {
-                    model.paint(brush, rows, open_with.as_deref().unwrap_or(&items[..count]));
-                }
+                model.paint(brush, rows, open_with.as_deref().unwrap_or(&items[..count]));
 
                 if let Some(hint) = hint {
                     paint_archiver_hint(brush, hint);

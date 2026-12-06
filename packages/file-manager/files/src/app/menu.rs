@@ -31,7 +31,6 @@ pub(super) enum MenuKind {
     GridMore,
     Sort,
     OpenWith,
-    Properties,
 }
 
 pub(super) enum Command {
@@ -61,8 +60,6 @@ pub(super) struct PopupMenu {
     pub target: Option<PathBuf>,
     pub token: u64,
     pub open_with: OpenWith,
-    pub properties: Vec<String>,
-    pub property_lease: Option<files_ops::properties::PropertyLease>,
     paste: bool,
     removal: [MenuItem<'static>; 2],
     compress: Option<MenuItem<'static>>,
@@ -103,11 +100,7 @@ impl PopupMenu {
         .then_some(8 + usize::from(compress.is_some()));
         let height = paint::height(kind, target.is_some(), compress, flash_row.is_some());
 
-        let card_width = if matches!(kind, MenuKind::Properties) {
-            440
-        } else {
-            272
-        };
+        let card_width = 272;
         let size = Size::new(card_width + 2 * paint::SHADOW as u32, height);
         let window = &app.window;
 
@@ -121,7 +114,7 @@ impl PopupMenu {
         let grab = app
             .seat
             .wl_seat()
-            .filter(|_| !matches!(kind, MenuKind::OpenWith | MenuKind::Properties));
+            .filter(|_| !matches!(kind, MenuKind::OpenWith));
         let popup =
             window
                 .shell
@@ -141,8 +134,6 @@ impl PopupMenu {
             target,
             token: Self::next_token(),
             open_with: OpenWith::default(),
-            properties: Vec::new(),
-            property_lease: None,
             paste: app.can_paste(),
             removal,
             compress,
@@ -158,23 +149,13 @@ impl PopupMenu {
     }
 
     pub fn key(&mut self, event: KeyEvent, hidden: bool) -> MenuAction {
-        match self.kind {
-            MenuKind::OpenWith => {
-                if self.open_with.edit(event) {
-                    self.model = Menu::popup();
-                    return MenuAction::Redraw;
-                }
+        if matches!(self.kind, MenuKind::OpenWith) {
+            if self.open_with.edit(event) {
+                self.model = Menu::popup();
+                return MenuAction::Redraw;
+            }
 
-                return self.model.key(event.key, &self.open_with.items());
-            }
-            MenuKind::Properties => {
-                return self
-                    .model
-                    .key_indexed(event.key, self.properties.len().max(1), |index| {
-                        super::properties::item(&self.properties, index)
-                    });
-            }
-            _ => {}
+            return self.model.key(event.key, &self.open_with.items());
         }
 
         let (items, count) = self.items(hidden);
@@ -185,10 +166,6 @@ impl PopupMenu {
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
         if matches!(self.kind, MenuKind::OpenWith) {
             return self.model.click(self.rows(), &self.open_with.items(), x, y);
-        }
-
-        if matches!(self.kind, MenuKind::Properties) {
-            return MenuAction::Keep;
         }
 
         let (items, count) = self.items(hidden);

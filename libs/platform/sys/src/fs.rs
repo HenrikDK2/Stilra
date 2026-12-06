@@ -2,12 +2,15 @@
 
 use std::{
     ffi::{CString, c_char},
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions, Permissions},
     io,
     mem::MaybeUninit,
     os::{
         fd::{AsRawFd, BorrowedFd},
-        unix::{ffi::OsStrExt, fs::OpenOptionsExt},
+        unix::{
+            ffi::OsStrExt,
+            fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+        },
     },
     path::{Component, Path},
 };
@@ -15,6 +18,7 @@ use std::{
 use crate::syscall::{O_NONBLOCK, check};
 
 const O_NOFOLLOW: i32 = 0o400000;
+const O_PATH: i32 = 0o10000000;
 pub const OPEN_EXCLUSIVE: i32 = 0o200;
 const O_TMPFILE: i32 = 0o20200000;
 const POSIX_FADV_DONTNEED: i32 = 4;
@@ -55,6 +59,26 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
             "Not a regular file",
         ))
     }
+}
+
+/// Edit only the requested mode bits on the opened inode. Ignore symbolic links.
+pub fn update_mode(path: &Path, mask: u32, bits: u32) -> io::Result<()> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_PATH | O_NOFOLLOW)
+        .open(path)?;
+    let metadata = file.metadata()?;
+
+    if metadata.is_symlink() {
+        return Ok(());
+    }
+
+    let mode = (metadata.mode() & 0o7777 & !mask) | (bits & mask);
+
+    fs::set_permissions(
+        format!("/proc/self/fd/{}", file.as_raw_fd()),
+        Permissions::from_mode(mode),
+    )
 }
 
 // glibc struct statvfs on Linux x86_64 LP64.

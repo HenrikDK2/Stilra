@@ -88,8 +88,17 @@ impl App {
             }
             Action::Back => self.relative_navigation(Direction::Back),
             Action::Properties => {
-                if let Some((path, _)) = self.list.cursor.and_then(|row| self.row_path(row)) {
-                    self.show_properties(path);
+                let paths = self.selected_paths();
+
+                if paths.is_empty() {
+                    let fallback = self
+                        .list
+                        .cursor
+                        .and_then(|row| self.row_path(row))
+                        .map_or_else(|| self.current().to_owned(), |(path, _)| path);
+                    self.show_properties(fallback);
+                } else {
+                    self.show_selection_properties(paths);
                 }
             }
             Action::Forward => self.relative_navigation(Direction::Forward),

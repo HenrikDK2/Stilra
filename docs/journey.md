@@ -185,6 +185,10 @@ renderers must suppress the stripe energy inside each surface.
 | `files/open-with` | files-trash |
 | `files/operation-error` | files-trash |
 | `files/properties` | files-trash |
+| `files/properties-aggregate` | files-trash |
+| `files/properties-default-app` | files-trash |
+| `files/properties-permissions` | files-trash |
+| `files/properties-rename` | files-trash |
 | `files/removable` | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |

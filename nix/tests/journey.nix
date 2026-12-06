@@ -61,7 +61,7 @@ let
   '';
   path = pkgs.lib.makeBinPath (with pkgs; [
     python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland journeyGtk
-    bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools
+    bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools glibc.getent
   ]);
 in pkgs.writeShellScript "guest-journey" ''
   set -eu

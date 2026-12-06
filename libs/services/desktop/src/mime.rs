@@ -39,6 +39,34 @@ pub struct MimeGlobs {
 }
 
 impl MimeGlobs {
+    /// Read the default description from the installed shared MIME database.
+    ///
+    /// ```
+    /// let description = stilra_desktop::MimeGlobs::description("image/png");
+    /// ```
+    pub fn description(mime: &str) -> Option<String> {
+        let (kind, subtype) = mime.split_once('/')?;
+
+        if [kind, subtype]
+            .iter()
+            .any(|part| part.is_empty() || *part == "." || *part == "..")
+            || subtype.contains('/')
+        {
+            return None;
+        }
+
+        dirs::mime_dirs().into_iter().find_map(|dir| {
+            let xml = fs::read_to_string(dir.join(kind).join(format!("{subtype}.xml"))).ok()?;
+            let comment = xml.split_once("<comment>")?.1.split_once("</comment>")?.0;
+            Some(
+                comment
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&"),
+            )
+        })
+    }
+
     /// Reads `mime/globs2` from the XDG data directories; earlier directories win ties.
     pub fn installed() -> Self {
         Self::from_dirs(&dirs::mime_dirs())

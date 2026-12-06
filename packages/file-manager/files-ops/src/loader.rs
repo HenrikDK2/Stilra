@@ -68,7 +68,6 @@ pub enum Task {
     Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Applications(PathBuf, bool),
-    Properties(PathBuf, Option<Arc<crate::properties::PropertyWatch>>),
     Clipboard(Clipboard, Request),
     TimeZone,
     FileSymbols,
@@ -90,7 +89,6 @@ pub enum Loaded {
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
     Applications(PathBuf, bool, Box<crate::apps::Choices>),
-    Properties(io::Result<crate::properties::Properties>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     FileSymbols(stilra_icons::FileSymbols),
@@ -134,9 +132,6 @@ impl Task {
             Self::Applications(path, open) => {
                 let choices = crate::apps::Choices::load(&path);
                 Loaded::Applications(path, open, Box::new(choices))
-            }
-            Self::Properties(path, watch) => {
-                Loaded::Properties(crate::properties::Properties::read(&path, watch))
             }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),

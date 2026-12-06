@@ -143,12 +143,26 @@ impl<K: Copy> XdgData<K> {
 #[derive(Default)]
 pub struct WindowBuilder<'a> {
     title: Option<&'a str>,
+    parent: Option<&'a Window>,
     app_id: Option<&'a str>,
     min_size: Option<Size>,
     fullscreen: bool,
 }
 
 impl<'a> WindowBuilder<'a> {
+    /// Ask the compositor to present this window above its parent.
+    ///
+    /// ```
+    /// # use stilra_wlclient::Window;
+    /// # fn dialog(parent: &Window) {
+    /// let builder = Window::builder().title("Properties").parent(parent);
+    /// # }
+    /// ```
+    pub fn parent(mut self, parent: &'a Window) -> Self {
+        self.parent = Some(parent);
+        self
+    }
+
     pub fn title(mut self, title: &'a str) -> Self {
         self.title = Some(title);
         self
@@ -190,6 +204,10 @@ impl<'a> WindowBuilder<'a> {
         let role_data = data.share();
         let xdg = wm_base.get_xdg_surface(&surface, queue, data);
         let toplevel = xdg.get_toplevel(queue, role_data);
+
+        if let Some(parent) = self.parent {
+            toplevel.set_parent(Some(parent.toplevel()));
+        }
 
         if let Some(app_id) = self.app_id {
             toplevel.set_app_id(app_id.into());
