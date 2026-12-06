@@ -42,6 +42,8 @@ pub struct Renderer {
     color: color::Textures,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
+    profile_fence: Option<stilra_trace::profile::Span>,
+    profile_frame: Option<u64>,
     trace_stages: bool,
 }
 
@@ -61,6 +63,8 @@ impl Renderer {
             native: hdr::NativeImages::default(),
             color: color::Textures::default(),
             measured_ns: None,
+            profile_fence: None,
+            profile_frame: None,
             trace_stages: std::env::var_os("WM_BENCH_COMPOSE_STAGES").is_some(),
         }
     }
@@ -75,6 +79,7 @@ impl Renderer {
     /// Grown damage repaints unchanged pixels identically, and effects
     /// refilter stale cells under it before painting.
     fn merge_dirty(&mut self, state: &mut State) {
+        let _damage = stilra_trace::profile::span!("damage");
         scene::erase_indicator(state);
         state.gpu_repair_damage();
         coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);
@@ -95,6 +100,7 @@ impl State {
         if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
             poll.unwatch(fd.as_fd())?;
             let gpu = self.gpu.as_mut().unwrap();
+            drop(gpu.profile_fence.take());
 
             // A signalled fence does not say the frame finished: ask the device.
             if let Err(cause) = gpu
@@ -118,6 +124,7 @@ impl State {
             }
 
             let gpu = self.gpu.as_mut().unwrap();
+            gpu.publish_gpu_profile();
 
             if let Some(start) = gpu.measured_ns.take() {
                 // Recording, submission and GPU execution until the fence wakes the loop.
@@ -126,7 +133,7 @@ impl State {
             }
 
             self.seq += 1;
-            self.trace.push(Event::Number("frame", self.seq));
+            self.trace_frame(None, self.seq, self.fake_kms_clock);
         }
 
         Ok(())
@@ -209,6 +216,7 @@ impl State {
                     self.dma_release.submit();
                 }
 
+                gpu.profile_fence = stilra_trace::profile::span!("fence");
                 gpu.pending = Some(fd);
                 self.dirty.clear();
 

@@ -224,6 +224,10 @@ impl State {
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
+        let _dispatch = stilra_trace::profile::span!(
+            "key-dispatch",
+            [u64::from(time), u64::from(key), u64::from(down), 0]
+        );
         self.note_input();
         self.trace.push(Event::Key(key, down));
         let i = key as usize;
@@ -306,6 +310,11 @@ impl State {
             return;
         }
 
+        self.deliver_key(time, key, down);
+    }
+
+    fn deliver_key(&mut self, time: u32, key: u32, down: bool) {
+        let i = key as usize;
         self.serial = self.serial.wrapping_add(1);
 
         let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
@@ -339,6 +348,10 @@ impl State {
                     } else {
                         KeyState::Released
                     },
+                );
+                stilra_trace::profile::instant!(
+                    "key-delivery",
+                    [u64::from(time), u64::from(key), u64::from(self.serial), 0]
                 );
 
                 #[cfg(feature = "input-trace")]

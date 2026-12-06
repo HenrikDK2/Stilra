@@ -82,7 +82,7 @@ pub struct InputId {
 }
 
 /// An open, nonblocking `/dev/input/event*` character device.
-pub struct Device(File);
+pub struct Device(File, bool);
 
 impl AsFd for Device {
     fn as_fd(&self) -> BorrowedFd<'_> {
@@ -111,10 +111,21 @@ impl Device {
 
     /// Adopt an evdev file description leased by the session manager.
     pub fn from_file(file: File) -> io::Result<Self> {
+        const SET_CLOCK: usize = io_write(EVDEV_IOCTL_TYPE, 0xa0, size_of::<i32>());
         crate::inherit::nonblocking(&file)?;
         super::device::check_node(&file, INPUT_MAJOR)?;
 
-        Ok(Self(file))
+        let clock = crate::time::CLOCK_MONOTONIC;
+        // SAFETY: EVIOCSCLOCKID reads one initialized clock id from this pointer.
+        let monotonic = unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) } == 0;
+
+        Ok(Self(file, monotonic))
+    }
+
+    /// Kernel event time on CLOCK_MONOTONIC if the device accepted that clock.
+    pub fn event_timestamp_ns(&self, event: &InputEvent) -> Option<u64> {
+        self.1
+            .then(|| event.seconds as u64 * 1_000_000_000 + event.microseconds as u64 * 1000)
     }
 
     /// Metadata of the open node, which can differ from a replacement at its path.

@@ -159,6 +159,23 @@ impl State {
             return;
         };
 
+        let _commit = stilra_trace::profile::span!(
+            "client-commit",
+            [
+                u64::from(s.id),
+                s.obj
+                    .client()
+                    .and_then(|client| {
+                        client
+                            .get_data::<crate::capture::policy::Origin>()
+                            .and_then(|origin| origin.pid)
+                    })
+                    .map_or(0, u64::from),
+                s.commit_generation,
+                u64::from(s.output.unwrap_or(0)),
+            ]
+        );
+
         if !s.commit_sync(&mut self.dma_release.syncobj) {
             return;
         }

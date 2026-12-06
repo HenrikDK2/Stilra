@@ -87,6 +87,10 @@ impl State {
 
         let s = &mut self.surfaces[index];
         s.commit_generation = s.commit_generation.wrapping_add(1);
+        stilra_trace::profile::instant!(
+            "surface-applied",
+            [u64::from(s.id), s.commit_generation, 0, 0]
+        );
 
         if let Some(serial) = s.xpending.take() {
             s.xserial = Some(serial);

@@ -208,7 +208,7 @@ impl Nested {
         self.surface.frame(&self.queue.handle(), s.seq);
         self.surface.commit();
         s.host.paced = true;
-        s.trace.push(Event::Number("frame", s.seq));
+        s.trace_frame(Some(s.outputs[0].id), s.seq, false);
         self.conn.flush()?;
 
         Ok(())

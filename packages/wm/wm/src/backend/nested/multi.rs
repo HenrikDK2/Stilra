@@ -276,7 +276,7 @@ impl Window {
             state.host.multi[index].busy[slot] = true;
             state.seq += 1;
             sequence = state.seq;
-            state.trace.push(Event::Number("frame", sequence));
+            state.trace_frame(Some(output), sequence, false);
         }
 
         if sequence != 0 || state.head_pending(output) {

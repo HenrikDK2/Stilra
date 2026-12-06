@@ -41,7 +41,12 @@ impl State {
                     self.gpu_scanned_out(fence.as_fd(), false);
 
                     if self.has_gpu_target() {
-                        if let Err(error) = gpu.capture.watch(fence, &self.dma_poll) {
+                        gpu.profile_fence = stilra_trace::profile::span!("fence");
+
+                        if let Err(error) =
+                            gpu.capture
+                                .watch(fence, &self.dma_poll, gpu.profile_frame.is_some())
+                        {
                             self.gpu_lost(gpu, error, &self.dma_poll.clone());
                             return (false, true);
                         }

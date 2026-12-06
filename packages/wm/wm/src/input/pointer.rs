@@ -143,6 +143,10 @@ impl State {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+        let _dispatch = stilra_trace::profile::span!(
+            "pointer-dispatch",
+            [u64::from(time), u64::from(send_motion), 0, 0]
+        );
         let (x, y) = self.host.position;
         let target = self.surface_at((x, y), None).map(|s| {
             (
@@ -175,6 +179,7 @@ impl State {
 
             for p in self.pointer_targets() {
                 p.motion(time, local_x, local_y);
+                stilra_trace::profile::instant!("pointer-delivery", [u64::from(time), 0, 0, 0]);
 
                 if p.version() >= 5 {
                     p.frame()

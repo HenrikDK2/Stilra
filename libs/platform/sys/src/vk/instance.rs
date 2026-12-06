@@ -45,7 +45,8 @@ const QUEUE_GRAPHICS_AND_COMPUTE: u32 = 0x1 | 0x2;
 pub(super) struct Instance {
     _lib: Library,
     _driver: Option<Library>,
-    handle: Handle,
+    pub(super) handle: Handle,
+    pub(super) get: GetProc,
     /// Instance-level function table, also used by other `vk` modules.
     pub functions: InstanceFns,
 }
@@ -58,6 +59,9 @@ pub(super) struct SelectedDevice {
     pub physical: Handle,
     /// First queue family with both graphics and compute support.
     pub family: u32,
+    pub timestamp_bits: u32,
+    pub timestamp_period: f32,
+    pub calibrated_timestamps: bool,
     pub name: String,
     pub driver: String,
 }
@@ -69,6 +73,7 @@ struct CandidateProperties {
     drm: PhysicalDeviceDrmPropertiesEXT,
     name: String,
     driver: String,
+    timestamp_period: f32,
 }
 
 /// Device extension list returned by `vkEnumerateDeviceExtensionProperties`.
@@ -186,6 +191,7 @@ impl Instance {
             _lib: lib,
             _driver: driver.map(|(library, _)| library),
             handle,
+            get,
             functions,
         })
     }
@@ -225,7 +231,7 @@ impl Instance {
                 return Err(Error::other("SYNC_FD semaphore export unsupported"));
             }
 
-            let family = self.graphics_compute_family(physical)?;
+            let (family, timestamp_bits) = self.graphics_compute_family(physical)?;
             return Ok(SelectedDevice {
                 modifiers,
                 copy_supported: modifiers
@@ -233,6 +239,9 @@ impl Instance {
                     && extensions.supports_all(&COPY_EXTENSIONS),
                 physical,
                 family,
+                timestamp_bits,
+                timestamp_period: properties.timestamp_period,
+                calibrated_timestamps: extensions.supports(super::timestamps::CALIBRATED),
                 name: properties.name,
                 driver: properties.driver,
             });
@@ -295,6 +304,7 @@ impl Instance {
             drm,
             name: string(&props.properties.device_name),
             driver: string(&driver.driver_name),
+            timestamp_period: props.properties.timestamp_period,
         })
     }
 
@@ -316,7 +326,7 @@ impl Instance {
     }
 
     /// Index of the first queue family with queues and both graphics and compute.
-    fn graphics_compute_family(&self, physical: Handle) -> Result<u32> {
+    fn graphics_compute_family(&self, physical: Handle) -> Result<(u32, u32)> {
         let mut count = 0;
         // SAFETY: count-only query followed by correctly sized queue family array.
         let families = unsafe {
@@ -335,7 +345,7 @@ impl Instance {
             })
             .ok_or_else(|| Error::other("no graphics + compute queue"))?;
 
-        Ok(index as u32)
+        Ok((index as u32, families[index].timestamp_valid_bits))
     }
 }
 

@@ -90,6 +90,8 @@ impl Repaint {
         clean: impl Fn(usize) -> bool,
         mut dirty: impl FnMut(usize),
     ) {
+        let _layout = stilra_trace::profile::span!("layout");
+
         if self.full {
             return;
         }

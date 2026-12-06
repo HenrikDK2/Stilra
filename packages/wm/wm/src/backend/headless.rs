@@ -272,6 +272,6 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
 
     if changed {
         s.seq += 1;
-        s.trace.push(crate::trace::Event::Number("frame", s.seq));
+        s.trace_frame(None, s.seq, false);
     }
 }

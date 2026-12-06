@@ -17,6 +17,7 @@ impl State {
     }
 
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
+        let _callbacks = stilra_trace::profile::span!("frame-callbacks");
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;

@@ -31,6 +31,7 @@ impl DamageSurface {
             + Dispatch<WlCallback, FrameTicket>
             + 'static,
     {
+        let _paint = stilra_trace::profile::span!("paint");
         let scale = self.scale();
         self.paint(target, backing, damage, |pixels, clip| {
             pixels.fill(0);

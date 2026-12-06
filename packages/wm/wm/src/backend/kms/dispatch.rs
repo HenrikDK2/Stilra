@@ -108,6 +108,20 @@ impl Session<'_> {
             }
 
             for e in &batch[..count] {
+                stilra_trace::profile::instant!(
+                    "evdev-input",
+                    [
+                        self.inputs[slot]
+                            .as_ref()
+                            .unwrap()
+                            .device
+                            .event_timestamp_ns(e)
+                            .unwrap_or(0),
+                        u64::from(e.kind),
+                        u64::from(e.code),
+                        slot as u64,
+                    ]
+                );
                 let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
                 let down = e.value == 1;
                 let device = self.inputs[slot].as_mut().unwrap();

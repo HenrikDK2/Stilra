@@ -92,7 +92,7 @@ libs/                shared libraries
     app/             lib `stilra-app`: shell views, shared runtime, service subscriptions, worker delivery and the screenshot editor
   support/
     log/             lib `stilra-log`: component diagnostics, app append files, shared rotation and crash reports
-    trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
+    trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           host and guest case workers, each with a private headless login

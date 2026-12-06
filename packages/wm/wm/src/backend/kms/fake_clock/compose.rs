@@ -1,7 +1,7 @@
 //! Frame composition for the fake KMS clock.
 
 use super::Clock;
-use crate::{state::State, trace::Event};
+use crate::state::State;
 use std::io;
 
 impl Clock {
@@ -25,7 +25,7 @@ impl Clock {
             state.scan_out_fake();
             state.compose();
             state.seq += 1;
-            state.trace.push(Event::Number("frame", state.seq));
+            state.trace_frame(Some(state.outputs[0].id), state.seq, true);
         }
 
         Ok(())

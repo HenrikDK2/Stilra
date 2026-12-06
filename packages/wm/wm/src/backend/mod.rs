@@ -3,8 +3,30 @@ pub mod kms;
 pub mod nested;
 pub(crate) mod sprite;
 
+use crate::State;
 use std::{cell::RefCell, io};
 use stilra_sys::event::{Poll, StallWatchdog};
+
+pub(crate) fn initial_frame(
+    state: &mut State,
+    kms: Option<&mut kms::Session<'_>>,
+    headless: &mut headless::Events,
+    poll: &Poll,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(kms) = kms {
+        kms.open_inputs(state)?;
+        kms.draw(state)?;
+    } else if state.fake_kms_clock
+        && (state.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
+    {
+        state.copier.prepare();
+        headless.draw(state, poll, false)?;
+    } else {
+        crate::render::gpu::initial_frame(state, poll)?;
+    }
+
+    Ok(())
+}
 
 pub(crate) fn wait(
     headless: &headless::Events,

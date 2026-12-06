@@ -12,6 +12,8 @@ use crate::{
 impl State {
     #[inline]
     pub(crate) fn materialize_visible_scaled_pixels(&mut self) {
+        let _scale = stilra_trace::profile::span!("scale");
+
         for surface in &mut self.surfaces {
             if surface.rect.is_some() || surface.visual.is_some() {
                 surface.materialize_scaled_pixels();

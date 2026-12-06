@@ -263,6 +263,7 @@ dependencies = [
  "stilra-raster",
  "stilra-sys",
  "stilra-time",
+ "stilra-trace",
  "stilra-ui",
  "stilra-upower",
  "stilra-wlclient",
@@ -378,6 +379,7 @@ dependencies = [
  "stilra-svg",
  "stilra-sys",
  "stilra-test",
+ "stilra-trace",
 ]
 
 [[package]]
@@ -525,6 +527,7 @@ version = "0.1.0"
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
+ "stilra-os",
  "stilra-sys",
 ]
 
@@ -549,6 +552,7 @@ dependencies = [
  "stilra-log",
  "stilra-raster",
  "stilra-scale",
+ "stilra-trace",
  "stilra-wlclient",
 ]
 

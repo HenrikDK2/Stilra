@@ -651,3 +651,9 @@ retained history.
 ## Trace contract
 
 See [trace format and events](trace.md).
+
+Session profiling accepts `start`, `stop` and `dump [absolute-directory]` over
+the Wayland session's `.profile` Unix datagram socket. `STILRA_PROFILE=1`
+starts recording at compositor startup. A dump stops recording and writes
+`wm.trace.json`, `frames.jsonl` and `session.json`. The compositor forwards
+recording commands to local GUI components with a registered profile socket.

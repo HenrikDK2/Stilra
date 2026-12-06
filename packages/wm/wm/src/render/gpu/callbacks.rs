@@ -76,6 +76,7 @@ impl State {
     pub(crate) fn headless_tick_output(&mut self, index: usize) {
         let output = &self.outputs[index];
         let id = output.id;
+        let _callbacks = stilra_trace::profile::span!("frame-callbacks", [u64::from(id), 0, 0, 0]);
         let primary = self.outputs[0].id;
         let frame = Frame::software_period(&mut self.presentation_seq, output.refresh_period_ns());
         let now = (frame.ns / 1_000_000) as u32;

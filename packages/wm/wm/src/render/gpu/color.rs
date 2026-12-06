@@ -23,6 +23,7 @@ pub(super) fn cube(state: &State) -> Option<&Arc<IccGrid>> {
 
 impl Textures {
     pub(super) fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
+        let _icc = stilra_trace::profile::span!("icc");
         let cube = cube(state);
 
         if let Some(grid) = cube {

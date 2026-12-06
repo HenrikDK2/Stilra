@@ -60,6 +60,15 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     let ns = timestamp(event);
 
     if event.page_flip {
+        stilra_trace::profile::instant!(
+            "page-flip",
+            [
+                event.user_data,
+                ns,
+                u64::from(event.sequence),
+                u64::from(event.crtc)
+            ]
+        );
         state.trace.push(Event::Number("present", event.user_data));
         state.trace.push(Event::Number("present_kernel_ns", ns));
     } else {
@@ -74,6 +83,9 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
         event.page_flip,
         asynchronous,
     );
+
+    let _feedback =
+        stilra_trace::profile::span!("presentation-feedback", [event.user_data, 0, 0, 0]);
 
     for surface in &mut state.surfaces {
         frame.complete(surface, &state.wl_outputs, &mut state.trace);

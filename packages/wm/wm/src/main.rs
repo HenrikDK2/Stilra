@@ -7,6 +7,7 @@ mod drag;
 mod handlers;
 mod input;
 mod output;
+mod profile;
 mod render;
 mod session;
 mod state;
@@ -88,6 +89,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let restricted = greeter_binary.is_some();
     let (socket, name) = socket::open(name, &runtime, restricted)?;
     let name = name.as_str();
+    profile::Control::startup(restricted);
     diagnostics::session(name, &backend);
     let mut d = Display::new()?;
     let mut handle = d.handle();
@@ -160,6 +162,13 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
+    let mut profile = profile::Control::new(
+        std::path::Path::new(&runtime),
+        name,
+        &poll,
+        restricted,
+        backend == "headless",
+    )?;
     s.notice.configure(term, launch, config_path.as_deref());
     companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
@@ -187,18 +196,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
         Some(Host::start(&mut s, outputs, &kms_options, &poll)?)
     } else {
-        if let Some(k) = &mut kms {
-            k.open_inputs(&mut s)?;
-            k.draw(&mut s)?;
-        } else if s.fake_kms_clock
-            && (s.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
-        {
-            s.copier.prepare();
-            headless.draw(&mut s, &poll, false)?;
-        } else {
-            gpu::initial_frame(&mut s, &poll)?;
-        }
-
+        backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
         None
     };
     diagnostics::outputs(&s);
@@ -218,8 +216,10 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
     while !s.exit {
         let token = backend::wait(&headless, devices.as_ref(), watchdog.as_ref(), &poll)?;
+        let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
 
         match token {
+            profile::TOKEN => profile.as_mut().unwrap().dispatch(&s)?,
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
             handlers::commit_timing::TOKEN => s.timing_wake()?,
             diagnostics::MAP_TIMEOUT => s.map_timeout()?,
@@ -296,12 +296,16 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             token => headless.fake_event(token, &poll, &mut s)?,
         }
 
+        drop(handler);
+
         if let Some(x) = &mut xserver {
             x.update(&mut s, &poll, token)?;
         }
 
         s.schedule_commits()?;
         s.before_draw(&handle);
+
+        profile::Control::stall_next_frame(profile.as_mut(), &s);
 
         if let Some(k) = &mut kms {
             k.draw(&mut s)?

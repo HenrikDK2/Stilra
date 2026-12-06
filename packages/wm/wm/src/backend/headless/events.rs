@@ -156,6 +156,10 @@ impl Events {
         if next != self.tick {
             self.timer.set_at(next)?;
             self.tick = next;
+
+            if next != 0 {
+                stilra_trace::profile::instant!("repaint-scheduled", [next, 0, 0, 0]);
+            }
         }
 
         Ok(())

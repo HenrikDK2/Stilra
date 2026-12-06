@@ -12,6 +12,7 @@ thumbnail-cache = ["dep:stilra-os", "dep:stilra-sys"]
 svg = ["dep:stilra-svg"]
 
 [dependencies]
+stilra-trace.workspace = true
 stilra-svg = { workspace = true, optional = true }
 stilra-os = { workspace = true, optional = true }
 stilra-sys = { workspace = true, optional = true }

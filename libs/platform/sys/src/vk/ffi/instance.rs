@@ -64,9 +64,30 @@ layout! {
         device_type: u32 = 16,
         device_name: [u8; 256] = 20,
         pipeline_cache_uuid: [u8; 16] = 276,
-        // Opaque `VkPhysicalDeviceLimits` and `VkPhysicalDeviceSparseProperties`.
-        limits: [u64; 63] = 296,
+        // The remaining VkPhysicalDeviceLimits fields stay opaque.
+        limits_before_timestamp: [u64; 53] = 296,
+        timestamp_period: f32 = 720,
+        limits_after_timestamp: [u32; 19] = 724,
         sparse_properties: [u32; 5] = 800,
+    }
+}
+
+layout! {
+    struct QueryPoolInfo(size 32, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        flags: u32 = 16,
+        query_type: u32 = 20,
+        query_count: u32 = 24,
+        pipeline_statistics: u32 = 28,
+    }
+}
+
+layout! {
+    struct CalibrationInfo(size 24, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        time_domain: u32 = 16,
     }
 }
 

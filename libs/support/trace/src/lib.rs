@@ -4,6 +4,8 @@ use std::{
     path::PathBuf,
 };
 
+pub mod profile;
+
 /// Bounded monotonic event recording with explicit file output.
 ///
 /// ```no_run
