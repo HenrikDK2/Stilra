@@ -35,6 +35,22 @@ pub enum Error {
     Io(io::Error),
 }
 
+impl Error {
+    /// Whether the established compositor socket closed during I/O.
+    pub fn compositor_disconnected(&self) -> bool {
+        match self {
+            Self::Wayland(WaylandError::Io(error))
+            | Self::Dispatch(DispatchError::Backend(WaylandError::Io(error))) => matches!(
+                error.kind(),
+                io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::UnexpectedEof
+            ),
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {

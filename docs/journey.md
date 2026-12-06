@@ -5,6 +5,9 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.
 
+`lock` keeps Files open through logout and waits for it to exit under the log
+guard. The problem summary must omit an older rotated warning.
+
 | Surface | Journey case |
 | --- | --- |
 | `action/Close` | windows |

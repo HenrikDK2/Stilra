@@ -25,20 +25,23 @@ fn main() -> ExitCode {
 
     match signals.and_then(launch) {
         Ok(status) => {
+            let signal = status.signal();
             let code = status
                 .code()
-                .unwrap_or_else(|| 128 + status.signal().unwrap_or_default());
+                .unwrap_or_else(|| 128 + signal.unwrap_or_default());
 
-            if status.success() {
-                stilra_log::info!("session", exit_code = code, "session exited");
+            let level = if status.success() || signal.is_some_and(SignalWatch::is_stop_signal) {
+                stilra_log::Level::Info
             } else {
-                stilra_log::warn!(
-                    "session",
-                    exit_code = code,
-                    signal = status.signal(),
-                    "session exited: {status}"
-                );
-            }
+                stilra_log::Level::Warn
+            };
+            stilra_log::event!(
+                level,
+                "session",
+                exit_code = code,
+                signal = signal,
+                "session exited: {status}"
+            );
 
             ExitCode::from(code as u8)
         }

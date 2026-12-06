@@ -87,7 +87,12 @@ impl Session<'_> {
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Ok(n) if n > 0 => n,
                 result => {
-                    stilra_log::warn!("kms", "input disconnected: {result:?}");
+                    let level = if result.as_ref().is_err_and(evdev::Device::disconnected) {
+                        stilra_log::Level::Info
+                    } else {
+                        stilra_log::Level::Warn
+                    };
+                    stilra_log::event!(level, "kms", "input disconnected: {result:?}");
                     self.remove_input(slot, s);
 
                     return Ok(());

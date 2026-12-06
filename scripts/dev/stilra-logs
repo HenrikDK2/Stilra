@@ -77,9 +77,11 @@ if [[ -n $problems ]]; then
                 }
             return ""
         }
+        past_session { next }
         $5 == "component=wm" && $6 == "category=startup" {
             if (commit == "" && field("commit") != "") commit = field("commit")
             if (session == "" && field("session") != "") session = field("session")
+            if ($0 ~ / msg=starting$/) past_session = 1
         }
         $5 == "component=wm" && $6 == "category=renderer" && renderer == "" {
             renderer = field("renderer")
