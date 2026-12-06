@@ -6,7 +6,7 @@ use stilra_ui::{
     widgets::{DialogCard, PasswordField},
 };
 
-const WIDTH: i32 = 384;
+pub const WIDTH: u32 = 384;
 const UNIT: i32 = 4;
 const PAD: i32 = 5 * UNIT;
 const GAP: i32 = 2 * UNIT;
@@ -14,7 +14,7 @@ const CONTROL_HEIGHT: i32 = 9 * UNIT;
 const CAPTION_HEIGHT: i32 = 6 * UNIT;
 
 pub fn bounds(size: Size) -> Rect {
-    let width = (size.width as i32 - 16).clamp(0, WIDTH);
+    let width = (size.width as i32 - 16).clamp(0, WIDTH as i32);
     Rect::new(
         (size.width as i32 - width) / 2,
         0,

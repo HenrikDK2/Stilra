@@ -8,11 +8,25 @@ impl Overlay {
             background: |_| stilra_ui::Rgba::TRANSPARENT,
             bounds: None,
             wake: None,
+            size: None,
+        }
+    }
+
+    /// Configure a centered keyboard dialog with the given logical dimensions.
+    ///
+    /// ```
+    /// use stilra_app::{Size, overlay::Overlay};
+    /// let dialog = Overlay::dialog("confirm", Size::new(384, 160));
+    /// ```
+    pub fn dialog(name: &str, size: Size) -> Menu<'_> {
+        Menu {
+            size: Some(size),
+            ..Self::menu(name)
         }
     }
 }
 
-/// Fullscreen menu presentation.
+/// Keyboard-exclusive menu or dialog presentation.
 ///
 /// ```
 /// use stilra_app::overlay::Overlay;
@@ -23,6 +37,7 @@ pub struct Menu<'a> {
     name: &'a str,
     background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
+    size: Option<Size>,
 }
 
 impl<'a> Menu<'a> {
@@ -64,13 +79,22 @@ impl<'a> Menu<'a> {
         };
         let role = LayerSurface::builder(Layer::Overlay)
             .namespace(self.name)
-            .anchor(Anchor::all())
             .exclusive_zone(-1)
             .keyboard(KeyboardInteractivity::Exclusive);
+        let role = match self.size {
+            Some(size) => role.size(size),
+            None => role.anchor(Anchor::all()),
+        };
+
         let look = stilra_ui::Look::load();
         let background = (self.background)(&look.theme).premultiplied_argb();
-        let mut session =
-            Overlay::open_with_wake(role, true, self.bounds.map(|_| background), self.wake)?;
+        let mut session = Overlay::open_with_wake(
+            role,
+            true,
+            self.bounds.map(|_| background),
+            self.wake,
+            self.size.is_some(),
+        )?;
         session.window.background = background;
         let pid = session.compositor_pid;
         let mut text = stilra_ui::Text::from_look(&look);

@@ -132,7 +132,6 @@ impl Agent {
                 let hitboxes = std::cell::Cell::new(view::Layout::default());
                 let result = Overlay::menu("stilra-polkit")
                     .wake_on(poll.as_fd())
-                    .background(|theme| theme.overlay_scrim)
                     .bounds(view::bounds)
                     .run(
                         self,

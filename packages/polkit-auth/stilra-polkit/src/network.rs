@@ -15,6 +15,8 @@ use stilra_ui::{
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
+const CARD_SIZE: Size = Size::new(view::WIDTH, 160);
+
 enum Action {
     Edit,
     Submit,
@@ -110,7 +112,8 @@ impl Dialog {
     }
 
     fn paint(&self, brush: &mut Brush, size: Size) {
-        let panel = DialogCard::within(view::bounds(size), 160);
+        let area = Rect::new(0, 0, size.width as i32, size.height as i32);
+        let panel = DialogCard::within(area, area.height);
         let bounds = panel.bounds();
         let row = |top, height| {
             Rect::new(
@@ -160,10 +163,8 @@ impl Dialog {
 fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool> {
     let readiness = agent.as_fd().try_clone_to_owned()?;
     let mut event = Ok(true);
-    let result = Overlay::menu("stilra-network-secret")
+    let result = Overlay::dialog("stilra-network-secret", CARD_SIZE)
         .wake_on(readiness.as_fd())
-        .background(|theme| theme.overlay_scrim)
-        .bounds(view::bounds)
         .run(
             &mut dialog,
             |size| size,

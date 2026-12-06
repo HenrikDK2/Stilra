@@ -156,7 +156,7 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
     ) -> Result<OverlaySession<'a>> {
-        Self::open_with_wake(role, with_seat, solid, None)
+        Self::open_with_wake(role, with_seat, solid, None, false)
     }
 
     fn open_with_wake<'a>(
@@ -164,13 +164,14 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
         wake: Option<std::os::fd::BorrowedFd<'a>>,
+        fractional: bool,
     ) -> Result<OverlaySession<'a>> {
         let signals = if wake.is_none() {
             Some(Signals::new()?)
         } else {
             None
         };
-        let (source, window) = Self::connect(role, with_seat, solid)?;
+        let (source, window) = Self::connect(role, with_seat, solid, fractional)?;
 
         let compositor_pid = if with_seat {
             peercred::peer_credentials(source.as_fd())
@@ -202,6 +203,7 @@ impl Overlay {
         role: LayerBuilder<'_>,
         with_seat: bool,
         solid: Option<u32>,
+        fractional: bool,
     ) -> Result<(Source<Self>, Self)> {
         let (mut source, globals) = Source::<Self>::connect()?;
         let queue = source.handle();
@@ -232,8 +234,13 @@ impl Overlay {
         }
 
         let layer = role.build(&compositor, &shell, &queue, ());
-        // The OSD scales at the largest integer scale of the known outputs.
-        let view = NamedView::new((), layer, &Scaling::default(), &queue);
+
+        let scaling = if fractional {
+            Scaling::bind(&globals, &queue)
+        } else {
+            Scaling::default()
+        };
+        let view = NamedView::new((), layer, &scaling, &queue);
         app.view = Some(if let Some(color) = solid {
             let protocols = SolidProtocols::bind(&globals, &queue);
             view.with_solid_backdrop(&protocols, &compositor, color, &queue)

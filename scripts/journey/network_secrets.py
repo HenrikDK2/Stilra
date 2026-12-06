@@ -20,6 +20,28 @@ SESSION = "/org/freedesktop/secrets/session/test"
 ITEM = "/org/freedesktop/secrets/collection/default/item"
 
 
+def prompt_frame(desktop, before, previous_label=None):
+    # 384x160 logical at 1.15 scale, centered on the 1920x1080 output.
+    label = (760, 500, 300, 22)
+    idle_label = before.crop(*label)
+    frame = desktop.until_frame(
+        lambda shot: (
+            shot.crop(*label).max_difference(idle_label) > 20
+            and (previous_label is None or shot.crop(*label).max_difference(previous_label) > 20)
+        )
+    )
+
+    for outside in (
+        (736, 340, 448, 106),
+        (736, 635, 448, 405),
+        (700, 446, 36, 189),
+        (1184, 446, 36, 189),
+    ):
+        assert frame.crop(*outside).max_difference(before.crop(*outside)) <= 2, outside
+
+    return frame.crop(*label)
+
+
 def settings(uuid, password=None, openvpn=False):
     vpn = {"data": ("a{ss}", {"password-flags": "1"})}
 
@@ -163,24 +185,29 @@ def exercise(desktop, connection, baseline):
 
     desktop.golden(CENTER, baseline, tolerance=2)
 
+    before = desktop.until_frame(lambda _: True)
     desktop.step("send a fresh challenge response alongside the stored password")
     serial = get(connection, agent, "stored", 5, hints=hints, openvpn=True)
     stored_password(connection, serial)
-    changed(desktop, CENTER, baseline)
+    prompt_frame(desktop, before)
     desktop.text("123456")
     desktop.key("Return")
     expected = {"password": "stored-secret", "challenge-response": "123456"}
     assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
     desktop.golden(CENTER, baseline, tolerance=2)
 
-    desktop.step("enter and store missing VPN secret in shell dialog")
-    serial = get(connection, agent, "missing", 1)
+    desktop.step("enter missing VPN fields in card-sized prompts")
+    serial = get(connection, agent, "missing", 1, hints=("password", "private-key-password"))
     search(connection, "missing", [])
-    changed(desktop, CENTER, baseline)
+    label = prompt_frame(desktop, before)
     desktop.text("typed-secret")
     desktop.key("Return")
+    prompt_frame(desktop, before, label)
+    desktop.text("typed-key")
+    desktop.key("Return")
     store(connection, "missing", "typed-secret")
-    expect_secret(connection, serial, "typed-secret")
+    expected = {"password": "typed-secret", "private-key-password": "typed-key"}
+    assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
     desktop.golden(CENTER, baseline, tolerance=2)
 
     desktop.step("save VPN secret requested by NetworkManager")
