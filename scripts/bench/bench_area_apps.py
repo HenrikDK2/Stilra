@@ -40,7 +40,7 @@ def swipe_rows(out, release, renderers, count, full, run):
             raise sp.CalledProcessError(status, command)
 
 
-def app_row(release, count, run, size, area, mode):
+def app_mode_rows(release, count, run, size, area, mode):
     if area == "files":
         arguments = ["--suite", size, mode, str(count)]
     else:
@@ -54,34 +54,49 @@ def app_row(release, count, run, size, area, mode):
     )
     values = json.loads(output.splitlines()[-1])
 
-    if area == "files":
-        operation = f"Files scroll ({mode})"
-        samples = [round(sample * 1_000_000) for sample in values["scroll"]]
-        cpu_ns = round(sum(values["cpu"]) * 1_000_000)
-    else:
-        operation = f"Panel hover redraw ({mode})"
-        samples = values["redraw"]
-        cpu_ns = values["cpu"]
-
-    if len(samples) != count:
-        raise ValueError(f"{operation}: wrong sample count")
-
-    row = dict(
-        operation=operation,
+    common = dict(
         area=area,
         size=size,
         renderer="software",
         effects="off",
         run=run,
-        latency_ns=stats(samples),
-        cpu_ns=cpu_ns,
-        rss_kib=values["rss"],
-        pss_kib=values["pss"],
-        wakeups=values.get("wakeups", 0),
         gpu_ns=None,
     )
 
-    return row
+    def row(operation, samples, cpu_ns=None, resources=False, **extra):
+        if len(samples) != count:
+            raise ValueError(f"{operation}: wrong sample count")
+
+        return dict(
+            common,
+            operation=f"{operation} ({mode})",
+            latency_ns=stats(samples),
+            cpu_ns=cpu_ns,
+            rss_kib=values["rss"] if resources else None,
+            pss_kib=values["pss"] if resources else None,
+            wakeups=values["wakeups"] if resources else None,
+            **extra,
+        )
+
+    if area == "files":
+        yield row(
+            "Files scroll",
+            [round(sample * 1_000_000) for sample in values["scroll"]],
+            round(sum(values["cpu"]) * 1_000_000),
+            resources=True,
+            checksum=values["checksum"],
+        )
+        yield row(
+            "Files scroll input to present",
+            values["present"],
+            round(sum(values["wm_cpu"]) * 1_000_000),
+        )
+    else:
+        yield row("Panel hover redraw", values["redraw"], values["cpu"], resources=True)
+        yield row("Panel drawer open", values["drawer_open"], values["drawer_cpu"])
+        yield row("Panel drawer close", values["drawer_close"])
+        yield row("Panel tooltip open", values["popup"], values["popup_cpu"])
+        yield row("Panel tooltip close", values["popup_close"])
 
 
 def app_rows(out, release, renderers, count, repeats, full, area, first):
@@ -98,5 +113,42 @@ def app_rows(out, release, renderers, count, repeats, full, area, first):
             modes = ("stock", "services") if full else ("stock",)
 
         for size in sizes:
+            checksums = {}
+
             for mode in modes:
-                yield app_row(release, count, run, size, area, mode)
+                for row in app_mode_rows(release, count, run, size, area, mode):
+                    if "checksum" in row:
+                        checksums[mode] = row["checksum"]
+
+                    yield row
+
+            if area == "files":
+                if len(set(checksums.values())) != 1 or None in checksums.values():
+                    raise ValueError(f"{size}: Files scroll pixels differ by mode: {checksums}")
+
+                yield from thumbnail_rows(release, size, run)
+
+
+def thumbnail_rows(release, size, run):
+    output = sp.check_output(
+        [sys.executable, SCRIPTS / "bench-files", release, "--thumbnails", size], text=True
+    )
+
+    for line in output.splitlines():
+        report = json.loads(line)
+        yield dict(
+            operation=f"Files thumbnail decode ({report['cache']})",
+            area="files",
+            size=size,
+            renderer="software",
+            effects="off",
+            run=run,
+            latency_ns=stats(report["samples"]),
+            presented_fill_ms=report["presented_fill_ms"],
+            checksum=report["checksum"],
+            cpu_ns=round(report["client_cpu_ms"] * 1_000_000),
+            pss_kib=report["client_pss_kib"],
+            rss_kib=None,
+            wakeups=round(report["idle_switches_per_sec"]),
+            gpu_ns=None,
+        )

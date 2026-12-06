@@ -128,14 +128,14 @@ def measure_slider_focus(panel, keys, size, smoke):
     )
 
 
-def measure_drawer(current, panel, pointer, size, smoke, services):
+def measure_drawer(current, panel, pointer, size, smoke, services, suite_samples=None):
     """Opens and closes the dashboard: latency, paint time and CPU per open."""
     keys = current.process(
         [BIN / "wm-bench", "stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
     )
     line(keys.stdout, b"ready")
 
-    if services:
+    if services and suite_samples is None:
         measure_slider_focus(panel, keys, size, smoke)
 
     pointer.stdin.write(b"move 500 100\n")
@@ -146,7 +146,9 @@ def measure_drawer(current, panel, pointer, size, smoke, services):
     paints = []
     before_cpu, _ = schedstat(panel.pid)
 
-    for _ in range(2 if smoke else 30):
+    count = suite_samples if suite_samples is not None else (2 if smoke else 30)
+
+    for _ in range(count):
         latency, paint = drawer_step(panel, keys, "Super+s")
         opens.append(latency)
         paints.append(paint)
@@ -158,6 +160,10 @@ def measure_drawer(current, panel, pointer, size, smoke, services):
         assert pointer.stdout.readline().strip().isdigit()
 
     after_cpu, _ = schedstat(panel.pid)
+
+    if suite_samples is not None:
+        return opens, closes, after_cpu - before_cpu
+
     opens.sort()
     closes.sort()
     paints.sort()
@@ -237,13 +243,16 @@ def measure_geometry(size, smoke):
         )
 
 
-def measure_popup(pointer, panel, size, smoke):
+def measure_popup(pointer, panel, size, smoke, suite_samples=None):
     """Hover two dock tiles alternately and measure their tooltip commits."""
     before_cpu, _ = schedstat(panel.pid)
     latencies = []
+    closes = []
     paints = []
 
-    for index in range(2 if smoke else 30):
+    count = suite_samples if suite_samples is not None else (2 if smoke else 30)
+
+    for index in range(count):
         pointer.stdin.write(b"move 500 100\n")
         pointer.stdin.flush()
         assert pointer.stdout.readline().strip().isdigit()
@@ -256,7 +265,16 @@ def measure_popup(pointer, panel, size, smoke):
         paints.append(int(painted.split()[1]))
         line(panel.stderr, b"popup-frame-ready")
 
+        if suite_samples is not None:
+            start = time.perf_counter_ns()
+            redraw(panel, pointer, 500)
+            closes.append(time.perf_counter_ns() - start)
+
     after_cpu, _ = schedstat(panel.pid)
+
+    if suite_samples is not None:
+        return latencies, closes, after_cpu - before_cpu
+
     latencies.sort()
     paints.sort()
 
@@ -348,12 +366,27 @@ def measure(size, smoke, services, profile, suite_samples=None):
         after_cpu, _ = schedstat(panel.pid)
 
         if suite_samples is not None:
+            drawer_open, drawer_close, drawer_cpu = measure_drawer(
+                current, panel, pointer, size, smoke, services, suite_samples
+            )
+            popup, popup_close, popup_cpu = measure_popup(
+                pointer, panel, size, smoke, suite_samples
+            )
+
+            wakeups = idle_switches(panel.pid)
             print(
                 json.dumps(
                     dict(
                         size=size,
                         redraw=samples,
                         cpu=after_cpu - before_cpu,
+                        drawer_open=drawer_open,
+                        drawer_close=drawer_close,
+                        drawer_cpu=drawer_cpu,
+                        popup=popup,
+                        popup_close=popup_close,
+                        popup_cpu=popup_cpu,
+                        wakeups=wakeups,
                         pss=metric(panel.pid, "Pss", "smaps_rollup"),
                         rss=metric(panel.pid, "Rss", "smaps_rollup"),
                     )
@@ -388,6 +421,20 @@ def measure(size, smoke, services, profile, suite_samples=None):
         assert wakes == 0
         measure_drawer(current, panel, pointer, size, smoke, services)
         measure_popup(pointer, panel, size, smoke)
+
+
+def idle_switches(pid):
+    # The clock wakes once per minute even when nothing else is happening.
+    remaining = 60 - time.time() % 60
+
+    if remaining < 2.25:
+        time.sleep(remaining + 0.25)
+
+    _, before = schedstat(pid)
+    time.sleep(2)
+    _, after = schedstat(pid)
+
+    return after - before
 
 
 arguments = argparse.ArgumentParser(description=__doc__)

@@ -41,7 +41,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Measuring honestly
 
-- Bench each hot-path change. Verify path and pixels on realistic content and neighbours. Compare repeated base captures when pixels differ.
+- Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
 - Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both sizes. Profile misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
@@ -50,7 +50,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Use real GPU acquire fences. Match presentation feedback and animation cadence to display-clock flips.
 - Sample per-process idle memory, CPU and wakes after the desktop parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
-- Count CPU per event under CPU. Count shared workload samples once.
+- Score CPU per event. Count shared workload samples once.
 - Proxies exclude input hardware, scanout and panel. PSS splits shared pages. Context switches approximate wakes. Verify baseline ISA (SSE2) for SIMD wins.
 
 ## Workflow

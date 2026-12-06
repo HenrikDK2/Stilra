@@ -1,6 +1,7 @@
 """Cold and warm thumbnail fill on private, software-rendered outputs."""
 
 import json
+import hashlib
 import struct
 import time
 from pathlib import Path
@@ -61,10 +62,11 @@ def measure(size, source, cache, warm):
         )
         line(app.stderr, b"files-thumbnails-flushed")
         line(app.stderr, rb"files-idle timers=0\b")
-        image = display.frame().data
         idle = counters(app.pid).voluntary_switches
         time.sleep(IDLE_SECONDS)
         wakes = (counters(app.pid).voluntary_switches - idle) / IDLE_SECONDS
+        # Capture settled pixels without interrupting the idle sample.
+        image = display.frame()
         decode = quantiles([round(ns / 1e6, 3) for _, ns in samples])
         report = {
             "size": size,
@@ -77,12 +79,34 @@ def measure(size, source, cache, warm):
             "gpu_ms": 0,
             "client_pss_kib": pss(app.pid),
             "idle_switches_per_sec": wakes,
+            "samples": [ns for _, ns in samples],
         }
 
     return image, report
 
 
-def thumbnail_bench():
+def grid_pixels(frame):
+    # Files centers 144×108 previews with 8 px padding and a 50 px caption.
+    # Capture the photo cells only. The remaining cells hold text placeholders.
+    border, sidebar, header = 2, 240, 52
+    cell_width, cell_height = 160, 174
+    width = frame.width - 2 * border - sidebar
+    columns = width // cell_width
+    left = border + sidebar + (width - columns * cell_width) // 2
+    top = border + header
+    rows, remainder = divmod(COUNT, columns)
+    full = frame.crop(left, top, columns * cell_width, rows * cell_height).data
+
+    if remainder:
+        partial = frame.crop(
+            left, top + rows * cell_height, remainder * cell_width, cell_height
+        ).data
+        return full + partial
+
+    return full
+
+
+def thumbnail_bench(suite_size=None):
     with TemporaryDirectory(prefix="files-thumb-bench-") as directory:
         root = Path(directory)
         source = root / "photos"
@@ -94,11 +118,24 @@ def thumbnail_bench():
             image, extension = (png, "png") if index % 2 == 0 else (jpeg, "jpg")
             (source / f"tile-{index:03d}.{extension}").write_bytes(image)
 
-        for size in SIZES:
+        if suite_size is not None:
+            for index in range(10_000 - COUNT):
+                (source / f"z-text-{index:05d}.txt").touch()
+
+        for size in SIZES if suite_size is None else (suite_size,):
             cache = root / size
             cold, cold_report = measure(size, source, cache, False)
             warm, warm_report = measure(size, source, cache, True)
-            assert cold == warm, size
+            pixels = grid_pixels(cold)
+            assert pixels == grid_pixels(warm), size
+
+            if suite_size is not None:
+                checksum = hashlib.sha256(pixels).hexdigest()
 
             for report in (cold_report, warm_report):
+                samples = report.pop("samples")
+
+                if suite_size is not None:
+                    report.update(samples=samples, checksum=checksum)
+
                 print(json.dumps(report), flush=True)

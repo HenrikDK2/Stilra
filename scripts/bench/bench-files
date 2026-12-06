@@ -72,6 +72,7 @@ def measure(size, floating, mode, check_pixels, suite_samples=None):
         width, height = map(int, size.split("x"))
         pointer(display, size, "move", width // 2, height // 2)
         scroll = []
+        present = []
         client = []
         compositor = []
         checksum = None
@@ -80,13 +81,17 @@ def measure(size, floating, mode, check_pixels, suite_samples=None):
         for index in range(24 if suite_samples is None else suite_samples):
             previous = cpu_time(display.wm.pid)
             app_previous = cpu_time(app.pid)
+            start_scroll = time.perf_counter_ns()
             pointer(display, size, "scroll", "down")
-            frame = line(app.stderr, rb"files-frame n=10000 scroll=[1-9][0-9]*\b")
+            # Late metadata or hover repaints can repeat the previous scroll offset.
+            advanced = rf"files-frame n=10000 scroll=(?!{offset}\b)[1-9][0-9]*\b"
+            frame = line(app.stderr, advanced.encode())
             position = int(frame.split(b"scroll=")[1].split()[0])
             assert position > offset, (size, mode, position, offset)
             offset = position
             scroll.append(millis(frame))
             line(app.stderr, b"files-presented")
+            present.append(time.perf_counter_ns() - start_scroll)
             client.append((cpu_time(app.pid) - app_previous) / 1e6)
             compositor.append((cpu_time(display.wm.pid) - previous) / 1e6)
 
@@ -119,7 +124,10 @@ def measure(size, floating, mode, check_pixels, suite_samples=None):
                         size=size,
                         mode=mode,
                         scroll=scroll,
+                        present=present,
                         cpu=client,
+                        wm_cpu=compositor,
+                        checksum=checksum,
                         pss=listing["pss_kib"],
                         rss=listing["rss_kib"],
                         wakeups=final["voluntary"] - idle["voluntary"],
@@ -218,7 +226,7 @@ if __name__ == "__main__":
     if "--suite" in sys.argv:
         size, mode, count = sys.argv[3:]
         signal.alarm(40)
-        measure(size, size == "1920x1080", mode, False, suite_samples=int(count))
+        measure(size, size == "1920x1080", mode, True, suite_samples=int(count))
         signal.alarm(0)
         sys.exit(0)
 
@@ -226,7 +234,7 @@ if __name__ == "__main__":
         from bench_files_thumbnails import thumbnail_bench
 
         signal.alarm(120)
-        thumbnail_bench()
+        thumbnail_bench(sys.argv[3] if len(sys.argv) > 3 else None)
         sys.exit(0)
 
     if "--during-copy" in sys.argv:

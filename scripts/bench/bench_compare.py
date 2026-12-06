@@ -106,6 +106,10 @@ def load(path):
 
         if operation == "Cold first frame":
             count = STARTUP_SAMPLES
+        elif operation.startswith("Files thumbnail decode ("):
+            from bench_files_thumbnails import COUNT
+
+            count = COUNT
         elif operation.endswith(("CPU/frame", "CPU/event")) or operation == (
             "Xwayland cold connect/frame"
         ):
@@ -200,7 +204,9 @@ def comparison(before, after, selectors, area=None):
 
             if not any(value is None for value in values):
                 yield label, metric, left, right
-            elif metric == "pss_kib" and not any(value is not None for value in values):
+            elif (metric == "pss_kib" or old_areas.get(key) in ("files", "panel", "swipe")) and all(
+                value is None for value in values
+            ):
                 continue
             elif metric != "gpu_ns" or any(value is not None for value in left):
                 raise ValueError(f"{label}: incomplete {metric} coverage")
