@@ -343,7 +343,9 @@ def suite(binaries, cases):
 
         if "windows" in cases:
             jobs.extend(
-                pool.submit(isolate, "windows", renderer, "--wide") for renderer in renderers
+                pool.submit(isolate, "windows", renderer, "--wide")
+                for renderer in renderers
+                if renderer != "vulkan"
             )
 
         if "dmabuf-rgba" in cases and "vulkan" in renderers:
@@ -353,6 +355,10 @@ def suite(binaries, cases):
             )
 
         runs = [job.result() for job in jobs]
+
+    # Keep other journeys off this worker's CPUs and GPU during the cadence gate.
+    if "windows" in cases and "vulkan" in renderers:
+        runs.append(isolate("windows", "vulkan", "--wide"))
 
     failed = any(status for status, *_ in runs)
 
