@@ -1,7 +1,7 @@
 //! Stream negotiation: the client node sized to wm's offer, and the
 //! wm pool behind PipeWire's buffers.
 use super::{
-    session::{Buffers, Phase, PoolRequest, Stream},
+    session::{Buffers, Phase, PoolRequest, Stream, VideoOffer},
     slots::{MAX_SLOTS, Slots},
 };
 
@@ -27,22 +27,18 @@ impl Stream {
             return self.end(Some(reason::ERROR), requests);
         };
 
-        let (formats, modifiers) = self.offered_formats();
+        let offered = self.video_offer();
         let node_name = format!("wm-share-{}", self.key);
         let description = format!("wm: {}", self.request.selection.source.label());
-        let config = Config::video(
-            &node_name,
-            rectangle(self.offer.stream),
-            resolved.refresh_hz,
-        )
-        .identity(&description, &CLIENT_PROPS)
-        .buffers(rectangle(self.offer.max), &formats, &modifiers)
-        .cursor_metadata(self.pointer.enabled);
+        let config = Config::video(&node_name, rectangle(offered.stream), resolved.refresh_hz)
+            .identity(&description, &CLIENT_PROPS)
+            .buffers(rectangle(offered.max), &offered.formats, &offered.modifiers)
+            .cursor_metadata(self.pointer.enabled);
 
         match NodeLink::connect(path, &config) {
             Ok(node) => {
                 self.node = Some(node);
-                self.advertised = (formats, modifiers);
+                self.advertised = offered;
                 self.phase = Phase::Binding;
             }
             Err(error) => {
@@ -52,9 +48,8 @@ impl Stream {
         }
     }
 
-    /// wm's current formats, and the modifiers of those it also offers
-    /// (the DmaBuf pod modifiers).
-    fn offered_formats(&self) -> (Vec<VideoFormat>, Vec<u64>) {
+    /// Converts the compositor's capture constraints into a PipeWire offer.
+    fn video_offer(&self) -> VideoOffer {
         let formats = self
             .offer
             .fourccs
@@ -70,15 +65,18 @@ impl Stream {
             }
         }
 
-        (formats, modifiers)
+        VideoOffer {
+            stream: self.offer.stream,
+            max: self.offer.max,
+            formats,
+            modifiers,
+        }
     }
 
-    /// wm renegotiated while connected: re-advertise its current formats
-    /// and modifiers so the consumer renegotiates against them.
-    pub(super) fn refresh_formats(&mut self, requests: &mut Vec<WmRequest>) {
-        let offered = self.offered_formats();
+    /// Re-advertise changed sizes, formats or modifiers to connected consumers.
+    pub(super) fn refresh_video_offer(&mut self, requests: &mut Vec<WmRequest>) {
+        let offered = self.video_offer();
 
-        // Same list: the consumer keeps its format and buffers.
         if offered == self.advertised {
             return;
         }
@@ -87,8 +85,13 @@ impl Stream {
             return;
         };
 
-        if let Err(error) = node.set_formats(&offered.0, &offered.1) {
-            stilra_log::warn!("app", "wm-portal: format refresh failed: {error:?}");
+        if let Err(error) = node.set_video_offer(
+            rectangle(offered.stream),
+            rectangle(offered.max),
+            &offered.formats,
+            &offered.modifiers,
+        ) {
+            stilra_log::warn!("app", "wm-portal: video offer refresh failed: {error:?}");
             return self.end(Some(reason::ERROR), requests);
         }
 

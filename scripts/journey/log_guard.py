@@ -10,9 +10,13 @@ from contextlib import ExitStack
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 
 
+DAEMON_PROBLEM = re.compile(r"^\[[WE]\]\[|^[WE] \d\d:|-(?:WARNING|CRITICAL|ERROR) \*\*:")
+
+
 class LogGuard:
-    def __init__(self, *directories):
+    def __init__(self, *directories, daemon_warnings=None):
         self.directories = directories
+        self.daemon_warnings = daemon_warnings or {}
         self.step = "start greeter"
         self.rules = ()
         self.failure = None
@@ -22,8 +26,10 @@ class LogGuard:
     def __enter__(self):
         self.stack = ExitStack()
         paths = [path for root in self.directories for path in (root, root / "apps")]
+
         for path in paths:
             path.mkdir(parents=True, exist_ok=True)
+
         self.watches = [
             self.stack.enter_context(DirectoryEvents(path, CREATE | MODIFY | MOVED_TO))
             for path in paths
@@ -59,6 +65,8 @@ class LogGuard:
 
     def scan_directory(self, root):
         for path in (*root.glob("*.log"), *root.glob("apps/*.log")):
+            daemon_warning = self.daemon_warnings.get(path.name) if path.parent == root else None
+
             with path.open("rb") as stream:
                 stat = os.fstat(stream.fileno())
                 inode, offset = self.positions.get(path, (None, 0))
@@ -82,8 +90,12 @@ class LogGuard:
                             for category, pattern, _ in self.rules
                         ):
                             continue
+                    elif daemon_warning and DAEMON_PROBLEM.search(line):
+                        if daemon_warning.fullmatch(line):
+                            continue
                     elif path.parent.name != "apps" or not re.search(
-                        r"panicked at|segmentation fault|fatal signal|core dumped|assertion .* failed",
+                        r"panicked at|segmentation fault|fatal signal|core dumped"
+                        r"|assertion .* failed",
                         line,
                         re.I,
                     ):

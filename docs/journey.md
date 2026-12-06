@@ -2,8 +2,8 @@
 
 Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
 
-`webrtc-share` marks resize renegotiation as expected to fail. The portal refreshes
-the format and modifier list but leaves the negotiated PipeWire dimensions stale.
+`webrtc-share` checks that resizing a shared window updates the negotiated
+PipeWire dimensions and that frames resume after renegotiation.
 
 | Surface | Journey case |
 | --- | --- |

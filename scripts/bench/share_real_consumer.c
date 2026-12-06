@@ -278,6 +278,7 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
 	const struct spa_pod *params[5];
 	struct spa_video_info info = { 0 };
+	const char *format_name;
 	char modifier_text[24];
 	int32_t frame_bytes;
 	int data_types;
@@ -306,9 +307,10 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	if (modifier)
 		snprintf(modifier_text, sizeof(modifier_text), "0x%" PRIx64, self->format.modifier);
 
+	format_name = spa_debug_type_find_short_name(spa_type_video_format, self->format.format);
 	printf("format %ux%u fmt=%s modifier=%s\n", self->format.size.width,
 			self->format.size.height,
-			spa_debug_type_find_short_name(spa_type_video_format, self->format.format),
+			format_name ? format_name : "unknown",
 			modifier ? modifier_text : "none");
 	fflush(stdout);
 

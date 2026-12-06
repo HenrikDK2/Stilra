@@ -18,11 +18,16 @@ SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
 SCREENSHOT = "org.freedesktop.portal.Screenshot"
 
 
-def register_app(desktop, bus, suffix="Capture"):
+def prepare_app_entries(data_home):
+    entries = Path(data_home) / "applications"
+
+    for suffix in ("Capture", "Denied"):
+        entry = entries / f"org.stilra.Journey{suffix}.desktop"
+        entry.write_text("[Desktop Entry]\nType=Application\nName=Journey Capture\nExec=files\n")
+
+
+def register_app(bus, suffix="Capture"):
     app_id = "org.stilra.Journey" + suffix
-    entries = Path(desktop.env["XDG_DATA_HOME"]) / "applications"
-    entry = entries / (app_id + ".desktop")
-    entry.write_text("[Desktop Entry]\nType=Application\nName=Journey Capture\nExec=files\n")
     bus.call("Register", "sa{sv}", (app_id, {}), "org.freedesktop.host.portal.Registry")
 
 
@@ -64,9 +69,12 @@ def portal(desktop):
     desktop.step("deny a Firefox-style screenshot, then grant it for a different app")
 
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as denied:
-        register_app(desktop, denied, "Denied")
+        register_app(denied, "Denied")
 
-        with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-access") as mapped:
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-access") as mapped,
+        ):
             result = worker.submit(screenshot_request, denied)
             mapped()
             desktop.key("Return")
@@ -79,9 +87,12 @@ def portal(desktop):
                 raise AssertionError("Denied screenshot request succeeded")
 
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
-        register_app(desktop, bus)
+        register_app(bus)
 
-        with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-access") as mapped:
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-access") as mapped,
+        ):
             result = worker.submit(screenshot_request, bus)
             mapped()
             desktop.key("Tab", "Return")
@@ -93,7 +104,10 @@ def portal(desktop):
         point = (120, 120)
         frame = desktop.until_frame(lambda frame: frame.pixel(*point) == (34, 96, 142))
 
-        with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-share") as mapped:
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-share") as mapped,
+        ):
             result = worker.submit(bus.request, "PickColor", "sa{sv}", ("",), {}, SCREENSHOT)
             mapped()
             desktop.pointer("move 120 120")
@@ -116,7 +130,12 @@ def bind_shortcut(desktop, bus):
 
     with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-share") as mapped:
         result = worker.submit(
-            bus.request, "BindShortcuts", "oa(sa{sv})sa{sv}", (session, shortcuts, ""), {}, SHORTCUTS
+            bus.request,
+            "BindShortcuts",
+            "oa(sa{sv})sa{sv}",
+            (session, shortcuts, ""),
+            {},
+            SHORTCUTS,
         )
         mapped()
         desktop.key("Return", "Ctrl+Shift+j", "Tab", "Tab", "Return")

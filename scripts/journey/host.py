@@ -17,11 +17,11 @@ from pathlib import Path
 
 from desktop import CASES, Desktop
 from log_guard import LogGuard
-from sharing import prepare, start_audio_video, start_frontend
+from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 
 
-def child(stack, argv, env):
-    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE)
+def child(stack, argv, env, *, stderr=None):
+    process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=stderr)
 
     def stop():
         if process.poll() is None:
@@ -123,9 +123,13 @@ def environment(root, binaries, renderer):
     node = str(nodes[0]) if nodes else "0"
     env["WM_VK_RENDER_NODE"] = node
     drivers = mesa / "share/vulkan/icd.d"
-    env["VK_DRIVER_FILES"] = ":".join(map(str, sorted(drivers.glob("*.json" if nodes else "lvp_icd*.json"))))
+    env["VK_DRIVER_FILES"] = ":".join(
+        map(str, sorted(drivers.glob("*.json" if nodes else "lvp_icd*.json")))
+    )
+
     if not nodes:
         env["LIBGL_ALWAYS_SOFTWARE"] = "1"
+
     print(f"{renderer} render node {node}", flush=True)
     os.mkfifo(root / "keyboard")
 
@@ -203,30 +207,26 @@ def login(root, stack, env, renderer):
 
 def run(root, binaries, renderer, cases):
     setup = time.monotonic()
+
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
-        logs = stack.enter_context(LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs"))
-        prepare(root, env)
-        config = root / "bus.conf"
-        config.write_text(
-            f"<busconfig><type>session</type><listen>unix:path={root}/bus</listen><auth>EXTERNAL</auth><servicedir>{root}/services</servicedir>"
-            '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
-            '<allow own="*"/></policy></busconfig>'
+        logs = stack.enter_context(
+            LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )
-        for variable in ("DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"):
-            address = env[variable]
-            bus = child(stack, ["dbus-daemon", f"--config-file={config}", "--nofork",
-                                "--print-address=1", "--address=" + address], env)
-            assert bus.stdout.readline().decode().startswith(address + ",")
+        prepare(root, env)
+        start_buses(stack, root, env)
         start_audio_video(stack, env, child)
         fixtures = binaries / "examples/panel-fixtures"
         peers = child(stack, [fixtures, "nm", "bluez", "power", "mpris"], env)
         ready = []
+
         for row in peers.stdout:
             if row.startswith(b"ready "):
                 ready.append(row.strip().split()[1])
+
             if sorted(ready) == [b"bluez", b"mpris", b"nm", b"power", b"power"]:
                 break
+
         session = login(root, stack, env, renderer)
         display = session.stdout.readline().decode().strip()
         assert display == f"wayland-stilra-{session.pid}", display
@@ -238,9 +238,11 @@ def run(root, binaries, renderer, cases):
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
         print(selected.split("category=renderer ", 1)[1], flush=True)
         print(f"{renderer} {' '.join(cases)} setup {time.monotonic() - setup:.2f}s", flush=True)
+
         for case in cases:
             started = time.monotonic()
             logs.begin(case)
+
             try:
                 CASES[case](desktop)
             except Exception as error:
@@ -248,6 +250,7 @@ def run(root, binaries, renderer, cases):
                 raise
             finally:
                 print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
+
         logs.begin("log out")
 
         with (root / "keyboard").open("wb", buffering=0) as keyboard:
@@ -292,6 +295,7 @@ def timeout(*_):
 
 def worker(binaries, renderer, case):
     signal.signal(signal.SIGALRM, timeout)
+
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
         signal.alarm(90)
         run(Path(home), binaries, renderer, [case])
@@ -302,20 +306,34 @@ def suite(binaries, cases):
     from concurrent.futures import ThreadPoolExecutor
 
     cases = cases or list(CASES)
+
     if missing := set(cases) - CASES.keys():
         sys.exit(f"unknown journey cases: {sorted(missing)}")
+
     renderers = os.environ.get("JOURNEY_RENDERERS", "software,vulkan").split(",")
+
     if set(renderers) - {"software", "vulkan"}:
         sys.exit(f"unknown renderers: {renderers}")
 
     def isolate(case, renderer):
-        argv = ["scripts/dev/sandbox", sys.executable, __file__, "--worker", binaries, renderer, case]
+        argv = [
+            "scripts/dev/sandbox",
+            sys.executable,
+            __file__,
+            "--worker",
+            binaries,
+            renderer,
+            case,
+        ]
+
         with tempfile.TemporaryFile() as logs:
             result = subprocess.run(argv, stderr=logs)
+
             if result.returncode:
                 logs.seek(0)
                 sys.stderr.buffer.write(logs.read())
                 print(f"{renderer} {case} FAILED ({result.returncode})", flush=True)
+
             return result.returncode
 
     with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:

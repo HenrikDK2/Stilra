@@ -167,21 +167,7 @@ pub(super) struct Settings {
 impl Settings {
     /// Validates and copies `config`.
     pub fn new(config: &Config<'_>) -> Result<Self> {
-        let size = config.max_size;
-        let size_valid =
-            (1..=MAX_DIMENSION).contains(&size.width) && (1..=MAX_DIMENSION).contains(&size.height);
-
-        if !size_valid {
-            return Err(Error::Malformed("max_size out of range"));
-        }
-
-        let stream = config.stream_size;
-        let stream_valid =
-            (1..=size.width).contains(&stream.width) && (1..=size.height).contains(&stream.height);
-
-        if !stream_valid {
-            return Err(Error::Malformed("stream_size out of range"));
-        }
+        validate_sizes(config.stream_size, config.max_size)?;
 
         if config.max_framerate == 0 {
             return Err(Error::Malformed("max_framerate is zero"));
@@ -198,8 +184,8 @@ impl Settings {
             node_name: config.node_name.to_string(),
             node_description: config.node_description.to_string(),
             formats: Vec::new(),
-            stream_size: stream,
-            max_size: size,
+            stream_size: config.stream_size,
+            max_size: config.max_size,
             max_framerate: config.max_framerate,
             modifiers: Vec::new(),
             cursor_meta: config.cursor_meta,
@@ -210,8 +196,24 @@ impl Settings {
         Ok(settings)
     }
 
+    /// Validates and replaces the size and format constraints together.
+    pub fn set_video_offer(
+        &mut self,
+        stream_size: Rectangle,
+        max_size: Rectangle,
+        formats: &[VideoFormat],
+        modifiers: &[u64],
+    ) -> Result<()> {
+        validate_sizes(stream_size, max_size)?;
+        self.set_formats(formats, modifiers)?;
+        self.stream_size = stream_size;
+        self.max_size = max_size;
+
+        Ok(())
+    }
+
     /// Replaces the format and modifier lists after validating them.
-    pub fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
+    fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
         if formats.is_empty() {
             return Err(Error::Malformed("no video formats"));
         }
@@ -239,6 +241,24 @@ impl Settings {
     pub fn max_buffer_size(&self) -> u32 {
         self.max_stride() * self.max_size.height
     }
+}
+
+fn validate_sizes(stream: Rectangle, size: Rectangle) -> Result<()> {
+    let size_valid =
+        (1..=MAX_DIMENSION).contains(&size.width) && (1..=MAX_DIMENSION).contains(&size.height);
+
+    if !size_valid {
+        return Err(Error::Malformed("max_size out of range"));
+    }
+
+    let stream_valid =
+        (1..=size.width).contains(&stream.width) && (1..=size.height).contains(&stream.height);
+
+    if !stream_valid {
+        return Err(Error::Malformed("stream_size out of range"));
+    }
+
+    Ok(())
 }
 
 /// All supported formats are packed 32-bit.

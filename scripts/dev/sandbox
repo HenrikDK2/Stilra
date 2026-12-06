@@ -41,6 +41,7 @@ def run():
             "--bind", target, target, "--proc", "/proc", "--tmpfs", "/tmp",
             "--tmpfs", "/home/journey", "--tmpfs", runtime, "--chmod", "0700", runtime,
             "--dev", "/dev", "--tmpfs", "/dev/shm", "--chdir", repo]
+    args.extend(("--dev-bind-try", "/dev/udmabuf", "/dev/udmabuf"))
     nodes = sorted(Path("/dev/dri").glob("renderD[0-9]*"))
     if nodes and os.environ.get("JOURNEY_GPU") != "cpu":
         for node in nodes:

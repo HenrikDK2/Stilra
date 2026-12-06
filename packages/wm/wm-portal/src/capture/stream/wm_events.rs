@@ -18,14 +18,14 @@ fn clears_live_frames(state: u32) -> bool {
 
 impl Stream {
     /// End of wm's offer: the first one connects the node, later ones
-    /// refresh the formats the consumer sees.
+    /// refresh the sizes and formats the consumer sees.
     fn offer_done(&mut self, serial: u32, requests: &mut Vec<WmRequest>) {
         self.offer.serial = Some(serial);
 
         if self.phase == Phase::Offering {
             self.connect(requests);
         } else {
-            self.refresh_formats(requests);
+            self.refresh_video_offer(requests);
         }
     }
 
