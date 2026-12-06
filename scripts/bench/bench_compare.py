@@ -13,7 +13,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import bench_paths  # noqa: F401
 from bench_churn import MAX_CYCLES
-from bench_suite import STARTUP_SAMPLES, area_arguments, row_area
+from bench_suite import STARTUP_SAMPLES, area_arguments
 
 ROW_FIELDS = ("operation", "size", "renderer", "effects")
 LATENCY = ("p50", "p95", "p99", "max")
@@ -43,6 +43,40 @@ PRIMARY = {
 }
 RESOURCE_METRICS = ("cpu_ns", "rss_kib", "pss_kib", "wakeups", "gpu_ns")
 MINIMAL_RESOURCE_AREAS = {"idle", "files", "panel", "swipe", "churn", "energy", "energy-idle"}
+
+
+def row_area(operation, effects):
+    """Identify rows in saved reports that predate explicit area metadata."""
+    if "game" in operation.lower():
+        return "game"
+
+    if operation.startswith("Idle "):
+        return "idle"
+
+    if operation.startswith("Swipe "):
+        return "swipe"
+
+    if operation.startswith("DMA-BUF"):
+        return "compose"
+
+    if "resize" in operation.lower():
+        return "resize"
+
+    return {
+        "Idle": "idle",
+        "Key press": "input",
+        "Pointer motion": "input",
+        "Cold first frame": "startup",
+        "Output share copy": "capture",
+        "ICC commit/frame": "color",
+        "ICC CPU/frame": "color",
+        "HDR ICC commit/frame": "color",
+        "HDR ICC CPU/frame": "color",
+        "Night light commit/frame": "color",
+        "Night light CPU/frame": "color",
+        "Uncorrected commit/frame": "color",
+        "Uncorrected CPU/frame": "color",
+    }.get(operation, "effects" if effects == "on" else "compose")
 
 
 def load(path):

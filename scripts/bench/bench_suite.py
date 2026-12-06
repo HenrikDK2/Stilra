@@ -398,37 +398,3 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area is None or owner == area:
             yield scenario, effects, owner
-
-
-def row_area(operation, effects):
-    """Identify rows in saved reports that predate explicit area metadata."""
-    if "game" in operation.lower():
-        return "game"
-
-    if operation.startswith("Idle "):
-        return "idle"
-
-    if operation.startswith("Swipe "):
-        return "swipe"
-
-    if operation.startswith("DMA-BUF"):
-        return "compose"
-
-    if "resize" in operation.lower():
-        return "resize"
-
-    return {
-        "Idle": "idle",
-        "Key press": "input",
-        "Pointer motion": "input",
-        "Cold first frame": "startup",
-        "Output share copy": "capture",
-        "ICC commit/frame": "color",
-        "ICC CPU/frame": "color",
-        "HDR ICC commit/frame": "color",
-        "HDR ICC CPU/frame": "color",
-        "Night light commit/frame": "color",
-        "Night light CPU/frame": "color",
-        "Uncorrected commit/frame": "color",
-        "Uncorrected CPU/frame": "color",
-    }.get(operation, "effects" if effects == "on" else "compose")
