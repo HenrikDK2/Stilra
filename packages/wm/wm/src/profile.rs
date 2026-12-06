@@ -225,7 +225,7 @@ fn run_command(
             state.profile_capture.reset_misses();
             APP_IDS.with_borrow_mut(BTreeMap::clear);
             profile::start();
-            *test_stall_ns = headless.then(test_stall).flatten();
+            *test_stall_ns = headless.then(capture::test_stall).flatten();
         }
         "stop" => {
             remember_live_app_ids(state);
@@ -259,14 +259,6 @@ fn run_command(
     }
 
     Ok(String::from("ok"))
-}
-
-fn test_stall() -> Option<u64> {
-    let ns = std::env::var("WM_TEST_PROFILE_STALL_NS")
-        .ok()?
-        .parse::<u64>()
-        .ok()?;
-    (ns > 0 && ns <= 250_000_000).then_some(ns)
 }
 
 fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Result<String> {
