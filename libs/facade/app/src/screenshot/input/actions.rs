@@ -176,20 +176,8 @@ impl Editor {
                 selection.marks.finish(edit.value().to_owned());
                 self.typing = None;
             }
-            14 => edit.backspace(),
-            102 => edit.home(),
-            105 => edit.left(),
-            106 => edit.right(),
-            107 => edit.end(),
-            _ if key.mods.ctrl() => {
-                if key.sym == 0x61 || key.sym == 0x41 {
-                    edit.select_all();
-                }
-            }
             _ => {
-                if let Some(character) = key.text.filter(|c| !c.is_control()) {
-                    edit.insert(character);
-                }
+                crate::text_field::key(edit, key);
             }
         }
     }

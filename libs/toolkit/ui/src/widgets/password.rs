@@ -1,5 +1,10 @@
 use super::Brush;
-use crate::{Rect, interact::State, text::Style};
+use crate::{
+    Rect,
+    interact::State,
+    text::Style,
+    text_edit::field::{caret_rect, paint_caret},
+};
 
 /// Dot diameter and gap between dots, logical pixels.
 const DOT: i32 = 8;
@@ -106,32 +111,45 @@ impl PasswordField {
     ) {
         if echo {
             brush.painter.fill(rect, RADIUS, brush.theme.card);
-            let scale = brush.painter.scale();
-            // Leave room for wide glyphs at the end of the field.
-            let count = (rect.width.saturating_sub(12) / 20).max(0) as usize;
-            let start = text
-                .char_indices()
-                .rev()
-                .take(count)
-                .last()
-                .map_or(text.len(), |(index, _)| index);
-
-            if let Some(label) =
-                brush
-                    .text
-                    .transient_label(&text[start..], Style::new(16, 500), rect.height, scale)
-            {
-                label.draw(&mut brush.painter.canvas, rect, brush.theme.text1, scale);
-            }
+            let area = Rect::new(rect.x + 12, rect.y, (rect.width - 24).max(0), rect.height);
+            Self::paint_visible(brush, area, text, Style::new(16, 500), focus);
         } else {
             Self::new(rect, text.chars().count())
                 .error(error)
-                .paint(brush, State::default());
+                .paint_with_caret(brush, State::default(), focus);
         }
 
         if focus {
             brush.painter.ring(rect, RADIUS, 2, brush.theme.focus);
         }
+    }
+
+    /// Paint an unmasked reply without retaining typed characters in text caches.
+    pub fn paint_visible(brush: &mut Brush, area: Rect, text: &str, style: Style, focus: bool) {
+        let scale = brush.painter.scale();
+        let clip = brush.painter.clip();
+        let width = scale.physical_span(area.x, area.width).1;
+        let mut caret_x = area.x;
+        brush.painter.set_clip(clip.intersection(area));
+
+        if let Some(label) = brush.text.transient_label(text, style, area.height, scale) {
+            let advance = label.advance();
+            let scroll = (advance - (width - scale.physical(2)).max(0)).max(0);
+            caret_x += scale.logical_ceil(advance - scroll);
+            label.draw_left(
+                &mut brush.painter.canvas,
+                area,
+                scroll,
+                brush.theme.text1,
+                scale,
+            );
+        }
+
+        if focus {
+            paint_caret(brush, caret_rect(area, caret_x), brush.theme.focus);
+        }
+
+        brush.painter.set_clip(clip);
     }
 
     pub fn new(rect: Rect, dots: usize) -> Self {
@@ -182,6 +200,11 @@ impl PasswordField {
     }
 
     pub fn paint(&self, brush: &mut Brush, state: State) {
+        self.paint_with_caret(brush, state, state.focus);
+    }
+
+    /// Paint the field with independent control of caret and focus ring visibility.
+    pub fn paint_with_caret(&self, brush: &mut Brush, state: State, caret: bool) {
         let theme = brush.theme;
         let rect = self.bounds();
 
@@ -198,7 +221,7 @@ impl PasswordField {
         };
         brush.frame(rect, radius, theme.card, Some(ring));
 
-        if self.dots == 0 {
+        let caret_x = if self.dots == 0 {
             let hint = Rect::new(rect.x + 14, rect.y, (rect.width - 28).max(0), rect.height);
 
             let (placeholder, size, ink) = if self.scaled {
@@ -212,8 +235,13 @@ impl PasswordField {
             };
 
             brush.label_left(placeholder, Style::new(size, 400), hint, ink);
+            hint.x
         } else {
-            self.paint_dots(brush, rect);
+            self.paint_dots(brush, rect)
+        };
+
+        if caret {
+            paint_caret(brush, caret_rect(rect.inset(5), caret_x), theme.focus);
         }
 
         if self.caps {
@@ -229,7 +257,7 @@ impl PasswordField {
     }
 
     /// Dots from the left edge; the newest ones stay visible when the row overflows.
-    fn paint_dots(&self, brush: &mut Brush, rect: Rect) {
+    fn paint_dots(&self, brush: &mut Brush, rect: Rect) -> i32 {
         let dot = if self.scaled {
             (rect.height / 5).max(2)
         } else {
@@ -241,7 +269,7 @@ impl PasswordField {
         } else {
             GAP
         };
-        let room = (rect.width - self.reserved - 28 - if self.caps { 92 } else { 0 }).max(dot);
+        let room = (rect.width - self.reserved - 30 - if self.caps { 92 } else { 0 }).max(dot);
         let fit = ((room + gap) / (dot + gap)).max(1) as usize;
         let hidden = self.dots.saturating_sub(fit);
         let y = rect.y + (rect.height - dot) / 2;
@@ -253,5 +281,7 @@ impl PasswordField {
                 .painter
                 .fill(Rect::new(x, y, dot, dot), dot / 2, brush.theme.text1);
         }
+
+        rect.x + 14 + (self.dots - hidden) as i32 * (dot + gap) - gap / 2
     }
 }

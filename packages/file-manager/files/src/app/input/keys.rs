@@ -1,7 +1,7 @@
 use std::{io, path::PathBuf};
 
 use files_ops::{lanes::Priority, loader::Task};
-use stilra_app::{ui::grid::Step, wl::KeyEvent};
+use stilra_app::{text_field, ui::grid::Step, wl::KeyEvent};
 
 use super::super::{
     App,
@@ -24,6 +24,10 @@ impl App {
         }
 
         if self.bookmark_edit_key(event) {
+            return;
+        }
+
+        if self.text_clipboard_key(event) {
             return;
         }
 
@@ -59,7 +63,11 @@ impl App {
             && let Some(text) = typed(event)
         {
             self.filter.begin(&self.list.entries);
-            self.filter.query.get_or_insert_default().push(text);
+
+            if let Some(query) = self.filter.query.as_mut() {
+                query.insert(text);
+            }
+
             self.query_changed();
         }
     }
@@ -189,10 +197,6 @@ impl App {
     }
 
     fn path_key(&mut self, event: KeyEvent) -> bool {
-        let Some(value) = self.pathbar.edit.as_mut() else {
-            return false;
-        };
-
         match event.sym {
             bindings::ENTER => {
                 if let Some(path) = self.pathbar.resolve(self.current()) {
@@ -209,16 +213,15 @@ impl App {
                     );
                 }
             }
-            bindings::BACKSPACE => {
-                value.pop();
-            }
-            97 if event.mods.ctrl() => value.clear(),
             _ => {
-                let Some(character) = typed(event) else {
+                if !self
+                    .pathbar
+                    .edit
+                    .as_mut()
+                    .is_some_and(|edit| text_field::key(edit, event))
+                {
                     return false;
-                };
-
-                value.push(character);
+                }
             }
         }
 
@@ -231,9 +234,10 @@ impl App {
         if let Some(value) = self.pathbar.edit.as_mut()
             && let Ok(Some(path)) = result
         {
-            value.clear();
-            value.push_str(&path.to_string_lossy());
-            value.push('/');
+            value.select_all();
+            value.replace(&path.to_string_lossy());
+            value.insert('/');
+            value.restart_caret(stilra_app::wl::monotonic_ns());
             self.damage.add(self.layout.path);
         }
     }
@@ -243,20 +247,16 @@ impl App {
             return false;
         };
 
-        match event.sym {
-            bindings::BACKSPACE => {
-                query.pop();
-            }
-            _ => {
-                let Some(character) = typed(event) else {
-                    return false;
-                };
-
-                query.push(character);
-            }
+        if !text_field::key(query, event) {
+            return false;
         }
 
-        self.query_changed();
+        match event.sym {
+            bindings::HOME | bindings::END | bindings::LEFT | bindings::RIGHT => {
+                self.damage.add(self.layout.path);
+            }
+            _ => self.query_changed(),
+        }
 
         true
     }
@@ -273,6 +273,14 @@ impl App {
             self.list.entries.visible().len(),
             stilra_sys::time::monotonic_ns() - start
         ));
+    }
+
+    pub(in crate::app) fn path_text_changed(&mut self, editing_path: bool) {
+        if editing_path {
+            self.damage.add(self.layout.path);
+        } else {
+            self.query_changed();
+        }
     }
 }
 

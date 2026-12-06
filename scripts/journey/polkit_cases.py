@@ -9,6 +9,7 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from shell_cases import CENTER, changed, wallpaper_pixel
+from visuals import field_caret
 
 
 AUTHORITY = "org.freedesktop.PolicyKit1"
@@ -124,7 +125,16 @@ def polkit(desktop):
 
                 desktop.step("authenticate the polkit action")
                 serial = challenge(desktop, connection, destination, "authorize", baseline)
-                desktop.text("secret")
+                empty = field_caret(
+                    desktop.region(CENTER, lambda frame: field_caret(frame) is not None)
+                )
+                desktop.until_frame(
+                    lambda frame: (
+                        (caret := field_caret(frame.crop(*CENTER))) is not None and caret > empty
+                    ),
+                    trigger=lambda: desktop.key("s"),
+                )
+                desktop.text("ecret")
                 desktop.key("Return")
                 assert response(connection, serial).header.message_type == MessageType.method_return
                 desktop.golden(CENTER, baseline, tolerance=2)

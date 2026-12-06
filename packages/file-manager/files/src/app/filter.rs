@@ -1,8 +1,9 @@
 use files_core::{Entries, EntryId, Sort};
+use stilra_app::ui::TextEdit;
 
 #[derive(Default)]
 pub(super) struct Filter {
-    pub query: Option<String>,
+    pub query: Option<TextEdit>,
     kept: Vec<EntryId>,
 }
 
@@ -11,12 +12,16 @@ impl Filter {
         if self.query.is_none() {
             self.kept.clear();
             self.kept.extend(entries.selection());
-            self.query = Some(String::new());
+            self.query = Some(TextEdit::new(String::new(), 0));
         }
     }
 
     pub fn apply(&self, entries: &mut Entries, sort: Sort, hidden: bool, folders_only: bool) {
-        entries.view(sort, hidden, self.query.as_deref().unwrap_or_default());
+        entries.view(
+            sort,
+            hidden,
+            self.query.as_ref().map_or("", TextEdit::value),
+        );
 
         if folders_only {
             entries.retain_folders();

@@ -130,6 +130,8 @@ overrides the wide default.
 | `bug/prompt-surface-size` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
+| `bug/text-input-caret` | files-trash |
+| `bug/password-caret` | polkit |
 | `bug/screenshare-picker` | webrtc-share |
 | `bug/screenshot-permissions` | files-trash |
 | `bug/session-teardown` | start Weston after logout |

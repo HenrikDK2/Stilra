@@ -17,6 +17,8 @@ mod lane;
 pub mod priority_lanes;
 #[cfg(feature = "ui")]
 mod scroll_viewport;
+#[cfg(feature = "ui")]
+pub mod text_field;
 mod watch_file;
 #[cfg(feature = "ui")]
 mod widget_surface;
