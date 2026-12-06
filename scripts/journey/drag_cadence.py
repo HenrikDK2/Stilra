@@ -3,6 +3,7 @@
 import os
 import subprocess
 import time
+from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -66,40 +67,41 @@ def pointer_drag(desktop, button, start, positions, changes):
     return timings
 
 
-def sched_sample(path, samples):
-    before = time.monotonic_ns()
+def sample_scheduler(tasks, samples):
+    for task in tasks.iterdir():
+        before = time.monotonic_ns()
 
-    try:
-        _, wait, slices = map(int, path.read_text().split())
-    except (OSError, ValueError):
-        return
+        try:
+            _, wait, slices = map(int, (task / "schedstat").read_bytes().split())
+        except (OSError, ValueError):
+            continue
 
-    samples.append((before, time.monotonic_ns(), wait, slices))
+        samples[task.name].append((before, time.monotonic_ns(), wait, slices))
 
 
 def drag_cadence(desktop, send, center):
     timer = os.timerfd_create(time.CLOCK_MONOTONIC)
     x, y = center
     pid = desktop.compositor_pid
-    schedstat = Path(f"/proc/{pid}/task/{pid}/schedstat")
-    samples = []
+    tasks = Path(f"/proc/{pid}/task")
+    samples = defaultdict(list)
 
     try:
         # Model a 480 Hz input source. Sample after the grab reaches steady speed.
         started = time.monotonic_ns()
-        sched_sample(schedstat, samples)
+        sample_scheduler(tasks, samples)
         os.timerfd_settime_ns(timer, initial=MOTION_NS, interval=MOTION_NS)
         motion = 0
 
         while motion < MOTIONS:
             motion += int.from_bytes(os.read(timer, 8), "little")
-            sched_sample(schedstat, samples)
+            sample_scheduler(tasks, samples)
             phase = motion % 96
             offset = 48 - abs(phase - 48)
             send(f"move {x + offset * 4 + motion // 6} {y + motion % 8}")
 
         end = time.monotonic_ns()
-        sched_sample(schedstat, samples)
+        sample_scheduler(tasks, samples)
         return (started + 12 * REFRESH_NS, end - REFRESH_NS), samples
     finally:
         os.close(timer)
@@ -120,7 +122,8 @@ def starvation_windows(samples):
 
 
 def attribute_gaps(presents, start, end, samples):
-    windows = list(starvation_windows(samples))
+    # Mesa software rendering can leave the compositor waiting on a worker.
+    windows = [window for thread in samples.values() for window in starvation_windows(thread)]
     host_starved = 0
     gaps = []
 
@@ -137,6 +140,7 @@ def attribute_gaps(presents, start, end, samples):
             # grid intervals and keep their timestamps on the nanosecond grid.
             deadline = left + offset * REFRESH_NS
 
+            # A missed vblank counts once, even if several threads were starved.
             if start <= deadline < end and any(lo <= deadline < hi for lo, hi in windows):
                 credited += 1
 
