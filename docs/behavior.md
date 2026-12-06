@@ -127,6 +127,8 @@ Tooling:
 | Mod+Shift+F12 | `profile-dump` saves up to ten seconds of rolling traces and shows the report directory |
 | Mod+Shift+X | share stop: stop every capture session |
 
+When the dump shortcut cannot find `stilra-profile`, its banner names the command and the session PATH.
+
 `profile toggle` starts or stops the rolling compositor and component
 recording. Bind it under `keybinds` to enable it. It has no default shortcut.
 Set `STILRA_PROFILE=1` before starting the session to enable recording from startup. The dump shortcut shows how to enable recording when it is off.

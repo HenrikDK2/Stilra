@@ -26,20 +26,26 @@ def verify(desktop):
         assert trace["overwrittenEvents"] == session["overwritten_events"]
         events = trace["traceEvents"]
         keys = [event for event in events if event["name"] == "key-dispatch"]
-        assert session["overwritten_events"] > 0 and keys, session
+        dispatch = [event for event in events if event["name"] == "event-handler"]
+        assert session["overwritten_events"] > 0 and keys and dispatch, session
         process = Path(f"/proc/{keys[-1]['pid']}/smaps_rollup")
         resident = next(
             line for line in process.read_text().splitlines() if line.startswith("Rss:")
         )
 
-        return session["overwritten_events"], keys[0]["ts"], int(resident.split()[1])
+        return (
+            session["overwritten_events"],
+            keys[0]["ts"],
+            dispatch[0]["ts"],
+            int(resident.split()[1]),
+        )
 
     def binding(config):
         return config + "\nkeybinds {\n Mod+F10 = profile toggle\n}\n"
 
     def wrap():
         # Each helper roundtrip drains the virtual keyboard requests before the next batch.
-        for _ in range(300):
+        for _ in range(24):
             desktop.key(*(("Escape",) * 128))
 
     with config_edit(desktop, binding), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
@@ -50,15 +56,16 @@ def verify(desktop):
         try:
             wrap()
             assert not first.exists()
-            old_count, old_time, old_rss = capture(first)
+            old_count, old_time, old_dispatch, old_rss = capture(first)
             wrap()
-            new_count, new_time, new_rss = capture(second)
+            new_count, new_time, new_dispatch, new_rss = capture(second)
             assert new_count > old_count and new_time > old_time
+            assert new_dispatch == old_dispatch
             assert new_rss <= old_rss + 4096, (old_rss, new_rss)
             desktop.key("Super+F10")
-            frozen = capture(stopped)[:2]
+            frozen = capture(stopped)[:3]
             desktop.key(*(("Escape",) * 32))
-            assert capture(stopped)[:2] == frozen
+            assert capture(stopped)[:3] == frozen
         finally:
             command_after_test = "start" if "WM_PROFILE" in desktop.env else "stop"
             assert command(command_after_test) == "ok"

@@ -19,6 +19,7 @@ const PROFILE_ENV: &[&str] = &[
     "XDG_CONFIG_HOME",
     "XDG_CONFIG_DIRS",
     "STILRA_PROFILE",
+    "STILRA_PROFILE_RING_MIB",
 ];
 
 fn main() -> ExitCode {

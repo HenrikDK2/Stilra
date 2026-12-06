@@ -36,6 +36,25 @@ impl super::FlipMode {
 }
 
 impl Session<'_> {
+    pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
+        stilra_trace::profile::span!("repaint-wait", [self.wait_reason(state), 0, 0, 0])
+    }
+
+    fn wait_reason(&self, state: &State) -> u64 {
+        // Trace contract: unknown, no demand, pending flip/vblank, timer pacing.
+        if self.phase != super::Phase::Active {
+            0
+        } else if self.pending.is_some() {
+            2
+        } else if self.deadline.is_some() {
+            3
+        } else if state.dirty.is_empty() && !self.cursor_moved && !state.pending_callbacks() {
+            1
+        } else {
+            0
+        }
+    }
+
     pub(super) fn cancel_repaint(&mut self) -> std::io::Result<()> {
         self.due = false;
 

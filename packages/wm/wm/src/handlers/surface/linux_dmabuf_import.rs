@@ -11,6 +11,18 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 use wm_core::layout::Rect;
 
 impl Image {
+    fn profile_readback(&self, surface: u32) -> Option<stilra_trace::profile::Span> {
+        stilra_trace::profile::span!(
+            "surface-readback",
+            [
+                surface.into(),
+                u32::from_le_bytes(self.format).into(),
+                self.modifier,
+                u64::from(self.map.is_none())
+            ]
+        )
+    }
+
     fn warn_copy(&self, surface: u32, reason: &str) {
         stilra_log::warn!(
             "dmabuf",
@@ -34,9 +46,7 @@ impl Image {
             .active_copy
             .as_ref()
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
-        let _readback = copied.is_some().then(|| {
-            stilra_trace::profile::span!("surface-readback", [surface.id.into(), 0, 0, 0])
-        });
+        let _readback = copied.and_then(|_| self.profile_readback(surface.id));
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
 

@@ -157,7 +157,12 @@ impl Capture {
                 &cutoff.to_string(),
             ]) && matches!(trigger, Trigger::Manual)
             {
-                state.show_banner(&format!("Could not start profile capture: {error}"));
+                let message = if error.kind() == std::io::ErrorKind::NotFound {
+                    "Profile dump needs stilra-profile on the session PATH.".to_owned()
+                } else {
+                    format!("Could not start stilra-profile: {error}")
+                };
+                state.show_banner(&message);
             }
         }
     }

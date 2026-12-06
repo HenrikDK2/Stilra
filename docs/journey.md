@@ -13,13 +13,14 @@ with the public desktop portal and PipeWire absent.
 
 `terminal` checks the Vulkan blur share, GPU completion markers and per-surface commit rates.
 
-`windows` wraps the compositor profile with keyboard input and checks two dumps
-for fresh retained samples and flat compositor residency.
+`windows` wraps the compositor's 1 MiB profile rings with keyboard input. It
+checks that recent keys replace older keys, dispatch spans survive that wrap,
+and compositor residency stays flat across two dumps.
 
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.
 
-`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks the rolling dump shortcut, injected-stall auto-dump and cooldown, the stall's frame attribution and per-output report, guided phase markers, and live bisect scale restoration.
+`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks timed recording from a real terminal on the session PATH, the rolling dump shortcut, injected-stall auto-dump and cooldown, per-output cadence and frame attribution, guided phase markers, and live bisect scale restoration.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
