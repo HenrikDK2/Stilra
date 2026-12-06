@@ -42,6 +42,14 @@ required compositor event kinds and a callback accepting the directory,
 grouped events, capture, session, native coverage and decoded frames.
 Write each analyzer's sidecar before the report indexes the evidence.
 
+### Input, frame and surface evidence
+
+- Input window: `key-dispatch` (`protocol_time_ms`, `key`, `pressed`, `source_ns`), joined to `key-delivery-surface` (`surface_generation`, `key`, `serial`, `dispatch_ns`). Pointer windows use `pointer-dispatch`, `pointer-button-dispatch` and `pointer-delivery-surface`.
+- Frame window: `output-frame` (`frame_id`, `output_id`, `refresh_ns`, `awaits_flip`), `frame-compose` (`frame_id`, `runnable_delay_ns`, `cpu`, `scheduler_policy`), `page-flip` or `nested-presented` (`frame_id`, `presented_ns`, `vblank_sequence`, backend-specific ID).
+- Surface join: `frame-surface` (`frame_id`, `output_id`, `surface_generation`, `commit_sequence`), scoped to the compositor generation. `frames.jsonl` surface rows carry those four keys and `first_visible`. The latter selects the earliest confirmed presentation containing the mapped surface after its initial wire commit in a loss-free snapshot. Null means history or presentation is unavailable. Frame membership is the compositor's mapped-output evidence, with pixel occlusion unmeasured.
+- Contract record kind `surface-presented` uses `frame_id` and `output_id` with `args.surface_generation`, `args.commit_sequence` and `args.first_visible`. The row's timestamp is `presented_ns`.
+- Offline entry point: `attribution.analyze_frames(events, frames, *, coverage=None)`. Supply compositor events grouped by kind, decoded frame rows, and optional workspace coverage for input, commits and presentation. Without coverage, observed joins remain available and unmatched input stays unknown.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.

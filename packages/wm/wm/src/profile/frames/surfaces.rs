@@ -25,6 +25,8 @@ pub(super) struct Surfaces<'a> {
     commits: HashMap<(u64, u64), (u64, u64, u64)>,
     rendered: HashSet<(u64, u64, u64)>,
     presented: HashSet<(u64, u64, u64)>,
+    first_receipts: HashMap<u64, u64>,
+    first_presents: HashMap<u64, (u64, u64, u64)>,
 }
 
 impl<'a> Surfaces<'a> {
@@ -37,6 +39,14 @@ impl<'a> Surfaces<'a> {
         let mut kernel_input = HashMap::new();
         let mut ready = HashMap::new();
         let mut previous_receipts = HashMap::new();
+        let mut first_receipts = HashMap::new();
+        let mut first_presents = HashMap::new();
+        let presents: HashMap<_, _> = snapshot
+            .samples()
+            .iter()
+            .filter(|sample| matches!(sample.name, "page-flip" | "nested-presented"))
+            .map(|sample| (sample.args[0], sample.args[1]))
+            .collect();
 
         for sample in snapshot.samples() {
             match sample.name {
@@ -62,12 +72,23 @@ impl<'a> Surfaces<'a> {
                 "buffer-ready" => {
                     ready.insert((sample.args[0], sample.args[1]), sample.timestamp_ns);
                 }
-                "frame-surface" => frames
-                    .entry((sample.args[0], sample.args[1]))
-                    .or_default()
-                    .push(sample),
+                "frame-surface" => {
+                    let [frame, output, surface, _] = sample.args;
+                    frames.entry((frame, output)).or_default().push(sample);
+
+                    if let Some(&presented) = presents.get(&frame) {
+                        let identity = (presented, frame, output);
+                        let first = first_presents.entry(surface).or_insert(identity);
+                        *first = (*first).min(identity);
+                    }
+                }
                 "client-commit" => {
                     commits.insert((sample.args[0], sample.timestamp_ns));
+
+                    if sample.args[2] == 0 && snapshot.dropped() == 0 && snapshot.overwritten() == 0
+                    {
+                        first_receipts.entry(sample.args[0]).or_insert(sample.timestamp_ns);
+                    }
                 }
                 "surface-applied" => {
                     let [id, generation, receipt, _] = sample.args;
@@ -88,6 +109,8 @@ impl<'a> Surfaces<'a> {
             commits: applied,
             rendered: HashSet::new(),
             presented: HashSet::new(),
+            first_receipts,
+            first_presents,
         }
     }
 
@@ -124,6 +147,16 @@ impl<'a> Surfaces<'a> {
                 Some(app_id) => json_string(out, app_id),
                 None => out.write_all(b"null"),
             })?;
+
+            let first_visible = presented_ns
+                .filter(|_| self.first_receipts.contains_key(&id))
+                .map(|time| self.first_presents.get(&id) == Some(&(time, frame, output)));
+            write!(out, r#","surface_generation":{id},"output_id":{output},"frame_id":{frame},"first_visible":"#)?;
+
+            match first_visible {
+                Some(visible) => write!(out, "{visible}")?,
+                None => out.write_all(b"null")?,
+            }
 
             let commit = self.commits.get(&(id, generation));
             out.write_all(br#","commit_received_ns":"#)?;
