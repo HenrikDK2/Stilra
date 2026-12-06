@@ -28,6 +28,8 @@ pub struct Previews {
     capacity: usize,
     selected: Option<usize>,
     hover: Option<(usize, bool)>,
+    /// Monotonic expiry while the pointer is outside the tile corridor and popup.
+    pub(crate) dismiss_at: Option<u64>,
 }
 
 impl Previews {
@@ -40,6 +42,7 @@ impl Previews {
             capacity: 1,
             selected: None,
             hover: None,
+            dismiss_at: None,
         }
     }
 
@@ -318,19 +321,5 @@ impl Screen {
         }
 
         true
-    }
-}
-
-impl State {
-    /// Leave and enter of adjacent surfaces are dispatched together.
-    pub fn finish_preview_hover(&mut self) {
-        let pointer = self.seat.pointer_focus();
-
-        for (output, screen) in self.screens.iter_mut() {
-            if screen.previews.is_some() && pointer.is_none_or(|key| key.output != output) {
-                screen.tip_hovered(None);
-                screen.close_tip();
-            }
-        }
     }
 }
