@@ -78,6 +78,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
   - Fixes: frame callbacks released on surface death; screenshot Save As race; Vulkan close-surface upload.
   - Bench and tooling: per-pair-only slot claims, XWayland/color/idle/energy/churn/startup/components/shell/multimonitor rows, refreshed cost ranking.
   - Closed below the stop rule: game, compose, resize, input, xwayland, color, idle, shell apps, tooling.
+- Stage 2 live-trial perf (2026-12-06): Chromium SDR dma-buf zero-copy on Vulkan (wide present p50 58 -> 8.3 ms, readbacks 118 -> 0); Vulkan screencast damage-bounded readback (RADV typing CPU/frame 28.9 -> 0.32 ms 1080p, 98 -> 0.30 ms wide); software 1.5x video p99 8.4 -> 3.1 ms wide; ICC p99 31.9 -> 26.7 ms wide; wallpaper resampling CPU -55%; replug p99 -20 to -35%; Vulkan dual-output cadence p99 9.7 -> 8.9 ms; sandbox profiling (`WM_PROFILE`).
 - Stage 2 compose round 1: wide software workspace compose p99 42.4 -> 4.9 ms, 1080p 8.0 -> 1.6 ms, pixels unchanged, -1.8 KB.
 - Stage 2: [cost ranking](benchmarks/cost-ranking.md) and [renderer baseline](benchmarks/2026-12-05-s2-renderer-comparison.md).
 
