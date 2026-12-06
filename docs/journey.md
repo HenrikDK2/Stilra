@@ -202,13 +202,13 @@ renderers must suppress the stripe energy inside each surface.
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
-| `files/drag-and-drop` including thumbnail and count pixels at 1.15 | files-trash |
+| `files/drag-and-drop` including thumbnail, neutral stack, accent count and drop-target pixels at 1.15 | files-trash |
 | `files/delete-permanently` | files-trash |
 | `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
-| Grid row pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
+| Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels at 1.15 | files-trash |
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
 | Show hidden files, size label typography and sort marker | files-trash |

@@ -1,4 +1,4 @@
-use crate::{Brush, Rect, text::Style, widgets::ItemPreview};
+use crate::{Brush, Rect, Rgba, text::Style, widgets::ItemPreview};
 
 /// Paint a drag icon with a stack and item count when the selection has multiple items.
 ///
@@ -8,17 +8,39 @@ use crate::{Brush, Rect, text::Style, widgets::ItemPreview};
 /// ```
 pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, action: &str) {
     let front = Rect::new(0, 0, 44, 44);
+    let stacked = count > 1;
+    let back = front.offset(4, 4);
+    let base = Rgba {
+        alpha: 255,
+        ..brush.theme.popover
+    };
 
-    if count > 1 {
-        brush.frame(
-            Rect::new(6, 6, 44, 44),
-            8,
-            brush.theme.card,
-            Some(brush.theme.focus),
-        );
+    let card = Rgba {
+        alpha: 255,
+        ..base.lerp(brush.theme.text1, 0.13)
+    };
+
+    let shadow = Rgba {
+        alpha: brush.theme.shadow.alpha / 3,
+        ..brush.theme.shadow
+    };
+
+    let footprint = if stacked { back } else { front };
+
+    for (x, y) in [(2, 3), (1, 2)] {
+        brush.painter.fill(footprint.offset(x, y), 8, shadow);
     }
 
-    brush.frame(front, 8, brush.theme.card, Some(brush.theme.focus));
+    if stacked {
+        let backing = Rgba {
+            alpha: 255,
+            ..base.lerp(brush.theme.text1, 0.08)
+        };
+
+        brush.painter.fill(back, 8, backing);
+    }
+
+    brush.painter.fill(front, 8, card);
 
     let artwork = match preview {
         ItemPreview::Image((width, height), _) if width > 0 && height > 0 => {
@@ -35,7 +57,7 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
 
     preview.paint(brush, artwork, 4, 32);
 
-    if count > 1 {
+    if stacked {
         let badge = Rect::new(32, 29, 34, 20);
         brush.painter.fill(badge, 10, brush.theme.accent);
         brush.caption(
@@ -48,7 +70,7 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
 
     if !action.is_empty() {
         let hint = Rect::new(0, 51, 74, 22);
-        brush.frame(hint, 8, brush.theme.card, Some(brush.theme.focus));
+        brush.painter.fill(hint, 8, card);
         brush.caption(action, Style::new(12, 600), hint, brush.theme.text1);
     }
 }

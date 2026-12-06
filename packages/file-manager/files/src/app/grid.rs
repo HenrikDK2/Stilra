@@ -14,7 +14,7 @@ use stilra_sys::time::monotonic_ns;
 use super::{App, theme::Animations};
 
 const DEFAULT_STEP: usize = 2;
-const GRID_WIDTHS: [i32; 4] = [96, 144, 192, 224];
+const GRID_ZOOM_VALUES: [i32; 4] = [96, 144, 192, 224];
 const GRID_ICONS: [i32; 4] = [48, 64, 96, 128];
 const LIST_ROWS: [i32; 4] = [34, 38, 42, 52];
 const LIST_ICONS: [i32; 4] = [20, 24, 28, 36];
@@ -59,7 +59,7 @@ impl Grid {
                 let Some(step) = value
                     .parse::<i32>()
                     .ok()
-                    .and_then(|size| GRID_WIDTHS.iter().position(|&step| step == size))
+                    .and_then(|size| GRID_ZOOM_VALUES.iter().position(|&step| step == size))
                 else {
                     return false;
                 };
@@ -111,7 +111,7 @@ impl Grid {
 
     fn size(self) -> (i32, i32) {
         if self.active {
-            (GRID_WIDTHS[self.steps[1]], self.icon_size() + 8)
+            (self.icon_size() + 16, self.icon_size() + 8)
         } else {
             (self.list_icon_size(), self.list_icon_size())
         }

@@ -237,7 +237,7 @@ def open_path(desktop, path, listed):
 
 
 def move_files(desktop, source, listed, trace):
-    desktop.step("see the dragged thumbnail, count badge and accepting folder")
+    desktop.step("see a neutral drag stack, count badge and highlighted accepting folder")
     folder = source / "Drop"
     folder.mkdir(parents=True)
     item = source / "drag.png"
@@ -257,7 +257,6 @@ def move_files(desktop, source, listed, trace):
         frame = desktop.until_frame(
             lambda shot: (
                 FOCUS * 12 in shot.crop(*target).data
-                and FOCUS * 12 in shot.crop(*icon).data
                 and thumbnail * 8 in shot.crop(*icon).data
                 and bytes((18, 102, 170)) * 12 in shot.crop(*icon).data
             ),
@@ -266,6 +265,8 @@ def move_files(desktop, source, listed, trace):
             ),
         )
 
+    # The accepting row can cross behind the drag surface. Below it, only the badge is accent.
+    assert FOCUS not in frame.crop(599, 146, 90, 51).data, "Drag stack has a focus outline"
     save_preview(desktop, frame, "drag", (240, 80, 550, 125))
 
     with DirectoryEvents(folder, MOVED_TO) as events:

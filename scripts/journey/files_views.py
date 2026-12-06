@@ -1,5 +1,7 @@
 """Verify Files details rows and tiles through real input and frames."""
 
+import re
+
 from files_drag_trash import click, open_path
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
@@ -141,7 +143,7 @@ def inspect_views(desktop, trace):
     )
 
     desktop.step("click a grid item and see its icon backing and filename pill")
-    item = (425, 65, 190, 190)
+    item = (370, 65, 200, 190)
 
     def icon_run(frame, y):
         left, _, width, _ = item
@@ -236,7 +238,7 @@ def inspect_zoom(desktop):
 
 
 def inspect_grid_pitch(desktop, listed):
-    desktop.step("measure consecutive grid rows at all four zoom levels")
+    desktop.step("measure consecutive grid rows and columns at all four zoom levels")
     folder = desktop.home / ".grid-pitch"
     folder.mkdir()
 
@@ -245,19 +247,30 @@ def inspect_grid_pitch(desktop, listed):
 
     open_path(desktop, folder, listed)
 
-    def pitch(frame):
-        starts = []
+    artwork = re.compile(b"(?:" + re.escape(bytes(FOLDER_RGB)) + b"){30,}")
+
+    def pitches(frame):
+        first_row = None
+        column_pitch = 0
         previous = False
 
         for y in range(82, 580):
-            artwork = bytes(FOLDER_RGB) * 30 in frame.row(y)[3 * 260 : 3 * 1250]
+            row = frame.row(y)[3 * 350 : 3 * 1250]
+            first = artwork.search(row)
 
-            if artwork and not previous:
-                starts.append(y)
+            if first and not previous:
+                if first_row is not None:
+                    return y - first_row, column_pitch
 
-            previous = artwork
+                second = artwork.search(row, first.end())
 
-        return starts[1] - starts[0] if len(starts) >= 2 else 0
+                if second:
+                    first_row = y
+                    column_pitch = (second.start() - first.start()) / 3
+
+            previous = first is not None
+
+        return 0, 0
 
     for icon, keys in (
         (48, ("Ctrl+2", "Ctrl+0", "Ctrl+-", "Ctrl+-")),
@@ -265,11 +278,15 @@ def inspect_grid_pitch(desktop, listed):
         (96, ("Ctrl+=",)),
         (128, ("Ctrl+=",)),
     ):
-        expected = (icon + 60) * 1.15
+        rows = (icon + 60) * 1.15
+        columns = (icon + 40) * 1.15
 
-        with deadline(f"Grid row pitch at {icon}px artwork differs from {expected:.1f}px"):
+        with deadline(f"Expected grid pitches {rows:.1f}×{columns:.1f}px at {icon}px artwork"):
             desktop.until_frame(
-                lambda frame: abs(pitch(frame) - expected) <= 1,
+                lambda frame: all(
+                    abs(measured - target) <= 1
+                    for measured, target in zip(pitches(frame), (rows, columns), strict=True)
+                ),
                 trigger=lambda: desktop.key(*keys),
             )
 

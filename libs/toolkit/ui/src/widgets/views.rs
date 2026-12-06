@@ -232,16 +232,18 @@ pub struct GridView {
 }
 
 impl GridView {
-    const GAP: i32 = 8;
-    const HORIZONTAL_PADDING: i32 = 8;
+    const ROW_GAP: i32 = 8;
+    const COLUMN_GAP: i32 = 16;
+    const HORIZONTAL_PADDING: i32 = 4;
     const VERTICAL_PADDING: i32 = 4;
     const CAPTION: i32 = 36;
 
     /// Center as many full tiles as fit, leaving room below each preview for its caption.
     pub fn geometry(area: Rect, preview: (i32, i32)) -> ViewportGrid {
         let tile = preview.0 + 2 * Self::HORIZONTAL_PADDING;
-        let columns = ((area.width + Self::GAP) / (tile + Self::GAP)).max(1);
-        let width = area.width.min(columns * (tile + Self::GAP) - Self::GAP);
+        let pitch = tile + Self::COLUMN_GAP;
+        let columns = ((area.width + Self::COLUMN_GAP) / pitch).max(1);
+        let width = area.width.min(columns * pitch - Self::COLUMN_GAP);
         let centered = Rect::new(
             area.x + (area.width - width) / 2,
             area.y + Self::VERTICAL_PADDING,
@@ -252,7 +254,8 @@ impl GridView {
         ViewportGrid::in_rect(centered)
             .columns(columns)
             .row_height(preview.1 + Self::CAPTION + 2 * Self::VERTICAL_PADDING)
-            .gap(Self::GAP)
+            .gap(Self::ROW_GAP)
+            .column_gap(Self::COLUMN_GAP)
     }
 
     pub fn new(view: ListView, preview_size: (i32, i32)) -> Self {
