@@ -49,5 +49,6 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 ## Stop rule (owner)
 
 - **Scoring:** work each area in rounds of at least 3 distinct optimizations. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
+- **Cross-cutting areas** (RAM, startup, CPU, energy/wakeups): first list every component: wm (each renderer, idle and loaded, narrow and wide), Xwayland, panel, files, greeter, lock, screenshot, portal, wallpaper, polkit/NM agent, notifications, OSD, services. Measure each one and rank by cost. A round under 5% moves the agent on to the next-ranked component; it does not close the area. The area closes only when every component has been measured and its top costs tried, and no component has a round of 5% or more left. Single-topic areas (for example wide drag blur) use the normal closing rule below.
 - **Closing:** a round under 5% closes the area. A negative round also closes it, even when one row improved a lot. Report both.
 - **Exclusions:** rows at a proven hardware floor, and changes that need upstream projects (Xwayland, the Wayland libraries). Those go to roadmap Next as upstream items.
