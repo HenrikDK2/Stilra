@@ -84,6 +84,27 @@ def measure(size, source, cache, warm):
     return image, report
 
 
+def grid_pixels(frame):
+    # Files centers 144×108 previews with 8 px padding and a 50 px caption.
+    # Capture the photo cells only. The remaining cells hold text placeholders.
+    border, sidebar, header = 2, 240, 52
+    cell_width, cell_height = 160, 174
+    width = frame.width - 2 * border - sidebar
+    columns = width // cell_width
+    left = border + sidebar + (width - columns * cell_width) // 2
+    top = border + header
+    rows, remainder = divmod(COUNT, columns)
+    full = frame.crop(left, top, columns * cell_width, rows * cell_height).data
+
+    if remainder:
+        partial = frame.crop(
+            left, top + rows * cell_height, remainder * cell_width, cell_height
+        ).data
+        return full + partial
+
+    return full
+
+
 def thumbnail_bench(suite_size=None):
     with TemporaryDirectory(prefix="files-thumb-bench-") as directory:
         root = Path(directory)
@@ -104,12 +125,11 @@ def thumbnail_bench(suite_size=None):
             cache = root / size
             cold, cold_report = measure(size, source, cache, False)
             warm, warm_report = measure(size, source, cache, True)
-            assert cold.data == warm.data, size
+            pixels = grid_pixels(cold)
+            assert pixels == grid_pixels(warm), size
 
             if suite_size is not None:
-                # The header shows the temporary directory used for each run.
-                body = cold.crop(0, 80, cold.width, cold.height - 160)
-                checksum = hashlib.sha256(body.data).hexdigest()
+                checksum = hashlib.sha256(pixels).hexdigest()
 
             for report in (cold_report, warm_report):
                 samples = report.pop("samples")
