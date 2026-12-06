@@ -10,6 +10,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 from desktop import CASES, Desktop
+from chromium_rgba import check_chromium_cadence, chromium_rgba
 from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
@@ -37,20 +38,22 @@ def run(root, binaries, renderer, cases, wide=False):
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
 
+        wide_chromium = wide and cases == ["dmabuf-rgba"]
+
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
             env["XKB_DEFAULT_LAYOUT"] = "dk"
 
-            if wide:
-                env.update(STILRA_HEADLESS_SIZE="5120x1440", WM_BENCH_SIZE="5120x1440")
+        if wide:
+            env.update(STILRA_HEADLESS_SIZE="5120x1440", WM_BENCH_SIZE="5120x1440")
 
-            if wide and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
-                env.update(
-                    WM_BENCH_COMPOSE="1",
-                    WM_BENCH_COMPOSE_STAGES="1",
-                    WM_TEST_KMS_TRACE=str(root / "trace"),
-                    WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
-                )
+        if wide and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
+            env.update(
+                WM_BENCH_COMPOSE="1",
+                WM_BENCH_COMPOSE_STAGES="1",
+                WM_TEST_KMS_TRACE=str(root / "trace"),
+                WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
+            )
 
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
@@ -139,7 +142,10 @@ def run(root, binaries, renderer, cases, wide=False):
             logs.begin(case)
 
             try:
-                CASES[case](desktop)
+                if wide_chromium and "WM_TEST_KMS_TRACE" in env:
+                    chromium_window = chromium_rgba(desktop)
+                else:
+                    CASES[case](desktop)
             except Exception as error:
                 error.add_note(f"{renderer} {case}: {logs.step}")
 
@@ -171,9 +177,10 @@ def run(root, binaries, renderer, cases, wide=False):
 
         if "WM_BENCH_COMPOSE_STAGES" in env:
             logs.begin("check Vulkan compose timings after the wide window interactions")
+            trace = (root / "trace").read_text().splitlines()
             timings = [
                 dict(field.split("=") for field in row.split()[2:])
-                for row in (root / "trace").read_text().splitlines()
+                for row in trace
                 if " gpu-compose-stages " in row
             ]
             assert timings, "missing Vulkan compose stage timings"
@@ -189,6 +196,10 @@ def run(root, binaries, renderer, cases, wide=False):
                     "blur_rects",
                 }, stages
                 assert int(stages["submit_ns"]) > 0, stages
+
+            if wide_chromium:
+                logs.begin("check Chromium dma-buf animation cadence and upload budget")
+                check_chromium_cadence(trace, chromium_window)
 
         if files is not None:
             assert files.wait() == 0
@@ -207,7 +218,7 @@ def run(root, binaries, renderer, cases, wide=False):
                 )
             ], problems
 
-        if "WM_TEST_KMS_TRACE" in env:
+        if "WM_TEST_KMS_TRACE" in env and "windows" in cases:
             check_drag_cadence(desktop)
 
         calls = [row.split() for row in (root / "activation").read_text().splitlines()]
@@ -321,6 +332,9 @@ def suite(binaries, cases):
             jobs.extend(
                 pool.submit(isolate, "windows", renderer, "--wide") for renderer in renderers
             )
+
+        if "dmabuf-rgba" in cases and "vulkan" in renderers:
+            jobs.append(pool.submit(isolate, "dmabuf-rgba", "vulkan", "--wide"))
 
         runs = [job.result() for job in jobs]
 

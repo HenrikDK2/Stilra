@@ -2,9 +2,15 @@
 //! physical size a committed buffer is drawn at.
 
 use super::Scale;
+use wm_core::layout::Rect;
 
 /// Damage covering any buffer; importers clip it to the buffer size.
-const WHOLE_BUFFER: i32 = 1 << 16;
+pub(crate) const WHOLE_BUFFER: Rect = Rect {
+    x: 0,
+    y: 0,
+    w: 1 << 16,
+    h: 1 << 16,
+};
 
 /// `wl_output.transform` value; 0 is normal, 4..=7 are flipped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -77,20 +83,52 @@ impl Placement {
 }
 
 impl Geometry {
+    /// Maps damage through a destination-only viewport. Outward rounding
+    /// includes every buffer pixel touched by fractional destination edges.
+    pub fn viewport_damage(&self, damage: Rect, buffer: (i32, i32)) -> Option<Rect> {
+        let (width, height) = self.destination?;
+
+        if self.source.is_some() || !self.transform.is_normal() || buffer.0 <= 0 || buffer.1 <= 0 {
+            return None;
+        }
+
+        let damage = damage.clip(Rect::new(0, 0, width, height));
+
+        if damage.w == 0 || damage.h == 0 {
+            return Some(damage);
+        }
+
+        let edge = |value, pixels, logical, ceil| {
+            let numerator = i64::from(value) * i64::from(pixels);
+            let divisor = i64::from(logical);
+            let bias = if ceil { divisor - 1 } else { 0 };
+            ((numerator + bias) / divisor) as i32
+        };
+
+        let left = edge(damage.x, buffer.0, width, false);
+        let top = edge(damage.y, buffer.1, height, false);
+        let right = edge(damage.x + damage.w, buffer.0, width, true);
+        let bottom = edge(damage.y + damage.h, buffer.1, height, true);
+
+        Some(Rect::new(left, top, right - left, bottom - top))
+    }
+
     /// Surface-coordinate damage in buffer pixels. Exact for plain buffer
     /// scales; viewports and transforms damage the whole buffer.
-    pub fn surface_damage_to_buffer(
-        &self,
-        (x, y, w, h): (i32, i32, i32, i32),
-    ) -> (i32, i32, i32, i32) {
+    pub fn surface_damage_to_buffer(&self, damage: Rect) -> Rect {
         if self.source.is_some() || self.destination.is_some() || !self.transform.is_normal() {
-            return (0, 0, WHOLE_BUFFER, WHOLE_BUFFER);
+            return WHOLE_BUFFER;
         }
 
         let factor = self.buffer_scale.max(1);
         let grow = |value: i32| value.saturating_mul(factor);
 
-        (grow(x), grow(y), grow(w), grow(h))
+        Rect::new(
+            grow(damage.x),
+            grow(damage.y),
+            grow(damage.w),
+            grow(damage.h),
+        )
     }
 
     /// Where a `buffer`-sized buffer goes on an output at `scale`.

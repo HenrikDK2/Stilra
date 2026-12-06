@@ -31,10 +31,11 @@ submitting the password, including after Vulkan falls back to software on device
 loss. It keeps Files open through logout and waits for it to exit under the log
 guard. The problem summary must omit an older rotated warning.
 
-`dmabuf-rgba` checks the AB24 path used by Paseo 0.19.1 against system memory
+`dmabuf-rgba` checks the AB24 path used by Paseo against system memory
 and, on a render node, the exportable modifier with the most planes. The
-fixture targets that layout because Chromium 158 can display the same local
-page on the old compositor and Paseo is outside the journey shell.
+wide Vulkan host run opens Chromium at 5120×1440 and scale 1.15, animates
+a strip with keyboard input and checks colored AB24 presentation cadence
+and compositor upload time.
 
 `logs` checks that the sandbox rejects a host log directory inside its
 writable build mount before starting the desktop.

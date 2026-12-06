@@ -68,7 +68,7 @@
           dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           squashfs-tools # Files AppImage icons and journey fixture preparation
-          mesa alacritty firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
+          mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
