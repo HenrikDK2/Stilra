@@ -28,6 +28,20 @@ def host_paths(home, runtime):
     return paths
 
 
+def host_state_paths(home):
+    homes = {home, Path(os.environ.get("HOME") or home)}
+    paths = {directory / ".local/state" for directory in homes}
+
+    for key in ("XDG_STATE_HOME", "STILRA_LOG_DIR"):
+        if value := os.environ.get(key):
+            path = Path(value)
+
+            if path.is_absolute():
+                paths.add(path)
+
+    return sorted({path.resolve() for path in paths})
+
+
 def run():
     if not sys.argv[1:]:
         sys.exit("usage: sandbox COMMAND [ARG ...]")
@@ -43,8 +57,14 @@ def run():
     if target != repo / ".target":
         sys.exit("sandbox requires build output in the worktree .target")
 
-    target.mkdir(exist_ok=True)
     home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+    state_paths = host_state_paths(home)
+
+    for path in state_paths:
+        if path.is_relative_to(target) or target.is_relative_to(path):
+            sys.exit(f"sandbox build output overlaps host state: {path}")
+
+    target.mkdir(exist_ok=True)
     runtime = f"/run/user/{os.getuid()}"
     args = [
         bwrap,

@@ -39,6 +39,7 @@ INHERITED_VARIABLES_TO_DROP = (
     "TERM",
     "WM_TERMINAL",
     "WAYLAND_DEBUG",
+    "STILRA_LOG_DIR",
 )
 XDG_DIRECTORY_VARIABLES = (
     "XDG_CONFIG_HOME",
@@ -144,6 +145,7 @@ def private_environment(path):
         env.pop(name, None)
 
     env.update(
+        HOME=str(path),
         WM_BENCH_SIZE=SIZE,
         XDG_RUNTIME_DIR=str(path),
         WAYLAND_DISPLAY=WM_SOCKET_NAME,
@@ -157,8 +159,7 @@ def private_environment(path):
         WM_TEST_IDLE="off",
     )
 
-    for name in XDG_DIRECTORY_VARIABLES:
-        env[name] = str(path / name)
+    env.update((name, str(path / name)) for name in XDG_DIRECTORY_VARIABLES)
 
     return env
 

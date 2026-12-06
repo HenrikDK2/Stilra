@@ -62,10 +62,13 @@ class Session:
         self.path, self.stack = path, stack
         self.env = dict(
             os.environ,
+            HOME=str(path),
             XDG_RUNTIME_DIR=str(path),
             WAYLAND_DISPLAY="wm-test",
             SHELL="/bin/sh",
             XDG_CONFIG_HOME=str(path / "config"),
+            XDG_CACHE_HOME=str(path / "cache"),
+            XDG_DATA_HOME=str(path / "data"),
             XDG_STATE_HOME=str(path / "state"),
             XDG_PICTURES_DIR=str(path / "pictures"),
             DBUS_SESSION_BUS_ADDRESS=f"unix:path={path}/session-bus",

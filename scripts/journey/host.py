@@ -242,6 +242,21 @@ def suite(binaries, cases):
     if set(renderers) - {"software", "vulkan"}:
         sys.exit(f"unknown renderers: {renderers}")
 
+    if "logs" in cases:
+        # A writable mount of the target would expose this pretend host log directory.
+        target = Path(binaries).resolve().parent
+        with tempfile.TemporaryDirectory(dir=target) as host_logs:
+            marker = Path(host_logs) / "wm.log"
+            sandbox_marker = Path("/workspace/.target") / marker.relative_to(target)
+            result = subprocess.run(
+                ["scripts/dev/sandbox", "/bin/sh", "-ec", 'touch "$1"', "sh", sandbox_marker],
+                env=dict(os.environ, STILRA_LOG_DIR=host_logs),
+                capture_output=True,
+            )
+            assert result.returncode == 1, result
+            assert b"sandbox build output overlaps host state:" in result.stderr, result.stderr
+            assert not marker.exists(), marker
+
     def isolate(case, renderer, *options):
         argv = [
             "scripts/dev/sandbox",
