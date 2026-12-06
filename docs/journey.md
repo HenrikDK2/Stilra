@@ -24,12 +24,12 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `action/Workspace` | windows |
 | `action/WorkspaceMode` | Pending |
 | `bin/files` | files-trash |
-| `bin/lock` | lock and unlock session |
+| `bin/lock` | lock |
 | `bin/osd` | osd-power |
-| `bin/panel` | wallpaper |
+| `bin/panel` | panel-dashboard |
 | `bin/screenshot` | screenshot-region |
-| `bin/stilra-greeter` | authenticate at the greeter |
-| `bin/stilra-polkit` | cancel and authenticate pkexec |
+| `bin/stilra-greeter` | greeter-choices |
+| `bin/stilra-polkit` | polkit |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |
 | `bin/wm` | windows |
@@ -42,9 +42,9 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `bug/evdev-classification` | virtio pointer and keyboard |
 | `bug/firefox-content` | firefox |
 | `bug/greetd-command` | authenticate at the greeter |
-| `bug/last-session` | Pending |
+| `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
-| `bug/menu-hover-icons` | Pending |
+| `bug/menu-hover-icons` | files-trash |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |
@@ -59,7 +59,7 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `config/files` | Pending |
 | `config/gaps` | Pending |
 | `config/gestures` | Pending |
-| `config/idle` | Pending |
+| `config/idle` | lock |
 | `config/input` | windows |
 | `config/keybinds` | Pending |
 | `config/layout` | Pending |
@@ -69,38 +69,41 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `config/theme` | windows |
 | `config/wallpaper` | wallpaper |
 | `config/window` | Pending |
-| `files/bookmarks` | Pending |
-| `files/clipboard` | Pending |
-| `files/compress-extract` | Pending |
-| `files/flash` | Pending |
-| `files/list-grid` | Pending |
+| `files/bookmarks` | files-trash |
+| `files/browse` | files-trash |
+| `files/clipboard` | files-trash |
+| `files/compress-extract` | files-trash |
+| `files/flash` | files-trash |
+| `files/list-grid` | files-trash |
 | `files/menu` | files-trash |
-| `files/open-with` | Pending |
-| `files/properties` | Pending |
-| `files/removable` | Pending |
-| `files/rename` | Pending |
-| `files/thumbnails` | Pending |
+| `files/open-with` | files-trash |
+| `files/operation-error` | files-trash |
+| `files/properties` | files-trash |
+| `files/removable` | files-trash |
+| `files/rename` | files-trash |
+| `files/thumbnails` | files-trash |
 | `files/trash` | files-trash |
 | `files/undo` | files-trash |
-| `greeter/wrong-password` | authenticate at the greeter |
-| `lock/idle` | Pending |
-| `lock/shortcut` | lock and unlock session |
-| `osd/brightness` | Pending |
+| `greeter/session-selection` | greeter-choices |
+| `greeter/wrong-password` | greeter-choices |
+| `lock/idle` | lock |
+| `lock/shortcut` | lock |
+| `osd/brightness` | osd-power |
 | `osd/power` | osd-power |
-| `osd/volume` | Pending |
-| `panel/audio` | Pending |
-| `panel/battery` | Pending |
-| `panel/bluetooth` | Pending |
-| `panel/brightness` | Pending |
+| `osd/volume` | osd-power |
+| `panel/audio` | panel-dashboard |
+| `panel/battery` | panel-dashboard |
+| `panel/bluetooth` | panel-dashboard |
+| `panel/brightness` | panel-dashboard |
 | `panel/calendar` | panel-dashboard |
 | `panel/dashboard` | panel-dashboard |
-| `panel/dock` | files-trash |
-| `panel/media` | Pending |
-| `panel/network` | Pending |
-| `panel/notifications` | Pending |
-| `panel/running-indicator` | Pending |
-| `panel/share-indicator` | Pending |
-| `panel/workspaces` | Pending |
+| `panel/dock` | panel-dashboard |
+| `panel/media` | panel-dashboard |
+| `panel/network` | panel-dashboard |
+| `panel/notifications` | panel-dashboard |
+| `panel/running-indicator` | panel-dashboard |
+| `panel/share-indicator` | panel-dashboard |
+| `panel/workspaces` | panel-dashboard |
 | `portal/GlobalShortcuts` | Pending |
 | `portal/Inhibit` | Pending |
 | `portal/PickColor` | Pending |
@@ -120,3 +123,6 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | Pending |
 | `wm/reload` | reload |
+
+The panel sharing step is expected to fail when the private portal frontend omits
+`org.freedesktop.portal.ScreenCast`. It checks the live indicator when the interface is available.
