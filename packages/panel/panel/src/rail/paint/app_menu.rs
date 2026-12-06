@@ -1,7 +1,7 @@
-//! Painting of the app tile popups: the context menu and the tooltip.
+//! Painting of the app tile context menu.
 
 use super::{Painter, Rect, Style};
-use crate::{Content, app_menu::AppMenu, app_tip::Tip};
+use crate::{Content, app_menu::AppMenu};
 
 impl Painter<'_> {
     pub fn app_menu(&mut self, body: Rect, menu: &AppMenu, content: &mut Content) {
@@ -59,29 +59,5 @@ impl Painter<'_> {
                     color,
                 );
             });
-    }
-
-    pub fn app_tip(&mut self, body: Rect, tip: &Tip, content: &mut Content) {
-        let theme = &content.config.theme;
-
-        self.brush(&mut content.text, theme)
-            .popover(body, 14, false);
-        self.round(body, 14, theme.border, 1);
-
-        let name = Rect::new(body.x + 12, body.y + 4, body.width - 24, 24);
-        let count = Rect::new(body.x + 12, body.y + 26, body.width - 24, 22);
-
-        self.brush(&mut content.text, theme).label_left(
-            &tip.name,
-            Style::Workspace,
-            name,
-            theme.text1,
-        );
-        self.brush(&mut content.text, theme).label_left(
-            &tip.count_text(),
-            Style::Workspace,
-            count,
-            theme.text2,
-        );
     }
 }

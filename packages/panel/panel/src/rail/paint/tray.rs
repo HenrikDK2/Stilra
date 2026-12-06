@@ -1,8 +1,6 @@
 use super::{Painter, Rect, Style};
-use stilra_color::Rgba;
+use crate::widgets::{Colors, status::GLYPH};
 use stilra_tray::{Icon, ItemId, Status, Tray};
-
-const SIZE: i32 = 20;
 
 impl Painter<'_> {
     pub(super) fn tray_icon(
@@ -11,7 +9,7 @@ impl Painter<'_> {
         (icons, text): (&mut stilra_icons::Icons, &mut stilra_ui::Text),
         id: ItemId,
         tile: Rect,
-        color: Rgba,
+        colors: &Colors,
     ) {
         let Some(item) = tray
             .into_iter()
@@ -20,11 +18,11 @@ impl Painter<'_> {
         else {
             return;
         };
-        let rect = tile.place(SIZE, SIZE, 0.5, 0.5);
-        let attention =
-            item.status == Status::NeedsAttention && self.sni_icon(icons, &item.attention, rect);
+        let rect = tile.place(GLYPH, GLYPH, 0.5, 0.5);
+        let attention = item.status == Status::NeedsAttention;
+        let shown = attention && self.sni_icon(icons, &item.attention, rect, colors.icon);
 
-        if !attention && !self.sni_icon(icons, &item.icon, rect) {
+        if !shown && !self.sni_icon(icons, &item.icon, rect, colors.icon) {
             let label = if item.title.is_empty() {
                 &item.id
             } else {
@@ -34,13 +32,36 @@ impl Painter<'_> {
                 .chars()
                 .next()
                 .map_or("•", |letter| &label[..letter.len_utf8()]);
-            self.ui.label(text, initial, Style::Workspace, rect, color);
+            self.ui
+                .label(text, initial, Style::Title, rect, colors.icon);
         }
 
-        self.sni_icon(icons, &item.overlay, tile.place(11, 11, 0.9, 0.9));
+        self.sni_icon(
+            icons,
+            &item.overlay,
+            tile.place(11, 11, 0.9, 0.9),
+            colors.icon,
+        );
+
+        if attention {
+            self.indicator_dot(tile, colors.detail);
+        }
     }
 
-    fn sni_icon(&mut self, icons: &mut stilra_icons::Icons, icon: &Icon, rect: Rect) -> bool {
+    fn sni_icon(
+        &mut self,
+        icons: &mut stilra_icons::Icons,
+        icon: &Icon,
+        rect: Rect,
+        ink: stilra_color::Rgba,
+    ) -> bool {
+        if icon
+            .symbolic_names()
+            .any(|name| self.ui.symbolic_icon(icons, name, rect, ink))
+        {
+            return true;
+        }
+
         for name in icon.names() {
             if self.ui.app_icon(icons, name, rect, rect.width) {
                 return true;

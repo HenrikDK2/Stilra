@@ -91,7 +91,7 @@ fn run() -> Result<()> {
         Ok(true)
     })?;
     let tooltip = runtime.after(Duration::ZERO, |state| {
-        state.show_tooltips();
+        state.show_tooltips(&content.borrow());
         Ok(())
     })?;
     tooltip.cancel()?;

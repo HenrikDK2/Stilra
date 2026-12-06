@@ -90,6 +90,29 @@ impl Icons {
         true
     }
 
+    /// Paint a symbolic icon using its alpha as coverage for `ink`.
+    ///
+    /// ```ignore
+    /// icons.paint_symbolic(&mut canvas, "network-wired-symbolic", 20, (0, 0), ink);
+    /// ```
+    pub fn paint_symbolic(
+        &mut self,
+        canvas: &mut Canvas<'_>,
+        name: &str,
+        size: u32,
+        (x, y): (i32, i32),
+        ink: stilra_raster::Color,
+    ) -> bool {
+        let Some(raster) = self.get(name, size, 1) else {
+            return false;
+        };
+
+        let bounds = stilra_raster::Rect::new(x, y, raster.side, raster.side);
+        canvas.draw_alpha(&raster.pixels, bounds, ink);
+
+        true
+    }
+
     fn get(&mut self, app_id: &str, size: u32, scale: u32) -> Option<&Raster> {
         // Looked up twice so the miss path can borrow `self` mutably.
         match self.cache.get(app_id, size, scale) {

@@ -109,7 +109,7 @@ impl Screen {
 
         let (width, height) = match self.detail {
             Some(Detail::AppMenu(_)) => self.app_menu.as_ref().map_or((0, 0), AppMenu::size),
-            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), crate::app_tip::Tip::size),
+            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| tip.widget().size()),
             Some(Detail::Live) => (
                 crate::live::popover::WIDTH,
                 live.popover().height.min(self.logical.1 as i32),
@@ -296,7 +296,8 @@ impl Popup {
         } else if let (Detail::AppMenu(_), Some(menu)) = (self.detail, data.menu) {
             painter.app_menu(body, menu, content);
         } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
-            painter.app_tip(body, tip, content);
+            let mut brush = painter.brush(&mut content.text, &content.config.theme);
+            tip.widget().paint(&mut brush, body);
         } else if self.detail == Detail::Calendar {
             painter.calendar_popup(content, data.calendar, body);
         } else if self.detail == Detail::Status(Control::Media) {

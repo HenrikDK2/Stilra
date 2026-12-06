@@ -1,5 +1,5 @@
 use super::Brush;
-use crate::{Rect, interact::State, text::Style};
+use crate::{IconKind, Rect, interact::State, text::Style};
 
 /// One entry of a list: ellipsized text, a soft fill when `active` (the
 /// current choice) and an outline when selected or focused.
@@ -10,6 +10,10 @@ use crate::{Rect, interact::State, text::Style};
 ///
 /// let row = Row::new(Rect::new(0, 0, 200, 24), "Speakers").active(true);
 /// assert!(row.is_active());
+/// let network = Row::choice(Rect::new(0, 0, 200, 28), "Home Wi-Fi", 0)
+///     .active(true)
+///     .note("Connected");
+/// assert!(network.is_active());
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Row<'a> {
@@ -17,6 +21,15 @@ pub struct Row<'a> {
     text: &'a str,
     style: Style,
     active: bool,
+    choice: Option<Choice<'a>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Choice<'a> {
+    slot: usize,
+    leading: Option<IconKind>,
+    trailing: Option<IconKind>,
+    note: &'a str,
 }
 
 impl<'a> Row<'a> {
@@ -26,7 +39,45 @@ impl<'a> Row<'a> {
             text,
             style: Style::new(13, 500),
             active: false,
+            choice: None,
         }
+    }
+
+    /// A choice row with a check beside the active option and room for icons or a note.
+    pub fn choice(rect: Rect, text: &'a str, slot: usize) -> Self {
+        Self {
+            choice: Some(Choice {
+                slot,
+                leading: None,
+                trailing: None,
+                note: "",
+            }),
+            ..Self::new(rect, text)
+        }
+    }
+
+    pub fn leading_icon(mut self, icon: Option<IconKind>) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.leading = icon;
+        }
+
+        self
+    }
+
+    pub fn trailing_icon(mut self, icon: Option<IconKind>) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.trailing = icon;
+        }
+
+        self
+    }
+
+    pub fn note(mut self, note: &'a str) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.note = note;
+        }
+
+        self
     }
 
     pub fn style(mut self, style: impl Into<Style>) -> Self {
@@ -45,6 +96,11 @@ impl<'a> Row<'a> {
 
     /// Fill, outline for `state.selected` or `state.focus`, then the text.
     pub fn paint(&self, brush: &mut Brush, state: State) {
+        if let Some(choice) = self.choice {
+            self.paint_choice(brush, state, choice);
+            return;
+        }
+
         let theme = brush.theme;
 
         if self.active {
@@ -56,5 +112,67 @@ impl<'a> Row<'a> {
         }
 
         brush.label_padded(self.text, self.style, self.rect, 2, theme.text1);
+    }
+
+    fn paint_choice(&self, brush: &mut Brush, state: State, choice: Choice<'_>) {
+        let theme = brush.theme;
+        let rect = self.rect;
+
+        if state.hover || state.pressed {
+            brush.painter.hover(rect, 10, theme);
+        }
+
+        if state.focus {
+            brush.painter.focus_ring(rect, 10, theme);
+        }
+
+        let left = if let Some(icon) = choice.leading {
+            let cell = Rect::new(rect.x + 8, rect.y, 24, rect.height);
+            brush
+                .painter
+                .glyph(choice.slot, icon, cell, 16, theme.text2);
+            40
+        } else {
+            12
+        };
+        let mut right = 10;
+        let end = |right| Rect::new(rect.right() - right - 20, rect.y, 20, rect.height);
+
+        if self.active {
+            brush.painter.glyph(
+                choice.slot + 30,
+                IconKind::Check,
+                end(right),
+                14,
+                theme.accent_text,
+            );
+            right += 24;
+        }
+
+        if let Some(icon) = choice.trailing {
+            brush
+                .painter
+                .glyph(choice.slot + 60, icon, end(right), 14, theme.text3);
+            right += 24;
+        }
+
+        if !choice.note.is_empty() {
+            let area = Rect::new(rect.right() - right - 70, rect.y, 70, rect.height);
+            brush.label_left(choice.note, Style::new(11, 500), area, theme.text3);
+            right += 74;
+        }
+
+        let ink = if self.active {
+            theme.text1
+        } else {
+            theme.text2
+        };
+        let area = Rect::new(
+            rect.x + left,
+            rect.y,
+            rect.width - left - right,
+            rect.height,
+        );
+        brush.label_left(self.text, self.style, area, ink);
     }
 }

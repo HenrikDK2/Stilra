@@ -38,6 +38,7 @@ mod slider;
 #[cfg(feature = "timed")]
 mod timed_indicator;
 mod toggle;
+mod tooltip;
 mod views;
 
 pub use breadcrumb::{Breadcrumb, Crumb};
@@ -57,4 +58,5 @@ pub use slider::Slider;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
+pub use tooltip::Tooltip;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};

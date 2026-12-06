@@ -24,9 +24,13 @@ impl State {
     fn update_rails(&mut self, indicators: [Option<Indicator>; 10]) {
         for (_, screen) in self.screens.iter_mut() {
             if let Some(rail) = &mut screen.rail {
-                rail.update_status(indicators, self.desktop.layout, |index| {
+                let damage = rail.update_status(indicators, self.desktop.layout, |index| {
                     screen.dirty[index] = true
                 });
+
+                if let Some(damage) = damage {
+                    screen.damage_indicators(damage);
+                }
             }
         }
     }

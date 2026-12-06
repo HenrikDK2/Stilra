@@ -21,6 +21,19 @@ pub struct IconButton {
 }
 
 impl IconButton {
+    /// Rounded chrome for custom icon content on a shared surface.
+    ///
+    /// ```
+    /// use stilra_ui::{Rect, widgets::IconButton};
+    /// let tile = IconButton::flat_tile(Rect::new(0, 0, 28, 28));
+    /// assert_eq!(tile.role(), stilra_ui::widgets::Kind::Plain);
+    /// ```
+    pub fn flat_tile(rect: Rect) -> Button<'static> {
+        Button::tile(rect, crate::Rgba::default())
+            .radius(8)
+            .focus_gap(0)
+    }
+
     pub fn new(rect: Rect, icon: IconKind) -> Self {
         Self { rect, icon }
     }

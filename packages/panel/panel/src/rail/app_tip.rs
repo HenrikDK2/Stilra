@@ -1,37 +1,29 @@
-//! The tooltip of an app tile: its name and window count after a short hover.
+//! Rail tooltips after a short hover.
 
-use crate::{Screen, State, popup::Detail, widgets::Kind};
+use crate::{
+    Content, Screen, State,
+    popup::{Control, Detail},
+    widgets::Kind,
+};
+
 use std::{io, time::Duration};
 use stilra_app::Timeout;
+use stilra_raster::IconKind;
+use stilra_ui::widgets::Tooltip;
 
 /// Hover time before the tooltip opens.
 const DELAY: Duration = Duration::from_millis(500);
 
 pub struct Tip {
-    pub name: String,
-    pub windows: usize,
-    pub description: Option<String>,
+    name: String,
+    description: String,
 }
 
 impl Tip {
-    /// Popup size.
-    pub fn size(&self) -> (i32, i32) {
-        let characters = self.name.chars().count().max(11) as i32;
-
-        ((characters * 8 + 28).clamp(120, 300), 52)
-    }
-
-    /// Second line of the tooltip.
-    pub fn count_text(&self) -> String {
-        if let Some(description) = &self.description {
-            return description.clone();
-        }
-
-        match self.windows {
-            0 => "Not running".to_string(),
-            1 => "1 window".to_string(),
-            many => format!("{many} windows"),
-        }
+    pub fn widget(&self) -> Tooltip<'_> {
+        Tooltip::new(&self.name)
+            .detail(&self.description)
+            .style(crate::text::Style::Workspace)
     }
 }
 
@@ -40,7 +32,18 @@ impl Screen {
     /// another app tile.
     pub fn tip_hovered(&mut self, index: Option<usize>) {
         let tile = index
-            .filter(|&index| self.is_app_tile(index) || self.tray_tip(index).is_some())
+            .filter(|&index| {
+                self.rail.as_ref().is_some_and(|rail| {
+                    matches!(
+                        rail.widgets[index].kind,
+                        Kind::Dock(_)
+                            | Kind::Tray(_)
+                            | Kind::Status(_)
+                            | Kind::Layout(_)
+                            | Kind::Clock
+                    )
+                })
+            })
             .filter(|_| self.app_menu.is_none());
 
         if self.tip_hover == tile {
@@ -61,19 +64,19 @@ impl Screen {
     }
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
-    fn show_tip(&mut self) {
+    fn show_tip(&mut self, content: &Content) {
         let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
             return;
         };
 
         let Some(rail) = &self.rail else { return };
 
-        if let Some((name, description)) = self.tray_tip(index) {
-            self.tip = Some(Tip {
-                name: name.into(),
-                description: Some(description.into()),
-                windows: 0,
-            });
+        if let Some((name, description)) = self
+            .tray_tip(index)
+            .map(|(name, description)| (name.into(), description.into()))
+            .or_else(|| indicator_tip(rail.widgets[index].kind, content))
+        {
+            self.tip = Some(Tip { name, description });
             self.detail = Some(Detail::AppTip(index));
             return;
         }
@@ -87,10 +90,15 @@ impl Screen {
             _ => 0,
         };
 
+        let description = match windows {
+            0 => "Not running".into(),
+            1 => "1 window".into(),
+            many => format!("{many} windows"),
+        };
+
         self.tip = Some(Tip {
             name: app.name.clone(),
-            windows,
-            description: None,
+            description,
         });
         self.detail = Some(Detail::AppTip(index));
     }
@@ -115,9 +123,38 @@ impl State {
     }
 
     /// The tooltip delay passed.
-    pub fn show_tooltips(&mut self) {
+    pub fn show_tooltips(&mut self, content: &Content) {
         for (_, screen) in self.screens.iter_mut() {
-            screen.show_tip();
+            screen.show_tip(content);
         }
     }
+}
+
+fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
+    let (name, description) = match kind {
+        Kind::Clock => ("Calendar", content.clock.full_date.as_str()),
+        Kind::Layout(layout) => {
+            return Some(("Keyboard layout".into(), layout.as_str().into()));
+        }
+        Kind::Status(indicator) if indicator.icon == IconKind::ChevronRight => {
+            ("Quick Settings", "Open system controls")
+        }
+        Kind::Status(indicator) => {
+            let (name, description) =
+                Control::from_icon(indicator.icon)?.description(&content.services);
+
+            if indicator.icon == IconKind::VolumeMute {
+                return Some((name.into(), "Muted".into()));
+            }
+
+            if let Some(percent) = indicator.percent {
+                return Some((name.into(), format!("{percent}%")));
+            }
+
+            (name, description)
+        }
+        _ => return None,
+    };
+
+    Some((name.into(), description.into()))
 }

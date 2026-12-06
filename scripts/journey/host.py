@@ -130,6 +130,7 @@ def run(root, binaries, renderer, cases, output_size=None):
 
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio
+        desktop.panel_peers = peers
         desktop.mapped(b'namespace="panel"')
 
         if "WM_TEST_KMS_TRACE" in env:

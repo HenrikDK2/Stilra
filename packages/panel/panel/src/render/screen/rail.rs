@@ -4,6 +4,20 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
+    /// Repaint old and new indicator positions and dismiss popups anchored to moved cells.
+    pub fn damage_indicators(&mut self, damage: stilra_ui::Rect) {
+        self.reflow.expose(damage);
+        self.tip_hovered(None);
+
+        if self
+            .app_menu
+            .as_ref()
+            .is_some_and(|menu| menu.tray.is_some())
+        {
+            self.close_app_menu();
+        }
+    }
+
     /// Repaints the dock widgets and open detail card that show `app_id`.
     pub fn invalidate_app_icon(&mut self, app_id: &str) {
         let Some(rail) = &self.rail else { return };
@@ -46,6 +60,39 @@ impl Screen {
         let change = rail.pointer.hover(index);
 
         self.mark_rail(change);
+    }
+
+    /// Marks just the old and new pressed indicator cells.
+    pub fn press_indicator(&mut self, position: Option<(i32, i32)>) {
+        use crate::widgets::Kind;
+        let Some(rail) = &mut self.rail else { return };
+        let before = rail.pointer.pressed();
+
+        let mut hover = None;
+
+        if let Some((x, y)) = position {
+            if let Some(index) = rail.hit(x, y).filter(|&index| {
+                matches!(
+                    rail.widgets[index].kind,
+                    Kind::Status(_) | Kind::Tray(_) | Kind::Layout(_) | Kind::Clock
+                )
+            }) {
+                hover = rail.pointer.hover(Some(index));
+                rail.pointer.press();
+            }
+        } else {
+            rail.pointer.release();
+        }
+
+        let after = rail.pointer.pressed();
+        self.mark_rail(hover);
+
+        if before != after {
+            self.mark_rail(Some(Change {
+                from: before,
+                to: after,
+            }));
+        }
     }
 
     /// Keyboard focus moved to rail widget `index`.
