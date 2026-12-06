@@ -34,6 +34,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 >
 > Stage 2 optimization, area `<area>`, branch `s2-<area>` from `<main sha>`. Follow AGENTS.md and docs/performance.md. Context: `<baseline numbers, earlier rounds and their commits, files and benches to read>`. Goal: `<metric and target>`, with exact pixels where rendering is involved and no regression in other renderers or idle.
 > Method:
+> - Research first, before any edit: read docs/performance.md, then web-search proven techniques for this area (compositors such as wlroots, KWin, Mutter, Hyprland, gamescope; Mesa/Vulkan/kernel docs; papers). Pick trial candidates from that list.
 > - Measure on a fixed base SHA. Use alternating AB/BA pairs, at least 8 per row, pinned with `taskset -c <pair>`. Never 0,8.
 > - Smoke-test edited scenarios first.
 > - Count idle only after the session settles.
@@ -43,7 +44,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > Use the lead’s agent ID and server ID from the brief.
 > Call Paseo `send_agent_prompt` with `{agentId: "<lead agent ID>", prompt: "<message>", notifyOnFinish: false}`.
 > Include `serverId: "<lead server ID>"` if the lead is on another host; include the SHA in the final handoff.
-> Handoff: SHA, before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules.
+> Handoff: SHA, researched techniques with sources (tried / skipped and why), before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules.
 ## Stop rule (owner)
 
 - **Scoring:** work each area in rounds of several tweaks. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
