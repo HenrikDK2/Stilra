@@ -1,21 +1,21 @@
 # Performance
 
-Read before hot-path work. Find commands, slots and scenarios in [benchmarks](benchmarks/README.md).
+Read before hot-path work. See [benchmark commands, slots and scenarios](benchmarks/README.md).
 
 ## Architecture
 
-- One thread and one epoll loop for events, protocol, state and input. Zero idle wakeups.
-- Compose damage together. Separate scene and per-target catch-up damage. Pace callbacks on a fixed monotonic grid (`--refresh`, default 120) or nested host callbacks.
-- Present client buffers directly when geometry, overlays, effects and color allow. Hold until replaced and released, then repaint fully.
-- Keep composed pixels in next-frame storage; restore borrowed pixels before reuse.
+- One thread and epoll loop for events, protocol, state and input. Zero idle wakes.
+- Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by monotonic grid (`--refresh`, default 120) or nested host callbacks.
+- Directly present client buffers when geometry, overlays, effects and color allow. Hold until replacement and release, then repaint fully.
+- Keep composed pixels for next frame. Restore borrowed pixels before reuse.
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).
 - Tracing costs one branch when disabled.
-- Use threads only for full-frame pixel kernels that miss single-threaded budget. Fixed `stilra-sys` pool, row splits, futex idle. Disable with `--render-threads 1`.
-- Vulkan via in-house `stilra-sys` FFI. Software is pixel reference, fallback and test default. KMS auto selects Vulkan if initialization succeeds.
+- Thread only full-frame kernels that miss single-thread budget. Fixed `stilra-sys` pool, row splits, futex idle. Disable with `--render-threads 1`.
+- Use `stilra-sys` Vulkan FFI. Software is pixel reference, fallback and test default. KMS auto selects Vulkan after successful init.
 
 ## Hot-path checklist (answer in report)
 
-- Data path: source, copies, conversions, destination; aim for one copy into final storage.
+- Data path: source, copies, conversions, destination. Aim for one copy into final storage.
 - Ownership: one owner and source of truth per datum; storage-independent APIs.
 - Change rate: unchanged input costs a lookup and emits nothing.
 - Budget: µs at 1080p and 5120×1440 against 8.33 ms.
@@ -26,46 +26,47 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 
 - Work only on visible damage and skip unchanged inputs. Pan retained opaque content or repaint exposed bands when cropping is unavailable.
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
-- Try known fast-path candidates before discovery. Check every condition per frame, fall back on mismatch and set thresholds so misses cost nothing.
-- Write into final storage, stream chunks and batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
-- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key on relevant inputs and versions. Cache misses. Bound entries and bytes.
-- Track damage bounds per source in nested caches so changes to one input invalidate only the pixels that depend on it.
+- Try known fast paths first. Check per frame and fall back on mismatch. Set thresholds so misses cost nothing.
+- Stream source rows and chunks into final storage. Batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
+- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on relevant inputs and versions. Cache misses. Bound entries and bytes.
+- Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.
-- Load optional resources lazily behind a fallback, one per idle turn. Prewarm costly static results off-thread.
-- Keep the latency thread nonblocking. Offload under revocable leases and validate on readiness without retries.
+- Load optional resources with a fallback, one per idle turn. Prewarm costly static results off-thread.
+- Keep latency threads nonblocking. Use revocable leases. Validate on readiness without retries.
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.
-- Scope protocol lifetimes to the owning resource; release queued callbacks when it dies.
+- Scope protocol lifetimes to their owning resource. Release queued callbacks on destruction.
 - Cache repeated raster rows once when regeneration needs no extra pixel pass.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
-- Cut complexity, hoist invariants, skip identity filters and use contiguous bulk copies, fills and SIMD. Preserve exact tails, rounding and output.
+- Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tails, rounding and output.
 
 ## Measuring honestly
 
-- Ship a bench row per hot-path change. Verify the path taken and identical output on realistic content; compare repeated baseline captures when pixels differ.
-- Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both resolutions. Give profile hints for misses.
+- Bench each hot-path change. Verify path and pixels on realistic content and neighbours. Compare repeated base captures when pixels differ.
+- Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both sizes. Profile misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
 - Separate CPU submission, GPU execution and presentation on the same worst frame.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
 - Use real GPU acquire fences. Match presentation feedback and animation cadence to display-clock flips.
-- Sample per-process CPU and wakes after the desktop parks; honor test time scaling from the first commit.
+- Sample per-process idle memory, CPU and wakes after the desktop parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
-- Count CPU per event in the CPU category. Count shared workload resource samples once.
-- Know the limits: proxies exclude input hardware, scanout and panel; PSS splits shared pages; context switches approximate wakeups; check baseline ISA (SSE2) before trusting SIMD wins.
+- Count CPU per event under CPU. Count shared workload samples once.
+- Proxies exclude input hardware, scanout and panel. PSS splits shared pages. Context switches approximate wakes. Verify baseline ISA (SSE2) for SIMD wins.
 
 ## Workflow
 
-- Feature slices run hot-path smoke rows only and answer the checklist.
-- Optimize after feature commit on a fixed base SHA. Remeasure after rebase only if measured paths changed. Commit wins with numbers; report rejects.
-- Stop an area when a round sums under 5% (latency, CPU, RAM, GPU, wakes); size never counts; +16 KB per slice is pre-approved.
-- Tests: optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, keep compilation off timed cores.
+- Feature slices run hot-path smoke rows only and answer checklist.
+- Optimize after feature commit on a fixed SHA. Remeasure after rebase only when measured paths change. Commit wins with numbers. Report rejects.
+- Stop single-topic areas below 5% summed gains (latency, CPU, RAM, GPU, wakes). Exclude size. +16 KB per slice is pre-approved with a clean gate.
+- Measure and rank every component in cross-cutting areas. Below 5% in a round, advance to the next component. Close after testing each major cost.
+- Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
-- Queue flow suites on overlapping cores before timing. Overlap protocol waits across sessions; run pacing and GPU measurements alone.
+- Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.
 - Exclude optional startup instrumentation and unused interpreter site initialization from default startup.
 - Compare resolved Cargo features before merging build commands; feature unification can remove checked variants.
 
 ## Keeping this file current
 
-- Generic rules only, one line each, no source names; numbers go in commits, benchmarks or roadmap.
-- Fold lessons into existing rules first. Cite the commit when correcting a disproved rule.
+- Generic rules only, one line each, no source names. Numbers go in commits, benchmarks or roadmap.
+- Fold lessons into existing rules. Cite commits when correcting disproved rules.
 - Measured commits give units and update a rule or carry a `Perf-doc:` reason.

@@ -85,6 +85,20 @@ pub struct Png {
     level: Level,
 }
 
+struct Raster<'a> {
+    width: usize,
+    height: usize,
+    stride: usize,
+    pixels: &'a [u32],
+}
+
+impl Raster<'_> {
+    fn row(&self, y: usize) -> &[u32] {
+        let start = y * self.stride;
+        &self.pixels[start..start + self.width]
+    }
+}
+
 impl Png {
     /// Encodes `image` with the default level.
     pub fn encode(image: &Image) -> Result<Vec<u8>, Error> {
@@ -103,21 +117,49 @@ impl Png {
             return Err("pixel count does not match dimensions");
         }
 
-        let opaque = image.pixels.iter().all(|pixel| pixel >> 24 == 0xff);
+        self.write_rows(&image.pixels, image.width, image.height, image.width)
+    }
+
+    /// Encodes rows of ARGB words starting at `pixels[0]`, skipping any padding.
+    /// The last row may end at its last pixel.
+    pub fn write_rows(
+        &self,
+        pixels: &[u32],
+        width: usize,
+        height: usize,
+        stride: usize,
+    ) -> Result<Vec<u8>, Error> {
+        dimensions(width, height)?;
+        let end = (height - 1)
+            .checked_mul(stride)
+            .and_then(|offset| offset.checked_add(width));
+
+        if stride < width || end.is_none_or(|end| pixels.len() < end) {
+            return Err("pixel rows do not match dimensions");
+        }
+
+        let image = Raster {
+            width,
+            height,
+            stride,
+            pixels,
+        };
+
+        let opaque = (0..height).all(|row| image.row(row).iter().all(|pixel| pixel >> 24 == 0xff));
 
         let channels = if opaque {
             Channels::Rgb
         } else {
             Channels::Rgba
         };
-        let bands = encode_bands(image, channels, self.level.effort());
+        let bands = encode_bands(&image, channels, self.level.effort());
 
-        Ok(assemble(image, channels, &bands))
+        Ok(assemble(&image, channels, bands))
     }
 }
 
 /// Compresses the image in bands, one thread per band beyond the first.
-fn encode_bands(image: &Image, channels: Channels, effort: Effort) -> Vec<Band> {
+fn encode_bands(image: &Raster<'_>, channels: Channels, effort: Effort) -> Vec<Band> {
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
     let count = threads
         .min(MAX_THREADS)
@@ -154,22 +196,9 @@ fn encode_bands(image: &Image, channels: Channels, effort: Effort) -> Vec<Band> 
 }
 
 /// The PNG file: signature, IHDR, one IDAT holding the zlib stream, IEND.
-fn assemble(image: &Image, channels: Channels, bands: &[Band]) -> Vec<u8> {
+fn assemble(image: &Raster<'_>, channels: Channels, bands: Vec<Band>) -> Vec<u8> {
     let deflate_len: usize = bands.iter().map(|band| band.deflate.len()).sum();
-
-    let mut zlib = Vec::with_capacity(deflate_len + 8);
-
-    zlib.extend_from_slice(&ZLIB_HEADER);
-
-    let mut adler = 1;
-
-    for band in bands {
-        zlib.extend_from_slice(&band.deflate);
-        adler = adler::combine(adler, band.adler, band.filtered_len);
-    }
-
-    zlib.extend_from_slice(&FINAL_BLOCK);
-    zlib.extend_from_slice(&adler.to_be_bytes());
+    let zlib_len = deflate_len + 8;
 
     let mut header = Vec::with_capacity(13);
 
@@ -183,25 +212,45 @@ fn assemble(image: &Image, channels: Channels, bands: &[Band]) -> Vec<u8> {
     // Compression, filter method, no interlace.
     header.extend_from_slice(&[0, 0, 0]);
 
-    let mut file = Vec::with_capacity(zlib.len() + 64);
+    let mut file = Vec::with_capacity(zlib_len + 64);
 
     file.extend_from_slice(PNG_SIGNATURE);
     push_chunk(&mut file, b"IHDR", &header);
-    push_chunk(&mut file, b"IDAT", &zlib);
+    let typed_start = chunk_start(&mut file, b"IDAT", zlib_len);
+    file.extend_from_slice(&ZLIB_HEADER);
+
+    let mut adler = 1;
+
+    for band in bands {
+        file.extend_from_slice(&band.deflate);
+        adler = adler::combine(adler, band.adler, band.filtered_len);
+    }
+
+    file.extend_from_slice(&FINAL_BLOCK);
+    file.extend_from_slice(&adler.to_be_bytes());
+    chunk_end(&mut file, typed_start);
     push_chunk(&mut file, b"IEND", &[]);
 
     file
 }
 
 fn push_chunk(file: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let typed_start = chunk_start(file, kind, data.len());
+    file.extend_from_slice(data);
+    chunk_end(file, typed_start);
+}
+
+fn chunk_start(file: &mut Vec<u8>, kind: &[u8; 4], length: usize) -> usize {
+    file.extend_from_slice(&(length as u32).to_be_bytes());
 
     let typed_start = file.len();
 
     file.extend_from_slice(kind);
-    file.extend_from_slice(data);
 
+    typed_start
+}
+
+fn chunk_end(file: &mut Vec<u8>, typed_start: usize) {
     let crc = crc32(&file[typed_start..]);
-
     file.extend_from_slice(&crc.to_be_bytes());
 }

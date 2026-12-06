@@ -2,14 +2,13 @@
 //! own so bands can run on separate threads.
 
 use super::{
+    Raster,
     adler::adler32,
     bits::BitWriter,
     blocks::write_block,
     filter::Candidates,
     lz77::{Effort, Matcher},
 };
-
-use crate::Image;
 
 use std::ops::Range;
 
@@ -41,7 +40,7 @@ pub(super) struct Band {
 }
 
 pub(super) fn encode_band(
-    image: &Image,
+    image: &Raster<'_>,
     channels: Channels,
     rows: Range<usize>,
     effort: Effort,
@@ -66,7 +65,7 @@ pub(super) fn encode_band(
 }
 
 /// Filtered scanlines (type byte plus row) of `rows`.
-fn filter_rows(image: &Image, channels: Channels, rows: Range<usize>) -> Vec<u8> {
+fn filter_rows(image: &Raster<'_>, channels: Channels, rows: Range<usize>) -> Vec<u8> {
     let stride = image.width * channels.count();
     let mut candidates = Candidates::new(stride);
     let mut filtered = Vec::with_capacity(rows.len() * (stride + 1));
@@ -88,8 +87,8 @@ fn filter_rows(image: &Image, channels: Channels, rows: Range<usize>) -> Vec<u8>
 }
 
 /// Unpacks image row `row` into channel bytes.
-fn raw_row(image: &Image, channels: Channels, row: usize, output: &mut [u8]) {
-    let pixels = &image.pixels[row * image.width..(row + 1) * image.width];
+fn raw_row(image: &Raster<'_>, channels: Channels, row: usize, output: &mut [u8]) {
+    let pixels = image.row(row);
 
     match channels {
         Channels::Rgb => {
