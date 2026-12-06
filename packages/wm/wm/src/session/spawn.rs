@@ -81,7 +81,7 @@ impl Programs {
         Ok(programs)
     }
 
-    pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
+    fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
         self.terminal = self.resolve(terminal, socket, executable);
         self.launcher = self.resolve(launcher, socket, executable);
     }
@@ -89,6 +89,23 @@ impl Programs {
     /// Resolves the `bell` command; `None` clears it.
     pub fn configure_bell(&mut self, command: Option<&str>) {
         self.bell = command.and_then(|spec| self.resolve(spec, &self.socket, executable));
+    }
+
+    /// Resolves commands from one reload with a shared search, then installs their launches.
+    pub fn configure_reload(
+        &mut self,
+        terminal: &str,
+        launcher: &str,
+        config: &wm_core::config::Config,
+        search: &mut ExecutableSearch,
+    ) {
+        self.terminal = self.resolve(terminal, &self.socket, |word| search.find(word));
+        self.launcher = self.resolve(launcher, &self.socket, |word| search.find(word));
+        self.configure_spawns_with(&config.keys.commands, &config.keyboard_layouts, search);
+        self.bell = config
+            .bell
+            .as_deref()
+            .and_then(|spec| self.resolve(spec, &self.socket, |word| search.find(word)));
     }
 
     /// Starts the `bell` command; no-op without one.
@@ -113,7 +130,15 @@ impl Programs {
 
     /// Resolves the command lines of `spawn` bindings, in `Keys::commands` order.
     pub fn configure_spawns(&mut self, commands: &[String], layouts: &[String]) {
-        let mut search = ExecutableSearch::default();
+        self.configure_spawns_with(commands, layouts, &mut ExecutableSearch::default());
+    }
+
+    fn configure_spawns_with(
+        &mut self,
+        commands: &[String],
+        layouts: &[String],
+        search: &mut ExecutableSearch,
+    ) {
         self.spawns = commands
             .iter()
             .map(|spec| self.resolve(spec, &self.socket, |word| search.find(word)))

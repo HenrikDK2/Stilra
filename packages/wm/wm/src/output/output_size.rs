@@ -43,7 +43,19 @@ impl State {
 
         self.w = w;
         self.h = h;
-        self.frame = PixelStorage::output(w as usize * h as usize * 4);
+        let frame_bytes = w as usize * h as usize * 4;
+
+        let software_headless = !self.presentation_clock
+            && !self.fake_kms_clock
+            && self.scanout.is_none()
+            && self.gpu.is_none();
+
+        if software_headless {
+            // Software headless repaints the canvas before flushing captures or dumping it.
+            self.frame.resize_for_repaint(frame_bytes);
+        } else {
+            self.frame = PixelStorage::output(frame_bytes);
+        }
 
         if let Some(output) = &mut self.output_color {
             output.resize_memory(w, h);

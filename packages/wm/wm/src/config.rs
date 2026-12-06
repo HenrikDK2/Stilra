@@ -3,6 +3,7 @@ pub(crate) mod overlay;
 use crate::{input::KeyRoute, state::State};
 use std::io;
 use std::path::Path;
+use stilra_desktop::ExecutableSearch;
 use wm_core::config::Config;
 
 mod source;
@@ -13,9 +14,8 @@ pub(crate) use source::{Loaded, RELOAD_TOKEN, Reload};
 pub fn apply_saved(
     reload: &mut Reload,
     s: &mut State,
-    commands: &impl Fn(&Config) -> (String, String),
+    commands: &impl Fn(&Config, &mut ExecutableSearch) -> (String, String),
     starts: &mut crate::autostart::Autostart,
-    name: &str,
     xserver: Option<&mut crate::xwayland::Server>,
 ) -> io::Result<()> {
     let Some((path, result)) = reload.ready(s.binding_mod) else {
@@ -33,11 +33,9 @@ pub fn apply_saved(
             let args = c.wallpaper.take();
             let wallpaper_off = c.wallpaper_off;
             let panel = c.panel;
-            let (term, launch) = commands(&c);
-            s.programs.configure(&term, &launch, name);
-            s.programs
-                .configure_spawns(&c.keys.commands, &c.keyboard_layouts);
-            s.programs.configure_bell(c.bell.as_deref());
+            let mut search = ExecutableSearch::default();
+            let (term, launch) = commands(&c, &mut search);
+            s.programs.configure_reload(&term, &launch, &c, &mut search);
             s.configure_bell_flash(c.bell_flash.unwrap_or_default());
             s.notice.configure(term, launch, path);
             s.reload(c);
@@ -234,13 +232,21 @@ pub fn commands(
     c: &Config,
     terminal: &Option<String>,
     launcher: &Option<String>,
+    search: Option<&mut ExecutableSearch>,
 ) -> (String, String) {
     (
         terminal
             .as_ref()
             .or(c.terminal.as_ref())
             .cloned()
-            .unwrap_or_else(|| stilra_desktop::default_terminal().into()),
+            .unwrap_or_else(|| {
+                search
+                    .map_or_else(
+                        stilra_desktop::default_terminal,
+                        ExecutableSearch::default_terminal,
+                    )
+                    .into()
+            }),
         launcher
             .as_ref()
             .or(c.launcher.as_ref())

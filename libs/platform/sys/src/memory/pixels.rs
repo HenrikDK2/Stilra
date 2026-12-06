@@ -2,8 +2,10 @@
 //!
 //! Background jobs may read the pixels through a [`PixelLease`]; any mutable
 //! access or drop first asks outstanding leases to finish and waits for them.
-use super::{Mapping, mmap};
+use super::{MAP_FAILED, Mapping, mmap};
 use std::alloc::{Layout, handle_alloc_error};
+use std::ffi::c_void;
+use std::io;
 use std::ops::{Deref, DerefMut, Range};
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -13,6 +15,13 @@ use std::sync::{
 const READ_WRITE: i32 = 3;
 const MAP_PRIVATE: i32 = 2;
 const MAP_ANONYMOUS: i32 = 0x20;
+const MREMAP_MAYMOVE: i32 = 1;
+
+unsafe extern "C" {
+    fn mremap(address: *mut c_void, old_len: usize, new_len: usize, flags: i32, ...)
+    -> *mut c_void;
+    fn getpagesize() -> i32;
+}
 
 #[derive(Default)]
 pub struct PixelMemory {
@@ -83,6 +92,61 @@ impl PixelMemory {
             }),
             leases: Arc::default(),
         }
+    }
+
+    /// Resizes the mapping, preserving its prefix and returning excess pages on shrink.
+    /// Outstanding leases are reclaimed before the mapping can move. A failed resize
+    /// leaves the original mapping intact.
+    ///
+    /// ```
+    /// use stilra_sys::memory::PixelMemory;
+    /// let mut pixels = PixelMemory::new(4096);
+    /// pixels[0] = 123;
+    /// pixels.resize(8192)?;
+    /// assert_eq!(pixels[0], 123);
+    /// assert_eq!(pixels[4096], 0);
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn resize(&mut self, len: usize) -> io::Result<()> {
+        let layout = Layout::array::<u8>(len).map_err(io::Error::other)?;
+
+        if self.len() == len {
+            return Ok(());
+        }
+
+        if self.map.is_none() || len == 0 {
+            *self = Self::new(len);
+            return Ok(());
+        }
+
+        self.reclaim();
+        let map = self.map.as_mut().expect("checked above");
+        let old_len = map.len;
+
+        // SAFETY: this mapping owns the anonymous range, no leases remain, and the
+        // new length fits a Rust slice. MAYMOVE permits relocation without a fixed address.
+        let address = unsafe { mremap(map.base as *mut c_void, old_len, len, MREMAP_MAYMOVE) };
+
+        if address as usize == MAP_FAILED {
+            return Err(io::Error::last_os_error());
+        }
+
+        if address.is_null() {
+            handle_alloc_error(layout);
+        }
+
+        map.base = address as usize;
+        map.len = len;
+
+        if old_len < len {
+            // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
+            let page_size = unsafe { getpagesize() } as usize;
+            let old_page_end = old_len.next_multiple_of(page_size).min(len);
+            // New pages are empty. Clear the part that may share the old trailing page.
+            self[old_len..old_page_end].fill(0);
+        }
+
+        Ok(())
     }
 
     /// Lend `range` of the pixels to another thread until the lease drops.

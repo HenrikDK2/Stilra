@@ -20,6 +20,15 @@ impl PixelStorage {
         }
     }
 
+    /// Reuses resident pages when the next draw repaints the entire output.
+    pub(crate) fn resize_for_repaint(&mut self, len: usize) {
+        if self.bytes.resize(len + 4095).is_err() {
+            *self = Self::output(len);
+        }
+
+        self.region = 0..len;
+    }
+
     /// Let a background copy read the pixels; the next mutable access waits for it.
     pub(crate) fn lend(&self) -> stilra_sys::memory::PixelLease {
         self.bytes.lend(self.region.clone())

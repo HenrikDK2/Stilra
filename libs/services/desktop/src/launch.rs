@@ -128,6 +128,11 @@ impl ExecutableSearch {
 
         path
     }
+
+    /// Selects the default terminal with the same lookup batch as the other commands.
+    pub fn default_terminal(&mut self) -> &'static str {
+        terminal_name(|word| self.find(word))
+    }
 }
 
 /// Selects Alacritty from PATH, falling back to foot.
@@ -137,7 +142,11 @@ impl ExecutableSearch {
 /// let command = default_terminal();
 /// ```
 pub fn default_terminal() -> &'static str {
-    if executable("alacritty").is_some() {
+    terminal_name(executable)
+}
+
+fn terminal_name(find: impl FnOnce(&str) -> Option<PathBuf>) -> &'static str {
+    if find("alacritty").is_some() {
         "alacritty"
     } else {
         "foot"
