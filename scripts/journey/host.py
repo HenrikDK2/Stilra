@@ -323,19 +323,38 @@ def suite(binaries, cases):
             case,
         ]
 
-        with tempfile.TemporaryFile() as logs:
-            result = subprocess.run(argv, stderr=logs)
+        # A passing run prints nothing: setup and timing lines only matter beside a failure.
+        with tempfile.TemporaryFile() as logs, tempfile.TemporaryFile() as progress:
+            started = time.monotonic()
+            result = subprocess.run(argv, stdout=progress, stderr=logs)
+            elapsed = time.monotonic() - started
 
             if result.returncode:
-                logs.seek(0)
-                sys.stderr.buffer.write(logs.read())
+                for stream, sink in ((progress, sys.stdout), (logs, sys.stderr)):
+                    stream.seek(0)
+                    sink.buffer.write(stream.read())
+                    sink.flush()
+
                 print(f"{renderer} {case} FAILED ({result.returncode})", flush=True)
 
-            return result.returncode
+            return result.returncode, renderer, case, elapsed
+
+    started = time.monotonic()
 
     with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:
         jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
-        return int(any([job.result() for job in jobs]))
+        runs = [job.result() for job in jobs]
+
+    failed = any(status for status, *_ in runs)
+
+    if not failed:
+        _, renderer, case, slowest = max(runs, key=lambda run: run[3])
+        print(
+            f"journey ok: {len(runs)} runs in {time.monotonic() - started:.1f} s, "
+            f"slowest {renderer} {case} {slowest:.1f} s"
+        )
+
+    return int(failed)
 
 
 if __name__ == "__main__":
