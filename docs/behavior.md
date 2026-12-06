@@ -253,6 +253,8 @@ theme {
 
 The standalone `panel` owns the rail and drawer.
 
+- Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and every popup attach to the rail's right edge with square corners and no notch. There is no margin or radius setting.
+
 ```
 panel {
     font      = Noto Sans       # family name or path to .ttf/.otf

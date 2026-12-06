@@ -85,8 +85,7 @@ impl State {
                 LayerSurface::builder(Layer::Top)
                     .namespace("panel")
                     .anchor(Anchor::Left | Anchor::Top | Anchor::Bottom)
-                    .margin(8, 8, 8, 8)
-                    // The compositor adds the anchored margin to the exclusive distance.
+                    // Flush with the screen edge: no margin, so the zone is the rail width.
                     .exclusive_zone(72)
                     .size(Size::new(72, 0))
             },

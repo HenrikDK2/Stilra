@@ -72,7 +72,7 @@ Icon state: accent text when active or connected, text-3 when off or disconnecte
 
 ## Calendar popup
 
-Anchor: rail clock. Position: 10 px right of the rail, bottom aligned to the clock, slides up when it would leave the output. Size: 316 px wide, height fits content (about 372 px), 18 px corners, popover glass, notch at the clock. Opening always shows the current month.
+Anchor: rail clock. Position: attached to the rail's right edge, bottom aligned to the clock, slides up when it would leave the output. Size: 304 px wide, height fits content (about 340 px), square corners, popover glass. Opening always shows the current month.
 
 | Element | Content | Click | Scroll | Keys |
 | --- | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Escape, a click on the clock or a click outside closes the popup and clears the 
 | --- | --- |
 | Open | Click the status chevron; Super+S; left click on a rail status icon (opens with that control's card expanded). |
 | Close | Same trigger; Esc (after closing an open card); calendar opening. |
-| Position, size | Right of the rail, bottom-anchored. 332 px wide, 14 px padding, 8 px gaps, height fits content and animates with the card, scaled down proportionally when taller than the output. Only present controls take space. |
+| Position, size | Attached to the rail's right edge, square, bottom-anchored on the screen edge. 332 px wide, 14 px padding, 8 px gaps, height fits content and animates with the card, scaled down proportionally when taller than the output. Only present controls take space. |
 | Content, top to bottom | Header; slider rows; toggle grid; media card; notifications row. The open detail card sits directly under its row. No clock, no calendar. |
 | Empty state | No present control and no battery: one 36 px note, "No controls available". |
 

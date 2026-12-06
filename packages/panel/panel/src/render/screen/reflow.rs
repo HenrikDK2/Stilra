@@ -88,7 +88,7 @@ impl Screen {
 }
 
 pub(super) fn repaint(width: i32, height: i32, scale: stilra_ui::Scale) -> Repaint {
-    let mut repaint = Repaint::default().with_copy_strip(Rect::new(0, 20, 72, height - 40));
+    let mut repaint = Repaint::default().with_copy_strip(Rect::new(0, 0, 72, height));
     repaint.configure(width, height, scale, 0);
 
     repaint

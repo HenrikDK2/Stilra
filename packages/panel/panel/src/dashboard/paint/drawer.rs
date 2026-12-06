@@ -36,8 +36,8 @@ impl Painter<'_> {
         }
 
         let theme = &content.config.theme;
-        self.round(layout.glass, 22, theme.glass, 0);
-        self.round(layout.glass, 22, theme.border, 1);
+        self.round(layout.glass, 0, theme.glass, 0);
+        self.round(layout.glass, 0, theme.border, 1);
 
         if self.clip.intersects(layout.header) {
             self.drawer_header(content, layout.header, marks);

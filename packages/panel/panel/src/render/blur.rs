@@ -10,8 +10,7 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
 };
 
-const RAIL_WIDTH: i32 = 72;
-const CORNER_RADIUS: i32 = 20;
+use crate::paint::RAIL_WIDTH;
 
 delegate_noop!(State: ignore ExtBackgroundEffectSurfaceV1);
 
@@ -65,9 +64,8 @@ impl Blur {
         });
         let region = compositor.create_region(queue, ());
 
-        for (x, y, w, h) in glass_rects(height as i32) {
-            region.add(x, y, w, h);
-        }
+        // The glass is a square rail covering the whole surface edge.
+        region.add(0, 0, RAIL_WIDTH, height as i32);
 
         current.object.set_blur_region(Some(&region));
         region.destroy();
@@ -76,32 +74,6 @@ impl Blur {
 
         true
     }
-}
-
-/// The rounded glass as rows of equal inset: wl_region has rectangles only.
-fn glass_rects(height: i32) -> Vec<(i32, i32, i32, i32)> {
-    let radius = CORNER_RADIUS.min(height / 2);
-    let inset = |row: i32| {
-        let dy = (radius - row) as f32 - 0.5;
-        radius - ((radius * radius) as f32 - dy * dy).sqrt().round() as i32
-    };
-
-    let mut rects: Vec<(i32, i32, i32, i32)> = Vec::new();
-
-    for row in (0..radius).chain(height - radius..height) {
-        let corner_row = if row < radius { row } else { height - 1 - row };
-        let x = inset(corner_row);
-
-        match rects.last_mut() {
-            Some(last) if last.0 == x && last.1 + last.3 == row => last.3 += 1,
-            _ => rects.push((x, row, RAIL_WIDTH - 2 * x, 1)),
-        }
-    }
-
-    // The middle rows span the full width.
-    rects.push((0, radius, RAIL_WIDTH, height - 2 * radius));
-
-    rects
 }
 
 impl Dispatch<ExtBackgroundEffectManagerV1, ()> for State {
