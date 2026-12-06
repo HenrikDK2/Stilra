@@ -262,7 +262,12 @@ def parse_args():
         args.pairs = 8 if args.area else 5
 
     if args.iterations is None:
-        args.iterations = (1000 if args.full else MINIMAL_SAMPLES) if args.area else 100
+        if args.area and args.full:
+            args.iterations = 1000
+        elif args.area and args.area != "resize":
+            args.iterations = MINIMAL_SAMPLES
+        else:
+            args.iterations = 100
 
     if bool(args.area) == bool(args.scenario):
         parser.error("provide a scenario or --area")
