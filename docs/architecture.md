@@ -97,6 +97,7 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
+      src/painter/text.rs  painter label fitting and placement
       src/text/fit.rs  cached line limits and ellipsis fitting
       src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
       src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
