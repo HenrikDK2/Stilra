@@ -192,6 +192,16 @@ class Session:
             probe.connect(str(path / WM_SOCKET_NAME))
 
         self.startup_ns = CLOCK() - self.started_ns
+        self.capture = None
+
+        if "WM_PROFILE" in self.env:
+            from stilra_profile.sandbox import Capture
+
+            renderer = self.env.get("WM_BENCH_RENDERER", "auto")
+            label = f"{Path(args[0]).parent.name}-{renderer}-{SIZE}"
+            self.capture = Capture(self.env, self.wm.pid, label=label)
+            stack.callback(self.capture.finish)
+
         self.mark("client-start")
 
         if wallpaper and self.env.get("WM_BENCH_WALLPAPER") != "synthetic-none":
@@ -327,6 +337,9 @@ class Session:
         if observer := resource_observer.get():
             observer(self.wm.pid, "end")
 
+        if self.capture is not None:
+            self.capture.finish()
+
         self.mark("teardown")
         self.send("Super+Shift+E")
 
@@ -356,7 +369,12 @@ def session(trace=False, messages=False, hdr=False, wallpaper=True, *, cache=Non
             if observer := resource_observer.get():
                 observer(current.wm.pid, "start")
 
-            yield current
+            try:
+                yield current
+            finally:
+                if current.capture is not None:
+                    current.capture.finish()
+
             current.mark("teardown")
             log_text = (Path(directory) / "log").read_text(errors="replace")
 

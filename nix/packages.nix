@@ -43,6 +43,19 @@ let
       export XCURSOR_PATH="''${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:''${cursorDataDirs//:/\/icons:}/icons:/usr/share/pixmaps:${sunity-cursors}/share/icons"
     fi
   '';
+  profileEnvironment = pkgs.lib.escapeShellArg ''
+    if [ -z "''${STILRA_PROFILE+x}" ]; then
+      for vars in "''${XDG_STATE_HOME:-$HOME/.local/state}"/nix/profile/etc/profile.d/hm-session-vars.sh \
+                  "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" \
+                  "/etc/profiles/per-user/$(id -un)/etc/profile.d/hm-session-vars.sh"; do
+        if [ -r "$vars" ]; then
+          STILRA_PROFILE="$(unset __HM_SESS_VARS_SOURCED; . "$vars"; printf '%s' "''${STILRA_PROFILE-}")"
+          if [ -n "$STILRA_PROFILE" ]; then export STILRA_PROFILE; fi
+          break
+        fi
+      done
+    fi
+  '';
 
   compositor = component {
     pname = "wm";
@@ -57,7 +70,7 @@ let
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \
-        --run ${cursorEnvironment}
+        --run ${cursorEnvironment} --run ${profileEnvironment}
       install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
       substituteInPlace "$out/bin/stilra-logs" \
         --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'

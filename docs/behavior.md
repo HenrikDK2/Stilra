@@ -673,8 +673,9 @@ recording, and `report DIR` re-analyzes a saved recording offline. See
 
 See [trace format and events](trace.md).
 
-Session profiling accepts `start`, `stop` and `dump [absolute-directory]` over
+Session profiling accepts `start`, `stop`, `status` and `dump [absolute-directory]` over
 the Wayland session's `.profile` Unix datagram socket. `STILRA_PROFILE=1`
-starts recording at compositor startup. A dump stops recording and writes
+starts recording at compositor startup. `status` acknowledges socket readiness.
+A dump copies the recording and writes
 `wm.trace.json`, `frames.jsonl` and `session.json`. The compositor forwards
 recording commands to local GUI components with a registered profile socket.

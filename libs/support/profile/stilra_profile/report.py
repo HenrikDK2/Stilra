@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from .analysis import frame_time, summarize_frames
+from .attribution import summarize_attribution
 from .perf import hot_functions
 from .resources import summarize_resources
 from .trace import merge
@@ -155,6 +156,26 @@ def markdown(data):
     lines.extend(output_lines(data["outputs"]))
     lines.extend(["", "## Worst frames", *map(frame_line, data["worst_frames"])])
     lines.extend(["", "## Processes", *map(process_line, data["processes"][:24])])
+
+    attribution = data["attribution"]
+    keyboard = attribution["keyboard_input"]
+
+    if keyboard["rendered_candidates"]:
+        lines.extend(
+            [
+                "",
+                f"## Keyboard ({keyboard['rendered_candidates']} inferred frame matches)",
+                f"- Delivery→commit {percentiles(keyboard['delivery_to_commit_ns'])} ms"
+                f" · dispatch→present {percentiles(keyboard['dispatch_to_present_ns'])} ms",
+            ]
+        )
+
+    for stream, timing in list(attribution["capture_ns_by_stream"].items())[:12]:
+        lines.append(
+            f"- Capture stream {stream} · copy {percentiles(timing['copy_ns'])} ms"
+            f" · worker {percentiles(timing['worker_ns'])} ms"
+        )
+
     lines.extend(["", "## Apps and surfaces (applied commits/s and latency in ms)"])
 
     for row in sorted(data["apps"], key=lambda row: -row["commits"])[:16]:
@@ -195,7 +216,7 @@ def report(directory):
     session_file = directory / "session.json"
     session = json.loads(session_file.read_text()) if session_file.exists() else {}
     ticks = capture["clock_ticks"]
-    dropped, overwritten, applied = atomic(
+    dropped, overwritten, applied, events = atomic(
         directory, "trace.json", lambda path: merge(directory, samples, ticks, path)
     )
     data = {
@@ -209,6 +230,7 @@ def report(directory):
         "capture": capture,
         "dropped_events": dropped,
         "overwritten_events": overwritten,
+        "attribution": summarize_attribution(events, frames),
         **summarize_frames(frames, applied, capture["duration_ns"] / 1e9),
         **summarize_resources(samples, frames, ticks),
         "hot_functions": hot_functions(directory),

@@ -116,6 +116,14 @@ def run(root, binaries, renderer, cases, wide=False):
         assert display == f"wayland-stilra-{session.pid}", display
         env["WAYLAND_DISPLAY"] = display
         env["STILRA_SESSION"] = "1"
+        capture = None
+
+        if "WM_PROFILE" in env:
+            from stilra_profile.sandbox import Capture
+
+            variant = "-wide" if wide else ""
+            capture = Capture(env, label=f"{renderer}-{'-'.join(cases)}{variant}")
+            stack.callback(capture.finish)
 
         if uses_portal:
             start_frontend(stack, env, child)
@@ -166,6 +174,9 @@ def run(root, binaries, renderer, cases, wide=False):
             first_map(desktop, rb'app_id=Some\("files"\)', started)
 
         logs.begin("log out")
+
+        if capture is not None:
+            capture.finish()
 
         # The compositor can close the device as soon as the logout binding fires.
         with closing(Fake(root / "keyboard")) as keyboard:

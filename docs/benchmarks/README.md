@@ -21,6 +21,27 @@ Tool: [wm-bench](../../packages/wm/wm-bench/).
 
 Default output: 1920x1080. Override with `WM_BENCH_SIZE=5120x1440 just bench` or `wm-bench latency --size 5120x1440 ...`. Load uses two spin workers and a photo-like video surface with full damage on each callback.
 
+## Sandbox profiles
+
+Set `WM_PROFILE` to a host output directory. Each sandbox gets a private subdirectory.
+Session reports include Perfetto traces, frame records and procfs samples. Perf counters
+stay off inside the sandbox. Profile only the rows under investigation.
+
+- `WM_PROFILE=/tmp/journey-profile nix develop -c just journey terminal`
+- `WM_PROFILE=/tmp/bench-profile nix develop -c just bench quick --area input`
+- `WM_PROFILE=/tmp/stage2-profile nix develop -c just bench-stage2 --area input --only keys --output /tmp/stage2.json`
+- `WM_PROFILE=/tmp/ab-profile nix develop -c just bench-ab A B client-commit` with prepared releases under `.target`.
+- `WM_PROFILE=/tmp/session-profile nix develop -c just session run foot`
+
+`session run` keeps the compositor and command in the same sandbox and exports the profile
+when the command exits. Use the rolling trace from registered components that are still
+connected when the capture ends.
+
+The report groups event-handler time by poll token and capture copy and worker time
+by stream. Perfetto includes per-thread scheduler counters from procfs. Keyboard
+links follow delivery to the next commit from the focused surface within 250 ms, then
+to render and presentation where observed. The client response is inferred.
+
 ## Slots
 
 - `scripts/lib/bench_slot.py` assigns each slot one physical core with both SMT siblings, intersected with the current CPU affinity mask. The lowest core stays free for the desktop. Use `scripts/dev/sandbox --bench COMMAND` to claim on the host and pass the pinned slot into the sandbox.

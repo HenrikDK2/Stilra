@@ -1,9 +1,10 @@
 """Combine Chrome Trace Event exports on CLOCK_MONOTONIC."""
 
 import json
-from itertools import chain
+from collections import defaultdict
+from itertools import chain, pairwise
 
-from .resources import gpu_memory, intervals
+from .resources import delta, gpu_memory, intervals
 
 
 def counter(name, ns, pid, args):
@@ -51,7 +52,35 @@ def counters(samples, ticks):
             yield counter("Process activity", end, process["pid"], stats)
 
 
-def exports(paths, dropped, overwritten, applied):
+def thread_counters(samples):
+    for before, after in pairwise(samples):
+        previous = {
+            (process["pid"], process["started"], row["tid"], row["started"]): row
+            for process in before["processes"]
+            for row in process["threads"]
+        }
+
+        for process in after["processes"]:
+            for row in process["threads"]:
+                old = previous.get((process["pid"], process["started"], row["tid"], row["started"]))
+
+                if old is None:
+                    continue
+
+                activity = counter(
+                    f"{row['name']} ({row['tid']}) scheduler",
+                    after["mono_ns"],
+                    process["pid"],
+                    {
+                        key: delta(old[key], row[key])
+                        for key in ("runqueue_ns", "voluntary", "involuntary")
+                    },
+                )
+                activity["tid"] = row["tid"]
+                yield activity
+
+
+def exports(paths, dropped, overwritten, applied, attribution):
     for path in paths:
         data = json.loads(path.read_text())
         dropped[path.name] = data.get("droppedEvents", 0)
@@ -60,6 +89,15 @@ def exports(paths, dropped, overwritten, applied):
             overwritten[path.name] = data["overwrittenEvents"]
 
         for event in data["traceEvents"]:
+            if path.name == "wm.trace.json" and event.get("name") in (
+                "key-dispatch",
+                "key-delivery-surface",
+                "client-commit",
+                "event-handler",
+                "capture-frame",
+            ):
+                attribution[event["name"]].append(event)
+
             if path.name == "wm.trace.json" and event.get("name") == "surface-applied":
                 args = event.get("args", {})
                 surface, commit = args.get("arg0"), args.get("arg1")
@@ -75,7 +113,12 @@ def merge(directory, samples, ticks, target):
     dropped = {}
     overwritten = {}
     applied = {}
-    events = chain(exports(paths, dropped, overwritten, applied), counters(samples, ticks))
+    attribution = defaultdict(list)
+    events = chain(
+        exports(paths, dropped, overwritten, applied, attribution),
+        counters(samples, ticks),
+        thread_counters(samples),
+    )
 
     with target.open("w") as stream:
         stream.write('{"displayTimeUnit":"ns","traceEvents":[')
@@ -87,4 +130,4 @@ def merge(directory, samples, ticks, target):
 
         stream.write("]}")
 
-    return dropped, overwritten, applied
+    return dropped, overwritten, applied, attribution

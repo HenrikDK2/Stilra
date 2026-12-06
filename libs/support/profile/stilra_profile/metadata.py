@@ -9,9 +9,10 @@ import re
 FIELD = re.compile(r'(\w+)=(?:Some\(("(?:\\.|[^"\\])*")\)|("(?:\\.|[^"\\])*")|(\S+))')
 
 
-def build_metadata(pids):
-    log_dir = os.environ.get("STILRA_LOG_DIR")
-    state = os.environ.get("XDG_STATE_HOME")
+def build_metadata(pids, env=None):
+    env = os.environ if env is None else env
+    log_dir = env.get("STILRA_LOG_DIR")
+    state = env.get("XDG_STATE_HOME")
     directory = (
         Path(log_dir)
         if log_dir

@@ -118,6 +118,13 @@ class Session:
         assert self.wm.stdout.readline() == b"wm-test\n"
         self.fd = os.pidfd_open(self.wm.pid)
         stack.callback(os.close, self.fd)
+        self.capture = None
+
+        if "WM_PROFILE" in self.env:
+            from stilra_profile.sandbox import Capture
+
+            self.capture = Capture(self.env, self.wm.pid)
+            stack.callback(self.capture.finish)
 
     def app_log(self, app_id):
         """Yield new lines from a private app log, starting at its beginning."""
@@ -185,6 +192,9 @@ class Session:
 
     @phase("teardown")
     def finish(self, mod="Super"):
+        if self.capture is not None:
+            self.capture.finish()
+
         # The stream sends without a roundtrip after the exit key.
         p = self.process([BIN / "wm-bench", "stream"], stdin=sp.PIPE, stdout=sp.PIPE)
         line(p.stdout, b"ready")
@@ -210,7 +220,11 @@ def session(*extra, env=None, config=None, wm=BIN / "wm"):
         current = Session(directory, stack, extra, env, config, wm)
 
         try:
-            yield current
+            try:
+                yield current
+            finally:
+                if current.capture is not None:
+                    current.capture.finish()
         except TimeoutError as error:
             # Headless wm flushes its in-memory trace on graceful exit.
             if current.wm.poll() is None:

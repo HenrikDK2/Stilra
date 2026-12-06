@@ -165,6 +165,19 @@ def run():
         "PYTHONDONTWRITEBYTECODE": "1",
     }
 
+    if "WM_PROFILE" in os.environ:
+        import tempfile
+
+        destination = Path(os.environ["WM_PROFILE"]).resolve()
+        destination.mkdir(mode=0o700, parents=True, exist_ok=True)
+        output = tempfile.mkdtemp(prefix="sandbox-", dir=destination)
+        args.extend(("--bind", output, "/profile"))
+        clean.update(
+            WM_PROFILE="/profile",
+            STILRA_PROFILE="1",
+        )
+        print(f"Profile output: {output}", file=sys.stderr, flush=True)
+
     for key in (
         "LD_LIBRARY_PATH",
         "PKG_CONFIG_PATH",
@@ -186,6 +199,11 @@ def run():
     ):
         if key in os.environ:
             clean[key] = os.environ[key]
+
+    if "WM_PROFILE" in clean:
+        profile_path = "/workspace/libs/support/profile"
+        python_path = clean.get("PYTHONPATH")
+        clean["PYTHONPATH"] = f"{profile_path}:{python_path}" if python_path else profile_path
 
     clean["XDG_DATA_DIRS"] = "/usr/share:" + clean.get("XDG_DATA_DIRS", "")
 

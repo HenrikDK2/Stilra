@@ -91,7 +91,13 @@ impl Control {
     }
 
     pub(crate) fn startup(restricted: bool) {
-        if !restricted && std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
+        if restricted {
+            return;
+        }
+
+        profile::register_control_thread();
+
+        if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
             profile::start();
         }
     }
@@ -154,6 +160,7 @@ fn run_command(
     test_stall_ns: &mut Option<u64>,
 ) -> io::Result<String> {
     match command {
+        "status" => {}
         "start" => {
             APP_IDS.with_borrow_mut(BTreeMap::clear);
             profile::start();
