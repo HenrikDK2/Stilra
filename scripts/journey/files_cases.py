@@ -1,15 +1,14 @@
 """Browse and operate on files in a private home."""
 
 import os
-import struct
 import subprocess
 import sys
-import zipfile
-import zlib
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_fixture import corrupt_archive, fixture_png
 from shell_cases import changed
 
 
@@ -26,13 +25,12 @@ def click(desktop, x, y, button="left"):
 
 
 def open_row(desktop, directory, listed, *, row=0):
-    click(desktop, *ROW)
-    desktop.key(*(["Down"] * row), "Return")
+    desktop.key("Home", *(["Down"] * row), "Return")
     listed(directory)
 
 
 def open_home_folder(desktop, directory, listed, *, row=0):
-    click(desktop, 170, 135)
+    desktop.key("Alt+Home")
     listed(desktop.home)
     open_row(desktop, directory, listed, row=row)
 
@@ -40,6 +38,7 @@ def open_home_folder(desktop, directory, listed, *, row=0):
 def open_screenshots(desktop, folder, listed):
     click(desktop, 170, 160)
     listed(folder.parent)
+    desktop.key("F6")
     open_row(desktop, folder, listed)
 
 
@@ -79,22 +78,6 @@ def appearance(desktop, area):
 
 def wait_for(events, path):
     assert any(name == os.fsencode(path.name) for name in events.names(timeout=5)), path
-
-
-def fixture_png():
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    header = struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)
-    scanline = b"\x00" + bytes((235, 21, 161)) * 24
-
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(scanline * 24))
-        + chunk(b"IEND", b"")
-    )
 
 
 def inspect_menu(desktop):
@@ -140,7 +123,7 @@ def browse(desktop, folder, thumbnail, listed):
     assert thumbnail.stat().st_mode & 0o777 == 0o600
 
 
-def operate(desktop, folder, image, target, listed):
+def operate(desktop, folder, image, target, listed, trace):
     desktop.step("inspect properties and move screenshot to Trash")
     before = appearance(desktop, DIALOG)
     click(desktop, *ROW)
@@ -152,12 +135,17 @@ def operate(desktop, folder, image, target, listed):
         desktop.key("Home", "code111")
         wait_for(events, image)
 
+    trace(b"files-op-done kind=trash status=ok")
+
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.key("Ctrl+z")
         wait_for(events, image)
 
+    trace(b"files-op-done kind=undo status=ok")
     assert image.read_bytes() == fixture_png()
     assert image.stat().st_mode & 0o777 == 0o600
+    desktop.key("F5")
+    listed(folder)
 
     desktop.step("rename screenshot")
     renamed = folder / "renamed.png"
@@ -168,9 +156,17 @@ def operate(desktop, folder, image, target, listed):
         desktop.key("Return")
         wait_for(events, renamed)
 
+    # The filesystem event can precede Files applying the operation reply.
+    trace(b"files-op-done kind=rename status=ok")
+    assert renamed.read_bytes() == fixture_png()
+    assert not image.exists()
+    desktop.key("F5")
+    listed(folder)
+
     desktop.step("copy and cut through the Files clipboard")
-    click(desktop, *ROW)
-    desktop.key("Ctrl+c")
+    desktop.key("Home", "Ctrl+c")
+    trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/uri-list").strip() == renamed.as_uri().encode()
     open_home_folder(desktop, target, listed)
     copied = target / renamed.name
 
@@ -179,8 +175,11 @@ def operate(desktop, folder, image, target, listed):
         wait_for(events, copied)
 
     assert copied.read_bytes() == fixture_png()
-    click(desktop, *ROW)
-    desktop.key("Ctrl+x")
+    desktop.key("F5")
+    listed(target)
+    desktop.key("Home", "Ctrl+x")
+    trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/uri-list").strip() == copied.as_uri().encode()
     open_screenshots(desktop, folder, listed)
     renamed.unlink()
 
@@ -190,21 +189,26 @@ def operate(desktop, folder, image, target, listed):
 
     assert renamed.read_bytes() == fixture_png()
     assert not copied.exists()
+    trace(b"files-op-done kind=move status=ok")
+    desktop.key("F5")
+    listed(folder)
 
 
-def context_menu(desktop):
+def context_menu(desktop, trace):
     x, y = ROW
     bounds = (x + 12, y + 14, 312, 180)
     baseline = appearance(desktop, bounds)
     click(desktop, x, y, "right")
+    trace(b"files-menu-ready")
     changed(desktop, bounds, baseline)
 
 
 def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.step("compress a screenshot and extract it in a different folder")
-    context_menu(desktop)
+    context_menu(desktop, trace)
     before = appearance(desktop, DIALOG)
     desktop.key("End", "Return")
+    trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
     desktop.key("Ctrl+a")
     desktop.text("bundle")
@@ -219,11 +223,10 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     open_home_folder(desktop, isolated, listed)
 
     with DirectoryEvents(isolated, CREATE | MOVED_TO) as events:
-        click(desktop, 800, ROW[1])
-        desktop.key("Return")
+        desktop.key("Home", "Return")
         wait_for(events, isolated / "renamed.png")
 
-    trace(b"files-op-done kind=extract")
+    trace(b"files-op-done kind=extract ")
     assert (isolated / "renamed.png").read_bytes() == fixture_png()
 
     desktop.step(
@@ -239,8 +242,7 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     )
     open_home_folder(desktop, broken, listed, row=2)
     before = appearance(desktop, DIALOG)
-    click(desktop, 800, ROW[1])
-    desktop.key("Return")
+    desktop.key("Home", "Return")
     trace(b"files-op-error ")
     changed(desktop, DIALOG, before)
     desktop.key("Right", "Return")
@@ -262,7 +264,7 @@ def removable(desktop, images, listed, trace):
             changed(desktop, SIDEBAR, baseline)
             desktop.step("open flash dialog and cancel before choosing a drive")
             before = appearance(desktop, DIALOG)
-            context_menu(desktop)
+            context_menu(desktop, trace)
             desktop.key("End", "Return")
             trace(b"files-flash-image bytes=1024")
             changed(desktop, DIALOG, before)
@@ -288,12 +290,7 @@ def files(desktop):
     (images / "installer.iso").write_bytes(bytes(1024))
     broken = desktop.home / "02-Broken"
     broken.mkdir()
-    invalid = broken / "broken.zip"
-
-    with zipfile.ZipFile(invalid, "w") as archive:
-        archive.writestr("payload.txt", b"archive payload")
-
-    invalid.write_bytes(invalid.read_bytes().replace(b"archive payload", b"damaged payload"))
+    corrupt_archive(broken / "broken.zip")
     theme = desktop.home / ".icons/Papirus-Dark"
     icons = theme / "48x48/places"
     icons.mkdir(parents=True)
@@ -320,11 +317,19 @@ def files(desktop):
             ["files", "--config", str(config), str(desktop.home)], env=env, stderr=subprocess.PIPE
         ) as process,
     ):
+        recent = deque(maxlen=8)
 
         def trace(*parts):
-            for line in process.stderr:
-                if all(part in line for part in parts):
-                    return
+            try:
+                for line in process.stderr:
+                    if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
+                        recent.append(line.rstrip())
+
+                    if all(part in line for part in parts):
+                        return
+            except TimeoutError as error:
+                error.add_note(f"Expected Files trace {parts!r}, recent events {list(recent)!r}")
+                raise
 
             raise AssertionError(f"Files exited before tracing {parts!r}")
 
@@ -338,7 +343,7 @@ def files(desktop):
             run_files(desktop, target, listed, trace)
             browse(desktop, folder, image, listed)
             inspect_menu(desktop)
-            operate(desktop, folder, image, target, listed)
+            operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)
         finally:

@@ -16,6 +16,7 @@ use super::params::{FormatState, PLANES};
 use super::send::{PORT_ID, errno};
 use super::{ClientNode, Event, FdToken, Memory, NODE_ID, Outbox, Plane};
 use crate::abi::{chunk, data_flag, meta};
+use crate::pod::Rectangle;
 use crate::protocol::flags::use_buffers;
 use crate::protocol::{Buffer, BufferData, Buffers, ClientMessage, Direction};
 use crate::{Error, Result};
@@ -84,6 +85,7 @@ pub(super) struct UseBuffers<'a> {
 #[derive(Clone, Debug)]
 pub(super) struct SlotTable {
     kind: MemoryKind,
+    size: Rectangle,
     slots: Vec<Vec<Plane>>,
 }
 
@@ -134,10 +136,13 @@ impl ClientNode {
         });
 
         let kind = negotiated.memory_kind();
-        let reusable = self
-            .slots
-            .as_ref()
-            .is_some_and(|table| table.kind == kind && table.slots.len() >= count);
+        let size = self.settings.max_size;
+        let reusable = self.slots.as_ref().is_some_and(|table| {
+            table.kind == kind
+                && table.slots.len() >= count
+                && table.size.width >= size.width
+                && table.size.height >= size.height
+        });
 
         if reusable {
             return self.send_port_buffers(outbox);
@@ -156,8 +161,7 @@ impl ClientNode {
 
     /// Answers [`Event::AllocateBuffers`]: one plane list per requested
     /// buffer, each with [`BufferRequest::planes`] planes. The node keeps
-    /// the slots and offers them again on later negotiations of the same
-    /// memory kind.
+    /// the slots and offers them again when they fit a later negotiation.
     pub fn provide_buffers(&mut self, slots: &[&[Plane]], outbox: &mut Outbox) -> Result<()> {
         self.require_node()?;
 
@@ -184,6 +188,7 @@ impl ClientNode {
 
         self.slots = Some(SlotTable {
             kind: negotiated.memory_kind(),
+            size: self.settings.max_size,
             slots: slots.iter().map(|planes| planes.to_vec()).collect(),
         });
 

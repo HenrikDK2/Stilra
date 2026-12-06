@@ -86,11 +86,12 @@ class Desktop:
             process.terminate()
             process.wait(timeout=10)
 
-    def until_frame(self, predicate):
+    def until_frame(self, predicate, *, trigger=None):
+        """Check the latest frame, or watch from before a new interaction."""
         with closing(recorded_frames(self.frames)) as events:
-            current = max(self.frames.glob("*.ppm"), default=None)
-
-            if current:
+            if trigger is not None:
+                trigger()
+            elif current := max(self.frames.glob("*.ppm"), default=None):
                 first = Frame.parse(current.read_bytes())
 
                 if predicate(first):

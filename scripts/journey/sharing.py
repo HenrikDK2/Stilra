@@ -205,12 +205,25 @@ def parse_format(line):
     return (int(match[1]), int(match[2])), match[4]
 
 
-def frame_value(lines, field, previous=None):
-    for line in lines:
-        match = re.search(rf" {field}=([^ \n]+)", line)
+def frame_value(lines, field, previous=None, *, size=None):
+    line = None
+    crop = re.compile(rf" crop=-?\d+,-?\d+,{size[0]},{size[1]} ") if size else None
 
-        if line.startswith("frame ") and match and match[1] != previous:
-            return match[1]
+    try:
+        for line in lines:
+            match = re.search(rf" {field}=([^ \n]+)", line)
+
+            if (
+                line.startswith("frame ")
+                and match
+                and match[1] != previous
+                and (crop is None or crop.search(line))
+            ):
+                return match[1]
+    except TimeoutError as error:
+        last = line.rstrip() if line else None
+        error.add_note(f"Expected PipeWire frame {field}, last consumer line {last!r}")
+        raise
 
     raise AssertionError(f"PipeWire consumer exited waiting for {field}")
 
@@ -231,7 +244,12 @@ def exercise_window(desktop, lines, size):
 
     assert resized[0] > size[0] and resized[1] > size[1], (size, resized)
     print(f"PipeWire resized to {resized[0]}x{resized[1]} modifier={modifier}", flush=True)
-    frame_value(lines, "hash")
+
+    try:
+        frame_value(lines, "hash", size=resized)
+    except TimeoutError as error:
+        error.add_note(f"No PipeWire picture after negotiating {resized} modifier={modifier}")
+        raise
 
     desktop.step("move the cursor over the shared window")
     desktop.pointer("move 650 350")

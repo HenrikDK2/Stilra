@@ -11,11 +11,12 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 from desktop import CASES, Desktop
 from greeter_cases import exchange, greeter
+from input_devices import Fake
 from log_guard import LogGuard
 from pulse_case import pulse
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
@@ -241,11 +242,11 @@ def run(root, binaries, renderer, cases):
 
         logs.begin("log out")
 
-        with (root / "keyboard").open("wb", buffering=0) as keyboard:
-            for key, value in ((125, 1), (42, 1), (18, 1), (18, 0), (42, 0), (125, 0)):
-                keyboard.write(struct.pack("<qqHHi", 2, 0, 1, key, value))
-
-            keyboard.write(struct.pack("<qqHHi", 2, 0, 0, 0, 0))
+        # The compositor can close the device as soon as the logout binding fires.
+        with closing(Fake(root / "keyboard")) as keyboard:
+            keyboard.send(
+                2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
+            )
 
         assert session.wait() == 0
 
