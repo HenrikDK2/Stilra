@@ -41,7 +41,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 - Alternate old/new at least 8 pairs on a fixed base with builds finished; rerun flagged rows in isolation before deciding.
 - Split latency into stages (input, client, compose, fence, flip), cold from warm, and deferred work from dispatch; use one clock across renderers and timestamp delivery at the receiver.
 - Record stage times for the same worst frame and distinguish CPU submission from asynchronous GPU execution and presentation.
-- Attribute each missed refresh to client commit, compositor readiness, or scanout before tuning repaint lead.
+- Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
 - Measure GPU producers with real acquire fences and match presentation feedback to display-clock flips.
 - Sample idle only after the compositor parks; honor test time scaling from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
