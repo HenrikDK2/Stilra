@@ -189,8 +189,12 @@ gestures {
     try:
         if desktop.env["WM_BENCH_SIZE"] != "5120x1440":
             if desktop.env.get("XKB_DEFAULT_LAYOUT") == "dk":
-                desktop.step("type Danish letters with the system keyboard layout")
-                danish_text(desktop)
+                desktop.step("type Danish letters and close foot during its opening animation")
+
+                with config_edit(
+                    desktop, lambda config: config + "\nanimations {\n open = linear 1500ms\n}\n"
+                ):
+                    danish_text(desktop)
 
             desktop.step("type Danish letters with an explicit keyboard layout")
 
