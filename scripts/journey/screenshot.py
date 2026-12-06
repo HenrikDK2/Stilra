@@ -3,11 +3,16 @@
 import os
 import re
 import struct
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from itertools import islice
 
 from directory_events import MOVED_TO, DirectoryEvents
-from session_io import log_lines
+from frame_pixels import Frame
+from session_io import log_lines, recorded_frames
+
+
+def live_chip(rail):
+    return bytes((242, 85, 90)) * 4 in rail.data
 
 
 def click(desktop, x, y):
@@ -39,12 +44,15 @@ def exported(folder, expected=None):
 
 
 @contextmanager
-def editor(desktop):
+def editor(desktop, *, check_live=False):
     with ExitStack() as stack:
         prior = desktop.log.read_bytes().count(b"\n")
         rows = islice(log_lines(desktop.log, stack), prior, None)
         modes = (880, 22, 210, 20)
         idle = desktop.until_frame(lambda _: True).crop(*modes)
+        frames = (
+            stack.enter_context(closing(recorded_frames(desktop.frames))) if check_live else None
+        )
         desktop.key("Print")
 
         for row in rows:
@@ -57,7 +65,15 @@ def editor(desktop):
                 client = re.search(rb"InnerClientId \{[^}]+\}", row)[0]
                 break
 
-        desktop.region(modes, lambda frame: frame.max_difference(idle) > 24)
+        if frames is None:
+            desktop.region(modes, lambda frame: frame.max_difference(idle) > 24)
+        else:
+            for frame in map(Frame.parse, frames):
+                assert not live_chip(frame.crop(3, 520, 70, 260)), "Print showed the LIVE chip"
+
+                if frame.crop(*modes).max_difference(idle) > 24:
+                    break
+
         yield
 
         for row in rows:
@@ -117,9 +133,10 @@ def exercise_editor(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     # Fractional-scale projection rounds the two drag edges separately.
     region_size = (460, 251)
-    desktop.step("Print, annotate a region, undo, redo, copy and save")
+    desktop.step("Print opens the editor without showing the LIVE chip")
 
-    with editor(desktop):
+    with editor(desktop, check_live=True):
+        desktop.step("annotate a region, undo, redo, copy and save")
         drag(desktop, 230, 230, 690, 480)
         desktop.until_frame(lambda frame: frame.pixel(400, 390) == (34, 96, 142))
         annotations(desktop)

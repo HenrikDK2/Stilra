@@ -166,7 +166,7 @@ impl State {
                 let Some(window) = session
                     .window
                     .as_ref()
-                    .filter(|_| !session.held && !session.detached)
+                    .filter(|_| session.is_sharing() && !session.held && !session.detached)
                 else {
                     continue;
                 };

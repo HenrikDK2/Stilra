@@ -412,8 +412,9 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 See [capture behavior](design/screenshare/README.md#capture-behavior), [controls](design/screenshare/README.md#capture-controls), [restore data](design/screenshare/README.md#restore-data) and [decision 0004](decisions/0004-screen-sharing.md).
 
 - The screenshare picker opens on an app's ScreenCast portal request. The separate Screenshot portal API supports interactive and non-interactive captures.
+- The panel shows LIVE for ongoing screen shares. Direct capture counts as sharing once it requests another frame after its first delivery. The screenshot editor, portal Screenshot and one-shot screencopy leave the indicator off.
 
-- Capture ring: each live portal output, crop or toplevel share and each allowed ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
+- Capture ring: each live portal output, crop or toplevel share and each ongoing ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
 
 ### Restore data
 

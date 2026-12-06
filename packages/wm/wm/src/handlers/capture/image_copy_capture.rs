@@ -284,7 +284,12 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
-        let Some(frame) = live_frame(state.capture.session_mut(data.session), object) else {
+        let mut session = state.capture.session_mut(data.session);
+        let Some(frame) = session
+            .as_deref_mut()
+            .and_then(|session| session.frame.as_mut())
+            .filter(|frame| frame.object.is_ext(object))
+        else {
             // Finished frames, and frames of stopped sessions, are not held by a session.
             if matches!(request, frame::Request::Capture) {
                 if data.mark_captured() {
@@ -326,6 +331,10 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
 
                 frame.captured = true;
                 data.mark_captured();
+
+                if session.is_some_and(Session::continue_sharing) {
+                    state.panel_session_started(data.session);
+                }
             }
             _ => {}
         }
@@ -349,14 +358,4 @@ impl Dispatch<ExtImageCopyCaptureFrameV1, FrameData> for State {
             session.frame = None;
         }
     }
-}
-
-fn live_frame<'a>(
-    session: Option<&'a mut Session>,
-    object: &ExtImageCopyCaptureFrameV1,
-) -> Option<&'a mut Frame> {
-    session?
-        .frame
-        .as_mut()
-        .filter(|frame| frame.object.is_ext(object))
 }

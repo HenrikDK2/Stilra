@@ -5,10 +5,7 @@
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
 use super::{Panel, wm_panel_v1};
-use crate::{
-    capture::{Content, source::Label},
-    state::State,
-};
+use crate::{capture::source::Label, state::State};
 
 use std::time::Instant;
 use wm_panel_v1::{CaptureKind, WmPanelV1};
@@ -93,11 +90,12 @@ impl Panel {
             self.send_viewers(obj, stream.id);
         }
 
-        for session in &state.capture.sessions {
-            if session.content == Content::Cursor {
-                continue;
-            }
-
+        for session in state
+            .capture
+            .sessions
+            .iter()
+            .filter(|session| session.is_sharing())
+        {
             obj.capture_session(
                 session.id,
                 CaptureKind::Direct,
@@ -192,14 +190,12 @@ impl State {
         self.update_notification_hold(was_held);
     }
 
-    /// A direct capture session started.
-    pub(crate) fn panel_session_started(&mut self, session: u32, content: Content) {
-        if content != Content::Cursor {
-            let was_held = self.notification_hold();
-            self.panel.live.started.push((session, Instant::now()));
-            self.panel_capture_changed();
-            self.update_notification_hold(was_held);
-        }
+    /// A direct capture session began sharing.
+    pub(crate) fn panel_session_started(&mut self, session: u32) {
+        let was_held = self.notification_hold();
+        self.panel.live.started.push((session, Instant::now()));
+        self.panel_capture_changed();
+        self.update_notification_hold(was_held);
     }
 
     /// A stream or direct session ended.
