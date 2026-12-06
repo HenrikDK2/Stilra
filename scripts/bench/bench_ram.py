@@ -12,27 +12,28 @@ from threading import Event, Thread
 import time
 from unittest.mock import patch
 
-from jeepney.bus_messages import message_bus
-from jeepney.io.blocking import open_dbus_connection
-
 sys.dont_write_bytecode = True
 from bench_paths import SCRIPTS
 from bench_deadline import scenario_deadline
 from bench_session import wallpaper_image
 from bench_proc_memory import process_peak, sample_tree, snapshot
-from bench_ram_services import wait_for_authentication_agent, watcher_times
 
 sys.path.insert(0, str(SCRIPTS / "journey"))
 import host
+from bench_ram_services import (
+    capture_notification,
+    capture_portal,
+    log_time,
+    send_notifications,
+    start_services,
+    wait_for_authentication_agent,
+    watcher_times,
+)
 from desktop import Desktop
 from files_fixture import fixture_png
-from panel_cases import notify
-from polkit_cases import AUTHORITY, LOGIN
-from portal_cases import SHORTCUTS, register_app
-from pulse_case import pulse
 from screenshot import dimensions
 from session_env import environment
-from sharing import Bus, prepare, start_audio_video, start_buses, start_frontend
+from sharing import prepare, start_frontend
 
 
 SIZES = ("1920x1080", "5120x1440")
@@ -60,14 +61,6 @@ COMPONENTS = {
 }
 
 
-def log_time(path, *markers):
-    for line in path.read_bytes().splitlines():
-        if all(marker in line for marker in markers):
-            return int(line.split(b"mono_ns=", 1)[1].split()[0])
-
-    raise AssertionError((path, markers))
-
-
 def measure(root, binaries, renderer, size, watchers):
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
@@ -89,21 +82,7 @@ def measure(root, binaries, renderer, size, watchers):
                 Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=host.DAEMON_WARNINGS
             )
         )
-        start_buses(stack, root, env)
-        authority = stack.enter_context(
-            closing(open_dbus_connection(env["DBUS_SYSTEM_BUS_ADDRESS"]))
-        )
-
-        for name in (LOGIN, AUTHORITY):
-            assert authority.send_and_get_reply(message_bus.RequestName(name, 4)).body == (1,)
-
-        start_audio_video(stack, env, host.child)
-        pulse_events = stack.enter_context(pulse(env))
-        peer = host.child(stack, [binaries / "examples/panel-fixtures", "nm", "battery"], env)
-        assert sorted(peer.stdout.readline().strip() for _ in range(2)) == [
-            b"ready nm",
-            b"ready power",
-        ]
+        authority, pulse_events, bus_events = start_services(stack, root, env, binaries, host.child)
         # Include D-Bus services reparented to the private PID namespace's init.
         roots = [1]
         stop_tree = Event()
@@ -148,7 +127,7 @@ def measure(root, binaries, renderer, size, watchers):
         env["WAYLAND_DISPLAY"] = session.stdout.readline().decode().strip()
         ready = time.monotonic_ns()
         assert env["WAYLAND_DISPLAY"] == f"wayland-stilra-{session.pid}"
-        registered = wait_for_authentication_agent(authority, LOGIN, "RegisterAuthenticationAgent")
+        registered = wait_for_authentication_agent(authority, "RegisterAuthenticationAgent")
         start_frontend(stack, env, host.child)
         desktop = Desktop(env, stack, logs)
         desktop.mapped(b'namespace="panel"')
@@ -160,9 +139,7 @@ def measure(root, binaries, renderer, size, watchers):
         wallpaper_start = log_time(wallpaper_log, b"msg=starting")
         session_log = next(desktop.log.parent.rglob("stilra-session.log"))
         session_start = log_time(session_log, b"msg=starting")
-        watcher_metrics = (
-            watcher_times(pulse_events, peer.stdout, session_start) if watchers else {}
-        )
+        watcher_metrics = watcher_times(pulse_events, bus_events, session_start) if watchers else {}
         rows.append(
             capture(
                 "idle",
@@ -173,20 +150,8 @@ def measure(root, binaries, renderer, size, watchers):
             )
         )
 
-        with closing(Bus(env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
-            register_app(bus)
-            start = time.monotonic_ns()
-            created = bus.request(
-                "CreateSession", "a{sv}", (), {"session_handle_token": ("s", "ram")}, SHORTCUTS
-            )
-            assert created["session_handle"]
-            rows.append(capture("portal-shortcuts", request_ns=time.monotonic_ns() - start))
-
-        with closing(open_dbus_connection(env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
-            start = time.monotonic_ns()
-            assert notify(connection) > 0
-            desktop.mapped(b'namespace="notifications"')
-            rows.append(capture("notification", map_ns=time.monotonic_ns() - start))
+        rows.append(capture_portal(env, capture))
+        rows.append(capture_notification(env, desktop, capture))
 
         pictures = root / "photos"
         pictures.mkdir()
@@ -208,10 +173,7 @@ def measure(root, binaries, renderer, size, watchers):
 
         rows.append(capture("thumbnails"))
 
-        with closing(open_dbus_connection(env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
-            for _ in range(3):
-                assert notify(bus) > 0
-
+        send_notifications(env, 3)
         rows.append(capture("notifications"))
         desktop.key("Super+n")
         rows.append(capture("panel-popup"))
@@ -294,7 +256,7 @@ def measure(root, binaries, renderer, size, watchers):
                 2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
             )
 
-        wait_for_authentication_agent(authority, LOGIN, "UnregisterAuthenticationAgent")
+        wait_for_authentication_agent(authority, "UnregisterAuthenticationAgent")
         assert session.wait(timeout=10) == 0
         stop_tree.set()
         monitor.join()
