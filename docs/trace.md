@@ -42,6 +42,37 @@ required compositor event kinds and a callback accepting the directory,
 grouped events, capture, session, native coverage and decoded frames.
 Write each analyzer's sidecar before the report indexes the evidence.
 
+### GPU jobs
+
+`State::gpu_profile_submit_id() -> Option<u64>` exposes the composition ID
+after a successful `kms_compose`. GPU records join by process generation and
+`submit_id`. `STILRA_PROFILE_GPU=1` adds deep evidence while profiling is active.
+
+| Chrome event | arg0 | arg1 | arg2 | arg3 |
+| --- | --- | --- | --- | --- |
+| `gpu-job-submit` | submit ID | frame ID | submit site ID | imported wait count |
+| `gpu-job-export` | submit ID | 0 | 0 | 0 |
+| `gpu-job-fence` | submit ID | kernel signal ns or 0 | 0 | 0 |
+| `gpu-job-dependency` | submit ID | surface ID | kernel signal ns or 0 | wait stage mask |
+| `gpu-job-pass` | submit ID | packed pass and surface IDs | raw start tick | raw end tick |
+| `gpu-job-pass-clock` | submit ID | packed pass and surface IDs | endpoint uncertainty ns | duration ns |
+| `gpu-job-memory` | submit ID | heap index | estimated usage bytes | estimated budget bytes |
+| `gpu-pipeline-create` | submit ID or 0 | 0 | 0 | 0 |
+| `gpu-pipeline-cache` | submit ID or 0 | cache hit (0 or 1) | Vulkan format | DRM modifier |
+
+Submit site IDs are 1 for `record_and_submit` via `Uploads::tuned_output`,
+2 via `hdr::submit` for standard output and 3 via `hdr::submit` for HDR.
+Pass IDs occupy the high 32 bits and surface IDs the low 32 bits. The decoder
+table is `gpu_clients.GPU_JOB_PASSES`. The submit interval measures
+`vkQueueSubmit`, export measures `vkGetSemaphoreFdKHR`, and the fence point
+marks host dispatch. A dependency interval starts when the import path finds
+the fence unsignaled and ends at the recorded kernel signal when available.
+
+`gpu_clients.write_evidence(directory, events, capture, session, loss)` consumes
+these compositor events and writes `gpu.evidence.json`. Evidence kinds use the
+same event names. Associations use `submit_id`, `frame_id` and the owning
+process generation. Submit records expose `args.submit_site` for stack lookup.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
