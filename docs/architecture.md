@@ -122,6 +122,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
+- The editor's `raster` module positions and shades captured frames.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 

@@ -18,6 +18,7 @@ mod annotations;
 mod export;
 mod input;
 mod paint;
+mod raster;
 mod selection;
 mod toolbar;
 mod topology;
