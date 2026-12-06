@@ -199,36 +199,33 @@ def run():
         '"$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$CARGO_HOME" || exit 1\n'
         'exec "$@"'
     )
-    # The entry time line is for startup profiling only: SANDBOX_TIMING=1 enables it.
-    entry_timing = (
-        "print('sandbox entry %.1f ms' % ((time.monotonic_ns()-int(sys.argv[1]))/1e6),"
-        "file=sys.stderr,flush=True); "
-        if os.environ.get("SANDBOX_TIMING")
-        else ""
-    )
-    args.extend(
-        (
-            "--",
+    command = [
+        "/bin/sh",
+        "-ec",
+        setup,
+        "sandbox",
+        *host_paths(home, runtime),
+        "--",
+        *(
+            str(Path("/workspace") / Path(arg).relative_to(repo))
+            if Path(arg).is_relative_to(repo)
+            else arg
+            for arg in sys.argv[1:]
+        ),
+    ]
+
+    if os.environ.get("SANDBOX_TIMING"):
+        command = [
             sys.executable,
             "-c",
             "import os,sys,time; "
-            + entry_timing
-            + "os.execv('/bin/sh',['sh','-ec',*sys.argv[2:]])",
+            "print('sandbox entry %.1f ms' % ((time.monotonic_ns()-int(sys.argv[1]))/1e6),"
+            "file=sys.stderr,flush=True); os.execv(sys.argv[2],sys.argv[2:])",
             str(start),
-            setup,
-            "sandbox",
-            *host_paths(home, runtime),
-            "--",
-            *(
-                str(Path("/workspace") / Path(arg).relative_to(repo))
-                if Path(arg).is_relative_to(repo)
-                else arg
-                for arg in sys.argv[1:]
-            ),
-        )
-    )
+            *command,
+        ]
 
-    return subprocess.run(args).returncode
+    return subprocess.run([*args, "--", *command]).returncode
 
 
 if __name__ == "__main__":
