@@ -8,7 +8,7 @@ from pathlib import Path
 from time import monotonic_ns
 
 scripts = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(scripts / "flows"), str(scripts / "lib")]
+sys.path[:0] = [str(scripts / "fixtures"), str(scripts / "lib")]
 
 from bench_slot import claim
 from flow_session import HELPER, line, session

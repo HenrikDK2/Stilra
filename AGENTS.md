@@ -6,8 +6,8 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
-- `just flow <name>...`: build once, run named flows.
-- `just flow-list [hint]`: list registered flow names and source modules without building; match name or module.
+- `just journey`: run desktop interactions on software and Vulkan.
+- `just vm-test`: run guest login and session interactions before pushing.
 - `just dependents <crate>`: list direct workspace users, including build and dev edges, without building.
 - `just bench [quick]`: headless latency/resource report.
 - `just robustness [target] [iterations]`: long parser mutation run.
@@ -55,6 +55,8 @@ Prefix `nix develop -c`.
 - No `Co-Authored-By` or tool attribution in commits, docs, PRs, even tool defaults. Lint rejects it. Install stripping hook: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`.
 
 ## Tests
+
+- Journey fails on the first unexpected warn/error log line.
 
 - Testing stance (owner, permanent): tests are interaction flows, not function tests. One real journey: greeter -> login -> session, then real-world interactions inside it with real apps (ours: panel, files, greeter, screenshot…; third-party: Alacritty, foot, GTK, Qt, Firefox) driven by real input. Host run `just journey`; same journey in NixOS VM with real greetd/PAM `just vm-test`. Assert user-visible outcomes: frames, files, process state, logs.
 - Every bug, from any source, adds a real interaction step to the journey that fails before the fix. Never a function test as the regression test; no new standalone flows.

@@ -9,6 +9,8 @@ import time
 CREATE = 0x100
 MODIFY = 0x2
 MOVED_TO = 0x80
+MOVED_FROM = 0x40
+DELETE = 0x200
 HEADER = struct.Struct("iIII")
 
 

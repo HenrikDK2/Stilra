@@ -155,6 +155,11 @@ fn run(
     compositor
         .args(["--backend", backend, "--socket", display])
         .envs(environment.iter().copied());
+    if backend == "headless" {
+        if let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER") {
+            compositor.arg("--renderer").arg(renderer);
+        }
+    }
     signals.restore_in_child(&mut compositor);
 
     signals.wait_child(compositor.spawn()?, SHUTDOWN_GRACE_NS)

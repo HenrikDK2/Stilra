@@ -13,7 +13,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter"
+          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot"
         ];
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -66,12 +66,14 @@
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
           dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
+          mesa alacritty firefox zenity kdePackages.kdialog fuzzel
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
           python3Packages.jeepney
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+        WM_APPS_MESA = "${pkgs.mesa}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
         # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
         GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
@@ -101,6 +103,7 @@
       nixosModules.stilra = mkModule ./nix/nixos.nix;
 
       checks.${system} = {
+        session = import ./nix/tests/session.nix { inherit pkgs packages; module = self.nixosModules.stilra; };
         config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
         greeter-module = import ./nix/greeter-check.nix {
           inherit nixpkgs pkgs system;

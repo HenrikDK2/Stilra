@@ -83,8 +83,8 @@ libs/                shared libraries
     trace/           lib `stilra-trace`: bounded monotonic event recording with explicit file output
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
 scripts/             entry points behind `just` recipes, grouped by purpose
-  flows/             named headless interaction flows and fixtures
-    files_dialog_flow.py  Open With and Properties flows
+  journey/           headless login and desktop interactions
+  fixtures/          headless display and input helpers
   bench/             benchmark scenarios, Stage 2 capture and comparisons
   lib/               shared script helpers
   checks/            lint policies and caches
@@ -100,7 +100,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
-- Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/flows/` with package fixtures.
+- Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 
 ## Docs
 

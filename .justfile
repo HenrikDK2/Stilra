@@ -11,13 +11,12 @@ build-dev:
 logs *args:
     @bash scripts/dev/stilra-logs "$@"
 
-# Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
-test: smoke gpu-flow workspace-tests
+test: journey workspace-tests
 
 workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'
 
 [private]
-workspace-tests: flow-tools
+workspace-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     export XDG_STATE_HOME="$(mktemp -d)"
@@ -96,23 +95,14 @@ robustness target="" iterations="20000":
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
         cargo flow-test --quiet $packages --test robustness ${filter:-}
 
-[private]
-flow-tools:
-    @python3 scripts/flows/flow_tools.py
+# Drive the greeter and desktop on both headless renderers.
+journey:
+    @cargo flow-build --quiet --locked --workspace --bins
+    @python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow"
 
-# Independent, event-driven compositor flows.
-smoke: flow-tools
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow"
-
-# Run selected interaction flows.
-[positional-arguments]
-flow +names:
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --build "$@"
-
-# List registered flows and their source modules without building.
-[positional-arguments]
-flow-list hint="":
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --list "$1"
+# Run the guest with real greetd and PAM before pushing.
+vm-test:
+    nix build -L .#checks.x86_64-linux.session
 
 # Show direct workspace users of a crate without building.
 [positional-arguments]
@@ -120,8 +110,9 @@ dependents crate:
     cargo tree --locked --offline --workspace --invert "$1" --depth 1
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
-dmabuf-gpu mode="": flow-tools
-    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
+dmabuf-gpu mode="":
+    @cargo flow-build --quiet --locked -p wm -p wm-bench --bins --example flow-client
+    ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
@@ -136,13 +127,7 @@ bench-planes *args:
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
-
-# Compare complete headless Vulkan frames to software on lavapipe.
-gpu-flow: flow-tools
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
+    ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Measure compositor latency and resource usage.
 [positional-arguments]
