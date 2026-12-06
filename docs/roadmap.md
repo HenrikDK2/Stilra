@@ -14,8 +14,6 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | Work | Area |
 | --- | --- |
 | Owner live trial of the desktop | owner |
-| VM journey green (`just vm-test`): Alacritty, LookApp, zenity mapping, Vulkan Firefox pixels, wide windows cap | vm-test-apps |
-| Profiler: in-process trace ring + IPC + Perfetto export; `stilra-profile` collector and report | profile-core, profile-collector |
 
 ## Next (unblocked, not started)
 
@@ -25,6 +23,9 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar.
 - Stage 2 input (closed at -1.63%): wide key p99 65 us and motion p99 71 us vs sway-pixman 34 / 40 us; 1080p at parity.
 - Input smoke fixture: `NameError: input_absolute_mouse` in `scripts/fixtures/input_flow.py`.
+- Owner live checks: VPN wired activation, soft-reboot freeze on RX 7900 XTX, Plasma session free of Stilra logs; Look adapter incompatibility and Paseo dma-buf modifier if they recur; 5120x1440 upload/setup 20 ms compose.
+- VM: foot SIGSEGV in `wayl_win_destroy` on Vulkan wide windows, then full no-arg `just vm-test`.
+- Profiler follow-ups: input overhead +8.7% p99 (per-lane Mutex), input causality, wake/scheduler/capture attribution, KMS/nested validation.
 - NetworkManager agent: KWallet secret import (Plasma-saved VPN secrets must be re-entered once).
 - Flash to drive: security review (Polkit prompt flow, device identity during authorization, protected-disk detection on real hardware).
 - Stage 2 later areas: wide cold frame, ICC round 2, Vulkan effects-off compose, callback CPU vs sway, wide game cadence under load, wide game key-to-flip, wide effects drag and fade (`benchmarks/cost-ranking.md`).
@@ -63,7 +64,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 - Files: list and grid, thumbnails, bookmarks, archive operations, removable drives, clipboard and drag, FileManager1 activation and image flashing.
 - Shared APIs: shell client facade, GUI, services, platform and protocol libraries; component crates own app policy.
 - Tooling: scoped lint, cached builds, named headless flows, parser robustness and paired benchmark gate.
-- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur, Chromium RGBA dma-bufs, local KMS swapchain repair damage (drag lag), square edge-flush panel, aspect-based default layouts (3-column on 32:9), PipeWire buffer reset on window resize, journey load flakes, Files executable/AppImage launch, informational session teardown logs, panel presses kept through clock ticks, KMS page flips for callback-only frames without standalone vblank, NixOS-driver VM journey up to fractional lock, screenshots leave LIVE off, any XKB layout (dk) with system default, instant discrete workspace switches, Shift-drag zone-only preview and layout drop slot, private test/dev state (no owner log writes), dual-protocol blur fix, NetworkManager secret agent (Secret Service + native prompt), Files AppImage icons, windows retile journey race.
+- Live trial fixes: greeter exec, mouse, shm, polkit, local logs and crash files, evdev roles, login env and shell, Look rendering (software dma-buf copy), dark Sunity cursor default, Firefox dma-buf release, session teardown, portal-only screenshare picker, Alacritty default with KDE blur, Chromium RGBA dma-bufs, local KMS swapchain repair damage (drag lag), square edge-flush panel, aspect-based default layouts (3-column on 32:9), PipeWire buffer reset on window resize, journey load flakes, Files executable/AppImage launch, informational session teardown logs, panel presses kept through clock ticks, KMS page flips for callback-only frames without standalone vblank, NixOS-driver VM journey up to fractional lock, screenshots leave LIVE off, any XKB layout (dk) with system default, instant discrete workspace switches, Shift-drag zone-only preview and layout drop slot, private test/dev state (no owner log writes), dual-protocol blur fix, NetworkManager secret agent (Secret Service + native prompt), Files AppImage icons, windows retile journey race, OpenVPN saved-secret reuse with one challenge per attempt, portal activation via graphical-session target, Xwayland `-nolock` warning, Stilra-only activation and logs (no Plasma-session leaks), greeter recovery from late DRM outputs and same-kernel soft reboot (netlink uevents, no libudev).
 - Stage 2 stop round (2026-12-06), p99 before -> after:
   - Drag blur: 1080p software drag 58 -> 11.7 ms, wide 72 -> 23 ms (4 rounds).
   - Video: software 1.5x scale 22.0 -> 7.0 ms at 1080p, 25.9 -> 13.5 ms wide; exact SIMD with runtime dispatch.
