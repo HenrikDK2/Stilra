@@ -157,7 +157,7 @@ impl State {
         if self.outputs.iter().any(|output| output.hdr) {
             if self.output_color.is_none() {
                 let pixels =
-                    crate::backend::kms::Pixels::Memory(vec![0; self.frame.len() / 4].into());
+                    crate::backend::kms::Pixels::Memory(vec![0; self.frame_bytes() / 4].into());
                 start_with_target(self, settings.clone(), pixels);
             }
         } else if self.output_color.take().is_some() {

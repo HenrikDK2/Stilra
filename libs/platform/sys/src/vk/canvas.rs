@@ -6,14 +6,14 @@ use super::pipelines::{
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::output_stage::OutputStage;
-use super::staging::Staging;
+use super::staging::{Staging, UploadRing};
 use super::submission::Submission;
 use super::texture::{
     Texture, VK_ACCESS_MEMORY_READ_BIT, VK_ACCESS_MEMORY_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
     VK_QUEUE_FAMILY_IGNORED, color_range, record_image_barrier,
 };
 
-use super::upload::{UploadRing, Uploads};
+use super::upload::Uploads;
 use super::ycbcr::{Ycbcr, YcbcrPipelines};
 use super::{Format, OutputTarget, QuadPipelines};
 use std::collections::HashMap;
@@ -77,6 +77,7 @@ impl Canvas {
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
+            uploads: UploadRing::new(&graphics)?,
             target: OutputTarget::new(graphics, width, height)?,
             effects: EffectImages::default(),
             chain: Vec::new(),
@@ -85,7 +86,6 @@ impl Canvas {
             textures: HashMap::new(),
             retired: Vec::new(),
             dmabufs: DmabufFrame::default(),
-            uploads: UploadRing::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
             hdr: None,
@@ -108,6 +108,22 @@ impl Canvas {
     /// `BrokenPipe` for `VK_ERROR_DEVICE_LOST`, which a signalled fence alone hides.
     pub fn completed(&self) -> Result<()> {
         self.slot.wait()
+    }
+
+    /// Whether upload storage exceeds the retained budget.
+    pub fn has_transient_uploads(&self) -> bool {
+        self.uploads.has_transient_chunks()
+    }
+
+    /// Release excess staging once the queue has finished using it.
+    pub fn trim_idle_uploads(&mut self) -> Result<bool> {
+        if !self.slot.ready()? {
+            return Ok(false);
+        }
+
+        self.uploads.trim_completed();
+
+        Ok(true)
     }
 
     /// Release resources removed by the last frame once the submission has finished.

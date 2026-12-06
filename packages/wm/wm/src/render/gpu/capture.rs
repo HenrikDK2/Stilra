@@ -106,6 +106,10 @@ impl State {
         if let Some(bytes) = gpu.canvas.captured_output()? {
             let codes = gpu.canvas.captured_codes()?;
 
+            if self.frame.len() != bytes.len() {
+                self.frame = crate::state::PixelStorage::output(bytes.len());
+            }
+
             if codes.is_some() {
                 self.capture.hdr_bytes.resize(bytes.len(), 0);
             }

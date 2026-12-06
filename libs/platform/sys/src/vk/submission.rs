@@ -11,6 +11,7 @@ const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 
 /// `VK_TRUE` for `waitAll` in `vkWaitForFences`.
 const WAIT_ALL: u32 = 1;
+const VK_NOT_READY: i32 = 1;
 
 #[derive(Default)]
 struct Timing {
@@ -299,6 +300,24 @@ impl Submission {
         self.confirmed = self.pending;
 
         Ok(())
+    }
+
+    pub fn ready(&self) -> Result<bool> {
+        if !self.pending || self.confirmed {
+            return Ok(true);
+        }
+
+        let dev = &self.graphics.device;
+        // SAFETY: the live fence belongs to the pending submission.
+        let status = unsafe { (dev.functions.status)(dev.device, self.fence) };
+
+        if status == VK_NOT_READY {
+            return Ok(false);
+        }
+
+        check(status, "vkGetFenceStatus")?;
+
+        Ok(true)
     }
 }
 

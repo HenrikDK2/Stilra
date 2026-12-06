@@ -13,6 +13,7 @@ with the public desktop portal and PipeWire absent.
 
 `terminal` checks the Vulkan blur share, GPU completion markers, per-surface commit rates,
 and memory attribution for the compositor canvas, profiler rings and terminal processes.
+The Vulkan recording checks that startup skips the software canvas and excess upload staging is released.
 
 `windows` wraps the compositor's 1 MiB profile rings with keyboard input. It
 checks that recent keys replace older keys, dispatch spans survive that wrap,

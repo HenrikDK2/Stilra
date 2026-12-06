@@ -6,6 +6,17 @@ use crate::render::Damage;
 use crate::state::{PixelStorage, State};
 
 impl State {
+    pub(crate) fn frame_bytes(&self) -> usize {
+        self.w as usize * self.h as usize * 4
+    }
+
+    pub(crate) fn ensure_software_frame(&mut self) {
+        if self.frame.is_empty() {
+            self.frame = PixelStorage::output(self.frame_bytes());
+            self.dirty.add(self.bounds());
+        }
+    }
+
     pub(super) fn trace_output_size(&mut self) {
         let (w, h) = (self.w, self.h);
         let (logical_w, logical_h) = self.outputs[0].logical_size();
@@ -43,14 +54,16 @@ impl State {
 
         self.w = w;
         self.h = h;
-        let frame_bytes = w as usize * h as usize * 4;
+        let frame_bytes = self.frame_bytes();
 
         let software_headless = !self.presentation_clock
             && !self.fake_kms_clock
             && self.scanout.is_none()
             && self.gpu.is_none();
 
-        if software_headless {
+        if self.gpu.is_some() {
+            self.frame = PixelStorage::default();
+        } else if software_headless {
             // Software headless repaints the canvas before flushing captures or dumping it.
             self.frame.resize_for_repaint(frame_bytes);
         } else {

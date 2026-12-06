@@ -220,7 +220,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             diagnostics::MAP_TIMEOUT => s.map_timeout()?,
             capture::TOKEN => s.capture_fence_ready(),
             effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
-            token @ gpu::COMPLETE..=gpu::CAPTURE => s.gpu_wake(token, &poll, refresh)?,
+            token @ gpu::COMPLETE..=gpu::STAGING_IDLE => s.gpu_wake(token, &poll, refresh)?,
             token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
             autostart::TOKEN => starts.fired(&mut s, name)?,
             render::night_light::TOKEN => s.night_fired()?,

@@ -32,12 +32,14 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.
 - Reuse screenshot pixels. Compare PNG effort, publication latency and bytes.
-- Load optional resources with a fallback, one per idle turn. Prewarm costly static results off-thread.
+- Load optional resources one per idle turn with fallbacks. Prewarm costly results off-thread.
 - Keep latency threads nonblocking. Use revocable leases. Validate on readiness without retries.
-- Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.
-- Scope protocol lifetimes to their owning resource. Release queued callbacks on destruction.
-- Cache repeated raster rows once when regeneration needs no extra pixel pass.
-- Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
+- Return regenerable pages after last use or idle.
+- Reuse staging while busy. Trim to a prefaulted floor after idle completion.
+- Allocate software canvases only for software rendering or capture.
+- Scope protocol lifetimes to owners. Release queued callbacks on destruction.
+- Cache repeated raster rows without extra pixel passes.
+- Arm absolute-grid deadlines for pending work. Skip redundant syscalls and empty flushes. Pace refused work by deadline.
 - Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tap order, tails, rounding and output.
 
 ## Measuring honestly

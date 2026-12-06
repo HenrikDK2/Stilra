@@ -246,7 +246,7 @@ impl State {
             fake_leases: Default::default(),
             commit_scheduler: Default::default(),
             frame_image: None,
-            frame: PixelStorage::output(w as usize * h as usize * 4),
+            frame: PixelStorage::default(),
             dirty: Damage::full(w, h),
             child_queue: Vec::new(),
             color_protocol: Default::default(),

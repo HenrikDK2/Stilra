@@ -11,6 +11,12 @@ impl Renderer {
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
     pub(super) fn draw(&mut self, state: &mut State) -> Result<(OwnedFd, usize)> {
         let _compose = stilra_trace::profile::span!("compose");
+
+        if !state.capture.reads_frame() && !state.frame.is_empty() {
+            state.restore_frame_image();
+            state.frame = Default::default();
+        }
+
         self.publish_gpu_profile();
         let profiling = stilra_trace::profile::enabled();
         self.canvas.profile_gpu(profiling);
@@ -61,6 +67,10 @@ impl Renderer {
             state.trace.push(Event::Text(
                 format!("vk-textures cached={cached} retired={retired}").into(),
             ));
+        }
+
+        if result.is_ok() && self.canvas.has_transient_uploads() {
+            self.staging.submitted(&state.dma_poll)?;
         }
 
         result

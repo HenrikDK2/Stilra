@@ -1,8 +1,107 @@
 use super::ffi::*;
 use super::{QuadPipelines, check};
+use std::cell::Cell;
 use std::io::{Error, Result};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
+
+/// Smallest reusable staging chunk. Round growth up to reuse space across damage sizes.
+const MIN_CHUNK_SIZE: usize = 64 * 1024;
+const RETAINED_BYTES: usize = 512 * 1024;
+
+/// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
+const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
+
+/// One persistent staging buffer and the bytes reserved in it this frame.
+struct Chunk {
+    staging: Staging,
+    used: usize,
+}
+
+/// Write cursor wraps only after the previous submission completes.
+#[derive(Default)]
+pub(super) struct UploadRing {
+    chunks: Vec<Chunk>,
+    /// First chunk that may still have room; earlier chunks are full this frame.
+    index: usize,
+    /// Copies were recorded since the last `Canvas::flush_uploads`.
+    pub(super) unflushed: Cell<bool>,
+    /// A pass that may sample textures was recorded this frame.
+    pub(super) sampled: Cell<bool>,
+}
+
+impl UploadRing {
+    /// Keep a small chunk ready for the first damaged frame after idle.
+    pub(super) fn new(graphics: &Rc<QuadPipelines>) -> Result<Self> {
+        let staging = Staging::new(graphics.clone(), RETAINED_BYTES, BUFFER_USAGE_TRANSFER_SRC)?;
+
+        // Fault in the mapping before the first small upload.
+        // SAFETY: the entire mapping is exclusively owned and unused by the GPU.
+        unsafe {
+            staging.address.write_bytes(0, staging.size);
+        }
+
+        Ok(Self {
+            chunks: vec![Chunk { staging, used: 0 }],
+            ..Self::default()
+        })
+    }
+
+    pub(super) fn capacity_bytes(&self) -> usize {
+        self.chunks.iter().map(|chunk| chunk.staging.len()).sum()
+    }
+
+    pub(super) fn has_transient_chunks(&self) -> bool {
+        self.chunks.len() > 1
+    }
+
+    /// Call after the upload copies complete.
+    pub(super) fn trim_completed(&mut self) {
+        self.chunks.truncate(1);
+    }
+
+    /// Empties every chunk for the next frame. Call only after the previous
+    /// submission completed.
+    pub fn rewind(&mut self) {
+        for chunk in &mut self.chunks {
+            chunk.used = 0;
+        }
+
+        self.index = 0;
+        self.unflushed.set(false);
+        self.sampled.set(false);
+    }
+
+    /// Reserves `size` bytes in the first chunk with room at or after the cursor,
+    /// appending a new chunk when none fits. Returns the chunk and the reserved offset.
+    pub(super) fn reserve(
+        &mut self,
+        graphics: &Rc<QuadPipelines>,
+        size: usize,
+        alignment: usize,
+    ) -> Result<(&mut Staging, usize)> {
+        while let Some(chunk) = self.chunks.get_mut(self.index) {
+            let offset = chunk.used.next_multiple_of(alignment);
+
+            if chunk.staging.len().saturating_sub(offset) >= size {
+                break;
+            }
+
+            self.index += 1;
+        }
+
+        if self.index == self.chunks.len() {
+            let capacity = size.next_power_of_two().max(MIN_CHUNK_SIZE);
+            let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
+            self.chunks.push(Chunk { staging, used: 0 });
+        }
+
+        let chunk = &mut self.chunks[self.index];
+        let offset = chunk.used.next_multiple_of(alignment);
+        chunk.used = offset + size;
+        Ok((&mut chunk.staging, offset))
+    }
+}
 
 /// `VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT`.
 const HOST_VISIBLE_COHERENT: u32 = 0x2 | 0x4;

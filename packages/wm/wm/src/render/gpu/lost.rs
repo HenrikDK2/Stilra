@@ -230,6 +230,10 @@ impl State {
     pub fn gpu_wake(&mut self, token: u64, poll: &Poll, refresh: u32) -> Result<()> {
         match token {
             RETRY => self.gpu_retry(poll),
+            super::STAGING_IDLE => {
+                self.gpu_staging_idle(poll);
+                Ok(())
+            }
             super::CAPTURE => {
                 self.gpu_capture_wake(poll);
                 Ok(())
