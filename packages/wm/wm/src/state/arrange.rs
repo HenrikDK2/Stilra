@@ -1,5 +1,24 @@
 use super::*;
 
+fn damage_arrangement(
+    dirty: &mut Damage,
+    surface: &Surface,
+    rect: Option<Rect>,
+    border: bool,
+    active: bool,
+) {
+    if rect != surface.rect || surface.border != border {
+        for area in [surface.rect, rect].into_iter().flatten() {
+            dirty.add(area);
+        }
+    } else if active != surface.active
+        && border
+        && let Some(area) = rect
+    {
+        dirty.borders(area, surface.border_width());
+    }
+}
+
 impl State {
     /// Places layer surfaces and picks who should hold keyboard focus: the lock
     /// surface while locked, else an exclusive layer surface, else the current window.
@@ -24,9 +43,9 @@ impl State {
         let locked = self.session_lock.locked();
         let hold_notifications = self.notification_hold();
         let focus = self.keyboard_target(current);
-        let change =
-            self.anim
-                .layout_change(self.model.active_workspace(), self.drag.is_some(), self.w);
+        let change = self
+            .anim
+            .layout_change(self.model.active_workspace(), self.drag.is_some());
         let mut animated = false;
 
         for s in &mut self.surfaces {
@@ -75,22 +94,13 @@ impl State {
             s.configure_arranged_layer(rect, &mut self.serial);
             let rect = rect.filter(|_| !(hold_notifications && s.is_notification()));
 
-            if rect != s.rect || s.border != border {
-                if let Some(r) = s.rect {
-                    self.dirty.add(r)
-                }
+            damage_arrangement(&mut self.dirty, s, rect, border, active);
 
-                if let Some(r) = rect {
-                    self.dirty.add(r)
-                }
-            } else if active != s.active
-                && border
-                && let Some(r) = rect
+            if !locked
+                && let Some(kind) =
+                    self.anim
+                        .relayout(s, (rect, border), floating, &change, &mut self.dirty)
             {
-                self.dirty.borders(r, s.border_width())
-            }
-
-            if !locked && let Some(kind) = self.anim.relayout(s, rect, border, floating, &change) {
                 self.trace.push(Event::Animation(kind, s.id, true));
                 animated = true;
             }

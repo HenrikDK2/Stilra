@@ -6,6 +6,7 @@ use super::{
 };
 
 use crate::{
+    render::Damage,
     state::{State, Surface},
     trace::Event,
 };
@@ -15,12 +16,16 @@ use wm_core::layout::Rect;
 /// What one arrangement changed for every window.
 pub(crate) struct LayoutChange {
     now: u64,
-    /// Horizontal distance windows slide for a workspace switch: positive moves
-    /// the new workspace in from the right.
-    slide: Option<i32>,
-    swipe: Option<(i32, Rect)>,
+    switched: bool,
+    slide: Option<WorkspaceSlide>,
     /// Tiles may animate: no interactive move or resize follows the pointer.
     retile: bool,
+}
+
+struct WorkspaceSlide {
+    distance: i32,
+    offset: i32,
+    clip: Rect,
 }
 
 /// Toplevels animate; layer, popup and child surfaces do not.
@@ -30,28 +35,27 @@ fn window(surface: &Surface) -> bool {
 
 impl Animations {
     /// Called once at the start of an arrangement.
-    pub(crate) fn layout_change(
-        &mut self,
-        workspace: usize,
-        dragging: bool,
-        width: i32,
-    ) -> LayoutChange {
+    pub(crate) fn layout_change(&mut self, workspace: usize, dragging: bool) -> LayoutChange {
         let swipe = self.swipe.take_commit();
-        let width = swipe.map_or(width, |(_, clip)| clip.w);
-        let slide = (workspace != self.workspace).then(|| {
-            if workspace > self.workspace {
-                width
-            } else {
-                -width
-            }
-        });
+        let switched = workspace != self.workspace;
+        let slide = swipe
+            .filter(|_| switched)
+            .map(|(offset, clip)| WorkspaceSlide {
+                distance: if workspace > self.workspace {
+                    clip.w
+                } else {
+                    -clip.w
+                },
+                offset,
+                clip,
+            });
         self.workspace = workspace;
 
         LayoutChange {
             now: stilra_sys::time::monotonic_ns(),
+            switched,
             slide,
-            swipe,
-            retile: !dragging,
+            retile: !dragging && !switched,
         }
     }
 
@@ -59,33 +63,49 @@ impl Animations {
     /// of a started track, which needs the window's pixels in its own storage.
     pub(crate) fn relayout(
         &mut self,
-        surface: &Surface,
-        rect: Option<Rect>,
-        border: bool,
+        surface: &mut Surface,
+        (rect, border): (Option<Rect>, bool),
         floating: bool,
         change: &LayoutChange,
+        dirty: &mut Damage,
     ) -> Option<&'static str> {
-        if !window(surface) || surface.rect == rect {
+        if !window(surface) {
             return None;
         }
 
-        let (path, kind, motion) = match (surface.rect, rect, change.slide) {
-            (Some(old), None, Some(distance)) => {
+        if change.switched && change.slide.is_none() && (surface.rect != rect || rect.is_none()) {
+            // Drop motion before hiding or showing a window, including a slide
+            // still drawing an outgoing window from an earlier swipe.
+            self.tracks.retain(|track| track.id != surface.id);
+
+            if let Some(visual) = surface.visual.take() {
+                dirty.add(visual.visible());
+            }
+
+            return None;
+        }
+
+        if surface.rect == rect {
+            return None;
+        }
+
+        let (path, kind, motion) = match (surface.rect, rect, change.slide.as_ref()) {
+            (Some(old), None, Some(slide)) => {
                 let path = Path::Slide {
-                    from: change.swipe.map_or(0, |(offset, _)| offset),
-                    to: -distance,
+                    from: slide.offset,
+                    to: -slide.distance,
                     base: Some(old),
-                    clip: change.swipe.map(|(_, clip)| clip),
+                    clip: Some(slide.clip),
                 };
 
                 (path, "workspace", self.settings.workspace)
             }
-            (None, Some(_), Some(distance)) => {
+            (None, Some(_), Some(slide)) => {
                 let path = Path::Slide {
-                    from: distance + change.swipe.map_or(0, |(offset, _)| offset),
+                    from: slide.distance + slide.offset,
                     to: 0,
                     base: None,
-                    clip: change.swipe.map(|(_, clip)| clip),
+                    clip: Some(slide.clip),
                 };
 
                 (path, "workspace", self.settings.workspace)

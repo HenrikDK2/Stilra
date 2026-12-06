@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Measure compose cost during window animations on private headless outputs.
 
-Usage: bench-animations RELEASE [--smoke] [--size WxH] [--renderer software|vulkan]
+Usage: bench-animations RELEASE [--smoke] [--size WxH]
+       [--renderer software|vulkan] [--scenario NAME]
 
 Three tiled content windows, then one Super+Tab (retile), Super+Right (focus fade),
-Alt+F4 (close snapshot) or Super+2 (workspace slide-out).
+Alt+F4 (close snapshot) or Super+2 (instant workspace switch).
 Rows: compose-ns of the frames between the key and the last matching animation end,
 compared with `animations = off` (WM_TEST_ANIMATIONS=off), then idle wakeups and
 CPU per frame. Vulkan rows add gpu_p50_us, recording until fence completion.
@@ -29,7 +30,6 @@ CONTENT = ("text", "ui", "photo")
 SCENARIOS = {
     "retile": "Super+Tab",
     "focus": "Super+Right",
-    # A closing snapshot and windows sliding out of a hidden workspace.
     "close": "Alt+F4",
     "workspace": "Super+2",
 }
@@ -45,6 +45,7 @@ def parse_args():
     parser.add_argument("--smoke", action="store_true", help="640x480 and one scenario run")
     parser.add_argument("--size")
     parser.add_argument("--renderer", choices=("software", "vulkan"), default="software")
+    parser.add_argument("--scenario", choices=SCENARIOS)
 
     return parser.parse_args()
 
@@ -106,7 +107,7 @@ def run_scenario(args, size, scenario, animated):
             # The bench client ignores close requests; the newest window has focus.
             clients[-1].kill()
 
-        settle(pid, wait_for_activity=animated)
+        settle(pid, wait_for_activity=animated and scenario != "workspace")
         after = counters(pid)
         time.sleep(IDLE_SECONDS)
         idle = counters(pid).voluntary_switches - after.voluntary_switches
@@ -169,7 +170,7 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
 
         for size in sizes:
-            for scenario in SCENARIOS:
+            for scenario in (args.scenario,) if args.scenario else SCENARIOS:
                 for animated in (True, False):
                     report(args, size, scenario, animated)
 

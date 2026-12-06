@@ -12,7 +12,7 @@ Expected behavior and configuration for Stilra components.
 - Pointer focus (`focus-follows-mouse = yes`, default; `no` = click only; applies on reload): real pointer motion focuses the window under the pointer (topmost wins, XWayland same). Windows moving under a still pointer (retile, animation, workspace switch, close) never move focus. No focus change while a button is held, during Mod drag/resize, under a popup grab, or while an exclusive-keyboard layer surface (launcher, lock) is mapped. Layer surfaces, popups and X11 override-redirect windows never take focus by hover. No pointer warp. A click focuses the window under it in both modes.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
-- Ten workspaces, one visible. Keys 1-9 -> 1-9, key 0 -> 10. Send does not follow.
+- Ten workspaces, one visible per output. Keys 1-9 -> 1-9, key 0 -> 10. Discrete switches show the destination immediately at its layout positions. Send does not follow.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config
@@ -246,7 +246,7 @@ theme {
 - Open: the window fades 0 -> 1 and scales 92 % -> 100 % about its tile center, starting at its first buffer. It has keyboard focus and input from that moment.
 - Close: the client and surface go at once; a snapshot of the last buffer fades out and shrinks to 92 %. Windows hidden from screen sharing, held for direct presentation, fullscreen or being dragged close instantly.
 - Retile: when a tiled window's rectangle changes (open, close, swap, layout switch, reserved space), it moves from the rectangle drawn now to the new one. While it animates and the client has not committed the new size, its current buffer is stretched over the animated content area; after the animation, edge padding applies as in Behavior.
-- Workspace switch: the old workspace's windows slide out and the new one's slide in horizontally, from the right for a higher number, from the left for a lower one.
+- Workspace gesture: the old workspace slides out and the new one slides in horizontally, from the right for a higher number and from the left for a lower one. The workspace animation setting controls the slide after the gesture ends.
 - Focus: the border color fades between `outline-inactive` and `outline-active`; only border strips are redrawn, window content and blur caches are untouched. Translucent outline colors blend over what lies beneath.
 - No animation while an interactive move or resize follows the pointer, or for fullscreen windows (enter, exit, open, workspace): direct presentation starts at once. Floating windows do not retile.
 - Animations advance once per frame on the existing frame clock; input never waits on them. With none running, nothing wakes. Each frame damages only the old and new animated rectangles (border strips for focus). While a window moves, direct presentation and frame-image composition stay off. Vulkan draws moving and fading windows, closing snapshots and windows sliding out.
