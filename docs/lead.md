@@ -38,12 +38,12 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - FAIL → `git reset --keep <last green>`, route failure to agent. Code conflict → agent rebases, or lead resolves + full `just check`. Docs-only conflict → `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself, checks default theme colors; bounces silently. Judge taste, not only metrics: any doubt → bounce. Auto-reject crude UI: stacked outlined buttons as settings, "Label · Value" button text, heavy bold or fallback fonts, oversized accent blocks, loose unaligned text, columns floating apart.
+- Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself, checks default theme colors; bounces silently. Judge taste, not only metrics: any doubt → bounce. Auto-reject crude UI: stacked outlined buttons as settings, "Label · Value" button text, heavy bold or fallback fonts, oversized accent blocks, loose unaligned text, columns floating apart, single-option choices, controls whose look and behavior differ (down-chevron row opening a side flyout).
 
 ## State
 
 Update per merge wave; current only.
 
-- Running: files-grid-select `91b014c0` (built crops pending), context-menus `77ef3d19`, dock-preview-hover `f383f9ae`, properties-fixes `379f7749`, screenshot-ui `61fcd872`, panel-spacing `b80d2f7e`, windows-restore-flake `e59314c8`, dock-drag-pin `8d938b36` (owner approved, building), s2-ram-copies `3fce64c6`.
+- Running: files-grid-select `91b014c0` (built crops pending), context-menus `77ef3d19`, dock-preview-hover `f383f9ae`, properties-fixes `379f7749`, screenshot-ui `61fcd872`, panel-spacing `b80d2f7e`, outline-accent `34c82386` (gate fix), screenshot-ui `61fcd872` (Options redesign), dock-drag-pin `8d938b36` (owner approved, building), s2-ram-copies `3fce64c6`.
 - Paused (owner): widget-consolidation `788c2f92`.
 - Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
