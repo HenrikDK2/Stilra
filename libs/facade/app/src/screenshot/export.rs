@@ -1,4 +1,5 @@
 use std::{
+    error::Error,
     io::{self, Write},
     path::{Path, PathBuf},
     sync::mpsc,
@@ -11,7 +12,7 @@ use stilra_os::AtomicWrite;
 use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
-use super::{Command, Editor, Selection};
+use super::{Command, Editor};
 
 impl Editor {
     pub(super) fn apply_pending(&mut self) {
@@ -20,24 +21,11 @@ impl Editor {
         };
 
         let (operation, path) = match &command {
-            Command::Window(..) => ("window", None),
             Command::Copy => ("copy", None),
             Command::Save(folder) => ("save", Some(folder.clone())),
         };
 
         let result = match command {
-            Command::Window(output, rect, id, border) => self.capture.window(&id).map(|still| {
-                if let Some(bounds) = self.bounds(output) {
-                    let mut selection = Selection::new(output, bounds);
-                    selection.crop.set(rect);
-                    selection.window = selection
-                        .crop
-                        .rect()
-                        .map(|area| (area, border.surround(still)));
-                    selection.confirmed = true;
-                    self.selection = Some(selection);
-                }
-            }),
             Command::Copy => self.png().and_then(|png| {
                 self.clipboard = Some(copy(png)?);
                 self.notice = Some("PNG copied".into());
@@ -51,20 +39,29 @@ impl Editor {
         };
 
         if let Err(error) = result {
-            let errno = error
-                .downcast_ref::<io::Error>()
-                .and_then(io::Error::raw_os_error);
-            stilra_log::warn!(
-                "action",
-                operation = operation,
-                path = path,
-                errno = errno,
-                "screenshot action failed: {error}"
-            );
-            self.notice = Some(error.to_string());
+            self.action_failed(operation, path.as_deref(), error.as_ref());
         }
 
         self.change();
+    }
+
+    pub(super) fn action_failed(
+        &mut self,
+        operation: &str,
+        path: Option<&Path>,
+        error: &(dyn Error + 'static),
+    ) {
+        let errno = error
+            .downcast_ref::<io::Error>()
+            .and_then(io::Error::raw_os_error);
+        stilra_log::warn!(
+            "action",
+            operation = operation,
+            path = path,
+            errno = errno,
+            "screenshot action failed: {error}"
+        );
+        self.notice = Some(error.to_string());
     }
 }
 

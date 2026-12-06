@@ -168,7 +168,6 @@ struct Editor {
 }
 
 enum Command {
-    Window(OutputId, Rect, String, topology::Border),
     Copy,
     Save(PathBuf),
 }

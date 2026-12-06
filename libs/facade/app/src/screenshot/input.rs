@@ -287,12 +287,21 @@ impl Editor {
                     .map(|output| output.name())
                     && let Some(window) = self.topology.window(name, point)
                 {
-                    self.pending = Some(Command::Window(
-                        output,
-                        window.area,
-                        window.id.clone(),
-                        window.border,
-                    ));
+                    let mut selection = Selection::new(output, bounds);
+                    selection.crop.set(window.area);
+
+                    // Finish on the capture queue before dispatching more editor input.
+                    match self.capture.window(&window.id) {
+                        Ok(still) => {
+                            selection.window = selection
+                                .crop
+                                .rect()
+                                .map(|area| (area, window.border.surround(still)));
+                            selection.confirmed = true;
+                            self.selection = Some(selection);
+                        }
+                        Err(error) => self.action_failed("window", None, error.as_ref()),
+                    }
                 }
             }
         }
