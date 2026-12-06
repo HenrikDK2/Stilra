@@ -1,4 +1,4 @@
-use stilra_app::ui::{Rect, ViewportGrid};
+use stilra_app::ui::{Rect, ViewportGrid, widgets::GridView};
 use stilra_app::wl::Size;
 
 use super::grid::Grid;
@@ -69,7 +69,7 @@ impl Layout {
 
     pub fn name_edit(self, row: Rect) -> Rect {
         if self.columns.height == 0 {
-            Rect::new(row.x + 8, row.bottom() - 50, row.width - 16, ROW)
+            GridView::label_area(row)
         } else {
             self.fields(row)[0].inset(3)
         }

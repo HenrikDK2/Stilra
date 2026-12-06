@@ -3,7 +3,7 @@ use std::{ffi::OsStr, path::Path};
 use files_core::{Column, Entries, EntryId, Kind, Sort};
 use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
-    Brush, Rect,
+    Brush, IconKind, Rect,
     text::Style,
     widgets::{ItemPreview, ListView, column_headers},
 };
@@ -155,6 +155,7 @@ impl List {
         ListView::new(layout.list, self.entries.visible().len())
             .position(scroll, hovered)
             .cursor(self.cursor)
+            .ruled()
             .paint(
                 brush,
                 |index| {
@@ -234,14 +235,25 @@ pub(super) fn preview<'a>(
 ) -> ItemPreview<'a> {
     match tile {
         Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
-        None if kind.is_directory() => ItemPreview::Icon(stilra_app::ui::IconKind::Folder, true),
+        None if kind.is_directory() => ItemPreview::Icon(folder_icon(name), true),
         None if kind == Kind::File
             && name.is_some_and(|name| stilra_desktop::is_app_image(Path::new(name))) =>
         {
-            ItemPreview::Icon(stilra_app::ui::IconKind::Executable, false)
+            ItemPreview::Icon(IconKind::Executable, false)
         }
 
-        None => ItemPreview::Icon(stilra_app::ui::IconKind::File, false),
+        None => ItemPreview::Icon(IconKind::File, false),
+    }
+}
+
+fn folder_icon(name: Option<&OsStr>) -> IconKind {
+    match name.and_then(OsStr::to_str) {
+        Some("Desktop") => IconKind::Monitor,
+        Some("Downloads") => IconKind::Download,
+        Some("Music") => IconKind::Headphones,
+        Some("Pictures") => IconKind::Picture,
+        Some("Videos") => IconKind::Play,
+        _ => IconKind::Folder,
     }
 }
 

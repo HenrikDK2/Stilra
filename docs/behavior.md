@@ -338,6 +338,10 @@ files {
 
 See [Files behavior](design/files/README.md#files-behavior).
 
+- Grid tiles group themed artwork and up to two filename lines inside one rounded hover or selection highlight. Longer names end with an ellipsis. Selecting one tile shows its name in the footer.
+- Details view aligns columns under sortable headers and draws a separator between rows. Hover and selection span the row width.
+- Breadcrumbs use even chevrons and a drive icon for the filesystem root. Device capacity text uses the UI font.
+
 - Double-click or Enter runs regular files with an execute bit and regular `*.AppImage` files. The context menu starts with Run and still offers Open with. Non-executable text opens with its configured editor. Run adds owner execute permission to an AppImage with no execute bits, then launches it in a detached session with its containing directory as the working directory. Launch errors appear in the Files error dialog. Child stderr uses the application log.
 
 - List and grid views show the embedded `.DirIcon` for type 2 SquashFS AppImages. Files reads the icon with `unsquashfs` and uses the thumbnail policy and cache. The thumbnail byte limit applies to the icon data. An unavailable preview uses the generic executable icon.

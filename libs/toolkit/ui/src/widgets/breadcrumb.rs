@@ -1,16 +1,37 @@
 use std::borrow::Cow;
 
-use crate::{Rect, Rgba, text::Style};
+use crate::{
+    IconKind, Rect, Rgba,
+    text::{Style, Text},
+};
 
 use super::Brush;
+
+const SEPARATOR: i32 = 20;
+const PADDING: i32 = 6;
+
+/// Content of an individual breadcrumb.
+///
+/// ```
+/// use stilra_ui::{IconKind, widgets::Crumb};
+/// let root = Crumb::Icon(IconKind::Drive);
+/// let child = Crumb::Text("Downloads".into());
+/// ```
+pub enum Crumb<'a> {
+    Text(Cow<'a, str>),
+    Icon(IconKind),
+}
 
 /// Retains the visible suffix of a hierarchy and resolves pointer hits to items.
 ///
 /// ```
-/// use stilra_ui::{Rect, widgets::Breadcrumb};
+/// use stilra_ui::{Rect, text::Text, widgets::{Breadcrumb, Crumb}};
+/// # fn example(text: &mut Text) {
 /// let mut crumbs = Breadcrumb::<String>::default();
-/// crumbs.layout(Rect::new(0, 0, 300, 32), ["Recent", "Home"], |label| label.into());
+/// let area = Rect::new(0, 0, 300, 32);
+/// crumbs.layout(area, text, ["Recent", "Home"], |label| Crumb::Text(label.into()));
 /// assert_eq!(crumbs.hit(2, 2).map(String::as_str), Some("Home"));
+/// # }
 /// ```
 pub struct Breadcrumb<T> {
     items: Vec<(Rect, T)>,
@@ -27,14 +48,21 @@ impl<T> Breadcrumb<T> {
     pub fn layout<'a, Q: ToOwned<Owned = T> + ?Sized + 'a>(
         &mut self,
         area: Rect,
+        text: &mut Text,
         ancestors: impl IntoIterator<Item = &'a Q>,
-        label: impl for<'b> Fn(&'b Q) -> Cow<'b, str>,
+        label: impl for<'b> Fn(&'b Q) -> Crumb<'b>,
     ) {
         self.items.clear();
-        let mut end = area.right() - 22;
+        let mut end = area.right();
 
-        for item in ancestors {
-            let width = (label(item).chars().count() as i32 * 8 + 22).clamp(34, 190);
+        for (index, item) in ancestors.into_iter().enumerate() {
+            let content = match label(item) {
+                Crumb::Text(value) => text.measure(&value, style(index)).clamp(16, 160) + 2,
+                Crumb::Icon(_) => 18,
+            };
+
+            let separator = if index == 0 { 0 } else { SEPARATOR };
+            let width = content + 2 * PADDING + separator;
             let start = end - width;
 
             if start < area.x {
@@ -60,20 +88,33 @@ impl<T> Breadcrumb<T> {
             .map(|(_, item)| item)
     }
 
-    pub fn paint(&self, brush: &mut Brush, label: impl Fn(&T) -> Cow<'_, str>) {
+    pub fn paint(&self, brush: &mut Brush, label: impl Fn(&T) -> Crumb<'_>) {
         for (index, (area, item)) in self.items.iter().enumerate() {
-            brush.label_left(
-                &label(item),
-                Style::new(14, if index == 0 { 650 } else { 450 }),
-                area.inset(5),
-                brush.theme.text1,
+            let separator = if index == 0 { 0 } else { SEPARATOR };
+            let content = Rect::new(
+                area.x + PADDING,
+                area.y,
+                area.width - 2 * PADDING - separator,
+                area.height,
             );
 
+            match label(item) {
+                Crumb::Text(value) => {
+                    brush.label_left(&value, style(index), content, brush.theme.text1);
+                }
+                Crumb::Icon(kind) => {
+                    brush
+                        .painter
+                        .file_symbol(kind, content, 18, brush.theme.text2);
+                }
+            }
+
             if index != 0 {
-                brush.caption(
-                    "›",
-                    Style::new(14, 400),
-                    Rect::new(area.right() - 13, area.y, 13, area.height),
+                brush.painter.glyph(
+                    0,
+                    IconKind::ChevronRight,
+                    Rect::new(area.right() - SEPARATOR, area.y, SEPARATOR, area.height),
+                    13,
                     brush.theme.text3,
                 );
             }
@@ -102,6 +143,10 @@ impl<T> Breadcrumb<T> {
             },
         );
     }
+}
+
+fn style(index: usize) -> Style {
+    Style::new(14, if index == 0 { 650 } else { 450 })
 }
 
 impl Breadcrumb<()> {

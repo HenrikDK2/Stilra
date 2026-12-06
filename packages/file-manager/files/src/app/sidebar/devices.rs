@@ -222,7 +222,7 @@ pub(super) fn paint(
             )
         },
     );
-    brush.label_left(&label, Style::mono(11), value, brush.theme.text3);
+    brush.label_left(&label, Style::new(11, 450), value, brush.theme.text3);
 
     if let Some(error) = devices.error_for(drive) {
         let text = Rect::new(title.x, area.y + DRIVE_HEIGHT, bar.width, 22);

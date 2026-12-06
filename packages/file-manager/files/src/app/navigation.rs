@@ -190,8 +190,11 @@ impl App {
         self.filter.clear();
         self.pathbar.edit = None;
         self.pathbar.failed = false;
-        self.pathbar
-            .layout(self.layout.path, self.navigation.history.path());
+        self.pathbar.layout(
+            self.layout.path,
+            self.navigation.history.path(),
+            &mut self.text,
+        );
         self.apply_filter();
         self.pending_list_trace = Some(time);
         self.navigation.metadata = Some(0);

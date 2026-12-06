@@ -108,6 +108,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
+    files_views.py   Files tile and details frames at fractional scale
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     visuals.py       wallpaper, frame predicates and config reload

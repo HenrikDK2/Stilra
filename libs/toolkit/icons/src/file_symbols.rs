@@ -7,7 +7,8 @@ use super::{
     theme,
 };
 
-const SIZE: u32 = 48;
+const SMALL: u32 = 48;
+const TILE_SIDES: &[u32] = &[48, 64, 74, 92];
 const THEMES: &[&str] = &[
     DEFAULT_THEME,
     "Papirus",
@@ -47,19 +48,31 @@ impl FileSymbols {
         let mut symbols = Vec::new();
 
         for &(kind, name) in NAMES {
-            let mut search = Search::named(name, SIZE);
-            let mut budget = u32::MAX;
-            let mut found = false;
+            let sides = match kind {
+                IconKind::Monitor
+                | IconKind::Folder
+                | IconKind::Download
+                | IconKind::Headphones
+                | IconKind::Picture
+                | IconKind::Play => TILE_SIDES,
+                _ => &[SMALL],
+            };
 
-            while let Step::Found(path) = search.step(&mut themes, &pixmaps, &mut budget) {
-                if let Some(raster) = load::load(&path, SIZE) {
-                    symbols.push((kind, raster));
-                    found = true;
-                    break;
+            let first = symbols.len();
+
+            for &side in sides {
+                let mut search = Search::named(name, side);
+                let mut budget = u32::MAX;
+
+                while let Step::Found(path) = search.step(&mut themes, &pixmaps, &mut budget) {
+                    if let Some(raster) = load::load(&path, side) {
+                        symbols.push((kind, raster));
+                        break;
+                    }
                 }
             }
 
-            if !found {
+            if first == symbols.len() {
                 stilra_log::info!("icons", icon = name, "Using bundled raster icon");
             }
         }
@@ -69,7 +82,16 @@ impl FileSymbols {
 
     /// Premultiplied square artwork as (side, pixels).
     pub fn image(&self, kind: IconKind) -> Option<(usize, &[u32])> {
-        let (_, raster) = self.0.iter().find(|(symbol, _)| *symbol == kind)?;
+        self.image_at(kind, SMALL)
+    }
+
+    /// Picks the closest loaded artwork to a physical destination side.
+    pub fn image_at(&self, kind: IconKind, side: u32) -> Option<(usize, &[u32])> {
+        let (_, raster) = self
+            .0
+            .iter()
+            .filter(|(symbol, _)| *symbol == kind)
+            .min_by_key(|(_, raster)| (raster.side.abs_diff(side), raster.side < side))?;
         Some((raster.side as usize, &raster.pixels))
     }
 }

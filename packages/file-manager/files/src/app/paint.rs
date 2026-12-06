@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use stilra_app::{
     ui::{Brush, IconKind, Rect, Rgba, Widgets, text::Style},
     wl::Error,
@@ -123,8 +125,14 @@ impl App {
                 }
 
                 if layout.footer.intersects(clip) {
-                    let (footer, gauge) =
-                        footer_labels(&list.entries, sidebar, current, status, query.is_some());
+                    let (footer, gauge) = footer_labels(
+                        &list.entries,
+                        sidebar,
+                        current,
+                        status,
+                        query.is_some(),
+                        grid.active,
+                    );
                     paint_footer(brush, layout, &footer, gauge.as_ref());
                 }
 
@@ -185,24 +193,31 @@ fn background(theme: &stilra_app::ui::Theme, translucent: bool) -> Rgba {
     }
 }
 
-fn footer_labels(
-    listing: &files_core::Entries,
+fn footer_labels<'a>(
+    listing: &'a files_core::Entries,
     sidebar: &Sidebar,
     current: &std::path::Path,
-    status: &str,
+    status: &'a str,
     filtering: bool,
-) -> (String, Option<(String, stilra_sys::fs::Space)>) {
+    grid: bool,
+) -> (Cow<'a, str>, Option<(String, stilra_sys::fs::Space)>) {
     let count = listing.visible().len();
     let selected = listing.selection().count();
 
+    let name = (grid && selected == 1)
+        .then(|| listing.selection().next())
+        .flatten()
+        .and_then(|id| listing.name(id));
     let text = if !status.is_empty() {
-        status.to_owned()
+        Cow::Borrowed(status)
+    } else if let Some(name) = name {
+        name.to_string_lossy()
     } else if selected > 0 {
-        format!("{count} items · {selected} selected")
+        Cow::Owned(format!("{count} items · {selected} selected"))
     } else if filtering {
-        format!("{count} of {} items", listing.len())
+        Cow::Owned(format!("{count} of {} items", listing.len()))
     } else {
-        format!("{count} items")
+        Cow::Owned(format!("{count} items"))
     };
     let device = sidebar.current_space(current).map(|(name, space)| {
         (
@@ -259,7 +274,8 @@ fn paint_footer(
         Rect::new(area.x, area.y, area.width, 1),
         brush.theme.separator,
     );
-    let status_area = Rect::new(area.x + 14, area.y, area.width / 2 - 14, area.height);
+    let reserved = if device.is_some() { 324 } else { 14 };
+    let status_area = Rect::new(area.x + 14, area.y, area.width - reserved - 14, area.height);
     brush.label_left(status, Style::new(12, 450), status_area, brush.theme.text2);
 
     if let Some((label, space)) = device {
@@ -269,6 +285,6 @@ fn paint_footer(
             Some(*space),
         );
         let info = Rect::new(area.right() - 224, area.y, 216, area.height);
-        brush.label_left(label, Style::mono(11), info, brush.theme.text3);
+        brush.label_left(label, Style::new(11, 450), info, brush.theme.text3);
     }
 }

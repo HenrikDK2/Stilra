@@ -135,8 +135,11 @@ impl App {
                 .list
                 .max_scroll(self.list.entries.visible().len()),
         );
-        self.pathbar
-            .layout(self.layout.path, self.navigation.history.path());
+        self.pathbar.layout(
+            self.layout.path,
+            self.navigation.history.path(),
+            &mut self.text,
+        );
         self.invalidate();
     }
 }

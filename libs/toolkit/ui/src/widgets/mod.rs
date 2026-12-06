@@ -40,7 +40,7 @@ mod timed_indicator;
 mod toggle;
 mod views;
 
-pub use breadcrumb::Breadcrumb;
+pub use breadcrumb::{Breadcrumb, Crumb};
 pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};
 pub use capacity::{capacity_bar, capacity_outline};

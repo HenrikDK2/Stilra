@@ -17,6 +17,7 @@ from files_fixture import (
     fixture_png,
 )
 from files_scroll import scroll_retained_rows
+from files_views import inspect_views
 from shell_cases import changed
 
 
@@ -305,7 +306,8 @@ def files(desktop):
     config = desktop.home / "files-journey.conf"
     config.write_text(
         "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
-        "theme {\n popover = #493366\n accent = #1266aa\n}\n"
+        "theme {\n popover = #493366\n accent = #1266aa\n"
+        " accent-soft = #2b527d\n separator = #715a8b\n}\n"
     )
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {"WM_FILES_TRACE": "1", "WM_FILES_TRACE_ARCHIVER_READY": str(marker)}
@@ -340,6 +342,8 @@ def files(desktop):
             desktop.mapped(rb'app_id=Some\("files"\)')
             listed(desktop.home)
             wait_for(events, marker)
+            trace(b"files-symbols-ready")
+            inspect_views(desktop)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
             open_home_folder(desktop, appimages, listed, row=3)

@@ -57,7 +57,7 @@ impl Shapes {
         let Some((side, pixels)) = self
             .file_symbols
             .as_ref()
-            .and_then(|icons| icons.image(kind))
+            .and_then(|icons| icons.image_at(kind, area.width))
         else {
             return false;
         };
