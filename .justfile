@@ -165,7 +165,7 @@ bench-files-compress *formats:
 # Compare two headless releases in alternating pairs.
 [positional-arguments]
 bench-ab *args:
-    scripts/dev/sandbox ./scripts/bench/bench-ab "$@"
+    ./scripts/bench/bench-ab "$@"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
