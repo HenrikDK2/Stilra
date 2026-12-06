@@ -177,6 +177,7 @@ pub(super) fn deliver(
 
     let picture = Picture {
         placement: stream.placement,
+        bounds: ring.bounds(),
         card: if delivery.locked {
             Some([0, 0, 0, 255])
         } else {

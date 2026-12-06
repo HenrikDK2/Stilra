@@ -6,7 +6,9 @@ median and range in ms. Needs `just flow-tools` built binaries (debug) or
 release binaries work too. Usage: bench-screenshot <bin dir> [repeats]
 """
 
+import json
 import statistics
+import subprocess as sp
 import sys
 import tempfile
 import time
@@ -15,38 +17,98 @@ from pathlib import Path
 import bench_paths
 
 from bench_slot import claim
-from flow_session import line
-from picker_flow import open_picker, picker_session, released
+from bench_stats import stats
+from directory_events import MOVED_TO, DirectoryEvents
+from flow_session import BIN, line, session
+from picker_flow import picker_session, released
+from portal_overlay_flow import open_picker
 
 SIZES = [(1920, 1080), (5120, 1440)]
 
 
-def once(size):
+def renderer_env(renderer):
+    return {"WM_VK_RENDER_NODE": "0"} if renderer == "vulkan" else {}
+
+
+def show_photo(session, size):
+    surface = session.process(
+        [BIN / "wm-bench", "surface", "ready-keys"],
+        env={"WM_BENCH_CONTENT": "photo", "WM_BENCH_SIZE": size},
+        stdout=sp.PIPE,
+    )
+    line(surface.stdout, rb"^shown$")
+
+
+def once(size, renderer=None):
     with tempfile.TemporaryDirectory(prefix="wm-shots-") as pictures:
-        with picker_session(env={"XDG_PICTURES_DIR": pictures}, size=size) as s:
-            open_picker(s)
+        folder = Path(pictures) / "Screenshots"
+        folder.mkdir()
+
+        env = {"XDG_PICTURES_DIR": pictures, "WAYLAND_DEBUG": None, **renderer_env(renderer)}
+
+        with picker_session(env=env, size=size, renderer=renderer) as s:
+            show_photo(s, f"{size[0]}x{size[1]}")
+            open_picker(s, screenshot=True)
             s.send("ctrl+1")
             released(s)
             s.send("1")
             released(s)
-            start = time.monotonic()
-            s.send("Return")
+
+            with DirectoryEvents(folder, MOVED_TO) as events:
+                start = time.monotonic_ns()
+                s.send("Return")
+                name = next(name for name in events.names(timeout=10) if name.endswith(b".png"))
+                elapsed = time.monotonic_ns() - start
+
             line(s.portal_log, rb"-> wm_share_v1@\d+\.still_source")
             line(s.portal_log, rb"-> wm_share_session_v1@\d+\.stop")
-            elapsed = (time.monotonic() - start) * 1000
-            shots = list((Path(pictures) / "Screenshots").glob("*.png"))
-            assert len(shots) == 1, shots
 
-            return elapsed, shots[0].stat().st_size
+            return elapsed, (folder / name.decode()).stat().st_size
+
+
+def local_shots(size, renderer, count):
+    with session("--size", size, "--renderer", renderer, env=renderer_env(renderer)) as s:
+        show_photo(s, size)
+        folder = Path(s.env["XDG_PICTURES_DIR"]) / "Screenshots"
+        folder.mkdir(parents=True)
+
+        for _ in range(count):
+            with DirectoryEvents(folder, MOVED_TO) as events:
+                start = time.monotonic_ns()
+                client = s.process([BIN / "screenshot", "--full"])
+                names = events.names(timeout=10)
+                name = next(name for name in names if name.endswith(b".png"))
+                elapsed = time.monotonic_ns() - start
+
+            assert client.wait(timeout=10) == 0
+            path = folder / name.decode()
+            byte_count = path.stat().st_size
+            path.unlink()
+            yield elapsed, byte_count
 
 
 def main():
+    if sys.argv[2:3] == ["--suite"]:
+        size, renderer, count = sys.argv[3:]
+        output = tuple(int(axis) for axis in size.split("x"))
+        count = int(count)
+
+        for operation, shots in (
+            ("Portal screenshot to file", [once(output, renderer) for _ in range(count)]),
+            ("Local screenshot to file", list(local_shots(size, renderer, count))),
+        ):
+            timings, byte_counts = zip(*shots)
+            row = dict(operation=operation, latency_ns=stats(timings), png_bytes=stats(byte_counts))
+            print(json.dumps(row), flush=True)
+
+        return
+
     claim()
     repeats = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 
     for size in SIZES:
         runs = [once(size) for _ in range(repeats)]
-        times = sorted(run[0] for run in runs)
+        times = sorted(run[0] / 1_000_000 for run in runs)
         print(
             f"{size[0]}x{size[1]}: median {statistics.median(times):.0f} ms, "
             f"min {times[0]:.0f}, max {times[-1]:.0f}, png {runs[0][1] // 1024} KiB"

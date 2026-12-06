@@ -152,3 +152,27 @@ def thumbnail_rows(release, size, run):
             wakeups=round(report["idle_switches_per_sec"]),
             gpu_ns=None,
         )
+
+
+def capture_app_rows(release, renderers, count, repeats, first):
+    for run in range(first, repeats + 1):
+        for size in (NARROW, WIDE):
+            for renderer in renderers:
+                for script in ("share-real", "bench-screenshot"):
+                    cmd = [sys.executable, SCRIPTS / script, release, "--suite", size, renderer]
+
+                    with sp.Popen([*cmd, str(count)], stdout=sp.PIPE, text=True) as child:
+                        for line in child.stdout:
+                            yield dict(
+                                dict(cpu_ns=None, pss_kib=None, rss_kib=None, wakeups=None)
+                                | json.loads(line),
+                                run=run,
+                                size=size,
+                                renderer=renderer,
+                                area="capture",
+                                effects="off",
+                                gpu_ns=None,
+                            )
+
+                        if status := child.wait():
+                            raise sp.CalledProcessError(status, cmd)

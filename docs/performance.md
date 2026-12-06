@@ -31,6 +31,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on relevant inputs and versions. Cache misses. Bound entries and bytes.
 - Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.
+- Reuse screenshot pixels. Compare PNG effort, publication latency and bytes.
 - Load optional resources with a fallback, one per idle turn. Prewarm costly static results off-thread.
 - Keep latency threads nonblocking. Use revocable leases. Validate on readiness without retries.
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.

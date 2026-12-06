@@ -89,10 +89,11 @@ def bus_path(address):
 class Sandbox:
     """Start with `with Sandbox(bin_dir, size, pick) as sandbox:`; every process dies on exit."""
 
-    def __init__(self, bin_dir, size, pick, config=None):
+    def __init__(self, bin_dir, size, pick, config=None, renderer="software"):
         self.bin = Path(bin_dir)
         self.size = size
         self.pick = pick
+        self.renderer = renderer
         # wm config text, written to $XDG_CONFIG_HOME/stilra/config before wm starts.
         self.config = config
         self.stack = ExitStack()
@@ -249,6 +250,15 @@ class Sandbox:
 
     def start_wm(self):
         """Headless wm spawns the sibling wm-portal, which claims the backend name."""
+        log = self.root / "logs/wm.log"
+        environment = None
+
+        if self.renderer == "vulkan":
+            drivers = Path(os.environ["WM_APPS_MESA"]) / "share/vulkan/icd.d"
+            icds = ":".join(map(str, sorted(drivers.glob("lvp_icd*.json"))))
+            assert icds, f"lavapipe ICD missing under {drivers}"
+            environment = {"WM_VK_RENDER_NODE": "0", "VK_DRIVER_FILES": icds}
+
         self.wm = self.spawn(
             "wm",
             [
@@ -259,13 +269,16 @@ class Sandbox:
                 SOCKET,
                 "--size",
                 self.size,
+                "--renderer",
+                self.renderer,
                 "--dump",
                 self.root / "frame",
             ],
+            env=environment,
             stdout=sp.PIPE,
-            stderr=open(self.root / "logs/wm.log", "wb"),
+            stderr=open(log, "wb"),
         )
-        assert self.wm.stdout.readline() == f"{SOCKET}\n".encode()
+        assert self.wm.stdout.readline() == f"{SOCKET}\n".encode(), log.read_text()
         self.wm_fd = os.pidfd_open(self.wm.pid)
         self.stack.callback(os.close, self.wm_fd)
         self.bus.wait_owner(BACKEND)

@@ -269,6 +269,15 @@ def area_accepts_selection(area, names):
 
 
 def selected_workloads(size, renderer, full, area, only):
+    if area == "capture":
+        rows = (capture_copy, capture_sealed, capture_window, short_idle)
+
+        for scenario in rows:
+            if not only or scenario.__name__ in only:
+                yield scenario, "off", area
+
+        return
+
     if area == "components":
         yield from component_workloads(only)
 
@@ -386,9 +395,6 @@ def selected_workloads(size, renderer, full, area, only):
                 (short_idle, "off", "idle"),
             ]
         )
-
-    if full and area == "capture":
-        rows.extend([(capture_sealed, "off", "capture"), (capture_window, "off", "capture")])
 
     if full and size == WIDE:
         rows.append((cold_start, "off", "startup"))

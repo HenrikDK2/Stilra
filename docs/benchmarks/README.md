@@ -44,6 +44,7 @@ Alternate A/B and B/A runs on the same slot and match neighbour load for compari
 - Compose stages (`scripts/bench/bench-compose-stages RELEASE [--size WxH] [--render-node PATH]`): paired RADV sessions with fresh and primed shader caches. Reports the slowest CPU compose breakdown for the initial frame, first and second window, backdrop refilter, and workspace switch.
 - Panel blur (`just bench-panel-blur`, `scripts/bench/bench-panel-blur RELEASE [--smoke] [--size WxH] [--scenario NAME]`): the real `panel` over a photo wallpaper at 1920x1080 and 5120x1440. Rows: cold compose with every region tile built, hover redraw compose over a static background (blur tiles must be 0), a fading wallpaper behind the rail (tiles rebuilt per frame, blur build ns), a one-line-per-frame terminal beside the rail, 10 s idle wakeups and compositor PSS. Run it on a build without the feature for the plain-glass baseline.
 - A/B: `nix develop -c scripts/bench/bench-ab REV_A REV_B client-commit -n 5 --size 5120x1440`. Accepts release directories or `wm` paths too. Both sides share the current helper build (or `--helper`) and its sibling wallpaper binary.
+- Stage 2 capture area: output and window copies, compositor idle, native-size ScreenCast delivery to a real PipeWire consumer (full and cell damage, MemFd and DMA-BUF where available), and atomic PNG publication for portal and local screenshots. Both renderers run at both sizes. ScreenCast latency pairs each frame with the latest benchmark surface commit preceding the frame header's compose timestamp.
 
 ## Content
 

@@ -198,6 +198,8 @@ def comparison(before, after, selectors, area=None):
         key = labels[label]
         old_runs = old_rows[key].values()
         new_runs = new_rows[key].values()
+        screenshot = key[0] in ("Local screenshot to file", "Portal screenshot to file")
+        optional_resources = screenshot or old_areas.get(key) in ("files", "panel", "swipe")
 
         for metric in next(iter(old_runs)):
             left = [run[metric] for run in old_runs]
@@ -211,7 +213,7 @@ def comparison(before, after, selectors, area=None):
 
             if not any(value is None for value in values):
                 yield label, metric, left, right
-            elif (metric == "pss_kib" or old_areas.get(key) in ("files", "panel", "swipe")) and all(
+            elif (metric == "pss_kib" or optional_resources) and all(
                 value is None for value in values
             ):
                 continue
