@@ -3,13 +3,14 @@
 //! Both only record state; `crate::scale::surface` turns it into a placement.
 
 use crate::handlers::*;
-use crate::scale::surface::{Geometry, Placement};
-use crate::state::PixelStorage;
+use crate::scale::surface::{Geometry, Placement, WHOLE_BUFFER};
+use crate::state::{PixelStorage, Surface};
 use wayland_protocols::wp::fractional_scale::v1::server::{
     wp_fractional_scale_manager_v1 as fractional_manager, wp_fractional_scale_v1 as fractional,
 };
 
 use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
+use wm_core::layout::Rect;
 
 /// Scale-related surface state: pending and committed geometry, and the
 /// protocol objects bound to the surface.
@@ -17,6 +18,7 @@ use wayland_protocols::wp::viewporter::server::{wp_viewport, wp_viewporter};
 pub struct SurfaceScale {
     pub pending: Geometry,
     pub current: Geometry,
+    pub(super) viewport_damage: Option<Rect>,
     pub viewport: Option<wp_viewport::WpViewport>,
     pub fractional: Option<fractional::WpFractionalScaleV1>,
     /// This commit's buffer is resampled, so importers must copy it.
@@ -45,6 +47,50 @@ impl SurfaceScale {
         self.current = self.pending;
 
         changed
+    }
+}
+
+impl Surface {
+    /// Resolve viewport damage against the buffer and geometry of this commit.
+    pub(super) fn commit_viewport_damage(&mut self) {
+        let geometry = self.scaling.pending;
+        let damage = self.scaling.viewport_damage.take();
+        let changed = geometry != self.scaling.current;
+
+        if let Some(damage) = damage {
+            let cached = self.sub.as_ref().and_then(|sub| sub.buffer.as_ref());
+            let buffer = self.pending.as_ref().or(cached).and_then(Option::as_ref);
+
+            let size = match buffer {
+                Some(buffer) => buffer
+                    .data::<super::shm::Buffer>()
+                    .map(|buffer| (buffer.w, buffer.h))
+                    .or_else(|| {
+                        buffer
+                            .data::<super::linux_dmabuf::Image>()
+                            .map(|image| (image.width, image.height))
+                    }),
+                None => Some(
+                    self.scaling
+                        .other
+                        .as_ref()
+                        .map_or((self.image_w, self.image_h), |image| {
+                            (image.width, image.height)
+                        }),
+                ),
+            };
+
+            if !changed
+                && let Some(damage) = size.and_then(|size| geometry.viewport_damage(damage, size))
+            {
+                self.damage.add(damage);
+                return;
+            }
+        } else if !changed || self.damage.is_empty() {
+            return;
+        }
+
+        self.damage.add(WHOLE_BUFFER);
     }
 }
 

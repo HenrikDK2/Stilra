@@ -13,6 +13,7 @@ use crate::curve::PQ_PEAK;
 use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform, apply};
 pub use sdr_pq::{SdrKernel, SdrPqRows};
+use std::sync::OnceLock;
 use table::Table;
 
 /// Bit offsets of red, green and blue in 8-bit-per-channel words.
@@ -146,6 +147,7 @@ pub struct Rows {
     straight_decode: Vec<f32>,
     encode: Table,
     tone: Option<Table>,
+    sdr_argb: OnceLock<Option<Box<[u8]>>>,
 }
 
 impl Transform {
@@ -166,6 +168,7 @@ impl Transform {
             format,
             kernel: None,
             over_kernel: None,
+            sdr_argb: OnceLock::new(),
             straight_decode: self.straight_decode_table(format),
             decode: (0..levels)
                 .map(|code| self.src.decode(code as f32 / (levels - 1) as f32))

@@ -101,7 +101,7 @@ libs/                shared libraries
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: capture lifecycle, procfs sampling, Perfetto merge, analysis
 scripts/             entry points behind `just` recipes, grouped by purpose
-  journey/           host and guest case workers, each with a private headless login
+  journey/           private host and guest logins, app interactions and frame assertions
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input

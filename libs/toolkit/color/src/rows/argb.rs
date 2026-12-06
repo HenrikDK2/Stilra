@@ -74,12 +74,54 @@ impl Rows {
     /// Preserve surface coverage in a premultiplied 8-bit destination image.
     pub fn argb8888(&self, src: &[u32], dst: &mut [u32], alpha: bool) {
         assert_eq!(src.len(), dst.len());
+
+        if let Some(codes) = self.sdr_argb.get_or_init(|| self.sdr_argb_lut()) {
+            for (&pixel, out) in src.iter().zip(dst) {
+                let [blue, green, red, coverage] = pixel.to_le_bytes();
+                let coverage = if alpha { coverage } else { 255 };
+                let start = usize::from(coverage) * 256;
+                let row = &codes[start..start + 256];
+                *out = u32::from_le_bytes([
+                    row[usize::from(blue)],
+                    row[usize::from(green)],
+                    row[usize::from(red)],
+                    coverage,
+                ]);
+            }
+
+            return;
+        }
+
         let convert = |pixel: u32| self.argb8888_pixel(pixel, alpha);
         convert_spans(src, dst, convert, |src, dst| {
             for (&pixel, out) in src.iter().zip(dst) {
                 *out = convert(pixel);
             }
         });
+    }
+
+    fn sdr_argb_lut(&self) -> Option<Box<[u8]>> {
+        let transform = &self.transform;
+
+        if self.format != super::PixelFormat::Argb8888
+            || !crate::icc_output::is_sdr_transform(transform)
+            || transform.matrix != crate::ID
+            || transform.src.white > transform.dst.peak.min(transform.dst.white)
+        {
+            return None;
+        }
+
+        // Channels remain independent when no tone map or gamut compression
+        // can run. Include coverage so translucent pixels retain the same rounding.
+        Some(
+            (0..256 * 256)
+                .map(|index| {
+                    let gray = (index & 255) * 0x0001_0101;
+                    let pixel = ((index >> 8) << ALPHA_SHIFT_8) | gray;
+                    self.argb8888_pixel(pixel, true) as u8
+                })
+                .collect(),
+        )
     }
 
     /// Converts one pixel to premultiplied ARGB8888, opaque unless `alpha` is set.

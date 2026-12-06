@@ -188,6 +188,8 @@ impl State {
             return;
         }
 
+        s.commit_viewport_damage();
+
         if let Some(sub) = s.sub.as_mut() {
             if let Some(buffer) = s.pending.take() {
                 sub.replace_buffer(buffer);

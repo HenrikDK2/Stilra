@@ -77,12 +77,24 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             width,
             height,
         } => {
-            let damage = surf
-                .scaling
-                .pending
-                .surface_damage_to_buffer((x, y, width, height));
-            surf.damage
-                .add(Rect::new(damage.0, damage.1, damage.2, damage.3));
+            if width <= 0 || height <= 0 {
+                return;
+            }
+
+            let damage = Rect::new(x, y, width, height);
+
+            if surf.scaling.pending.destination.is_some() {
+                let damage = damage.clip(Rect::new(0, 0, i32::MAX, i32::MAX));
+                surf.scaling.viewport_damage = Some(
+                    surf.scaling
+                        .viewport_damage
+                        .map_or(damage, |prior| prior.union(damage)),
+                );
+                return;
+            }
+
+            let damage = surf.scaling.pending.surface_damage_to_buffer(damage);
+            surf.damage.add(damage);
         }
         DamageBuffer {
             x,
