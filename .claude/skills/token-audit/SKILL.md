@@ -30,7 +30,7 @@ Implementation follow-up brief: fill AGENTS.md Work loop fields, including exact
 Keep source sessions read-only. Scratch space is `/tmp/token-audit/`. Measurement agents stop after returning findings.
 
 - Measure with `python3 -I` or `jq`. Never read a whole transcript.
-- Reuse `.claude/skills/token-audit/measure.py` if it exists. Otherwise write one consolidated script, and at the end save it there as a single file, under 300 lines, with a usage docstring. The lead commits it.
+- Reuse `.claude/skills/token-audit/measure.py`: `python3 -I measure.py --since <UTC ISO prefix> --paths <path list file>` prints JSON for lead (de-duplicated by message ID; forked transcripts replay history, so always pass `--since`) and per-Codex-session totals. Extend it in place, keep it one file under 300 lines with a usage docstring.
 - Lead and subagent usage: use the API `usage` fields (cache read, cache creation, input, output). De-duplicate by message ID. Codex: use `token_usage_record`. Elsewhere, chars/4, flagged as approximate.
 
 Measure for every session:
