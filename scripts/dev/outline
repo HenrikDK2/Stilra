@@ -1,3 +1,10 @@
 #!/usr/bin/env bash
 # Print line-numbered declarations (Rust, Python, shell, Markdown headings) for the given files.
-exec grep -nHE '^\s*((pub(\([a-z]+\))? )?(unsafe )?(async )?(fn|struct|enum|trait|impl|mod|const|static|type|macro_rules!) |(async )?def |class |[a-z_]+\(\) *\{|#{1,4} )' "$@"
+# One file prints bare "line:text" rows; several files prefix each row with its path.
+if [ "$#" -eq 1 ]; then
+    prefix=-h
+else
+    prefix=-H
+fi
+
+exec grep -n "$prefix" -E '^\s*((pub(\([a-z]+\))? )?(unsafe )?(async )?(fn|struct|enum|trait|impl|mod|const|static|type|macro_rules!) |(async )?def |class |[a-z_]+\(\) *\{|#{1,4} )' "$@"
