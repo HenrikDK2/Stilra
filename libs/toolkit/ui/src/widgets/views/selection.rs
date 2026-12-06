@@ -118,7 +118,7 @@ impl ItemSelection {
         let style = if centered {
             Style::new(13, 500)
         } else {
-            Style::new(13, 450)
+            Style::new(13, 400)
         };
         let scale = brush.painter.scale();
         let Some(label) = brush.text.ellipsized(value, style, area, scale) else {

@@ -71,7 +71,7 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
     if !action.is_empty() {
         let hint = Rect::new(0, 51, 74, 22);
         brush.painter.fill(hint, 8, card);
-        brush.caption(action, Style::new(12, 600), hint, brush.theme.text1);
+        brush.caption(action, Style::new(12, 400), hint, brush.theme.text1);
     }
 }
 

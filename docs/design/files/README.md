@@ -8,7 +8,7 @@ Ctrl+L opens the editable path. Enter navigates and Tab completes a directory. B
 
 ## Details and grid
 
-Details view uses sortable columns, thin separators and full-row hover. Both views select the artwork with a subtle rounded backing and the filename with an accent pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
+Details view uses regular-weight labels, sortable columns, thin separators and full-row hover. Both views select the artwork with a subtle rounded backing and the filename with an accent pill. The artwork scales on press and returns to size as selection fades in over 150 ms on release. Reduced motion applies selection immediately. Grid rows show up to two filename lines. Grid columns scale with the icons, keep a 16-logical-pixel gutter and center the leftover space. Use the header icons or Ctrl+1/Ctrl+2 to switch views. The grid background menu offers sorting.
 
 ![Dark details view showing the sidebar, path and rows](main.png)
 
@@ -16,7 +16,7 @@ Details view uses sortable columns, thin separators and full-row hover. Both vie
 
 ## Drag feedback
 
-During a file drag, the grabbed item's thumbnail, AppImage art or theme icon follows the pointer. Multiple items add a neutral stack with a soft shadow and an accent count badge. A label shows the current action and a focus outline marks an accepting folder, sidebar row, breadcrumb or file pane. Hovering over a folder opens it after one second.
+During a file drag, the grabbed item's thumbnail, AppImage art or theme icon follows the pointer. Multiple items add a neutral stack with a soft shadow and an accent count badge. A regular-weight label shows the current action and a focus outline marks an accepting folder, sidebar row, breadcrumb or file pane. Hovering over a folder opens it after one second.
 
 ![Drag feedback at 1.15 showing the thumbnail, count badge, Move label and target outline](drag.png)
 

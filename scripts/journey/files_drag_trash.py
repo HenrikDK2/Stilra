@@ -236,6 +236,19 @@ def open_path(desktop, path, listed):
     listed(path)
 
 
+def ink_size(frame):
+    points = [
+        (x, y)
+        for y in range(frame.height)
+        for x in range(frame.width)
+        if min(frame.pixel(x, y)) >= 128
+    ]
+    assert points, "Label ink is missing"
+    x, y = zip(*points)
+
+    return max(x) - min(x) + 1, max(y) - min(y) + 1
+
+
 def move_files(desktop, source, listed, trace):
     desktop.step("see a neutral drag stack, count badge and highlighted accepting folder")
     folder = source / "Drop"
@@ -268,6 +281,13 @@ def move_files(desktop, source, listed, trace):
     # The accepting row can cross behind the drag surface. Below it, only the badge is accent.
     assert FOCUS not in frame.crop(599, 146, 90, 51).data, "Drag stack has a focus outline"
     save_preview(desktop, frame, "drag", (240, 80, 550, 125))
+
+    desktop.step("see Inter Regular in the Drop row and Move chip")
+    # At 1.15 Inter's lowercase descender and the Move cap are distinct from the old fallback.
+    row_ink = ink_size(frame.crop(412, 103, 47, 30))
+    move_ink = ink_size(frame.crop(614, 174, 60, 21))
+    assert row_ink == (32, 14), f"Drop label ink is {row_ink}"
+    assert move_ink[0] in (34, 35) and move_ink[1] in (10, 11), f"Move chip ink is {move_ink}"
 
     with DirectoryEvents(folder, MOVED_TO) as events:
         desktop.pointer("button left up")

@@ -202,7 +202,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
-| `files/drag-and-drop` including thumbnail, neutral stack, accent count and drop-target pixels at 1.15 | files-trash |
+| `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | `files/delete-permanently` | files-trash |
 | `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
 | `files/compress-extract` | files-trash |
