@@ -7,6 +7,5 @@ impl crate::State {
         }
 
         self.live.tick();
-        content.dock.reap();
     }
 }

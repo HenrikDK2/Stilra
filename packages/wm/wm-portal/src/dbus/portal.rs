@@ -321,7 +321,7 @@ impl Portal {
             Some(Awaiting::Revoke(step)) => revoke::reply(&mut self.bus, step, reply),
             Some(Awaiting::Scope { unit }) => {
                 if reply.kind == Kind::Error {
-                    stilra_log::warn!(
+                    stilra_log::debug!(
                         "app",
                         "wm-portal: scope {unit} failed: {:?}",
                         reply.error_name

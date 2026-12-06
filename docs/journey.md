@@ -30,6 +30,7 @@ window-supplied icon that takes priority over that embedded icon.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
+It launches foot from the dock and closes it after restarting the panel.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.
@@ -183,6 +184,7 @@ overrides the wide default.
 | `files/removable` | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |
+| `files/run-survives-close` | files-trash |
 | `files/scroll-retained-rows` | files-trash |
 | `files/thumbnails` | files-trash |
 | `files/trash` | files-trash |
@@ -203,6 +205,7 @@ overrides the wide default.
 | `panel/dashboard` | panel-dashboard |
 | `panel/dock` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
+| `panel/dock-survives-restart` | panel-dashboard |
 | `panel/media` | panel-dashboard |
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |
@@ -243,6 +246,7 @@ overrides the wide default.
 | `systemctl soft-reboot` starts a new greeter on the same kernel before real keyboard login | soft reboot at the greeter, authenticate at the greeter |
 | Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
 | Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
+| Foot survives stopping the Files service and its scope stops at logout | keep a Files terminal after stopping its launcher service |
 | Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |
 | The virtio display delivers presentation feedback after a commit with no new damage | present without surface damage |
 | The lock takes keyboard focus and the user's password unlocks it | lock and unlock session |

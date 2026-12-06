@@ -14,11 +14,13 @@ use wayland_client::{
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1::KeyboardInteractivity;
 
 stilra_wlclient::delegate_core!(State);
+stilra_wlclient::delegate_activation!(State);
 stilra_wlclient::delegate_layer!(State);
 wayland_client::delegate_dispatch!(State:
     [wayland_client::protocol::wl_output::WlOutput: u32] => Outputs);
 
 pub(crate) struct State {
+    pub(crate) activation: Option<stilra_wlclient::activation::Activation<State>>,
     pub(crate) blur: blur::Blur,
     pub(crate) desktop: desktop::Desktop,
     pub(crate) live: live::Capture,
@@ -39,6 +41,7 @@ pub(crate) struct State {
 impl State {
     pub(crate) fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
         let mut state = Self {
+            activation: stilra_wlclient::activation::Activation::bind(globals, queue),
             blur: Default::default(),
             desktop: Default::default(),
             live: live::Capture::new(),

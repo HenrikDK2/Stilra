@@ -33,6 +33,7 @@ pub(super) enum FirstFrame {
 }
 
 pub(super) struct Window {
+    pub activation: Option<wl::activation::Activation<App>>,
     pub role: wl::Window,
     pub shell: DesktopShell<App>,
     pub target: DamageSurface,
@@ -46,6 +47,7 @@ pub(super) struct Window {
 
 impl Window {
     pub fn new(globals: &Globals, queue: QueueHandle<App>) -> Result<Self, Error> {
+        let activation = wl::activation::Activation::bind(globals, &queue);
         let shell = DesktopShell::bind(globals, queue)?;
         let builder = wl::Window::builder()
             .app_id("files")
@@ -70,6 +72,7 @@ impl Window {
         }
 
         Ok(Self {
+            activation,
             role,
             shell,
             target,
@@ -84,6 +87,7 @@ impl Window {
 }
 
 wl::delegate_core!(App);
+wl::delegate_activation!(App);
 wl::delegate_registry!(App);
 wl::delegate_scaling!(App);
 wl::delegate_xdg!(App);

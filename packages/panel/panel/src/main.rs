@@ -153,7 +153,7 @@ fn run() -> Result<()> {
 
             let mut content = content.borrow_mut();
             state.prune_tray_menu(content.services.tray.as_mut());
-            state.apply_rail_actions(&mut content.dock, path.as_deref());
+            state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;

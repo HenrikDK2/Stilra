@@ -155,6 +155,7 @@ scripts/journey/files_scroll.py
 scripts/journey/files_views.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
+scripts/journey/launch_survival.py
 scripts/journey/network_secrets.py
 scripts/journey/panel_cases.py
 scripts/journey/panel_tray.py

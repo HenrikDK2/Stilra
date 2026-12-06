@@ -10,6 +10,9 @@ use std::{
 
 use crate::syscall::{F_GETFL, F_SETFD, F_SETFL, O_NONBLOCK, check, fcntl, setsid};
 
+mod detach;
+pub use detach::spawn_orphan;
+
 /// Keep an owned duplicate alive through fork and pass its number to the child.
 pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {
     let owned = fd.as_fd().try_clone_to_owned()?;

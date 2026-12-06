@@ -14,6 +14,8 @@ use stilra_sys::inherit::new_session;
 
 use super::{AppChild, DesktopEntry};
 
+mod independent;
+
 /// Tests whether a path names a regular file with an executable bit.
 ///
 /// ```
@@ -199,17 +201,17 @@ impl Launch {
         }
     }
 
-    /// Runs an absolute file path in its containing directory in a new session.
+    /// Runs an absolute file path in its containing directory.
     /// At spawn, a regular AppImage without any execute bits receives owner execute permission.
     ///
     /// ```no_run
     /// use std::path::Path;
     /// use stilra_desktop::Launch;
-    /// let child = Launch::file(Path::new("/home/me/Desktop/Editor.AppImage")).spawn()?;
+    /// Launch::file(Path::new("/home/me/Desktop/Editor.AppImage")).spawn_independent()?;
     /// # Ok::<(), std::io::Error>(())
     /// ```
     pub fn file(path: &Path) -> Self {
-        let mut launch = Self::new(path).detached();
+        let mut launch = Self::new(path);
         launch.grant_app_image_execute = is_app_image(path);
 
         if let Some(directory) = path.parent() {
@@ -286,12 +288,9 @@ impl Launch {
         self
     }
 
-    /// Start an app and capture its output when the process logger is active.
-    pub fn spawn(&mut self) -> io::Result<AppChild> {
-        let program = self.command.get_program();
-
+    fn prepare_file(&self) -> io::Result<()> {
         if self.grant_app_image_execute {
-            let path = Path::new(program);
+            let path = Path::new(self.command.get_program());
             let metadata = path.metadata()?;
             let mut permissions = metadata.permissions();
 
@@ -308,6 +307,24 @@ impl Launch {
             }
         }
 
+        Ok(())
+    }
+
+    /// The desktop ID, falling back to the program's basename.
+    pub fn id(&self) -> &str {
+        let program = self.command.get_program();
+        let fallback = Path::new(program).file_name().unwrap_or(program);
+
+        self.app_id
+            .as_deref()
+            .or_else(|| fallback.to_str())
+            .unwrap_or("app")
+    }
+
+    /// Start an app and capture its output when the process logger is active.
+    pub fn spawn(&mut self) -> io::Result<AppChild> {
+        self.prepare_file()?;
+        let program = self.command.get_program();
         let fallback_id = Path::new(program)
             .file_name()
             .unwrap_or(program)

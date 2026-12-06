@@ -1,5 +1,5 @@
-use crate::{Applications, Children, Launch};
-use std::{collections::HashMap, io};
+use crate::{Applications, Launch};
+use std::collections::HashMap;
 
 /// One application and the window app IDs that resolve to it.
 ///
@@ -35,7 +35,6 @@ pub struct AppGroups {
     resolved: HashMap<String, Option<String>>,
     /// Desktop file ID to its display name.
     names: HashMap<String, String>,
-    children: Children,
 }
 
 impl Default for AppGroups {
@@ -50,7 +49,6 @@ impl AppGroups {
             applications,
             resolved: HashMap::new(),
             names: HashMap::new(),
-            children: Children::default(),
         }
     }
 
@@ -107,20 +105,9 @@ impl AppGroups {
         slots
     }
 
-    /// Starts the app detached. Returns false if the desktop entry or command is absent.
-    pub fn launch(&mut self, key: &str) -> io::Result<bool> {
-        let Some(mut launch) = self
-            .applications
-            .find(key)
-            .and_then(|entry| entry.launch(&[]))
-            .map(Launch::detached)
-        else {
-            return Ok(false);
-        };
-
-        self.children.spawn(&mut launch)?;
-
-        Ok(true)
+    /// Prepare a dock launch from its desktop entry.
+    pub fn launch(&self, key: &str) -> Option<Launch> {
+        self.applications.find(key)?.launch(&[])
     }
 
     /// Rescans the installed applications after one was added, changed or removed.
@@ -128,11 +115,6 @@ impl AppGroups {
         self.applications = Applications::installed();
         self.resolved.clear();
         self.names.clear();
-    }
-
-    /// Collects exited launches.
-    pub fn reap(&mut self) {
-        self.children.reap();
     }
 
     fn resolve(&mut self, app_id: &str) -> Option<String> {

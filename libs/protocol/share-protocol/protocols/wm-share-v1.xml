@@ -314,7 +314,7 @@
 
     <event name="scope_request">
       <description summary="move a launched app into an app scope">
-        Sent after wm spawns a start command (phase1 Session environment). The
+        Sent after wm spawns an app command. The
         portal calls systemd StartTransientUnit for app-wm-desktop_id-n.scope
         with PIDs = pid.
       </description>

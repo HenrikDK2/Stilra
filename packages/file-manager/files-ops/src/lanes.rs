@@ -9,7 +9,7 @@ use stilra_app::{
     priority_lanes::{Job, PriorityLanes},
 };
 
-use stilra_desktop::{AppChild, Launch};
+use stilra_desktop::Launch;
 use stilra_sys::inotify::DirectoryWatch;
 
 use crate::{
@@ -34,7 +34,7 @@ pub enum Reply {
         token: u64,
         result: Loaded,
     },
-    Started(io::Result<AppChild>),
+    Started(io::Result<()>),
     DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
 }
@@ -59,7 +59,7 @@ impl Lanes {
         let workers = results.workers();
         let mut engine = Engine::default();
         let operations = workers.lane("files-operations", 8, move |work| match work {
-            Work::Launch(mut launch) => Reply::Started(launch.spawn()),
+            Work::Launch(launch) => Reply::Started(launch.spawn_independent()),
             Work::SetDefault(mime, app) => {
                 Reply::DefaultSaved(stilra_desktop::MimeHandlers::set_default(&mime, &app))
             }

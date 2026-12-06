@@ -249,10 +249,25 @@ in pkgs.testers.nixosTest {
             machine.send_key("shift")
             event(r"wl_keyboard[@#]\d+\.key, \(\d+, \d+, 42, 1\)",
                   "_SYSTEMD_USER_UNIT=files-test.service", after)
+        with subtest("keep a Files terminal after stopping its launcher service"):
+            guard.begin("launch a terminal from Files", kms_rules)
+            after = after_now()
+            machine.send_key("ctrl-alt-t")
+            event(r'app_id=Some\("foot"\).*msg=first map', after)
+            foot_pid = machine.succeed("pgrep -u alice -x foot").strip()
+            assert foot_pid.isdecimal(), foot_pid
+            machine.succeed(manager + " stop files-test.service")
+            machine.succeed("kill -0 " + foot_pid)
+            foot_scope = machine.succeed(
+                manager + " list-units --plain --no-legend 'app-wm-foot-*.scope' | awk '{print $1}'"
+            ).strip()
+            assert re.fullmatch(r"app-wm-foot-[0-9a-f]{16}\.scope", foot_scope), foot_scope
+            machine.succeed(manager + " is-active --quiet " + foot_scope)
         with subtest("cancel and authenticate pkexec"):
             guard.begin("cancel and authenticate pkexec", kms_rules)
+            after = after_now()
             machine.send_key("meta_l-ret")
-            event(r'app_id=Some\("foot"\).*msg=first map')
+            event(r'app_id=Some\("foot"\).*msg=first map', after)
             for cancel, status in ((True, 126), (False, 0)):
                 after = after_now()
                 machine.send_chars("journey-authorize\n")
@@ -288,6 +303,7 @@ in pkgs.testers.nixosTest {
             remaining = manager_environment()
             machine.fail(manager + " is-active --quiet stilra-session.target")
             machine.fail(manager + " is-active --quiet graphical-session.target")
+            machine.fail(manager + " is-active --quiet " + foot_scope)
             changed = {name: (baseline.get(name), remaining.get(name))
                        for name in sorted(baseline.keys() | remaining.keys())
                        if baseline.get(name) != remaining.get(name)}

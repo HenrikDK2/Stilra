@@ -61,6 +61,7 @@ libs/                shared libraries
     disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes and byte-for-byte verification on open descriptors
     sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls and native pixel kernels
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
+      src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
     os/              lib `stilra-os`: XDG base dirs, atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
@@ -74,6 +75,7 @@ libs/                shared libraries
     dbus/            lib `stilra-dbus`: D-Bus wire client, optional Unix FD passing, object server and RTKit requests
     pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec and client-node state machine
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
+      src/activation.rs  asynchronous activation tokens for client launchers
   toolkit/
     image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
       examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
@@ -88,6 +90,7 @@ libs/                shared libraries
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
+      src/launch/independent.rs and src/scope.rs  independent desktop app launches and systemd scopes
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
     tray/            lib `stilra-tray`: session-scoped StatusNotifier watcher, host, item snapshots and activation
@@ -114,6 +117,7 @@ libs/                shared libraries
     profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
+    launch_survival.py  app lifetime across Files and panel exits
     apps.py          terminal, launcher, browser and application logs
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale

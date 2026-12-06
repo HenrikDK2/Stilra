@@ -19,6 +19,7 @@ from files_fixture import (
 )
 from files_scroll import scroll_retained_rows
 from files_views import edit_path, inspect_views
+from launch_survival import install_run_app, keep_run_app
 from shell_cases import changed
 
 
@@ -300,6 +301,7 @@ def files(desktop):
     corrupt_archive(broken / "broken.zip")
     appimages = desktop.home / "03-AppImages"
     fixture_appimages(appimages)
+    install_run_app(desktop.home)
     fixture_icon_theme(desktop.home / ".icons/Papirus-Dark")
     config = desktop.home / "files-journey.conf"
     config.write_text(
@@ -356,6 +358,7 @@ def files(desktop):
             operate(desktop, folder, image, target, listed, trace)
             archives(desktop, folder, target, broken, listed, trace)
             removable(desktop, images, listed, trace)
+            keep_run_app(desktop, open_home_folder, listed, process)
         finally:
             process.terminate()
             process.wait(timeout=10)
