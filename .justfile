@@ -1,3 +1,6 @@
+# Recipes print their own results; just does not echo each command line first.
+set quiet := true
+
 # Build the stripped release binary.
 build:
     @cargo build --quiet --locked --release
