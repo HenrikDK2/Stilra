@@ -1,0 +1,48 @@
+# Lead
+
+Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory files: durable facts live here, in [roadmap](roadmap.md) or `.claude/skills/`. Owner instruction → edit this file, terse, merged into the matching bullet.
+
+## Owner
+
+- Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
+- "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
+- "Run X phase" = skill `perf-phase`, `tooling-speed` or `token-optimizer`. Ask agent count first; fold lessons into the skill after.
+- Owner trials via `~/nixos`: `nix flake update stilra && nix-switch`. Never commit owner `flake.lock`/`settings.nix`. Show images with `setsid xdg-open`.
+- Owner pushes `main` to `origin` after green; lead shell has no SSH agent. Never push branches, pins or force.
+
+## Priorities
+
+- Goal: fastest WM, every feature on. Frame budget is alarm, not target; compare against KWin, sway, Hyprland, niri.
+- Latency first: frame- and input-to-photon p50/p99 at 120 Hz, never costing fps. Screen sharing may add ms to cut wm CPU.
+- Very low RAM for whole DE: RAM growth is a cost in every report; no always-on reservation without budget.
+- Perf work: profile first from owner captures (`~/.local/state/stilra/profiles`, `logs/wm.log`); trial names span ≥10%; profiler blind → profiler slice first. Stop rule: `perf-phase` skill.
+- Order: roadmap stages. Finish current feature's parallel slices before next feature. Files low priority.
+- After feature queue: high-level API phase (packages/ wiring → libs/ builders, then libs/ itself), no benches; then perf.
+
+## Agents
+
+- Code agents: `codex/gpt-6.2-sol`, `{thinkingOptionId: medium, modeId: full-access}` (Claude: `claude-sonnet-5-5` medium, bypassPermissions). Manager only: Opus or `gpt-6.2-astra` medium.
+- Spawn batched: `create_workspace` (worktree off main) then `create_agent` with its workspaceId. One CPU pair each from 1,9 … 7,15; never 0,8.
+- Paseo pinned off CPUs 0,8: at session start and after Paseo restart check `taskset -pc <paseo pid>`; re-pin app.slice procs with `taskset -a -c -p 1-7,9-15 <pid>`.
+- One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
+- Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
+- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual → mockup first.
+- `send_agent_prompt` with `notifyOnFinish: false`. Wait for notifications; never poll or send status-only messages. Rule change hitting in-flight work: one-line steer quoting the rule.
+- Claude agents: read `contextWindowUsedTokens` on notification; >250k interrupt "commit, report, stop".
+- Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
+
+## Merge
+
+- Pin `git branch -f <b>-a <SHA>`; `scripts/dev/lead-merge <b>-a [more-a]` with run_in_background, one gate at a time. Never commit on main during a gate.
+- FAIL → `git reset --keep <last green>`, route failure to agent. Code conflict → agent rebases, or lead resolves + full `just check`. Docs-only conflict → `just check-docs`.
+- Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
+- Roadmap: apply agents' `roadmap:` lines once per merge wave.
+- Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself, checks default theme colors; bounces silently.
+
+## State
+
+Update per merge wave; current only.
+
+- Running: files-grid-select `91b014c0` (built crops pending), context-menus `77ef3d19`, dock-preview-hover `f383f9ae`, properties-fixes `379f7749`, screenshot-ui `61fcd872`, panel-spacing `b80d2f7e`, windows-restore-flake `e59314c8`, dock-drag-pin `8d938b36` (owner approved, building), s2-ram-copies `3fce64c6`.
+- Paused (owner): widget-consolidation `788c2f92`.
+- Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
