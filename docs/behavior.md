@@ -462,7 +462,9 @@ Vulkan samples cropped or scaled 8-bit RGB DMA-BUF viewports in the scene pass w
 
 `wp_color_manager_v1` version 1 accepts named parametric descriptions with perceptual intent. Surface commits apply color state, including synchronized subsurface commits. Unset and XWayland surfaces use SDR sRGB. Preferred descriptions follow the output, initially SDR sRGB.
 
-On SDR outputs, Vulkan samples GPU-only packed 8-bit RGB dma-bufs in place when conversion is a gamma 2.2 reference-white adjustment. The shader scales premultiplied RGB and preserves alpha. HDR output, window captures that read surface pixels and descriptions that need gamut or tone mapping use the copier for these color-managed surfaces.
+Relative RGB surface colors map their reference white to the output reference white on SDR and HDR outputs. PQ and HLG retain their luminance mapping. Explicit mastering and content light levels retain their declared luminances.
+
+On SDR outputs, Vulkan samples GPU-only packed 8-bit RGB dma-bufs in place when the surface uses sRGB primaries and gamma 2.2 and needs no tone mapping. HDR output, window captures that read surface pixels and descriptions that need gamut or tone mapping use the copier for these color-managed surfaces.
 
 `output { icc = PATH }` reads an ICC v2/v4 RGB display profile at startup and on config reload. Paths expand `~`. Matrix/TRC profiles use the measured primaries and white balance. SDR also applies the per-channel response relative to gamma 2.2. HDR keeps the PQ transfer.
 

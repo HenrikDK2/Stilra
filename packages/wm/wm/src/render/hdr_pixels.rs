@@ -24,7 +24,7 @@ impl Output {
             .as_ref()
             .is_none_or(|o| o.dst != dst || o.ten != ten || o.options != options)
         {
-            let t = Transform::new(&src, &dst, options);
+            let t = Transform::from_surface(&src, &dst, options);
             let rows = (if ten { t.rows10() } else { t.rows() })
                 .with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
             *cache = Some(Self {

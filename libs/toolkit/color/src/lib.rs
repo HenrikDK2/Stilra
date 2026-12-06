@@ -58,6 +58,22 @@ pub struct Transform {
 }
 
 impl Transform {
+    /// Convert surface content with relative RGB white anchored to output white.
+    ///
+    /// ```
+    /// use stilra_color::{ColorDescription, Options, Transform};
+    /// let output = ColorDescription::default();
+    /// let source = output.with_reference_white(80.);
+    /// assert!(Transform::from_surface(&source, &output, Options::default()).is_identity());
+    /// ```
+    pub fn from_surface(src: &ColorDescription, dst: &ColorDescription, options: Options) -> Self {
+        Self::new(
+            &src.with_reference_white(dst.luminance.reference_white),
+            dst,
+            options,
+        )
+    }
+
     /// Requires finite physical luminances and nonsingular RGB primaries.
     pub fn new(src: &ColorDescription, dst: &ColorDescription, options: Options) -> Self {
         let mut matrix = conversion(src.primaries, dst.primaries);
