@@ -13,8 +13,8 @@ sys.dont_write_bytecode = True
 import bench_paths
 from bench_build import build_snapshot, cargo_target_directory, snapshot_argument
 from bench_deadline import claim_timed
-from bench_report import report
-from bench_stage2 import capture_rows, make_report, write_report, REPEATS, SAMPLES
+from bench_report import report, write_report
+from bench_stage2 import capture_rows, make_report, REPEATS, SAMPLES
 from bench_suite import MINIMAL_SAMPLES, area_arguments
 
 SCRIPTS = Path(__file__).parent

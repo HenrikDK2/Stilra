@@ -29,7 +29,7 @@ stay off inside the sandbox. Profile only the rows under investigation.
 
 - `WM_PROFILE=/tmp/journey-profile nix develop -c just journey terminal`
 - `WM_PROFILE=/tmp/bench-profile nix develop -c just bench quick --area input`
-- `WM_PROFILE=/tmp/stage2-profile nix develop -c just bench-stage2 --area input --only keys --output /tmp/stage2.json`
+- `WM_PROFILE=/tmp/stage2-profile nix develop -c just bench-stage2 --only keys --output /tmp/stage2.json`
 - `WM_PROFILE=/tmp/ab-profile nix develop -c just bench-ab A B client-commit` with prepared releases under `.target`.
 - `WM_PROFILE=/tmp/session-profile nix develop -c just session run foot`
 
