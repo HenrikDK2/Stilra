@@ -28,12 +28,25 @@ configuration paths and perf symbols. Review it before sharing.
   can overlap. A reported latency reaches observed presentation, with hardware
   input and panel scanout outside that measurement.
 - Set `STILRA_PROFILE=1` before login to record continuously. Each producer
-  retains up to 32,768 events per thread lane with up to 16 lanes per process.
+  retains up to 65,536 events per shared thread lane with up to 16 shared lanes
+  per process. The compositor's main thread has a private 1,048,576-event lane.
   The producer writes its trace on request. A raw `dump` on
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.profile` snapshots retained events while
   recording continues. Starting a new capture clears its history.
   `overwritten_events` counts older events replaced in each ring.
   `dropped_events` counts other producer losses.
+- Presentation cadence compares observed distinct presentations per second
+  with configured refresh. After overwrite, the report also estimates the
+  rate across the retained main-loop tail. KMS poll spans report time with no
+  repaint demand, time awaiting a flip or vblank, and time paced by the
+  repaint timer. Older captures without these spans leave wait time unknown.
+- Deadline evidence can name dispatch, commit scheduling, readback or CPU
+  scaling ahead of compose. Presentation slip records a late flip after
+  observed on-time submission and GPU completion. Stale content can appear
+  on an on-time flip. Missing evidence remains unobserved.
+- The longest CPU scale and readback spans link to their surface and buffer
+  metadata. GPU clock findings flag slow frames near core samples below half
+  the observed peak. Sampling establishes timing overlap.
 - Nested presentation uses timestamps from the host's Wayland presentation
   protocol when the host uses `CLOCK_MONOTONIC`.
 - Commit rates count compositor-applied generations. Commit latency uses

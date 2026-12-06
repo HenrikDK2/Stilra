@@ -210,6 +210,7 @@ def clock_summary(samples, frames):
     result = {}
 
     for device, rows in by_device.items():
+        rows.sort(key=lambda row: row["mono_ns"])
         stamps = [row["mono_ns"] for row in rows]
         groups = defaultdict(list)
 
@@ -218,7 +219,8 @@ def clock_summary(samples, frames):
             index = bisect_right(stamps, timestamp) - 1
 
             if index >= 0 and timestamp - stamps[index] <= INTERVAL_NS * 2:
-                group = "slow" if frame_time(frame) >= slow_cutoff["p99"] else "other"
+                slow = frame.get("missed_vblank") or frame_time(frame) >= slow_cutoff["p99"]
+                group = "slow" if slow else "other"
                 groups[group].append(rows[index])
 
         result[device] = {
@@ -233,6 +235,28 @@ def clock_summary(samples, frames):
         }
 
     return result
+
+
+def clock_findings(groups, samples):
+    peaks = defaultdict(int)
+
+    for row in samples:
+        device = row["device"]
+        peaks[device] = max(peaks[device], row["core_mhz"] or 0)
+
+    for device, rows in groups.items():
+        slow = rows.get("slow", {})
+        core = slow.get("core_mhz")
+        peak = peaks[device]
+
+        if core and core["p50"] < peak / 2:
+            yield {
+                "kind": "gpu-clock",
+                "cause": "low-gpu-clock",
+                "evidence": f"GPU {device} core median was {core['p50']} MHz near "
+                f"{core['samples']} slow frames (capture peak {peak} MHz). "
+                "Clock samples show coincidence.",
+            }
 
 
 def summarize(events, surfaces, frames, samples, duration):

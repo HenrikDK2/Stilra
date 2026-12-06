@@ -72,6 +72,8 @@ impl State {
     }
 
     pub(crate) fn schedule_commits(&mut self) -> std::io::Result<()> {
+        let _schedule = stilra_trace::profile::span!("commit-schedule");
+
         if !self.commit_scheduler.queued {
             return Ok(());
         }

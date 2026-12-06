@@ -6,6 +6,9 @@ from itertools import chain, pairwise
 
 from .resources import delta, gpu_memory, intervals
 from .gpu_clients import gpu_pass, observed
+from .repaint import WORK
+
+REPAINT_EVENTS = WORK.keys() | {"repaint-wait", "surface-applied", "surface-buffer"}
 
 
 def counter(name, ns, pid, args):
@@ -92,6 +95,9 @@ def exports(paths, dropped, overwritten, applied, attribution):
         gpu_lane = None
 
         for event in data["traceEvents"]:
+            if path.name == "wm.trace.json" and event.get("name") in REPAINT_EVENTS:
+                attribution["repaint"].append(event)
+
             if path.name == "wm.trace.json" and event.get("name") in (
                 "key-dispatch",
                 "key-delivery-surface",

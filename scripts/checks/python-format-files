@@ -194,6 +194,7 @@ libs/support/profile/stilra_profile/perf.py
 libs/support/profile/stilra_profile/phases.py
 libs/support/profile/stilra_profile/proc.py
 libs/support/profile/stilra_profile/record.py
+libs/support/profile/stilra_profile/repaint.py
 libs/support/profile/stilra_profile/report.py
 libs/support/profile/stilra_profile/resources.py
 libs/support/profile/stilra_profile/rolling.py

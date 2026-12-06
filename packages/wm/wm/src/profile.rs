@@ -104,7 +104,8 @@ impl Control {
             return;
         }
 
-        profile::register_control_thread();
+        // The live compositor produced about 488,000 events in 30 seconds.
+        profile::register_control_thread(1_048_576.try_into().unwrap());
 
         if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
             profile::start();

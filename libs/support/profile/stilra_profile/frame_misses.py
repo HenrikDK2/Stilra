@@ -12,11 +12,15 @@ CAUSE_STAGES = {
     "kms-commit": {"KMS commit", "KMS test"},
     "scheduling": {"runnable off CPU"},
     "deadline-plan": {"repaint wake delay"},
+    "unobserved": {"vblank overrun"},
     "idle": set(),
 }
 
 
 def intervals(frame):
+    if frame.get("cause_span_ns") is not None:
+        yield frame["primary_cause"], frame["cause_span_ns"]
+
     pairs = {
         "input to flip": ("input_arrival_ns", "presented_ns"),
         "repaint wake delay": ("repaint_deadline_ns", "repaint_wake_ns"),
@@ -54,6 +58,9 @@ def summary(frames):
 def output(frames):
     durations = defaultdict(list)
     causes = Counter(frame["primary_cause"] for frame in frames if frame.get("primary_cause"))
+    vblank_causes = Counter(
+        frame.get("primary_cause") for frame in frames if frame.get("missed_vblank")
+    )
     missed = sum(causes.values())
     surfaces = defaultdict(Counter)
     spans = defaultdict(list)
@@ -64,7 +71,7 @@ def output(frames):
         for stage, elapsed in intervals(frame):
             durations[stage].append(elapsed)
 
-            if cause and stage in CAUSE_STAGES.get(cause, {"vblank overrun"}):
+            if cause and stage in CAUSE_STAGES.get(cause, {cause}):
                 spans[cause].append((elapsed, stage, frame["frame"]))
 
         if cause and frame.get("oldest_surface_id") is not None:
@@ -89,6 +96,7 @@ def output(frames):
             {
                 "cause": cause,
                 "count": count,
+                "missed_vblanks": vblank_causes[cause],
                 "share": count / missed,
                 "surfaces": surfaces[cause].most_common(3),
                 "spans": sorted(spans[cause], reverse=True)[:3],
@@ -119,8 +127,9 @@ def markdown(outputs):
             lines.extend(
                 [
                     "",
-                    "| Primary cause | Count | Share | Surfaces (frames) | Longest spans (frame) |",
-                    "|---|---:|---:|---|---|",
+                    "| Primary cause | Count | Vblank misses | Share | Oldest surfaces (frames) "
+                    "| Longest spans (frame) |",
+                    "|---|---:|---:|---:|---|---|",
                 ]
             )
 
@@ -130,8 +139,8 @@ def markdown(outputs):
                 f"{stage} {ns / 1e6:.2f} ms ({frame})" for ns, stage, frame in cause["spans"]
             )
             lines.append(
-                f"| {cause['cause']} | {cause['count']} | {cause['share']:.1%} | "
-                f"{surfaces} | {spans} |"
+                f"| {cause['cause']} | {cause['count']} | {cause['missed_vblanks']} | "
+                f"{cause['share']:.1%} | {surfaces} | {spans} |"
             )
 
         if row["stages_ns"]:

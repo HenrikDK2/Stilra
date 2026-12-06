@@ -30,6 +30,7 @@ def capture(session, cutoff, *, trigger=None, scenario=False, directory=None):
         "os_release": os.uname().release,
         "missing_component_dumps": session.finish_components(components, directory),
         "duration_ns": end - cutoff,
+        "start_mono_ns": cutoff,
         "collector_cpu_percent": 0,
         "clock_ticks": TICKS,
         "trigger": trigger,

@@ -94,6 +94,7 @@ def run(sampler, output, listener, directory, deadline, ready, gpu, gpu_output):
     cpu_ns = time.process_time_ns() - cpu_begin
 
     return stop_client, {
+        "start_mono_ns": begin,
         "duration_ns": elapsed,
         "collector_cpu_ns": cpu_ns,
         "collector_cpu_percent": 100 * cpu_ns / elapsed,

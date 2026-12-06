@@ -14,7 +14,7 @@ static RINGS: OnceLock<[Ring; LANES]> = OnceLock::new();
 static CONTROL: LazyLock<Mutex<Control>> = LazyLock::new(|| Mutex::new(Control::default()));
 static UNREGISTERED_DROPS: AtomicUsize = AtomicUsize::new(0);
 static NEXT_THREAD: AtomicUsize = AtomicUsize::new(1);
-static CONTROL_THREAD: OnceLock<ThreadId> = OnceLock::new();
+static CONTROL_THREAD: OnceLock<(ThreadId, usize)> = OnceLock::new();
 
 struct Ring {
     samples: Mutex<Lane>,
@@ -28,20 +28,20 @@ struct Lane {
 }
 
 impl Lane {
-    fn new() -> Self {
+    fn new(capacity: usize) -> Self {
         Self {
-            samples: Vec::with_capacity(EVENTS_PER_LANE),
+            samples: Vec::with_capacity(capacity),
             overwritten: 0,
             next: 0,
         }
     }
 
     fn push(&mut self, sample: Sample) {
-        if self.samples.len() < EVENTS_PER_LANE {
+        if self.samples.len() < self.samples.capacity() {
             self.samples.push(sample);
         } else {
             self.samples[self.next] = sample;
-            self.next = (self.next + 1) % EVENTS_PER_LANE;
+            self.next = (self.next + 1) % self.samples.len();
             self.overwritten = self.overwritten.saturating_add(1);
         }
     }
@@ -78,22 +78,24 @@ thread_local! {
 /// Call once before recording. This thread must own subsequent capture controls.
 /// Other threads continue to record in shared lanes.
 /// ```
-/// stilra_trace::profile::register_control_thread();
+/// stilra_trace::profile::register_control_thread(65536.try_into().unwrap());
 /// stilra_trace::profile::start();
 /// stilra_trace::instant!("ready");
 /// assert_eq!(stilra_trace::profile::stop().samples()[0].name, "ready");
 /// ```
-pub fn register_control_thread() {
+pub fn register_control_thread(capacity: std::num::NonZeroUsize) {
     assert!(!enabled());
-    CONTROL_THREAD.set(thread::current().id()).unwrap();
+    CONTROL_THREAD
+        .set((thread::current().id(), capacity.get()))
+        .unwrap();
 }
 
 fn with_local(visit: impl FnOnce(&RefCell<Lane>)) {
-    if let Some(owner) = CONTROL_THREAD.get() {
-        assert_eq!(*owner, thread::current().id());
+    if let Some(&(owner, capacity)) = CONTROL_THREAD.get() {
+        assert_eq!(owner, thread::current().id());
         PRODUCER.with(|slot| {
             let producer = slot.get_or_init(|| Producer::Local {
-                lane: RefCell::new(Lane::new()),
+                lane: RefCell::new(Lane::new(capacity)),
                 thread: NEXT_THREAD.fetch_add(1, Relaxed),
             });
 
@@ -159,7 +161,7 @@ pub fn start() {
     EPOCH.store(0, SeqCst);
     let rings = RINGS.get_or_init(|| {
         std::array::from_fn(|_| Ring {
-            samples: Mutex::new(Lane::new()),
+            samples: Mutex::new(Lane::new(EVENTS_PER_LANE)),
             claimed: AtomicBool::new(false),
         })
     });

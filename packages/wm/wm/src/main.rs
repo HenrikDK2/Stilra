@@ -204,7 +204,9 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     starts.configure(&s)?;
 
     while !s.exit {
+        let repaint_wait = kms.as_ref().and_then(|session| session.profile_wait(&s));
         let token = backend::wait(&headless, devices.as_ref(), watchdog.as_ref(), &poll)?;
+        drop(repaint_wait);
         let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
 
         match token {

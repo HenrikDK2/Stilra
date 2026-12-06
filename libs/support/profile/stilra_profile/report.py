@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import frame_misses, gpu_clients
+from . import frame_misses, gpu_clients, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .perf import hot_functions
@@ -151,6 +151,11 @@ def markdown(data):
             f"- Trace dropped {loss} events. Frame and latency coverage may be incomplete."
         )
 
+    if overwritten := data["overwritten_events"].get("wm.trace.json", 0):
+        lines.append(
+            f"- Compositor ring overwrote {overwritten:,} events. Rates cover retained presents."
+        )
+
     if missing := capture.get("missing_component_dumps"):
         lines.extend(
             f"- Component trace unavailable for PID {pid} ({reason})"
@@ -158,6 +163,7 @@ def markdown(data):
         )
 
     lines.extend(session_lines(data["session"]))
+    lines.extend(repaint.markdown(data["cadence"], data["surface_paths"]))
     lines.extend(output_lines(data["outputs"]))
     lines.extend(phases.markdown(data["phases"]))
     lines.extend(frame_misses.markdown(data["frame_misses"]))
@@ -228,6 +234,8 @@ def report(directory):
     dropped, overwritten, applied, events = atomic(
         directory, "trace.json", lambda path: merge(directory, samples, ticks, path)
     )
+    repaint_events = events.get("repaint", ())
+    repaint.evidence(repaint_events, frames)
     data = {
         "version": 1,
         "session": {
@@ -239,6 +247,10 @@ def report(directory):
         "capture": capture,
         "dropped_events": dropped,
         "overwritten_events": overwritten,
+        "cadence": repaint.cadence(
+            repaint_events, frames, capture, session, samples, overwritten.get("wm.trace.json", 0)
+        ),
+        "surface_paths": repaint.surface_paths(repaint_events),
         "attribution": summarize_attribution(events, frames),
         "phases": phases.summarize(events.get("profile-marker", ()), frames)
         if capture.get("scenario")
@@ -248,15 +260,17 @@ def report(directory):
         "hot_functions": hot_functions(directory),
     }
     gpu_state = directory / "gpu-state.jsonl"
+    clocks = jsonl(gpu_state) if gpu_state.exists() else []
     data.update(
         gpu_clients.summarize(
             events.get("gpu_clients", []),
             data["surfaces"],
             frames,
-            jsonl(gpu_state) if gpu_state.exists() else [],
+            clocks,
             capture["duration_ns"] / 1e9,
         )
     )
+    data["findings"].extend(gpu_clients.clock_findings(data["gpu_clocks"], clocks))
     data["frame_misses"] = frame_misses.summary(frames)
     atomic(directory, "report.md", lambda path: path.write_text(markdown(data)))
     atomic(

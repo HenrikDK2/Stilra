@@ -14,8 +14,8 @@ from directory_events import DirectoryEvents, MOVED_TO
 @contextmanager
 def terminal_profile(desktop):
     root = Path(__file__).resolve().parents[2]
-    env = {**desktop.env, "PYTHONPATH": str(root / "libs/support/profile")}
-    command = [sys.executable, root / "packages/wm/stilra-profile/cli.py"]
+    env = desktop.env
+    command = ["stilra-profile"]
     profiles = Path(env["XDG_STATE_HOME"]) / "stilra/profiles"
 
     def profile(*args):
@@ -59,6 +59,8 @@ def terminal_profile(desktop):
         if event.get("ph") in ("X", "B") and not event["name"].startswith("gpu-")
     )
     assert span in merged
+    names = {event["name"] for event in wm}
+    assert {"commit-schedule", "prepare-draw"} <= names, names
     dispatches = {round(event["ts"] * 1000) for event in wm if event["name"] == "key-dispatch"}
     deliveries = [event for event in wm if event["name"] == "key-delivery-surface"]
     assert deliveries and all(event["args"]["arg3"] in dispatches for event in deliveries)
@@ -68,6 +70,9 @@ def terminal_profile(desktop):
     assert result["overwritten_events"]["wm.trace.json"] == wm_export["overwrittenEvents"]
     assert result["session"]["renderer"] == env["STILRA_HEADLESS_RENDERER"], result["session"]
     assert result["outputs"] and result["worst_frames"]
+    cadence = result["cadence"]["rates"]
+    assert cadence and cadence[0]["refresh_hz"] > 0, cadence
+    assert "## Presentation cadence" in (folder / "report.md").read_text()
 
     if result["session"]["renderer"] == "vulkan":
         passes = result["gpu_passes"]
@@ -117,7 +122,7 @@ def terminal_profile(desktop):
     assert len((folder / "report.md").read_text().splitlines()) < 300
     print(result["findings"][0]["evidence"], flush=True)
 
-    sys.path.insert(0, env["PYTHONPATH"])
+    sys.path.insert(0, str(root / "libs/support/profile"))
 
     try:
         from stilra_profile.session import Session
@@ -153,6 +158,17 @@ def terminal_profile(desktop):
     restored = json.loads((limited / "session.json").read_text())["outputs"]
     assert restored[0]["scale"] == 1.15 and config.read_bytes() == saved
     session.request("stop")
+
+    desktop.step("record from a real terminal using the session PATH")
+    proof = desktop.home / "terminal-profile"
+    subprocess.run(
+        ["foot", "sh", "-ec", 'stilra-profile record 0.01s --no-perf > "$1"', "sh", proof],
+        env=env,
+        check=True,
+        timeout=30,
+    )
+    timed = Path(proof.read_text().strip())
+    assert timed.parent == profiles and (timed / "report.md").is_file(), timed
 
 
 def guided_run(command, env, mode, desktop, *, moves):
