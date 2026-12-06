@@ -27,8 +27,7 @@ def click(desktop, x, y, button="left"):
 
 
 def open_row(desktop, directory, listed, *, row=0):
-    click(desktop, *ROW)
-    desktop.key(*(["Down"] * row), "Return")
+    desktop.key("Home", *(["Down"] * row), "Return")
     listed(directory)
 
 
@@ -41,6 +40,7 @@ def open_home_folder(desktop, directory, listed, *, row=0):
 def open_screenshots(desktop, folder, listed):
     click(desktop, 170, 160)
     listed(folder.parent)
+    desktop.key("F6")
     open_row(desktop, folder, listed)
 
 
@@ -170,13 +170,16 @@ def operate(desktop, folder, image, target, listed, trace):
         wait_for(events, renamed)
 
     # The filesystem event can precede Files applying the operation reply.
-    trace(b"files-op-done kind=rename ")
+    trace(b"files-op-done kind=rename status=ok")
+    assert renamed.read_bytes() == fixture_png()
+    assert not image.exists()
     desktop.key("F5")
     listed(folder)
 
     desktop.step("copy and cut through the Files clipboard")
     desktop.key("Home", "Ctrl+c")
     trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/uri-list").strip() == renamed.as_uri().encode()
     open_home_folder(desktop, target, listed)
     copied = target / renamed.name
 
@@ -189,6 +192,7 @@ def operate(desktop, folder, image, target, listed, trace):
     listed(target)
     desktop.key("Home", "Ctrl+x")
     trace(b"files-clipboard set")
+    assert desktop.run("wl-paste", "--type", "text/uri-list").strip() == copied.as_uri().encode()
     open_screenshots(desktop, folder, listed)
     renamed.unlink()
 
@@ -227,7 +231,6 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     open_home_folder(desktop, isolated, listed)
 
     with DirectoryEvents(isolated, CREATE | MOVED_TO) as events:
-        # A click on the same row index soon after navigation can open it.
         desktop.key("Home", "Return")
         wait_for(events, isolated / "renamed.png")
 
