@@ -70,6 +70,7 @@ packages/wm/wm-bench/src/desktop_wallpaper.py
 packages/wm/wm-bench/src/driver_latency.py
 packages/wm/wm-bench/src/driver_resources.py
 scripts/bench/bench_build.py
+scripts/bench/bench_capture.py
 scripts/bench/bench_capture_portal.py
 scripts/bench/bench_competitors_measure.py
 scripts/bench/bench_competitors_proc.py
@@ -77,6 +78,7 @@ scripts/bench/bench_competitors_sandbox.py
 scripts/bench/bench_competitors_setup.py
 scripts/bench/bench_latency.py
 scripts/bench/bench_markdown.py
+scripts/bench/bench_multimonitor.py
 scripts/bench/bench_paths.py
 scripts/bench/bench_report.py
 scripts/checks/check-perf-doc.py

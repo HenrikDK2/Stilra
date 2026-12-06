@@ -5,7 +5,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 ## Architecture
 
 - One thread and epoll loop for events, protocol, state and input. Zero idle wakes.
-- Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by monotonic grid (`--refresh`, default 120) or nested host callbacks.
+- Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by each output’s monotonic grid (`--refresh`, default 120) or nested host callbacks.
 - Directly present client buffers when geometry, overlays, effects and color allow. Hold until replacement and release, then repaint fully.
 - Keep composed pixels for next frame. Restore borrowed pixels before reuse.
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).
@@ -28,7 +28,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
 - Try known fast paths first. Check per frame and fall back on mismatch. Set thresholds so misses cost nothing.
 - Stream source rows and chunks into final storage. Batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
-- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on relevant inputs and versions. Cache misses. Bound entries and bytes.
+- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on inputs and versions; cache misses; bound entries and bytes.
 - Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.
 - Reuse screenshot pixels. Compare PNG effort, publication latency and bytes.

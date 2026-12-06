@@ -175,7 +175,10 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let mut headless = backend::headless::Events::new(&poll, refresh, dump, fake_clock)?;
+    let independent_clocks =
+        backend == "headless" && (outputs > 1 || s.outputs[0].refresh_mhz != refresh_mhz);
+    let mut headless =
+        backend::headless::Events::new(&poll, refresh, dump, fake_clock, independent_clocks)?;
     let watchdog = args::stall_watchdog(&backend, scale);
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 

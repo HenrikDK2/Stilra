@@ -264,7 +264,7 @@ impl State {
                 // Dragged onto another output: the window takes its scale now;
                 // the configure in its new logical units goes out on drop.
                 if self.outputs.len() > 1 {
-                    self.assign_surface_scales();
+                    self.assign_dragged_surface_scales(d.id);
                 }
 
                 self.position_children();

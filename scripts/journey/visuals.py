@@ -87,6 +87,21 @@ def desktop_color(desktop, color, *, trigger=None):
 
 
 def wallpaper(desktop):
+    if "STILRA_HEADLESS_OUTPUTS" in desktop.env:
+        desktop.step("plug and unplug the mixed-scale wallpaper output")
+
+        def enable_secondary(config):
+            return config.replace("output WM-2 {\n enabled = no", "output WM-2 {")
+
+        with config_edit(desktop, enable_secondary):
+            with deadline("secondary output did not draw wallpaper in its configured mode"):
+                desktop.until_frame(
+                    lambda frame: frame.width == 2880 and frame.pixel(2500, 80) == BLUE
+                )
+
+        with deadline("primary wallpaper did not survive unplug"):
+            desktop.until_frame(lambda frame: frame.width == 1920 and frame.pixel(120, 80) == BLUE)
+
     desktop.step("show a folder slideshow and slide to the next image")
     time_scale = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 

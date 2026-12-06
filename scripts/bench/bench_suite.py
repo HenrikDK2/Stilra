@@ -3,10 +3,10 @@
 import os
 from pathlib import Path
 from shutil import which
-import subprocess as sp
-from unittest.mock import patch
 
+import bench_multimonitor
 import bench_session as bench
+from bench_capture import capture_copy, capture_sealed, capture_window
 from bench_color import COLOR_WORKLOADS
 from bench_idle import desktop_idle, idle, short_idle, xwayland_idle
 from bench_startup import STARTUP_SAMPLES as STARTUP_SAMPLES
@@ -14,7 +14,6 @@ from bench_startup import cold_start, startup_workloads
 from desktop import drag_over_tile, keys, motion, motion_delivery, resize
 from desktop_commit import client_frames, client_frames_scaled, commit_frames
 from desktop_component_frames import COMPONENT_SCENARIOS, component_workloads
-from desktop_core import events
 from desktop_game import game_fixed_input
 from desktop_input import FLIP_WORKLOADS
 from desktop_zero_copy import game_latency
@@ -44,6 +43,7 @@ AREAS = (
     "churn",
     "energy",
     "energy-idle",
+    "multimonitor",
     *EXTERNAL_AREAS,
 )
 
@@ -139,56 +139,6 @@ def workloads(renderer):
     yield game_input_cell_loaded, "off"
 
 
-def capture_copy(count, kind="shm"):
-    """Time the compositor copy for full-output SHM sharing."""
-    with patch.dict(os.environ, {"WM_BENCH_CONTENT": "photo", "WM_BENCH_DAMAGE": "full"}):
-        with bench.session(trace=count + bench.WARMUP) as session:
-            session.surface(animate=True)
-            helper = session.bench.parent / "examples/flow-client"
-            command = [helper, f"capture-{kind}", "-"]
-
-            if kind == "window":
-                command.append("")
-
-            client = session.process(
-                command,
-                stdin=sp.PIPE,
-                stderr=sp.STDOUT,
-                stdout=sp.PIPE,
-            )
-            ready = bench.receive(client)
-
-            if not ready.startswith("capture ready "):
-                raise ValueError(f"capture setup failed: {ready}")
-
-            for _ in session.trials(count):
-                client.stdin.write(b"f\n")
-                client.stdin.flush()
-                bench.receive(client, "capture requested")
-                delivery = bench.receive(client)
-
-                if not delivery.startswith("captured "):
-                    raise ValueError(f"capture failed: {delivery}")
-
-            samples = [
-                int(arg.split("copy-ns=", 1)[1].split()[0])
-                for _, name, arg in events(session)
-                if name == "capture-frame"
-            ]
-
-    operation = "Output share copy" if kind == "shm" else f"Share copy ({kind})"
-
-    return {operation: samples[bench.WARMUP :]}
-
-
-def capture_sealed(count):
-    return capture_copy(count, kind="sealed")
-
-
-def capture_window(count):
-    return capture_copy(count, kind="window")
-
-
 def compose_cpu(count):
     latency, cpu = commit_frames(count, measure_cpu=True)
     return {"Client commit/frame": latency, "Compose CPU/frame": [cpu]}
@@ -229,6 +179,9 @@ def workload_area(scenario, effects):
 
 
 def scenario_names(area=None):
+    if area == "multimonitor":
+        return bench_multimonitor.SCENARIOS
+
     if area == "components":
         return COMPONENT_SCENARIOS
 
@@ -255,7 +208,7 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    selectable = ("game", "color", "components", "energy-idle", "startup")
+    selectable = ("game", "color", "components", "energy-idle", "startup", "multimonitor")
     return area in selectable and set(names).issubset(scenario_names(area))
 
 
@@ -266,6 +219,11 @@ def selected_workloads(size, renderer, full, area, only):
         for scenario in rows:
             if not only or scenario.__name__ in only:
                 yield scenario, "off", area
+
+        return
+
+    if area == "multimonitor":
+        yield from bench_multimonitor.workloads(only)
 
         return
 
