@@ -6,6 +6,7 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
+from callback_probe import verify as verify_callbacks
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from input_devices import Pad
@@ -158,6 +159,9 @@ def drag_with_windows(desktop):
 
 
 def windows(desktop):
+    desktop.step("destroy surfaces before their pending frame callbacks commit")
+    verify_callbacks("wm-bench", desktop.env, 4)
+
     def settings(config):
         if re.search(r"(?m)^\s*outline-active\s*=", config):
             config = re.sub(r"(?m)^(\s*outline-active\s*=).*$", r"\1 #fd13b7", config)

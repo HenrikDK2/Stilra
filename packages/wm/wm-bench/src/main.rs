@@ -9,6 +9,7 @@ mod presentation;
 mod slot_buffers;
 mod surface;
 mod surface_mode;
+mod surface_probe;
 mod syncobj;
 mod udmabuf;
 mod xsurface;
@@ -149,6 +150,7 @@ fn main() -> Result<()> {
             std::hint::spin_loop();
         },
         Some("xsurface") => xsurface::run(command_args),
+        Some("surface-callbacks") => surface_probe::pending_callbacks(),
         Some("surface") => surface::run(command_args),
         Some("stream") => keyboard::run(&[], true),
         Some("latency" | "resources" | "xwayland") => exec_python_driver(&args),

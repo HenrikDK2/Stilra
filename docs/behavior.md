@@ -540,6 +540,7 @@ Headless `--kms-fake clock` uses modeled KMS flip completion for both renderers.
 - `wp_fifo_v1`: `set_barrier` records a barrier on application. The existing frame completion clears it. `wait_barrier` delays a subsequent commit while the visible surface's barrier is active. Synchronized subsurfaces ignore waits.
 - `wp_commit_timer_v1`: `set_timestamp` gives the next commit an earliest presentation time on the same clock. A one-shot timer makes that commit eligible and the backend presents it on its ordinary frame schedule. Both timing protocols are available to sandboxed clients.
 - A parent commit applies synchronized descendants' cached commits and subsurface placement in the same frame. The group waits for every member's timestamp and buffer readiness, and for applicable FIFO barriers.
+- Destroying a surface releases pending frame callback IDs without sending a frame event.
 
 Exception: surfaces in a captured toplevel's tree that are hidden (covered, other workspace) get frame callbacks and presented feedback at stream rate, timed by the capture frame that contains the commit; they are never sent `suspended`.
 

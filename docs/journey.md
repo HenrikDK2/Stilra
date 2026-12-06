@@ -87,6 +87,7 @@ overrides the wide default.
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |
+| `bug/pending-frame-callback-destruction` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |
 | `bug/passwd-shell` | terminal |

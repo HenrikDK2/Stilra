@@ -34,16 +34,17 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Load optional resources lazily behind a fallback, one per idle turn. Prewarm costly static results off-thread.
 - Keep the latency thread nonblocking. Offload under revocable leases and validate on readiness without retries.
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.
+- Scope protocol lifetimes to the owning resource; release queued callbacks when it dies.
 - Cache repeated raster rows once when regeneration needs no extra pixel pass.
 - Wake less: arm absolute-grid deadlines only for pending work; skip redundant syscalls and empty flushes; pace refused work by deadline, not completion.
 - Cut complexity, hoist invariants, skip identity filters and use contiguous bulk copies, fills and SIMD. Preserve exact tails, rounding and output.
 
 ## Measuring honestly
 
-- Ship a bench row per hot-path change. Verify the path taken and identical output on realistic content and neighbours. Compare repeated baseline captures when pixels differ.
+- Ship a bench row per hot-path change. Verify the path taken and identical output on realistic content; compare repeated baseline captures when pixels differ.
 - Report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets at both resolutions. Give profile hints for misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
-- Split latency into stages (input, client, compose, fence, flip), cold from warm, and deferred work from dispatch; use one clock across renderers and timestamp delivery at the receiver.
+- Split latency into stages (input, client, compose, fence, flip), cold from warm, deferred from dispatch; one clock across renderers, timestamped at the receiver.
 - Time stages of the same worst frame. Separate CPU submission, asynchronous GPU execution and presentation.
 - Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
 - Use real GPU acquire fences. Match presentation feedback to display-clock flips.
@@ -55,11 +56,11 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 ## Workflow
 
 - Feature slices run hot-path smoke rows only and answer the checklist.
-- Optimize after feature commit on a fixed base SHA. Remeasure after rebase only if measured paths changed. Commit wins with numbers; report rejected trials.
+- Optimize after feature commit on a fixed base SHA. Remeasure after rebase only if measured paths changed. Commit wins with numbers; report rejects.
 - Stop an area when a round sums under 5% (latency, CPU, RAM, GPU, wakes); size never counts; +16 KB per slice is pre-approved.
-- Tests: use optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, and keep compilation off cores running timed flows.
+- Tests: optimized builds with dev assertions; start release compilation first, run independent gate stages concurrently, keep compilation off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
-- Queue flow suites on overlapping physical cores before timing. Overlap protocol waits in independent sessions and keep pacing and dedicated GPU measurements alone.
+- Queue flow suites on overlapping cores before timing. Overlap protocol waits across sessions; run pacing and GPU measurements alone.
 - Exclude optional startup instrumentation and unused interpreter site initialization from default startup.
 - Compare resolved Cargo features before merging build commands; feature unification can remove checked variants.
 
