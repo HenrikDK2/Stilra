@@ -419,6 +419,7 @@ name = "stilra-network"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -449,6 +450,7 @@ dependencies = [
  "stilra-app",
  "stilra-dbus",
  "stilra-log",
+ "stilra-network",
  "stilra-polkit-agent",
  "stilra-sys",
  "stilra-ui",

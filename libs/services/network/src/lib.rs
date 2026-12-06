@@ -11,6 +11,8 @@ mod commands;
 mod ethernet;
 mod events;
 mod model;
+#[cfg(feature = "secret-agent")]
+pub mod secret_agent;
 pub use ethernet::Ethernet;
 pub use model::{AccessPoint, Snapshot, Vpn};
 

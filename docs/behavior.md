@@ -495,6 +495,12 @@ wm starts `stilra-polkit` when installed. The agent finds its logind session and
 
 Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. See [Polkit setup and design](design/polkit/README.md).
 
+## NetworkManager secret agent
+
+The session starts the NetworkManager agent included with `stilra-polkit` when the companion is installed. It registers on the system bus, accepts requests from the current NetworkManager owner, and registers again when that owner restarts.
+
+The agent looks up VPN and Wi-Fi passwords in the session Secret Service using the nm-applet attributes `connection-uuid`, `setting-name`, and `setting-key`. When the request allows interaction, missing or rejected credentials open a masked shell dialog. NetworkManager cancellation, Escape, and session exit dismiss the dialog. Agent-owned credentials are saved to the default Secret Service collection when available. The agent also handles NetworkManager save and delete requests. Profiles with credentials saved only in Plasma's wallet require entering them once in Stilra.
+
 ## Greeter
 
 The NixOS greetd session sends compositor and greeter diagnostics to the journal under `stilra-greeter`.

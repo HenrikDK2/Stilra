@@ -130,7 +130,12 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
         );
     }
 
-    let [cancel, submit] = paint_buttons(dialog, brush, row(buttons_y, CONTROL_HEIGHT));
+    let [cancel, submit] = paint_buttons(
+        brush,
+        row(buttons_y, CONTROL_HEIGHT),
+        "Authenticate",
+        dialog.can_submit(),
+    );
     let layout = Layout {
         controls: [info, identity, answer, cancel, submit],
     };
@@ -146,20 +151,19 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size) -> Layout {
     layout
 }
 
-fn paint_buttons(dialog: &Dialog, brush: &mut Brush, row: Rect) -> [Rect; 2] {
+pub fn paint_buttons(brush: &mut Brush, row: Rect, submit_label: &str, active: bool) -> [Rect; 2] {
     let theme = brush.theme;
-    let active = dialog.can_submit();
     let style = Style::new(14, 550);
     let mut button_width = |label| brush.text.measure(label, style) + 8 * UNIT;
     let cancel = Rect::new(row.x, row.y, button_width("Cancel"), row.height);
-    let width = button_width("Authenticate");
+    let width = button_width(submit_label);
     let submit = Rect::new(row.right() - width, row.y, width, row.height);
 
     for (rect, label, fill, ink) in [
         (cancel, "Cancel", theme.card, theme.text1),
         (
             submit,
-            "Authenticate",
+            submit_label,
             if active { theme.accent } else { theme.card },
             if active { theme.ink } else { theme.text3 },
         ),

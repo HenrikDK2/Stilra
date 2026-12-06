@@ -1,4 +1,5 @@
 mod dialog;
+mod network;
 mod view;
 
 use dialog::{Dialog, Outcome};
@@ -242,10 +243,19 @@ fn run() -> io::Result<()> {
     result.and(closed)
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
     let _logs = stilra_log::init("stilra-polkit");
+    let network = std::env::args().any(|arg| arg == "--network");
 
-    if let Err(error) = run() {
+    let result = if network { network::run() } else { run() };
+
+    if let Err(error) = result {
         stilra_log::fatal(format_args!("stilra-polkit: {error}"));
+
+        if network {
+            return std::process::ExitCode::FAILURE;
+        }
     }
+
+    std::process::ExitCode::SUCCESS
 }

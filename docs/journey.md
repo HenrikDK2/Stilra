@@ -86,6 +86,7 @@ overrides the wide default.
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |
 | `bug/menu-hover-icons` | files-trash |
+| `bug/network-secret-agent` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/screenshare-picker` | webrtc-share |
