@@ -1,4 +1,4 @@
-use super::cache::{Pixel, overlaps};
+use super::cache::Pixel;
 use crate::state::Surface;
 use wm_core::layout::Rect;
 pub(super) fn opaque(s: &Surface, r: Rect) -> bool {
@@ -22,78 +22,102 @@ pub(super) fn opaque(s: &Surface, r: Rect) -> bool {
     })
 }
 
-#[expect(
-    clippy::many_single_char_names,
-    reason = "quality backlog: rename local bindings"
-)]
-pub(super) fn sample(s: &Surface, x: i32, y: i32, out: &mut Pixel) {
-    let tile = s.rect.unwrap();
-
-    if x < tile.x || y < tile.y || x >= tile.x + tile.w || y >= tile.y + tile.h {
-        return;
-    }
-
-    let c = s.content();
-
-    if x < c.x || y < c.y || x >= c.x + c.w || y >= c.y + c.h {
-        if s.border {
-            // The focus highlight belongs to the final border paint.
-            let pixel = crate::render::fill::premultiplied(s.outline.inactive);
-
-            if pixel[3] == 255 {
-                *out = pixel;
-                return;
-            }
-
-            stilra_sys::opacity::blend(
-                std::slice::from_mut(out),
-                std::slice::from_ref(&pixel),
-                stilra_sys::opacity::Backdrop::Frame,
-                100,
-                true,
-            );
-        }
-
-        return;
-    }
-
-    let b = s.buffer_rect();
-    let (u, v) = (x - b.x, y - b.y);
-
-    if u < 0 || v < 0 || u >= s.image_w || v >= s.image_h {
-        if s.force_opaque {
-            *out = [0, 0, 0, 255];
-        }
-
-        return;
-    }
-
-    let pixel = s
-        .solid_rows
-        .get(v as usize)
-        .copied()
-        .flatten()
-        .unwrap_or_else(|| {
-            s.pixels.as_chunks::<4>().0[v as usize * s.image_w as usize + u as usize]
-        });
-    if !s.alpha && s.full_opacity() {
-        *out = pixel;
-        out[3] = 255;
-        return;
-    }
-
-    crate::handlers::alpha_modifier::blend(
-        std::slice::from_mut(out),
-        std::slice::from_ref(&pixel),
-        stilra_sys::opacity::Backdrop::Frame,
-        s.effects.opacity,
-        s.alpha_modifier.current(),
-        s.alpha && !s.force_opaque,
-    );
+/// Geometry and blend state shared by every tap of a backdrop tile.
+pub(super) struct Source<'a> {
+    surface: &'a Surface,
+    tile: Rect,
+    content: Rect,
+    buffer: Rect,
+    border: Option<Pixel>,
+    opaque: bool,
+    filtered: bool,
 }
 
-pub(super) fn translucent(s: &Surface, x: i32, y: i32) -> bool {
-    let point = Rect::new(x, y, 1, 1);
-    overlaps(s.buffer_rect().clip(s.content()), point)
-        && (!s.full_opacity() || s.alpha && !opaque(s, point))
+impl<'a> Source<'a> {
+    pub fn new(surface: &'a Surface) -> Self {
+        Self {
+            surface,
+            tile: surface.rect.unwrap(),
+            content: surface.content(),
+            buffer: surface.buffer_rect(),
+            border: surface
+                .border
+                .then(|| crate::render::fill::premultiplied(surface.outline.inactive)),
+            opaque: surface.full_opacity(),
+            filtered: surface.effects.blur != 0 || surface.effects.frost != 0,
+        }
+    }
+
+    pub fn filters(&self, x: i32, y: i32) -> bool {
+        let surface = self.surface;
+        self.filtered
+            && contains(self.content, x, y)
+            && contains(self.buffer, x, y)
+            && (!self.opaque || surface.alpha && !opaque(surface, Rect::new(x, y, 1, 1)))
+            && surface.blurs_at(x, y)
+    }
+
+    pub fn sample(&self, x: i32, y: i32, out: &mut Pixel) {
+        if !contains(self.tile, x, y) {
+            return;
+        }
+
+        if !contains(self.content, x, y) {
+            // The focus highlight belongs to the final border paint.
+            if let Some(pixel) = self.border {
+                if pixel[3] == 255 {
+                    *out = pixel;
+                } else {
+                    stilra_sys::opacity::blend(
+                        std::slice::from_mut(out),
+                        std::slice::from_ref(&pixel),
+                        stilra_sys::opacity::Backdrop::Frame,
+                        100,
+                        true,
+                    );
+                }
+            }
+
+            return;
+        }
+
+        let surface = self.surface;
+        let (column, row) = (x - self.buffer.x, y - self.buffer.y);
+
+        if !contains(self.buffer, x, y) {
+            if surface.force_opaque {
+                *out = [0, 0, 0, 255];
+            }
+
+            return;
+        }
+
+        let pixel = surface
+            .solid_rows
+            .get(row as usize)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| {
+                surface.pixels.as_chunks::<4>().0[(row * surface.image_w + column) as usize]
+            });
+
+        if !surface.alpha && self.opaque {
+            *out = pixel;
+            out[3] = 255;
+            return;
+        }
+
+        crate::handlers::alpha_modifier::blend(
+            std::slice::from_mut(out),
+            std::slice::from_ref(&pixel),
+            stilra_sys::opacity::Backdrop::Frame,
+            surface.effects.opacity,
+            surface.alpha_modifier.current(),
+            surface.alpha && !surface.force_opaque,
+        );
+    }
+}
+
+fn contains(rect: Rect, x: i32, y: i32) -> bool {
+    x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h
 }

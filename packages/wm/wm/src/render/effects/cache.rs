@@ -2,7 +2,7 @@ mod batch;
 mod build;
 mod prewarm;
 use super::blur::{Grid, TILE};
-use super::sample::{opaque, sample, translucent};
+use super::sample::{Source, opaque};
 use super::tile::{Entry, PendingBackdrop};
 use crate::{
     render::Damage,

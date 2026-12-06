@@ -120,24 +120,30 @@ impl Cache {
                 above,
             )
         } else {
+            let mut layers: Vec<_> = sources
+                .iter()
+                .map(|&surface| (surface, Source::new(surface), RecentTile::default()))
+                .collect();
+            let mut fetch = |surface: &Surface, tx, ty| {
+                nested
+                    .entry((surface.id, tx, ty))
+                    .or_insert_with(|| self.tile(scene, surface, tx, ty).0)
+                    .clone()
+            };
+
             let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
                 let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
                 let sy = sy.clamp(clamp.y, clamp.y + clamp.h - 1);
                 let mut out = scene.background;
 
-                for p in &sources {
-                    if (p.effects.blur > 0 || p.effects.frost > 0)
-                        && p.blurs_at(sx, sy)
-                        && translucent(p, sx, sy)
-                    {
+                for (surface, source, recent) in &mut layers {
+                    if source.filters(sx, sy) {
                         let (tx, ty) = (sx / TILE * TILE, sy / TILE * TILE);
-                        let entry = nested
-                            .entry((p.id, tx, ty))
-                            .or_insert_with(|| self.tile(scene, p, tx, ty).0);
-                        out = entry.pixel(sx - tx, sy - ty);
+                        let tile = recent.get((tx, ty), || fetch(surface, tx, ty));
+                        out = tile.pixel(sx - tx, sy - ty);
                     }
 
-                    sample(p, sx, sy, &mut out);
+                    source.sample(sx, sy, &mut out);
                 }
 
                 out
@@ -202,5 +208,23 @@ impl Cache {
             self.retained += bytes;
             self.tiles.insert(key, entry);
         }
+    }
+}
+
+/// Reuse the most recent lower tile while walking adjacent taps.
+#[derive(Default)]
+struct RecentTile {
+    coords: (i32, i32),
+    entry: Option<std::rc::Rc<Entry>>,
+}
+
+impl RecentTile {
+    fn get(&mut self, coords: (i32, i32), build: impl FnOnce() -> std::rc::Rc<Entry>) -> &Entry {
+        if self.coords != coords {
+            self.coords = coords;
+            self.entry = None;
+        }
+
+        self.entry.get_or_insert_with(build)
     }
 }
