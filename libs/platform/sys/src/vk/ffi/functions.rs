@@ -212,4 +212,9 @@ dispatch!(ProducerFns {
 });
 
 mod graphics;
+dispatch!(ModifierFns {
+    image_modifier: "vkGetImageDrmFormatModifierPropertiesEXT"(
+        Handle, Handle, *mut ImageDrmFormatModifierPropertiesEXT
+    ) -> i32,
+});
 pub(in crate::vk) use graphics::GraphicsFns;

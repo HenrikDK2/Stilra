@@ -11,23 +11,17 @@ build-dev:
 logs *args:
     @bash scripts/dev/stilra-logs "$@"
 
-# Keep compilation and the software GPU suite out of the smoke flows' wall budgets.
-test: smoke gpu-flow workspace-tests
+test: journey workspace-tests
 
 workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'
 
 [private]
-workspace-tests: flow-tools
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export XDG_STATE_HOME="$(mktemp -d)"
-    trap 'rm -rf -- "$XDG_STATE_HOME"' EXIT
-    unset STILRA_LOG_DIR
-    {{workspace_test}}
+workspace-tests:
+    @scripts/dev/sandbox env {{workspace_test}}
 
 [private]
 workspace-test-artifacts:
-    @{{workspace_test}} --no-run --message-format=json
+    @scripts/dev/sandbox env {{workspace_test}} --no-run --message-format=json
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
@@ -74,7 +68,7 @@ alias run := desktop
 [positional-arguments]
 session *args:
     @cargo build --quiet --locked --release -p wm
-    ./scripts/dev/session "$@"
+    scripts/dev/sandbox scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
 robustness target="" iterations="20000":
@@ -94,25 +88,22 @@ robustness target="" iterations="20000":
         *) echo "unknown target {{target}}" >&2; exit 2 ;;
     esac
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
-        cargo flow-test --quiet $packages --test robustness ${filter:-}
+        scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
 
-[private]
-flow-tools:
-    @python3 scripts/flows/flow_tools.py
-
-# Independent, event-driven compositor flows.
-smoke: flow-tools
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow"
-
-# Run selected interaction flows.
+# Drive the greeter and desktop on both headless renderers.
 [positional-arguments]
-flow +names:
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --build "$@"
+journey *cases:
+    @cargo flow-build --quiet --locked --workspace --bins
+    @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
+    @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
+    @python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
-# List registered flows and their source modules without building.
-[positional-arguments]
-flow-list hint="":
-    ./scripts/flows/session-smoke "${CARGO_TARGET_DIR:-.target}/flow" --list "$1"
+journey-list hint="":
+    @python3 scripts/checks/check-journey.py --list "{{hint}}"
+
+# Run the guest with real greetd and PAM before pushing.
+vm-test:
+    nix build -L .#checks.x86_64-linux.session
 
 # Show direct workspace users of a crate without building.
 [positional-arguments]
@@ -120,34 +111,29 @@ dependents crate:
     cargo tree --locked --offline --workspace --invert "$1" --depth 1
 
 # Exercise Vulkan dma-buf import on lavapipe, or measure a render-node commit.
-dmabuf-gpu mode="": flow-tools
-    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
+dmabuf-gpu mode="":
+    @cargo flow-build --quiet --locked -p wm -p wm-bench --bins --example flow-client
+    scripts/dev/sandbox ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/flow" {{mode}}
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
     @cargo build --quiet --locked --release -p wm -p wm-bench
-    python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    scripts/dev/sandbox python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Measure plane planner cost per frame on private headless outputs.
 bench-planes *args:
     @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    scripts/dev/sandbox python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    ./scripts/flows/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
-
-# Compare complete headless Vulkan frames to software on lavapipe.
-gpu-flow: flow-tools
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/gpu_lost_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
-    WM_FLOW_GPU_SUITE=1 python3 scripts/flows/kms_gpu_target_flow.py "${CARGO_TARGET_DIR:-.target}/flow"
+    scripts/dev/sandbox ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
 
 # Measure compositor latency and resource usage.
 [positional-arguments]
 bench *args:
-    ./scripts/bench/bench "$@"
+    scripts/dev/sandbox ./scripts/bench/bench "$@"
 
 # Show benchmark flags and examples without building.
 bench-help:
@@ -165,34 +151,34 @@ bench-help:
 [positional-arguments]
 bench-files *args:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
+    scripts/dev/sandbox python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Measure archive creation through the headless file manager.
 [positional-arguments]
 bench-files-compress *formats:
     @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release" "$@"
+    scripts/dev/sandbox python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release" "$@"
 
 # Compare two headless releases in alternating pairs.
 [positional-arguments]
 bench-ab *args:
-    ./scripts/bench/bench-ab "$@"
+    scripts/dev/sandbox ./scripts/bench/bench-ab "$@"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
 bench-stage2 *args:
-    python3 scripts/bench/bench_stage2.py "$@"
+    scripts/dev/sandbox python3 scripts/bench/bench_stage2.py "$@"
 
 # Print regressions against a saved Stage 2 run.
 [no-exit-message]
 [positional-arguments]
 bench-gate +args:
-    @python3 scripts/bench/bench_compare.py gate "$@"
+    @scripts/dev/sandbox python3 scripts/bench/bench_compare.py gate "$@"
 
 # Compute one optimization round's summed gain.
 [positional-arguments]
 bench-round +args:
-    @python3 scripts/bench/bench_compare.py round "$@"
+    @scripts/dev/sandbox python3 scripts/bench/bench_compare.py round "$@"
 
 # Report stripped bytes and analyze a separate profiling build with symbols.
 size: build
@@ -228,14 +214,14 @@ show file name:
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build
-    ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
+    scripts/dev/sandbox ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build
-    ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
+    scripts/dev/sandbox ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
 share-real *args:
     @cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
-    ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    scripts/dev/sandbox ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}

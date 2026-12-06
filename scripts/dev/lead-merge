@@ -1,23 +1,16 @@
 #!/usr/bin/env bash
 # Merge one or more agent branches into the current branch, then run one check.
 #
-#   scripts/dev/lead-merge [--scale N] <branch>...
+#   scripts/dev/lead-merge <branch>...
 #
 # Branches merge in the given order; a single check covers the whole batch.
-# --scale sets WM_FLOW_BUDGET_SCALE for the check (default 8).
 # Conflicts in plain file lists (python-format-files) are resolved as a union.
 # Any other conflict stops the script with the merge left open for a manual fix.
 # Raw logs stay under /tmp/lead-merge-<branch>.*.log and related step files.
 set -u
 
-scale=8
-if [ "${1:-}" = "--scale" ]; then
-    scale="$2"
-    shift 2
-fi
-
 if [ "$#" -eq 0 ]; then
-    echo "usage: lead-merge [--scale N] <branch>..." >&2
+    echo "usage: lead-merge <branch>..." >&2
     exit 2
 fi
 
@@ -42,6 +35,11 @@ fail() {
 
 merge_branch() {
     local branch="$1" merge_status remaining file
+
+    if ! git diff --quiet "HEAD...$branch" -- ':(glob)packages/**/src/**' ':(glob)libs/**/src/**' &&
+        git diff --quiet "HEAD...$branch" -- scripts/journey nix/tests/session.nix docs/journey.md; then
+        printf 'warning: %s changes behavior code without journey changes\n' "$branch" >&2
+    fi
 
     git merge --no-ff --no-edit -- "$branch" >>"$merge_log" 2>&1
     merge_status=$?
@@ -81,14 +79,14 @@ done
 
 sha=$(git rev-parse HEAD)
 
-# A batch that changes only Markdown files cannot affect builds or flows,
+# A batch that changes only Markdown files cannot affect builds or the journey,
 # so it runs the doc and policy checks instead of the full gate.
 check_recipe=check
 if ! git diff --name-only "$base" "$sha" | grep -qv '\.md$'; then
     check_recipe=check-docs
 fi
 
-WM_FLOW_BUDGET_SCALE="$scale" nix develop -c just "$check_recipe" >"$log" 2>&1
+nix develop -c just "$check_recipe" >"$log" 2>&1
 status=$?
 echo "EXIT=$status" >>"$log"
 

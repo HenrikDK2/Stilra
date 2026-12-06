@@ -48,9 +48,6 @@ const BACKDROP_HASH: u32 = 2246822519;
 const FRAME_WIDTH: usize = 5120;
 const FRAME_HEIGHT: usize = 1440;
 
-/// Frame benchmark repetitions; the reported time is their median.
-const FRAME_RUNS: usize = 5;
-
 fn sdr_to_pq() -> Transform {
     Transform::new(&ColorDescription::default(), &pq(600.), Options::default())
 }
@@ -239,109 +236,6 @@ fn identity_transform_passes_signal_through() {
     let signal = [0.101234, 0.423456, 0.745678];
     assert!(identity.is_identity());
     assert_eq!(identity.pixel(signal), signal);
-}
-
-/// Prints the median per-pixel and per-frame time of converting `frame` row by row.
-fn measure_frame(
-    out: &mut [u32],
-    label: &str,
-    frame: &[u32],
-    convert: &dyn Fn(&[u32], &mut [u32]),
-) {
-    use std::{hint::black_box, time::Instant};
-
-    let mut times = [0.; FRAME_RUNS];
-
-    for ms in &mut times {
-        let start = Instant::now();
-
-        for (src, dst) in frame
-            .as_chunks::<FRAME_WIDTH>()
-            .0
-            .iter()
-            .zip(out.as_chunks_mut::<FRAME_WIDTH>().0)
-        {
-            convert(black_box(src), dst);
-        }
-
-        black_box(&*out);
-        *ms = start.elapsed().as_secs_f64() * 1000.;
-    }
-
-    times.sort_by(f64::total_cmp);
-    let ms = times[FRAME_RUNS / 2];
-    println!(
-        "{label}: {:.2} ns/pixel, {ms:.2} ms/frame",
-        ms * 1e6 / frame.len() as f64
-    );
-}
-
-#[test]
-#[ignore = "release-mode frame benchmark"]
-fn frame_cost() {
-    let compact = sdr_to_pq()
-        .sdr_pq_rows()
-        .unwrap()
-        .with_kernel(stilra_sys::color::sdr);
-    let tone = hdr_to_pq();
-    let rows = tone.rows().with_kernel(stilra_sys::color_hdr::hdr);
-    let mut frame: Vec<_> = (0u32..(FRAME_WIDTH * FRAME_HEIGHT) as u32)
-        .map(|i| i.wrapping_mul(PIXEL_HASH))
-        .collect();
-    let mut out = vec![0; frame.len()];
-    let mut check = [0; 3];
-    compact.xrgb2101010(&SDR_PATCHES, &mut check);
-    assert_eq!(check.map(channels), SDR_PATCH_CODES);
-
-    measure_frame(&mut out, "SDR factored LUT", &frame, &|s, d| {
-        compact.xrgb2101010(s, d)
-    });
-    measure_frame(&mut out, "HDR tone map", &frame, &|s, d| {
-        rows.xrgb2101010(s, d, Input::Xrgb)
-    });
-    let ten = tone.rows10().with_kernel(stilra_sys::color_hdr::hdr);
-    measure_frame(&mut out, "HDR10 tone map", &frame, &|s, d| {
-        ten.xrgb2101010(s, d, Input::Xrgb)
-    });
-    let alpha = Input::ArgbOver(BACKDROP_NITS);
-    measure_frame(&mut out, "HDR10 ARGB-over", &frame, &|s, d| {
-        ten.xrgb2101010(s, d, alpha)
-    });
-
-    for pixel in &mut frame {
-        // Premultiply the hashed color by its alpha.
-        let alpha = *pixel >> 24;
-        let [red, green, blue] = [16, 8, 0].map(|shift| ((*pixel >> shift) & 255u32) * alpha / 255);
-        *pixel = (alpha << 24) | (red << 16) | (green << 8) | blue;
-    }
-
-    let backdrop: Vec<_> = (0u32..FRAME_WIDTH as u32)
-        .map(|i| i.wrapping_mul(BACKDROP_HASH))
-        .collect();
-    let dense = tone
-        .rows()
-        .with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
-    measure_frame(&mut out, "HDR ARGB-over dense backdrop", &frame, &|s, d| {
-        dense.over_row(s, d, Some(&backdrop))
-    });
-    let scalar = tone.rows();
-    measure_frame(&mut out, "HDR ARGB-over scalar", &frame, &|s, d| {
-        scalar.xrgb2101010(s, d, alpha)
-    });
-    measure_frame(&mut out, "HDR ARGB-over", &frame, &|s, d| {
-        rows.xrgb2101010(s, d, alpha)
-    });
-
-    for (i, row) in frame.chunks_mut(FRAME_WIDTH).enumerate() {
-        row.fill(0x80402000 | (i as u32 & 127));
-    }
-
-    measure_frame(&mut out, "SDR flat rows", &frame, &|s, d| {
-        compact.xrgb2101010(s, d)
-    });
-    measure_frame(&mut out, "HDR ARGB-over flat rows", &frame, &|s, d| {
-        rows.xrgb2101010(s, d, alpha)
-    });
 }
 
 #[path = "patches/pool.rs"]

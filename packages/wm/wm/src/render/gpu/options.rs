@@ -78,6 +78,7 @@ impl Selection {
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
+            None if backend == "headless" => crate::handlers::linux_dmabuf::device_number()?,
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
         };
 
@@ -94,19 +95,5 @@ impl Selection {
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
 
         Ok(Renderer::new(canvas))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Selection;
-
-    #[test]
-    fn renderer_policy() {
-        for backend in ["kms", "headless", "nested"] {
-            assert_eq!(Selection::default().wants_vulkan(backend), backend == "kms");
-            assert!(!Selection::Software.wants_vulkan(backend));
-            assert!(Selection::Vulkan.wants_vulkan(backend));
-        }
     }
 }

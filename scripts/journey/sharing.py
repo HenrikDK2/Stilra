@@ -1,0 +1,330 @@
+"""Screen sharing through the private desktop portal and PipeWire."""
+
+import os
+import re
+import shutil
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from directory_events import CREATE, DirectoryEvents
+from frame_pixels import Frame
+from portal_cases import DESKTOP, SCRIPTS, Bus, prepare_app_entries, register_app, signals
+from private_bus import private_bus
+from share_real_portal import Cast
+from visuals import deadline
+
+
+# The private bus has no RTKit, and these cases need neither elevated
+# scheduling priority nor document export through FUSE.
+RTKIT = (
+    r"RTKit error: org\.freedesktop\.DBus\.Error\.ServiceUnknown"
+    r"|RTKit does not give us (?:MaxRealtimePriority, using 1"
+    r"|MinNiceLevel, using 0|RTTimeUSecMax, using -1)"
+)
+MISSING_SERVICE = (
+    r"GDBus\.Error:org\.freedesktop\.DBus\.Error\.ServiceUnknown: "
+    r"The name {} was not provided by any \.service files"
+)
+DAEMON_WARNINGS = {
+    "pipewire.log": re.compile(r"\[W\]\[[^\]]+\] mod\.rt\s+\| .*?\] (?:" + RTKIT + ")"),
+    "wireplumber.log": re.compile(r"W \S+\s+mod\.rt .*?: (?:" + RTKIT + ")"),
+    "xdg-desktop-portal.log": re.compile(
+        r"\(.*?/xdg-desktop-portal:\d+\): xdg-desktop-portal-WARNING \*\*: \S+: (?:"
+        r"Document portal fuse mount point unknown: "
+        + MISSING_SERVICE.format(r"org\.freedesktop\.portal\.Documents")
+        + r"|Failed to load RealtimeKit property: "
+        + MISSING_SERVICE.format(r"org\.freedesktop\.RealtimeKit1")
+        + ")"
+    ),
+}
+
+
+def prepare(root, env):
+    prepare_app_entries(env["XDG_DATA_HOME"])
+    share = root / "share"
+    config = share / "xdg-desktop-portal"
+    portals = config / "portals"
+    portals.mkdir(parents=True)
+    source = SCRIPTS.parent / "packages/wm/wm-portal/data"
+    shutil.copy(source / "wm.portal", portals)
+    shutil.copy(source / "wm-portals.conf", config)
+
+    with (root / "config/stilra/config").open("a") as settings:
+        settings.write("\napp org.stilra.JourneyCapture {\n share-dmabuf = yes\n}\n")
+
+    services = root / "services"
+    services.mkdir()
+    permission_store = Path(os.environ["XDG_DESKTOP_PORTAL_LIBEXEC"]) / "xdg-permission-store"
+    name = "org.freedesktop.impl.portal.PermissionStore"
+    (services / (name + ".service")).write_text(
+        f"[D-BUS Service]\nName={name}\nExec={permission_store}\n"
+    )
+    env.update(
+        XDG_DATA_DIRS=os.pathsep.join(
+            (str(share), env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share")
+        ),
+        PIPEWIRE_RUNTIME_DIR=str(root),
+        XDG_CURRENT_DESKTOP="wm",
+        XDG_SESSION_TYPE="wayland",
+    )
+
+
+def start_buses(stack, root, env):
+    config = root / "bus.conf"
+    config.write_text(
+        f"<busconfig><type>session</type><listen>unix:path={root}/bus</listen>"
+        f"<auth>EXTERNAL</auth><servicedir>{root}/services</servicedir>"
+        '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
+        '<allow own="*"/></policy></busconfig>'
+    )
+
+    for variable in ("DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"):
+        address = env[variable]
+        ready = stack.enter_context(private_bus(root, address, config=config, env=env))
+        assert ready.startswith(address + ",")
+
+
+def daemon(stack, env, child, argv):
+    log = Path(env["XDG_STATE_HOME"]) / "stilra/logs" / (Path(argv[0]).name + ".log")
+
+    with log.open("wb") as stderr:
+        child(stack, argv, env, stderr=stderr)
+
+
+def start_audio_video(stack, env, child):
+    with DirectoryEvents(env["PIPEWIRE_RUNTIME_DIR"], CREATE) as events:
+        daemon(stack, env, child, ["pipewire"])
+        assert b"pipewire-0" in events.names(timeout=10)
+
+    daemon(stack, env, child, ["wireplumber", "--profile", "policy"])
+
+
+def start_frontend(stack, env, child):
+    bus = Bus(env["DBUS_SESSION_BUS_ADDRESS"])
+    stack.callback(bus.close)
+    bus.wait_owner("org.freedesktop.impl.portal.desktop.wm")
+    frontend = Path(os.environ["XDG_DESKTOP_PORTAL_LIBEXEC"]) / "xdg-desktop-portal"
+    daemon(stack, env, child, [frontend])
+    bus.wait_owner(DESKTOP)
+
+
+def click(desktop, x, y):
+    desktop.pointer(
+        f"move {round(x * 1.15)} {round(y * 1.15)}", "button left down", "button left up"
+    )
+
+
+SESSION = "org.freedesktop.portal.Session"
+MONITOR = 1
+WINDOW = 2
+CURSOR_METADATA = 4
+PERSISTENT = 2
+
+
+def start_cast(desktop, cast, source, token):
+    options = {
+        "types": ("u", source),
+        "cursor_mode": ("u", CURSOR_METADATA),
+        "multiple": ("b", False),
+        "persist_mode": ("u", PERSISTENT),
+    }
+
+    if token:
+        options["restore_token"] = ("s", token)
+
+    cast.bus.request("SelectSources", "oa{sv}", (cast.session,), options)
+
+    if token:
+        return cast.bus.request("Start", "osa{sv}", (cast.session, ""), {})
+
+    # Wait for the painted dialog before selecting a card. The overlay's first
+    # map can precede the frame shown to the user.
+    area = (323, 107, 12, 12)
+    original = desktop.until_frame(lambda _: True).crop(*area)
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        result = worker.submit(cast.bus.request, "Start", "osa{sv}", (cast.session, ""), {})
+        desktop.mapped(b'namespace="wm-share"')
+        desktop.region(area, lambda frame: frame.max_difference(original) > 24)
+        card = (425, 330) if source == WINDOW else (550, 385)
+        click(desktop, *card)
+
+        if source == WINDOW:
+            click(desktop, 1190, 550)
+            click(desktop, 535, 820)
+            golden = Frame.parse(Path(__file__).with_name("picker-share.ppm").read_bytes())
+            # The dialog outside the opaque button shows the desktop underneath.
+            button = golden.crop(35, 14, 133, 24)
+            desktop.golden((1435, 930, button.width, button.height), button, tolerance=2)
+        else:
+            desktop.golden((1449, 939, 6, 6), Frame.solid(6, 6, (245, 165, 36)), tolerance=2)
+
+        click(desktop, 1310, 820)
+
+        return result.result()
+
+
+@contextmanager
+def consumer(desktop, cast, node, props, *, webrtc=True):
+    fd = cast.remote()
+
+    try:
+        process = subprocess.Popen(
+            [
+                "share-consumer",
+                *(["--webrtc"] if webrtc else []),
+                str(fd),
+                str(props.get("pipewire-serial", ("u", node))[1]),
+            ],
+            pass_fds=(fd,),
+            stdout=subprocess.PIPE,
+            text=True,
+            env=desktop.env,
+        )
+    finally:
+        os.close(fd)
+
+    try:
+        yield process.stdout
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+        process.stdout.close()
+
+
+def stream_format(lines):
+    return parse_format(next(line for line in lines if line.startswith("format ")))
+
+
+def parse_format(line):
+    match = re.fullmatch(r"format (\d+)x(\d+) fmt=(BGRx|BGRA|RGBx|RGBA) modifier=(\S+)\n", line)
+    assert match, line
+
+    return (int(match[1]), int(match[2])), match[4]
+
+
+def frame_value(lines, field, previous=None):
+    for line in lines:
+        match = re.search(rf" {field}=([^ \n]+)", line)
+
+        if line.startswith("frame ") and match and match[1] != previous:
+            return match[1]
+
+    raise AssertionError(f"PipeWire consumer exited waiting for {field}")
+
+
+def exercise_window(desktop, lines, size):
+    desktop.step("redraw the shared Files window")
+    initial = frame_value(lines, "hash")
+    desktop.key("Ctrl+l")
+    changed = frame_value(lines, "hash", initial)
+    desktop.key("Escape")
+    frame_value(lines, "hash", changed)
+
+    desktop.step("resize the shared window and wait for its new PipeWire format")
+    desktop.key("Super+f")
+
+    with deadline("PipeWire kept the old size after window resize"):
+        resized, modifier = stream_format(lines)
+
+    assert resized[0] > size[0] and resized[1] > size[1], (size, resized)
+    print(f"PipeWire resized to {resized[0]}x{resized[1]} modifier={modifier}", flush=True)
+    frame_value(lines, "hash")
+
+    desktop.step("move the cursor over the shared window")
+    desktop.pointer("move 650 350")
+    before = tuple(map(int, frame_value(lines, "cursor").split(",")))
+    desktop.pointer("move 770 420")
+    after = tuple(map(int, frame_value(lines, "cursor", ",".join(map(str, before))).split(",")))
+    assert all(
+        abs(end - start - difference) <= 3
+        for start, end, difference in zip(before, after, (120, 70), strict=True)
+    ), (before, after)
+
+    # Fullscreen changes the red window outline back to the blue tiled outline.
+    outline = (820, 1078)
+    desktop.until_frame(lambda frame: frame.pixel(*outline)[0] > 170)
+    desktop.key("Super+f")
+    desktop.until_frame(lambda frame: frame.pixel(*outline)[2] > 170)
+
+
+def stop_from_panel(desktop, cast):
+    # The LIVE chip moves vertically as service indicators change.
+    def live_row(frame):
+        return next((y for y in range(430, 940) if is_rose(frame.pixel(41, y))), None)
+
+    def stop_row(frame):
+        return next((y for y in range(400, 960) if is_rose(frame.pixel(410, y))), None)
+
+    def is_rose(rgb):
+        red, green, blue = rgb
+
+        return red > green + 35 and red > blue + 15
+
+    with signals(cast.bus, SESSION, "Closed", cast.session) as closed:
+        rail = desktop.until_frame(lambda frame: live_row(frame) is not None)
+        y = live_row(rail) + 10
+        desktop.pointer(f"move 41 {y}", "button left down", "button left up")
+        popup = desktop.until_frame(lambda frame: stop_row(frame) is not None)
+        y = stop_row(popup) + 5
+        desktop.pointer(f"move 410 {y}", "button left down", "button left up")
+        closed()
+
+
+def share_window(desktop):
+    with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+        register_app(bus)
+        token = None
+
+        for source, restore in ((WINDOW, False), (WINDOW, True), (MONITOR, False)):
+            desktop.step("restore window share" if restore else f"pick source type {source}")
+            cast = Cast(bus)
+
+            try:
+                started = start_cast(desktop, cast, source, token if restore else None)
+
+                if source == WINDOW:
+                    token = started["restore_token"]
+                    assert token
+
+                ((node, props),) = started["streams"]
+                expected = props["size"][1]
+                assert props["source_type"] == ("u", source), props
+
+                # The restored window exercises a modifierless consumer after
+                # the first session offered LINEAR with a MemFd fallback.
+                with consumer(desktop, cast, node, props, webrtc=not restore) as lines:
+                    size, modifier = stream_format(lines)
+                    print(f"PipeWire {size[0]}x{size[1]} modifier={modifier}", flush=True)
+                    assert all(
+                        abs(pixels - logical * 1.15) <= 5
+                        for pixels, logical in zip(size, expected, strict=True)
+                    ), (size, expected)
+                    assert modifier in (("none",) if restore else ("none", "0x0")), modifier
+
+                    if not restore and source == WINDOW:
+                        if os.access("/dev/udmabuf", os.R_OK | os.W_OK):
+                            assert modifier == "0x0", modifier
+                        else:
+                            print("SKIP DmaBuf fixation: sandbox lacks /dev/udmabuf", flush=True)
+
+                    if source == WINDOW and not restore:
+                        exercise_window(desktop, lines, size)
+                    elif not restore:
+                        frame_value(lines, "hash")
+                    else:
+                        frame_value(lines, "size", "0")
+
+                    if restore:
+                        desktop.step("stop the restored share from the panel")
+                        stop_from_panel(desktop, cast)
+                    elif source == MONITOR:
+                        desktop.step("stop the monitor share with the global shortcut")
+
+                        with signals(bus, SESSION, "Closed", cast.session) as closed:
+                            desktop.key("Super+Shift+x")
+                            closed()
+            finally:
+                cast.close()

@@ -136,6 +136,8 @@ Tooling:
 
 ## Session environment
 
+- `STILRA_SESSION_BACKEND=headless` starts the session compositor on virtual outputs. `STILRA_HEADLESS_RENDERER` selects its renderer. The default session backend is `kms`. The launcher rejects unknown backend names before importing the session environment.
+
 - The `stilra` Wayland session runs `stilra-session` with `DesktopNames=wm`. The NixOS greetd module enables sourcing the system and user profiles by default. The launcher uses the local account's passwd shell when available and imports `SHELL`, `PATH`, the runtime directory, available XDG data and config paths, and its Wayland socket and desktop environment into D-Bus activation and systemd user services. See [Diagnostics](#diagnostics) for logs. Ctrl+Alt+Backspace exits even with custom bindings.
 - The launcher forwards shutdown signals to wm and reaps it on exit. On normal exit, crash, or session shutdown it stops `graphical-session.target`, overwrites the imported D-Bus activation values with empty strings, and removes the imported variables from the systemd user manager.
 - wm sets for every child (spawned commands, autostart, companions, `wm-portal`), overriding inherited values: `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=wm`, `WAYLAND_DISPLAY`, `NIXOS_OZONE_WL=1`, `ELECTRON_OZONE_PLATFORM_HINT=auto`. `DISPLAY`, `XAUTHORITY`: see XWayland.
@@ -424,9 +426,11 @@ See [output setup and lifecycle](design/multi-output.md#outputs).
 
 ## Screenshots
 
+- The desktop portal asks Grant or Deny for an app's first noninteractive screenshot. The portal frontend stores the decision for that app.
+
 - Print opens the optional `screenshot` client with a frozen copy of each output. Drag a region on one display, or choose Window or Output and confirm the highlighted target by click or Enter. Use the handles to resize a crop. The editor shows its pixel dimensions.
 - Arrow keys move the crop by one logical pixel. Shift+Right or Shift+Down grow it from the top left. Shift+Left or Shift+Up shrink it. Start a new drag to select a different output.
-- The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
+- The toolbar offers arrow, rectangle, ellipse, freehand pen, highlighter, text, blur and pixelate. Text starts at the clicked point. Click an annotation with the Move tool to change its color, width or effect strength. Ctrl+Z and Ctrl+Shift+Z undo and redo annotation edits. Export clips annotations to the crop.
 - Copy or Ctrl+C offers `image/png` on the clipboard and keeps the editor open. Save, Ctrl+S or Enter saves to `~/Pictures/Screenshots` and closes the editor. The directory uses the XDG Pictures setting. Ctrl+Shift+S chooses a folder. A successful save sends a notification. Escape closes the picker or discards the editing session without saving.
 - Shift+Print saves the output under the pointer without opening the editor. Both bindings do nothing if the `screenshot` binary is absent. They do not invoke the portal.
 
@@ -597,7 +601,7 @@ and scale, client lifecycle and protocol errors, buffer failures and config
 reload results. Client app IDs arrive after connection and share the same client
 identifier as the connection record. Toplevel and layer roles record their
 first commit and map. A toplevel still waiting five seconds after its first
-commit emits one warning. Slow compose calls are grouped into ten-second
+commit emits one warning. On KMS and nested outputs, slow compose calls are grouped into ten-second
 windows against the fastest active output's refresh budget. The summary gives
 approximate p50/p99 over slow calls. The next frame that paints a surface
 samples surface paint time and reports the most expensive paint call in that

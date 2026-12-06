@@ -66,10 +66,5 @@
 1 long-line packages/wm/wm/tests/xwayland/requests.rs
 4 single-letter-api packages/wm/wm/tests/xwayland/requests.rs
 1 single-letter-api libs/protocol/x11/examples/support/mod.rs
-8 long-line scripts/flows/config_flow.py
-1 long-line scripts/flows/effects_flow.py
-1 long-line scripts/flows/effects_reference.py
-1 long-line scripts/flows/gaps_flow.py
-1 long-line scripts/flows/kms_hdr_flow.py
-2 long-line scripts/flows/layout_flow.py
-12 long-line scripts/flows/wallpaper_flow.py
+2 long-line scripts/fixtures/layout_flow.py
+12 long-line scripts/fixtures/wallpaper_flow.py

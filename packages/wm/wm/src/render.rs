@@ -35,7 +35,7 @@ use tile_preview::paint_tile_preview;
 
 impl State {
     pub fn compose(&mut self) -> bool {
-        let start = crate::diagnostics::Frames::start();
+        let start = crate::diagnostics::Frames::start(self.presentation_clock);
         let changed = self.compose_pixels();
 
         self.log_compose(start);

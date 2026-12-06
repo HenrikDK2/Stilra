@@ -1,0 +1,129 @@
+# Desktop journey
+
+Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
+
+`webrtc-share` checks that resizing a shared window updates the negotiated
+PipeWire dimensions and that frames resume after renegotiation.
+
+| Surface | Journey case |
+| --- | --- |
+| `action/Close` | windows |
+| `action/CycleLayout` | windows |
+| `action/Exit` | greeter-login |
+| `action/Float` | windows |
+| `action/Focus` | windows |
+| `action/Fullscreen` | windows |
+| `action/Launcher` | launcher |
+| `action/NextKeyboardLayout` | windows |
+| `action/PanelClock` | panel-dashboard |
+| `action/PanelStatus` | panel-dashboard |
+| `action/Screenshot` | screenshot-region |
+| `action/Send` | windows |
+| `action/SharePrivate` | panel-dashboard |
+| `action/ShareStop` | webrtc-share |
+| `action/Spawn` | terminal |
+| `action/Swap` | windows |
+| `action/Terminal` | terminal |
+| `action/Workspace` | windows |
+| `action/WorkspaceMode` | windows |
+| `bin/files` | files-trash |
+| `bin/lock` | lock |
+| `bin/osd` | osd-power |
+| `bin/panel` | panel-dashboard |
+| `bin/screenshot` | screenshot-region |
+| `bin/stilra-greeter` | greeter-choices |
+| `bin/stilra-polkit` | polkit |
+| `bin/stilra-session` | greeter-login |
+| `bin/wallpaper` | wallpaper |
+| `bin/wm` | windows |
+| `bin/wm-bench` | windows |
+| `bin/wm-calibrate` | calibrate |
+| `bin/wm-portal` | webrtc-share |
+| `bug/Print` | screenshot-region |
+| `bug/app-stderr` | logs |
+| `bug/dark-cursor-pointer-size` | windows |
+| `bug/evdev-classification` | virtio pointer and keyboard |
+| `bug/firefox-content` | firefox |
+| `bug/greetd-command` | authenticate at the greeter |
+| `bug/last-session` | greeter-choices |
+| `bug/launcher-blur` | launcher |
+| `bug/menu-hover-icons` | files-trash |
+| `bug/passwd-shell` | terminal |
+| `bug/polkit-prompt` | cancel and authenticate pkexec |
+| `bug/screenshare-picker` | webrtc-share |
+| `bug/screenshot-permissions` | files-trash |
+| `bug/session-teardown` | start Weston after logout |
+| `bug/terminal-blur` | terminal |
+| `bug/terminal-content` | terminal |
+| `bug/vulkan-drag` | windows |
+| `bug/wallpaper-fill` | wallpaper |
+| `config/animations` | windows |
+| `config/app` | windows |
+| `config/files` | files-trash |
+| `config/gaps` | windows |
+| `config/gestures` | windows |
+| `config/idle` | lock |
+| `config/input` | windows |
+| `config/keybinds` | terminal |
+| `config/layout` | windows |
+| `config/output` | wallpaper |
+| `config/panel` | wallpaper |
+| `config/screenshare` | windows |
+| `config/theme` | windows |
+| `config/wallpaper` | wallpaper |
+| `config/window` | windows |
+| `files/bookmarks` | files-trash |
+| `files/browse` | files-trash |
+| `files/clipboard` | files-trash |
+| `files/compress-extract` | files-trash |
+| `files/flash` | files-trash |
+| `files/list-grid` | files-trash |
+| `files/menu` | files-trash |
+| `files/open-with` | files-trash |
+| `files/operation-error` | files-trash |
+| `files/properties` | files-trash |
+| `files/removable` | files-trash |
+| `files/rename` | files-trash |
+| `files/thumbnails` | files-trash |
+| `files/trash` | files-trash |
+| `files/undo` | files-trash |
+| `greeter/session-selection` | greeter-choices |
+| `greeter/wrong-password` | greeter-choices |
+| `lock/idle` | lock |
+| `lock/shortcut` | lock |
+| `osd/brightness` | osd-power |
+| `osd/power` | osd-power |
+| `osd/volume` | osd-power |
+| `panel/audio` | panel-dashboard |
+| `panel/battery` | panel-dashboard |
+| `panel/bluetooth` | panel-dashboard |
+| `panel/brightness` | panel-dashboard |
+| `panel/calendar` | panel-dashboard |
+| `panel/dashboard` | panel-dashboard |
+| `panel/dock` | panel-dashboard |
+| `panel/media` | panel-dashboard |
+| `panel/network` | panel-dashboard |
+| `panel/notifications` | panel-dashboard |
+| `panel/running-indicator` | panel-dashboard |
+| `panel/share-indicator` | panel-dashboard |
+| `panel/workspaces` | panel-dashboard |
+| `portal/GlobalShortcuts` | portal |
+| `portal/Access` | portal |
+| `portal/Inhibit` | portal |
+| `portal/PickColor` | portal |
+| `portal/ScreenCast` | webrtc-share |
+| `portal/Screenshot` | portal |
+| `screenshot/annotation-tools` | screenshot-region |
+| `screenshot/arrow` | screenshot-region |
+| `screenshot/cancel` | screenshot-region |
+| `screenshot/copy` | screenshot-region |
+| `screenshot/output` | screenshot-region |
+| `screenshot/region` | screenshot-region |
+| `screenshot/save` | screenshot-region |
+| `screenshot/save-as` | screenshot-region |
+| `screenshot/undo-redo` | screenshot-region |
+| `screenshot/window` | screenshot-region |
+| `tool/stilra-logs` | logs |
+| `wallpaper/advance` | wallpaper |
+| `wm/gestures` | windows |
+| `wm/reload` | reload |

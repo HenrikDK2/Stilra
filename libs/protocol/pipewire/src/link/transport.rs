@@ -8,6 +8,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use crate::node::{ClientNode, Config, Event, NegotiatedFormat, Outbox, Plane, VideoFormat};
+use crate::pod::Rectangle;
 
 use crate::{Error, Result};
 use stilra_sys::eventfd::EventFd;
@@ -124,10 +125,16 @@ impl NodeLink {
             .map_err(|_| Error::State("PipeWire connection write failed"))
     }
 
-    /// Replaces the announced formats and modifiers and re-announces them.
-    pub fn set_formats(&mut self, formats: &[VideoFormat], modifiers: &[u64]) -> Result<()> {
+    /// Updates the advertised format and buffer constraints of a live video node.
+    pub fn set_video_offer(
+        &mut self,
+        stream_size: Rectangle,
+        max_size: Rectangle,
+        formats: &[VideoFormat],
+        modifiers: &[u64],
+    ) -> Result<()> {
         self.node
-            .set_formats(formats, modifiers, &mut self.outbox)?;
+            .set_video_offer(stream_size, max_size, formats, modifiers, &mut self.outbox)?;
 
         self.flush()
             .map_err(|_| Error::State("PipeWire connection write failed"))

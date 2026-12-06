@@ -58,6 +58,15 @@ pub(super) struct Offer {
     pub serial: Option<u32>,
 }
 
+/// Video constraints last announced to PipeWire.
+#[derive(Default, PartialEq, Eq)]
+pub(super) struct VideoOffer {
+    pub stream: (u32, u32),
+    pub max: (u32, u32),
+    pub formats: Vec<VideoFormat>,
+    pub modifiers: Vec<u64>,
+}
+
 /// One wm pool slot's memfd.
 #[derive(Debug)]
 pub(super) struct SlotFd {
@@ -101,8 +110,7 @@ pub(super) struct Stream {
     pub phase: Phase,
     pub resolved: Option<Resolved>,
     pub offer: Offer,
-    /// Formats and modifiers last announced to the consumer.
-    pub advertised: (Vec<VideoFormat>, Vec<u64>),
+    pub advertised: VideoOffer,
     pub pool: Pool,
     pub node: Option<NodeLink>,
     pub socket_path: Option<PathBuf>,

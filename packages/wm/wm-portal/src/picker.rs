@@ -17,6 +17,7 @@ use std::os::fd::BorrowedFd;
 use stilra_color::Rgba;
 use stilra_image::Image;
 
+mod access;
 mod bind;
 mod bind_keys;
 mod bind_ui;
@@ -28,6 +29,7 @@ mod hit;
 mod host;
 mod host_bind;
 mod host_color;
+mod host_configure;
 mod host_events;
 mod host_outcome;
 mod host_paint;
@@ -50,6 +52,7 @@ mod surface;
 mod thumbs;
 mod ui;
 
+pub use access::{AccessOutcome, AccessRequest};
 pub use bind::{BindItem, BindOutcome, BindRequest};
 
 /// Why a pick opens.
@@ -97,6 +100,17 @@ pub enum PickOutcome {
 }
 
 pub trait Picker {
+    /// Opens a frontend permission prompt if this picker can present it.
+    fn open_access(&mut self, _request: AccessRequest) -> bool {
+        false
+    }
+
+    fn close_access(&mut self, _handle: &str) {}
+
+    fn take_access(&mut self) -> Vec<(String, AccessOutcome)> {
+        Vec::new()
+    }
+
     fn open(&mut self, request: PickRequest);
 
     /// Abandons an open pick; no outcome follows.

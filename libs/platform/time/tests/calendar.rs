@@ -1,6 +1,33 @@
 use stilra_time::TimeZone;
 
 #[test]
+fn tzif_rejects_truncated_headers_blocks_and_oversized_counts() {
+    const HEADER_LEN: usize = 44;
+    const TRANSITION_COUNT: usize = 32;
+    const TYPE_COUNT: usize = 36;
+    let bytes = include_bytes!("zones/UTC");
+    let mut second_header = [0; HEADER_LEN];
+    second_header[..5].copy_from_slice(b"TZif2");
+    second_header[TYPE_COUNT..TYPE_COUNT + 4].copy_from_slice(&1u32.to_be_bytes());
+    let mut minimal = [&second_header[..], &second_header[..], &[0; 6]].concat();
+    minimal[TYPE_COUNT..TYPE_COUNT + 4].fill(0);
+    assert!(TimeZone::parse(&minimal).is_ok());
+
+    for end in 0..minimal.len() {
+        assert!(
+            TimeZone::parse(&minimal[..end]).is_err(),
+            "prefix length {end}"
+        );
+    }
+
+    let mut oversized = bytes.to_vec();
+    oversized[TRANSITION_COUNT..TRANSITION_COUNT + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+    assert!(TimeZone::parse(&oversized).is_err());
+    minimal.push(0xff);
+    assert!(TimeZone::parse(&minimal).is_err());
+}
+
+#[test]
 fn calendar_crosses_dst_and_week_year() {
     for (bytes, spring, before, after, autumn, repeated) in [
         (

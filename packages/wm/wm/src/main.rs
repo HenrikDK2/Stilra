@@ -139,6 +139,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         std::mem::take(&mut config.layouts),
     )?;
     s.greeter = restricted;
+    s.presentation_clock = backend != "headless";
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;

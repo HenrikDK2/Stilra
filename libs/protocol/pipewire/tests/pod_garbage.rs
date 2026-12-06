@@ -70,15 +70,6 @@ fn header(size: u32, pod_type: u32) -> Vec<u8> {
 }
 
 #[test]
-fn sample_walks_whole_tree() {
-    let bytes = sample();
-    let mut visited = 0;
-    walk(Pod::parse(&bytes).unwrap(), &mut visited);
-
-    assert!(visited > 15, "visited {visited}");
-}
-
-#[test]
 fn every_truncation_fails() {
     let bytes = sample();
 

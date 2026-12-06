@@ -66,6 +66,15 @@ fn truncated_and_garbage_input_fails_cleanly() {
     }
 
     assert!(Keymap::from_bytes(&[0xff, 0xfe, 0]).is_err());
+    assert!(Keymap::from_bytes(b"\0").is_err());
+
+    let mut terminated = whole.into_bytes();
+    terminated.extend([0, 0xff]);
+    let parsed = Keymap::from_bytes(&terminated).unwrap();
+    assert_eq!(
+        parsed.lookup(2, &ModifierState::default()).unwrap().text,
+        Some('a')
+    );
 }
 
 #[test]

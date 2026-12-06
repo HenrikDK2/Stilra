@@ -28,9 +28,6 @@ pub(super) use sampled::{FOREIGN_FAMILY, SampledImage};
 mod submit;
 pub(super) use submit::import_wait;
 
-#[cfg(test)]
-mod tests;
-
 /// Dimensions of an image in pixels.
 pub struct ImageSize {
     pub width: u32,

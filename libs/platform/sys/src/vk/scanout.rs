@@ -242,7 +242,13 @@ impl OutputTarget {
         // struct has the Vulkan layout.
         unsafe {
             check(
-                (functions.image_modifier)(device, self.image, &mut properties),
+                (self
+                    .graphics
+                    .device
+                    .modifier_fns
+                    .as_ref()
+                    .ok_or_else(|| Error::other("missing DRM modifier support"))?
+                    .image_modifier)(device, self.image, &mut properties),
                 "vkGetImageDrmFormatModifierPropertiesEXT",
             )?;
         }

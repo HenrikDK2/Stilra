@@ -5,11 +5,12 @@ use std::ffi::CStr;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, from_ref, null, null_mut};
 
+/// Required for DRM scanout, optional for headless scene attachments.
+pub(super) const MODIFIERS: &CStr = c"VK_EXT_image_drm_format_modifier";
 /// Device extensions every selected device must expose and `Device::open` enables.
-pub(super) const REQUIRED: [&CStr; 4] = [
+pub(super) const REQUIRED: [&CStr; 3] = [
     c"VK_KHR_external_memory_fd",
     c"VK_EXT_external_memory_dma_buf",
-    c"VK_EXT_image_drm_format_modifier",
     c"VK_KHR_external_semaphore_fd",
 ];
 
@@ -51,6 +52,7 @@ pub(super) struct Instance {
 
 /// Physical device and queue family chosen by `Instance::select_device`.
 pub(super) struct SelectedDevice {
+    pub modifiers: bool,
     /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.
     pub copy_supported: bool,
     pub physical: Handle,
@@ -202,8 +204,9 @@ impl Instance {
 
         for physical in devices {
             let extensions = self.device_extensions(physical)?;
+            let modifiers = extensions.supports(MODIFIERS);
 
-            if !extensions.supports_all(&REQUIRED) {
+            if !extensions.supports_all(&REQUIRED) || (render_node != 0 && !modifiers) {
                 continue;
             }
 
@@ -224,7 +227,9 @@ impl Instance {
 
             let family = self.graphics_compute_family(physical)?;
             return Ok(SelectedDevice {
-                copy_supported: semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
+                modifiers,
+                copy_supported: modifiers
+                    && semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
                     && extensions.supports_all(&COPY_EXTENSIONS),
                 physical,
                 family,

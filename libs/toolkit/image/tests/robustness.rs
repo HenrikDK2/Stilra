@@ -23,6 +23,20 @@ static ALLOCATOR: AllocationProbe = AllocationProbe;
 const BASELINE_JPEG: &[u8] = include_bytes!("images/2x2-baseline.jpg");
 const PROGRESSIVE_JPEG: &[u8] = include_bytes!("images/2x2-progressive.jpg");
 
+#[test]
+fn pnm_rejects_bad_dimensions_sample_limits_and_truncated_pixels() {
+    for bytes in [
+        b"".as_slice(),
+        b"P6\n0 1\n255\n",
+        b"P6\n4294967295 4294967295\n255\n",
+        b"P6\n4294967296 1\n255\n",
+        b"P6\n1 1\n0\n\0\0\0",
+        b"P6\n1 1\n255\n\0\0",
+    ] {
+        assert!(decode(bytes).is_err(), "{bytes:?}");
+    }
+}
+
 fn png_sample() -> Vec<u8> {
     let image = Image {
         width: 5,

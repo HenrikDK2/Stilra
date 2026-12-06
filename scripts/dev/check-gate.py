@@ -12,7 +12,7 @@ import subprocess
 import sys
 from time import monotonic
 
-from check_gate_cache import PassedSuites, flow_executables, test_artifacts
+from check_gate_cache import PassedSuites, test_artifacts
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from bench_slot import format_cpu_list, physical_cores
@@ -84,39 +84,15 @@ def stage(name, cpus, *recipes, capture=False, dependencies=False):
 
 
 def run_suites(target, cpus, builds, cache):
-    result = stage("flow tools", cpus, "flow-tools")
+    result = stage("journey", cpus, "journey")
 
     if result.returncode:
         return result.returncode
 
     execution_cpus = os.sched_getaffinity(0) if all(job.done() for job in builds) else cpus
-    binaries = ()
-
-    if cache.enabled:
-        try:
-            binaries = flow_executables(target / "flow")
-        except OSError as error:
-            print(f"check cache unavailable: {error}", file=sys.stderr)
-
-    flow_key = cache.key("flows", execution_cpus, binaries)
-
-    if not cache.hit(flow_key):
-        result = stage("smoke", execution_cpus, "smoke")
-
-        if result.returncode:
-            return result.returncode
-
-        result = stage("GPU flows", execution_cpus, "gpu-flow")
-
-        if result.returncode:
-            return result.returncode
-
-        cache.passed(flow_key)
-
-    execution_cpus = os.sched_getaffinity(0) if all(job.done() for job in builds) else cpus
     test_key = None
 
-    if binaries:
+    if cache.enabled:
         result = stage("test artifacts", execution_cpus, "workspace-test-artifacts", capture=True)
 
         if result.returncode:
@@ -129,7 +105,7 @@ def run_suites(target, cpus, builds, cache):
             print(f"check cache unavailable: {error}", file=sys.stderr)
         else:
             if artifacts:
-                test_key = cache.key("workspace", execution_cpus, artifacts + binaries)
+                test_key = cache.key("workspace", execution_cpus, artifacts)
 
     if cache.hit(test_key):
         return 0

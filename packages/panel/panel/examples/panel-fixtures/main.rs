@@ -17,7 +17,6 @@ mod mpris;
 mod network;
 mod notify;
 mod power;
-#[path = "../../../panel-system/tests/services/wire.rs"]
 mod wire;
 
 /// One scripted bus peer.

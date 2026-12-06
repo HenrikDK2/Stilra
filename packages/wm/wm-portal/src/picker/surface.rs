@@ -17,6 +17,7 @@ pub enum Kind {
     Color,
     Consent,
     Bind,
+    Access,
 }
 
 pub type Surface = NamedView<Kind>;
@@ -31,7 +32,11 @@ impl Link {
         let globals = &self.state.globals;
         let queue = self.queue.handle();
         let mut builder = LayerSurface::builder(Layer::Overlay)
-            .namespace("wm-share")
+            .namespace(if kind == Kind::Access {
+                "wm-access"
+            } else {
+                "wm-share"
+            })
             .anchor(Anchor::all())
             .exclusive_zone(-1)
             .keyboard(KeyboardInteractivity::Exclusive);

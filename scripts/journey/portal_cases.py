@@ -1,0 +1,161 @@
+"""Screenshot, color picking and global shortcuts through the private portal."""
+
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing, contextmanager
+from itertools import islice
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+from jeepney import DBusAddress, MatchRule, new_method_call
+from jeepney.low_level import MessageType
+from session_io import log_lines
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS / "bench"))
+from share_real_portal import DESKTOP, Bus, PortalError
+
+SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
+SCREENSHOT = "org.freedesktop.portal.Screenshot"
+
+
+def prepare_app_entries(data_home):
+    entries = Path(data_home) / "applications"
+
+    for suffix in ("Capture", "Denied"):
+        entry = entries / f"org.stilra.Journey{suffix}.desktop"
+        entry.write_text("[Desktop Entry]\nType=Application\nName=Journey Capture\nExec=files\n")
+
+
+def register_app(bus, suffix="Capture"):
+    app_id = "org.stilra.Journey" + suffix
+    bus.call("Register", "sa{sv}", (app_id, {}), "org.freedesktop.host.portal.Registry")
+
+
+@contextmanager
+def signals(bus, interface, member, path=None):
+    rule = MatchRule(type="signal", interface=interface, member=member, path=path)
+
+    with bus.connection.filter(rule) as queue:
+        bus.bus.AddMatch(rule)
+
+        try:
+            yield lambda: bus.connection.recv_until_filtered(queue, timeout=10).body
+        finally:
+            bus.bus.RemoveMatch(rule)
+
+
+@contextmanager
+def next_overlay(desktop, namespace):
+    with ExitStack() as stack:
+        prior = desktop.log.read_bytes().count(b"\n")
+        rows = islice(log_lines(desktop.log, stack), prior, None)
+        tag = f'namespace="{namespace}"'.encode()
+        yield lambda: next(row for row in rows if b"msg=first map" in row and tag in row)
+
+
+def screenshot_request(bus):
+    return bus.request("Screenshot", "sa{sv}", ("",), {"interactive": ("b", False)}, SCREENSHOT)
+
+
+def check_screenshot(shot):
+    png = Path(unquote(urlsplit(shot["uri"]).path))
+    data = png.read_bytes()
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert data[16:24] == b"\x00\x00\x07\x80\x00\x00\x04\x38"
+    png.unlink()
+
+
+def portal(desktop):
+    desktop.step("deny a Firefox-style screenshot, then grant it for a different app")
+
+    with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as denied:
+        register_app(denied, "Denied")
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-access") as mapped,
+        ):
+            result = worker.submit(screenshot_request, denied)
+            mapped()
+            desktop.key("Return")
+
+            try:
+                result.result()
+            except PortalError as error:
+                assert str(error) == "Screenshot: response 2", error
+            else:
+                raise AssertionError("Denied screenshot request succeeded")
+
+    with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+        register_app(bus)
+        desktop.step("hold and release the portal idle inhibitor")
+        (handle,) = bus.call(
+            "Inhibit",
+            "sua{sv}",
+            ("", 8, {"reason": ("s", "Presentation")}),
+            "org.freedesktop.portal.Inhibit",
+        )
+        request = DBusAddress(handle, DESKTOP, "org.freedesktop.portal.Request")
+        reply = bus.connection.send_and_get_reply(new_method_call(request, "Close"), timeout=5)
+        assert reply.header.message_type == MessageType.method_return, reply.body
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-access") as mapped,
+        ):
+            result = worker.submit(screenshot_request, bus)
+            mapped()
+            desktop.key("Tab", "Return")
+            check_screenshot(result.result())
+
+        desktop.step("repeat the screenshot using the remembered app grant")
+        check_screenshot(screenshot_request(bus))
+        desktop.step("pick a color from the wallpaper")
+        point = (120, 120)
+        frame = desktop.until_frame(lambda frame: frame.pixel(*point) == (34, 96, 142))
+
+        with (
+            ThreadPoolExecutor(max_workers=1) as worker,
+            next_overlay(desktop, "wm-share") as mapped,
+        ):
+            result = worker.submit(bus.request, "PickColor", "sa{sv}", ("",), {}, SCREENSHOT)
+            mapped()
+            desktop.pointer("move 120 120")
+            readout = (200, 294)
+            desktop.until_frame(lambda image: image.pixel(*readout) != frame.pixel(*readout))
+            desktop.pointer("button left down", "button left up")
+            picked = result.result()["color"]
+
+        assert all(abs(a * 255 - b) < 1 for a, b in zip(picked, frame.pixel(*point), strict=True))
+        bind_shortcut(desktop, bus)
+
+
+def bind_shortcut(desktop, bus):
+    desktop.step("bind and trigger a global shortcut")
+    created = bus.request(
+        "CreateSession", "a{sv}", (), {"session_handle_token": ("s", bus.token("keys"))}, SHORTCUTS
+    )
+    session = created["session_handle"]
+    shortcuts = [("capture-test", {"description": ("s", "Capture test")})]
+
+    with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-share") as mapped:
+        result = worker.submit(
+            bus.request,
+            "BindShortcuts",
+            "oa(sa{sv})sa{sv}",
+            (session, shortcuts, ""),
+            {},
+            SHORTCUTS,
+        )
+        mapped()
+        desktop.key("Return", "Ctrl+Shift+j", "Tab", "Tab", "Return")
+        ((shortcut, properties),) = result.result()["shortcuts"]
+
+    assert shortcut == "capture-test"
+    assert properties["trigger_description"][1]
+
+    with signals(bus, SHORTCUTS, "Activated") as activated:
+        desktop.key("Ctrl+Shift+j")
+        handle, identifier, _, _ = activated()
+        assert (handle, identifier) == (session, shortcut)

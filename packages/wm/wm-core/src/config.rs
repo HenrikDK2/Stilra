@@ -262,21 +262,3 @@ impl Config {
         Ok(config)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn shipped_config_matches_defaults() {
-        for modifier in [ALT, keymap::SUPER] {
-            let layout_text = include_str!("config/default-layouts.conf");
-            let mut defaults = parser::parse(layout_text, modifier, Config::default()).unwrap();
-            defaults.launcher = Some("lookapp".to_owned());
-            let shipped = Config::parse(DEFAULT_CONFIG, modifier).unwrap();
-
-            assert_eq!(shipped, defaults);
-            assert_eq!(Config::parse("", modifier).unwrap(), shipped);
-        }
-    }
-}

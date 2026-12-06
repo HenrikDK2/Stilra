@@ -14,7 +14,7 @@ import subprocess as sp
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "flows"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
 from session_io import dump_frame
 
 target = Path(os.environ.get("CARGO_TARGET_DIR", ".target")).resolve()

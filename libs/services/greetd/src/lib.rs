@@ -104,20 +104,24 @@ impl Client {
         bytes.fill(0);
         write?;
 
-        let mut header = [0; 4];
-        self.0.read_exact(&mut header)?;
-        let length = u32::from_ne_bytes(header) as usize;
-
-        if length > LIMIT {
-            return Err(invalid());
-        }
-
-        bytes.resize(length, 0);
-        self.0.read_exact(&mut bytes)?;
-        let response = std::str::from_utf8(&bytes).map_err(|_| invalid())?;
-
-        reply(response)
+        read_reply(&mut self.0, &mut bytes)
     }
+}
+
+fn read_reply(mut reader: impl Read, bytes: &mut Vec<u8>) -> io::Result<Reply> {
+    let mut header = [0; 4];
+    reader.read_exact(&mut header)?;
+    let length = u32::from_ne_bytes(header) as usize;
+
+    if length > LIMIT {
+        return Err(invalid());
+    }
+
+    bytes.resize(length, 0);
+    reader.read_exact(bytes)?;
+    let response = std::str::from_utf8(bytes).map_err(|_| invalid())?;
+
+    reply(response)
 }
 
 fn invalid() -> io::Error {
@@ -148,5 +152,67 @@ fn reply(response: &str) -> io::Result<Reply> {
             })
         }
         _ => Err(invalid()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode(frame: &[u8]) -> Result<Reply, io::ErrorKind> {
+        read_reply(frame, &mut Vec::new()).map_err(|error| error.kind())
+    }
+
+    #[test]
+    fn frame_limit_and_truncation() {
+        let body = br#"{"type":"success"}"#;
+        let mut frame = (LIMIT as u32).to_ne_bytes().to_vec();
+        frame.extend(body);
+        frame.resize(4 + LIMIT, b' ');
+        assert!(matches!(decode(&frame), Ok(Reply::Success)));
+
+        for end in [0, 3, 4, frame.len() - 1] {
+            assert!(matches!(
+                decode(&frame[..end]),
+                Err(io::ErrorKind::UnexpectedEof)
+            ));
+        }
+
+        for length in [0, LIMIT as u32 + 1, u32::MAX] {
+            assert!(matches!(
+                decode(&length.to_ne_bytes()),
+                Err(io::ErrorKind::InvalidData)
+            ));
+        }
+
+        let invalid_utf8 = [1u32.to_ne_bytes().as_slice(), &[0xff]].concat();
+        assert!(matches!(
+            decode(&invalid_utf8),
+            Err(io::ErrorKind::InvalidData)
+        ));
+    }
+
+    #[test]
+    fn reply_json_handles_surrogate_pairs_and_rejects_malformed_escapes() {
+        let prompt =
+            r#"{"type":"auth_message","auth_message_type":"info","auth_message":"\uD83D\uDD12"}"#;
+        assert!(
+            matches!(reply(prompt), Ok(Reply::Message { kind: Prompt::Info, text }) if text == "🔒")
+        );
+        let unusual = "\0\n\\\"é";
+        assert_eq!(
+            json::object(&format!(r#"{{"field":{}}}"#, json::quote(unusual))).unwrap()["field"],
+            unusual
+        );
+
+        for message in [
+            r#"{"type":"\uD83D"}"#,
+            r#"{"type":"\uDD12"}"#,
+            r#"{"type":"\u00XZ"}"#,
+            r#"{"type":"success","type":"success"}"#,
+            r#"{"type":"success"} trailing"#,
+        ] {
+            assert!(reply(message).is_err(), "{message}");
+        }
     }
 }

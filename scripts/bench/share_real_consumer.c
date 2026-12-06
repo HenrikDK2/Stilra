@@ -47,6 +47,7 @@ struct probe {
 };
 
 struct consumer {
+	int webrtc;
 	struct pw_main_loop *loop;
 	struct pw_context *context;
 	struct pw_core *core;
@@ -237,6 +238,18 @@ static void on_process(void *data)
 		printf(" crop=none");
 	}
 
+	if (self->webrtc && pixels && stride > 0 && buffer->datas[0].chunk->size > 0) {
+		uint32_t hash = 2166136261u;
+		for (uint32_t y = 0; y < size.height; y++)
+			for (uint32_t x = 0; x < size.width * 4; x++)
+				hash = (hash ^ pixels[(size_t)y * stride + x]) * 16777619u;
+		printf(" hash=%08x", hash);
+	}
+	if (self->webrtc) {
+		struct spa_meta_cursor *cursor = spa_buffer_find_meta_data(buffer, SPA_META_Cursor, sizeof(*cursor));
+		if (cursor && spa_meta_cursor_is_valid(cursor))
+			printf(" cursor=%d,%d", cursor->position.x, cursor->position.y);
+	}
 	print_damage(buffer);
 	printf(" px=");
 
@@ -263,8 +276,9 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	struct consumer *self = data;
 	uint8_t storage[1024];
 	struct spa_pod_builder builder = SPA_POD_BUILDER_INIT(storage, sizeof(storage));
-	const struct spa_pod *params[4];
+	const struct spa_pod *params[5];
 	struct spa_video_info info = { 0 };
+	const char *format_name;
 	char modifier_text[24];
 	int32_t frame_bytes;
 	int data_types;
@@ -293,9 +307,10 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 	if (modifier)
 		snprintf(modifier_text, sizeof(modifier_text), "0x%" PRIx64, self->format.modifier);
 
+	format_name = spa_debug_type_find_short_name(spa_type_video_format, self->format.format);
 	printf("format %ux%u fmt=%s modifier=%s\n", self->format.size.width,
 			self->format.size.height,
-			spa_debug_type_find_short_name(spa_type_video_format, self->format.format),
+			format_name ? format_name : "unknown",
 			modifier ? modifier_text : "none");
 	fflush(stdout);
 
@@ -325,7 +340,14 @@ static void on_param_changed(void *data, uint32_t id, const struct spa_pod *para
 				sizeof(struct spa_meta_region) * 1,
 				sizeof(struct spa_meta_region) * MAX_DAMAGE));
 
-	pw_stream_update_params(self->stream, params, 4);
+	if (self->webrtc) {
+		params[4] = spa_pod_builder_add_object(&builder,
+				SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
+				SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Cursor),
+				SPA_PARAM_META_size, SPA_POD_CHOICE_RANGE_Int(65536,
+					sizeof(struct spa_meta_cursor), 262144));
+	}
+	pw_stream_update_params(self->stream, params, self->webrtc ? 5 : 4);
 }
 
 static void on_state_changed(void *data, enum pw_stream_state old,
@@ -358,7 +380,7 @@ static void on_quit(void *data, int signal_number)
 }
 
 /* EnumFormat; with `modifier`, a DmaBuf pod offering LINEAR for the producer to fixate. */
-static const struct spa_pod *enum_format(struct spa_pod_builder *builder, int modifier)
+static const struct spa_pod *enum_format(struct spa_pod_builder *builder, int modifier, int webrtc)
 {
 	struct spa_pod_frame object;
 	struct spa_pod_frame choice;
@@ -367,22 +389,28 @@ static const struct spa_pod *enum_format(struct spa_pod_builder *builder, int mo
 	spa_pod_builder_add(builder,
 			SPA_FORMAT_mediaType, SPA_POD_Id(SPA_MEDIA_TYPE_video),
 			SPA_FORMAT_mediaSubtype, SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw),
-			SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(5,
+			0);
+	if (webrtc)
+		spa_pod_builder_add(builder, SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(3, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_RGBx), 0);
+	else
+		spa_pod_builder_add(builder, SPA_FORMAT_VIDEO_format, SPA_POD_CHOICE_ENUM_Id(5,
 				SPA_VIDEO_FORMAT_BGRx,
 				SPA_VIDEO_FORMAT_BGRx,
 				SPA_VIDEO_FORMAT_BGRA,
 				SPA_VIDEO_FORMAT_RGBx,
-				SPA_VIDEO_FORMAT_RGBA),
-			SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
+				SPA_VIDEO_FORMAT_RGBA), 0);
+	spa_pod_builder_add(builder, SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(
 				&SPA_RECTANGLE(320, 240),
 				&SPA_RECTANGLE(1, 1),
 				&SPA_RECTANGLE(16384, 16384)),
 			SPA_FORMAT_VIDEO_framerate, SPA_POD_CHOICE_RANGE_Fraction(
 				&SPA_FRACTION(0, 1),
 				&SPA_FRACTION(0, 1),
-				&SPA_FRACTION(1000, 1)),
+				&SPA_FRACTION(webrtc ? 0 : 1000, 1)),
 			0);
 
+	if (webrtc)
+		spa_pod_builder_add(builder, SPA_FORMAT_VIDEO_maxFramerate, SPA_POD_Fraction(&SPA_FRACTION(60, 1)), 0);
 	if (modifier) {
 		spa_pod_builder_prop(builder, SPA_FORMAT_VIDEO_modifier,
 				SPA_POD_PROP_FLAG_MANDATORY | SPA_POD_PROP_FLAG_DONT_FIXATE);
@@ -421,7 +449,8 @@ int main(int argc, char **argv)
 	uint32_t param_count = 0;
 	int fd;
 
-	if (argc > 1 && strcmp(argv[1], "--dmabuf") == 0) {
+	if (argc > 1 && (strcmp(argv[1], "--dmabuf") == 0 || strcmp(argv[1], "--webrtc") == 0)) {
+		self.webrtc = strcmp(argv[1], "--webrtc") == 0;
 		self.dmabuf = 1;
 		argv[1] = argv[0];
 		argv++;
@@ -459,9 +488,9 @@ int main(int argc, char **argv)
 
 	/* DmaBuf pod first, MemFd fallback after it, as OBS orders them. */
 	if (self.dmabuf)
-		params[param_count++] = enum_format(&builder, 1);
+		params[param_count++] = enum_format(&builder, 1, self.webrtc);
 
-	params[param_count++] = enum_format(&builder, 0);
+	params[param_count++] = enum_format(&builder, 0, self.webrtc);
 
 	if (pw_stream_connect(self.stream, PW_DIRECTION_INPUT, PW_ID_ANY,
 			PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS,

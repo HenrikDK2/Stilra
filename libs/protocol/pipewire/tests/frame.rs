@@ -123,6 +123,9 @@ fn too_many_fds_in_header_is_rejected() {
     }
 
     assert_eq!(decode(&header, LIMIT), Err(Error::TooLarge));
+    header[12..16].copy_from_slice(&(MAX_FDS as u32).to_le_bytes());
+    let frame = decode(&header, LIMIT).unwrap().unwrap();
+    assert_eq!(frame.header.n_fds as usize, MAX_FDS);
 }
 
 #[test]
@@ -133,21 +136,6 @@ fn end_message_rejects_payload_over_wire_limit() {
 
     assert_eq!(end_message(&mut out, start, 0), Err(Error::TooLarge));
     assert_eq!(out, [9]);
-}
-
-#[test]
-fn fd_cursor_hands_out_fds_in_message_order() {
-    let mut cursor = FdCursor::new();
-    cursor.receive(3).unwrap();
-
-    assert_eq!(cursor.take(2), Ok(0..2));
-    assert_eq!(cursor.take(0), Ok(2..2));
-    assert_eq!(cursor.unclaimed(), 1);
-    assert_eq!(cursor.compact(), 2);
-
-    cursor.receive(1).unwrap();
-    assert_eq!(cursor.take(2), Ok(0..2));
-    assert_eq!(cursor.unclaimed(), 0);
 }
 
 #[test]

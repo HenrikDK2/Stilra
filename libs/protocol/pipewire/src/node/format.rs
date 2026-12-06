@@ -10,7 +10,7 @@ use super::params::FormatState;
 use super::send::errno;
 use super::{ClientNode, Event, Outbox};
 use crate::pod::ids::{format, media_subtype, media_type, param, prop_flag};
-use crate::pod::{ChoiceKind, Fraction, Object, Pod, Type};
+use crate::pod::{ChoiceKind, Fraction, Object, Pod, Rectangle, Type};
 use crate::{Error, Result};
 
 /// The modifier prop of a Format.
@@ -93,17 +93,19 @@ impl ClientNode {
         self.announce(outbox)
     }
 
-    /// Replaces the announced formats and modifiers (see
-    /// [`super::Config`]) and re-announces them. A negotiated format
-    /// stays until the daemon renegotiates.
-    pub fn set_formats(
+    /// Replaces the video offer. The current format stays until the daemon
+    /// renegotiates.
+    pub(crate) fn set_video_offer(
         &mut self,
+        stream_size: Rectangle,
+        max_size: Rectangle,
         formats: &[VideoFormat],
         modifiers: &[u64],
         outbox: &mut Outbox,
     ) -> Result<()> {
         self.require_node()?;
-        self.settings.set_formats(formats, modifiers)?;
+        self.settings
+            .set_video_offer(stream_size, max_size, formats, modifiers)?;
         self.fixated = None;
 
         self.announce(outbox)
