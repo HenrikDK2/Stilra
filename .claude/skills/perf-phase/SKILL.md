@@ -35,7 +35,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 >
 > Stage 2 optimization, area `<area>`, branch `s2-<area>` from `<main sha>`. Follow AGENTS.md and docs/performance.md. Context: `<baseline numbers, earlier rounds and their commits, files and benches to read>`. Goal: `<metric and target>`, with exact pixels where rendering is involved and no regression in other renderers or idle.
 > Method:
-> - Research first, before any edit and again at the start of every round: read docs/performance.md, then web-search proven techniques for this area (compositors such as wlroots, KWin, Mutter, Hyprland, gamescope; Mesa/Vulkan/kernel docs; papers). Pick trial candidates from that list.
+> - Research first, before any edit and again at the start of every round: read docs/performance.md, then web-search proven techniques for this area (compositors such as wlroots, KWin, Mutter, Hyprland, gamescope; Mesa/Vulkan/kernel docs; papers). Pick trial candidates from that list. Every round tries at least 3 distinct optimizations together; keep each winner, drop each loser.
 > - Measure on a fixed base SHA. Use alternating AB/BA pairs, at least 8 per row, pinned with `taskset -c <pair>`. Never 0,8.
 > - Smoke-test edited scenarios first.
 > - Count idle only after the session settles.
@@ -48,6 +48,6 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > Handoff: SHA, researched techniques with sources (tried / skipped and why), before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules.
 ## Stop rule (owner)
 
-- **Scoring:** work each area in rounds of several tweaks. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
+- **Scoring:** work each area in rounds of at least 3 distinct optimizations. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
 - **Closing:** a round under 5% closes the area. A negative round also closes it, even when one row improved a lot. Report both.
 - **Exclusions:** rows at a proven hardware floor, and changes that need upstream projects (Xwayland, the Wayland libraries). Those go to roadmap Next as upstream items.
