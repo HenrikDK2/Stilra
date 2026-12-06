@@ -45,6 +45,39 @@ pub(super) struct Picture {
     pub(super) cursor: Option<super::cursor::Draw>,
 }
 
+impl Picture {
+    /// Only unscaled copies with bounded row overhead fit the compositor's budget.
+    pub(super) fn reserve_inline(&self, damage: &FrameDamage, budget: &mut usize) -> bool {
+        const ROW_COST: usize = 32;
+
+        if self.card.is_some() || self.blur || self.cursor.is_some() {
+            return false;
+        }
+
+        let Some(placement) = self.placement else {
+            return false;
+        };
+
+        if (placement.source.w, placement.source.h) != (placement.content.w, placement.content.h) {
+            return false;
+        }
+
+        let bytes = damage
+            .rects()
+            .iter()
+            .map(|rect| (rect.w as usize * BYTES_PER_PIXEL + ROW_COST) * rect.h as usize)
+            .sum::<usize>();
+
+        let Some(remaining) = budget.checked_sub(bytes) else {
+            return false;
+        };
+
+        *budget = remaining;
+
+        true
+    }
+}
+
 /// The card a stream state shows instead of content.
 pub(super) fn card(shown: Shown) -> Option<[u8; 4]> {
     match shown {

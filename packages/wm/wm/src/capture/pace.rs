@@ -84,6 +84,7 @@ impl State {
         let stride = self.w as usize * BYTES_PER_PIXEL;
         let pq = self.share_pq_pixels().cloned();
         let mut failed = Vec::new();
+        let mut inline_bytes = copy::INLINE_BYTES;
 
         let mask = self.desktop_pixel();
 
@@ -176,7 +177,7 @@ impl State {
                 poll: &self.dma_poll,
             };
 
-            match deliver(stream, delivery) {
+            match deliver(stream, delivery, &mut inline_bytes, &self.trace) {
                 Ok(Some(event)) => self.trace.push(Event::Capture(event)),
                 Ok(None) => {}
                 Err(()) => failed.push(stream.id),
