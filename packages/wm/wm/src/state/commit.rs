@@ -210,7 +210,13 @@ impl State {
 
                         let (w, h) = (s.geometry_rect().w, s.geometry_rect().h);
 
-                        if s.prefer_size && s.resize_serial.is_none() && self.model.floating(s.id) {
+                        // A commit can arrive before we flush the first floating configure.
+                        // Take the preferred size only after sending and acknowledging it.
+                        if s.prefer_size
+                            && matches!(s.configured, Some((0, 0, _, _)))
+                            && s.resize_serial.is_none()
+                            && self.model.floating(s.id)
+                        {
                             if let Some(r) = self.model.rect(s.id) {
                                 let rect = s.limits.centered(
                                     (r.x + r.w / 2, r.y + r.h / 2),
