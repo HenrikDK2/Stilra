@@ -29,14 +29,14 @@ class Session:
         self.control = self.runtime / f"profile-{key}.sock"
         self.lock = self.runtime / f"profile-{key}.lock"
 
-    def capture_path(self):
+    def capture_path(self, prefix=""):
         state = os.environ.get("XDG_STATE_HOME")
         root = Path(state) if state and Path(state).is_absolute() else Path.home() / ".local/state"
         profiles = root / "stilra/profiles"
         profiles.mkdir(mode=0o700, parents=True, exist_ok=True)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
-        return Path(tempfile.mkdtemp(prefix=f"{stamp}-", dir=profiles))
+        return Path(tempfile.mkdtemp(prefix=f"{prefix}{stamp}-", dir=profiles))
 
     def acquire(self, stack):
         lock = stack.enter_context(self.lock.open("a"))
@@ -57,6 +57,9 @@ class Session:
         }
 
     def request(self, command, endpoint=None):
+        return self.exchange(command, endpoint)[0]
+
+    def exchange(self, command, endpoint=None):
         credential_size = struct.calcsize("3i")
 
         with tempfile.TemporaryDirectory(prefix="pf", dir=self.runtime) as directory:
@@ -78,7 +81,7 @@ class Session:
                 pid, uid, _ = struct.unpack("3i", packet)
 
                 if uid == os.getuid() and pid > 0:
-                    return pid
+                    return pid, message.removeprefix("ok").removeprefix(" ")
 
         raise ValueError("profile response lacks compositor credentials")
 

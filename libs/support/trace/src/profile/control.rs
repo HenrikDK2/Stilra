@@ -1,4 +1,4 @@
-use super::{snapshot, start, stop};
+use super::{snapshot, snapshot_since, start, stop};
 use std::{
     cell::RefCell,
     fs,
@@ -103,7 +103,17 @@ impl Endpoint {
                     }
                 }
                 command if command.starts_with("dump ") => {
-                    let result = dump_component(Path::new(&command[5..]));
+                    let result = dump_component(Path::new(&command[5..]), None);
+                    self.dump_error
+                        .replace(result.as_ref().err().map(ToString::to_string));
+                    result?;
+                }
+                command if command.starts_with("rolling ") => {
+                    let (cutoff, directory) = command[8..]
+                        .split_once(' ')
+                        .ok_or_else(|| io::Error::other("expected rolling cutoff directory"))?;
+                    let cutoff = cutoff.parse().map_err(io::Error::other)?;
+                    let result = dump_component(Path::new(directory), Some(cutoff));
                     self.dump_error
                         .replace(result.as_ref().err().map(ToString::to_string));
                     result?;
@@ -159,12 +169,12 @@ pub fn forward_components(server: &Path, command: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn dump_component(directory: &Path) -> io::Result<()> {
+fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
     if !directory.is_absolute() {
         return Err(io::Error::other("profile directory must be absolute"));
     }
 
-    let recording = snapshot();
+    let recording = cutoff.map_or_else(snapshot, snapshot_since);
     let executable = std::env::current_exe()?;
     let component = executable
         .file_name()

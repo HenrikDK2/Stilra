@@ -34,6 +34,17 @@ impl Effects {
     }
 }
 
+impl super::Config {
+    /// Disable blur in both default window effects and app overrides.
+    pub fn disable_profile_blur(&mut self) {
+        self.window.blur = 0;
+
+        for app in &mut self.apps {
+            app.effects.blur = Some(0);
+        }
+    }
+}
+
 /// Effects set by one block; `None` keeps the value underneath.
 #[derive(Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]

@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .perf import hot_functions
+from . import phases
 from .resources import summarize_resources
 from .trace import merge
 
@@ -141,6 +142,9 @@ def markdown(data):
     if not data["findings"]:
         lines.append("No classified deadline misses or dominant compose stages were observed.")
 
+    if trigger := capture.get("trigger"):
+        lines.extend(["", f"Capture trigger: {trigger}"])
+
     if loss := sum(value for value in data["dropped_events"].values() if isinstance(value, int)):
         lines.append(
             f"- Trace dropped {loss} events. Frame and latency coverage may be incomplete."
@@ -154,6 +158,7 @@ def markdown(data):
 
     lines.extend(session_lines(data["session"]))
     lines.extend(output_lines(data["outputs"]))
+    lines.extend(phases.markdown(data["phases"]))
     lines.extend(["", "## Worst frames", *map(frame_line, data["worst_frames"])])
     lines.extend(["", "## Processes", *map(process_line, data["processes"][:24])])
 
@@ -231,6 +236,9 @@ def report(directory):
         "dropped_events": dropped,
         "overwritten_events": overwritten,
         "attribution": summarize_attribution(events, frames),
+        "phases": phases.summarize(events.get("profile-marker", ()), frames)
+        if capture.get("scenario")
+        else [],
         **summarize_frames(frames, applied, capture["duration_ns"] / 1e9),
         **summarize_resources(samples, frames, ticks),
         "hot_functions": hot_functions(directory),

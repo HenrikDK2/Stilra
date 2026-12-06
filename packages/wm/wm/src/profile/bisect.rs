@@ -1,0 +1,90 @@
+use crate::State;
+use std::{io, path::Path};
+use stilra_sys::event::{Poll, Timer};
+use wm_core::config::Config;
+
+pub(super) struct Bisect {
+    timer: Timer,
+    restore: Option<(u64, Config)>,
+}
+
+impl Bisect {
+    pub(super) fn new(poll: &Poll) -> io::Result<Self> {
+        let timer = Timer::new()?;
+        timer.watch(poll, super::BISECT_TIMER)?;
+
+        Ok(Self {
+            timer,
+            restore: None,
+        })
+    }
+
+    pub(super) fn expire(&mut self, state: &mut State) -> io::Result<()> {
+        self.timer.consume()?;
+        self.restore(state)
+    }
+
+    pub(super) fn restore(&mut self, state: &mut State) -> io::Result<()> {
+        self.timer.set(0)?;
+
+        if let Some((revision, original)) = self.restore.take()
+            && revision == state.profile_capture.revision
+        {
+            state.profile_capture.force_software_cursor(false);
+            state.reload(original);
+            state.dirty = crate::render::Damage::full(state.w, state.h);
+        }
+
+        Ok(())
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        case: &str,
+        path: Option<&Path>,
+        state: &mut State,
+    ) -> io::Result<&'static str> {
+        self.restore(state)?;
+
+        if case == "renderer" || case == "cursor-plane" && !state.profile_capture.cursor_plane() {
+            return Ok("ok unavailable");
+        }
+
+        let load = || {
+            crate::config::read_config(path, state.binding_mod, false)
+                .map(|loaded| loaded.config)
+                .map_err(|errors| io::Error::other(errors.join(" ")))
+        };
+
+        let original = load()?;
+        let mut variant = load()?;
+
+        match case {
+            "blur" => variant.disable_profile_blur(),
+            "animations" => variant.animations.enabled = false,
+            "color" => {
+                variant.color = Default::default();
+                variant.peak_nits = None;
+                variant.min_nits = None;
+            }
+            "scale" => {
+                variant.scale_120 = Some(120);
+
+                for output in &mut variant.named_outputs {
+                    output.scale_120 = Some(120);
+                }
+            }
+            "cursor-plane" => {}
+            _ => return Err(io::Error::other("unknown bisect setting")),
+        }
+
+        self.timer.set(30_000_000_000)?;
+        self.restore = Some((state.profile_capture.revision, original));
+        state
+            .profile_capture
+            .force_software_cursor(case == "cursor-plane");
+        state.reload(variant);
+        state.dirty = crate::render::Damage::full(state.w, state.h);
+        Ok("ok")
+    }
+}

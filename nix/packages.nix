@@ -96,7 +96,7 @@ let
 
   wm = pkgs.symlinkJoin {
     name = "wm-${version}";
-    paths = [ compositor wallpaper portal ];
+    paths = [ compositor wallpaper portal stilra-profile ];
     meta = { inherit license; };
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''

@@ -202,7 +202,7 @@ impl Session<'_> {
         }
 
         if let Some(p) = &mut self.cursor_plane {
-            p.place(req, self.cursor, &s.cursor, self.plan.crtc)?;
+            p.place(req, self.cursor, &s.cursor, self.plan.crtc, software)?;
         }
 
         let flags = drm::PAGE_FLIP_EVENT

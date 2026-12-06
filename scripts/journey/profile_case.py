@@ -3,8 +3,12 @@
 from contextlib import contextmanager
 import json
 from pathlib import Path
+import os
+import select
 import subprocess
 import sys
+
+from directory_events import DirectoryEvents, MOVED_TO
 
 
 @contextmanager
@@ -12,18 +16,35 @@ def terminal_profile(desktop):
     root = Path(__file__).resolve().parents[2]
     env = {**desktop.env, "PYTHONPATH": str(root / "libs/support/profile")}
     command = [sys.executable, root / "packages/wm/stilra-profile/cli.py"]
+    profiles = Path(env["XDG_STATE_HOME"]) / "stilra/profiles"
 
     def profile(*args):
         return subprocess.check_output([*command, *args], env=env, text=True).strip()
 
     desktop.step("start a profile before typing in real terminals")
-    folder = Path(profile("start", "--no-perf"))
+    profiles.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    try:
-        assert profile("status") == str(folder)
-        yield
-    finally:
-        finished = profile("stop")
+    with DirectoryEvents(profiles, MOVED_TO) as events:
+        folder = Path(profile("start", "--no-perf"))
+
+        try:
+            assert profile("status") == str(folder)
+            yield
+            desktop.step("save a rolling profile with the dump shortcut")
+            desktop.key("Super+Shift+F12")
+            captured = {}
+
+            for name in events.names(timeout=15):
+                path = profiles / os.fsdecode(name)
+                captured[name.startswith(b"auto-")] = (path / "report.md").read_text()
+
+                if len(captured) == 2:
+                    break
+
+            assert "Profile dump shortcut" in captured.get(False, ""), captured.keys()
+            assert "exceeded four refresh periods" in captured.get(True, ""), captured.keys()
+        finally:
+            finished = profile("stop")
 
     desktop.step("inspect and regenerate the terminal profile")
     assert Path(finished) == folder
@@ -76,3 +97,69 @@ def terminal_profile(desktop):
     assert json.loads((folder / "report.json").read_text()) == result
     assert len((folder / "report.md").read_text().splitlines()) < 300
     print(result["findings"][0]["evidence"], flush=True)
+
+    sys.path.insert(0, env["PYTHONPATH"])
+
+    try:
+        from stilra_profile.session import Session
+    finally:
+        sys.path.pop(0)
+
+    session = Session(env)
+    desktop.step("verify the next injected stall stays inside the auto-dump cooldown")
+    session.request("start")
+    desktop.key("Super+2")
+    desktop.until_frame(lambda _: True)
+    limited = session.capture_path()
+    session.request(f"dump {limited}")
+    trace = json.loads((limited / "wm.trace.json").read_text())["traceEvents"]
+    names = {event["name"] for event in trace}
+    assert "compose-test-stall" in names and "profile-auto-trigger" not in names, names
+
+    desktop.step("record guided phases while switching real workspaces")
+    guided = guided_run(command, env, "scenario", desktop, moves=True)
+    phases = json.loads((guided / "report.json").read_text())["phases"]
+    assert len(phases) == 5 and not any(row.get("unavailable") for row in phases), phases
+
+    desktop.step("bisect live scale and verify the configured value returns")
+    config = Path(env["XDG_CONFIG_HOME"]) / "stilra/config"
+    saved = config.read_bytes()
+    comparison = guided_run(command, env, "bisect", desktop, moves=False)
+
+    for mode, scale in (("scale", 1.0), ("baseline", 1.15)):
+        outputs = json.loads((comparison / mode / "session.json").read_text())["outputs"]
+        assert outputs[0]["scale"] == scale, outputs
+
+    session.request(f"dump {limited}")
+    restored = json.loads((limited / "session.json").read_text())["outputs"]
+    assert restored[0]["scale"] == 1.15 and config.read_bytes() == saved
+    session.request("stop")
+
+
+def guided_run(command, env, mode, desktop, *, moves):
+    with subprocess.Popen(
+        [*command, mode, "--step"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        env=env,
+    ) as process:
+        try:
+            for index in range(5):
+                assert select.select([process.stdout], [], [], 30)[0], mode
+                assert b"Press Enter when done" in process.stdout.readline(), mode
+
+                if moves and index == 1:
+                    desktop.pointer("move 120 380")
+
+                if moves and index == 4:
+                    desktop.key("Super+1")
+
+                process.stdin.write(b"\n")
+                process.stdin.flush()
+
+            output, _ = process.communicate(timeout=30)
+            assert process.returncode == 0, mode
+            return Path(os.fsdecode(output.splitlines()[-1]))
+        finally:
+            if process.poll() is None:
+                process.terminate()

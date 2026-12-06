@@ -8,6 +8,7 @@ import sys
 
 from stilra_profile.record import record
 from stilra_profile.report import report
+from stilra_profile.rolling import bisect, flight_recorder, scenario, scenario_report
 from stilra_profile.session import Session
 
 
@@ -24,6 +25,10 @@ def duration(value):
 
 
 def main():
+    if sys.argv[1:2] == ["_rolling"]:
+        flight_recorder(Session(), sys.argv[2], int(sys.argv[3]))
+        return 0
+
     if sys.argv[1:2] == ["_worker"]:
         record(Session(), None, ready=True, perf="--no-perf" not in sys.argv[2:])
         return 0
@@ -37,18 +42,30 @@ def main():
     start.add_argument("--no-perf", action="store_true")
     commands.add_parser("stop")
     commands.add_parser("status")
+
+    for name in ("scenario", "bisect"):
+        commands.add_parser(name).add_argument("--step", action="store_true")
+
     offline = commands.add_parser("report")
     offline.add_argument("directory", type=Path)
     args = parser.parse_args()
 
     if args.command == "report":
-        report(args.directory)
+        if (args.directory / "scenario.json").exists():
+            scenario_report(args.directory)
+        else:
+            report(args.directory)
+
         print(args.directory)
         return 0
 
     session = Session()
 
     match args.command:
+        case "scenario":
+            print(scenario(session, args.step))
+        case "bisect":
+            print(bisect(session, args.step))
         case "record":
             print(record(session, args.duration, perf=not args.no_perf))
         case "start":
@@ -91,5 +108,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, EOFError) as error:
         sys.exit(f"stilra-profile: {error}")

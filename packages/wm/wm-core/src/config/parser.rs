@@ -319,6 +319,10 @@ impl<'a> Parser<'a> {
             "terminal" => self.config.terminal = Some(value.text.into()),
             "launcher" => self.config.launcher = Some(value.text.into()),
             "bell" => self.config.bell = Some(value.text.into()),
+            "profile-auto-dump" => match value.flag("a profile auto-dump setting", "on", "off") {
+                Ok(enabled) => self.config.profile_auto_dump = Some(enabled),
+                Err(problem) => self.errors.push(problem),
+            },
             "bell-flash" => match value.flag("a visual bell setting", "on", "off") {
                 Ok(enabled) => self.config.bell_flash = Some(enabled),
                 Err(problem) => self.errors.push(problem),

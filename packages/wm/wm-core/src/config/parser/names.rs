@@ -10,6 +10,7 @@ pub(super) const TOP_ACCEPTS_DEFAULT: &[&str] = &[
 ];
 
 pub(super) const TOP: &[&str] = &[
+    "profile-auto-dump",
     "allow-tearing",
     "focus-follows-mouse",
     "workspace-swipe",
@@ -104,6 +105,7 @@ pub(super) const APP: &[&str] = &[
     "frost",
 ];
 pub(super) const ACTIONS: &[&str] = &[
+    "profile-dump",
     "terminal",
     "launcher",
     "focus",

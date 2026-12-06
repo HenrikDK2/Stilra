@@ -38,6 +38,7 @@ pub enum Action {
     Close,
     Exit,
     ProfileToggle,
+    ProfileDump,
     /// Toggle private mode: every capture stream shows the private card.
     SharePrivate,
     /// Stop every capture session.
@@ -68,6 +69,7 @@ impl Action {
             Self::Close => "close",
             Self::Exit => "exit",
             Self::ProfileToggle => "profile toggle",
+            Self::ProfileDump => "profile-dump",
             Self::SharePrivate => "share private",
             Self::ShareStop => "share stop",
         }

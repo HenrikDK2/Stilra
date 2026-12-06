@@ -6,7 +6,9 @@ mod recorder;
 
 pub use chrome::json_string;
 pub use control::{Endpoint, forward_components};
-pub use recorder::{Snapshot, enabled, register_control_thread, snapshot, start, stop};
+pub use recorder::{
+    Snapshot, enabled, register_control_thread, snapshot, snapshot_since, start, stop,
+};
 
 /// One timed observation. Instant events carry up to four numeric arguments.
 ///

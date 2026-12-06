@@ -176,6 +176,8 @@ pub struct Config {
     pub bell: Option<String>,
     /// `bell-flash`: flash an output when a client rings the system bell. Defaults to off.
     pub bell_flash: Option<bool>,
+    /// Automatically save rolling profiles after severe or repeated frame misses.
+    pub profile_auto_dump: Option<bool>,
     /// `nested-host-key`: releases input capture in a nested session.
     pub nested_host_key: HostKey,
     pub screenshare: Screenshare,
@@ -202,6 +204,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["fullscreen"] => Action::Fullscreen,
         ["exit"] => Action::Exit,
         ["profile", "toggle"] => Action::ProfileToggle,
+        ["profile-dump"] => Action::ProfileDump,
         ["close"] => Action::Close,
         ["share", "private"] => Action::SharePrivate,
         ["share", "stop"] => Action::ShareStop,

@@ -1,0 +1,164 @@
+use crate::State;
+use stilra_trace::profile;
+
+const SECOND: u64 = 1_000_000_000;
+const COOLDOWN: u64 = 300 * SECOND;
+
+#[derive(Clone, Copy)]
+enum Trigger {
+    Manual,
+    Severe,
+    Repeated,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum CursorPlane {
+    #[default]
+    Unavailable,
+    Automatic,
+    Software,
+}
+
+impl Trigger {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Manual => "manual",
+            Self::Severe => "severe",
+            Self::Repeated => "repeated",
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Capture {
+    toggle: bool,
+    manual: bool,
+    automatic: bool,
+    pending: Option<Trigger>,
+    last_auto: Option<u64>,
+    misses: [Option<u64>; 2],
+    pub(super) revision: u64,
+    cursor_plane: CursorPlane,
+}
+
+impl Capture {
+    pub(crate) fn request_toggle(&mut self) {
+        self.toggle = !self.toggle;
+    }
+
+    pub(super) fn take_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.toggle)
+    }
+
+    pub(crate) fn configure(&mut self, setting: Option<bool>) {
+        self.automatic = setting.unwrap_or(true);
+        self.misses = [None; 2];
+        self.pending = None;
+    }
+
+    pub(crate) fn config_saved(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
+        self.force_software_cursor(false);
+    }
+
+    pub(crate) fn request_manual(&mut self) {
+        self.manual = true;
+    }
+
+    pub(crate) fn reset_misses(&mut self) {
+        self.misses = [None; 2];
+        self.pending = None;
+    }
+
+    pub(crate) fn frame(&mut self, now: u64, elapsed: u64, period: u64, missed: bool) {
+        if !self.automatic
+            || !profile::enabled()
+            || period == 0
+            || self
+                .last_auto
+                .is_some_and(|last| now.saturating_sub(last) < COOLDOWN)
+        {
+            return;
+        }
+
+        let trigger = if elapsed > period.saturating_mul(4) {
+            Trigger::Severe
+        } else if missed {
+            let oldest = self.misses[0];
+            self.misses = [self.misses[1], Some(now)];
+
+            if oldest.is_none_or(|oldest| now.saturating_sub(oldest) > SECOND) {
+                return;
+            }
+
+            Trigger::Repeated
+        } else {
+            return;
+        };
+
+        self.last_auto = Some(now);
+        self.pending = Some(trigger);
+        stilra_trace::profile::instant!("profile-auto-trigger");
+    }
+
+    pub(crate) fn software_cursor(&self) -> bool {
+        self.cursor_plane == CursorPlane::Software
+    }
+
+    pub(crate) fn set_cursor_plane(&mut self, present: bool) {
+        if !present {
+            self.cursor_plane = CursorPlane::Unavailable;
+        } else if self.cursor_plane == CursorPlane::Unavailable {
+            self.cursor_plane = CursorPlane::Automatic;
+        }
+    }
+
+    pub(super) fn cursor_plane(&self) -> bool {
+        self.cursor_plane != CursorPlane::Unavailable
+    }
+
+    pub(super) fn force_software_cursor(&mut self, force: bool) {
+        if self.cursor_plane() {
+            self.cursor_plane = if force {
+                CursorPlane::Software
+            } else {
+                CursorPlane::Automatic
+            };
+        }
+    }
+
+    pub(super) fn flush(state: &mut State) {
+        let manual = std::mem::take(&mut state.profile_capture.manual);
+        let automatic = state.profile_capture.pending.take();
+
+        if !manual && automatic.is_none() {
+            return;
+        }
+
+        if !profile::enabled() {
+            if manual {
+                state.show_banner("Enable profiling with STILRA_PROFILE=1 or bind profile toggle.");
+            }
+
+            return;
+        }
+
+        for trigger in manual
+            .then_some(Trigger::Manual)
+            .into_iter()
+            .chain(automatic)
+        {
+            let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
+
+            if let Err(error) = state.programs.run_session(&[
+                "stilra-profile",
+                "_rolling",
+                trigger.name(),
+                &cutoff.to_string(),
+            ]) && matches!(trigger, Trigger::Manual)
+            {
+                state.show_banner(&format!("Could not start profile capture: {error}"));
+            }
+        }
+    }
+}

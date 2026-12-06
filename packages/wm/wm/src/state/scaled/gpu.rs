@@ -124,6 +124,10 @@ impl Surface {
                 .and_then(|cache| cache.take())
             {
                 self.pixels = pixels;
+
+                if self.alpha {
+                    self.solid_rows.resize(self.image_h as usize, None);
+                }
             }
         }
     }
