@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 from . import frame_misses, gpu_clients, memory, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
+from .evidence import exit_evidence
 from .perf import hot_functions
 from . import phases
 from .resources import summarize_resources
@@ -224,7 +225,7 @@ def markdown(data):
     return "\n".join(" ".join(line.splitlines()) for line in lines) + "\n"
 
 
-def report(directory):
+def report(directory, *, runtime=None):
     """Create viewable artifacts from an existing recording. Return the report data."""
     samples = jsonl(directory / "samples.jsonl")
     frames = jsonl(directory / "frames.jsonl")
@@ -232,8 +233,16 @@ def report(directory):
     session_file = directory / "session.json"
     session = json.loads(session_file.read_text()) if session_file.exists() else {}
     ticks = capture["clock_ticks"]
-    dropped, overwritten, applied, events = atomic(
+    dropped, overwritten, applied, events, producers = atomic(
         directory, "trace.json", lambda path: merge(directory, samples, ticks, path)
+    )
+
+    if runtime is not None and capture.get("boot_id"):
+        for name, tail in exit_evidence(runtime, capture, set(producers.values())):
+            atomic(directory, name, lambda path: path.write_text(json.dumps(tail) + "\n"))
+
+    exit_tails = sorted(
+        path.name for path in directory.glob("*-[0-9]*-[0-9]*.evidence.json")
     )
     repaint_events = events.get("repaint", ())
     repaint.evidence(repaint_events, frames)
@@ -246,6 +255,7 @@ def report(directory):
             **session,
         },
         "capture": capture,
+        "exit_tails": exit_tails,
         "dropped_events": dropped,
         "overwritten_events": overwritten,
         "cadence": repaint.cadence(

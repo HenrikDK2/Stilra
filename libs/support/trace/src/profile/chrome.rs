@@ -33,9 +33,11 @@ impl Snapshot {
 
         writeln!(
             output,
-            r#"],"displayTimeUnit":"ns","droppedEvents":{},"overwrittenEvents":{}}}"#,
+            r#"],"displayTimeUnit":"ns","droppedEvents":{},"overwrittenEvents":{},"processId":{pid},"processStartTicks":{}}}"#,
             self.dropped(),
-            self.overwritten()
+            self.overwritten(),
+            super::exit::process_start_ticks()
+                .map_or_else(|_| "null".into(), |ticks| ticks.to_string())
         )
     }
 }

@@ -9,6 +9,7 @@ import socket
 import time
 
 from .gpu_state import GpuState, INTERVAL_NS
+from .evidence import identity
 from .perf import Perf
 from .metadata import build_metadata
 from .proc import Sampler, TICKS
@@ -150,6 +151,7 @@ def capture(session, duration, responses, *, ready, perf):
         stacks.close()
         output.close()
         metadata.update(
+            identity(),
             wm_pid=pid,
             wayland_display=session.display,
             os_release=os.uname().release,
@@ -157,7 +159,7 @@ def capture(session, duration, responses, *, ready, perf):
             missing_component_dumps=session.finish_components(endpoints, directory),
         )
         (directory / "capture.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        report(directory)
+        report(directory, runtime=session.runtime)
         return directory, stop_client
 
 

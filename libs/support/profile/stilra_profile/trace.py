@@ -87,9 +87,10 @@ def thread_counters(samples):
                 yield activity
 
 
-def exports(paths, dropped, overwritten, applied, attribution):
+def exports(paths, dropped, overwritten, applied, attribution, producers):
     for path in paths:
         data = json.loads(path.read_text())
+        producers[path.name] = (data.get("processId"), data.get("processStartTicks"))
         dropped[path.name] = data.get("droppedEvents", 0)
 
         if "overwrittenEvents" in data:
@@ -145,8 +146,9 @@ def merge(directory, samples, ticks, target):
     overwritten = {}
     applied = {}
     attribution = defaultdict(list)
+    producers = {}
     events = chain(
-        exports(paths, dropped, overwritten, applied, attribution),
+        exports(paths, dropped, overwritten, applied, attribution, producers),
         counters(samples, ticks),
         thread_counters(samples),
     )
@@ -161,4 +163,4 @@ def merge(directory, samples, ticks, target):
 
         stream.write("]}")
 
-    return dropped, overwritten, applied, attribution
+    return dropped, overwritten, applied, attribution, producers

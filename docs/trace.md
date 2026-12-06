@@ -24,6 +24,12 @@ Convert GPU and external timestamps only with a measured clock mapping and error
 
 Version 1 changes are additive. Readers ignore unknown fields and record kinds. Existing names, types, units, scopes and meanings remain stable. Incompatible changes require a new version. Unsupported versions and mismatched identities invalidate dependent evidence.
 
+### Process exit tails
+
+`stilra_trace::profile::flush_on_exit(component)` returns a guard that flushes the active process ring on normal exit. Use it on the process's profile control thread. The guard writes to `$XDG_RUNTIME_DIR/stilra/profile/exit/<component>-<pid>-<process_start_ticks>.trace`. The spool holds up to 64 tails, each with up to 512 records and 128-byte event names. An exit tail uses the v1 envelope with `capture_id: null` until bound by the collector. It also carries top-level `pid`, `process_start_ticks` and monotonic `exit_ns`. Eviction can remove a whole process tail. Treat the spool as partial evidence of which processes exited.
+
+Timed and rolling captures bind same-boot tails within the requested interval, trim records outside it, and publish them as sidecars. When a live export and an exit tail carry the same PID and start ticks, the live export takes precedence. Captures keep copies, so offline analysis does not depend on spool retention.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
