@@ -90,8 +90,11 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut handle = d.handle();
     handlers::register(&handle, backend == "headless", kms_options.fake.is_some())?;
 
-    let commands = |c: &Config| config::commands(c, &terminal, &launcher);
-    let (term, launch) = commands(&config);
+    let commands = |c: &Config, search: &mut stilra_desktop::ExecutableSearch| {
+        config::commands(c, &terminal, &launcher, Some(search))
+    };
+
+    let (term, launch) = config::commands(&config, &terminal, &launcher, None);
 
     let Some(backend::kms::startup::Startup {
         devices,
@@ -234,7 +237,6 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
                 &mut s,
                 &commands,
                 &mut starts,
-                name,
                 xserver.as_mut(),
             )?,
 

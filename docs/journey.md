@@ -14,8 +14,10 @@ with the public desktop portal and PipeWire absent.
 `windows` wraps the compositor profile with keyboard input and checks two dumps
 for fresh retained samples and flat compositor residency.
 
-`wallpaper` checks that a fractional-scale 60 Hz output draws wallpaper when enabled and
-that the primary wallpaper survives disabling it.
+`wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
+after enabling the secondary, then checks the primary again after disabling it.
+
+`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.

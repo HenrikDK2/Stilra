@@ -32,7 +32,10 @@ impl State {
             }
         }
 
-        self.apply_output_states(&config.named_outputs);
+        if self.apply_output_states(&config.named_outputs) {
+            self.arrange();
+        }
+
         self.output_transforms = backend != "kms";
         self.set_output_scales(
             config.scale_120,
@@ -50,8 +53,9 @@ impl State {
     ///
     /// Windows stay on their workspaces: workspaces of an unplugged output
     /// become hidden and can be switched to on the remaining outputs. Layer
-    /// surfaces of an unplugged output move to the primary output.
-    pub fn apply_output_states(&mut self, named: &[NamedOutput]) {
+    /// surfaces of an unplugged output move to the primary output on the
+    /// caller's next arrange. Returns whether the output set changed.
+    pub fn apply_output_states(&mut self, named: &[NamedOutput]) -> bool {
         let disabled = |name: &str| named.iter().any(|o| o.name == name && !o.enabled);
         let mut changed = false;
 
@@ -80,12 +84,16 @@ impl State {
         }
 
         if !changed {
-            return;
+            return false;
         }
 
         self.repack_outputs();
         self.trace_outputs();
-        self.outputs_changed();
+        self.damage_output_layout(self.bounds());
+        self.announce_scale();
+        self.sync_output_monitors();
+
+        true
     }
 
     /// Removes the globals of unplugged outputs and creates missing ones.

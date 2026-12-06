@@ -2,6 +2,7 @@
 //! activation token, and reaping of finished children.
 
 use std::{
+    collections::BTreeMap,
     ffi::OsStr,
     fs, io,
     os::unix::fs::PermissionsExt,
@@ -61,9 +62,77 @@ pub fn executable(word: &str) -> Option<PathBuf> {
         return Some(PathBuf::from(word));
     }
 
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .map(|dir| dir.join(word))
+    find_executable(
+        word,
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
+    )
+}
+
+fn find_executable(
+    word: &str,
+    directories: impl IntoIterator<Item = impl AsRef<Path>>,
+) -> Option<PathBuf> {
+    directories
+        .into_iter()
+        .map(|dir| dir.as_ref().join(word))
         .find(|path| is_executable(path))
+}
+
+/// Resolves a batch of commands against one PATH, searching each bare name once.
+///
+/// ```
+/// use stilra_desktop::ExecutableSearch;
+/// let mut search = ExecutableSearch::default();
+/// let terminal = search.find("foot");
+/// let editor = search.find("editor");
+/// ```
+pub struct ExecutableSearch {
+    directories: Vec<PathBuf>,
+    found: BTreeMap<String, Option<PathBuf>>,
+}
+
+impl Default for ExecutableSearch {
+    fn default() -> Self {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let mut directories = Vec::<PathBuf>::new();
+
+        for dir in std::env::split_paths(&path) {
+            if !directories
+                .iter()
+                .any(|old| old.as_os_str() == dir.as_os_str())
+            {
+                directories.push(dir);
+            }
+        }
+
+        Self {
+            directories,
+            found: BTreeMap::new(),
+        }
+    }
+}
+
+impl ExecutableSearch {
+    pub fn find(&mut self, word: &str) -> Option<PathBuf> {
+        if word.contains('/') {
+            return Some(PathBuf::from(word));
+        }
+
+        if let Some(path) = self.found.get(word) {
+            return path.clone();
+        }
+
+        let path = find_executable(word, &self.directories);
+
+        self.found.insert(word.to_owned(), path.clone());
+
+        path
+    }
+
+    /// Selects the default terminal with the same lookup batch as the other commands.
+    pub fn default_terminal(&mut self) -> &'static str {
+        terminal_name(|word| self.find(word))
+    }
 }
 
 /// Selects Alacritty from PATH, falling back to foot.
@@ -73,7 +142,11 @@ pub fn executable(word: &str) -> Option<PathBuf> {
 /// let command = default_terminal();
 /// ```
 pub fn default_terminal() -> &'static str {
-    if executable("alacritty").is_some() {
+    terminal_name(executable)
+}
+
+fn terminal_name(find: impl FnOnce(&str) -> Option<PathBuf>) -> &'static str {
+    if find("alacritty").is_some() {
         "alacritty"
     } else {
         "foot"

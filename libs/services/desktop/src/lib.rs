@@ -43,7 +43,8 @@ pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use groups::{AppGroup, AppGroups};
 pub use launch::{
-    Children, Launch, default_terminal, executable, is_app_image, is_executable, is_runnable_file,
+    Children, ExecutableSearch, Launch, default_terminal, executable, is_app_image, is_executable,
+    is_runnable_file,
 };
 
 pub use locale::Locale;

@@ -97,11 +97,22 @@ def wallpaper(desktop):
         with config_edit(desktop, enable_secondary):
             with deadline("secondary output did not draw wallpaper in its configured mode"):
                 desktop.until_frame(
-                    lambda frame: frame.width == 2880 and frame.pixel(2500, 80) == BLUE
+                    lambda frame: (
+                        frame.width == 2880
+                        and all(
+                            frame.pixel(x, y) == BLUE
+                            for x, y in ((120, 80), (2500, 80), (2800, 950))
+                        )
+                    )
                 )
 
         with deadline("primary wallpaper did not survive unplug"):
-            desktop.until_frame(lambda frame: frame.width == 1920 and frame.pixel(120, 80) == BLUE)
+            desktop.until_frame(
+                lambda frame: (
+                    frame.width == 1920
+                    and all(frame.pixel(x, y) == BLUE for x, y in ((120, 80), (1800, 950)))
+                )
+            )
 
     desktop.step("show a folder slideshow and slide to the next image")
 

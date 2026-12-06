@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
 };
 
-use stilra_desktop::{Children, Launch, executable, is_executable};
+use stilra_desktop::{Children, ExecutableSearch, Launch, executable, is_executable};
 use stilra_sys::event::Signals;
 
 /// Session variables every child gets, overriding inherited values (`WAYLAND_DISPLAY` set apart).
@@ -81,14 +81,31 @@ impl Programs {
         Ok(programs)
     }
 
-    pub fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
-        self.terminal = self.resolve(terminal, socket);
-        self.launcher = self.resolve(launcher, socket);
+    fn configure(&mut self, terminal: &str, launcher: &str, socket: &str) {
+        self.terminal = self.resolve(terminal, socket, executable);
+        self.launcher = self.resolve(launcher, socket, executable);
     }
 
     /// Resolves the `bell` command; `None` clears it.
     pub fn configure_bell(&mut self, command: Option<&str>) {
-        self.bell = command.and_then(|spec| self.resolve(spec, &self.socket));
+        self.bell = command.and_then(|spec| self.resolve(spec, &self.socket, executable));
+    }
+
+    /// Resolves commands from one reload with a shared search, then installs their launches.
+    pub fn configure_reload(
+        &mut self,
+        terminal: &str,
+        launcher: &str,
+        config: &wm_core::config::Config,
+        search: &mut ExecutableSearch,
+    ) {
+        self.terminal = self.resolve(terminal, &self.socket, |word| search.find(word));
+        self.launcher = self.resolve(launcher, &self.socket, |word| search.find(word));
+        self.configure_spawns_with(&config.keys.commands, &config.keyboard_layouts, search);
+        self.bell = config
+            .bell
+            .as_deref()
+            .and_then(|spec| self.resolve(spec, &self.socket, |word| search.find(word)));
     }
 
     /// Starts the `bell` command; no-op without one.
@@ -113,9 +130,18 @@ impl Programs {
 
     /// Resolves the command lines of `spawn` bindings, in `Keys::commands` order.
     pub fn configure_spawns(&mut self, commands: &[String], layouts: &[String]) {
+        self.configure_spawns_with(commands, layouts, &mut ExecutableSearch::default());
+    }
+
+    fn configure_spawns_with(
+        &mut self,
+        commands: &[String],
+        layouts: &[String],
+        search: &mut ExecutableSearch,
+    ) {
         self.spawns = commands
             .iter()
-            .map(|spec| self.resolve(spec, &self.socket))
+            .map(|spec| self.resolve(spec, &self.socket, |word| search.find(word)))
             .collect();
         self.layout_indicators.clear();
 
@@ -129,7 +155,12 @@ impl Programs {
     }
 
     /// Builds the command for a configured command line, or `None` when its program is absent.
-    fn resolve(&self, spec: &str, socket: &str) -> Option<Launch> {
+    fn resolve(
+        &self,
+        spec: &str,
+        socket: &str,
+        executable: impl FnOnce(&str) -> Option<PathBuf>,
+    ) -> Option<Launch> {
         let words = wm_core::config::command_words(spec).ok()?;
         let mut args = words.iter();
         let exe = args.next()?;
