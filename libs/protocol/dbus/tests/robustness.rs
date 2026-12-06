@@ -57,3 +57,52 @@ fn signature_parser_survives_damaged_text() {
         }
     });
 }
+
+#[test]
+fn signature_length_nesting_and_encoding_limits() {
+    assert!(Type::parse("").unwrap().is_empty());
+    assert_eq!(Type::parse(&"y".repeat(255)).unwrap().len(), 255);
+    assert!(Type::parse(&"y".repeat(256)).is_err());
+    assert!(Type::parse(&format!("{}y", "a".repeat(32))).is_ok());
+    assert!(Type::parse(&format!("{}y", "a".repeat(33))).is_err());
+
+    for signature in ["a", "a{sv", "(u", "é", "s\0"] {
+        assert!(Type::parse(signature).is_err(), "{signature:?}");
+    }
+}
+
+#[test]
+fn big_endian_reply_rejects_truncation_and_invalid_boolean() {
+    // Reply serial (field 5) and body signature (field 8) end at byte 31.
+    #[rustfmt::skip]
+    let mut frame = vec![
+        // Big endian, method return, no flags, version 1.
+        b'B', 2, 0, 1,
+        // Body length 4, serial 10, header field array length 15.
+        0, 0, 0, 4,
+        0, 0, 0, 10,
+        0, 0, 0, 15,
+        // Field 5 (reply serial): variant "u" holding 1.
+        5, 1, b'u', 0, 0, 0, 0, 1,
+        // Field 8 (signature): variant "g" holding "b".
+        8, 1, b'g', 0, 1, b'b', 0,
+        // Padding to the 8-byte body boundary.
+        0,
+        // Body: boolean true.
+        0, 0, 0, 1,
+    ];
+    let message = Message::decode(&frame).unwrap();
+    assert_eq!(message.kind, stilra_dbus::Kind::Return);
+    assert_eq!(message.reply_serial, Some(1));
+    assert_eq!(message.body, [Value::Bool(true)]);
+
+    for end in 0..frame.len() {
+        assert!(
+            Message::decode(&frame[..end]).is_err(),
+            "prefix length {end}"
+        );
+    }
+
+    *frame.last_mut().unwrap() = 2;
+    assert!(Message::decode(&frame).is_err());
+}

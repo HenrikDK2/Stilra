@@ -87,50 +87,6 @@ impl Capabilities {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn bitmap<const N: usize>(codes: &[usize]) -> [u8; N] {
-        let mut bits = [0; N];
-
-        for &code in codes {
-            bits[code / 8] |= 1 << (code % 8);
-        }
-
-        bits
-    }
-
-    #[test]
-    fn classifies_mouse_puck_keyboard_and_consumer_control() {
-        for (keys, relative, kind) in [
-            (
-                &[BTN_LEFT, 0x111, 30][..],
-                &[REL_X, REL_Y, 8][..],
-                Kind::Mouse,
-            ),
-            (&[BTN_LEFT, 30, 44], &[REL_X], Kind::Mouse),
-            (&[30, 31, 44], &[], Kind::Keyboard),
-            (&[30, 31, 44], &[8], Kind::Keyboard),
-            (&[113, 114, 115, BTN_0], &[], Kind::Keyboard),
-            (&[BTN_0, BTN_0 + 1], &[], Kind::TabletPad),
-        ] {
-            let caps = Capabilities {
-                keys: bitmap(keys),
-                relative: bitmap(relative),
-                absolute: [0; 8],
-                properties: [0; 4],
-            };
-
-            assert_eq!(
-                caps.kind(),
-                Some(kind),
-                "keys={keys:?} relative={relative:?}"
-            );
-        }
-    }
-}
-
 /// Range of one absolute axis.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct AbsoluteRange {

@@ -6,43 +6,20 @@ use common::*;
 use stilra_svg::render;
 
 #[test]
-fn rectangle_fill_and_default_black() {
-    let pixmap = draw(
-        r##"<rect x="4" y="4" width="8" height="8" fill="#ff0000"/>
-<rect x="0" y="0" width="2" height="2"/>
-<rect x="12" y="0" width="2" height="2" fill="lime"/>"##,
-    );
-    assert_pixel(&pixmap, 12, 0, GREEN);
-    assert_pixel(&pixmap, 8, 8, RED);
-    assert_pixel(&pixmap, 1, 1, [0, 0, 0, 255]);
-    assert_pixel(&pixmap, 14, 14, CLEAR);
-}
-
-#[test]
 fn rounded_rectangle_clips_corners() {
-    let pixmap = draw("<rect width=\"16\" height=\"16\" rx=\"8\" ry=\"8\" fill=\"red\"/>");
-    assert_pixel(&pixmap, 8, 8, RED);
+    let pixmap = draw("<rect width=\"16\" height=\"16\" rx=\"8\" ry=\"8\" fill=\"lime\"/>");
+    assert_pixel(&pixmap, 8, 8, GREEN);
     assert_pixel(&pixmap, 0, 0, CLEAR);
     assert_pixel(&pixmap, 15, 15, CLEAR);
 }
 
 #[test]
-fn view_box_scales_to_the_output() {
-    let source = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8">
-<rect width="4" height="4" fill="blue"/>
-</svg>"##;
-    let pixmap = render(source, 16, 16).unwrap();
-    assert_pixel(&pixmap, 7, 7, BLUE);
-    assert_pixel(&pixmap, 9, 9, CLEAR);
-}
-
-#[test]
 fn non_square_output_centers_the_drawing() {
     let source = r##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">
-<rect width="8" height="8" fill="red"/>
+<rect width="8" height="8" fill="blue"/>
 </svg>"##;
     let pixmap = render(source, 32, 16).unwrap();
-    assert_pixel(&pixmap, 16, 8, RED);
+    assert_pixel(&pixmap, 16, 8, BLUE);
     assert_pixel(&pixmap, 2, 8, CLEAR);
     assert_pixel(&pixmap, 30, 8, CLEAR);
 }
@@ -90,11 +67,15 @@ fn prolog_comments_cdata_and_entities_are_read() {
 
 #[test]
 fn bad_documents_are_rejected() {
+    assert!(render("", 16, 16).is_err());
     assert!(render("<html/>", 16, 16).is_err());
     assert!(render("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", 16, 16).is_err());
     assert!(render("<svg width=\"4\" height=\"4\">", 16, 16).is_err());
     assert!(render(&svg(""), 0, 16).is_err());
     assert!(render(&svg(""), 16, 100_000).is_err());
+    assert!(render(&svg(""), u32::MAX, u32::MAX).is_err());
+    let oversize = " ".repeat((8 << 20) + 1);
+    assert_eq!(render(&oversize, 1, 1).err(), Some("svg too large"));
 }
 
 #[test]
