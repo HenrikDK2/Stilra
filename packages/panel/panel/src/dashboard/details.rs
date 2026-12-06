@@ -25,6 +25,7 @@ pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
     pub menu: Option<&'a crate::app_menu::AppMenu>,
     pub tip: Option<&'a crate::app_tip::Tip>,
+    pub previews: Option<&'a crate::previews::Previews>,
     pub calendar: &'a crate::calendar::Calendar,
     pub live: &'a mut crate::live::Capture,
 }

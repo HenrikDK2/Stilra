@@ -4,6 +4,8 @@ Workspace pills show the active workspace, occupied workspaces and an available 
 
 The dock uses the window's icon first, then the desktop entry, running AppImage artwork, a themed app icon or initials.
 
+Hover a running app for 500 ms to open its frosted window previews. The preview popup uses 12 px rounded corners as an exception to the square rail popups. Its 8 px inset surrounds cards with an app icon and title above each 214×134 aspect-fit image. Hover shows a close button and gives the item a soft rounded fill, also used for keyboard selection. The images update without moving the cards.
+
 Tray icons sit directly on the rail above the system indicators. Full-color icons keep their colors. Symbolic icons use the theme foreground. Passive and hidden items are omitted. Hover opens a shared `Tooltip`. Click activates the item or opens its menu, and right-click opens its context menu.
 
 Up to seven visible tray items and system indicators share one column with a stacked clock. At eight they switch to a compact two-column grid with a one-line clock. The clock and chevron stay anchored as items come and go. The chevron opens [Quick Settings](dashboard.md). The clock shows the date on hover and opens the calendar on click.

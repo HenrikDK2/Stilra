@@ -48,6 +48,7 @@ mod timed_indicator;
 mod toggle;
 mod tooltip;
 mod views;
+mod window_previews;
 
 pub use breadcrumb::{Breadcrumb, Crumb};
 pub use brush::{Brush, Widgets};
@@ -76,3 +77,4 @@ pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
 pub use views::{GridItem, GridView, ItemPreview, ListView, column_headers};
+pub use window_previews::WindowPreviews;

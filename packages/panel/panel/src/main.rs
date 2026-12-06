@@ -28,6 +28,8 @@ mod paint;
 mod pin;
 #[path = "dashboard/popup.rs"]
 mod popup;
+#[path = "rail/previews.rs"]
+mod previews;
 #[path = "session/protocol.rs"]
 mod protocol;
 #[path = "status/providers.rs"]
@@ -154,6 +156,7 @@ fn run() -> Result<()> {
             }
 
             let mut content = content.borrow_mut();
+            state.finish_preview_hover();
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;

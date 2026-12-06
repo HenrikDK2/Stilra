@@ -27,8 +27,10 @@ pub enum Detail {
     Calendar,
     /// The Sharing popover of the LIVE chip.
     Live,
-    /// Name and window count of the app tile at this rail widget index.
+    /// Text tooltip of the rail widget at this index.
     AppTip(usize),
+    /// Window previews of the app tile at this rail widget index.
+    Previews(usize),
     /// Context menu of the app tile at this rail widget index.
     AppMenu(usize),
 }
@@ -79,7 +81,9 @@ impl Screen {
                 .widgets
                 .iter()
                 .find(|widget| matches!(widget.kind, crate::widgets::Kind::Clock)),
-            Detail::AppTip(index) | Detail::AppMenu(index) => rail.widgets.get(index),
+            Detail::AppTip(index) | Detail::AppMenu(index) | Detail::Previews(index) => {
+                rail.widgets.get(index)
+            }
             Detail::Live => rail
                 .widgets
                 .iter()
@@ -108,17 +112,7 @@ impl Screen {
 
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
 
-        let (width, height) = match self.detail {
-            Some(Detail::AppMenu(_)) => self.app_menu.as_ref().map_or((0, 0), AppMenu::size),
-            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| tip.widget().size()),
-            Some(Detail::Live) => (
-                crate::live::popover::WIDTH,
-                live.popover().height.min(self.logical.1 as i32),
-            ),
-            Some(Detail::Workspace(_)) => (304, 136),
-            Some(Detail::Calendar) => crate::calendar::SIZE,
-            _ => (304, 104),
-        };
+        let (width, height) = self.popup_size(live);
 
         if width == 0 {
             self.popup.take();
@@ -238,6 +232,7 @@ impl Screen {
             desktop,
             menu: self.app_menu.as_ref(),
             tip: self.tip.as_ref(),
+            previews: self.previews.as_ref(),
             calendar: &self.calendar,
             live,
         };
@@ -247,10 +242,6 @@ impl Screen {
 }
 
 impl Popup {
-    pub fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.size.0, self.size.1)
-    }
-
     pub fn paint(
         &mut self,
         shm: &WlShm,
@@ -306,6 +297,9 @@ impl Popup {
                 } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
                     tip.widget().paint(&mut brush, body);
+                } else if let (Detail::Previews(_), Some(previews)) = (self.detail, data.previews) {
+                    let mut brush = painter.brush(&mut content.text, &content.config.theme);
+                    previews.paint(&mut brush, &mut content.icons, body);
                 } else if self.detail == Detail::Calendar {
                     painter.calendar_popup(content, data.calendar, body);
                 } else if self.detail == Detail::Status(Control::Media) {

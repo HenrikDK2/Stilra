@@ -41,7 +41,7 @@ pub(super) struct Create<'a> {
 }
 
 /// User data of a session: its stream id; 0 for sessions stopped at creation.
-pub(crate) struct SessionData(u32);
+pub(crate) struct SessionData(pub(super) u32);
 
 /// User data of a pool: the stream it belongs to.
 pub(crate) struct PoolData(pub(super) u32);

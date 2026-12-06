@@ -14,6 +14,7 @@ mod actions;
 pub(crate) mod consent;
 mod picker;
 mod pool;
+pub(crate) mod preview;
 mod session;
 mod shortcuts;
 

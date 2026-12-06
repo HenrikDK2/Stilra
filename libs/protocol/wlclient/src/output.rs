@@ -61,6 +61,11 @@ impl Output {
     pub fn scale(&self) -> i32 {
         self.scale
     }
+
+    /// Current mode dimensions in physical pixels, if the output has a mode.
+    pub fn mode_size(&self) -> Option<(i32, i32)> {
+        self.mode.map(|(width, height, _)| (width, height))
+    }
 }
 
 /// Every output the compositor advertises, including hotplugged ones.
