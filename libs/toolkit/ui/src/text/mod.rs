@@ -119,6 +119,23 @@ impl Label {
     pub fn draw_at(&self, canvas: &mut Canvas<'_>, (x, y): (i32, i32), rgba: Rgba) {
         canvas.composite(&self.mask, x, y + self.px / 8, Color::from(rgba));
     }
+
+    pub(crate) fn draw_left(
+        &self,
+        canvas: &mut Canvas<'_>,
+        rect: Rect,
+        scroll: i32,
+        rgba: Rgba,
+        scale: Scale,
+    ) {
+        let (y, height) = scale.physical_span(rect.y, rect.height);
+        canvas.composite(
+            &self.mask,
+            scale.physical(rect.x) - scroll,
+            y + (height + self.px * 3 / 4) / 2 - self.px,
+            Color::from(rgba),
+        );
+    }
 }
 
 /// Label cache over a body and a monospace family. Hits never allocate.

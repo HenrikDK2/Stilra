@@ -16,6 +16,37 @@ BLUE = (34, 96, 142)
 RED = (190, 48, 36)
 TIMEOUT_SCALE = int(os.environ.get("JOURNEY_TIMEOUT_SCALE", "1"))
 TEST_TIME_SCALE = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
+FIELD_FOCUS = bytes((247, 181, 74))
+
+
+def field_caret(frame):
+    """Find a focus-colored caret inside a focus-colored horizontal border."""
+    border = FIELD_FOCUS * 32
+
+    for y in range(frame.height - 14):
+        x = frame.row(y).find(border)
+
+        if x < 0 or x % 3:
+            continue
+
+        left = x // 3
+        right = left + 32
+        row = frame.row(y)
+
+        while row[right * 3 : right * 3 + 3] == FIELD_FOCUS:
+            right += 1
+
+        for column in range(left + 3, right - 3):
+            streak = 0
+
+            for scan in range(y + 4, min(y + 30, frame.height)):
+                pixel = frame.row(scan)[column * 3 : column * 3 + 3]
+                streak = streak + 1 if pixel == FIELD_FOCUS else 0
+
+                if streak >= 6:
+                    return column
+
+    return None
 
 
 @contextmanager

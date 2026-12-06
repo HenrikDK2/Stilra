@@ -1,10 +1,53 @@
 """Verify Files details rows and tiles through real input and frames."""
 
 from files_fixture import FOLDER_RGB
+from visuals import FIELD_FOCUS, field_caret
 
 
 SELECTION = (43, 82, 125)
 RULE = (113, 90, 139)
+
+
+def edit_path(desktop, trace):
+    desktop.step("see the Files location caret, focus border and selection")
+    bounds = (0, 0, 1450, 78)
+    before = desktop.until_frame(
+        lambda frame: field_caret(frame.crop(*bounds)) is not None,
+        trigger=lambda: desktop.key("Ctrl+l"),
+    ).crop(*bounds)
+    initial = field_caret(before)
+    typed = desktop.until_frame(
+        lambda frame: (caret := field_caret(frame.crop(*bounds))) is not None and caret > initial,
+        trigger=lambda: desktop.text("W"),
+    ).crop(*bounds)
+    caret = field_caret(typed)
+    desktop.region(
+        bounds,
+        lambda frame: field_caret(frame) is None and FIELD_FOCUS * 32 in frame.data,
+    )
+    trace(b"files-caret-idle")
+    desktop.region(bounds, lambda frame: field_caret(frame) == caret)
+    desktop.until_frame(
+        lambda frame: bytes(SELECTION) * 32 in frame.crop(*bounds).data,
+        trigger=lambda: desktop.key("Shift+Home"),
+    )
+
+    def cut():
+        desktop.key("Ctrl+x")
+        trace(b"files-clipboard set")
+
+    desktop.until_frame(
+        lambda frame: (
+            FIELD_FOCUS * 32 in (pixels := frame.crop(*bounds).data)
+            and bytes(SELECTION) * 32 not in pixels
+        ),
+        trigger=cut,
+    )
+    desktop.until_frame(
+        lambda frame: field_caret(frame.crop(*bounds)) == caret,
+        trigger=lambda: desktop.key("Ctrl+v"),
+    )
+    desktop.key("Escape")
 
 
 def inspect_views(desktop, trace):

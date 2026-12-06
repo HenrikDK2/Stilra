@@ -52,7 +52,7 @@ impl App {
             current.parent().is_some(),
         ];
         let count = self.list.entries.visible().len();
-        let query = self.filter.query.as_deref();
+        let query = self.filter.query.as_ref();
         let grid = self.settings.grid;
         let thumbs = &self.thumbnails;
 
@@ -62,7 +62,7 @@ impl App {
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
         let zone = &self.zone;
         let cut = self.ops.cut_names(current);
-        let status = &self.status;
+        let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let view = super::viewport::View {
             layout,
             list,
@@ -103,7 +103,7 @@ impl App {
                 if layout.header.intersects(clip) {
                     header(brush, layout, available);
                     grid.paint_switch(brush, layout);
-                    pathbar.paint(brush, layout.path, query);
+                    pathbar.paint(brush, layout.path, query, self.input.keyboard_active);
                 }
 
                 sidebar.paint(brush, layout.sidebar, current, &self.input);
@@ -116,7 +116,7 @@ impl App {
                     if grid.active && count != 0 {
                         grid.paint(brush, layout, list, thumbs);
                     } else {
-                        list.paint_rows(brush, layout, (status, query), zone, &thumbs.tiles);
+                        list.paint_rows(brush, layout, row_labels, zone, &thumbs.tiles);
                     }
 
                     if let Some(names) = cut {
@@ -129,7 +129,7 @@ impl App {
                         &list.entries,
                         sidebar,
                         current,
-                        status,
+                        row_labels.0,
                         query.is_some(),
                         grid.active,
                     );

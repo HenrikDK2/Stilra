@@ -12,10 +12,15 @@ struct Offer {
     uri_list: bool,
     gnome: bool,
     action: Option<DndAction>,
+    text: Option<text::Mime>,
 }
 
 fn data(offer: &WlDataOffer) -> std::sync::MutexGuard<'_, Offer> {
     offer.data::<Mutex<Offer>>().unwrap().lock().unwrap()
+}
+
+pub(super) fn text_mime(offer: &WlDataOffer) -> Option<text::Mime> {
+    data(offer).text
 }
 
 pub(super) fn has(offer: &WlDataOffer, mime: &str) -> bool {
@@ -45,7 +50,11 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
             wl_data_offer::Event::Offer { mime_type } => match mime_type.as_str() {
                 URI_LIST => data.uri_list = true,
                 GNOME_FILES => data.gnome = true,
-                _ => {}
+                other => {
+                    if let Some(mime) = text::Mime::parse(other) {
+                        data.text = data.text.max(Some(mime));
+                    }
+                }
             },
             wl_data_offer::Event::Action {
                 dnd_action: WEnum::Value(action),
@@ -70,9 +79,10 @@ impl Dispatch<WlDataSource, Payload> for App {
 
         match event {
             wl_data_source::Event::Send { mime_type, fd } => {
-                let bytes = match mime_type.as_str() {
-                    URI_LIST => &payload.uris,
-                    GNOME_FILES => &payload.gnome,
+                let bytes = match (payload, mime_type.as_str()) {
+                    (Payload::Files { uris, .. }, URI_LIST) => uris,
+                    (Payload::Files { gnome, .. }, GNOME_FILES) => gnome,
+                    (Payload::Text(bytes), mime) if text::Mime::parse(mime).is_some() => bytes,
                     _ => return,
                 };
 

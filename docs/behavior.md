@@ -538,6 +538,12 @@ At live KMS startup, wm tries GPU cards before the simpledrm firmware framebuffe
 
 See [greeter behavior](design/greeter.md#sign-in).
 
+## Desktop text fields
+
+Files path and filter fields show a focus border, dim placeholder, insertion caret and selection. The caret scrolls into view, blinks on a 1.1 s cycle with two-thirds on, restarts visible on input and stays visible after 10 s idle. Blur stops the deadline. Shift extends the selection. Ctrl+A selects all, and Ctrl+C/X/V copy, cut and paste plain text. Home and End move to the ends. Ctrl+arrows and Ctrl+Backspace/Delete operate by word. Drag selects a range, double-click selects a word and triple-click selects the field.
+
+Focused authentication fields show a caret after the reply or masked dots.
+
 ## Input methods
 
 `zwp_text_input_manager_v3` v1 (text fields, e.g. foot, GTK, Qt), `zwp_input_method_manager_v2` v1 (fcitx5, ibus-wayland) with `zwp_input_popup_surface_v2` and `zwp_input_method_keyboard_grab_v2`; `zwp_virtual_keyboard_manager_v1` carries the input method's own keys back.

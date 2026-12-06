@@ -17,7 +17,7 @@ from files_fixture import (
     fixture_png,
 )
 from files_scroll import scroll_retained_rows
-from files_views import inspect_views
+from files_views import edit_path, inspect_views
 from shell_cases import changed
 
 
@@ -343,6 +343,7 @@ def files(desktop):
             listed(desktop.home)
             wait_for(events, marker)
             trace(b"files-symbols-ready")
+            edit_path(desktop, trace)
             inspect_views(desktop, trace)
             run_files(desktop, target, listed, trace)
             desktop.step("see the embedded AppImage icon and malformed AppImage fallback")

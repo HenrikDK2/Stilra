@@ -221,16 +221,12 @@ impl Model<'_> {
                 38,
             );
             brush.popover(area, 8, true);
-            let value = typing.value();
-            brush.label_left(
-                if value.is_empty() {
-                    "Type annotation, then press Enter"
-                } else {
-                    value
-                },
-                Style::new(14, 550),
+            typing.paint_content(
+                brush,
                 area.inset(8),
-                brush.theme.text1,
+                Style::new(14, 550),
+                true,
+                "Type annotation, then press Enter",
             );
         }
 
