@@ -125,6 +125,7 @@ scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
 scripts/journey/apps.py
 scripts/journey/files_cases.py
+scripts/journey/files_fixture.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
 scripts/journey/panel_cases.py

@@ -1,16 +1,14 @@
 """Browse and operate on files in a private home."""
 
 import os
-import struct
 import subprocess
 import sys
-import zipfile
-import zlib
 from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_fixture import corrupt_archive, fixture_png
 from shell_cases import changed
 
 
@@ -80,22 +78,6 @@ def appearance(desktop, area):
 
 def wait_for(events, path):
     assert any(name == os.fsencode(path.name) for name in events.names(timeout=5)), path
-
-
-def fixture_png():
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    header = struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)
-    scanline = b"\x00" + bytes((235, 21, 161)) * 24
-
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(scanline * 24))
-        + chunk(b"IEND", b"")
-    )
 
 
 def inspect_menu(desktop):
@@ -298,12 +280,7 @@ def files(desktop):
     (images / "installer.iso").write_bytes(bytes(1024))
     broken = desktop.home / "02-Broken"
     broken.mkdir()
-    invalid = broken / "broken.zip"
-
-    with zipfile.ZipFile(invalid, "w") as archive:
-        archive.writestr("payload.txt", b"archive payload")
-
-    invalid.write_bytes(invalid.read_bytes().replace(b"archive payload", b"damaged payload"))
+    corrupt_archive(broken / "broken.zip")
     theme = desktop.home / ".icons/Papirus-Dark"
     icons = theme / "48x48/places"
     icons.mkdir(parents=True)
