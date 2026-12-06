@@ -55,11 +55,20 @@ impl SignalWatch {
     }
 
     pub fn new() -> io::Result<Self> {
+        Self::for_signals(&[SIGCHLD, SIGHUP, SIGINT, SIGTERM])
+    }
+
+    /// Watch only shutdown signals when child exit has its own readiness source.
+    pub fn shutdown_only() -> io::Result<Self> {
+        Self::for_signals(&[SIGHUP, SIGINT, SIGTERM])
+    }
+
+    fn for_signals(signals: &[i32]) -> io::Result<Self> {
         let mut blocked = SignalSet::default();
         let mut previous_mask = SignalSet::default();
         blocked.clear();
 
-        for signal in [SIGCHLD, SIGHUP, SIGINT, SIGTERM] {
+        for &signal in signals {
             blocked.add(signal);
         }
 

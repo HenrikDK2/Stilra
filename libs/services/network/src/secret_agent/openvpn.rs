@@ -1,0 +1,173 @@
+use super::{ALLOW_INTERACTION, REQUEST_NEW, Secrets, profile::string};
+
+use std::{
+    io::{self, Read, Seek, Write},
+    os::{
+        fd::{AsFd, BorrowedFd, OwnedFd},
+        unix::net::UnixStream,
+    },
+    process::{Child, Command, Stdio},
+};
+
+use stilra_dbus::Value;
+use stilra_desktop::ini;
+
+pub(super) const SERVICE: &str = "org.freedesktop.NetworkManager.openvpn";
+pub(super) const RESPONSE: &str = "challenge-response";
+const HIDDEN: &str = "x-dynamic-challenge:challenge-response";
+const VISIBLE: &str = "x-dynamic-challenge-echo:challenge-response";
+const OUTPUT_LIMIT: usize = 64 * 1024;
+const UI: &str = "VPN Plugin UI";
+
+pub(super) struct OpenVpn {
+    pub data: Secrets,
+    pub supplied: Secrets,
+}
+
+pub(super) struct Dialog {
+    child: Child,
+    output: UnixStream,
+    bytes: Vec<u8>,
+}
+
+pub(super) struct Fields {
+    pub required: Vec<String>,
+    pub values: Secrets,
+    pub challenge: Option<String>,
+    pub echo_challenge: bool,
+}
+
+impl OpenVpn {
+    pub fn start(
+        &self,
+        uuid: &str,
+        name: &str,
+        hints: &[Value],
+        values: &Secrets,
+        flags: u32,
+    ) -> io::Result<Dialog> {
+        let mut input = stilra_sys::memory::anonymous_file()?;
+
+        for (prefix, entries) in [("DATA", &self.data), ("SECRET", values)] {
+            for (key, value) in entries {
+                if key.contains(['\n', '\r', '\0']) || value.contains(['\n', '\r', '\0']) {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+
+                writeln!(input, "{prefix}_KEY={key}\n{prefix}_VAL={value}\n")?;
+            }
+        }
+
+        input.write_all(b"DONE\n\n")?;
+        input.rewind()?;
+        let (output, writer) = UnixStream::pair()?;
+        output.set_nonblocking(true)?;
+        let mut command = Command::new(helper());
+        command.args(["-u", uuid, "-n", name, "-s", SERVICE, "--external-ui-mode"]);
+
+        if flags & ALLOW_INTERACTION != 0 {
+            command.arg("-i");
+        }
+
+        if flags & REQUEST_NEW != 0 {
+            command.arg("-r");
+        }
+
+        for hint in hints.iter().filter_map(string) {
+            command.arg(format!("--hint={hint}"));
+        }
+
+        let child = command
+            .stdin(input)
+            .stdout(Stdio::from(OwnedFd::from(writer)))
+            .stderr(Stdio::null())
+            .spawn()?;
+
+        Ok(Dialog {
+            child,
+            output,
+            bytes: Vec::new(),
+        })
+    }
+}
+
+impl Dialog {
+    pub fn ready(&mut self, fresh: bool) -> io::Result<Option<Fields>> {
+        match (&self.output)
+            .take((OUTPUT_LIMIT + 1 - self.bytes.len()) as u64)
+            .read_to_end(&mut self.bytes)
+        {
+            _ if self.bytes.len() > OUTPUT_LIMIT => Err(io::ErrorKind::InvalidData.into()),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+            Ok(_) if self.child.wait()?.success() => parse(&self.bytes, fresh).map(Some),
+            Ok(_) => Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
+}
+
+impl AsFd for Dialog {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.output.as_fd()
+    }
+}
+
+impl Drop for Dialog {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn helper() -> std::path::PathBuf {
+    if let Some(path) = std::env::var_os("STILRA_OPENVPN_AUTH_DIALOG") {
+        return path.into();
+    }
+
+    [
+        "/usr/libexec",
+        "/usr/lib/NetworkManager",
+        "/usr/libexec/NetworkManager",
+    ]
+    .into_iter()
+    .map(|dir| std::path::Path::new(dir).join("nm-openvpn-auth-dialog"))
+    .find(|path| path.is_file())
+    .unwrap_or_else(|| "nm-openvpn-auth-dialog".into())
+}
+
+fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
+    let text = std::str::from_utf8(bytes).map_err(|_| io::ErrorKind::InvalidData)?;
+    let sections = ini::parse(text);
+    let ui = ini::section(&sections, UI).ok_or(io::ErrorKind::InvalidData)?;
+
+    if ui.get("Version") != Some("2") {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+
+    let mut fields = Fields {
+        required: Vec::new(),
+        values: Secrets::new(),
+        challenge: None,
+        echo_challenge: false,
+    };
+
+    for section in sections.iter().filter(|section| section.name != UI) {
+        let challenge = matches!(section.name.as_str(), HIDDEN | VISIBLE);
+        let key = if challenge { RESPONSE } else { &section.name };
+        let ask = section.get("ShouldAsk") == Some("true");
+        let value = section.get("Value").filter(|value| !value.is_empty());
+
+        if let Some(value) = value.filter(|_| !challenge && (!fresh || key == "no-secret")) {
+            fields.values.insert(key.to_owned(), ini::unescape(value));
+        } else if ask {
+            fields.required.push(key.to_owned());
+
+            if challenge {
+                fields.challenge = ui.get("Description").map(ini::unescape);
+                fields.echo_challenge = section.get("ForceEcho") == Some("true");
+            }
+        }
+    }
+
+    Ok(fields)
+}

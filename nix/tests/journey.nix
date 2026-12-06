@@ -77,6 +77,7 @@ in pkgs.writeShellScript "guest-journey" ''
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.noto-fonts}/share/fonts
+  export STILRA_OPENVPN_AUTH_DIALOG=${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog
   export XCURSOR_PATH=${cursors}/share/icons
   # Workers have private caches. Reuse the read-only cache for guest store fonts.
   export FONTCONFIG_FILE=${fontConfig}

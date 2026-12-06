@@ -80,6 +80,7 @@ libs/                shared libraries
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
+      src/secret_agent/openvpn.rs  OpenVPN external UI subprocess and key-file replies
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands

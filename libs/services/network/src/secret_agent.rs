@@ -1,5 +1,6 @@
 //! NetworkManager's user agent and its Secret Service backing store.
 
+mod openvpn;
 mod profile;
 mod registration;
 mod requests;
@@ -17,7 +18,7 @@ use std::{
     os::fd::{AsFd, BorrowedFd},
 };
 
-use stilra_dbus::{Connection, Message, NameWatch};
+use stilra_dbus::{Connection, Message, NameWatch, Value};
 use stilra_sys::event::{Poll, Timer};
 
 const AGENT: &str = "org.freedesktop.NetworkManager.SecretAgent";
@@ -31,10 +32,13 @@ const FAILED: &str = "org.freedesktop.NetworkManager.SecretAgent.Failed";
 const INVALID: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 const ALLOW_INTERACTION: u32 = 1;
 const REQUEST_NEW: u32 = 2;
+const ONLY_SYSTEM: u32 = 0x8000_0000;
+const VPN_HINTS: u32 = 1;
 const SYSTEM: u64 = 1;
 const STORE: u64 = 2;
 const TIMEOUT: u64 = 3;
 const STOP: u64 = 4;
+const DIALOG: u64 = 5;
 const KEYRING_TIMEOUT_NS: u64 = 30_000_000_000;
 
 struct Get {
@@ -45,15 +49,20 @@ struct Get {
     fresh: bool,
     values: Secrets,
     entered: Vec<String>,
+    flags: u32,
+    hints: Vec<Value>,
+    openvpn: Option<openvpn::OpenVpn>,
+    challenge: Option<String>,
+    echo_challenge: bool,
 }
 
 enum Request {
-    Get(Get),
+    Get(Box<Get>),
     Change(Option<Operation>),
 }
 
 struct Job {
-    call: Message,
+    calls: Vec<Message>,
     uuid: String,
     name: String,
     request: Request,
@@ -69,10 +78,14 @@ impl Job {
             return None;
         };
 
+        let field = get.fields.missing(&get.values)?;
+
         Some(Prompt {
             id,
             connection: &self.name,
-            field: get.fields.missing(&get.values)?,
+            field,
+            challenge: get.challenge.as_deref(),
+            echo: get.echo_challenge && field == openvpn::RESPONSE,
         })
     }
 }
@@ -91,6 +104,10 @@ pub struct Prompt<'a> {
     pub id: u64,
     pub connection: &'a str,
     pub field: &'a str,
+    /// OpenVPN's text for the current challenge.
+    pub challenge: Option<&'a str>,
+    /// The VPN plugin explicitly requested visible input.
+    pub echo: bool,
 }
 
 /// Owns the agent registration, asynchronous keyring work and pending requests.
@@ -112,11 +129,13 @@ pub struct SecretAgent {
     bus: Connection,
     watch: NameWatch,
     owner: Option<String>,
+    registering: Option<u32>,
     poll: Poll,
     timer: Timer,
     queue: VecDeque<Job>,
     active: Option<Job>,
     store: Option<Store>,
+    dialog: Option<openvpn::Dialog>,
     prompt_id: u64,
 }
 
@@ -132,11 +151,13 @@ impl SecretAgent {
             bus,
             watch,
             owner: None,
+            registering: None,
             poll,
             timer,
             queue: VecDeque::new(),
             active: None,
             store: None,
+            dialog: None,
             prompt_id: 0,
         })
     }
@@ -163,7 +184,7 @@ impl SecretAgent {
     }
 
     pub fn prompt(&self) -> Option<Prompt<'_>> {
-        if self.store.is_some() {
+        if self.store.is_some() || self.dialog.is_some() {
             return None;
         }
 
@@ -219,9 +240,16 @@ impl SecretAgent {
                     }
                 }
             }
+            DIALOG => self.dialog_ready()?,
             TIMEOUT => {
                 self.timer.consume_shared()?;
-                self.storage_done(None)?;
+
+                if self.dialog.is_some() {
+                    self.clear_dialog()?;
+                    self.finish_error(NO_SECRETS, "OpenVPN authentication helper timed out")?;
+                } else if self.store.is_some() {
+                    self.storage_done(None)?;
+                }
             }
             _ => {}
         }
@@ -244,6 +272,11 @@ impl SecretAgent {
         if let Some(store) = &self.store {
             self.poll
                 .watch_service(store.as_fd(), STORE, true, store.wants_write(), false)?;
+        }
+
+        if let Some(dialog) = &self.dialog {
+            self.poll
+                .watch_service(dialog.as_fd(), DIALOG, true, false, false)?;
         }
 
         Ok(())
