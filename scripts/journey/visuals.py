@@ -14,11 +14,14 @@ from session_io import log_lines
 
 BLUE = (34, 96, 142)
 RED = (190, 48, 36)
+TIMEOUT_SCALE = int(os.environ.get("JOURNEY_TIMEOUT_SCALE", "1"))
 
 
 @contextmanager
 def deadline(message, seconds=4):
-    remaining = signal.alarm(seconds)
+    remaining = signal.alarm(0)
+    limit = seconds * TIMEOUT_SCALE
+    signal.alarm(min(limit, remaining) if remaining else limit)
     started = time.monotonic()
 
     try:

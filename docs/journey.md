@@ -185,5 +185,5 @@ overrides the wide default.
 | Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |
 | The virtio display delivers presentation feedback after a commit with no new damage | present without surface damage |
 | The lock takes keyboard focus and the user's password unlocks it | lock and unlock session |
-| Logout clears the session and the greeter starts the selected Weston session (session-teardown) | start Weston after logout |
-| Shared desktop cases run in private headless sessions on software and on Vulkan when lavapipe is available | shared desktop cases |
+| Logout returns the user manager environment to its pre-login state and the greeter starts the selected Weston session (session-teardown) | start Weston after logout |
+| Shared desktop cases run in private headless sessions on software and on Vulkan with lavapipe | shared desktop cases |

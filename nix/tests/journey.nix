@@ -57,14 +57,15 @@ in pkgs.writeShellScript "guest-journey" ''
   export XDG_DATA_DIRS=${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.gsettings-desktop-schemas}/share
   export XDG_DESKTOP_PORTAL_LIBEXEC=${pkgs.xdg-desktop-portal}/libexec
   export JOURNEY_WORKERS=1 JOURNEY_GPU=cpu
-  export JOURNEY_RENDERERS=software
-  if scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \
-      vulkaninfo --summary >"$root/vulkan.log" 2>&1 &&
-      grep -q 'deviceName.*llvmpipe' "$root/vulkan.log"; then
-    export JOURNEY_RENDERERS=software,vulkan
-  else
-    echo "SKIP Vulkan guest cases: lavapipe device unavailable"
+  # TCG runs both the compositor and lavapipe on emulated CPUs.
+  export JOURNEY_TIMEOUT_SCALE=4
+  if ! scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \
+      vulkaninfo --summary >"$root/vulkan.log" 2>&1 ||
+      ! grep -q 'deviceName.*llvmpipe' "$root/vulkan.log"; then
+    echo "Vulkan guest cases require the lavapipe device"
     cat "$root/vulkan.log"
+    exit 1
   fi
+  export JOURNEY_RENDERERS=software,vulkan
   python3 scripts/journey/host.py ${bins}/bin
 ''

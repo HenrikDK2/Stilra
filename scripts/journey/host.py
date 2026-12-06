@@ -22,7 +22,7 @@ from pulse_case import pulse
 from session_env import environment
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
-from visuals import first_map
+from visuals import TIMEOUT_SCALE, first_map
 
 
 def child(stack, argv, env, *, stderr=None):
@@ -247,7 +247,7 @@ def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
-        signal.alarm(90)
+        signal.alarm(90 * TIMEOUT_SCALE)
         run(Path(home), binaries, renderer, [case], wide="--wide" in options)
         signal.alarm(0)
 
