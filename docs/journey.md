@@ -141,6 +141,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/network-secret-agent` | polkit |
 | `bug/openvpn-secret-loop` | polkit |
 | `bug/prompt-surface-size` | polkit |
+| `bug/nm-prompt-fields` | polkit |
+| `bug/polkit-fractional-footer` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
 | `bug/text-input-caret` | files-trash |

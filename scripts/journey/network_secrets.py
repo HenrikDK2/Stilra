@@ -4,7 +4,14 @@ import os
 import subprocess
 from contextlib import closing
 
-from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call, new_method_return
+from jeepney import (
+    DBusAddress,
+    HeaderFields,
+    MessageType,
+    new_error,
+    new_method_call,
+    new_method_return,
+)
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
@@ -21,38 +28,37 @@ SESSION = "/org/freedesktop/secrets/session/test"
 ITEM = "/org/freedesktop/secrets/collection/default/item"
 
 
-def prompt_frame(desktop, before, previous_label=None, *, frost=False):
-    # 384x160 logical at 1.15 scale, centered on the 1920x1080 output.
-    label = (760, 500, 300, 22)
-    idle_label = before.crop(*label)
-    frame = desktop.until_frame(
-        lambda shot: (
-            shot.crop(*label).max_difference(idle_label) > 20
-            and (previous_label is None or shot.crop(*label).max_difference(previous_label) > 20)
-        )
-    )
+def prompt_frame(desktop, before, height, *, frost=False):
+    # Bound the centered layer at 1.15 scale, including rounding at the edges.
+    top = 540 - round(height * 1.15 / 2) - 2
+    bottom = 1080 - top
+    footer = (760, bottom - 45, 400, 18)
+    idle = before.crop(*CENTER)
+    frame = desktop.until_frame(lambda shot: shot.crop(*CENTER).max_difference(idle) > 20)
+    assert frame.crop(*footer).max_difference(before.crop(*footer)) > 20, "Expected the full form"
 
     for outside in (
-        (736, 340, 448, 106),
-        (736, 635, 448, 405),
-        (700, 446, 36, 189),
-        (1184, 446, 36, 189),
+        (736, 0, 448, top),
+        (736, bottom, 448, 1080 - bottom),
+        (700, top, 36, bottom - top),
+        (1184, top, 36, bottom - top),
     ):
         assert frame.crop(*outside).max_difference(before.crop(*outside)) <= 2, outside
 
     if frost:
-        assert_frost(frame, before, (1100, 568, 64, 8))
-
-    return frame.crop(*label)
+        assert_frost(frame, before, (1090, top + 56, 64, 8))
 
 
-def settings(uuid, password=None, openvpn=False):
-    vpn = {"data": ("a{ss}", {"password-flags": "1"})}
+def settings(uuid, password=None, openvpn=False, username="stored-account", save=True):
+    vpn = {"data": ("a{ss}", {"password-flags": "1" if save else "2"})}
 
     if openvpn:
         vpn["service-type"] = ("s", NM + ".openvpn")
         vpn["data"][1]["connection-type"] = "password"
         vpn["data"][1]["challenge-response-flags"] = "2"
+
+        if username is not None:
+            vpn["data"][1]["username"] = username
 
     if password is not None:
         vpn["secrets"] = ("a{ss}", {"password": password})
@@ -67,13 +73,24 @@ def send(connection, agent, method, signature, body):
     return serial
 
 
-def get(connection, agent, uuid, flags, hints=("password",), openvpn=False):
+def get(
+    connection,
+    agent,
+    uuid,
+    flags,
+    hints=("password",),
+    *,
+    openvpn=False,
+    username="stored-account",
+    save=True,
+):
+    profile = settings(uuid, openvpn=openvpn, username=username, save=save)
     return send(
         connection,
         agent,
         "GetSecrets",
         "a{sa{sv}}osasu",
-        (settings(uuid, openvpn=openvpn), PROFILE_PATH, "vpn", list(hints), flags),
+        (profile, PROFILE_PATH, "vpn", list(hints), flags),
     )
 
 
@@ -131,6 +148,101 @@ def store(connection, uuid, secret):
     connection.send(new_method_return(request, "oo", (ITEM, "/")))
 
 
+def username_update(connection, profile, *, denied=False):
+    properties = call_from(connection, "GetAll")
+    assert properties.body == (NM + ".Settings.Connection",)
+    flags = 0x42 if denied else 0x41
+    props = {"Unsaved": ("b", denied), "VersionId": ("t", 7)}
+    connection.send(new_method_return(properties, "a{sv}", (props,)))
+    get_settings = call_from(connection, "GetSettings")
+    connection.send(new_method_return(get_settings, "a{sa{sv}}", (profile,)))
+    update = call_from(connection, "Update2")
+    expected = settings("missing", openvpn=True, username="typed-user", save=denied)
+    assert update.body == (expected, flags, {"version-id": ("t", 7)})
+
+    if denied:
+        connection.send(new_error(update, NM + ".Settings.PermissionDenied", "s", ("Denied",)))
+        return None
+
+    profile["vpn"] = expected["vpn"]
+    connection.send(new_method_return(update, "a{sv}", ({},)))
+    active = call_from(connection, "GetManagedObjects")
+    path = NM.replace(".", "/")
+    active_path = f"/{path}/ActiveConnection/1"
+    props = {
+        "Connection": ("o", PROFILE_PATH),
+        "SpecificObject": ("o", "/"),
+        "State": ("u", 1),
+    }
+    objects = {active_path: {NM + ".Connection.Active": props}}
+    connection.send(new_method_return(active, "a{oa{sa{sv}}}", (objects,)))
+
+    return active_path
+
+
+def vpn_form(desktop, connection, agent, before):
+    desktop.step("submit username and password together for OpenVPN")
+    serial = get(
+        connection,
+        agent,
+        "missing",
+        1,
+        hints=("username", "password"),
+        openvpn=True,
+        username=None,
+        save=False,
+    )
+    search(connection, "missing", [])
+    prompt_frame(desktop, before, 276)
+    desktop.text("typed-user")
+    desktop.key("Tab")
+    desktop.text("typed-secret")
+    desktop.key("Return")
+    profile = settings("missing", openvpn=True, username=None, save=False)
+    active_path = username_update(connection, profile)
+
+    # Like libnm, only accept a secrets map. OpenVPN takes the username from
+    # the applied profile. The replacement activation gets the updated data.
+    expect_secret(connection, serial, "typed-secret")
+    deactivate = call_from(connection, "DeactivateConnection")
+    assert deactivate.body == (active_path,)
+    connection.send(new_method_return(deactivate))
+    activate = call_from(connection, "ActivateConnection")
+    assert activate.body == (PROFILE_PATH, "/", "/")
+    connection.send(new_method_return(activate, "o", (active_path + "2",)))
+    username = profile["vpn"]["data"][1]["username"]
+    assert username == "typed-user"
+    serial = get(connection, agent, "missing", 1, openvpn=True, username=username, save=False)
+    search(connection, "missing", [])
+    expect_secret(connection, serial, "typed-secret")
+
+
+def denied_identity(desktop, connection, agent, before):
+    desktop.step("keep the VPN form open when profile authorization is denied")
+    serial = get(connection, agent, "missing", 1, openvpn=True)
+    search(connection, "missing", [])
+    prompt_frame(desktop, before, 308)
+    desktop.key("Ctrl+a")
+    desktop.text("typed-user")
+    desktop.key("Tab")
+    desktop.text("typed-secret")
+    desktop.key("Return")
+    username_update(connection, settings("missing", openvpn=True), denied=True)
+
+    def red_hint(region):
+        return any(
+            red > 170 and red - green > 50 and red - blue > 50
+            for y in range(region.height)
+            for red, green, blue in (region.pixel(x, y) for x in range(region.width))
+        )
+
+    desktop.region((780, 626, 350, 28), red_hint)
+    desktop.key("Escape")
+    assert response(connection, serial).header.fields[HeaderFields.error_name] == (
+        AGENT + ".UserCanceled"
+    )
+
+
 def run(desktop, address, environment, baseline):
     env = environment | {
         "DBUS_SESSION_BUS_ADDRESS": address,
@@ -158,6 +270,12 @@ def exercise(desktop, connection, baseline):
     connection.send(new_method_return(register))
     owner = register.header.fields[HeaderFields.sender]
     agent = DBusAddress("/org/freedesktop/NetworkManager/SecretAgent", owner, AGENT)
+
+    before = desktop.until_frame(lambda _: True)
+    vpn_form(desktop, connection, agent, before)
+    desktop.golden(CENTER, baseline, tolerance=2)
+    denied_identity(desktop, connection, agent, before)
+    desktop.golden(CENTER, baseline, tolerance=2)
 
     desktop.step("return stored VPN secret without user interaction")
     serial = get(connection, agent, "stored", 0)
@@ -194,7 +312,7 @@ def exercise(desktop, connection, baseline):
     with frost_backdrop(desktop) as striped:
         serial = get(connection, agent, "stored", 5, hints=hints, openvpn=True)
         stored_password(connection, serial)
-        prompt_frame(desktop, striped, frost=True)
+        prompt_frame(desktop, striped, 262, frost=True)
         desktop.text("123456")
         desktop.key("Return")
         expected = {"password": "stored-secret", "challenge-response": "123456"}
@@ -203,17 +321,16 @@ def exercise(desktop, connection, baseline):
     desktop.golden(CENTER, baseline, tolerance=2)
     before = desktop.until_frame(lambda _: True)
 
-    desktop.step("enter missing VPN fields in card-sized prompts")
-    serial = get(connection, agent, "missing", 1, hints=("password", "private-key-password"))
+    desktop.step("submit the VPN password and challenge response together")
+    serial = get(connection, agent, "missing", 1, hints=("password", *hints), openvpn=True)
     search(connection, "missing", [])
-    label = prompt_frame(desktop, before)
+    prompt_frame(desktop, before, 356)
     desktop.text("typed-secret")
-    desktop.key("Return")
-    prompt_frame(desktop, before, label)
-    desktop.text("typed-key")
+    desktop.key("Tab")
+    desktop.text("123456")
     desktop.key("Return")
     store(connection, "missing", "typed-secret")
-    expected = {"password": "typed-secret", "private-key-password": "typed-key"}
+    expected = {"password": "typed-secret", "challenge-response": "123456"}
     assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
     desktop.golden(CENTER, baseline, tolerance=2)
 

@@ -187,6 +187,13 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         }
     }
 
+    #[cfg(feature = "ui")]
+    pub(crate) fn ceil_buffer(&mut self) {
+        if let Some(scale) = self.target.surface_scale_mut() {
+            scale.ceil_buffer();
+        }
+    }
+
     pub fn set_fallback(&mut self, scale: Scale) {
         let before = self.target.scale();
         self.target.set_fallback(scale);

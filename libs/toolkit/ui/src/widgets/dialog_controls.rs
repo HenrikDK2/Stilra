@@ -18,6 +18,8 @@ pub struct DialogHeading<'a> {
 }
 
 impl<'a> DialogHeading<'a> {
+    pub const MAX_HEIGHT: i32 = 26 + 2 * 18;
+
     pub fn new(icon: IconKind, title: &'a str, subtitle: &'a str) -> Self {
         Self {
             icon,

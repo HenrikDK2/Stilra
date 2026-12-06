@@ -66,14 +66,13 @@ impl SecretAgent {
         match dialog.ready(get.fresh) {
             Ok(None) => return Ok(()),
             Ok(Some(fields)) => {
-                get.fields.set_dialog_fields(fields.required);
+                get.fields.set_dialog_fields(fields.required, &get.hints);
 
                 for (key, value) in fields.values {
                     get.values.entry(key).or_insert(value);
                 }
 
                 get.challenge = fields.challenge;
-                get.echo_challenge = fields.echo_challenge;
             }
             Err(_) => {
                 self.clear_dialog()?;
@@ -103,21 +102,20 @@ impl SecretAgent {
 
         match &mut job.request {
             Request::Get(get) => {
-                if let Some(values) = values {
-                    get.values.extend(values.into_iter().filter(|(key, value)| {
-                        !value.is_empty() && get.fields.accepts_storage(&get.setting, key)
-                    }));
+                if let Some(answers) = get.saving.take() {
+                    get.values.extend(answers);
+                    return self.finish_get();
                 }
 
-                if let Some(mut openvpn) = get.openvpn.take() {
-                    if !get.fresh {
-                        let supplied = std::mem::take(&mut openvpn.supplied);
-                        get.values
-                            .extend(supplied.into_iter().filter(|(key, value)| {
-                                !value.is_empty() && key != super::openvpn::RESPONSE
-                            }));
+                if let Some(values) = values {
+                    for (key, value) in values {
+                        if !value.is_empty() && get.fields.accepts_storage(&get.setting, &key) {
+                            get.values.entry(key).or_insert(value);
+                        }
                     }
+                }
 
+                if let Some(openvpn) = get.openvpn.take() {
                     match openvpn.start(&job.uuid, &job.name, &get.hints, &get.values, get.flags) {
                         Ok(dialog) => {
                             self.dialog = Some(dialog);
@@ -148,34 +146,38 @@ impl SecretAgent {
             unreachable!();
         };
 
-        if get.fields.missing(&get.values).is_none() && !get.values.is_empty() {
+        let missing = get.fields.has_missing(&get.values);
+        let identity_needed = get.prompt_identity() == Some("");
+
+        if !missing && !identity_needed && !get.values.is_empty() {
             self.finish_get()?;
-        } else if !get.interactive || get.fields.missing(&get.values).is_none() {
+        } else if !get.interactive || (!missing && !identity_needed) {
             self.finish_error(NO_SECRETS, "No secrets available")?;
         }
 
         Ok(())
     }
 
-    pub(super) fn save_answer(&mut self) -> io::Result<()> {
+    pub(super) fn accept_answers(&mut self, answers: Secrets, remember: bool) -> io::Result<()> {
         let Job {
             request: Request::Get(get),
             ..
-        } = self.active.as_ref().unwrap()
+        } = self.active.as_mut().unwrap()
         else {
             unreachable!();
         };
 
-        let entries: Vec<_> = get
-            .entered
+        let entries: Vec<_> = answers
             .iter()
-            .filter(|key| get.fields.persist(key))
-            .map(|key| (get.setting.clone(), key.clone(), get.values[key].clone()))
+            .filter(|(key, _)| remember && get.fields.persist(key))
+            .map(|(key, value)| (get.setting.clone(), key.clone(), value.clone()))
             .collect();
 
         if entries.is_empty() {
+            get.values.extend(answers);
             self.finish_get()
         } else {
+            get.saving = Some(answers);
             self.start_store(Operation::Save(entries.into()))
         }
     }
@@ -186,10 +188,26 @@ impl SecretAgent {
             unreachable!();
         };
 
+        let get = *get;
+
+        let restart = get.restart.map(|activation| {
+            super::restart::Restart::new(
+                activation,
+                job.uuid,
+                get.path,
+                get.setting.clone(),
+                get.identity,
+                get.values.clone(),
+            )
+        });
         let reply = profile::reply(get.setting, get.values);
 
         for call in job.calls {
             self.bus.send(call.reply(reply.clone()))?;
+        }
+
+        if let Some(restart) = restart {
+            self.restart_activation(restart)?;
         }
 
         Ok(())

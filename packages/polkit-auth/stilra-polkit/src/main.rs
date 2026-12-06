@@ -127,12 +127,12 @@ impl Agent {
             if let Some(request) = self.queue.pop_front() {
                 let mut dialog = Dialog::new(request);
                 dialog.start(&self.signals, &self.poll);
+                let size = view::size(&dialog);
                 self.active = Some(dialog);
                 let poll = self.poll.clone();
                 let hitboxes = std::cell::Cell::new(view::Layout::default());
-                let result = Overlay::menu("stilra-polkit")
+                let result = Overlay::dialog("stilra-polkit", size)
                     .wake_on(poll.as_fd())
-                    .bounds(view::bounds)
                     .run(
                         self,
                         |size| size,

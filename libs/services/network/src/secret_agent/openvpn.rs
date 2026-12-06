@@ -1,4 +1,7 @@
-use super::{ALLOW_INTERACTION, REQUEST_NEW, Secrets, profile::string};
+use super::{
+    ALLOW_INTERACTION, REQUEST_NEW, Secrets,
+    profile::{Field, NOT_SAVED, string},
+};
 
 use std::{
     io::{self, Read, Seek, Write},
@@ -21,7 +24,6 @@ const UI: &str = "VPN Plugin UI";
 
 pub(super) struct OpenVpn {
     pub data: Secrets,
-    pub supplied: Secrets,
 }
 
 pub(super) struct Dialog {
@@ -31,15 +33,14 @@ pub(super) struct Dialog {
 }
 
 pub(super) struct Fields {
-    pub required: Vec<String>,
+    pub required: Vec<Field>,
     pub values: Secrets,
     pub challenge: Option<String>,
-    pub echo_challenge: bool,
 }
 
 impl OpenVpn {
     pub fn start(
-        &self,
+        mut self,
         uuid: &str,
         name: &str,
         hints: &[Value],
@@ -47,6 +48,22 @@ impl OpenVpn {
         flags: u32,
     ) -> io::Result<Dialog> {
         let mut input = stilra_sys::memory::anonymous_file()?;
+
+        // The agent already searched Secret Service with the helper's schema.
+        // Skip a second lookup in the helper, leaving profile flags untouched.
+        for key in ["password", "cert-pass", "http-proxy-password"] {
+            if values.contains_key(key) {
+                continue;
+            }
+
+            let flag = format!("{key}-flags");
+            let flags = self
+                .data
+                .get(&flag)
+                .and_then(|value| value.parse::<u32>().ok());
+            self.data
+                .insert(flag, (flags.unwrap_or_default() | NOT_SAVED).to_string());
+        }
 
         for (prefix, entries) in [("DATA", &self.data), ("SECRET", values)] {
             for (key, value) in entries {
@@ -148,7 +165,6 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
         required: Vec::new(),
         values: Secrets::new(),
         challenge: None,
-        echo_challenge: false,
     };
 
     for section in sections.iter().filter(|section| section.name != UI) {
@@ -157,14 +173,25 @@ fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
         let ask = section.get("ShouldAsk") == Some("true");
         let value = section.get("Value").filter(|value| !value.is_empty());
 
+        if key == "username" {
+            continue;
+        }
+
         if let Some(value) = value.filter(|_| !challenge && (!fresh || key == "no-secret")) {
             fields.values.insert(key.to_owned(), ini::unescape(value));
         } else if ask {
-            fields.required.push(key.to_owned());
+            let mut field = Field::new(key.to_owned());
+
+            if let Some(label) = section.get("Label").filter(|label| !label.is_empty()) {
+                field.label = ini::unescape(label);
+            }
+
+            field.echo = section.get("ForceEcho") == Some("true")
+                || section.get("IsSecret") == Some("false");
+            fields.required.push(field);
 
             if challenge {
                 fields.challenge = ui.get("Description").map(ini::unescape);
-                fields.echo_challenge = section.get("ForceEcho") == Some("true");
             }
         }
     }

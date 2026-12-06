@@ -22,6 +22,10 @@ impl SecretAgent {
             }
         }
 
+        if self.identity_reply(&mut call)? || self.restart_reply(&call)? {
+            return Ok(());
+        }
+
         if call.kind != Kind::Call {
             return Ok(());
         }
@@ -54,23 +58,7 @@ impl SecretAgent {
                     return Ok(());
                 }
 
-                Profile::parse(settings).and_then(|profile| {
-                    let request = Request::Get(Box::new(Get {
-                        path: path.clone(),
-                        setting: setting.clone(),
-                        fields: profile.request(setting, hints)?,
-                        interactive: flags & ALLOW_INTERACTION != 0,
-                        fresh: flags & REQUEST_NEW != 0,
-                        values: Secrets::new(),
-                        entered: Vec::new(),
-                        flags: *flags,
-                        hints: hints.clone(),
-                        openvpn: profile.openvpn(setting),
-                        challenge: None,
-                        echo_challenge: false,
-                    }));
-                    Some((profile.uuid.to_owned(), profile.name.to_owned(), request))
-                })
+                get_request(settings, path, setting, hints, *flags)
             }
             (Some("CancelGetSecrets"), [Value::Path(path), Value::String(setting)]) => {
                 self.cancel(path, setting)?;
@@ -106,6 +94,14 @@ impl SecretAgent {
         };
 
         call.body.clear();
+        let mut request = request;
+
+        if let Request::Get(get) = &mut request
+            && let Some(values) = self.restarted_secrets(get, &uuid)?
+        {
+            get.values.extend(values);
+        }
+
         self.enqueue(Job {
             calls: vec![call],
             uuid,
@@ -119,6 +115,8 @@ impl SecretAgent {
     fn register(&mut self, owner: Option<String>) -> io::Result<()> {
         self.clear_store()?;
         self.clear_dialog()?;
+        self.clear_identity_update()?;
+        self.clear_restart()?;
         self.queue.clear();
         self.active = None;
         self.owner = owner;
@@ -169,6 +167,7 @@ impl SecretAgent {
         {
             self.clear_store()?;
             self.clear_dialog()?;
+            self.clear_identity_update()?;
             self.finish_error(AGENT_CANCELED, "Canceled by NetworkManager")?;
         }
 
@@ -183,4 +182,46 @@ impl SecretAgent {
 
         Ok(())
     }
+}
+
+fn get_request(
+    settings: &Value,
+    path: &str,
+    setting: &str,
+    hints: &[Value],
+    flags: u32,
+) -> Option<(String, String, Request)> {
+    let profile = Profile::parse(settings)?;
+    let fields = profile.request(setting, hints)?;
+    let fresh = flags & REQUEST_NEW != 0;
+    let mut values = Secrets::new();
+
+    if !fresh {
+        values.extend(
+            profile
+                .supplied(setting)
+                .into_iter()
+                .filter(|(key, value)| !value.is_empty() && fields.accepts_supplied(setting, key)),
+        );
+    }
+
+    let request = Request::Get(Box::new(Get {
+        path: path.into(),
+        setting: setting.into(),
+        fields,
+        interactive: flags & ALLOW_INTERACTION != 0,
+        fresh,
+        values,
+        flags,
+        hints: hints.to_vec(),
+        openvpn: profile.openvpn(setting),
+        challenge: None,
+        identity: profile.identity(setting),
+        identity_update: None,
+        saving: None,
+        error: fresh.then_some("Enter fresh credentials to continue."),
+        restart: None,
+    }));
+
+    Some((profile.uuid.into(), profile.name.into(), request))
 }

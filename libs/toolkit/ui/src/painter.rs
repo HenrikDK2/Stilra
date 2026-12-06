@@ -46,6 +46,24 @@ impl<'a> Painter<'a> {
         Self::in_region(pixels, Rect::new(0, 0, width, height), scale, shapes)
     }
 
+    /// Paint a logical surface into an explicitly sized, tightly packed buffer.
+    pub fn in_buffer(
+        pixels: &'a mut [u32],
+        (width, height): (i32, i32),
+        (buffer_width, buffer_height): (u32, u32),
+        scale: Scale,
+        shapes: &'a mut Shapes,
+    ) -> Self {
+        let bounds = Rect::new(0, 0, buffer_width as i32, buffer_height as i32);
+
+        Self {
+            canvas: Canvas::in_region(pixels, bounds.into(), buffer_width as usize),
+            shapes,
+            scale,
+            clip: Rect::new(0, 0, width, height),
+        }
+    }
+
     /// Paint in surface coordinates into a tightly packed rectangle of pixels.
     ///
     /// ```

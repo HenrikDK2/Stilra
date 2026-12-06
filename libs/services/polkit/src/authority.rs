@@ -58,7 +58,7 @@ impl Challenge {
             return None;
         }
 
-        let details = entries
+        let mut details: Vec<_> = entries
             .iter()
             .map(|entry| {
                 let Value::Entry(key, value) = entry else {
@@ -69,9 +69,14 @@ impl Challenge {
                     return None;
                 };
 
-                Some(format!("{key}: {value}"))
+                Some((key, value))
             })
             .collect::<Option<_>>()?;
+        details.sort_by_key(|(key, _)| !matches!(key.as_str(), "command" | "command_line"));
+        let details = details
+            .into_iter()
+            .map(|(key, value)| format!("{key}: {value}"))
+            .collect();
         let users = super::identity::resolve(identities)?;
 
         Some(Self {

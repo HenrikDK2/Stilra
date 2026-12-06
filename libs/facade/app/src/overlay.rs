@@ -245,7 +245,12 @@ impl Overlay {
         } else {
             Scaling::default()
         };
-        let view = NamedView::new((), layer, &scaling, &queue);
+        let mut view = NamedView::new((), layer, &scaling, &queue);
+
+        if fractional {
+            view.ceil_buffer();
+        }
+
         app.view = Some(if let Some(color) = solid {
             let protocols = SolidProtocols::bind(&globals, &queue);
             view.with_solid_backdrop(&protocols, &compositor, color, &queue)
@@ -320,7 +325,16 @@ impl Overlay {
             self.canvas.paint(physical, memory, |pixels| {
                 shapes.begin_frost(frost.supported());
                 pixels.fill(self.background);
-                paint(&mut Painter::new(pixels, logical, scale, shapes), size);
+                paint(
+                    &mut Painter::in_buffer(
+                        pixels,
+                        logical,
+                        (physical.width, physical.height),
+                        scale,
+                        shapes,
+                    ),
+                    size,
+                );
                 frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), (0, 0));
             });
         })?;
