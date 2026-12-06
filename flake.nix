@@ -65,7 +65,7 @@
         packages = with pkgs; [
           rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
-          dbus wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
+          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           mesa alacritty firefox zenity kdePackages.kdialog fuzzel wl-clipboard lookapp.packages.${system}.default
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored

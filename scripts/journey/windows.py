@@ -211,6 +211,18 @@ def keyboard_focus(desktop):
         assert gtk.poll() is None, "Close targeted the GTK4 window instead of Qt6"
 
 
+def danish_text(desktop):
+    with ExitStack() as stack:
+        foot = client(
+            stack,
+            desktop,
+            [*FOOT, "sh", "-c", 'IFS= read -r line; [ "$line" = "æ ø å" ]'],
+            FOOT_MAP,
+        )
+        desktop.key("code39", "space", "code40", "space", "code26", "Return")
+        assert foot.wait(timeout=4) == 0, "Foot did not receive æ ø å"
+
+
 def windows(desktop):
     def settings(config):
         if re.search(r"(?m)^\s*outline-active\s*=", config):
@@ -241,6 +253,16 @@ gestures {
     desktop.step("open foot in an isolated workspace")
 
     try:
+        if desktop.env["WM_BENCH_SIZE"] != "5120x1440":
+            if desktop.env.get("XKB_DEFAULT_LAYOUT") == "dk":
+                desktop.step("type Danish letters with the system keyboard layout")
+                danish_text(desktop)
+
+            desktop.step("type Danish letters with an explicit keyboard layout")
+
+            with config_edit(desktop, lambda config: config + "\nkeyboard-layouts = dk\n"):
+                danish_text(desktop)
+
         with config_edit(desktop, settings), ExitStack() as stack:
             if desktop.env["WM_BENCH_SIZE"] == "5120x1440":
                 with ExitStack() as wide_stack:

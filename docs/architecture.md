@@ -47,7 +47,7 @@ libs/                shared libraries
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
     input/           lib `stilra-input`: pointing device logic without I/O
-    keymap/          lib `stilra-keymap`: XKB v1 text keymap -> keysym + char per evdev key and modifier state
+    keymap/          lib `stilra-keymap`: compile named layouts via xkbcli, then map evdev keys and modifiers to keysyms and text from XKB v1
   protocol/
     wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility and request dispatch declarations
     x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms and metadata

@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-use stilra_keymap::{Keymap, Modifier, ModifierState, US_DE_XKB};
+use stilra_keymap::{Keymap, Modifier, ModifierState, compile_layouts};
 use wm_core::config::Config;
 use wm_core::keymap::ALT;
 
@@ -30,13 +30,19 @@ pub(crate) struct PreparedLayouts {
 }
 
 impl PreparedLayouts {
-    pub fn load(config: &Config, path: Option<&Path>) -> Result<Option<Self>, String> {
+    pub fn load(config: &mut Config, path: Option<&Path>) -> Result<Option<Self>, String> {
         if config.keyboard_layouts.is_empty() {
-            return if config.keyboard_keymap.is_some() {
-                Err("keyboard-keymap requires keyboard-layouts".into())
-            } else {
-                Ok(None)
-            };
+            if config.keyboard_keymap.is_some() {
+                return Err("keyboard-keymap requires keyboard-layouts".into());
+            }
+
+            let system = std::env::var("XKB_DEFAULT_LAYOUT").unwrap_or_default();
+
+            if system.trim().is_empty() {
+                return Ok(None);
+            }
+
+            config.keyboard_layouts = system.split(',').map(|name| name.trim().into()).collect();
         }
 
         let custom = config.keyboard_keymap.is_some();
@@ -47,20 +53,20 @@ impl PreparedLayouts {
             std::fs::read_to_string(&file)
                 .map_err(|error| format!("{}: {error}", file.display()))?
         } else {
-            US_DE_XKB.to_owned()
+            compile_layouts(&config.keyboard_layouts)?
         };
         let keymap = Keymap::parse(&source).map_err(|error| error.to_string())?;
         let groups = keymap.group_count();
+
+        if !custom && groups as usize != config.keyboard_layouts.len() {
+            return Err("compiled keyboard keymap has a different number of layout groups".into());
+        }
+
         let level_three = keymap.modifier_mask(Modifier::LevelThree);
         let mut choices = Vec::new();
 
         for (index, name) in config.keyboard_layouts.iter().enumerate() {
-            let group = match (custom, name.as_str()) {
-                (true, _) => index as u32,
-                (false, "us") => 0,
-                (false, "de") => 1,
-                _ => return Err(format!("keyboard layout {name} requires keyboard-keymap")),
-            };
+            let group = index as u32;
 
             if group >= groups || choices.iter().any(|layout: &Layout| layout.name == *name) {
                 return Err(format!("invalid or duplicate keyboard layout {name}"));

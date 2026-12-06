@@ -76,6 +76,7 @@ overrides the wide default.
 | `bug/greetd-command` | authenticate at the greeter |
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
+| `bug/live-keyboard-layout` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
