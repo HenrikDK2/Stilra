@@ -1,4 +1,4 @@
-//! Measures wallpaper decode, unscaled placement and the first slide frame separately.
+//! Measures wallpaper decode, placement, resampling and the first slide frame separately.
 
 use std::{env, fs, hint::black_box, os::unix::fs::FileExt, time::Instant};
 use stilra_image::{
@@ -21,6 +21,15 @@ fn main() {
         "scale" => sample(count, || {
             render(Some(black_box(&source)), width, height, Mode::Fill, 0).unwrap()
         }),
+        "resample" => {
+            let size = args.next().unwrap();
+            let (width, height) = size.split_once('x').unwrap();
+            let width = width.parse().unwrap();
+            let height = height.parse().unwrap();
+            sample(count, || {
+                render(Some(black_box(&source)), width, height, Mode::Fill, 0).unwrap()
+            });
+        }
         "slide" => {
             let mut next = source.pixels.clone();
             next.reverse();

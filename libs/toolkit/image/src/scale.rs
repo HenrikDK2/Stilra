@@ -122,8 +122,13 @@ pub fn render_with_workers(
             .collect());
     }
 
+    let pixels = match mode {
+        Mode::Fill | Mode::Stretch => vec![0; pixel_count],
+        _ => vec![color | OPAQUE; pixel_count],
+    };
+
     let mut canvas = Canvas {
-        pixels: vec![color | OPAQUE; pixel_count],
+        pixels,
         width: w,
         height: h,
         background: color,
@@ -249,9 +254,11 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
     let taps = TapTable::new(&raster.x_axis, width);
 
     let workers = worker_count(width * rows, limit);
+    // Each part needs two filtered input rows and one row of vertical sums.
+    let scratch_per_part = 3 * width;
 
     if workers == 1 {
-        let mut scratch = vec![[0.; 3]; 2 * width];
+        let mut scratch = vec![[0.; 3]; scratch_per_part];
         raster.rows(band, 0, &taps, &mut scratch);
         return;
     }
@@ -259,8 +266,6 @@ fn paint_separable(raster: &Raster<'_>, band: &mut [u32], rows: usize, limit: us
     let rows_per_part = rows.div_ceil(workers);
     let part_count = rows.div_ceil(rows_per_part);
 
-    // Each part needs one horizontal pass row and one row of vertical sums.
-    let scratch_per_part = 2 * width;
     let mut scratch = vec![[0.; 3]; part_count * scratch_per_part];
     let mut parts = band
         .chunks_mut(rows_per_part * stride)
