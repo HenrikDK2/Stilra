@@ -29,6 +29,7 @@ from window_tiling import (
     tile_gaps,
     tile_zones,
     wide_default,
+    workspace_switch_geometry,
 )
 
 
@@ -279,6 +280,7 @@ gestures {
             tile_gaps(desktop, tiled)
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
+            workspace_switch_geometry(desktop, tiled)
             move_and_resize(desktop)
             desktop.step("float and retile foot by changing workspace mode")
             # The panel displays modes but has no control for the set_mode request.

@@ -153,17 +153,17 @@ OUTLINE = bytes((253, 19, 183))
 SUNITY_FILL = (29, 36, 63)
 
 
-def focused_bounds(frame):
+def outline_bounds(frame, color):
     stride = frame.stride
     left, top, right, bottom = frame.width, frame.height, 0, 0
 
     for y in range(frame.height):
         row = frame.data[y * stride : (y + 1) * stride]
-        start = row.find(OUTLINE)
+        start = row.find(color)
 
         if start >= 0 and start % 3 == 0:
             left = min(left, start // 3)
-            right = max(right, row.rfind(OUTLINE) // 3)
+            right = max(right, row.rfind(color) // 3)
             top = min(top, y)
             bottom = y
 
@@ -171,6 +171,10 @@ def focused_bounds(frame):
         return left, top, right, bottom
 
     return None
+
+
+def focused_bounds(frame):
+    return outline_bounds(frame, OUTLINE)
 
 
 def outline(desktop, message, predicate=lambda bounds: True, *, trigger=None):

@@ -84,6 +84,7 @@ left columns at 5120×1440. An explicit one-column layout overrides the wide def
 | `bug/terminal-content` | terminal |
 | `bug/vulkan-drag` | windows |
 | `bug/wallpaper-fill` | wallpaper |
+| `bug/workspace-switch-motion` | windows |
 | `config/animations` | windows |
 | `config/app` | windows |
 | `config/files` | files-trash |

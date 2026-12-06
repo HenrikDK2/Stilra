@@ -1,11 +1,12 @@
 """Check rendered tiling gaps and snap zones with real windows."""
 
+import re
 import time
 from contextlib import ExitStack
 
 from apps import application
 from drag_cadence import held_drag
-from visuals import BLUE, config_edit, deadline, first_map, outline
+from visuals import BLUE, config_edit, deadline, first_map, focused_bounds, outline, outline_bounds
 
 
 FOOT = ["foot", "-w", "640x360"]
@@ -75,6 +76,51 @@ def client(stack, desktop, argv, label):
         first_map(desktop, label, started)
 
     return process
+
+
+def workspace_switch_geometry(desktop, tiled):
+    desktop.step("switch away from tiled and floating foot windows and back with animations on")
+    inactive = bytes((35, 185, 97))
+
+    def settings(config):
+        config = re.sub(r"(?m)^[ \t]*outline-inactive[ \t]*=.*\n", "", config)
+        config = re.sub(r"(?m)^theme\s*\{", "theme {\n outline-inactive = #23b961", config)
+        config = config.replace(
+            "animations {\n enabled = no",
+            "animations {\n enabled = yes\n focus = off\n workspace = linear 480ms",
+        )
+
+        return config
+
+    def bounds(frame):
+        return outline_bounds(frame, inactive), focused_bounds(frame)
+
+    with ExitStack() as stack:
+        client(stack, desktop, FOOT, FOOT_MAP)
+        second_tile = outline(desktop, "second foot did not tile", lambda box: box != tiled)
+        floating = outline(
+            desktop,
+            "second foot did not float",
+            lambda box: box[2] - box[0] < second_tile[2] - second_tile[0],
+            trigger=lambda: desktop.key("Super+t"),
+        )
+        stack.enter_context(config_edit(desktop, settings))
+        shown = tiled, floating
+        hidden = None, None
+
+        with deadline("tiled and floating outlines did not settle"):
+            desktop.until_frame(lambda frame: bounds(frame) == shown)
+
+        for key, before, after in (("Super+2", shown, hidden), ("Super+1", hidden, shown)):
+
+            def switched(frame):
+                actual = bounds(frame)
+                assert actual in (before, after), f"{key} moved workspace windows: {actual}"
+
+                return actual == after
+
+            with deadline(f"{key} did not switch workspace"):
+                desktop.until_frame(switched, trigger=lambda: desktop.key(key))
 
 
 def tile_zones(desktop, baseline):
