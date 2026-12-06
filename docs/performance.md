@@ -5,7 +5,7 @@ Read before hot-path work. Single source for performance rules; run commands, sl
 ## Architecture
 
 - One thread, one epoll loop for events, protocol, state and input; zero idle wakeups.
-- Compose damage at once, only the damaged region; pace frame callbacks on a fixed monotonic grid (`--refresh`, default 120) or the host callback when nested.
+- Compose damage at once, keeping scene changes separate from each target's catch-up damage; pace frame callbacks on a fixed monotonic grid (`--refresh`, default 120) or the host callback when nested.
 - Present a client buffer directly whenever geometry, overlays, effects and color allow; hold it until replaced and released, then repaint fully.
 - Keep composed pixels where the next frame reads them; restore anything borrowed before another paint needs it.
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).

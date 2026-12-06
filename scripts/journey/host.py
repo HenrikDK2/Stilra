@@ -15,6 +15,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from desktop import CASES, Desktop
+from drag_cadence import check_drag_cadence
 from greeter_cases import exchange, greeter
 from log_guard import LogGuard
 from pulse_case import pulse
@@ -181,6 +182,15 @@ def run(root, binaries, renderer, cases):
         if "windows" in cases:
             del env["WM_TEST_ANIMATIONS"]
 
+            if renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
+                env.update(
+                    STILRA_HEADLESS_SIZE="5120x1440",
+                    WM_BENCH_SIZE="5120x1440",
+                    WM_BENCH_COMPOSE="1",
+                    WM_TEST_KMS_TRACE=str(root / "trace"),
+                    WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
+                )
+
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )
@@ -256,6 +266,9 @@ def run(root, binaries, renderer, cases):
             problems = desktop.run("bash", cli, "--problems")
             assert problems.startswith(f"Session {display} |".encode()), problems
             assert b"level=Warn" not in problems and b"level=Error" not in problems, problems
+
+        if "WM_TEST_KMS_TRACE" in env:
+            check_drag_cadence(desktop)
 
         calls = [row.split() for row in (root / "activation").read_text().splitlines()]
         imported = calls[0][2:]

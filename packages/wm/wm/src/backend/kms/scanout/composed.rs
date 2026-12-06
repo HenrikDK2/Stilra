@@ -238,8 +238,7 @@ impl State {
         }
     }
 
-    /// Before recording a Vulkan frame: picks the target image the frame renders into
-    /// and adds the damage it missed, then builds the plane request on `device`.
+    /// Picks the target image for a Vulkan frame, then builds its plane request.
     /// Returns whether a client buffer took the primary plane.
     pub(crate) fn gpu_scan_out(
         &mut self,
@@ -265,18 +264,28 @@ impl State {
         {
             canvas.select(index);
 
-            for rect in targets.stale(index) {
-                self.dirty.add(rect);
-            }
-
             scanout.gpu.frame = Some(index);
         }
 
         self.scan_out(device, cursor).is_some()
     }
 
-    /// After submitting the frame that painted `self.dirty`: the request waits on
-    /// `fence`, and the other images remember the damage.
+    /// Run after scene damage is complete and before coalescing for paint.
+    pub(crate) fn gpu_repair_damage(&mut self) {
+        let Some(scanout) = &mut self.scanout else {
+            return;
+        };
+
+        if let (Some(index), Some(targets)) = (scanout.gpu.frame, &mut scanout.gpu.targets) {
+            targets.damage_others(index, &self.dirty);
+
+            for rect in targets.stale(index) {
+                self.dirty.add(rect);
+            }
+        }
+    }
+
+    /// Marks the selected image current and makes the scanout request wait on `fence`.
     pub(crate) fn gpu_scanned_out(&mut self, fence: BorrowedFd<'_>, client: bool) {
         let Some(scanout) = &mut self.scanout else {
             return;
@@ -287,7 +296,7 @@ impl State {
         };
 
         if let Some(targets) = &mut scanout.gpu.targets {
-            targets.rendered(index, &self.dirty);
+            targets.rendered(index);
 
             if client {
                 targets.unused(index);

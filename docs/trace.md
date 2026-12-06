@@ -57,6 +57,7 @@ For component logs and crash reports, see [Diagnostics](behavior.md#diagnostics)
 | `blur-tiles` | count | output-aligned 128 × 128 tiles built for that paint |
 | `blur-quality` | cache row spacing | costly damage enables compact blur rows |
 | `compose-ns`, `compose-idle-ns` | ns | measured headless composition with damage or idle, respectively (`WM_BENCH_COMPOSE=1`) |
+| `gpu-damage-px` | pixels | total area of headless Vulkan paint rectangles, including target catch-up (`WM_BENCH_COMPOSE=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
 | `blur-prewarm-pending` | surface id | a software paint used the solid backdrop while a wallpaper build ran |
 | `blur-prewarm-ns` | ns | snapshot and filter time for a published wallpaper batch |

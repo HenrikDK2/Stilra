@@ -72,14 +72,14 @@ impl Renderer {
     /// Grown damage repaints unchanged pixels identically, and effects
     /// refilter stale cells under it before painting.
     fn merge_dirty(&mut self, state: &mut State) {
+        scene::erase_indicator(state);
+        state.gpu_repair_damage();
         coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);
         state.dirty.clear();
 
         for &rect in &self.merged {
             state.dirty.add(rect);
         }
-
-        scene::erase_indicator(state);
     }
 
     /// Records and submits a frame; returns its fence and how many backdrop rects it filtered.
@@ -301,6 +301,12 @@ impl State {
                 crate::render::hdr_surface::plan(self);
                 gpu.propagation.apply(self, &mut gpu.caches);
                 gpu.merge_dirty(self);
+
+                if measure {
+                    let pixels = self.dirty.iter().map(|rect| rect.w as u64 * rect.h as u64);
+                    self.trace
+                        .push(Event::Number("gpu-damage-px", pixels.sum()));
+                }
 
                 let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
                 {
