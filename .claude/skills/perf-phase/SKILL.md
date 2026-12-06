@@ -1,6 +1,6 @@
 ---
 name: perf-phase
-description: Performance phase (stage 2 method). Owner says "run the performance phase" or "/perf-phase [area]". Lead picks the top-cost areas, asks how many agents, spawns one paired-measurement optimization agent per area, merges wins, applies the 10% round stop rule (binary size never counts) and keeps the roadmap current.
+description: Performance phase (stage 2 method). Owner says "run the performance phase" or "/perf-phase [area]". Lead picks the top-cost areas, asks how many agents, spawns one paired-measurement optimization agent per area, merges wins, applies the 5% round stop rule (binary size never counts) and keeps the roadmap current.
 ---
 
 # Performance phase
@@ -24,8 +24,8 @@ Goal: the fastest compositor with every feature on. Games and input latency come
    - To merge: pin the SHA as `<branch>-a`, then run `scripts/dev/lead-merge <branch>-a` in the background. One check at a time. Never commit on main while a check runs.
    - After the merge: archive the agent (or send its next round), `git worktree prune`, delete the branches.
 6. **Next round or close.**
-   - Round of +10% or more: the same agent continues the area on the same branch, rebased.
-   - Under +10%: the area is closed, and its leftovers go to roadmap Next.
+   - Round of +5% or more: the same agent continues the area on the same branch, rebased. Each new round starts with fresh research like round 1.
+   - Under +5%: the area is closed, and its leftovers go to roadmap Next.
    - Each freed CPU pair takes the next ranked area. A new area always gets a new agent.
 7. **Roadmap.** Update it once per wave of merges, never during a check: a Done line with the key before -> after numbers and the size, and Now/Next rows. Keep the lead-state memory current.
 
@@ -35,7 +35,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 >
 > Stage 2 optimization, area `<area>`, branch `s2-<area>` from `<main sha>`. Follow AGENTS.md and docs/performance.md. Context: `<baseline numbers, earlier rounds and their commits, files and benches to read>`. Goal: `<metric and target>`, with exact pixels where rendering is involved and no regression in other renderers or idle.
 > Method:
-> - Research first, before any edit: read docs/performance.md, then web-search proven techniques for this area (compositors such as wlroots, KWin, Mutter, Hyprland, gamescope; Mesa/Vulkan/kernel docs; papers). Pick trial candidates from that list.
+> - Research first, before any edit and again at the start of every round: read docs/performance.md, then web-search proven techniques for this area (compositors such as wlroots, KWin, Mutter, Hyprland, gamescope; Mesa/Vulkan/kernel docs; papers). Pick trial candidates from that list.
 > - Measure on a fixed base SHA. Use alternating AB/BA pairs, at least 8 per row, pinned with `taskset -c <pair>`. Never 0,8.
 > - Smoke-test edited scenarios first.
 > - Count idle only after the session settles.
@@ -49,5 +49,5 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 ## Stop rule (owner)
 
 - **Scoring:** work each area in rounds of several tweaks. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
-- **Closing:** a round under 10% closes the area. A negative round also closes it, even when one row improved a lot. Report both.
+- **Closing:** a round under 5% closes the area. A negative round also closes it, even when one row improved a lot. Report both.
 - **Exclusions:** rows at a proven hardware floor, and changes that need upstream projects (Xwayland, the Wayland libraries). Those go to roadmap Next as upstream items.

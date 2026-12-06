@@ -68,7 +68,7 @@ Method:
 2. Weight by frequency (`benchmarks/usage-profile.md`), rank in `benchmarks/cost-ranking.md`; missed frames and game latency first.
 3. Take the top row, fix, keep wins beyond noise, one commit per change with before/after.
 
-Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over latency, CPU, RAM, GPU and wakeups stay under 10 % ends the area; binary size never counts. Rows at a proven hardware floor are excluded.
+Stop rule (owner): per area, rounds of several tweaks; a round whose % gains summed over latency, CPU, RAM, GPU and wakeups stay under 5 % ends the area; binary size never counts. Rows at a proven hardware floor are excluded.
 
 Areas to optimize: capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load (round 2 running).
 

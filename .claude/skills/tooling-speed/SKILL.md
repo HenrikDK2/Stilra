@@ -26,8 +26,8 @@ Goal: faster internal tools with identical results. Every check, lint rule, jour
 4. **Merge.** Pin the SHA, then run `scripts/dev/lead-merge`, one at a time. The merge check itself proves nothing was lost: same journey steps, all lints green. Compare the reported journey step and unit test counts to main before merging.
 5. **Next round or close.**
    - The round score is the summed % wall-time gain across the area's entry points, plus CPU time and peak RSS where relevant.
-   - +10% or more: the same agent goes on.
-   - Under 10%: the area is closed.
+   - +5% or more: the same agent goes on, starting the round with fresh research.
+   - Under 5%: the area is closed.
    - Freed pairs take the next area.
 6. **Roadmap.** Done lines carry the before -> after wall times. Leftovers go to Next. Update the lead-state memory.
 
@@ -37,7 +37,7 @@ Goal: faster internal tools with identical results. Every check, lint rule, jour
 >
 > Tooling speed, area `<area>`, branch `tool-<area>` from `<main sha>`. Follow AGENTS.md. Entry points: `<list>`. Baseline: `<numbers or "measure first">`.
 > Goal: cut wall time (then CPU and peak RSS) with identical coverage. Same journey steps, tests, lint rules and assertions; the same failures still caught; no new sleeps, retries or polling; journey timeouts untouched.
-> Ideas to test, keeping only wins:
+> Research first and at the start of every round: web-search proven tooling speedups for the area (cargo, nix, Python startup, test runners). Ideas to test, keeping only wins:
 > - remove duplicate work across recipes (building twice, re-running the same check);
 > - reuse built artifacts and session fixtures;
 > - more parallelism where results are independent;

@@ -194,7 +194,7 @@ def round_report(metrics):
 
     if undefined:
         print("Stop rule unavailable: a primary metric increased from zero")
-    elif gains and total < 10:
+    elif gains and total < 5:
         print("area optimized")
 
     return 0
