@@ -114,6 +114,31 @@ impl Applications {
         self.find(app_id)?.icon
     }
 
+    /// Loads a user launcher added since this catalog was scanned.
+    ///
+    /// ```no_run
+    /// let apps = stilra_desktop::Applications::installed();
+    /// let icon = apps.user_entry("my-launcher").and_then(|entry| entry.icon);
+    /// ```
+    pub fn user_entry(&self, app_id: &str) -> Option<DesktopEntry> {
+        use std::path::Component;
+
+        let mut components = Path::new(app_id).components();
+        let Some(Component::Normal(id)) = components.next() else {
+            return None;
+        };
+
+        if components.next().is_some() || id != app_id {
+            return None;
+        }
+
+        let file = stilra_os::xdg::data_home()?
+            .join("applications")
+            .join(format!("{app_id}.desktop"));
+
+        DesktopEntry::load(&file, &self.locale)
+    }
+
     /// Entries a menu lists (no `NoDisplay`, no `Hidden`), sorted by name.
     pub fn visible(&self) -> Vec<&DesktopEntry> {
         let mut entries: Vec<&DesktopEntry> = self

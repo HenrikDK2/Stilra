@@ -313,6 +313,29 @@ impl Canvas<'_> {
         source_height: usize,
         destination: Rect,
     ) {
+        self.blit_sampled(source, source_width, source_height, destination, |pixel| {
+            Color::from_rgba(pixel.rotate_left(8)).0
+        });
+    }
+
+    /// Bilinear source-over from tightly packed premultiplied ARGB.
+    pub fn blit_premultiplied(
+        &mut self,
+        source: &[u32],
+        (width, height): (usize, usize),
+        destination: Rect,
+    ) {
+        self.blit_sampled(source, width, height, destination, |pixel| pixel);
+    }
+
+    fn blit_sampled(
+        &mut self,
+        source: &[u32],
+        source_width: usize,
+        source_height: usize,
+        destination: Rect,
+        premultiply: impl Fn(u32) -> u32,
+    ) {
         if source_width == 0 || source_height == 0 {
             return;
         }
@@ -320,9 +343,7 @@ impl Canvas<'_> {
         assert!(source.len() / source_width >= source_height);
         let clip = self.clip.intersect(destination);
 
-        // Straight ARGB to the canvas's premultiplied color.
-        let premultiplied =
-            |x: usize, y: usize| Color::from_rgba(source[y * source_width + x].rotate_left(8)).0;
+        let premultiplied = |x: usize, y: usize| premultiply(source[y * source_width + x]);
 
         for y in clip.y..clip.y + clip.height as i32 {
             let row = sample_axis(y, destination.y, destination.height, source_height);

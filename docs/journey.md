@@ -35,6 +35,10 @@ It checks dock pixels for an unintegrated AppImage's embedded icon and for a
 window-supplied icon that takes priority over that embedded icon.
 It runs an AppImage from Files, holds the first window, and checks for embedded
 pixels in the pulsing launch tile before releasing the window to map.
+It drags a desktop entry and an AppImage from Files, checks three stages of the
+gap opening, verifies saved order and AppImage artwork on the rail, and launches
+both pins. It rejects a text-file drop, reorders a dock tile and pins a desktop
+entry dragged from Firefox.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
@@ -252,6 +256,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dock` | panel-dashboard |
 | `panel/dock-menu-launch` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
+| `panel/dock-drag` | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
 | `panel/launch-feedback` | panel-dashboard |

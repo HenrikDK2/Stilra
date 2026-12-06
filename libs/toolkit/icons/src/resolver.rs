@@ -49,7 +49,11 @@ impl Resolver {
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned),
         );
-        names.extend(self.applications.icon_name(app_id));
+        names.extend(self.applications.icon_name(app_id).or_else(|| {
+            self.applications
+                .user_entry(app_id)
+                .and_then(|entry| entry.icon)
+        }));
         let appimage = names.len();
         names.push(app_id.to_owned());
         names.push(app_id.to_lowercase());

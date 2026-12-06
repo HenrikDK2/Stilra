@@ -15,6 +15,7 @@ from jeepney.io.blocking import open_dbus_connection
 from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
+from dock_drag import dock_drag
 from dock_launch import appimage_launch, dock_launch
 from dock_previews import dock_previews
 from files_cases import appearance, click
@@ -61,6 +62,7 @@ def desktop_panel(desktop):
     dock_launch(desktop)
     appimage_launch(desktop)
     dock_icons(desktop)
+    dock_drag(desktop)
     tray(desktop)
     panel_interactions(desktop, desktop.audio)
     desktop.panel_peers.terminate()

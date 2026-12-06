@@ -5,7 +5,7 @@ mod overflow;
 #[path = "widgets/status.rs"]
 pub mod status;
 pub use colors::Colors;
-use overflow::TILE_PITCH;
+pub(crate) use overflow::{TILE_HEIGHT, TILE_PITCH};
 
 use crate::providers::*;
 use stilra_desktop::AppGroup;
@@ -49,6 +49,7 @@ impl Kind {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct Widget {
     pub rect: Rect,
     pub kind: Kind,

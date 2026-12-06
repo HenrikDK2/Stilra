@@ -63,6 +63,14 @@ impl PixelIcon {
     }
 
     pub fn png(bytes: &[u8]) -> Option<Self> {
+        Self::from_image(Self::decode_png(bytes)?)
+    }
+
+    /// Decodes a bounded PNG on a worker before constructing the local icon cache.
+    /// ```ignore
+    /// let image = PixelIcon::decode_png(bytes);
+    /// ```
+    pub fn decode_png(bytes: &[u8]) -> Option<Image> {
         let [w0, w1, w2, w3, h0, h1, h2, h3] = bytes.get(16..24)? else {
             return None;
         };
@@ -74,8 +82,14 @@ impl PixelIcon {
             return None;
         }
 
-        let image = stilra_image::decode(bytes).ok()?;
+        stilra_image::decode(bytes).ok()
+    }
 
+    /// Wraps decoded pixels for the renderer's local icon cache.
+    /// ```ignore
+    /// let icon = PixelIcon::from_image(image);
+    /// ```
+    pub fn from_image(image: Image) -> Option<Self> {
         Self::argb(image.width, image.height, image.pixels)
     }
 

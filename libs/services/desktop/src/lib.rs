@@ -50,3 +50,5 @@ pub use launch::{
 
 pub use locale::Locale;
 pub use mime::MimeGlobs;
+mod pin;
+pub use pin::DroppedApp;

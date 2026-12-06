@@ -78,6 +78,7 @@ pub struct Config {
     pub theme: Theme,
     /// Bookmarked app IDs; `None` bookmarks the installed defaults.
     pub dock: Option<Vec<String>>,
+    pub dock_motion: DockMotion,
     pub icon_theme: String,
     pub tray: bool,
     pub tray_hidden: Vec<String>,
@@ -85,6 +86,12 @@ pub struct Config {
     pub mono: String,
     pub clock12: bool,
     pub iso: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum DockMotion {
+    Animate,
+    Immediate,
 }
 
 pub fn load(path: Option<&Path>) -> Config {
@@ -108,6 +115,16 @@ fn parse(source: &str) -> Config {
     let mut config = Config {
         theme: Theme::parse(source, "panel"),
         dock: None,
+        dock_motion: if stilra_config::block_settings(DEFAULT, "animations")
+            .chain(stilra_config::block_settings(source, "animations"))
+            .filter(|(key, _)| *key == "enabled")
+            .last()
+            .is_some_and(|(_, value)| value == "no")
+        {
+            DockMotion::Immediate
+        } else {
+            DockMotion::Animate
+        },
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         tray: true,
         tray_hidden: Vec::new(),

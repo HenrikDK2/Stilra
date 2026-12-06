@@ -5,6 +5,7 @@ Workspace pills show the active workspace, occupied workspaces and an available 
 The dock uses the window's icon first, then the desktop entry, running AppImage artwork, a themed app icon or initials.
 
 Dock and tray context menus open to the right of their rail tiles and use the shared rounded menu with opaque popover fill, a thin border and a shadow. The dock starts with an app launcher row and groups window and pin actions below it. Tray submenus open beside the parent.
+A valid Wayland drag opens one slot at the pointer in the pinned group. Neighboring tiles ease into position over 150 ms. The ghost scales to the size of the neighboring app icons. A small accent plus in its lower-right corner marks an external file drag as a new pin. Leaving closes the slot, and dropping settles the pinned tile into the same position. An invalid drag leaves the layout in place and shows no-drop feedback at the pointer. The reduced-motion setting applies to both opening and closing.
 
 Hover a running app for 500 ms to open its frosted window previews. The preview popup uses 12 px rounded corners as an exception to the square rail popups. Its 8 px inset surrounds cards with an app icon and title above each 214×134 aspect-fit image. Hover shows a close button and gives the item a soft rounded fill, also used for keyboard selection. The images update without moving the cards.
 

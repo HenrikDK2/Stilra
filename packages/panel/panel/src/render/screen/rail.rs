@@ -24,6 +24,16 @@ impl Screen {
 
     /// Repaints the dock widgets and open detail card that show `app_id`.
     pub fn invalidate_app_icon(&mut self, app_id: &str) {
+        if let Some(ghost) = self.dock_preview.ghost
+            && self
+                .dock_preview
+                .art
+                .as_ref()
+                .is_some_and(|art| art.icon == app_id)
+        {
+            self.reflow.expose(ghost);
+        }
+
         let Some(rail) = &self.rail else { return };
 
         for (position, app) in rail.plan.apps.iter().enumerate() {
