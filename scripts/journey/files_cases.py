@@ -6,6 +6,7 @@ import subprocess
 import sys
 import zipfile
 import zlib
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -226,11 +227,11 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     open_home_folder(desktop, isolated, listed)
 
     with DirectoryEvents(isolated, CREATE | MOVED_TO) as events:
-        click(desktop, 800, ROW[1])
-        desktop.key("Return")
+        # A click on the same row index soon after navigation can open it.
+        desktop.key("Home", "Return")
         wait_for(events, isolated / "renamed.png")
 
-    trace(b"files-op-done kind=extract")
+    trace(b"files-op-done kind=extract ")
     assert (isolated / "renamed.png").read_bytes() == fixture_png()
 
     desktop.step(
@@ -246,8 +247,7 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     )
     open_home_folder(desktop, broken, listed, row=2)
     before = appearance(desktop, DIALOG)
-    click(desktop, 800, ROW[1])
-    desktop.key("Return")
+    desktop.key("Home", "Return")
     trace(b"files-op-error ")
     changed(desktop, DIALOG, before)
     desktop.key("Right", "Return")
@@ -327,19 +327,18 @@ def files(desktop):
             ["files", "--config", str(config), str(desktop.home)], env=env, stderr=subprocess.PIPE
         ) as process,
     ):
+        recent = deque(maxlen=8)
 
         def trace(*parts):
-            last_listing = None
-
             try:
                 for line in process.stderr:
-                    if b"files-listed " in line:
-                        last_listing = line.rstrip()
+                    if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
+                        recent.append(line.rstrip())
 
                     if all(part in line for part in parts):
                         return
             except TimeoutError as error:
-                error.add_note(f"Expected Files trace {parts!r}, last listing {last_listing!r}")
+                error.add_note(f"Expected Files trace {parts!r}, recent events {list(recent)!r}")
                 raise
 
             raise AssertionError(f"Files exited before tracing {parts!r}")
