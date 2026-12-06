@@ -1,7 +1,9 @@
 """Measure wide, color-managed Chromium animation in a private session."""
 
+import json
 import os
 import re
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -10,8 +12,18 @@ from apps import application
 from visuals import deadline, first_map
 
 
-def chromium_rgba(desktop):
-    desktop.step("animate Chromium with color-managed RGBA dma-bufs")
+def chromium_variants(renderers):
+    if "software" in renderers:
+        yield "software", "--fractional-resize"
+
+    if "vulkan" in renderers:
+        yield "vulkan", "--wide"
+        yield "vulkan", "--fractional-resize"
+        yield "vulkan", "--fractional-resize", "--lavapipe"
+
+
+def chromium_rgba(desktop, *, dmabuf):
+    desktop.step("animate Chromium at fractional scale")
     root = Path(desktop.env["HOME"])
     page = root / "rgba.html"
     page.write_text("""<style>
@@ -50,9 +62,18 @@ addEventListener("keydown", () => {
         "--disable-background-networking",
         "--enable-logging=stderr",
         f"--user-data-dir={root / 'chromium'}",
-        "--kiosk",
         f"--app={page.as_uri()}",
     ]
+    fractional_resize = desktop.env.get("WM_BENCH_SIZE") == "1920x1080"
+
+    if not dmabuf:
+        argv.append("--disable-gpu")
+
+    if fractional_resize:
+        argv.append("--window-size=1440,1000")
+    else:
+        argv.append("--kiosk")
+
     started = time.monotonic_ns()
     pause = Path(desktop.env["WM_TEST_ANIMATION_FRAMES_PAUSE"])
     first = None
@@ -74,6 +95,8 @@ addEventListener("keydown", () => {
         # Wait for the strip instead of the empty startup buffer before sending input.
         with deadline("Chromium page content did not appear", 12):
             desktop.until_frame(page_loaded)
+
+        profile_command(desktop, "start")
 
         pause.touch()
 
@@ -100,7 +123,59 @@ addEventListener("keydown", () => {
 
         with deadline("Chromium did not move the strip again", 12):
             frame = desktop.until_frame(strip_moved, trigger=lambda: desktop.key("space"))
-            return surface, first, last, frame.pixel(600, 100)
+
+        if fractional_resize:
+            check_fractional_paths(desktop, surface, first, last, dmabuf)
+
+        return surface, first, last, frame.pixel(800, 100)
+
+
+def profile_command(desktop, command):
+    runtime = Path(desktop.env["XDG_RUNTIME_DIR"])
+    endpoint = runtime / f"{desktop.env['WAYLAND_DISPLAY']}.profile"
+
+    with deadline(f"compositor profile command timed out: {command}", 12):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
+            name = runtime / "chromium-profile.sock"
+            control.bind(str(name))
+
+            try:
+                control.sendto(command.encode(), str(endpoint))
+                reply = control.recv(4096).decode()
+            finally:
+                name.unlink()
+
+    assert reply.startswith("ok"), reply
+
+
+def check_fractional_paths(desktop, surface, first, last, dmabuf):
+    desktop.step("check steady-state Chromium texture paths at fractional scale")
+    folder = desktop.home / "chromium-profile"
+    profile_command(desktop, f"dump {folder}")
+    events = json.loads((folder / "wm.trace.json").read_text())["traceEvents"]
+    surface_events = [
+        event
+        for event in events
+        if first <= event["ts"] * 1000 <= last and event.get("args", {}).get("arg0") == surface
+    ]
+    paths = {event["name"] for event in surface_events}
+    assert any(
+        event["args"]["arg1"] & 0xFFFF_FFFF == 138 and event["args"]["arg3"] & 3 == 3
+        for event in surface_events
+        if event["name"] == "surface-buffer-geometry"
+    ), "Chromium did not commit a cropped destination at scale 1.15"
+    assert "surface-readback" not in paths, paths
+
+    if dmabuf:
+        unexpected = {"surface-resample", "surface-full-upload"}
+        assert unexpected.isdisjoint(paths), unexpected.intersection(paths)
+        assert "surface-zero-copy" in paths, paths
+    else:
+        assert any(
+            event["args"]["arg1"] & 0xFFFF_FFFF == 1
+            for event in surface_events
+            if event["name"] == "surface-buffer"
+        ), "Chromium did not commit SHM buffers"
 
 
 def check_chromium_cadence(trace, window):

@@ -1,3 +1,4 @@
+use super::dmabuf_frame::Binding;
 use super::{Area, Paint};
 use crate::shaders;
 use std::io::{Error, Result};
@@ -55,14 +56,23 @@ impl Paint<'_> {
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
         let canvas = &mut self.canvas;
-        let (set, ycbcr, height, signal_gain) = canvas
+        let Binding {
+            set,
+            ycbcr,
+            height,
+            signal_gain,
+            crop,
+        } = canvas
             .dmabufs
             .binding(id)
             .or_else(|| {
-                canvas
-                    .textures
-                    .get(&id)
-                    .map(|texture| (texture.set, None, 0, 1.))
+                canvas.textures.get(&id).map(|texture| Binding {
+                    set: texture.set,
+                    ycbcr: None,
+                    height: 0,
+                    signal_gain: 1.,
+                    crop: [0; 4],
+                })
             })
             .ok_or_else(|| Error::other("unknown texture"))?;
         if ycbcr.is_some() {
@@ -77,6 +87,7 @@ impl Paint<'_> {
         let blit = shaders::Blit {
             opacity,
             signal_gain,
+            crop,
         };
 
         let (index, len, ptr) = match &rounded {

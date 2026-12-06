@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from directory_events import DirectoryEvents, MOVED_TO
+from visuals import BLUE, deadline
 
 
 @contextmanager
@@ -131,11 +132,24 @@ def terminal_profile(desktop):
 
     session = Session(env)
     desktop.step("verify the next injected stall stays inside the auto-dump cooldown")
-    session.request("start")
     desktop.key("Super+2")
-    desktop.until_frame(lambda _: True)
+
+    def empty_workspace(frame):
+        return frame.pixel(frame.width // 3, frame.height // 2) == BLUE
+
+    with deadline("workspace did not clear before the cooldown check"):
+        desktop.until_frame(empty_workspace)
+
+    session.request("start")
+
+    with deadline("terminal did not repaint after arming the cooldown check"):
+        desktop.until_frame(
+            lambda frame: not empty_workspace(frame), trigger=lambda: desktop.key("Super+Return")
+        )
+
     limited = session.capture_path()
     session.request(f"dump {limited}")
+    desktop.key("Super+d")
     trace = json.loads((limited / "wm.trace.json").read_text())["traceEvents"]
     names = {event["name"] for event in trace}
     assert "compose-test-stall" in names and "profile-auto-trigger" not in names, names

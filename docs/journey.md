@@ -54,7 +54,10 @@ and, on a render node, the exportable modifier with the most planes. The
 Vulkan host runs open Chromium at 5120×1440 and 1920×1080 at scale 1.15.
 Keyboard input animates a strip, then the checks verify the converted background
 color, AB24 presentation cadence, upload time and in-place GPU sampling.
-At 1920×1080, Chromium's fractional viewport needs clipping for its 1921-pixel-wide buffer.
+At 1920×1080, Chromium runs windowed with a viewport on an output at 1.15. The
+steady-state trace checks for in-place sampling without readback, CPU
+resampling or full texture upload. On lavapipe and software, it checks that
+the strip moves with SHM buffers and no readback.
 
 `logs` checks that the sandbox rejects a host log directory inside its
 writable build mount before starting the desktop.

@@ -204,6 +204,8 @@ impl State {
             crate::gpu::dmabuf::stop_sampling(&mut self.gpu, surface.id);
             self.hold_dma(index, buffer, new_image);
         } else if sampled {
+            surface.dma.placeholder = false;
+
             if *surface.current_color() != stilra_color::ColorDescription::default() {
                 self.trace
                     .push(Event::Number("dmabuf-gpu-color", surface.id.into()));

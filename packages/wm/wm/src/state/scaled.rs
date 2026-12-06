@@ -5,7 +5,7 @@ mod gpu;
 use super::{PixelStorage, Rect, State};
 use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
 use crate::scale::resample::{Source, resample};
-use crate::scale::surface::{Invalid, Placement};
+use crate::scale::surface::Invalid;
 use wayland_protocols::wp::viewporter::server::wp_viewport;
 use wayland_server::Resource;
 use wayland_server::protocol::wl_surface;
@@ -40,12 +40,13 @@ impl State {
         let scale = surface.scale;
         let changed = surface.scaling.commit();
 
-        if changed
-            && buffer.is_none()
-            && surface.pending.is_none()
-            && crate::gpu::dmabuf::samples_current(&self.gpu, surface)
-        {
-            return self.restore_dma_placement(index);
+        if surface.pending.is_none() && crate::gpu::dmabuf::samples_current(&self.gpu, surface) {
+            if changed {
+                return self.restore_dma_placement(index);
+            }
+
+            surface.scaling.resample = surface.scaling.placement.is_some();
+            return true;
         }
 
         let existing_solid = surface
@@ -178,6 +179,11 @@ impl State {
             return;
         };
 
+        if crate::gpu::dmabuf::samples_current(&self.gpu, surface) {
+            surface.project_sampled_damage(placement);
+            return;
+        }
+
         if let Some(gpu) = &mut self.gpu
             && surface.can_sample_native(placement)
         {
@@ -199,12 +205,12 @@ impl State {
         let mut target = physical.take().unwrap_or_else(|| PixelStorage::new(bytes));
 
         let areas = if full {
-            vec![(0, 0, width, height)]
+            vec![Rect::new(0, 0, width, height)]
         } else {
             surface
                 .damage
                 .iter()
-                .map(|rect| physical_damage(rect, &placement))
+                .map(|rect| placement.physical_damage(rect))
                 .collect()
         };
 
@@ -219,9 +225,9 @@ impl State {
 
         let _resample = crate::profile::surfaces::resample(surface.id);
 
-        for &area in &areas {
+        for &Rect { x, y, w, h } in &areas {
             let _scale = stilra_trace::profile::span!("scale");
-            resample(&source, &placement, &mut target, area);
+            resample(&source, &placement, &mut target, (x, y, w, h));
         }
 
         let unscaled = Swapped {
@@ -240,8 +246,8 @@ impl State {
 
         surface.damage.clear();
 
-        for (x, y, w, h) in areas {
-            surface.damage.add(Rect::new(x, y, w, h));
+        for area in areas {
+            surface.damage.add(area);
         }
     }
 }
@@ -336,33 +342,6 @@ fn fill_solid_rows(surface: &mut super::Surface) {
             row.as_chunks_mut::<4>().0.fill(color);
         }
     }
-}
-
-/// Physical area a buffer damage rect can change, widened by a pixel for the
-/// bilinear footprint. Transformed buffers damage everything.
-fn physical_damage(rect: Rect, placement: &Placement) -> (i32, i32, i32, i32) {
-    let (width, height) = placement.physical;
-    let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
-
-    if !placement.transform.is_normal() || crop_w <= 0 || crop_h <= 0 {
-        return (0, 0, width, height);
-    }
-
-    let map = |value: i32, start: i32, length: i32, target: i32| {
-        i64::from(value - start) * i64::from(target) / i64::from(length)
-    };
-
-    let left = map(rect.x, crop_x, crop_w, width) - 1;
-    let top = map(rect.y, crop_y, crop_h, height) - 1;
-    let right = map(rect.x + rect.w, crop_x, crop_w, width) + 2;
-    let bottom = map(rect.y + rect.h, crop_y, crop_h, height) + 2;
-
-    let left = left.clamp(0, i64::from(width)) as i32;
-    let top = top.clamp(0, i64::from(height)) as i32;
-    let right = right.clamp(0, i64::from(width)) as i32;
-    let bottom = bottom.clamp(0, i64::from(height)) as i32;
-
-    (left, top, right - left, bottom - top)
 }
 
 fn post_placement_error(

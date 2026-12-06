@@ -439,6 +439,8 @@ Commits to role-less surfaces release their dma-bufs once any cursor pixel copy 
 
 Vulkan samples buffers at native size when the fractional fullscreen viewport rounds past the output. Composition clips the extra pixels at the output edge.
 
+Vulkan samples cropped or scaled 8-bit RGB DMA-BUF viewports in the scene pass when the modifier supports sampling and the buffer transform is normal. Damage maps to the physical destination including the sampling footprint.
+
 ### Explicit sync
 
 `wp_linux_drm_syncobj_manager_v1` v1 is advertised only when a render node (`/dev/dri/renderD*`, first in name order) supports timeline syncobjs. Errors per spec: `surface_exists`, `invalid_timeline` (fd not a syncobj), `no_surface`, `unsupported_buffer` (not a dma-buf), `no_buffer`, `no_acquire_point`, `no_release_point`, `conflicting_points` (same timeline object, acquire ≥ release). Points are double-buffered; a synchronized subsurface caches them with its buffer. While the syncobj object lives, buffers with points ignore implicit fences:

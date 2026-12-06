@@ -10,7 +10,7 @@ from contextlib import ExitStack, closing
 from pathlib import Path
 
 from desktop import CASES, Desktop
-from chromium_rgba import check_chromium_cadence, chromium_rgba
+from chromium_rgba import check_chromium_cadence, chromium_rgba, chromium_variants
 from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
@@ -23,14 +23,14 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, output_size=None):
+def run(root, binaries, renderer, cases, output_size=None, lavapipe=False):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
         scale = "1.2" if "lock" in cases else "1.15"
-        env = environment(root, binaries, renderer, scale=scale, cases=cases)
+        env = environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
 
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
@@ -47,12 +47,14 @@ def run(root, binaries, renderer, cases, output_size=None):
         if output_size:
             env.update(STILRA_HEADLESS_SIZE=output_size, WM_BENCH_SIZE=output_size)
 
+        if chromium or (output_size and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0"):
+            env["WM_TEST_ANIMATION_FRAMES_PAUSE"] = str(root / "frames.pause")
+
         if output_size and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0":
             env.update(
                 WM_BENCH_COMPOSE="1",
                 WM_BENCH_COMPOSE_STAGES="1",
                 WM_TEST_KMS_TRACE=str(root / "trace"),
-                WM_TEST_ANIMATION_FRAMES_PAUSE=str(root / "frames.pause"),
             )
 
         logs = stack.enter_context(
@@ -151,8 +153,8 @@ def run(root, binaries, renderer, cases, output_size=None):
             logs.begin(case)
 
             try:
-                if chromium and "WM_TEST_KMS_TRACE" in env:
-                    chromium_window = chromium_rgba(desktop)
+                if chromium:
+                    chromium_window = chromium_rgba(desktop, dmabuf="WM_TEST_KMS_TRACE" in env)
                 else:
                     CASES[case](desktop)
             except Exception as error:
@@ -275,7 +277,7 @@ def worker(binaries, renderer, case, *options):
         signal.alarm(90 * TIMEOUT_SCALE)
         sizes = {"--wide": "5120x1440", "--fractional-resize": "1920x1080"}
         output_size = next((sizes[option] for option in options if option in sizes), None)
-        run(Path(home), binaries, renderer, [case], output_size=output_size)
+        run(Path(home), binaries, renderer, [case], output_size, lavapipe="--lavapipe" in options)
         signal.alarm(0)
 
 
@@ -349,10 +351,10 @@ def suite(binaries, cases):
                 if renderer != "vulkan"
             )
 
-        if "dmabuf-rgba" in cases and "vulkan" in renderers:
+        if "dmabuf-rgba" in cases:
             jobs.extend(
-                pool.submit(isolate, "dmabuf-rgba", "vulkan", option)
-                for option in ("--wide", "--fractional-resize")
+                pool.submit(isolate, "dmabuf-rgba", *variant)
+                for variant in chromium_variants(renderers)
             )
 
         runs = [job.result() for job in jobs]

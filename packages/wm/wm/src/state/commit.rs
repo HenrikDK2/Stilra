@@ -74,7 +74,7 @@ impl State {
             return;
         }
 
-        // Resampled buffers are always copied, never presented or written in place.
+        // A placed buffer cannot use the unscaled plane or write-through paths.
         let resample = self.surfaces[index].scaling.resample;
         let retain = !resample && self.retain_candidate(index);
         let direct = self.prepare_import(index, retain).filter(|_| !resample);
