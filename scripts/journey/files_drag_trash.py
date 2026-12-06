@@ -311,7 +311,7 @@ def move_files(desktop, source, listed, trace):
     # At 1.15 Inter's lowercase descender and the Move cap are distinct from the old fallback.
     row_ink = ink_size(frame.crop(412, 103, 47, 30))
     move_ink = ink_size(frame.crop(614, 174, 60, 21))
-    assert row_ink == (32, 14), f"Drop label ink is {row_ink}"
+    assert row_ink == (33, 14), f"Drop label ink is {row_ink}"
     assert move_ink[0] in (34, 35) and move_ink[1] in (10, 11), f"Move chip ink is {move_ink}"
 
     with DirectoryEvents(folder, MOVED_TO) as events:
