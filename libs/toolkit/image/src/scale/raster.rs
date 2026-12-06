@@ -86,6 +86,27 @@ pub(super) struct Raster<'a> {
     pub(super) scaled_width: usize,
 }
 
+/// Keeps adjacent filtered source rows available across vertical taps.
+struct FilteredRows<'a> {
+    pixels: [&'a mut [[f64; 3]]; 2],
+    indices: [Option<usize>; 2],
+}
+
+impl FilteredRows<'_> {
+    #[inline]
+    fn row(&mut self, raster: &Raster<'_>, taps: &TapTable, source_y: usize) -> &[[f64; 3]] {
+        let slot = source_y % self.pixels.len();
+        let row = &mut self.pixels[slot];
+
+        if self.indices[slot] != Some(source_y) {
+            raster.filter_row(source_y, taps, row);
+            self.indices[slot] = Some(source_y);
+        }
+
+        row
+    }
+}
+
 /// Packs BGR channel sums, rounding half up.
 #[inline]
 fn pack(rgb: [f64; 3]) -> u32 {
@@ -152,7 +173,7 @@ impl Raster<'_> {
 
     /// Paints scaled rows starting at output row `first_y` into `band`.
     ///
-    /// `scratch` holds at least `2 * scaled_width` entries.
+    /// `scratch` holds `3 * scaled_width` entries.
     pub(super) fn rows(
         &self,
         band: &mut [u32],
@@ -160,8 +181,12 @@ impl Raster<'_> {
         taps: &TapTable,
         scratch: &mut [[f64; 3]],
     ) {
-        let (horizontal, sums) = scratch.split_at_mut(self.scaled_width);
-        let mut filtered_row = None;
+        let (even, rest) = scratch.split_at_mut(self.scaled_width);
+        let (odd, sums) = rest.split_at_mut(self.scaled_width);
+        let mut filtered = FilteredRows {
+            pixels: [even, odd],
+            indices: [None; 2],
+        };
 
         // A different addition order can affect rounding only near half a unit.
         // Each nonnegative channel sum is bounded by 255; allow for all multiplies and adds.
@@ -172,16 +197,19 @@ impl Raster<'_> {
 
         for (i, destination) in band.chunks_exact_mut(self.stride).enumerate() {
             let y = first_y + i;
-            sums.fill([0.; 3]);
+            let mut vertical = self.y_axis.taps(y);
+            // Both the reduction box and enlargement tent have at least one tap.
+            let (source_y, weight) = vertical.next().unwrap();
+            let first = filtered.row(self, taps, source_y);
 
-            for (source_y, y_weight) in self.y_axis.taps(y) {
-                // Consecutive taps often hit the same source row; filter it once.
-                if filtered_row != Some(source_y) {
-                    self.filter_row(source_y, taps, horizontal);
-                    filtered_row = Some(source_y);
-                }
+            for (sum, sample) in sums.iter_mut().zip(first) {
+                *sum = sample.map(|channel| channel * weight);
+            }
 
-                for (sum, sample) in sums.iter_mut().zip(horizontal.iter()) {
+            for (source_y, y_weight) in vertical {
+                let horizontal = filtered.row(self, taps, source_y);
+
+                for (sum, sample) in sums.iter_mut().zip(horizontal) {
                     for channel in 0..3 {
                         sum[channel] += sample[channel] * y_weight;
                     }

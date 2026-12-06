@@ -11,6 +11,10 @@ from bench_suite import NARROW, WIDE
 def wallpaper_rows(out, snapshot, count, repeats, first):
     fixtures = out.parent / "component-fixtures"
     fixtures.mkdir(exist_ok=True)
+    resample_source = fixtures / "1280x720.ppm"
+
+    if not resample_source.exists():
+        sp.run([snapshot.wm_bench, "wallpaper", "1280x720", "29", resample_source], check=True)
 
     for size in (NARROW, WIDE):
         image = fixtures / f"{size}.ppm"
@@ -31,6 +35,20 @@ def wallpaper_rows(out, snapshot, count, repeats, first):
                     count,
                     [snapshot.directory / WALLPAPER_KERNELS, operation, str(count), image],
                 )
+
+            yield process_row(
+                "Wallpaper fill resampling",
+                size,
+                run,
+                count,
+                [
+                    snapshot.directory / WALLPAPER_KERNELS,
+                    "resample",
+                    str(count),
+                    resample_source,
+                    size,
+                ],
+            )
 
 
 def mpris_rows(snapshot, count, repeats, first):
