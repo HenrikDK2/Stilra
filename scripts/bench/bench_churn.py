@@ -1,6 +1,7 @@
 """Repeat a short desktop lifecycle while checking retained process resources."""
 
 from bisect import bisect_right
+from collections import Counter
 import os
 from pathlib import Path
 import re
@@ -39,17 +40,29 @@ def resources(process):
 
 def files_event(files, *parts):
     deadline = time.monotonic() + bench.TIMEOUT
+    last_line = ""
 
-    while True:
-        line = bench.receive(files, timeout=max(0, deadline - time.monotonic()))
+    try:
+        while True:
+            line = bench.receive(files, timeout=max(0, deadline - time.monotonic()))
 
-        if all(part in line for part in parts):
-            return
+            if all(part in line for part in parts):
+                return
+
+            last_line = line
+    except TimeoutError as error:
+        raise TimeoutError(f"Files did not emit {parts!r}; last event: {last_line}") from error
 
 
 def mapped(log, app):
     app_id = re.compile(rb'app_id=Some\("(?:[^"]*\.)?' + app.encode() + rb'"\)', re.I)
-    next(line for line in log if b"first map" in line and app_id.search(line))
+    line = next(line for line in log if b"first map" in line and app_id.search(line))
+
+    return re.search(rb"client=Some\((InnerClientId \{[^}]+\})\)", line)[1]
+
+
+def disconnected(log, identity):
+    next(line for line in log if identity in line and b"msg=client disconnected" in line)
 
 
 def reload_scale(config, log, scale):
@@ -62,12 +75,14 @@ def reload_scale(config, log, scale):
         raise RuntimeError(f"output reconfigure failed: {event.decode()}")
 
 
-def screenshot(session):
+def screenshot(session, log):
     # grim uses the normal screencopy protocol. Wait for the full frame copy.
     command = session.process(["grim", "-t", "ppm", "/dev/null"])
 
     if command.wait(timeout=bench.TIMEOUT):
         raise RuntimeError("grim failed")
+
+    disconnected(log, f"peer_pid=Some({command.pid})".encode())
 
 
 def check_textures(trace, ends):
@@ -110,8 +125,8 @@ def check_textures(trace, ends):
 def cycle(session, log, files, pointer, home, folder, config, env):
     for app, command in APPLICATIONS:
         child = session.process(command, env=env)
-        mapped(log, app)
-        screenshot(session)
+        client = mapped(log, app)
+        screenshot(session, log)
 
         if app == "kdialog":
             # Cover abrupt client disconnect as well as graceful toplevel close.
@@ -120,23 +135,25 @@ def cycle(session, log, files, pointer, home, folder, config, env):
             session.send("Super+d")
 
         child.wait(timeout=bench.TIMEOUT)
+        disconnected(log, b"client=" + client)
 
     session.send("Super+2")
     reload_scale(config, log, "1.25")
-    screenshot(session)
+    screenshot(session, log)
     session.send("Super+1")
     reload_scale(config, log, "1")
     session.send("Home")
     session.send("Return")
     files_event(files, "files-listed ", f'path="{folder}"')
+    session.send("Alt+Home")
+    files_event(files, "files-listed ", f'path="{home}"')
     pointer.command("move 600 113")
     pointer.command("button right down")
     pointer.command("button right up")
     files_event(files, "files-menu-ready")
     session.send("Escape")
-    session.send("Alt+Home")
-    files_event(files, "files-listed ", f'path="{home}"')
-    screenshot(session)
+    files_event(files, "xdg_popup", ".destroy()")
+    screenshot(session, log)
 
 
 def churn(count):
@@ -159,7 +176,7 @@ def churn(count):
         }
         files = session.process(
             [session.bench.with_name("files"), "--config", config, home],
-            env=env | {"WM_FILES_TRACE": "1"},
+            env=env | {"WM_FILES_TRACE": "1", "WAYLAND_DEBUG": "client"},
             stdout=sp.PIPE,
             stderr=sp.STDOUT,
         )
@@ -183,6 +200,11 @@ def churn(count):
             samples.append([resources(process) for process in processes])
 
             if index == WARMUP_CYCLES - 1:
+                first_wm = samples[0][0][0]
+                warm_wm = samples[-1][0][0]
+                added = sorted(warm_wm.items() - first_wm.items())
+                removed = sorted(first_wm.items() - warm_wm.items())
+                print(f"Churn wm warmup: added={added}, removed={removed}", file=sys.stderr)
                 bench.resource_observer.get()(session.wm.pid, "start")
                 files_window.observe(files.pid, "start")
 
@@ -197,6 +219,9 @@ def churn(count):
         identities, memory = zip(*usage)
         descriptors = tuple(map(len, identities))
         print(f"Churn {name}: fd={descriptors}, PSS KiB={memory}", file=sys.stderr)
+        targets = Counter(re.sub(r":\[\d+\]$", "", target) for target in identities[0].values())
+        targets_by_name = dict(sorted(targets.items()))
+        print(f"Churn {name}: first-cycle FD targets={targets_by_name}", file=sys.stderr)
         added = sorted(identities[-1].items() - identities[0].items())
         removed = sorted(identities[0].items() - identities[-1].items())
         print(f"Churn {name}: descriptors added={added}, removed={removed}", file=sys.stderr)

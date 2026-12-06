@@ -12,6 +12,7 @@ from bench_energy import wait_until
 from bench_idle import start_agents
 import bench_session as bench
 from bench_xwayland import XWaylandRun
+from desktop_wallpaper import write_slides
 from directory_events import CREATE, DirectoryEvents
 from session_io import log_lines
 from share_real_portal import Bus
@@ -32,17 +33,18 @@ def process_id(parent, comm):
     raise RuntimeError(f"{comm} is not running under pid {parent}")
 
 
-def idle_window(processes):
+def idle_window(processes, seconds=IDLE_SECONDS):
     observe = bench.resource_observer.get()
     wait_until(time.monotonic() + SETTLE_SECONDS)
 
     for name, pid in processes.items():
         observe(pid, "start", name)
 
-    wait_until(time.monotonic() + IDLE_SECONDS)
+    wait_until(time.monotonic() + seconds)
 
     for name, pid in processes.items():
         observe(pid, "end", name)
+
 
 def services(session):
     config = session.path / "bus.conf"
@@ -79,10 +81,10 @@ def services(session):
     peers = {"polkit": polkit.pid, "network-agent": network.pid}
     peers.update(
         {
-            \"D-Bus\": daemon.pid,
-            \"PipeWire\": pipewire.pid,
-            \"WirePlumber\": wireplumber.pid,
-            \"portal\": portal.pid,
+            "D-Bus": daemon.pid,
+            "PipeWire": pipewire.pid,
+            "WirePlumber": wireplumber.pid,
+            "portal": portal.pid,
         }
     )
 
@@ -114,13 +116,13 @@ def desktop(session, env, bus):
                     break
 
     return {
-        \"panel and notifications\": panel.pid,
-        \"Files\": files.pid,
-        \"wallpaper\": wallpaper.pid,
-        \"wm (desktop)\": session.wm.pid,
-        \"OSD\": osd.pid,
-        \"Xwayland\": process_id(session.wm.pid, "Xwayland"),
-        \"screenshot\": process_id(session.wm.pid, "screenshot"),
+        "panel and notifications": panel.pid,
+        "Files": files.pid,
+        "wallpaper": wallpaper.pid,
+        "wm (desktop)": session.wm.pid,
+        "OSD": osd.pid,
+        "Xwayland": process_id(session.wm.pid, "Xwayland"),
+        "screenshot": process_id(session.wm.pid, "screenshot"),
     }
 
 
@@ -155,10 +157,38 @@ def idle_desktop(_count):
     with scenario_deadline(30, label="component idle"), bench.session(wallpaper=False) as session:
         env, bus, processes = services(session)
         processes.update(desktop(session, env, bus))
-        processes[\"greeter\"] = greeter(session)
+        processes["greeter"] = greeter(session)
         idle_window(processes)
         lock = session.process([session.bench.with_name("lock")], stdout=sp.PIPE)
         bench.receive(lock, "drawn")
-        measured.update(idle_window({\"lock\": lock.pid}))
+        idle_window({"lock": lock.pid})
+
+    return {}
+
+
+def idle_slideshow(_count):
+    with scenario_deadline(20, label="slideshow idle"), bench.session(wallpaper=False) as session:
+        slides = session.path / "slides"
+        write_slides(session, slides)
+        wallpaper = session.process(
+            [
+                session.bench.with_name("wallpaper"),
+                "-i",
+                slides,
+                "--order",
+                "sorted",
+                "--interval",
+                "3s",
+                "--transition",
+                "fade",
+                "--duration",
+                "0ms",
+            ],
+            env=session.env | {"WAYLAND_DEBUG": "client"},
+            stderr=sp.PIPE,
+        )
+        session.wait_layer(wallpaper)
+        idle_window({"slideshow": wallpaper.pid}, seconds=3.5)
+        session.finish()
 
     return {}

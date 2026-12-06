@@ -18,6 +18,7 @@ from desktop_zero_copy import game_latency
 from bench_xwayland import xwayland, xwayland_cadence
 from bench_churn import churn
 from bench_energy import blink, cursor, typing, video
+from bench_energy_idle import idle_desktop, idle_slideshow
 
 MINIMAL_SAMPLES = 8
 STARTUP_SAMPLES = 4
@@ -246,11 +247,14 @@ def scenario_names(area=None):
     if area == "color":
         return sorted(scenario.__name__ for scenario in COLOR_WORKLOADS)
 
+    if area == "energy-idle":
+        return ["idle_desktop", "idle_slideshow"]
+
     scenarios = list(workloads("software"))
     scenarios.extend((scenario, "off") for scenario in GAME_DIAGNOSTICS)
 
     return sorted(
-        (set(COMPONENT_SCENARIOS) if area is None else set())
+        (set(COMPONENT_SCENARIOS) | set(scenario_names("energy-idle")) if area is None else set())
         | {
             scenario.__name__
             for scenario, effects in scenarios
@@ -260,7 +264,9 @@ def scenario_names(area=None):
 
 
 def area_accepts_selection(area, names):
-    return area in ("game", "color", "components") and set(names).issubset(scenario_names(area))
+    return area in ("game", "color", "components", "energy-idle") and set(names).issubset(
+        scenario_names(area)
+    )
 
 
 def selected_workloads(size, renderer, full, area, only):
@@ -297,6 +303,7 @@ def selected_workloads(size, renderer, full, area, only):
 
         if area == "color":
             return
+
     if area == "churn":
         if size == NARROW:
             yield churn, "off", area
@@ -310,10 +317,11 @@ def selected_workloads(size, renderer, full, area, only):
         return
 
     if area == "energy-idle":
-        if size == NARROW:
-            from bench_energy_idle import idle_desktop
-
+        if size == NARROW and (not only or "idle_desktop" in only):
             yield idle_desktop, "off", area
+
+        if not only or "idle_slideshow" in only:
+            yield idle_slideshow, "off", area
 
         return
 

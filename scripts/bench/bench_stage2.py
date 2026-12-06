@@ -128,7 +128,11 @@ def measure(config, renderers, count, repeats, only, full, area, first):
                             "Idle "
                         )
 
-                        if owner != "energy" and not idle and (len(samples) != expected or min(samples) < 0):
+                        if (
+                            owner != "energy"
+                            and not idle
+                            and (len(samples) != expected or min(samples) < 0)
+                        ):
                             raise ValueError(f"{operation}: invalid sample count or latency")
 
                         if owner == "game" and not (full or only or operation in DEFAULT_GAME_ROWS):
@@ -284,7 +288,7 @@ def main(*, sandbox=False):
         suffix += "-smoke"
 
     if args.only and args.area and not area_accepts_selection(args.area, args.only):
-        parser.error("--only with --area requires matching game, color or component workloads")
+        parser.error("--only with --area requires workloads from the selected area")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")

@@ -245,8 +245,13 @@ def parse_args():
     parser.add_argument(
         "--only",
         action="append",
-        choices=(*scenario_names("game"), *scenario_names("color"), *scenario_names("components")),
-        help="repeat to select game, color or component workloads",
+        choices=(
+            *scenario_names("game"),
+            *scenario_names("color"),
+            *scenario_names("components"),
+            *scenario_names("energy-idle"),
+        ),
+        help="repeat to select workloads from the chosen area",
     )
     parser.add_argument("--size", default=os.environ.get("WM_BENCH_SIZE", "1920x1080"))
     parser.add_argument("--effects", action="store_true")
@@ -287,7 +292,7 @@ def parse_args():
         parser.error("--report-dir must be a new directory")
 
     if args.only and not area_accepts_selection(args.area, args.only):
-        parser.error("--only requires matching game, color or component workloads")
+        parser.error("--only requires workloads from the selected area")
 
     if args.area and (not Path(args.a).is_dir() or not Path(args.b).is_dir()):
         parser.error("--area requires two prepared release directories")

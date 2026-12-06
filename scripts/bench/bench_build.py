@@ -17,7 +17,16 @@ MPRIS_EVENTS = "examples/mpris-events"
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
 COMPANIONS = {
     "churn": ("files",),
-    "energy-idle": ("files", "panel", "lock", "osd", "screenshot", "stilra-greeter", "stilra-polkit", "wm-portal"),
+    "energy-idle": (
+        "files",
+        "panel",
+        "lock",
+        "osd",
+        "screenshot",
+        "stilra-greeter",
+        "stilra-polkit",
+        "wm-portal",
+    ),
     "files": ("files",),
     "panel": ("panel",),
     "idle": ("panel", "wm-portal", "stilra-polkit", "stilra-session", "osd"),
