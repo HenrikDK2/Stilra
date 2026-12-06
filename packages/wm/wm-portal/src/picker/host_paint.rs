@@ -109,6 +109,15 @@ impl Host {
             });
         }
 
+        if let Some(dialog) = &mut self.access {
+            let request = &dialog.request;
+            let confirm = &dialog.confirm;
+            let hover = dialog.hover;
+            paint.view(&mut dialog.surface, None, dim, |painter, width, height| {
+                super::access::AccessDialog::paint(request, confirm, hover, painter, width, height);
+            });
+        }
+
         if paint.committed {
             let _ = link.connection.flush();
         }

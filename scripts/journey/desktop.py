@@ -16,7 +16,8 @@ from session_io import log_lines, recorded_frames
 from directory_events import DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 
 
-from sharing import share_window
+from sharing import portal, share_window
+from screenshot import exercise_editor
 
 
 class Desktop:
@@ -120,7 +121,7 @@ def save_region(desktop):
 
 
 def screenshot_region(desktop):
-    save_region(desktop).unlink()
+    exercise_editor(desktop)
 
 
 def files_trash(desktop):
@@ -294,7 +295,7 @@ def browser(desktop):
 
 
 def webrtc_share(desktop):
-    with desktop.launch(["foot"], rb'app_id=Some\("foot"\)'):
+    with desktop.launch(["files"], rb'app_id=Some\("files"\)'):
         share_window(desktop)
 
 
@@ -311,6 +312,7 @@ CASES = {
     "firefox": browser,
     "screenshot-region": screenshot_region,
     "webrtc-share": webrtc_share,
+    "portal": portal,
     "panel-dashboard": panel_dashboard,
     "osd-power": power_menu,
     "launcher": launcher,

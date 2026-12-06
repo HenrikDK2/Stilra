@@ -16,11 +16,13 @@ use crate::{
     wm::{WmEvent, WmLink},
 };
 
-use std::{io, os::fd::AsFd};
+use std::{collections::HashMap, io, os::fd::AsFd};
 use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
 
+#[path = "portal/access.rs"]
+mod access;
 #[path = "portal/events.rs"]
 mod events;
 #[path = "portal/inhibit.rs"]
@@ -50,6 +52,7 @@ pub struct Portal {
     picker: Box<dyn Picker>,
     streams: Box<dyn Streams>,
     screenshots: Screenshots,
+    access: HashMap<String, Message>,
     shortcuts: GlobalShortcuts,
     inhibits: std::collections::HashSet<String>,
     wm: Option<WmLink>,
@@ -86,6 +89,7 @@ pub fn serve() -> io::Result<()> {
         picker: picker::from_environment(),
         streams,
         screenshots: Screenshots::new()?,
+        access: HashMap::new(),
         shortcuts: GlobalShortcuts::new(),
         inhibits: Default::default(),
         wm,
@@ -150,6 +154,7 @@ fn portal_objects() -> ObjectServer {
     screencast.property("version", Value::U32(6), false);
     objects.export(OBJECT_PATH, screencast::INTERFACE, screencast);
     objects.export(OBJECT_PATH, screenshot::INTERFACE, screenshot::interface());
+    objects.export(OBJECT_PATH, access::INTERFACE, access::interface());
     objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
     objects.export(OBJECT_PATH, inhibit::NAME, inhibit::interface());
 
@@ -262,6 +267,10 @@ impl Portal {
                 .send(call.error(ACCESS_DENIED, "caller is not the portal frontend"));
         }
 
+        if self.handles_access(call) {
+            return self.access_call(call);
+        }
+
         if self.screenshots.handles(call) {
             return self.screenshot_call(call);
         }
@@ -285,6 +294,7 @@ impl Portal {
             let (mut services, screencast) = self.services();
 
             screencast.close_all(&mut services);
+            self.access_close_all();
             self.shortcuts_close_all()?;
             self.clear_inhibits();
         }
