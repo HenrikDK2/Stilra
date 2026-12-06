@@ -14,6 +14,11 @@ pub struct SettingsGroup {
     count: usize,
 }
 
+enum Value<'a> {
+    Text(&'a str),
+    Path(&'a str),
+}
+
 impl SettingsGroup {
     pub const ROW_HEIGHT: i32 = 44;
     const HEADING: i32 = 24;
@@ -92,6 +97,29 @@ impl SettingsGroup {
         value: &str,
         action: Option<&str>,
     ) {
+        self.fitted_value(brush, index, label, Value::Text(value), action);
+    }
+
+    /// Show a path with both ends visible when the row is narrow.
+    pub fn path(
+        self,
+        brush: &mut Brush,
+        index: usize,
+        label: &str,
+        path: &str,
+        action: Option<&str>,
+    ) {
+        self.fitted_value(brush, index, label, Value::Path(path), action);
+    }
+
+    fn fitted_value(
+        self,
+        brush: &mut Brush,
+        index: usize,
+        label: &str,
+        value: Value<'_>,
+        action: Option<&str>,
+    ) {
         self.label(brush, index, label);
         let row = self.row(index);
         let start = row.x + row.width / 3;
@@ -104,7 +132,13 @@ impl SettingsGroup {
         };
         let area = Rect::new(start, row.y, (end - start).max(0), row.height);
         let style = Style::new(13, 400);
-        brush.label_right(value, style, area, brush.theme.text2);
+
+        match value {
+            Value::Text(text) => brush.label_right(text, style, area, brush.theme.text2),
+            Value::Path(path) => {
+                brush.label_right_fitted(path, style, area, brush.theme.text2, true)
+            }
+        }
 
         if let Some(action) = action {
             Button::new(action_area, action).paint(brush, Default::default());

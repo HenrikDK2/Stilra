@@ -10,10 +10,6 @@ use stilra_app::ui::widgets::{DialogFrame, Tabs};
 
 impl State {
     pub(super) fn click(&mut self, frame: DialogFrame, x: i32, y: i32) -> Option<Action> {
-        if frame.close().contains(x, y) {
-            return Some(Action::Close);
-        }
-
         if let Some(tab) = Tabs::new(frame.tabs(), TABS, self.tab).hit(x, y) {
             self.tab = tab;
             self.picker = None;

@@ -127,7 +127,7 @@ impl State {
             || entry.is_some_and(|entry| entry.link.is_some());
         let group = page.group(0, 1 + usize::from(extra));
         group.paint(brush, "Location");
-        group.value(
+        group.path(
             brush,
             0,
             "Containing folder",

@@ -120,14 +120,10 @@ impl DialogFrame {
         Self(bounds, 0)
     }
 
-    /// Leave room for an identity header and use an opaque, unruled surface.
+    /// Leave room for an identity header on an opaque surface without window controls.
     pub fn with_header(mut self, height: i32) -> Self {
         self.1 = height;
         self
-    }
-
-    pub fn close(self) -> Rect {
-        Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32)
     }
 
     pub fn tabs(self) -> Rect {
@@ -189,12 +185,12 @@ impl DialogFrame {
             brush.label_left(title, Style::new(15, 600), title_area, brush.theme.text1);
         } else {
             brush.label_ellipsized(title, Style::new(15, 600), title_area, brush.theme.text1);
+            let close = Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32);
+            super::IconButton::new(close, crate::IconKind::Close).paint(
+                brush,
+                Default::default(),
+                0,
+            );
         }
-
-        super::IconButton::new(self.close(), crate::IconKind::Close).paint(
-            brush,
-            Default::default(),
-            0,
-        );
     }
 }

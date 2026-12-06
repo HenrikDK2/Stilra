@@ -2,10 +2,12 @@
 //! ellipsizing and wrapping. Fonts load on first use.
 
 mod cache;
+mod fit;
 mod shaper;
 
 use crate::{Look, Rect, Rgba};
 use cache::Lru;
+use fit::{fit_label, fit_middle, line_end};
 use shaper::Shaper;
 use stilra_raster::{Canvas, Color, Mask};
 use stilra_scale::Scale;
@@ -15,12 +17,6 @@ const LABEL_CACHE: usize = 512;
 
 /// Wrapped paragraphs and fitted line ends kept.
 const LAYOUT_CACHE: usize = 256;
-
-/// Characters a fitted line considers; longer text is cut before shaping.
-const MAX_LINE_CHARS: usize = 96;
-
-/// Ellipsis appended to cut text.
-const ELLIPSIS: &str = "…";
 
 /// Font size, weight and family of a run of text. Sizes are pixels at scale 1.
 ///
@@ -163,7 +159,7 @@ pub struct Text {
     shaper: Shaper,
     labels: Lru<Style, Option<Label>>,
     /// Ellipsized labels by style and width limit in buffer pixels.
-    fitted: Lru<(Style, i32), Option<Label>>,
+    fitted: Lru<(Style, i32, bool), Option<Label>>,
     /// Byte length of the longest prefix within a width limit in buffer pixels.
     ends: Lru<(Style, i32), usize>,
     wraps: Lru<(Style, i32, usize), Vec<String>>,
@@ -236,8 +232,29 @@ impl Text {
         rect: Rect,
         scale: impl Into<Scale>,
     ) -> Option<&Label> {
-        let scale = scale.into();
-        let style = style.into().at(rect.height, scale);
+        self.fitted_label(text, style.into(), rect, scale.into(), false)
+    }
+
+    /// Fit a label while preserving the start and end of the string.
+    pub(crate) fn ellipsized_middle(
+        &mut self,
+        text: &str,
+        style: Style,
+        rect: Rect,
+        scale: Scale,
+    ) -> Option<&Label> {
+        self.fitted_label(text, style, rect, scale, true)
+    }
+
+    fn fitted_label(
+        &mut self,
+        text: &str,
+        style: Style,
+        rect: Rect,
+        scale: Scale,
+        middle: bool,
+    ) -> Option<&Label> {
+        let style = style.at(rect.height, scale);
         let limit = scale.physical(rect.width);
         let Self {
             shaper,
@@ -247,8 +264,12 @@ impl Text {
         } = self;
 
         fitted
-            .get_or_insert_with((style, limit), text, || {
-                fit_label(shaper, ends, text, style, (limit, scale))
+            .get_or_insert_with((style, limit, middle), text, || {
+                if middle {
+                    fit_middle(shaper, text, style, limit)
+                } else {
+                    fit_label(shaper, ends, text, style, (limit, scale))
+                }
             })
             .as_ref()
     }
@@ -377,56 +398,4 @@ impl Text {
 
         lines.len() as i32 * style.line()
     }
-}
-
-/// Byte length of the longest prefix within `limit` buffer pixels, cached.
-fn line_end(
-    shaper: &mut Shaper,
-    ends: &mut Lru<(Style, i32), usize>,
-    text: &str,
-    style: Style,
-    limit: i32,
-) -> usize {
-    *ends.get_or_insert_with((style, limit), text, || {
-        let mut boundaries = [0; MAX_LINE_CHARS + 1];
-        let mut count = 0;
-
-        for (start, ch) in text.char_indices().take(MAX_LINE_CHARS) {
-            count += 1;
-            boundaries[count] = start + ch.len_utf8();
-        }
-
-        // A label is its rounded-up advance plus a one pixel margin per side.
-        let first_wide = shaper
-            .with_layout(text, style, |layout| {
-                boundaries[1..=count]
-                    .partition_point(|&end| layout.measure(&text[..end]).ceil() as i32 + 2 <= limit)
-            })
-            .unwrap_or(count);
-
-        boundaries[first_wide.max(usize::from(count > 0))]
-    })
-}
-
-/// Shapes `text` cut to `limit` buffer pixels, ellipsis included. The ellipsis
-/// takes whole logical pixels at `scale`.
-fn fit_label(
-    shaper: &mut Shaper,
-    ends: &mut Lru<(Style, i32), usize>,
-    text: &str,
-    style: Style,
-    (limit, scale): (i32, Scale),
-) -> Option<Label> {
-    let end = line_end(shaper, ends, text, style, limit);
-
-    if end == text.len() {
-        return shaper.shape(text, style);
-    }
-
-    let ellipsis = shaper.shape(ELLIPSIS, style)?.width();
-    let ellipsis = scale.physical(scale.logical_ceil(ellipsis));
-    let end = line_end(shaper, ends, &text[..end], style, limit - ellipsis);
-    let cut = format!("{}{ELLIPSIS}", &text[..end]);
-
-    shaper.shape(&cut, style)
 }

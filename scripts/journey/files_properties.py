@@ -143,7 +143,14 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     sublabel_matches(folder_permissions)
     at(42, 534, frame=folder_permissions)
     at(42, 534)
+    desktop.step("dismiss Properties through the window manager")
+    left, top = properties_origin(folder_permissions)
+    title_corner = folder_permissions.crop(left + 596, top + 11, 37, 36)
+    assert title_corner.data == BACKGROUND * (37 * 36), "Properties has a titlebar close button"
     at(530, 25)
+    desktop.key("Ctrl+Tab")
+    trace(b"files-properties-frame tab=Details")
+    desktop.key("Alt+F4")
     trace(b"files-keyboard-main")
 
     desktop.step("rename an image from its Properties thumbnail")
@@ -155,6 +162,11 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
         desktop.until_frame(lambda frame: bytes(PREVIEW) * 55 in frame.data)
 
     general = capture("general", 0)
+    desktop.step("read the end of a long containing folder path")
+    left, top = properties_origin(general)
+    # Letters in the path suffix reach above the dots of a tail ellipsis.
+    path_end = general.crop(left + 468, top + 253, 8, 10)
+    assert max(path_end.data) > 90, "The containing folder name was truncated from the end"
 
     selected = desktop.until_frame(
         lambda frame: field_caret(frame, FOCUS) is not None,
