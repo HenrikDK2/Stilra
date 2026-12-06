@@ -1,6 +1,5 @@
-use std::collections::BTreeMap;
 use std::time::Instant;
-use stilra_dbus::Value;
+use stilra_dbus::{Type, Value};
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
 
@@ -13,6 +12,45 @@ stilra_dbus::proxy_properties! {
         metadata: &'a Value = "Metadata" => Value,
         rate: f64 = "Rate" => Double,
         position: i64 = "Position" => I64,
+    }
+}
+
+/// A checked `a{sv}` view for small messages that only read a few fields.
+struct Fields<'a>(&'a [Value]);
+
+impl<'a> Fields<'a> {
+    fn new(value: &'a Value) -> Option<Self> {
+        let Value::Array(Type::Entry(key, variant), entries) = value else {
+            return None;
+        };
+
+        if **key != Type::Basic('s') || **variant != Type::Basic('v') {
+            return None;
+        }
+
+        entries
+            .iter()
+            .all(|entry| Self::entry(entry).is_some())
+            .then_some(Self(entries))
+    }
+
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        self.0
+            .iter()
+            .rev()
+            .filter_map(Self::entry)
+            .find_map(|(name, value)| (name == key).then_some(value))
+    }
+
+    fn entry(entry: &Value) -> Option<(&str, &Value)> {
+        let Value::Entry(key, value) = entry else {
+            return None;
+        };
+
+        match (&**key, &**value) {
+            (Value::String(key), Value::Variant(value)) => Some((key, value)),
+            _ => None,
+        }
     }
 }
 
@@ -110,13 +148,15 @@ impl Player {
     }
 
     pub(crate) fn update(&mut self, props: &Value, artwork_filter: Option<fn(&str) -> bool>) {
-        let Ok(props) = props.as_dict_sv() else {
+        let Some(props) = Fields::new(props) else {
             return;
         };
 
         // Settle the position under the old rate and status before they change.
-        self.seek(self.position_us(Instant::now()));
-        let fields = PlayerFields::read_fields(|key| props.get(key).copied());
+        let now = Instant::now();
+        let fields = PlayerFields::read_fields(|key| props.get(key));
+        self.position = fields.position.unwrap_or_else(|| self.position_us(now));
+        self.anchor = now;
 
         if let Some(status) = fields.status {
             self.playback = parse_playback(status);
@@ -126,42 +166,66 @@ impl Player {
             self.rate = rate;
         }
 
-        if let Some(metadata) = fields.metadata.and_then(|value| value.as_dict_sv().ok()) {
-            self.update_metadata(&metadata, artwork_filter);
-        }
+        if let Some(metadata) = fields.metadata.and_then(Fields::new) {
+            let track_changed = self.update_metadata(metadata, artwork_filter);
 
-        if let Some(position_us) = fields.position {
-            self.seek(position_us);
+            if track_changed && fields.position.is_none() {
+                self.position = 0;
+            }
         }
     }
 
     fn update_metadata(
         &mut self,
-        metadata: &BTreeMap<&str, &Value>,
+        metadata: Fields<'_>,
         artwork_filter: Option<fn(&str) -> bool>,
-    ) {
-        let fields = TrackFields::read_fields(|key| metadata.get(key).copied());
-        self.title = fields.title.unwrap_or_default().into();
-        self.artists = fields
+    ) -> bool {
+        let fields = TrackFields::read_fields(|key| metadata.get(key));
+        let title = fields.title.unwrap_or_default();
+
+        if self.title != title {
+            title.clone_into(&mut self.title);
+        }
+
+        let artists = fields
             .artists
             .unwrap_or_default()
             .iter()
             .filter_map(|value| match value {
-                Value::String(name) => Some(name.clone()),
+                Value::String(name) => Some(name.as_str()),
                 _ => None,
-            })
-            .collect();
-        self.art_url = fields
-            .art_url
-            .filter(|url| artwork_filter.is_none_or(|filter| filter(url)))
-            .map(str::to_owned);
-        self.length_us = fields.length.filter(|length| *length >= 0);
-        let track = fields.track.map(str::to_owned);
+            });
+        let mut count = 0;
 
-        if track != self.track {
-            self.seek(0);
-            self.track = track;
+        for artist in artists {
+            if let Some(old) = self.artists.get_mut(count) {
+                if *old != artist {
+                    artist.clone_into(old);
+                }
+            } else {
+                self.artists.push(artist.into());
+            }
+
+            count += 1;
         }
+
+        self.artists.truncate(count);
+        let art_url = fields
+            .art_url
+            .filter(|url| artwork_filter.is_none_or(|filter| filter(url)));
+
+        if self.art_url.as_deref() != art_url {
+            self.art_url = art_url.map(str::to_owned);
+        }
+
+        self.length_us = fields.length.filter(|length| *length >= 0);
+        let track_changed = self.track.as_deref() != fields.track;
+
+        if track_changed {
+            self.track = fields.track.map(str::to_owned);
+        }
+
+        track_changed
     }
 }
 

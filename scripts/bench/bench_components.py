@@ -1,9 +1,9 @@
-"""Time the wallpaper worker kernels separately from Wayland and compositor work."""
+"""Isolate component worker and service model costs from the compositor."""
 
 import resource
 import subprocess as sp
 
-from bench_build import WALLPAPER_KERNELS
+from bench_build import MPRIS_EVENTS, WALLPAPER_KERNELS
 from bench_stats import stats
 from bench_suite import NARROW, WIDE
 
@@ -24,30 +24,52 @@ def wallpaper_rows(out, snapshot, count, repeats, first):
                 ("scale", "Wallpaper native-size placement"),
                 ("slide", "Wallpaper first slide paint"),
             ):
-                before = resource.getrusage(resource.RUSAGE_CHILDREN)
-                output = sp.check_output(
+                yield process_row(
+                    title,
+                    size,
+                    run,
+                    count,
                     [snapshot.directory / WALLPAPER_KERNELS, operation, str(count), image],
-                    text=True,
-                    timeout=30 + count // 4,
                 )
-                after = resource.getrusage(resource.RUSAGE_CHILDREN)
-                samples = [int(value) for value in output.splitlines()]
 
-                if len(samples) != count:
-                    raise ValueError(f"{title}: wrong sample count")
 
-                cpu_seconds = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
-                yield dict(
-                    operation=title,
-                    area="components",
-                    size=size,
-                    renderer="client",
-                    effects="off",
-                    run=run,
-                    latency_ns=stats(samples),
-                    cpu_ns=round(cpu_seconds * 1e9),
-                    rss_kib=None,
-                    pss_kib=None,
-                    wakeups=None,
-                    gpu_ns=None,
-                )
+def mpris_rows(snapshot, count, repeats, first):
+    for run in range(first, repeats + 1):
+        for operation, title in (
+            ("repeat", "MPRIS repeat metadata"),
+            ("change", "MPRIS changed title"),
+        ):
+            yield process_row(
+                title,
+                "headless",
+                run,
+                count,
+                [snapshot.directory / MPRIS_EVENTS, operation, str(count)],
+            )
+
+
+def process_row(title, size, run, count, command):
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    output = sp.check_output(command, text=True, timeout=30 + count // 4)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    samples = [int(value) for value in output.splitlines()]
+
+    if len(samples) != count:
+        raise ValueError(f"{title}: wrong sample count")
+
+    cpu_seconds = after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime
+
+    return dict(
+        operation=title,
+        area="components",
+        size=size,
+        renderer="client",
+        effects="off",
+        run=run,
+        latency_ns=stats(samples),
+        cpu_ns=round(cpu_seconds * 1e9),
+        rss_kib=None,
+        pss_kib=None,
+        wakeups=None,
+        gpu_ns=None,
+    )

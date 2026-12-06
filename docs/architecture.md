@@ -71,6 +71,7 @@ libs/                shared libraries
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
+      examples/mpris-events.rs  private-bus fixture for decoded property event timings
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking

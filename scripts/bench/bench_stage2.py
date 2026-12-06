@@ -16,7 +16,7 @@ from bench_stage2_host import claim_stage2, run_sandboxed
 from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
 from bench_area_apps import app_rows
-from bench_components import wallpaper_rows
+from bench_components import mpris_rows, wallpaper_rows
 from bench_suite import (
     DEFAULT_GAME_ROWS,
     EXTERNAL_AREAS,
@@ -174,7 +174,11 @@ def capture_rows(
             yield from measure(config, renderers, count, repeats, only, full, area, first)
 
         if area == "components":
-            yield from wallpaper_rows(out, snapshot, count, repeats, first)
+            if not only or "wallpaper_kernels" in only:
+                yield from wallpaper_rows(out, snapshot, count, repeats, first)
+
+            if not only or "mpris_events" in only:
+                yield from mpris_rows(snapshot, count, repeats, first)
 
 
 def paired_reports(
@@ -188,7 +192,7 @@ def paired_reports(
     with phase("prepare A/B binaries"):
         for directory, release in zip(directories, releases):
             directory.mkdir()
-            snapshots.append(build_snapshot(directory, release=release, area=area))
+            snapshots.append(build_snapshot(directory, release=release, area=area, only=only))
 
     claim_stage2()
     rows = [[], []]
@@ -265,8 +269,10 @@ def main(*, sandbox=False):
         suffix += "-smoke"
 
     if args.only and args.area:
-        if args.area != "game" or set(args.only).difference(scenario_names("game")):
-            parser.error("--only with --area requires game workloads and --area game")
+        if args.area not in ("game", "components") or set(args.only).difference(
+            scenario_names(args.area)
+        ):
+            parser.error("--only requires workloads from --area game or --area components")
 
     if args.gpu_dmabuf and args.area:
         parser.error("--gpu-dmabuf runs without --area")
@@ -289,7 +295,11 @@ def main(*, sandbox=False):
         out = Path(directory)
         os.sched_setaffinity(0, os.sched_getaffinity(0) - {0, 8})
         snapshot = build_snapshot(
-            out, input_trace=args.input_trace, release=args.release_dir, area=args.area
+            out,
+            input_trace=args.input_trace,
+            release=args.release_dir,
+            area=args.area,
+            only=args.only,
         )
         claim_stage2()
         rows = capture_rows(

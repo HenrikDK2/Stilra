@@ -28,7 +28,7 @@ Read before hot-path work. Find commands, slots and scenarios in [benchmarks](be
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
 - Try known fast-path candidates before discovery. Check every condition per frame, fall back on mismatch and set thresholds so misses cost nothing.
 - Write into final storage, stream chunks and batch syscalls and barriers. Keep data on the consuming device. Never CPU-read GPU memory.
-- Reuse scratch, buffers, pools, kernels and parsed data. Key caches on all relevant inputs and versions. Cache misses. Bound entries and bytes.
+- Borrow decoded fields. Reuse scratch, buffers, pools and kernels. Key caches on relevant inputs and versions. Cache misses. Bound entries and bytes.
 - Load optional resources lazily behind a fallback, one per idle turn. Prewarm costly static results off-thread.
 - Keep the latency thread nonblocking. Offload under revocable leases and validate on readiness without retries.
 - Free after last use or an idle deadline. Return pages. Retain only what output cannot regenerate.

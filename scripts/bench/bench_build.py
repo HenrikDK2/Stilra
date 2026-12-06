@@ -13,6 +13,7 @@ from bench_deadline import phase
 SNAPSHOT_BINARIES = ("wm", "wm-bench", "wallpaper")
 FLOW_CLIENT = "examples/flow-client"
 WALLPAPER_KERNELS = "examples/wallpaper-kernels"
+MPRIS_EVENTS = "examples/mpris-events"
 HASHED_BINARIES = (*SNAPSHOT_BINARIES, FLOW_CLIENT)
 
 
@@ -71,7 +72,7 @@ class Snapshot:
         """Map each measured binary to its SHA-256 digest."""
         return {
             name: binary_hash(self.directory / name)
-            for name in (*HASHED_BINARIES, "files", "panel", WALLPAPER_KERNELS)
+            for name in (*HASHED_BINARIES, "files", "panel", WALLPAPER_KERNELS, MPRIS_EVENTS)
             if (self.directory / name).is_file()
         }
 
@@ -81,7 +82,7 @@ def binary_hash(path):
         return hashlib.file_digest(binary, "sha256").hexdigest()
 
 
-def build_release(input_trace, area):
+def build_release(input_trace, examples):
     sp.run(
         [
             "cargo",
@@ -97,7 +98,7 @@ def build_release(input_trace, area):
         check=True,
     )
 
-    if area == "components":
+    if WALLPAPER_KERNELS in examples:
         sp.run(
             [
                 "cargo",
@@ -114,26 +115,48 @@ def build_release(input_trace, area):
             check=True,
         )
 
+    if MPRIS_EVENTS in examples:
+        sp.run(
+            [
+                "cargo",
+                "build",
+                "--locked",
+                "--release",
+                "-p",
+                "stilra-mpris",
+                "--example",
+                "mpris-events",
+            ],
+            check=True,
+        )
+
     return cargo_target_directory() / "release"
 
 
-def build_snapshot(out, *, input_trace=False, release=None, area=None):
+def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None):
     """Build or reuse a release, then copy its binaries below `out/release`."""
     snapshot = Snapshot(out / "release", prebuilt=release is not None)
+    examples = ()
+
+    if area == "components":
+        component_examples = (
+            ("wallpaper_kernels", WALLPAPER_KERNELS),
+            ("mpris_events", MPRIS_EVENTS),
+        )
+        examples = tuple(
+            executable for name, executable in component_examples if not only or name in only
+        )
 
     if release is None:
         with phase("build"):
-            release = build_release(input_trace, area)
+            release = build_release(input_trace, examples)
 
     snapshot.directory.mkdir()
     (snapshot.directory / "examples").mkdir()
 
     binaries = (*HASHED_BINARIES, area) if area in ("files", "panel") else HASHED_BINARIES
 
-    if area == "components":
-        binaries = (*binaries, WALLPAPER_KERNELS)
-
-    for name in binaries:
+    for name in (*binaries, *examples):
         source = release / name
 
         if not source.is_file() or not os.access(source, os.X_OK):
