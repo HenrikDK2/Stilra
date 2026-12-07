@@ -66,6 +66,16 @@ pub(super) struct Tree {
     pub(super) changed: bool,
 }
 
+impl Tree {
+    /// Only wait for a live member with an in-flight copy of GPU-only content.
+    pub(super) fn readback_pending(&self, surfaces: &[crate::state::Surface]) -> bool {
+        self.members
+            .as_slice()
+            .iter()
+            .any(|member| surfaces[member.index].dma.restoring())
+    }
+}
+
 impl Window {
     pub(in crate::capture) fn new((surface, generation): (u32, u64), bounds: Rect) -> Self {
         Self {

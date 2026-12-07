@@ -1,4 +1,18 @@
 #include <gtk/gtk.h>
+#include <glib-unix.h>
+
+static void paint(GtkCssProvider *provider, const char *color)
+{
+    char *style = g_strdup_printf("button { background: %s; background-image: none; }", color);
+    gtk_css_provider_load_from_string(provider, style);
+    g_free(style);
+}
+
+static gboolean update(gpointer data)
+{
+    paint(GTK_CSS_PROVIDER(data), g_getenv("WM_JOURNEY_MINIMIZE_UPDATE_COLOR"));
+    return G_SOURCE_REMOVE;
+}
 
 static void minimize(GtkButton *button, GtkWindow *window)
 {
@@ -16,12 +30,14 @@ static void activate(GtkApplication *app, gpointer data)
     gtk_window_set_title(window, "Journey minimize");
     if (color) {
         GtkCssProvider *provider = gtk_css_provider_new();
-        char *style = g_strdup_printf("button { background: %s; background-image: none; }", color);
-        gtk_css_provider_load_from_string(provider, style);
+        paint(provider, color);
         gtk_style_context_add_provider_for_display(
             gtk_widget_get_display(button), GTK_STYLE_PROVIDER(provider),
             GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
-        g_free(style);
+        if (g_getenv("WM_JOURNEY_MINIMIZE_UPDATE_COLOR")) {
+            g_unix_signal_add_full(G_PRIORITY_DEFAULT, SIGUSR1, update,
+                                   g_object_ref(provider), g_object_unref);
+        }
         g_object_unref(provider);
     }
     g_signal_connect(button, "clicked", G_CALLBACK(minimize), window);

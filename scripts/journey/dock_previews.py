@@ -1,9 +1,17 @@
 """Use live dock previews with real GTK windows on separate workspaces."""
 
+import json
+import re
+import shutil
+import signal
 import subprocess
 import time
+from pathlib import Path
 
+from apps import application
+from chromium_rgba import profile_command
 from files_cases import click
+from frame_pixels import Frame
 from screenshot import live_chip
 from visuals import config_edit, deadline, first_map, focus_outline, focused_bounds
 
@@ -15,7 +23,9 @@ def dock_previews(desktop):
     if desktop.shot:
         return preview_interactions(desktop)
 
-    with config_edit(desktop, focus_outline):
+    direct = "\napp flow-client {\n share-direct = allow\n}\n"
+
+    with config_edit(desktop, lambda text: focus_outline(text) + direct):
         preview_interactions(desktop)
 
 
@@ -23,6 +33,9 @@ def preview_interactions(desktop):
     shot = desktop.shot
     first = (224, 56, 120)
     second = (67, 175, 96)
+    updated = (231, 141, 54)
+    gpu = not shot and desktop.env["WM_VK_RENDER_NODE"] != "0"
+    trace = gpu and desktop.env["STILRA_HEADLESS_RENDERER"] == "vulkan"
     probe = tuple(map(shot.px, (950, 380))) if shot else None
     idle = desktop.until_frame(lambda _: True) if shot else None
     dock = (41, 205)  # App after Files, below two occupied workspaces and the empty slot.
@@ -43,10 +56,12 @@ def preview_interactions(desktop):
         return all(color_at(frame, point, color) for point, color in zip(frames, (first, second)))
 
     def launch(color):
-        env = dict(desktop.env, GDK_BACKEND="wayland", GSK_RENDERER="cairo", GTK_A11Y="none")
+        renderer = "gl" if gpu else "cairo"
+        env = dict(desktop.env, GDK_BACKEND="wayland", GSK_RENDERER=renderer, GTK_A11Y="none")
 
         if not shot:
             env["WM_JOURNEY_MINIMIZE_COLOR"] = "#%02x%02x%02x" % color
+            env["WM_JOURNEY_MINIMIZE_UPDATE_COLOR"] = "#%02x%02x%02x" % updated
 
         started = time.monotonic_ns()
         process = subprocess.Popen(["journey-minimize"], env=env)
@@ -54,17 +69,25 @@ def preview_interactions(desktop):
         desktop.stack.callback(process.terminate)
 
         with deadline("GTK preview window did not map"):
-            first_map(desktop, rb"(?i:minimize)", started)
+            row = first_map(desktop, rb"(?i:minimize)", started)
 
         with deadline("mapped GTK preview window did not paint its focused frame"):
             desktop.until_frame(window(color))
 
-        return process
+        return process, int(re.search(rb"\bsurface=(\d+)", row)[1])
 
     desktop.step("see live previews of two GTK windows on different workspaces")
-    one = launch(first)
+
+    if trace:
+        profile_command(desktop, "start")
+
+    one, first_surface = launch(first)
+
+    if not shot:
+        direct_preview(desktop, first, color_at)
+
     desktop.key("Super+2")
-    two = launch(second)
+    two, second_surface = launch(second)
     desktop.key("Super+1")
 
     with deadline("first preview workspace did not activate"):
@@ -92,6 +115,19 @@ def preview_interactions(desktop):
         )
 
     assert not live_chip(preview.crop(*live)), "dock previews showed the LIVE chip"
+
+    desktop.step("repaint the first GTK window while its thumbnail is open")
+
+    with deadline("preview did not show the new GTK pixels"):
+        preview = desktop.until_frame(
+            lambda frame: color_at(frame, frames[0], updated),
+            trigger=lambda: one.send_signal(signal.SIGUSR1),
+        )
+
+    if trace:
+        assert_preview_readback(desktop, (first_surface, second_surface))
+
+    first = updated
 
     desktop.step("cross the rail edge and click the second preview to switch workspace and focus")
     # At 1.15, the tile ends near x=67 and the rail ends near x=83.
@@ -164,6 +200,63 @@ def preview_interactions(desktop):
             trigger=lambda: desktop.pointer("move 900 410"),
         )
 
-    one.terminate()
-    one.wait(timeout=5)
+    direct_preview(desktop, first, color_at, close=one)
     desktop.key("Super+1")
+
+
+def assert_preview_readback(desktop, surfaces):
+    folder = desktop.home / "dock-preview-profile"
+    profile_command(desktop, f"dump {folder}")
+    profile_command(desktop, "stop")
+    events = json.loads((folder / "wm.trace.json").read_text())["traceEvents"]
+
+    for surface in surfaces:
+        paths = [event["name"] for event in events if event.get("args", {}).get("arg0") == surface]
+        assert "surface-zero-copy" in paths, (surface, paths)
+        assert "surface-readback" in paths[paths.index("surface-zero-copy") + 1 :], (surface, paths)
+
+
+def direct_preview(desktop, color, color_at, *, close=None):
+    desktop.step(
+        "close the GTK window while a direct frame is waiting"
+        if close
+        else "capture the first real GTK window through the direct toplevel protocol"
+    )
+    wm = Path(shutil.which("wm", path=desktop.env["PATH"]))
+    frame_path = desktop.home / "direct-preview.rgb"
+    argv = [
+        wm.parent / "examples/flow-client",
+        "capture-window",
+        frame_path,
+        "org.stilra.JourneyMinimize",
+    ]
+
+    with application(desktop, argv, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as capture:
+        with deadline("direct capture did not deliver the first GTK pixels"):
+            ready = next(line for line in capture.stderr if line.startswith(b"capture ready "))
+            width, height = map(int, ready.split()[2:])
+            capture.stdin.write(b"f\n")
+            capture.stdin.flush()
+            next(line for line in capture.stderr if line.startswith(b"captured 1 "))
+
+        frame = Frame(width, height, frame_path.read_bytes())
+        center = (frame.width // 2, frame.height // 3)
+        assert color_at(frame, center, color), (frame.pixel(*center), color)
+
+        if close:
+            with deadline("direct capture did not unblock when the GTK window closed"):
+                capture.stdin.write(b"f\n")
+                capture.stdin.flush()
+                next(line for line in capture.stderr if line.startswith(b"capture requested"))
+                close.terminate()
+                close.wait(timeout=5)
+                outcome = next(
+                    line
+                    for line in capture.stderr
+                    if line.startswith((b"capture failed", b"captured "))
+                )
+                assert outcome.startswith(b"capture failed"), outcome
+
+        capture.stdin.write(b"x\n")
+        capture.stdin.flush()
+        assert capture.wait(timeout=5) == 0

@@ -188,6 +188,10 @@ impl State {
             session.damage(bounds);
         }
 
+        if !locked && members.readback_pending(&self.surfaces) {
+            return Ok(false);
+        }
+
         let window = session.window.as_deref_mut().ok_or(())?;
         let toplevel = &self.surfaces[root];
         let span = self

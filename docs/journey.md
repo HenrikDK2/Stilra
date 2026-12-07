@@ -72,9 +72,13 @@ It clears a notification from the rail's notification section. It clicks
 play/pause in the media section and checks that the private MPRIS player reports
 Paused, then clicks the card body to focus the matching window on another workspace.
 It launches foot from the dock and closes it after restarting the panel.
-It hovers a dock app with two GTK windows
-on separate workspaces, checks both preview frames and the absence of a share
-indicator, and moves the pointer through the rail margin into the popup over
+It hovers a dock app with two GTK windows on separate workspaces, checks
+existing and updated window pixels, checks that Vulkan reads back previously
+sampled buffers when a render node is available, and verifies the absence of a
+share indicator. It captures the first window through the direct toplevel
+protocol before opening the dock popup and checks that closing a GTK window
+unblocks a waiting direct frame.
+It moves the pointer through the rail margin into the popup over
 multiple input frames. It clicks the second preview and verifies that selection
 switches workspaces and focuses the window.
 It restores the minimized window from its preview, closes it with the hover

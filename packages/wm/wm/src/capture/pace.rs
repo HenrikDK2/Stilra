@@ -53,6 +53,22 @@ impl Stream {
         }
     }
 
+    fn update_window_exclusion(&mut self, exclusion: Option<wm_core::config::ExcludeMode>) {
+        if exclusion != self.window_exclusion {
+            self.window_exclusion = exclusion;
+
+            if let Some(ring) = &mut self.ring {
+                ring.damage_all();
+            }
+        }
+    }
+
+    fn shows_window_cursor(&self) -> bool {
+        self.cursor.mode != Mode::Hidden
+            && self.shown == Shown::Live
+            && self.window_exclusion.is_none()
+    }
+
     /// Resize-mode window streams advertise the new buffer geometry.
     fn resize_toplevel(&mut self, area: Rect) {
         let ((width, height), (original_width, original_height)) = self.scale;
@@ -99,30 +115,22 @@ impl State {
             let mut exclusion = None;
             let armed = stream.window.is_some() && stream.window_armed();
 
-            if let Some(window) = &mut stream.window
-                && let Some(root) = window::find(&self.surfaces, window.key())
+            if let Some(root) = stream
+                .window
+                .as_ref()
+                .and_then(|window| window::find(&self.surfaces, window.key()))
             {
                 let surface = &self.surfaces[root];
 
                 exclusion = self.capture.exclude.mode(surface, &self.surfaces);
+                stream.update_window_exclusion(exclusion);
 
-                if exclusion != stream.window_exclusion {
-                    stream.window_exclusion = exclusion;
-
-                    if let Some(ring) = &mut stream.ring {
-                        ring.damage_all();
-                    }
-                }
-
-                if stream.cursor.mode != Mode::Hidden
-                    && stream.shown == Shown::Live
-                    && exclusion.is_none()
-                {
+                if stream.shows_window_cursor() {
                     window_pointer =
                         cursor::window_sprite(self.host.position, surface, &self.cursor);
                 }
 
-                if armed {
+                if armed && let Some(window) = &mut stream.window {
                     let members = window.members(&self.surfaces, root);
 
                     if let Some(ring) = &mut stream.ring
@@ -131,6 +139,12 @@ impl State {
                                 && ring.has_fresh_damage())
                     {
                         ring.damage_all();
+                    }
+
+                    if exclusion != Some(wm_core::config::ExcludeMode::Mask)
+                        && members.readback_pending(&self.surfaces)
+                    {
+                        continue;
                     }
 
                     let span = self
