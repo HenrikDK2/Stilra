@@ -58,6 +58,7 @@ impl App {
         let background = Brush::solid_window_color(theme, translucent);
         let drop_highlight = self.drop_highlight();
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
+        let picker_enabled = self.picker_enabled();
         let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
@@ -129,16 +130,11 @@ impl App {
                     }
                 }
 
-                if layout.footer.intersects(clip) {
-                    let (footer, gauge) = footer_labels(
-                        &list.entries,
-                        sidebar,
-                        current,
-                        row_labels.0,
-                        query.is_some(),
-                        grid.active,
-                    );
-                    paint_footer(brush, layout, &footer, gauge.as_ref());
+                if let Some(picker) = &mut self.picker {
+                    picker.paint(brush, layout, picker_enabled, self.input.at);
+                } else if layout.footer.intersects(clip) {
+                    let state = (row_labels.0, query.is_some(), grid.active);
+                    paint_status(brush, layout, &list.entries, sidebar, current, state);
                 }
 
                 if let Some(area) = body_drop {
@@ -239,14 +235,14 @@ impl App {
     }
 }
 
-fn footer_labels<'a>(
-    listing: &'a files_core::Entries,
+fn paint_status(
+    brush: &mut Brush,
+    layout: Layout,
+    listing: &files_core::Entries,
     sidebar: &Sidebar,
     current: &std::path::Path,
-    status: &'a str,
-    filtering: bool,
-    grid: bool,
-) -> (Cow<'a, str>, Option<(String, stilra_sys::fs::Space)>) {
+    (status, filtering, grid): (&str, bool, bool),
+) {
     let count = listing.visible().len();
     let selected = listing.selection().count();
 
@@ -276,7 +272,7 @@ fn footer_labels<'a>(
         )
     });
 
-    (text, device)
+    paint_footer(brush, layout, &text, device.as_ref());
 }
 
 fn header(

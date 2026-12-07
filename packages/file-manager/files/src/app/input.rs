@@ -21,7 +21,7 @@ use super::{
 #[derive(Default)]
 pub(super) struct Input {
     pub mods: KeyMods,
-    at: (i32, i32),
+    pub(super) at: (i32, i32),
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
     pub(super) sidebar_focused: bool,
@@ -62,10 +62,15 @@ impl App {
     }
 
     pub fn open_file(&mut self, path: PathBuf) {
+        if self.picker.is_some() {
+            self.confirm_picker(Some(path));
+            return;
+        }
+
         self.probe_file_action(path, super::ops_ui::ArchiveIntent::Open);
     }
 
-    fn list_changed(&mut self) {
+    pub(super) fn list_changed(&mut self) {
         self.damage.add(self.layout.list.area());
         self.damage.add(self.layout.footer);
     }

@@ -82,6 +82,34 @@ impl WindowLoop {
     }
 }
 
+pub(super) fn run_picker(
+    config: PathBuf,
+    picker: stilra_desktop::file_picker::PickerRequest,
+) -> Result<()> {
+    let directory = std::env::current_dir()?.join(&picker.initial);
+    let directory = directory
+        .ancestors()
+        .find(|path| path.is_dir())
+        .unwrap_or(Path::new("/"));
+    let mut request = WindowRequest::folder(directory.to_owned());
+    request.picker = Some(picker);
+    let mut window = WindowLoop::open(&config, request, Shared::new()?)?;
+    let poll = Poll::new()?;
+    poll.watch(window.runtime.as_fd(), FIRST_WINDOW)?;
+
+    while window.dispatch()? {
+        poll.wait()?;
+    }
+
+    let paths = window
+        .app
+        .picker
+        .take()
+        .map_or_else(Vec::new, |picker| picker.result);
+    stilra_desktop::file_picker::PickerRequest::reply(&paths, std::io::stdout().lock())?;
+    Ok(())
+}
+
 pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
     let poll = Arc::new(Poll::new()?);
     let first = directory.map(WindowRequest::folder);

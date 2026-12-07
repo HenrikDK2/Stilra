@@ -104,9 +104,16 @@ impl Dropdown {
                 arrow.x - 7,
                 self.anchor.bottom(),
             );
-            brush
-                .painter
-                .glyph(1, IconKind::ChevronDown, arrow, 14, theme.text2);
+            let icon = if state.selected
+                && self
+                    .menu_area()
+                    .is_some_and(|menu| menu.bottom() <= self.anchor.y)
+            {
+                IconKind::ChevronUp
+            } else {
+                IconKind::ChevronDown
+            };
+            brush.painter.glyph(1, icon, arrow, 14, theme.text2);
             brush.label_right(label, Style::new(13, 400), text, theme.text2);
             return;
         }
