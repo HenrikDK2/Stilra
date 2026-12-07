@@ -1,6 +1,6 @@
 # wm
 
-Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/behavior.md`. A new manager starts at [Lead startup](docs/lead.md#startup). No private agent memory; durable facts go in repo docs.
+Read [architecture](docs/architecture.md) before adding files; update it last when structure changes. Behavior spec: `docs/behavior.md`. A new manager starts at [Lead startup](docs/lead.md#startup). Agent instructions contain reusable rules only. Keep session history, assignments, approvals and recovery details out of instruction docs.
 
 ## Commands
 
