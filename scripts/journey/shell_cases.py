@@ -4,10 +4,12 @@ import shlex
 import shutil
 import subprocess
 import time
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 
+from apps import application
+from input_devices import EV_KEY, KEY_A, Fake
 from session_io import log_lines
-from visuals import wm_event
+from visuals import TIMEOUT_SCALE, first_map, wm_event
 
 
 EDGE = (1600, 130, 24, 24)
@@ -15,6 +17,7 @@ CENTER = (760, 340, 400, 360)
 LOCK_ANSWER = (780, 560, 360, 48)
 INDICATOR = (780, 850, 360, 170)
 SIMULATED_DEVICE_LOSS = "Vulkan device lost: simulated VK_ERROR_DEVICE_LOST"
+KEY_CAPS_LOCK, KEY_ENTER = 58, 28
 
 
 def wallpaper_pixel(desktop):
@@ -163,13 +166,34 @@ def lock(desktop):
             helper.unlink()
 
 
+def caps_typing(desktop):
+    desktop.step("toggle Caps Lock on and off while typing in foot")
+    started = time.monotonic_ns()
+    argv = ["foot", "-a", "caps-typing", "sh", "-c", 'IFS= read -r line; [ "$line" = "Aa" ]']
+
+    with application(desktop, argv) as foot, closing(Fake(desktop.home / "keyboard")) as keyboard:
+        first_map(desktop, rb'app_id=Some\("caps-typing"\)', started)
+        keys = (KEY_CAPS_LOCK, KEY_A, KEY_CAPS_LOCK, KEY_A, KEY_ENTER)
+        keyboard.send(
+            time.monotonic_ns() // 1000,
+            *((EV_KEY, key, value) for key in keys for value in (1, 0)),
+        )
+        assert foot.wait(timeout=4 * TIMEOUT_SCALE) == 0, "Caps Lock did not change typed case"
+
+
 def osd(desktop):
     from pulse_case import pulse
 
     if not desktop.shot:
         wallpaper_pixel(desktop)
+        log_offset = desktop.log.stat().st_size
 
     base = desktop.until_frame(lambda _: True)
+
+    if not desktop.shot:
+        caps_typing(desktop)
+        wallpaper_pixel(desktop)
+
     desktop.step("volume key changes volume and shows the indicator")
 
     with pulse(desktop.env) as events:
@@ -184,6 +208,16 @@ def osd(desktop):
             return
 
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
+        wm_event(desktop, rb"category=launch command=.*osd.*volume-up.*msg=exit status: 0", started)
+
+        with desktop.log.open("rb") as log:
+            log.seek(log_offset)
+            rows = log.readlines()
+
+        maps = [row for row in rows if b'namespace="osd"' in row and b"msg=first map" in row]
+        osd_log = desktop.log.with_name("osd.log").read_bytes()
+        caps = [row for row in osd_log.splitlines() if b'args=["caps",' in row]
+        assert not caps and len(maps) == 1, f"Caps Lock opened a desktop OSD: {caps or maps}"
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)
 
     desktop.step("brightness key shows indicator")

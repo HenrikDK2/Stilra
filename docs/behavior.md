@@ -122,7 +122,7 @@ Tooling:
 | Mod+Escape | spawn `osd power` (see OSD) |
 | Print, Shift+Print | open the screenshot editor, save the full output (see Screenshots) |
 | XF86 volume, mute, mic mute, brightness keys | start `osd` to adjust the setting and show its indicator (see OSD) |
-| Caps Lock | toggles the seat's locked modifier and shows the new state (see OSD) |
+| Caps Lock | toggles the seat's locked modifier silently |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
 | Mod+F | toggle fullscreen |
@@ -333,7 +333,7 @@ panel {
 
 ## OSD
 
-The optional `osd` component shows a bottom-center indicator for volume, brightness, microphone mute, Caps Lock and keyboard layout. The indicator updates in place and hides 1.5 s after the last change. Switching the configured layout by shortcut or through the panel shows its name. Caps Lock reports the seat's locked modifier after the press. The native backend seeds it from the keyboard or console LED, and the nested backend receives the host modifier state. Initial state sync opens no popup. Both indicators stay silent when `osd` is absent.
+The optional `osd` component shows a bottom-center indicator for volume, brightness, microphone mute and keyboard layout. The indicator updates in place and hides 1.5 s after the last change. Switching the configured layout by shortcut or through the panel shows its name. The native backend seeds Caps Lock from the keyboard or console LED, and the nested backend receives the host modifier state. The greeter and lock screen show Caps Lock state beneath the password field.
 
 `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down` adjusts the default Pulse device or backlight. Volume and brightness step by 5%; volume-up unmutes. Missing services log to stderr. `osd caps [on|off]` reads the keyboard LED when no state is passed. `osd layout <name>` shows the layout name.
 

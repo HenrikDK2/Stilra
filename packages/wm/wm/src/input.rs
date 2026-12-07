@@ -211,7 +211,6 @@ impl State {
             let mut mods = self.mods;
             mods[2] ^= LOCK_MODIFIER;
             self.modifiers(mods);
-            self.show_caps_lock();
         }
     }
 
