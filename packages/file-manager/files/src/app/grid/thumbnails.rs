@@ -201,15 +201,12 @@ impl App {
         };
         let view = View { visible, ahead };
 
-        let retained_bytes = if size == thumbs.size {
-            0
-        } else {
+        let recency = (size != thumbs.size).then(|| thumbs.tiles.recency());
+
+        if recency.is_some() {
             thumbs.suspend();
             thumbs.size = size;
-
-            // Keep the old renditions paintable until their replacements arrive.
-            thumbs.tiles.retained_bytes()
-        };
+        }
 
         if thumbs.view.as_ref() == Some(&view) {
             return;
@@ -245,6 +242,8 @@ impl App {
             }
         }
 
+        // Keep the wanted old renditions paintable until their replacements arrive.
+        let retained_bytes = recency.map_or(0, |since| thumbs.tiles.keep_touched_tiles(since));
         let bytes = (count * size.0 * size.1 * 4).min(MAX_MEMORY);
         thumbs.tiles.resize(count, bytes.max(retained_bytes));
 

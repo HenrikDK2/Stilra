@@ -68,6 +68,26 @@ impl<K: Copy + Eq + Hash> TileCache<K> {
         true
     }
 
+    /// Mark the current recency before touching the entries for a new view.
+    pub fn recency(&self) -> u64 {
+        self.tick
+    }
+
+    /// Discard decoded tiles outside the set touched since the mark. Return retained bytes.
+    pub fn keep_touched_tiles(&mut self, since: u64) -> usize {
+        self.entries.retain(|_, entry| {
+            if let Some(tile) = &entry.tile
+                && entry.used <= since
+            {
+                self.bytes -= tile.bytes();
+                return false;
+            }
+
+            true
+        });
+        self.bytes
+    }
+
     pub fn insert(&mut self, key: K, tile: Option<Tile>) {
         self.remove(key);
         self.tick += 1;

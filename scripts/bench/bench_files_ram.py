@@ -16,7 +16,7 @@ from bench_deadline import scenario_deadline
 from bench_files_thumbnails import sample_png
 from bench_paths import SCRIPTS
 from bench_proc_memory import process_peak, snapshot
-from bench_stats import stats
+from bench_stats import counters, stats
 from files_app_flow import CONFIG
 from flow_session import line, session
 
@@ -104,7 +104,7 @@ def measure(binaries, renderer, size):
             | {
                 "WM_FILES_TRACE": "1",
                 "STILRA_PROFILE": "1",
-                "STILRA_PROFILE_RING_MIB": "1",
+                "STILRA_PROFILE_RING_MIB": "4",
             },
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -113,8 +113,27 @@ def measure(binaries, renderer, size):
         width, height = map(int, size.split("x"))
         rows = {}
 
-        def capture(name, *, fill=False, pixels=True):
+        processes = {"files": app.pid, "wm": display.wm.pid}
+
+        def capture(name, *keys, fill=False, pixels=True, listed=False):
+            before = {name: counters(pid) for name, pid in processes.items()}
+            subprocess.run([binaries / "wm-bench", "key", *keys], env=environment, check=True)
+
+            if listed:
+                line(app.stderr, b"files-listed")
+
             timings = settle(app, fill=fill)
+            activity = {}
+
+            for process, pid in processes.items():
+                after = counters(pid)
+                activity[process] = {
+                    "cpu_ns": after.cpu_ns - before[process].cpu_ns,
+                    "voluntary_switches": (
+                        after.voluntary_switches - before[process].voluntary_switches
+                    ),
+                }
+
             (memory,) = snapshot([app.pid], {"files"})
             memory["cache_bytes"] = tile_bytes(server, app)
 
@@ -122,30 +141,33 @@ def measure(binaries, renderer, size):
                 frame = display.frame().crop(243, 57, width - 255, height - 108)
                 memory["frame"] = hashlib.sha256(frame.data).hexdigest()
 
-            rows[name] = memory | timings
-
-        def key(*keys):
-            subprocess.run([binaries / "wm-bench", "key", *keys], env=environment, check=True)
+            rows[name] = memory | timings | {"activity": activity}
 
         line(app.stderr, b"files-listed")
 
         with process_peak(app.pid) as peak:
-            key("Super+f")
-            capture("details", fill=True)
-            key("Ctrl+2")
-            capture("grid", fill=True)
-            key("Ctrl+=")
-            capture("zoom", fill=True)
-            key("Ctrl+1")
-            capture("details-return", fill=True)
-            key("Alt+Up")
-            line(app.stderr, b"files-listed")
-            capture("teardown", pixels=False)
+            capture("details", "Super+f", fill=True)
+            capture("grid", "Ctrl+2", fill=True)
+            capture("zoom", "Ctrl+=", fill=True)
+            capture("details-return", "Ctrl+1", fill=True)
+            capture("teardown", "Alt+Up", listed=True, pixels=False)
+
+        profile = {}
+
+        if display.capture is not None:
+            display.capture.finish()
+            directory = display.capture.directory
+            report = json.loads((directory / "report.json").read_text())
+            profile = {
+                "capture": directory.name,
+                "frame_coverage": report["coverage"]["frames"],
+                "frame_misses": report["frame_misses"],
+            }
 
         app.terminate()
         app.wait(timeout=10)
         assert not snapshot([app.pid], {"files"})
-        return dict(rows=rows, peak=peak)
+        return dict(rows=rows, peak=peak) | profile
 
 
 def main():
