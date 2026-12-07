@@ -11,6 +11,7 @@ struct ClearAttachment {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct ClearRect {
     rect: Rect2D,
     base_layer: u32,
@@ -20,6 +21,13 @@ struct ClearRect {
 impl Paint<'_> {
     /// Overwrite a rectangle on either an SDR or a PQ color attachment.
     pub fn overwrite(&mut self, area: Area, color: [f32; 4]) -> Result<()> {
+        let rect = self.clear_rect(area)?;
+        self.clear_rects(std::slice::from_ref(&rect), color);
+
+        Ok(())
+    }
+
+    fn clear_rect(&self, area: Area) -> Result<ClearRect> {
         let x = area.x.checked_sub(self.origin.0);
         let y = area.y.checked_sub(self.origin.1);
 
@@ -37,13 +45,7 @@ impl Paint<'_> {
             return Err(Error::other("clear rectangle outside attachment"));
         }
 
-        let attachment = ClearAttachment {
-            aspect: super::texture::VK_IMAGE_ASPECT_COLOR_BIT,
-            attachment: 0,
-            color,
-        };
-
-        let rect = ClearRect {
+        Ok(ClearRect {
             rect: Rect2D {
                 offset: Offset2D { x, y },
                 extent: Extent2D {
@@ -53,23 +55,29 @@ impl Paint<'_> {
             },
             base_layer: 0,
             layers: 1,
+        })
+    }
+
+    fn clear_rects(&self, rects: &[ClearRect], color: [f32; 4]) {
+        let attachment = ClearAttachment {
+            aspect: super::texture::VK_IMAGE_ASPECT_COLOR_BIT,
+            attachment: 0,
+            color,
         };
 
         let functions = &self.canvas.target.graphics.functions;
 
         // SAFETY: active pass has one color attachment and layer; the nonempty
-        // rectangle is within its render area. Both records have Vulkan's C layout.
+        // rectangles are within its render area. Both records have Vulkan's C layout.
         unsafe {
             (functions.clear_attachments)(
                 self.canvas.slot.command,
                 1,
                 std::ptr::from_ref(&attachment).cast(),
-                1,
-                std::ptr::from_ref(&rect).cast(),
+                rects.len() as u32,
+                rects.as_ptr().cast(),
             )
         };
-
-        Ok(())
     }
 
     /// Submit and draw display decorations after recording the clean scene.
@@ -90,11 +98,23 @@ impl Paint<'_> {
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
         canvas.slot.gpu_boundary("gpu-scene");
         canvas.record_capture();
-        let mut paint = canvas.begin_pass();
+        let paint = canvas.begin_pass();
 
-        for (area, color) in overlay {
-            paint.overwrite(area, color)?;
+        while let Some((area, color)) = overlay.next() {
+            let mut rects = [paint.clear_rect(area)?; 8];
+            let mut count = 1;
+
+            // Preserve the order of different colors where share rings overlap.
+            while count < rects.len() && overlay.peek().is_some_and(|&(_, next)| color == next) {
+                let (area, _) = overlay.next().unwrap();
+                rects[count] = paint.clear_rect(area)?;
+                count += 1;
+            }
+
+            paint.clear_rects(&rects[..count], color);
         }
+
+        let canvas = paint.canvas;
 
         // SAFETY: begin_pass entered one inline pass.
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
