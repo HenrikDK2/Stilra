@@ -2,6 +2,9 @@ use crate::{Brush, Rect, Rgba, text::Style};
 
 use super::Badge;
 
+const FIXED_OUTLINE_INSET: i32 = 4;
+const OUTLINE_WIDTH: i32 = 2;
+
 /// Selection outline with optional resize handles and a source-pixel readout.
 ///
 /// ```ignore
@@ -11,7 +14,9 @@ pub struct CropFrame<'a> {
     bounds: Rect,
     area: Rect,
     resizable: bool,
+    fixed_target: bool,
     readout: Option<(Rect, Option<&'a str>)>,
+    readout_obstruction: Option<Rect>,
     mark: Option<Rect>,
 }
 
@@ -21,7 +26,9 @@ impl<'a> CropFrame<'a> {
             bounds,
             area,
             resizable: false,
+            fixed_target: false,
             readout: None,
+            readout_obstruction: None,
             mark: None,
         }
     }
@@ -31,8 +38,20 @@ impl<'a> CropFrame<'a> {
         self
     }
 
+    /// Keep a fixed target's outline clear of the output edges.
+    pub fn fixed_target(mut self, fixed: bool) -> Self {
+        self.fixed_target = fixed;
+        self
+    }
+
     pub fn readout(mut self, pixels: Rect, source: Option<&'a str>) -> Self {
         self.readout = Some((pixels, source));
+        self
+    }
+
+    /// Keep the readout clear of neighboring controls when choosing a position.
+    pub fn avoid_for_readout(mut self, obstruction: Rect) -> Self {
+        self.readout_obstruction = Some(obstruction);
         self
     }
 
@@ -43,10 +62,16 @@ impl<'a> CropFrame<'a> {
     }
 
     pub fn paint(self, brush: &mut Brush) {
-        brush.painter.ring(self.area, 0, 2, brush.theme.accent);
+        if self.fixed_target {
+            self.paint_fixed_outline(brush);
+        } else {
+            brush
+                .painter
+                .ring(self.area, 0, OUTLINE_WIDTH, brush.theme.accent);
 
-        if self.resizable {
-            self.paint_handles(brush);
+            if self.resizable {
+                self.paint_handles(brush);
+            }
         }
 
         if let Some((pixels, source)) = self.readout {
@@ -58,6 +83,34 @@ impl<'a> CropFrame<'a> {
                 .painter
                 .ring(mark.intersection(self.area), 0, 1, brush.theme.accent);
         }
+    }
+
+    fn paint_fixed_outline(&self, brush: &mut Brush) {
+        let scale = brush.painter.scale();
+        let width = scale.physical(OUTLINE_WIDTH).max(1);
+        let rect = self.area.intersection(self.bounds).scaled(scale);
+        let inset = scale.physical(FIXED_OUTLINE_INSET);
+        let outline = rect.inset(inset);
+
+        if outline.width <= 2 * width || outline.height <= 2 * width {
+            return;
+        }
+
+        // Cover the narrow strip outside the capture outline so the backdrop's
+        // window focus border cannot run alongside it.
+        let surround = Brush::solid_window_color(brush.theme, false);
+
+        for band in [
+            Rect::new(rect.x, rect.y, rect.width, inset),
+            Rect::new(rect.x, outline.bottom(), rect.width, inset),
+            Rect::new(rect.x, outline.y, inset, outline.height),
+            Rect::new(outline.right(), outline.y, inset, outline.height),
+        ] {
+            brush.painter.fill_pixels(band, 0, surround);
+        }
+        brush
+            .painter
+            .ring_pixels(outline, 0, width, brush.theme.accent);
     }
 
     fn paint_handles(&self, brush: &mut Brush) {
@@ -90,12 +143,35 @@ impl<'a> CropFrame<'a> {
             None => (dimensions, 110),
         };
 
-        let rect = Rect::new(
-            self.area.x.clamp(0, (bounds.width - width).max(0)),
-            (self.area.y - 27).max(48).min((bounds.height - 24).max(0)),
-            width.min(bounds.width),
-            24,
-        );
+        let height = 24.min(bounds.height);
+        let width = width.min(bounds.width);
+        let gap = 8;
+        let x = self.area.x.clamp(bounds.x, bounds.right() - width);
+        let y = self.area.y.clamp(bounds.y, bounds.bottom() - height);
+        let rect = [
+            Rect::new(x, self.area.y - height - gap, width, height),
+            Rect::new(x, self.area.bottom() + gap, width, height),
+            Rect::new(self.area.right() + gap, y, width, height),
+            Rect::new(self.area.x - width - gap, y, width, height),
+        ]
+        .into_iter()
+        .find(|candidate| {
+            candidate.intersection(bounds) == *candidate
+                && self
+                    .readout_obstruction
+                    .is_none_or(|area| candidate.intersection(area).is_empty())
+        })
+        .unwrap_or_else(|| {
+            let top = bounds.y + 48;
+
+            let x = if self.fixed_target {
+                let offset = FIXED_OUTLINE_INSET + OUTLINE_WIDTH + gap;
+                x.max(bounds.x + offset).min(bounds.right() - width)
+            } else {
+                x
+            };
+            Rect::new(x, top.min(bounds.bottom() - height), width, height)
+        });
         Badge::new(rect, &label)
             .glass()
             .radius(5)

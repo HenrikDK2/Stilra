@@ -1,5 +1,7 @@
 use crate::{Painter, Rect, Rgba, Scale, Shapes, Text, Theme, text::Style};
 
+mod feedback;
+
 const SHADOW_DEPTH: i32 = 14;
 
 /// Borrows the theme and retained caches for painting one or more regions.

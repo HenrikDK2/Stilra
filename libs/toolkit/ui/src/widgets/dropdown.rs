@@ -147,6 +147,18 @@ impl Dropdown {
         state: impl Fn(usize) -> State,
         label: impl Fn(usize) -> &'a str,
     ) {
+        self.paint_menu_feedback(brush, selected, state, label, |_| None);
+    }
+
+    /// Draw dropdown items with interpolated pointer tints for enabled rows.
+    pub fn paint_menu_feedback<'a>(
+        &self,
+        brush: &mut Brush,
+        selected: usize,
+        state: impl Fn(usize) -> State,
+        label: impl Fn(usize) -> &'a str,
+        feedback: impl Fn(usize) -> Option<f32>,
+    ) {
         let Some(menu) = self.menu_area() else {
             return;
         };
@@ -164,8 +176,12 @@ impl Dropdown {
                 brush.painter.fill(area, 6, theme.soft);
             }
 
-            if state.hover {
-                brush.painter.hover(area, 6, theme);
+            if !state.disabled {
+                if let Some(amount) = feedback(index) {
+                    brush.tint(area, 6, theme.hover, amount);
+                } else if state.hover {
+                    brush.painter.hover(area, 6, theme);
+                }
             }
 
             if state.focus {

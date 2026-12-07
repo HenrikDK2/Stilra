@@ -64,6 +64,13 @@ impl RegionSelection {
         self.drag.is_some()
     }
 
+    /// Whether pressing this point would grab a resize edge instead of moving the region.
+    pub fn resize_hit(&self, x: i32, y: i32) -> bool {
+        self.rect
+            .and_then(|rect| grab(rect, x, y))
+            .is_some_and(|edges| edges != (Edge::None, Edge::None))
+    }
+
     /// Below the minimum in either edge (or nothing drawn yet).
     pub fn too_small(&self, minimum: i32) -> bool {
         self.rect
