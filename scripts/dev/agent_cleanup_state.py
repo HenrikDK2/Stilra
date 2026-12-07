@@ -107,27 +107,6 @@ def confirm_idle(agent):
         raise ValueError("agent is active, has pending permissions, or changed during inspection")
 
 
-def settled_agent(path, record):
-    agents = live_agent_rows(path, record["workspace"])
-
-    if len(agents) != 1:
-        raise ValueError("adoption requires a single assignment agent")
-
-    agent = agents[0]
-
-    if (
-        agent["id"] != record["agent"]
-        or agent["workspaceId"] != record["workspace"]
-        or not under(agent, path)
-        or agent.get("lastUserMessageAt") is not None
-    ):
-        raise ValueError("adoption requires the original idle agent")
-
-    confirm_idle(agent)
-
-    return agent["updatedAt"]
-
-
 def artifacts(path, ref, sha):
     tracked = git("ls-files", "-v", "--stage", "-z", cwd=path)
     admin = Path(git("rev-parse", "--absolute-git-dir", cwd=path))
@@ -328,12 +307,17 @@ def candidate(branch, record, snapshot):
     require(idle(agent), f"agent is {agent['status']}, archived, or has background work")
 
     if record["generation"] is None:
+        # Agent-prompted workers have no user prompt history and are busy when they hand off.
+        # A session review records the idle activity the lead read, which confirms completion,
+        # including follow-up turns after the handoff, so it supersedes the handoff stamp.
+        review = record.get("sessionReviews", {}).get(agent["id"], {})
+        settled = review.get("activity") or record.get("settled")
         require(
-            record.get("settled"),
-            f"missing prompt history; confirm completion and run just handoff-adopt {branch} {sha}",
+            settled,
+            f"missing prompt history; run just session-review {branch} {sha} <findings.json>",
         )
         require(
-            agent["updatedAt"] == record["settled"],
+            agent["updatedAt"] == settled,
             "agent activity changed since completion was confirmed",
         )
 

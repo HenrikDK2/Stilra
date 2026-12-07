@@ -249,11 +249,6 @@ session-review branch sha evidence:
 handoff-verified branch sha tested:
     @python3 -B scripts/dev/agent-cleanup.py verified "$1" "$2" "$3"
 
-# Adopt a verified assignment whose provider omitted the prompt timestamp.
-[positional-arguments]
-handoff-adopt branch sha:
-    @python3 -B scripts/dev/agent-cleanup.py adopt "$1" "$2"
-
 # List eligible and held project assignments without changing them.
 cleanup-list:
     @python3 -B scripts/dev/agent-cleanup.py list

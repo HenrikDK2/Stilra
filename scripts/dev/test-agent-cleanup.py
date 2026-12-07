@@ -303,8 +303,7 @@ def exercise_adoption(private):
         pase("send", agent["id"], "Resume review with follow-up work", cwd=review_path)
         command("just", "start", cwd=repo)
         assert_state(repo, review, review_path, "adopt-review", present=True)
-        command("just", "handoff-adopt", "test/adopt-review", sha, cwd=repo)
-        assert_state(repo, review, review_path, "adopt-review", present=True)
+        # A fresh session review confirms completion after the follow-up; no adoption needed.
         review_sessions(repo, review, "adopt-review", sha)
         command("just", "start", cwd=repo)
         assert_state(repo, review, review_path, "adopt-review", present=False)
