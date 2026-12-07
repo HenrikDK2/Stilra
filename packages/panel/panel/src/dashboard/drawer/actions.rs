@@ -96,13 +96,15 @@ impl crate::Screen {
         true
     }
 
-    /// Left click on a rail status icon: opens the dashboard with that control's card
-    /// expanded. The same icon again closes the dashboard it opened.
+    /// Opens Quick Settings from a rail status icon, expanding its detail or focusing media.
     pub fn open_from_rail(&mut self, control: Control) {
         let detail = Detail::Status(control);
         let card = slot_of(control).is_some_and(|slot| has_chevron(CONTROLS[slot]));
 
-        if self.drawer.is_some() && (!card || self.detail == Some(detail)) {
+        if self.drawer.is_some()
+            && control != Control::Media
+            && (!card || self.detail == Some(detail))
+        {
             self.close_drawer();
             return;
         }
@@ -111,7 +113,16 @@ impl crate::Screen {
             self.set_drawer(Some(Origin::Status));
         }
 
-        if card && let Some(slot) = slot_of(control) {
+        if control == Control::Media {
+            if let Some(Detail::Status(open)) = self.detail
+                && let Some(slot) = slot_of(open)
+            {
+                self.drawer_detail(slot);
+            }
+
+            let change = self.drawer_focus.set(Some(super::tiles::MEDIA));
+            self.mark_drawer(change);
+        } else if card && let Some(slot) = slot_of(control) {
             self.drawer_detail(slot);
         }
     }

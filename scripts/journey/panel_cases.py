@@ -31,7 +31,9 @@ from visuals import (
     config_edit,
     deadline,
     first_map,
+    focus_outline,
     frost_backdrop,
+    outline,
 )
 
 
@@ -182,6 +184,9 @@ def panel_interactions(desktop, audio):
 
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
+    with config_edit(desktop, focus_outline):
+        rail_media(desktop, closed)
+    desktop.golden(DRAWER, closed, tolerance=12)
 
     desktop.step("show a toast and open notification history")
 
@@ -289,17 +294,41 @@ def dashboard_controls(desktop, closed, audio):
         click_logical(desktop, 277, top + 236)
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
-    desktop.step("play or pause the private MPRIS player")
+    desktop.key("Escape")
 
-    with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
-        watch_properties(connection)
-        click_logical(desktop, 338, bottom - 100)
-        assert property_changed(connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus") == (
-            "s",
-            "Paused",
+
+def rail_media(desktop, closed):
+    desktop.step("place the private MPRIS player's window on workspace 2")
+    desktop.key("Super+2")
+
+    with desktop.launch(
+        ["foot", "-a", "journey-media-window"], rb'app_id=Some\("journey-media-window"\)'
+    ):
+        outline(desktop, "media window did not get focus on workspace 2")
+        desktop.key("Super+1")
+        desktop.region((960, 540, 16, 16), lambda shot: shot.pixel(0, 0) == WALLPAPER)
+        desktop.step("open the dashboard from the rail media button")
+        bottom = 1080 / 1.15
+        # The media indicator sits one 28 px row above the dashboard chevron.
+        click_logical(desktop, 43, bottom - 112)
+        changed(desktop, DRAWER, closed)
+        desktop.step("pause the private MPRIS player from the dashboard media card")
+
+        with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
+            watch_properties(connection)
+            click_logical(desktop, 338, bottom - 100)
+            assert property_changed(
+                connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
+            ) == ("s", "Paused")
+
+        desktop.step("focus the media window on another workspace from the media card")
+        outline(
+            desktop,
+            "media card did not switch to workspace 2 and focus the media window",
+            trigger=lambda: click_logical(desktop, 165, bottom - 100),
         )
 
-    desktop.key("Escape")
+    desktop.key("Super+1")
 
 
 def watch_properties(connection):

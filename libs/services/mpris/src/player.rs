@@ -7,6 +7,12 @@ const STATUS_PLAYING: &str = "Playing";
 const STATUS_PAUSED: &str = "Paused";
 
 stilra_dbus::proxy_properties! {
+    struct ApplicationFields<'a> {
+        desktop_entry: &'a str = "DesktopEntry" => String,
+    }
+}
+
+stilra_dbus::proxy_properties! {
     struct PlayerFields<'a> {
         status: &'a str = "PlaybackStatus" => String,
         metadata: &'a Value = "Metadata" => Value,
@@ -93,6 +99,8 @@ pub enum Playback {
 pub struct Player {
     /// Well-known bus name, `org.mpris.MediaPlayer2.*`.
     pub name: String,
+    /// Application desktop file ID reported by the player, when available.
+    pub desktop_entry: Option<String>,
     pub title: String,
     pub artists: Vec<String>,
     pub art_url: Option<String>,
@@ -114,6 +122,7 @@ impl Player {
     pub(crate) fn new(name: String, owner: String) -> Self {
         Self {
             name,
+            desktop_entry: None,
             owner,
             title: String::new(),
             artists: vec![],
@@ -145,6 +154,24 @@ impl Player {
     pub(crate) fn seek(&mut self, position_us: i64) {
         self.position = position_us;
         self.anchor = Instant::now();
+    }
+
+    pub(crate) fn update_application(&mut self, props: &Value) {
+        if let Some(fields) = Fields::new(props)
+            && let Some(entry) = ApplicationFields::read_fields(|key| fields.get(key)).desktop_entry
+        {
+            self.desktop_entry = (!entry.is_empty()).then(|| entry.to_owned());
+        }
+    }
+
+    /// Application ID for matching the player to a desktop window.
+    pub fn app_id(&self) -> &str {
+        self.desktop_entry.as_deref().unwrap_or_else(|| {
+            self.name
+                .strip_prefix("org.mpris.MediaPlayer2.")
+                .and_then(|name| name.split('.').next())
+                .unwrap_or_default()
+        })
     }
 
     pub(crate) fn update(&mut self, props: &Value, artwork_filter: Option<fn(&str) -> bool>) {

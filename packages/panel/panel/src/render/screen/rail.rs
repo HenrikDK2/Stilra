@@ -132,12 +132,7 @@ impl Screen {
         if self.app_menu.is_none() {
             self.set_drawer(None);
 
-            if matches!(
-                self.detail,
-                Some(
-                    Detail::Calendar | Detail::Live | Detail::Status(crate::popup::Control::Media)
-                )
-            ) {
+            if matches!(self.detail, Some(Detail::Calendar | Detail::Live)) {
                 self.detail = None;
             }
         }

@@ -12,12 +12,14 @@ const NAMESPACE: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
 const PLAYER: stilra_dbus::Proxy = stilra_dbus::Proxy::new(PATH, INTERFACE);
+const APPLICATION: stilra_dbus::Proxy = stilra_dbus::Proxy::new(PATH, NAMESPACE);
 
 /// A `GetAll` call on the owner of a player whose reply is still awaited, keyed by serial in
 /// `Players::pending`.
 struct Request {
     name: String,
     owner: String,
+    application: bool,
 }
 
 /// A player whose properties must be fetched again.
@@ -156,6 +158,7 @@ impl Players {
         self.pending.call_with(bus, call, || Request {
             name: name.into(),
             owner: owner.into(),
+            application: false,
         })
     }
 
@@ -169,6 +172,12 @@ impl Players {
         if let Some(owner) = change.owner {
             let player = Player::new(name.clone(), owner.clone());
             self.players.insert(name.clone(), player);
+            self.pending
+                .call_with(bus, APPLICATION.get_all(&owner), || Request {
+                    name: name.clone(),
+                    owner: owner.clone(),
+                    application: true,
+                })?;
             self.refresh(bus, &name, &owner)?;
         }
 
@@ -202,7 +211,7 @@ impl Players {
     fn handle_snapshot(&mut self, request: Request, msg: &Message) -> bool {
         match msg.body.as_slice() {
             [props] if msg.sender.as_ref() == Some(&request.owner) => {
-                self.apply_snapshot(request.name, request.owner, props)
+                self.apply_snapshot(request, props)
             }
             _ => false,
         }
@@ -210,16 +219,23 @@ impl Players {
 
     /// Replaces the player with a fresh one built from a full property snapshot.
     /// Ignores snapshots from a previous owner.
-    fn apply_snapshot(&mut self, name: String, owner: String, props: &Value) -> bool {
-        let Some(player) = self.players.get_mut(&name) else {
+    fn apply_snapshot(&mut self, request: Request, props: &Value) -> bool {
+        let Some(player) = self.players.get_mut(&request.name) else {
             return false;
         };
 
-        if player.owner != owner {
+        if player.owner != request.owner {
             return false;
         }
 
-        *player = Player::new(name, owner);
+        if request.application {
+            player.update_application(props);
+            return false;
+        }
+
+        let desktop_entry = player.desktop_entry.take();
+        *player = Player::new(request.name, request.owner);
+        player.desktop_entry = desktop_entry;
         player.update(props, self.artwork_filter);
         player.ready = true;
 

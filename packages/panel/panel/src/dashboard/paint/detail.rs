@@ -2,54 +2,6 @@ use super::{Painter, Rect, Style};
 use crate::Content;
 
 impl Painter<'_> {
-    pub fn media_title(
-        &mut self,
-        rect: Rect,
-        content: &mut Content,
-        title: &str,
-        page: &mut usize,
-    ) {
-        const LINES_PER_PAGE: usize = 3;
-        const LINE_HEIGHT: i32 = 20;
-        let theme = &content.config.theme;
-        self.brush(&mut content.text, theme).popover(rect, 0, true);
-        let width = rect.width - 24;
-        let style = stilra_ui::text::Style::from(Style::Title).scaled(self.scale);
-        let lines = content
-            .text
-            .wrap(title, style, self.scale.physical(width), 128);
-        let count = lines.len().div_ceil(LINES_PER_PAGE).max(1);
-        *page = (*page).min(count - 1);
-        let visible: Vec<_> = lines
-            .iter()
-            .skip(*page * LINES_PER_PAGE)
-            .take(LINES_PER_PAGE)
-            .cloned()
-            .collect();
-
-        for (index, line) in visible.iter().enumerate() {
-            let area = Rect::new(
-                rect.x + 12,
-                rect.y + 12 + index as i32 * LINE_HEIGHT,
-                width,
-                LINE_HEIGHT,
-            );
-            self.brush(&mut content.text, theme)
-                .label_left(line, Style::Title, area, theme.text1);
-        }
-
-        if count > 1 {
-            let position = format!("{} / {count}", *page + 1);
-            let area = Rect::new(rect.x + 12, rect.y + 76, width, LINE_HEIGHT);
-            self.brush(&mut content.text, theme).label(
-                &position,
-                Style::Caption,
-                area,
-                theme.text2,
-            );
-        }
-    }
-
     pub fn detail(
         &mut self,
         rect: Rect,
@@ -100,13 +52,8 @@ impl Painter<'_> {
             | Detail::Calendar
             | Detail::AppTip(_)
             | Detail::AppMenu(_)
-            | Detail::Previews(_) => {}
-            Detail::Status(control) => {
-                let (title, value) = control.description(&content.services);
-
-                label(title, 12, theme.text1);
-                label(value, 52, theme.accent_text);
-            }
+            | Detail::Previews(_)
+            | Detail::Status(_) => {}
         }
     }
 }

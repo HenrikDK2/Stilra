@@ -1,4 +1,4 @@
-//! Content state of a popup that changes without a new surface: scale, pages, status text.
+//! Popup sizes and buffer state.
 
 use super::*;
 
@@ -24,7 +24,7 @@ impl Screen {
             ),
             Some(Detail::Workspace(_)) => (304, 136),
             Some(Detail::Calendar) => crate::calendar::SIZE,
-            _ => (304, 104),
+            Some(Detail::Status(_)) | None => (0, 0),
         }
     }
 }
