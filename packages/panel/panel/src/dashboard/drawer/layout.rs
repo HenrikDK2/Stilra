@@ -2,10 +2,13 @@ use super::tiles::{MEDIA, SLIDERS, TOGGLES, Tiles};
 use super::{CONTROLS, Zone};
 use crate::popup::Control;
 use panel_media::Transport;
-use stilra_ui::{Rect, widgets::Slider};
+use stilra_ui::{
+    Rect,
+    widgets::{SettingsTile, Slider},
+};
 
 /// Right end of a split tile and of the volume row that opens the detail card.
-const CHEVRON_ZONE: i32 = stilra_ui::widgets::SettingsTile::CHEVRON_WIDTH;
+const CHEVRON_ZONE: i32 = SettingsTile::CHEVRON_WIDTH;
 
 /// Rows that open a detail card under them.
 pub fn has_chevron(control: Control) -> bool {
@@ -26,23 +29,6 @@ pub fn is_split(control: Control) -> bool {
         control,
         Control::Wifi | Control::Ethernet | Control::Vpn | Control::Bluetooth
     )
-}
-
-/// Width of one media transport button.
-const TRANSPORT_WIDTH: i32 = 30;
-
-/// Previous, play or pause, and next buttons at the right edge of the media card.
-pub fn media_buttons(row: Rect) -> [Rect; 3] {
-    let left = row.x + row.width - 10 - 3 * TRANSPORT_WIDTH;
-
-    std::array::from_fn(|button| {
-        Rect::new(
-            left + button as i32 * TRANSPORT_WIDTH,
-            row.y + (row.height - TRANSPORT_WIDTH) / 2,
-            TRANSPORT_WIDTH,
-            TRANSPORT_WIDTH,
-        )
-    })
 }
 
 const PAD: i32 = 14;
@@ -159,7 +145,7 @@ impl Layout {
         }
 
         if control == Control::Media {
-            return media_buttons(rect)
+            return SettingsTile::transport_bounds(rect)
                 .into_iter()
                 .zip([Transport::Previous, Transport::PlayPause, Transport::Next])
                 .find_map(|(button, action)| {

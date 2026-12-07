@@ -10,8 +10,6 @@ use stilra_ui::{
 #[path = "drawer/header.rs"]
 mod header;
 
-const GLYPH: i32 = 18;
-
 /// Pointer, keyboard and expansion marks of the dashboard rows.
 #[derive(Clone, Copy)]
 pub struct Marks {
@@ -139,39 +137,15 @@ impl Painter<'_> {
         } else {
             (value, title)
         };
-        let media = control == Control::Media;
-        let mut setting =
-            SettingsTile::new(row.rect, first, second, icon, 100 + row.slot).wide(112);
-
-        if !media {
-            setting = setting.expander(row.open, false, 120 + row.slot);
-        }
+        let setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot);
+        let setting = if control == Control::Media {
+            setting.transport(icon, 140 + row.slot * 3)
+        } else {
+            setting.wide(112).expander(row.open, false, 120 + row.slot)
+        };
 
         let theme = &content.config.theme;
         setting.paint(&mut self.brush(&mut content.text, theme), row.state);
-
-        if media {
-            self.transport_buttons(row.rect, icon, theme.text1, row.slot);
-        }
-    }
-
-    /// Previous, play or pause (`middle` shows the current state) and next.
-    fn transport_buttons(
-        &mut self,
-        row: Rect,
-        middle: IconKind,
-        color: stilra_ui::Rgba,
-        slot: usize,
-    ) {
-        let icons = [IconKind::Previous, middle, IconKind::Next];
-
-        for (button, (icon, rect)) in icons
-            .into_iter()
-            .zip(crate::drawer::media_buttons(row))
-            .enumerate()
-        {
-            self.icon(140 + slot * 3 + button, icon, rect, GLYPH, color);
-        }
     }
 
     fn slider_row(&mut self, content: &mut Content, row: Row) {

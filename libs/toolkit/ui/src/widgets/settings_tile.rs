@@ -20,6 +20,7 @@ pub struct SettingsTile<'a> {
     wide: bool,
     trailing_width: i32,
     expander: Option<Expander>,
+    transport: Option<(IconKind, usize)>,
 }
 
 struct Expander {
@@ -42,6 +43,7 @@ impl<'a> SettingsTile<'a> {
             wide: false,
             trailing_width: 14,
             expander: None,
+            transport: None,
         }
     }
 
@@ -65,6 +67,27 @@ impl<'a> SettingsTile<'a> {
             slot,
         });
         self
+    }
+
+    /// Use the wide layout with previous, play or pause, and next actions.
+    pub fn transport(mut self, middle: IconKind, first_slot: usize) -> Self {
+        self.transport = Some((middle, first_slot));
+        self.wide(112)
+    }
+
+    /// Bounds of the three transport actions in paint and hit order.
+    pub fn transport_bounds(area: Rect) -> [Rect; 3] {
+        const SIZE: i32 = 30;
+
+        let left = area.right() - 10 - 3 * SIZE;
+        std::array::from_fn(|index| {
+            Rect::new(
+                left + index as i32 * SIZE,
+                area.y + (area.height - SIZE) / 2,
+                SIZE,
+                SIZE,
+            )
+        })
     }
 
     pub fn paint(self, brush: &mut Brush, state: State) {
@@ -116,6 +139,18 @@ impl<'a> SettingsTile<'a> {
 
         if let Some(expander) = &self.expander {
             self.paint_expander(brush, expander, if self.wide { detail } else { ink });
+        }
+
+        if let Some((middle, first_slot)) = self.transport {
+            for (index, (icon, rect)) in [IconKind::Previous, middle, IconKind::Next]
+                .into_iter()
+                .zip(Self::transport_bounds(self.area))
+                .enumerate()
+            {
+                brush
+                    .painter
+                    .glyph(first_slot + index, icon, rect, GLYPH, theme.text1);
+            }
         }
     }
 
