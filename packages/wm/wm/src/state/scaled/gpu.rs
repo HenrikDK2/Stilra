@@ -71,8 +71,10 @@ impl State {
     pub(crate) fn materialize_visible_scaled_pixels(&mut self) {
         let _scale = stilra_trace::profile::span!("scale");
 
+        let overview = self.anim.overview.visible();
+
         for surface in &mut self.surfaces {
-            if surface.rect.is_some() || surface.visual.is_some() {
+            if surface.rect.is_some() || surface.visual.is_some() || overview && surface.mapped {
                 surface.materialize_scaled_pixels();
             }
         }

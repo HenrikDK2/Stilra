@@ -1,3 +1,4 @@
+use super::LayerImage;
 use super::dmabuf_frame::Binding;
 use super::{Area, Paint};
 use crate::shaders;
@@ -25,12 +26,22 @@ struct RoundedDraw {
     signal_gain: f32,
 }
 
+enum Texture<'a> {
+    Surface(u32),
+    Layer(&'a LayerImage),
+}
+
 const _: () = assert!(size_of::<RoundedDraw>() == 40);
 
 impl Paint<'_> {
     /// Draws texture `id` into `viewport`, clipped to `scissor`, at `opacity`.
     pub fn blit(&mut self, id: u32, viewport: Area, scissor: Area, opacity: f32) -> Result<()> {
-        self.textured(id, viewport, scissor, None, opacity)
+        self.textured(Texture::Surface(id), viewport, scissor, None, opacity)
+    }
+
+    /// Composites a finished frame layer over the current destination at its recorded position.
+    pub fn layer_image(&mut self, layer: &LayerImage, clip: Area, opacity: f32) -> Result<()> {
+        self.textured(Texture::Layer(layer), layer.area, clip, None, opacity)
     }
 
     /// Draws texture `id` with the rounded corners and border described by `style`.
@@ -41,14 +52,14 @@ impl Paint<'_> {
         scissor: Area,
         style: shaders::Rounded,
     ) -> Result<()> {
-        self.textured(id, viewport, scissor, Some(style), 1.0)
+        self.textured(Texture::Surface(id), viewport, scissor, Some(style), 1.0)
     }
 
     /// Binds the texture and the pipeline for `style`, pushes its fragment parameters
     /// and draws one quad. Without a style, the push constant is `opacity`.
     fn textured(
         &mut self,
-        id: u32,
+        texture: Texture<'_>,
         viewport: Area,
         scissor: Area,
         style: Option<shaders::Rounded>,
@@ -56,25 +67,45 @@ impl Paint<'_> {
     ) -> Result<()> {
         self.set_area(viewport, scissor)?;
         let canvas = &mut self.canvas;
+        let rgba = |set| Binding {
+            set,
+            ycbcr: None,
+            height: 0,
+            signal_gain: 1.0,
+            crop: [0; 4],
+        };
+
+        let (id, binding) = match texture {
+            Texture::Surface(id) => (
+                id,
+                canvas
+                    .dmabufs
+                    .binding(id)
+                    .or_else(|| canvas.textures.get(&id).map(|texture| rgba(texture.set)))
+                    .ok_or_else(|| Error::other("unknown texture"))?,
+            ),
+            Texture::Layer(layer) => {
+                let image = canvas.effects.get(layer.image);
+                let mut binding = rgba(image.set);
+
+                if image.width != layer.area.width || image.height != layer.area.height {
+                    // The pool rounds up allocations and can reuse larger images.
+                    // Only the recorded render area contains this layer.
+                    binding.crop = [0, 0, layer.area.width as i32, layer.area.height as i32];
+                }
+
+                (0, binding)
+            }
+        };
+
         let Binding {
             set,
             ycbcr,
             height,
             signal_gain,
             crop,
-        } = canvas
-            .dmabufs
-            .binding(id)
-            .or_else(|| {
-                canvas.textures.get(&id).map(|texture| Binding {
-                    set: texture.set,
-                    ycbcr: None,
-                    height: 0,
-                    signal_gain: 1.,
-                    crop: [0; 4],
-                })
-            })
-            .ok_or_else(|| Error::other("unknown texture"))?;
+        } = binding;
+
         if ycbcr.is_some() {
             canvas.slot.gpu_surface_boundary("gpu-scene-surface", id);
         }

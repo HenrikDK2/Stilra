@@ -764,6 +764,7 @@ dependencies = [
  "stilra-test",
  "stilra-time",
  "stilra-trace",
+ "stilra-ui",
  "stilra-wlclient",
  "stilra-wlserver",
  "stilra-x11",

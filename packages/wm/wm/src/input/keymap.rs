@@ -43,10 +43,15 @@ impl State {
             return;
         }
 
+        let shift_released = self.mods[0] & SHIFT != 0 && mods[0] & SHIFT == 0;
         self.mods = mods;
         self.update_dnd_modifiers();
         self.update_tile_preview_key();
         self.send_modifiers();
+
+        if shift_released && !self.session_lock.locked() {
+            self.finish_overview(false);
+        }
     }
 
     pub(super) fn configured_alt(&self, depressed: u32) -> u32 {

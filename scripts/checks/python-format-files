@@ -198,6 +198,7 @@ scripts/journey/shell_cases.py
 scripts/journey/visuals.py
 scripts/journey/vpn_prompt.py
 scripts/journey/window_focus.py
+scripts/journey/window_overview.py
 scripts/journey/windows.py
 scripts/journey/window_retile.py
 scripts/journey/window_tiling.py

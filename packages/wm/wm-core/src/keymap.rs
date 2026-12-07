@@ -44,7 +44,7 @@ pub const LOCK_COMMAND: usize = 8;
 const KEY_1: u32 = 2;
 const KEY_0: u32 = 11;
 const KEY_ESC: u32 = 1;
-pub(crate) const KEY_TAB: u32 = 15;
+pub const KEY_TAB: u32 = 15;
 const KEY_E: u32 = 18;
 const KEY_P: u32 = 25;
 const KEY_T: u32 = 20;
@@ -73,6 +73,10 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
 
     if modifiers == ALT && key == KEY_F4 {
         return Some(Close);
+    }
+
+    if modifiers == SHIFT && key == KEY_TAB {
+        return Some(WorkspaceOverview);
     }
 
     if binding_mod != ALT && modifiers == ALT && key == KEY_TAB {

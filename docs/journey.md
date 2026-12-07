@@ -29,6 +29,9 @@ and compositor residency stays flat across two dumps.
 It also clicks a minimized GTK tile after another dock tile disappears under a stationary pointer.
 It carries GTK across workspaces by its title bar and by Super+left, checking
 pointer offset during the move and fixed window geometry after release.
+At scale 1.15 it opens Shift+Tab over the real wallpaper, verifies overlapped
+Foot and GTK scenes plus empty cards, then cycles, cancels, releases Shift and
+clicks a preview. The panel and window edges blur and clear together.
 
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.
@@ -200,6 +203,7 @@ renderers must suppress the stripe energy inside each surface.
 | `action/Swap` | windows |
 | `action/Terminal` | terminal |
 | `action/Workspace` | windows |
+| `action/WorkspaceOverview` | windows |
 | `action/WorkspaceMode` | windows |
 | `bin/files` | files-trash |
 | `bin/lock` | lock |

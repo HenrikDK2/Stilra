@@ -1,6 +1,6 @@
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
-use super::{Renderer, coalesce, color, effects, hdr, lost, scene};
+use super::{Renderer, coalesce, color, effects, hdr, lost, overview, scene};
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
@@ -113,6 +113,8 @@ impl Renderer {
         probe: Probe,
         job: u64,
     ) -> Result<(OwnedFd, usize)> {
+        state.prepare_overview();
+
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
 
@@ -132,6 +134,7 @@ impl Renderer {
         let uses_lut = state.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
             (id == color::LUT && uses_lut)
+                || (id == overview::CHROME_TEXTURE && state.anim.overview.visible())
                 || state.surfaces.iter().any(|surface| {
                     surface.id == id && surface.mapped && surface.solid_pixel.is_none()
                 })
@@ -140,6 +143,7 @@ impl Renderer {
         });
 
         self.color.upload(state, &mut uploads)?;
+        self.overview.upload(state, &mut uploads)?;
         self.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
         scene::upload_ghosts(state, &mut uploads)?;
@@ -147,7 +151,9 @@ impl Renderer {
 
         for surf in &state.surfaces {
             // Hidden workspaces defer uploads; windows sliding out of one still draw.
-            let shown = surf.rect.is_some() || surf.visual.is_some();
+            let shown = surf.rect.is_some()
+                || surf.visual.is_some()
+                || (state.anim.overview.visible() && surf.mapped);
 
             if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
                 continue;
@@ -275,11 +281,13 @@ impl Renderer {
 
 fn record_and_submit(
     state: &State,
-    uploads: Uploads<'_>,
+    mut uploads: Uploads<'_>,
     backdrops: &effects::Backdrops,
     probe: Probe,
     job: u64,
 ) -> Result<OwnedFd> {
+    let overview = overview::prepare(state, &mut uploads, backdrops)?;
+
     if let Some(output) = &state.sdr_output {
         let damage = state
             .dirty
@@ -294,7 +302,7 @@ fn record_and_submit(
             damage,
             |paint| {
                 let _record = stilra_trace::profile::span!("record");
-                scene::paint(state, paint, backdrops)?;
+                overview.paint(state, paint, backdrops)?;
                 probe.backdrop(paint, scene::area(state.bounds()))?;
                 probe.before_submit(job);
                 lost::check(lost::Point::Submit)
@@ -305,7 +313,7 @@ fn record_and_submit(
 
     let mut paint = uploads.paint();
     let record = stilra_trace::profile::span!("record");
-    scene::paint(state, &mut paint, backdrops)?;
+    overview.paint(state, &mut paint, backdrops)?;
     probe.backdrop(&mut paint, scene::area(state.bounds()))?;
     drop(record);
     lost::check(lost::Point::Submit)?;

@@ -1,7 +1,6 @@
 use crate::handlers::*;
 use crate::{render::Damage, state::Surface};
 use wl_surface::WlSurface;
-use wm_core::layout::Rect;
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
     pub parent: WlSurface,
@@ -308,14 +307,7 @@ impl State {
                 let rect = parent
                     .and_then(|p| p.rect.map(|_| (p.buffer_rect(), p.scale)))
                     .filter(|_| s.mapped)
-                    .map(|(p, scale)| {
-                        Rect::new(
-                            p.x.saturating_add(scale.to_physical(sub.offset.0)),
-                            p.y.saturating_add(scale.to_physical(sub.offset.1)),
-                            s.image_w,
-                            s.image_h,
-                        )
-                    });
+                    .map(|(p, scale)| sub.placed(p, scale, (s.image_w, s.image_h)));
                 if s.rect != rect || s.stack != stack {
                     if let Some(r) = s.rect {
                         self.dirty.add(r)

@@ -33,6 +33,10 @@ impl State {
             return;
         }
 
+        if self.overview_button(button, down) {
+            return;
+        }
+
         if down && self.drag.is_none() {
             self.route_pointer(time, false);
         }
@@ -40,6 +44,7 @@ impl State {
         self.serial = self.serial.wrapping_add(1);
 
         if self.drag_button(button, down) {
+            self.overview_resume_pointer();
             return;
         }
 
@@ -74,6 +79,7 @@ impl State {
         }
 
         if !down && self.drag.is_none() {
+            self.overview_resume_pointer();
             self.route_pointer(time, false);
         }
     }
@@ -130,7 +136,7 @@ impl State {
             return;
         }
 
-        if self.drag_motion(x as i32, y as i32) {
+        if self.drag_motion(x as i32, y as i32) || self.overview_pointer() {
             return;
         }
 
@@ -164,6 +170,10 @@ impl State {
     /// Delivers enter/motion to the surface under the pointer and returns
     /// the window it belongs to, if it is a focusable one.
     fn route_pointer(&mut self, time: u32, send_motion: bool) -> Option<u32> {
+        if self.overview_pointer() {
+            return None;
+        }
+
         let dispatch = stilra_trace::profile::span!(
             "pointer-dispatch",
             [u64::from(time), u64::from(send_motion), 0, 0]

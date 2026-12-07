@@ -215,6 +215,26 @@ impl Desktop {
             .map(|w| (w.id, w.rect))
     }
 
+    /// Persistent window stacking and geometry, including hidden workspaces.
+    pub fn workspace_scene(
+        &self,
+        workspace: usize,
+    ) -> impl Iterator<Item = (u32, Rect, bool)> + '_ {
+        let space = &self.spaces[workspace];
+        let fullscreen = space
+            .windows
+            .get(space.index)
+            .filter(|window| window.fullscreen);
+
+        space.windows.iter().filter_map(move |window| {
+            if fullscreen.is_some_and(|full| full.id != window.id) {
+                return None;
+            }
+
+            Some((window.id, window.rect, window.floating))
+        })
+    }
+
     pub fn reserve(&mut self, total: usize) {
         for space in &mut self.spaces {
             space

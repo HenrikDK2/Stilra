@@ -20,6 +20,7 @@ stilra-keymap = { workspace = true }
 stilra-input = { workspace = true }
 stilra-time = { workspace = true }
 stilra-trace.workspace = true
+stilra-ui.workspace = true
 stilra-wlclient = { workspace = true }
 stilra-wlserver.workspace = true
 stilra-os = { workspace = true }

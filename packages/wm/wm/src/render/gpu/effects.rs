@@ -150,7 +150,10 @@ pub(super) fn prepare(
     };
 
     if live.is_empty() {
-        frame.uploads.release_effects();
+        if !state.anim.overview.visible() {
+            frame.uploads.release_effects();
+        }
+
         return Ok((frame.backdrops, 0));
     }
 

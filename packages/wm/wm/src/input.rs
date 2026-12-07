@@ -165,6 +165,8 @@ impl State {
     }
 
     pub fn reset_input(&mut self) {
+        self.finish_overview(true);
+
         if self.routes.contains(&KeyRoute::Pass) {
             for i in 0..self.pressed.len() {
                 if self.routes[i] == KeyRoute::Pass {
@@ -258,6 +260,11 @@ impl State {
         self.update_modifiers(key);
 
         if self.dnd_key(key, down) {
+            return;
+        }
+
+        if self.overview_key(key, down) {
+            self.routes[i] = KeyRoute::Binding;
             return;
         }
 

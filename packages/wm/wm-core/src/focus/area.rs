@@ -5,6 +5,10 @@ use crate::floating::bounded;
 use crate::layout::Rect;
 
 impl Desktop {
+    pub fn workspace_area(&self, workspace: usize) -> Rect {
+        self.spaces[workspace].area
+    }
+
     /// Usable area of the focused monitor.
     pub fn usable_area(&self) -> Rect {
         self.monitors[self.focused].area

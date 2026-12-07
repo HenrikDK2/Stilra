@@ -13,6 +13,7 @@ Expected behavior and configuration for Stilra components.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible per output. Keys 1-9 -> 1-9, key 0 -> 10. Discrete switches show the destination immediately at its layout positions. Send does not follow.
+- Shift+Tab opens a centered overview with live, aspect-fit previews of all workspaces. Tab selects the next workspace and shows it behind the overview. The complete desktop, including the panel, blurs while the overview opens and clears as it closes. Release Shift or click a card to switch. Escape returns to the workspace where the overview opened. During a window move, the held window follows selection and the cards ignore clicks until button release.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config
@@ -133,6 +134,7 @@ Tooling:
 | Mod+Left button drag | float and move window |
 | Mod+Right button drag | float and resize window |
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
+| Shift+Tab | open the workspace overview and select the next workspace |
 | Alt+Tab | focus the next window on the current workspace, including minimized windows, when Mod is Super |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
