@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot gallery 6efa43e5 approved except destination dialog. Native Files destination gallery 499e9bb8 held for incorrect Files-unavailable behavior, inert navigation and focus jumps on folder changes. Go straight to Files with Save here; omit the destination preview.
+- Screenshot gallery 6efa43e5 approved except destination flow. Draft 2c5ade0a enters simulated Files directly; held for exact “Save here” label and one-click Save evidence. Product Save As still opens the in-process picker.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Merged approved microphone HUD b97919b84 with confirmed mute state.
 - Owner accepts viewer appearance. Owner approved picker cc246de2 and gallery a922a5ce for both single and multiple selection. Implementation authorized.
