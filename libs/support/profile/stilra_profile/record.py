@@ -124,7 +124,7 @@ def capture(session, duration, responses, *, ready, perf, workload):
 
         stop_client = None
 
-        stacks = Perf(directory, pid, perf)
+        stacks = Perf(directory, [int(pid), *session.components()], perf)
         stack.callback(stacks.close)
 
         try:

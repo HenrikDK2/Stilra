@@ -11,6 +11,7 @@ import sys
 import time
 
 from directory_events import DirectoryEvents, MOVED_TO
+from profile_stacks import verify as verify_profile_stacks
 from visuals import BLUE, deadline
 
 
@@ -211,6 +212,7 @@ def terminal_profile(desktop):
     )
     timed = Path(proof.read_text().strip())
     assert timed.parent == profiles and (timed / "report.md").is_file(), timed
+    verify_profile_stacks(desktop, proof)
 
     desktop.step("exhaust shared trace lanes and reject incomplete timing evidence")
     session.request("start")

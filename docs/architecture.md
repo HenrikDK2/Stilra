@@ -176,7 +176,11 @@ libs/                shared libraries
       stilra_profile/evidence.py  capture identity and exit spool ingestion
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/gpu_jobs.py  Joined queue, pass, dependency and budget records
+      stilra_profile/perf.py  opt-in perf subprocesses and build-ID-checked callchain decoding
+      stilra_profile/perf_symbols.py  mapped file offsets and split DWARF inline symbol lookup
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
+      stilra_profile/stack_windows.py  stack window joins and exclusive CPU attribution
+      stilra_profile/stacks.py  stack report and retained heap evidence
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
@@ -190,6 +194,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_views.py   Files tile and details frames at fractional scale
     files_details.py  Files detail column text and sort probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
+    profile_stacks.py  stack capabilities and symbol build identity in the terminal journey
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     profile_gpu.py  GPU attribution through profiled terminal repaints
     visuals.py       wallpaper, frame predicates and config reload

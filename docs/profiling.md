@@ -37,7 +37,8 @@ configuration paths and perf symbols. Review it before sharing.
 - Open `trace.json` in [Perfetto UI](https://ui.perfetto.dev).
   Perfetto Trace Processor also reads the Chrome Trace Event JSON.
 - Keep the raw `wm.trace.json`, component traces, `frames.jsonl`,
-  `session.json`, `capture.json`, `samples.jsonl` and optional `perf.data`.
+  `session.json`, `capture.json`, `samples.jsonl`, and the optional perf data
+  and status files.
   Run `stilra-profile report DIR` to rebuild the merged trace and both reports.
 
 ## What the recording measures
@@ -96,9 +97,12 @@ configuration paths and perf symbols. Review it before sharing.
   The Vulkan memory-budget extension reports the calling process's estimated
   heap usage. Driver fdinfo lets an external collector sample several
   processes without injecting an overlay such as MangoHud or requiring debugfs.
-- Optional `perf record -g` samples the compositor, and `perf report`
-  resolves hot functions. Capture continues if perf is absent or denied.
-  Sysprof offers separate system-wide captures and visual analysis.
+- Deep capture samples the compositor and running session components.
+  `stacks.md` lists the leading chains. `stacks.evidence.json` includes weighted
+  CPU and off-CPU stacks for measured windows and causes. Unavailable perf
+  sources keep their diagnostic.
+  Set `NIX_DEBUG_INFO_DIRS` to the matching package debug output's
+  `lib/debug` directory before rebuilding a report with split symbols.
 
 ## Memory
 
@@ -118,6 +122,10 @@ configuration paths and perf symbols. Review it before sharing.
   Compare process PSS in matched runs for the resident cost of enabling profiling.
 - An older capture without mapping samples can still show its original process
   totals. A rolling dump contains the retained in-process counters.
+- Allocation lifetime evidence ranks retained bytes by allocation stack and
+  process generation. For opt-in heaptrack captures, put the compressed
+  snapshots in the report directory as `heaptrack.<component>.<pid>.zst`.
+  Report generation uses `heaptrack_print` when available.
 
 References: [Perfetto import](https://perfetto.dev/docs/getting-started/other-formats),
 [procfs](https://docs.kernel.org/filesystems/proc.html),

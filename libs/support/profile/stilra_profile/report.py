@@ -16,7 +16,7 @@ from .trace import merge
 
 # Each registration supplies required compositor event kinds and a callback
 # taking (directory, events_by_kind, capture, session, coverage, frames).
-ANALYZERS = ((gpu_clients.KINDS, gpu_clients.analyze),)
+ANALYZERS = ((gpu_clients.KINDS, gpu_clients.analyze), __import__(f"{__package__}.stacks", fromlist=["ANALYZER"]).ANALYZER)
 
 
 def jsonl(path):

@@ -28,7 +28,7 @@ It also clicks a minimized GTK tile after another dock tile disappears under a s
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.
 
-`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks timed recording from a real terminal on the session PATH, the rolling dump shortcut, injected-stall auto-dump and cooldown, per-output cadence and frame attribution, guided phase markers, and live bisect scale restoration.
+`terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks timed recording from a real terminal on the session PATH, opt-in stack capabilities, split-symbol build ID rejection, the rolling dump shortcut, injected-stall auto-dump and cooldown, per-output cadence and frame attribution, guided phase markers, and live bisect scale restoration.
 The profile gate checks a clean pair, injected frame regression, mismatched scale and foreign clock. The rolling report checks exhausted producer lanes. The windows ring-wrap step checks that overwritten history makes the outcome inconclusive.
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
