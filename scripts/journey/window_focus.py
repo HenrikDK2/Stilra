@@ -5,8 +5,106 @@ import time
 
 from files_cases import click
 from layout_flow import FOCUS
-from visuals import BLUE, TIMEOUT_SCALE, config_edit, deadline, desktop_color, first_map, outline
+from visuals import (
+    BLUE,
+    TIMEOUT_SCALE,
+    config_edit,
+    deadline,
+    desktop_color,
+    first_map,
+    focused_bounds,
+    outline,
+)
 from window_tiling import FOOT, FOOT_MAP, client
+
+
+def focus_pixels(desktop):
+    desktop.step("switch focus between two distinct terminal tiles without changing their content")
+    colors = ("ad352b", "295caa")
+    rgb = [tuple(bytes.fromhex(color)) for color in colors]
+
+    def check(bounds, points, expected, trigger=None):
+        with deadline(f"terminal did not take focus at {bounds}"):
+            frame = desktop.until_frame(
+                lambda frame: focused_bounds(frame) == bounds, trigger=trigger
+            )
+
+        actual = [frame.pixel(*point) for point in points]
+        assert actual == expected, f"focus at {bounds}: pixels {actual}, expected {expected}"
+
+    with ExitStack() as stack:
+        for color in colors:
+            app = f"journey-focus-{color}"
+            client(
+                stack,
+                desktop,
+                [*FOOT, "-a", app, "-o", f"colors-dark.background={color}"],
+                app.encode(),
+            )
+
+        blue_tile = outline(
+            desktop, "blue terminal did not tile", lambda box: box[2] - box[0] < 1100
+        )
+        red_tile = outline(
+            desktop,
+            "red terminal did not take focus",
+            lambda box: box != blue_tile,
+            trigger=lambda: desktop.key("Super+Right"),
+        )
+        points = [((box[0] + box[2]) // 2, (box[1] + box[3]) // 2) for box in (red_tile, blue_tile)]
+        check(blue_tile, points, rgb, lambda: desktop.key("Super+Left"))
+        check(red_tile, points, rgb, lambda: desktop.key("Super+Right"))
+
+        desktop.step("raise overlapping terminals by hovering their exposed sides")
+        desktop.key("Super+t")
+        red_float = outline(
+            desktop,
+            "red terminal did not settle at its floating size",
+            lambda box: box[2] - box[0] < 800,
+        )
+        desktop.key("down:code56", "Tab", "up:code56")
+        outline(desktop, "blue terminal did not take focus", lambda box: box != red_float)
+        desktop.key("Super+t")
+        blue_centered = outline(
+            desktop,
+            "blue terminal did not settle at its floating size",
+            lambda box: box[2] - box[0] == red_float[2] - red_float[0],
+        )
+        desktop.key("Super+Shift+Right")
+        blue_float = outline(
+            desktop, "blue terminal did not move", lambda box: box[0] > blue_centered[0]
+        )
+
+        y = (red_float[1] + red_float[3]) // 2
+        red_side = (red_float[0] + 20, y)
+        blue_side = (blue_float[2] - 20, y)
+        overlap = ((blue_float[0] + red_float[2]) // 2, y)
+        assert red_side[0] < blue_float[0] + 2 < overlap[0] < red_float[2] - 2 < blue_side[0], (
+            red_float,
+            blue_float,
+            red_side,
+            overlap,
+            blue_side,
+        )
+        points = [red_side, overlap, blue_side]
+        check(blue_float, points, [rgb[0], rgb[1], rgb[1]])
+        check(
+            red_float,
+            points,
+            [rgb[0], rgb[0], rgb[1]],
+            lambda: desktop.pointer(f"move {red_side[0]} {y}"),
+        )
+        check(
+            blue_float,
+            points,
+            [rgb[0], rgb[1], rgb[1]],
+            lambda: desktop.pointer(f"move {blue_side[0]} {y}"),
+        )
+        desktop.step("cycle the same floating terminals with Alt+Tab")
+        cycle = lambda: desktop.key("down:code56", "Tab", "up:code56")
+        check(red_float, points, [rgb[0], rgb[0], rgb[1]], cycle)
+        check(blue_float, points, [rgb[0], rgb[1], rgb[1]], cycle)
+        check(red_float, points, [rgb[0], rgb[0], BLUE], lambda: desktop.key("Super+d"))
 
 
 def dock_reflow(desktop, dock_x, dock_y):

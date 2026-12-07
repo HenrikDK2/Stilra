@@ -130,6 +130,11 @@ Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 
 `windows` checks the focused foot outline against the default accent and
 checks that an accent-only config reload recolors it on both renderers at 1.15.
+`windows` checks that two distinct terminal tiles keep their bounds and content
+when focus moves in either direction. It then hovers the exposed sides of the
+overlapping floating terminals and checks that their shared area shows the
+raised terminal while the exposed sides retain their own content. Alt+Tab
+cycles the same pair, and closing the front terminal reveals the one below.
 `windows` checks equal physical gaps between tiles, output edges and the
 panel at scale 1.15, then checks Shift-drag previews and two consecutive drops
 into empty zones. The second drag follows the pointer from the current tile.
@@ -186,6 +191,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bin/wm-portal` | webrtc-share |
 | `bug/Print` | screenshot-region |
 | `bug/screenshot-live` | screenshot-region |
+| `bug/stale-floating-window-pixels` | windows |
 | `bug/app-stderr` | logs |
 | `bug/dark-cursor-pointer-size` | windows |
 | `bug/electron-dmabuf` | dmabuf-rgba |
