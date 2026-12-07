@@ -196,6 +196,7 @@ scripts/journey/visuals.py
 scripts/journey/vpn_prompt.py
 scripts/journey/window_focus.py
 scripts/journey/windows.py
+scripts/journey/window_retile.py
 scripts/journey/window_tiling.py
 scripts/journey/desktop.py
 scripts/journey/lock_policy.py

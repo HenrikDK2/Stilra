@@ -151,6 +151,9 @@ Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 
 `windows` checks the focused foot outline against the default accent and
 checks that an accent-only config reload recolors it on both renderers at 1.15.
+`windows` cycles two tiled terminals through real Super+Tab presses at 1.15.
+Intermediate frames check that the focused outline meets the terminal content
+on all four sides and leaves no stray outline pixels during either switch.
 `windows` checks that two distinct terminal tiles keep their bounds and content
 when focus moves in either direction. It then hovers the exposed sides of the
 overlapping floating terminals and checks that their shared area shows the
@@ -225,6 +228,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/live-keyboard-layout` | windows |
 | `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
+| `bug/retile-outline` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |
 | `bug/openvpn-secret-loop` | polkit |

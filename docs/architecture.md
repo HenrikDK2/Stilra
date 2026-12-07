@@ -223,6 +223,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     profile_services.py  component milestones and exit evidence from desktop interactions
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
+    window_retile.py  terminal outline checks during layout changes
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
     bench_files_ram.py  isolated thumbnail residency, frame pixels and fill time across Files views
