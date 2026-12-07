@@ -72,13 +72,14 @@ def assert_state(repo, workspace, path, branch, *, present):
     assert (ref.returncode == 0) == present, ref
 
 
-def review_sessions(repo, workspace, name, sha):
+def review_sessions(repo, workspace, name, sha, outstanding=()):
     rows = pase("ls", "--global", "--all", cwd=repo)
     report = repo.parent / "findings.json"
     notes = {
         row["id"]: {
             "turn": 1,
             "finding": "Mock session completed",
+            "outstanding": list(outstanding),
             "action": "Keep the mock fixture",
         }
         for row in rows

@@ -4,6 +4,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import tempfile
@@ -15,6 +16,10 @@ SOURCE = Path(__file__).resolve().parents[2]
 
 
 def exercise(private):
+    review_leads = runpy.run_path(str(SOURCE / "scripts/dev/session-digest.py"))["review_leads"]
+    gap = {"type": "assistant_message", "text": "Not covered: restart with explicit config"}
+    ready = {"type": "assistant_message", "text": "Merge ready"}
+    assert review_leads([gap, gap, ready]) == [(gap["text"], 2)]
     repo = private / "project"
     command("git", "init", "-q", "-b", "main", str(repo))
 
@@ -203,11 +208,15 @@ def exercise(private):
     assert_state(repo, workspace, checkout, "artifact", present=True)
     digest = command("just", "session-digest", "test/artifact", cwd=repo).stdout
     assert "tool calls" in digest and len(digest) < 1800, digest
+    tip = command("git", "rev-parse", "HEAD", cwd=checkout).stdout.strip()
+    review_sessions(repo, workspace, "artifact", tip, ["Peer review pending"])
+    command("just", "cleanup-apply", cwd=repo)
+    assert_state(repo, workspace, checkout, "artifact", present=True)
     review_sessions(
         repo,
         workspace,
         "artifact",
-        command("git", "rev-parse", "HEAD", cwd=checkout).stdout.strip(),
+        tip,
     )
     assert "Cleaned assignment test/artifact" in command("just", "cleanup-apply", cwd=repo).stdout
     assert_state(repo, workspace, checkout, "artifact", present=False)

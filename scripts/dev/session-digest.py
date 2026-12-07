@@ -20,6 +20,46 @@ def sample(numbers):
     return ", ".join(map(str, selected))
 
 
+GAPS = re.compile(
+    r"\b(not (?:covered|tested|verified|run|measured)|no (?:journey|test)\b|"
+    r"missing|unverified|unmeasured|unreachable|couldn.t|didn.t|hasn.t|"
+    r"still pending|timed out|remains? open)\b",
+    re.I,
+)
+
+
+def review_leads(items):
+    """Keep distinct reported limitations with their most recent transcript reference."""
+    leads = {}
+
+    for index, event in enumerate(items, 1):
+        if event["type"] != "assistant_message":
+            continue
+
+        for line in event.get("text", "").splitlines():
+            match = GAPS.search(line)
+
+            if match:
+                # Preserve the match even when it comes late in a long paragraph.
+                start = max(0, match.start() - 35)
+                excerpt = compact(line[start:], 190)
+                leads.pop(excerpt, None)
+                leads[excerpt] = index
+
+    return list(leads.items())
+
+
+def show_leads(items, limit=None):
+    leads = review_leads(items)
+
+    if limit and len(leads) > limit:
+        print(f"{len(leads)} historical leads; showing earliest and latest. Use 'leads' for all.")
+        leads = [leads[0], *leads[-(limit - 1) :]]
+
+    for line, index in leads:
+        print(f"Review lead [{index}] {line}")
+
+
 def summarize(items):
     tools = Counter()
     gates, failures, handoffs = [], [], []
@@ -61,15 +101,8 @@ def summarize(items):
     if messages:
         index, message = messages[-1]
         print(f"Final message [{index}] {compact(message)}")
-        flags = re.compile(
-            r"\b(missing|unverified|unmeasured|unreachable|couldn.t|didn.t|hasn.t|"
-            r"timed out|not tested)\b",
-            re.I,
-        )
-        caveats = [line for line in message.splitlines() if flags.search(line)]
 
-        for line in caveats[-3:]:
-            print(f"Review lead [{index}] {compact(line, 160)}")
+    show_leads(items, limit=4)
 
 
 def main(branch, agent_id=None, entry=None):
@@ -94,6 +127,10 @@ def main(branch, agent_id=None, entry=None):
 
         if entry is None:
             summarize(items)
+            continue
+
+        if entry == "leads":
+            show_leads(items)
             continue
 
         index = int(entry)

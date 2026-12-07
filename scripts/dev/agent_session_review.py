@@ -39,6 +39,12 @@ def record_reviews(record, sha, evidence):
             "session review needs an integer transcript entry, finding and action",
         )
         timeline = paseo("logs", row["id"])
+        outstanding = note.get("outstanding")
+        require(
+            isinstance(outstanding, list)
+            and all(isinstance(item, str) and item.strip() for item in outstanding),
+            "list outstanding work or reviews; use [] after all are resolved",
+        )
         require(
             timeline.get("agentId") == row["id"] and 1 <= note["turn"] <= len(timeline["items"]),
             "review entry outside this session's transcript",

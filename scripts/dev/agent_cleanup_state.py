@@ -344,6 +344,10 @@ def candidate(branch, record, snapshot):
         all(reviews.get(row["id"], {}).get("activity") == row["updatedAt"] for row in history),
         f"session review missing or stale; run just session-review {branch} {sha} <findings.json>",
     )
+    require(
+        all(reviews[row["id"]].get("outstanding") == [] for row in history),
+        "session review has outstanding or unassessed work; resolve it and update the review",
+    )
 
     return Candidate(main, agent, workspace_active=True, retained=retained)
 
