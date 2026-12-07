@@ -285,7 +285,7 @@ impl Popup {
                     tip.widget().paint(&mut brush, body);
                 } else if let (Detail::Previews(_), Some(previews)) = (self.detail, data.previews) {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
-                    previews.paint(&mut brush, &mut content.icons, body);
+                    previews.paint(&mut brush, &mut content.icons);
                 } else if self.detail == Detail::Calendar {
                     painter.calendar_popup(content, data.calendar, body);
                 } else {

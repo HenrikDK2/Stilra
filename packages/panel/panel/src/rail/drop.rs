@@ -234,18 +234,8 @@ impl State {
             let result = path.and_then(|path| {
                 let screen = self.screens.get_mut(placement.output)?;
                 let rail = screen.rail.as_ref()?;
-                let mut keys: Vec<_> = rail
-                    .plan
-                    .apps
-                    .iter()
-                    .filter(|app| app.bookmarked && app.key != key)
-                    .map(|app| app.key.clone())
-                    .collect();
-                let slot = placement
-                    .before
-                    .and_then(|before| keys.iter().position(|key| *key == before))
-                    .unwrap_or(keys.len());
-                keys.insert(slot, key);
+                let keys =
+                    crate::pin::insert(content, &rail.plan.apps, placement.before.as_deref(), key);
 
                 Some(crate::pin::set_dock(path, &keys))
             });

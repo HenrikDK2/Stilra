@@ -34,6 +34,12 @@ pub(crate) struct Pending {
     pub current: Option<WlBuffer>,
 }
 
+impl Pending {
+    pub(crate) fn restoring(&self) -> bool {
+        self.restoring
+    }
+}
+
 impl State {
     pub(crate) fn defer_dma(
         &mut self,

@@ -1,4 +1,7 @@
-use crate::{IconKind, Rect, Rgba, icon::Icons, interact::State, text::Style};
+use std::ops::Range;
+
+use crate::{IconKind, Rect, Rgba, ViewportGrid};
+use crate::{grid::Step, icon::Icons, interact::State, text::Style};
 
 use super::{Brush, Button};
 
@@ -7,51 +10,163 @@ const CARD_INSET: i32 = 4;
 const HEADER: i32 = 28;
 const GAP: i32 = 4;
 const RADIUS: i32 = 12;
+const GRID_INSET: i32 = 12;
+const GRID_GAP: i32 = 16;
+const SCROLL_GUTTER: i32 = 12;
 
-/// Shared layout, hit targets and painting for a row of window previews.
+/// A preview row for one or two windows, or a compact scrollable grid for larger groups.
 ///
 /// ```
-/// use stilra_ui::{Rect, widgets::WindowPreviews};
-/// let (width, height) = WindowPreviews::size(2);
-/// let previews = WindowPreviews::new(Rect::new(0, 0, width, height), 2);
+/// use stilra_ui::widgets::WindowPreviews;
+/// let mut previews = WindowPreviews::new(6);
+/// previews.resize((800, 600));
+/// assert_eq!(previews.visible(), 0..4);
 /// assert_eq!(previews.hit(16, 50), Some((0, false)));
 /// ```
 pub struct WindowPreviews {
     bounds: Rect,
+    available: (i32, i32),
     count: usize,
+    grid: ViewportGrid,
+    image: (i32, i32),
+    scroll: i32,
 }
 
 impl WindowPreviews {
-    pub const IMAGE_SIZE: (i32, i32) = (214, 134);
-    const CARD_WIDTH: i32 = Self::IMAGE_SIZE.0 + 2 * CARD_INSET;
-    const CARD_HEIGHT: i32 = HEADER + Self::IMAGE_SIZE.1 + 2 * CARD_INSET;
-
-    pub fn new(bounds: Rect, count: usize) -> Self {
-        Self { bounds, count }
+    pub fn new(count: usize) -> Self {
+        Self::fit(count, (i32::MAX, i32::MAX))
     }
 
-    pub fn capacity(width: i32) -> usize {
-        ((width - 2 * INSET + GAP) / (Self::CARD_WIDTH + GAP)).max(1) as usize
-    }
+    fn fit(count: usize, available: (i32, i32)) -> Self {
+        let compact = count > 2;
 
-    pub fn size(count: usize) -> (i32, i32) {
-        if count == 0 {
-            return (0, 0);
+        let (inset, gap, gutter, image_width, image_height, max_rows) = if compact {
+            (GRID_INSET, GRID_GAP, SCROLL_GUTTER, 160, 100, 2)
+        } else {
+            (INSET, GAP, 0, 214, 134, 1)
+        };
+        let max_width = available.0.saturating_sub(2 * inset + gutter).max(1);
+        let max_height = available.1.saturating_sub(2 * inset).max(1);
+        let card_width = image_width + 2 * CARD_INSET;
+        let header = HEADER + 2 * CARD_INSET;
+        let card_height = image_height + header;
+
+        let columns = if count >= 2 && max_width >= 2 * card_width + gap {
+            2
+        } else {
+            1
+        };
+
+        let rows = if max_rows == 2 && max_height >= 2 * card_height + gap {
+            2
+        } else {
+            1
+        };
+        let card_width = card_width.min(max_width);
+        let card_height = card_height.min(max_height);
+        let width = columns * card_width + (columns - 1) * gap;
+        let height = rows * card_height + (rows - 1) * gap;
+        let grid = ViewportGrid::in_rect(Rect::new(inset, inset, width, height))
+            .columns(columns)
+            .row_height(card_height)
+            .gap(gap);
+
+        Self {
+            bounds: Rect::new(0, 0, width + 2 * inset + gutter, height + 2 * inset),
+            available,
+            count,
+            grid,
+            image: (
+                (card_width - 2 * CARD_INSET).max(1),
+                (card_height - header).max(1),
+            ),
+            scroll: 0,
         }
+    }
 
-        (
-            2 * INSET + count as i32 * (Self::CARD_WIDTH + GAP) - GAP,
-            2 * INSET + Self::CARD_HEIGHT,
-        )
+    pub fn size(&self) -> (i32, i32) {
+        if self.count == 0 {
+            (0, 0)
+        } else {
+            (self.bounds.width, self.bounds.height)
+        }
+    }
+
+    pub fn image_size(&self) -> (i32, i32) {
+        self.image
     }
 
     fn card(&self, index: usize) -> Rect {
-        Rect::new(
-            self.bounds.x + INSET + index as i32 * (Self::CARD_WIDTH + GAP),
-            self.bounds.y + INSET,
-            Self::CARD_WIDTH,
-            Self::CARD_HEIGHT,
-        )
+        self.grid.cell(index, self.scroll)
+    }
+
+    fn compact(&self) -> bool {
+        self.count > 2
+    }
+
+    pub fn resize(&mut self, available: (i32, i32)) {
+        if self.available != available {
+            self.reflow(self.count, available);
+        }
+    }
+
+    pub fn set_count(&mut self, count: usize) {
+        if self.count != count {
+            self.reflow(count, self.available);
+        }
+    }
+
+    fn reflow(&mut self, count: usize, available: (i32, i32)) {
+        let first = self.visible().start.min(count.saturating_sub(1));
+        *self = Self::fit(count, available);
+        let top = self.grid.cell(first, 0).y - self.grid.area().y;
+        self.scroll = self.grid.scroll_rows(count, 0, self.grid.row_at(top));
+    }
+
+    pub fn visible(&self) -> Range<usize> {
+        self.grid.visible(self.count, self.scroll)
+    }
+
+    pub fn step(&self, index: usize, direction: Step) -> usize {
+        if self.compact() {
+            return self.grid.step(index, self.count, direction);
+        }
+
+        match direction {
+            Step::Left | Step::Up => index.saturating_sub(1),
+            Step::Right | Step::Down => (index + 1).min(self.count.saturating_sub(1)),
+        }
+    }
+
+    pub fn reveal(&mut self, index: usize) {
+        self.scroll = self.grid.reveal(index, self.scroll);
+    }
+
+    pub fn scroll_rows(&mut self, rows: i32) -> bool {
+        let old = self.scroll;
+        self.scroll = self.grid.scroll_rows(self.count, self.scroll, rows);
+
+        old != self.scroll
+    }
+
+    fn track(&self) -> Rect {
+        let area = self.grid.area();
+        Rect::new(area.right() + 8, area.y, 4, area.height)
+    }
+
+    /// Scroll toward the point pressed in the scrollbar gutter.
+    pub fn seek(&mut self, x: i32, y: i32) -> bool {
+        let max = self.grid.max_scroll(self.count);
+        let track = self.track();
+
+        if !self.compact() || max == 0 || !track.inset(-6).contains(x, y) {
+            return false;
+        }
+
+        let last = self.grid.row_at(max);
+        let row = ((y - track.y) * last + track.height / 2) / track.height;
+
+        self.scroll_rows(row - self.grid.row_at(self.scroll))
     }
 
     fn close(card: Rect) -> Rect {
@@ -60,15 +175,27 @@ impl WindowPreviews {
 
     /// Returns the card and whether the pointer is over its close button.
     pub fn hit(&self, x: i32, y: i32) -> Option<(usize, bool)> {
-        (0..self.count).find_map(|index| {
-            let card = self.card(index);
-            card.contains(x, y)
-                .then(|| (index, Self::close(card).contains(x, y)))
-        })
+        let index = self.grid.hit(x, y, self.scroll, self.count)?;
+        Some((index, Self::close(self.card(index)).contains(x, y)))
     }
 
     pub fn paint(&self, brush: &mut Brush) {
         brush.popover(self.bounds, RADIUS, true);
+
+        let max = self.grid.max_scroll(self.count);
+
+        if self.compact() && max > 0 {
+            let track = self.track();
+            brush.painter.fill(
+                track,
+                2,
+                Rgba {
+                    alpha: 30,
+                    ..brush.theme.text2
+                },
+            );
+            brush.scroll_thumb(track, self.scroll, max);
+        }
     }
 
     /// Paint one card. The close button reserves space even when hidden.
@@ -93,6 +220,10 @@ impl WindowPreviews {
             );
         }
 
+        if selected && self.compact() {
+            brush.painter.focus_ring_gap(card, 8, 3, brush.theme);
+        }
+
         let icon = Rect::new(card.x + 7, card.y + 4, 20, 20);
 
         if !brush.painter.app_icon(icons, app, icon, 16) {
@@ -105,18 +236,18 @@ impl WindowPreviews {
         let label = Rect::new(icon.right() + 5, card.y, close.x - icon.right() - 9, HEADER);
         brush.label_left(title, Style::new(13, 500), label, brush.theme.text1);
 
-        if let Some(hover) = hover {
+        if hover.is_some() || self.compact() {
             Button::icon(close, IconKind::Close, 1).paint(
                 brush,
                 State {
-                    hover,
+                    hover: hover == Some(true),
                     ..State::default()
                 },
             );
         }
 
         if let Some(((width, height), pixels)) = image.filter(|((w, h), _)| *w != 0 && *h != 0) {
-            let (max_width, max_height) = Self::IMAGE_SIZE;
+            let (max_width, max_height) = self.image;
             let (w, h) = (width as i64, height as i64);
             let (mw, mh) = (i64::from(max_width), i64::from(max_height));
 

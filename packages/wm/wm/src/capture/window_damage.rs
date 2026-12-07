@@ -14,8 +14,8 @@ impl State {
             let started = captured && !surface.captured;
             surface.captured = captured;
 
-            if started && *surface.current_color() != stilra_color::ColorDescription::default() {
-                crate::gpu::dmabuf::refresh_color(self, index);
+            if started {
+                crate::gpu::dmabuf::capture_pixels(self, index);
             }
         }
     }
@@ -45,6 +45,9 @@ impl State {
         else {
             return;
         };
+
+        // A commit queued before capture opened can still take the sampling path.
+        crate::gpu::dmabuf::capture_pixels(self, index);
 
         let toplevel = &self.surfaces[root];
         let surface = &self.surfaces[index];

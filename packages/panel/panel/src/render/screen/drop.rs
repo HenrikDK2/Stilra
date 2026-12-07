@@ -22,17 +22,20 @@ impl Screen {
             .iter()
             .filter(|app| app.bookmarked && app.key != key)
             .count();
-        let end = rail.dock_top + (visible + usize::from(source.is_none())) as i32 * TILE_PITCH;
+        let visible_end = rail.dock_top + visible as i32 * TILE_PITCH;
+        let hit_end = visible_end + TILE_PITCH;
+        let layout_end = visible_end + i32::from(source.is_none()) * TILE_PITCH;
 
         if self.drawer.is_some()
             || !(0..RAIL_WIDTH).contains(&at.0)
-            || !(rail.dock_top - 4..end.min(limit)).contains(&at.1)
-            || end - (TILE_PITCH - TILE_HEIGHT) > limit
+            || !(rail.dock_top - 4..hit_end.min(limit)).contains(&at.1)
+            || layout_end - (TILE_PITCH - TILE_HEIGHT) > limit
         {
             return None;
         }
 
         let slot = (at.1 - rail.dock_top + TILE_PITCH / 2).max(0) as usize / TILE_PITCH as usize;
+        let slot = slot - usize::from(source.is_some_and(|source| source < slot));
 
         Some((slot.min(pins), source))
     }

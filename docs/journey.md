@@ -53,8 +53,12 @@ It holds a dock launch of foot and checks the rounded fill, stationary corners,
 and upward icon displacement in the same frame at scale 1.15.
 It drags a desktop entry and an AppImage from Files, checks three stages of the
 gap opening, verifies saved order and AppImage artwork on the rail, and launches
-both pins. It rejects a text-file drop, reorders a dock tile and pins a desktop
-entry dragged from Firefox.
+both pins. It rejects a text-file drop, reorders a pin and pins an installed
+running app by dropping them after the final tile. It checks the rest of the
+config after each pin write, including a temporarily missing pin, and launches
+the final pins after panel restarts. The running-app drop seeds the first XDG
+override from the installed config and leaves the system file untouched.
+It also pins a desktop entry dragged from Firefox.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
@@ -69,14 +73,22 @@ It clears a notification from the rail's notification section. It clicks
 play/pause in the media section and checks that the private MPRIS player reports
 Paused, then clicks the card body to focus the matching window on another workspace.
 It launches foot from the dock and closes it after restarting the panel.
-It hovers a dock app with two GTK windows
-on separate workspaces, checks both preview frames and the absence of a share
-indicator, and moves the pointer through the rail margin into the popup over
+It hovers a dock app with two GTK windows on separate workspaces, checks
+existing and updated window pixels, checks that Vulkan reads back previously
+sampled buffers when a render node is available, and verifies the absence of a
+share indicator. It captures the first window through the direct toplevel
+protocol before opening the dock popup and checks that closing a GTK window
+unblocks a waiting direct frame.
+It moves the pointer through the rail margin into the popup over
 multiple input frames. It clicks the second preview and verifies that selection
 switches workspaces and focuses the window.
 It restores the minimized window from its preview, closes it with the hover
 button, and checks that the remaining single preview closes after the pointer
 moves away.
+It opens six GTK windows in one dock group, checks four real thumbnails and
+their aspect-fit bounds, and reaches the last row with arrow keys and the wheel.
+It checks visible keyboard focus, activates the selection, clicks the scrollbar
+to return to the first row and closes a window with its visible close button.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.

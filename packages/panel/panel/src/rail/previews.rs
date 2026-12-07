@@ -10,7 +10,7 @@ use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
 use stilra_share_protocol::thumbnail::Thumbnail;
 
 use stilra_ui::{
-    Rect,
+    grid::Step,
     widgets::{Brush, WindowPreviews},
 };
 
@@ -24,34 +24,31 @@ pub struct Previews {
     app: String,
     windows: Vec<WindowInfo>,
     sources: Vec<(WindowHandle, Thumbnail)>,
-    first: usize,
-    capacity: usize,
+    source_size: (u32, u32),
+    layout: WindowPreviews,
     selected: Option<usize>,
-    hover: Option<(usize, bool)>,
+    pointer: Option<(i32, i32)>,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
     pub(crate) dismiss_at: Option<u64>,
 }
 
 impl Previews {
     pub fn new(app: String, windows: Vec<WindowInfo>) -> Self {
+        let layout = WindowPreviews::new(windows.len());
         Self {
             app,
             windows,
             sources: Vec::new(),
-            first: 0,
-            capacity: 1,
+            source_size: (0, 0),
+            layout,
             selected: None,
-            hover: None,
+            pointer: None,
             dismiss_at: None,
         }
     }
 
-    fn count(&self) -> usize {
-        self.windows.len().min(self.capacity)
-    }
-
     pub fn size(&self) -> (i32, i32) {
-        WindowPreviews::size(self.count())
+        self.layout.size()
     }
 
     fn sync_sources(
@@ -61,16 +58,21 @@ impl Previews {
         scale: stilra_ui::Scale,
         queue: &QueueHandle<State>,
     ) {
-        let wanted = &self.windows[self.first..self.first + self.count()];
+        let (width, height) = self.layout.image_size();
+        let width = scale.physical(width).clamp(1, 320) as u32;
+        let height = scale.physical(height).clamp(1, 200) as u32;
+
+        if self.source_size != (width, height) {
+            self.sources.clear();
+            self.source_size = (width, height);
+        }
+
+        let wanted = &self.windows[self.layout.visible()];
         self.sources.retain(|(handle, _)| {
             wanted
                 .iter()
                 .any(|window| window.handle.as_ref() == Some(handle))
         });
-
-        let (width, height) = WindowPreviews::IMAGE_SIZE;
-        let width = scale.physical(width).clamp(1, 320) as u32;
-        let height = scale.physical(height).clamp(1, 200) as u32;
 
         for handle in wanted.iter().filter_map(|window| window.handle.as_ref()) {
             if !self.sources.iter().any(|(window, _)| window == handle) {
@@ -92,19 +94,25 @@ impl Previews {
                 .position(|window| window.handle.as_ref() == Some(handle))
         });
         self.windows = windows;
-        self.first = self
-            .first
-            .min(self.windows.len().saturating_sub(self.capacity));
+        self.layout.set_count(self.windows.len());
+
+        if let Some(index) = self.selected {
+            self.layout.reveal(index);
+        }
     }
 
-    fn select(&mut self, delta: isize) {
-        let index = self
-            .selected
-            .map_or(self.first, |index| index.saturating_add_signed(delta))
-            .min(self.windows.len().saturating_sub(1));
+    fn select(&mut self, step: Step) {
+        let index = self.selected.map_or_else(
+            || self.layout.visible().start,
+            |index| self.layout.step(index, step),
+        );
         self.selected = Some(index);
-        self.first = self.first.min(index);
-        self.first = self.first.max((index + 1).saturating_sub(self.capacity));
+        self.layout.reveal(index);
+    }
+
+    fn hover(&self) -> Option<(usize, bool)> {
+        let (x, y) = self.pointer.filter(|_| self.selected.is_none())?;
+        self.layout.hit(x, y)
     }
 
     fn action(&self, desktop: &Desktop, index: usize, close: bool) -> bool {
@@ -125,14 +133,12 @@ impl Previews {
         }
     }
 
-    pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons, body: Rect) {
-        let popup = WindowPreviews::new(body, self.count());
-        popup.paint(brush);
+    pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons) {
+        self.layout.paint(brush);
+        let hover = self.hover();
 
-        for (local, window) in self.windows[self.first..self.first + self.count()]
-            .iter()
-            .enumerate()
-        {
+        for index in self.layout.visible() {
+            let window = &self.windows[index];
             let image = self
                 .sources
                 .iter()
@@ -144,16 +150,15 @@ impl Previews {
             } else {
                 &window.title
             };
-            let hover = self
-                .hover
-                .filter(|(index, _)| *index == local)
+            let hover = hover
+                .filter(|(pointed, _)| *pointed == index)
                 .map(|(_, close)| close);
-            popup.paint_card(
+            self.layout.paint_card(
                 brush,
                 (icons, &self.app),
                 title,
                 image,
-                (local, hover, self.selected == Some(self.first + local)),
+                (index, hover, self.selected == Some(index)),
             );
         }
     }
@@ -202,15 +207,16 @@ impl Screen {
             self.previews = None;
             return;
         };
-        let width = output.mode_size().map_or(0, |(width, _)| width);
-        let logical = (width as f32 / self.scale.factor()).floor() as i32;
-        let capacity = WindowPreviews::capacity(logical - crate::paint::RAIL_WIDTH);
 
-        if capacity != previews.capacity {
-            previews.capacity = capacity;
-            previews.first = previews
-                .first
-                .min(previews.windows.len().saturating_sub(capacity));
+        if let Some((width, height)) = output.mode_size() {
+            let logical = |physical| (physical as f32 / self.scale.factor()).floor() as i32;
+            previews
+                .layout
+                .resize((logical(width) - crate::paint::RAIL_WIDTH, logical(height)));
+
+            if let Some(index) = previews.selected {
+                previews.layout.reveal(index);
+            }
         }
 
         if self
@@ -238,7 +244,7 @@ impl Screen {
         desktop: &Desktop,
     ) -> bool {
         use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
-        let Some((previews, popup)) = self
+        let Some((previews, _)) = self
             .previews
             .as_mut()
             .zip(self.popup.as_ref())
@@ -246,41 +252,44 @@ impl Screen {
         else {
             return false;
         };
-        let layout = WindowPreviews::new(popup.bounds(), previews.count());
 
         let changed = match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                let hit = layout.hit(x.floor() as i32, y.floor() as i32);
-                let old = std::mem::replace(&mut previews.hover, hit);
+                let old = previews.hover();
+                previews.pointer = Some((x.floor() as i32, y.floor() as i32));
                 let selected = previews.selected.take().is_some();
-                old != hit || selected
+                old != previews.hover() || selected
             }
-            PointerEvent::Leave => previews.hover.take().is_some(),
+            PointerEvent::Leave => {
+                let hover = previews.hover().is_some();
+                previews.pointer = None;
+                hover
+            }
             PointerEvent::Button {
                 button: BUTTON_LEFT,
                 pressed: true,
-                ..
+                x,
+                y,
             } => {
-                if let Some((index, close)) = previews.hover
-                    && previews.action(desktop, previews.first + index, close)
+                let (x, y) = (x.floor() as i32, y.floor() as i32);
+
+                if let Some((index, close)) = previews.layout.hit(x, y)
+                    && previews.action(desktop, index, close)
                 {
                     self.tip_hovered(None);
+                    return true;
                 }
 
-                false
+                if previews.layout.seek(x, y) {
+                    previews.selected = None;
+                    true
+                } else {
+                    false
+                }
             }
             PointerEvent::Scroll { vertical } if vertical != 0. => {
-                let limit = previews.windows.len().saturating_sub(previews.capacity);
-
-                let next = if vertical > 0. {
-                    previews.first + 1
-                } else {
-                    previews.first.saturating_sub(1)
-                }
-                .min(limit);
-                let old = std::mem::replace(&mut previews.first, next);
-                previews.selected = None;
-                old != next
+                let selected = previews.selected.take().is_some();
+                previews.layout.scroll_rows(vertical.signum() as i32) || selected
             }
             _ => false,
         };
@@ -304,16 +313,20 @@ impl Screen {
         match key {
             KEY_ESCAPE => self.tip_hovered(None),
             KEY_LEFT | KEY_UP | KEY_RIGHT | KEY_DOWN => {
-                previews.hover = None;
-                previews.select(if matches!(key, KEY_LEFT | KEY_UP) {
-                    -1
-                } else {
-                    1
+                previews.select(match key {
+                    KEY_LEFT => Step::Left,
+                    KEY_RIGHT => Step::Right,
+                    KEY_UP => Step::Up,
+                    _ => Step::Down,
                 });
                 self.dirty_previews();
             }
             KEY_ENTER => {
-                if previews.action(desktop, previews.selected.unwrap_or(previews.first), false) {
+                let index = previews
+                    .selected
+                    .unwrap_or_else(|| previews.layout.visible().start);
+
+                if previews.action(desktop, index, false) {
                     self.tip_hovered(None);
                 }
             }

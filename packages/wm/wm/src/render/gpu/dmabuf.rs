@@ -205,11 +205,15 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     }
 
+    if surface.captured {
+        return true;
+    }
+
     let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.software) else {
         return true;
     };
 
-    if signal_gain(image, &surface.next_color(), sdr && !surface.captured).is_none() {
+    if signal_gain(image, &surface.next_color(), sdr).is_none() {
         return true;
     }
 
@@ -246,11 +250,15 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
 
     let surface = &mut state.surfaces[index];
 
-    let Some(gpu) = state.gpu.as_mut().filter(|_| !surface.scaling.resample) else {
+    let Some(gpu) = state
+        .gpu
+        .as_mut()
+        .filter(|_| !surface.scaling.resample && !surface.captured)
+    else {
         return false;
     };
 
-    let adjust = !surface.captured && state.output_color.is_none();
+    let adjust = state.output_color.is_none();
     let Some(gain) = signal_gain(image, surface.current_color(), adjust) else {
         return false;
     };
@@ -376,6 +384,17 @@ pub(crate) fn samples_current(gpu: &Option<Renderer>, surface: &Surface) -> bool
         && gpu
             .as_ref()
             .is_some_and(|gpu| gpu.imports.stale.contains_key(&surface.id))
+}
+
+/// Starts an async copy for a capture of an attachment already sampled by Vulkan.
+pub(crate) fn capture_pixels(state: &mut State, index: usize) {
+    let surface = &state.surfaces[index];
+
+    if samples_current(&state.gpu, surface)
+        && let Some(buffer) = surface.dma.current.clone()
+    {
+        state.import_lease(index, &buffer);
+    }
 }
 
 pub(crate) fn stop_sampling(gpu: &mut Option<Renderer>, id: u32) {
