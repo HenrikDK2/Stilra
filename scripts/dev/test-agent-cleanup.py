@@ -9,7 +9,14 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from agent_cleanup_fixture import assert_state, command, fixture, pase, review_sessions
+from agent_cleanup_fixture import (
+    assert_lead_delivery,
+    assert_state,
+    command,
+    fixture,
+    pase,
+    review_sessions,
+)
 
 
 SOURCE = Path(__file__).resolve().parents[2]
@@ -32,6 +39,7 @@ def exercise(private):
         "scripts/dev/agent-cleanup.py",
         "scripts/dev/agent_cleanup_cache.py",
         "scripts/dev/agent_cleanup_state.py",
+        "scripts/dev/agent_lead_message.py",
         "scripts/dev/agent_session_review.py",
         "scripts/dev/session-digest.py",
         "scripts/dev/lead-merge",
@@ -310,6 +318,7 @@ if __name__ == "__main__":
         assert Path(cli).is_absolute() and shutil.which("paseo") is None
         command(cli, "daemon", "config", "set", "daemon.listen", str(private / "paseo.sock"))
         command(cli, "daemon", "config", "set", "daemon.relay.enabled", "false")
+        assert_lead_delivery(private)
         try:
             command(cli, "start", "--timeout", "25")
             exercise(private)

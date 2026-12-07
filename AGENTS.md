@@ -24,7 +24,7 @@ Prefix `nix develop -c`.
 
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Message the lead privately only for review, owner decisions or completion. Send one line: `Awaiting owner approval. <artifact>`, review verdict plus required fix and evidence path, or blocker plus decision needed. For completed changes send only `just handoff-ready` output after gates and trailers. Put supporting detail in the artifact or commit. Coordinate paths and slots directly with their owners. Only the lead contacts the owner or uses user-input tools.
+- Message the lead privately only for review, owner decisions or completion. Send one line: `Awaiting owner approval. <artifact>`, review verdict plus required fix and evidence path, or blocker plus decision needed. For completed changes run `just handoff-ready` after gates and trailers; it delivers its line to the lead. Resend that line only when it prints `Lead delivery failed`. Message agents by Paseo agent ID through Paseo `send_agent_prompt`; Claude `SendMessage` cannot reach other providers. Put supporting detail in the artifact or commit. Coordinate paths and slots directly with their owners. Only the lead contacts the owner or uses user-input tools.
 
 ## Rules
 

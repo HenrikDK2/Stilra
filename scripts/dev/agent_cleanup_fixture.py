@@ -87,3 +87,39 @@ def review_sessions(repo, workspace, name, sha, outstanding=()):
     }
     report.write_text(json.dumps(notes))
     command("just", "session-review", "test/" + name, sha, str(report), cwd=repo)
+
+
+def assert_lead_delivery(private):
+    """Handoff lines reach the parent agent through the Paseo CLI, never by session name."""
+    from agent_lead_message import deliver
+
+    calls = private / "paseo-calls"
+    stub = private / "paseo-stub"
+    stub.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, sys\n"
+        f"open({str(calls)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "parent = os.environ.get('STUB_PARENT')\n"
+        "print(json.dumps({'ParentAgentId': parent} if sys.argv[1] == 'inspect' else {}))\n"
+    )
+    stub.chmod(0o755)
+    saved = {key: os.environ.get(key) for key in ("PASEO_CLI", "PASEO_AGENT_ID", "STUB_PARENT")}
+    os.environ.update(PASEO_CLI=str(stub), PASEO_AGENT_ID="worker", STUB_PARENT="lead")
+
+    try:
+        deliver("Merge ready. abc")
+        del os.environ["STUB_PARENT"]
+        deliver("Merge ready. def")
+        sent = [json.loads(line) for line in calls.read_text().splitlines()]
+        assert [call[:2] for call in sent] == [
+            ["inspect", "worker"],
+            ["send", "lead"],
+            ["inspect", "worker"],
+        ], sent
+        assert sent[1][2:7] == ["--prompt", "Merge ready. abc", "--behavior", "queue", "--no-wait"]
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value

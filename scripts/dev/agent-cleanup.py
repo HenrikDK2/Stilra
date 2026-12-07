@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from agent_lead_message import deliver
 from agent_session_review import record_reviews
 
 from agent_cleanup_state import (
@@ -322,14 +323,14 @@ def main(command, *args):
                 except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
                     print(f"Cleanup registration deferred: {error}", file=sys.stderr)
 
-                print(f"Merge ready. {sha}")
+                return f"Merge ready. {sha}"
             else:
                 evidence = Path(args[0]).read_text().strip()
 
                 if not evidence or oid(HANDOFF + branch) or not register(branch, sha, evidence):
                     raise ValueError("review requires evidence and a single managed assignment")
 
-                print(f"Review ready. {RECORD + branch}")
+                return f"Review ready. {RECORD + branch}"
         elif command == "session-review":
             branch, sha, evidence = args
             ref = RECORD + branch
@@ -369,6 +370,11 @@ def main(command, *args):
 
 if __name__ == "__main__":
     try:
-        main(*sys.argv[1:])
+        line = main(*sys.argv[1:])
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         sys.exit(f"Assignment cleanup: {error}")
+
+    # Deliver after releasing the assignment lock; delivery never blocks the handoff.
+    if line:
+        print(line, flush=True)
+        deliver(line)
