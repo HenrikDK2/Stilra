@@ -34,18 +34,66 @@ impl Image {
         );
     }
 
-    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
-        let stride = w as usize * 4;
-
-        if surface.pixels.len() != stride * h as usize {
-            surface.pixels = PixelStorage::new(stride * h as usize)
+    fn resize_pixels(&self, pixels: &mut PixelStorage, len: usize, full_host_copy: bool) {
+        if pixels.len() == len {
+            return;
         }
 
+        if full_host_copy && self.map.is_none() && matches!(&self.format, b"AR24" | b"XR24") {
+            pixels.resize_for_full_overwrite(len);
+        } else {
+            *pixels = PixelStorage::new(len);
+        }
+    }
+
+    fn copy_packed_host_rows(
+        &self,
+        pixels: &mut PixelStorage,
+        solid_rows: &mut [Option<[u8; 4]>],
+        rect: Rect,
+        stride: usize,
+        copied: Option<(&[u8], usize)>,
+    ) -> bool {
+        let Some((source, pitch)) = copied else {
+            return false;
+        };
+
+        if self.map.is_some()
+            || self.inverted
+            || !matches!(&self.format, b"AR24" | b"XR24")
+            || pitch != stride
+            || rect.x != 0
+            || rect.w as usize * 4 != stride
+        {
+            return false;
+        }
+
+        let rows = rect.y as usize..(rect.y + rect.h) as usize;
+
+        // These rows are replaced in full, so any cached solid colors can be discarded.
+        if let Some(colors) = solid_rows.get_mut(rows.clone()) {
+            colors.fill(None);
+        }
+
+        let bytes = rows.start * stride..rows.end * stride;
+        pixels[bytes.clone()].copy_from_slice(&source[bytes]);
+
+        true
+    }
+
+    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
+        let stride = w as usize * 4;
         let copied = surface
             .dma
             .active_copy
             .as_ref()
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
+
+        self.resize_pixels(
+            &mut surface.pixels,
+            stride * h as usize,
+            new_image && copied.is_some(),
+        );
         let _readback = copied.and_then(|_| self.profile_readback(surface.id));
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
@@ -89,17 +137,17 @@ impl Image {
                 continue;
             }
 
-            for y in rect.y..rect.y + rect.h {
-                let row = &mut surface.pixels[y as usize * stride..(y as usize + 1) * stride];
-
-                if let Some(color) = surface
-                    .solid_rows
-                    .get_mut(y as usize)
-                    .and_then(Option::take)
-                {
-                    row.as_chunks_mut::<4>().0.fill(color);
-                }
+            if self.copy_packed_host_rows(
+                &mut surface.pixels,
+                &mut surface.solid_rows,
+                rect,
+                stride,
+                copied,
+            ) {
+                continue;
             }
+
+            expand_solid_rows(&mut surface.pixels, &mut surface.solid_rows, rect, stride);
 
             // One kernel copy per rectangle: a call per row costs a syscall per row,
             // 3.5 ms for a 1080p frame.
@@ -156,6 +204,20 @@ impl Image {
         }
 
         ok
+    }
+}
+
+fn expand_solid_rows(
+    pixels: &mut PixelStorage,
+    colors: &mut [Option<[u8; 4]>],
+    rect: Rect,
+    stride: usize,
+) {
+    for y in rect.y as usize..(rect.y + rect.h) as usize {
+        if let Some(color) = colors.get_mut(y).and_then(Option::take) {
+            let row = &mut pixels[y * stride..(y + 1) * stride];
+            row.as_chunks_mut::<4>().0.fill(color);
+        }
     }
 }
 
