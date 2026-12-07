@@ -215,7 +215,7 @@ impl<'a> Scene<'a> {
             picture.alpha = false;
         }
 
-        picture.border_width = (picture.border_width * target.w / source.w).max(1);
+        picture.outline = picture.outline.preview(source.w, target.w);
         draw(
             surface,
             picture,

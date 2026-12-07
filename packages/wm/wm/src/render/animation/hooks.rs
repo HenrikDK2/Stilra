@@ -145,6 +145,11 @@ impl Animations {
         let to = surface.outline_color(active);
         self.fades.retain(|f| f.id != surface.id);
 
+        if surface.tiled_outline {
+            surface.border_color = to;
+            return false;
+        }
+
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
                 self.fades.push(Fade {

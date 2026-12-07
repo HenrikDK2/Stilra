@@ -28,6 +28,7 @@ use fill::{clear_around, fill};
 pub(crate) use fill::{edges, strips};
 
 mod limited;
+pub(crate) mod outline;
 pub(crate) mod overview;
 mod pad;
 mod paint;
@@ -113,11 +114,11 @@ impl State {
                     }
 
                     // Animated windows blend and move; they never cover.
-                    if s.visual.is_some() {
+                    if s.visual.is_some() || paint::uses_rounded_outline(s) {
                         return false;
                     }
 
-                    let opaque_border = !s.border || s.border_color[3] == 255;
+                    let opaque_border = !s.border || outline::Outline::color(s)[3] == 255;
 
                     if !EFFECTS
                         && s.stack_root.is_some()
@@ -250,6 +251,8 @@ impl State {
                             || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
                         paint::<EFFECTS>(&mut self.frame, stride, s, tile, area, under, prepared);
                     }
+
+                    paint::rounded_outline(&mut self.frame, stride, s, tile, area);
 
                     painted = Some(painted.map_or(area, |prev| prev.union(area)));
                 }

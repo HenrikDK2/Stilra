@@ -31,6 +31,7 @@ pub(super) struct Source<'a> {
     content: Rect,
     buffer: Rect,
     border: Option<Pixel>,
+    outline: crate::render::outline::Outline,
     opaque: bool,
     filtered: bool,
     filter_area: Rect,
@@ -50,6 +51,7 @@ impl<'a> Source<'a> {
             border: surface
                 .border
                 .then(|| crate::render::fill::premultiplied(surface.outline.inactive)),
+            outline: crate::render::outline::Outline::for_surface(surface, surface.rect.unwrap()),
             opaque: surface.full_opacity(),
             filtered: surface.effects.blur != 0 || surface.effects.frost != 0,
             filter_area: content.clip(buffer),
@@ -83,25 +85,31 @@ impl<'a> Source<'a> {
             return;
         }
 
-        if !contains(self.content, x, y) {
-            // The focus highlight belongs to the final border paint.
-            if let Some(pixel) = self.border {
-                if pixel[3] == 255 {
-                    *out = pixel;
-                } else {
-                    stilra_sys::opacity::blend(
-                        std::slice::from_mut(out),
-                        std::slice::from_ref(&pixel),
-                        stilra_sys::opacity::Backdrop::Frame,
-                        100,
-                        true,
-                    );
-                }
-            }
+        let inside = contains(self.content, x, y);
 
-            return;
+        if inside {
+            self.sample_content(x, y, out);
         }
 
+        // The focus highlight belongs to the final border paint.
+        if let Some(pixel) = self.border
+            && if self.outline.rounded() {
+                self.outline.covers(x, y)
+            } else {
+                !inside
+            }
+        {
+            stilra_sys::opacity::blend(
+                std::slice::from_mut(out),
+                std::slice::from_ref(&pixel),
+                stilra_sys::opacity::Backdrop::Frame,
+                100,
+                true,
+            );
+        }
+    }
+
+    fn sample_content(&self, x: i32, y: i32, out: &mut Pixel) {
         let surface = self.surface;
         let (column, row) = (x - self.buffer.x, y - self.buffer.y);
 

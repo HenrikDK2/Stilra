@@ -78,10 +78,26 @@ pub struct Desktop {
 }
 
 impl Desktop {
-    /// Windows the compositor has announced and not closed.
+    /// Open windows eligible for the dock.
     pub fn window_count(&self) -> usize {
         self.windows.len()
     }
+
+    fn remove_window(&mut self, id: &ObjectId) {
+        if let Some(window) = self.windows.remove(id) {
+            self.window_icons.changed = true;
+            self.prune_running_image(&window.app);
+            self.changed = true;
+        }
+    }
+}
+
+/// System-owned prompts use their own focus and dismissal paths.
+fn dock_eligible(app_id: &str) -> bool {
+    !matches!(
+        app_id,
+        "stilra-polkit" | "stilra-network-secret" | "stilra-ssh-askpass"
+    )
 }
 
 impl Workspaces for Desktop {
@@ -235,6 +251,12 @@ impl Dispatch<Window, ()> for State {
             }
             window::Event::Done => {
                 let pending = desktop.pending_windows.entry(handle.id()).or_default();
+
+                if !dock_eligible(&pending.app) {
+                    desktop.remove_window(&handle.id());
+                    return;
+                }
+
                 let committed = desktop.windows.entry(handle.id()).or_default();
                 desktop.window_icons.changed |= committed.app != pending.app;
 
@@ -257,14 +279,8 @@ impl Dispatch<Window, ()> for State {
                 desktop.changed = true;
             }
             window::Event::Closed => {
-                desktop.window_icons.changed = true;
                 desktop.pending_windows.remove(&handle.id());
-
-                if let Some(window) = desktop.windows.remove(&handle.id()) {
-                    desktop.prune_running_image(&window.app);
-                }
-
-                desktop.changed = true;
+                desktop.remove_window(&handle.id());
                 handle.destroy();
             }
             _ => {}

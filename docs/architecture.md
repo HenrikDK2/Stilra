@@ -20,6 +20,7 @@ packages/<component>/<crate>/
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
       src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing
+      src/render/outline.rs  client corner inference and shared outline geometry
       src/render/gpu/profile_jobs.rs  Vulkan submit identity and joined GPU timing events
       src/render/gpu/profile_probe.rs  Private headless GPU profile perturbations
       src/render/gpu/staging.rs  Idle Vulkan upload staging reclamation
@@ -226,6 +227,7 @@ libs/                shared libraries
       stilra_profile/services.py  observed service stages and process, request and surface joins
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
+    focus_geometry.py  focus marks and floating outlines in recorded frames
     panel_sections.py  Quick Settings section and full dashboard interactions
     panel_calendar.py  Calendar input, frost and reversible reveal interactions
     panel_resources.py  Quick Settings resource readings and private kernel counters
