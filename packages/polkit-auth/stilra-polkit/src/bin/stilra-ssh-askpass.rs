@@ -1,4 +1,4 @@
-use std::{cell::Cell, io::Write, ops::ControlFlow, process::ExitCode};
+use std::{cell::Cell, fs::File, io::Write, ops::ControlFlow, os::fd::AsFd, process::ExitCode};
 use stilra_app::{
     Size,
     overlay::{Input, Overlay},
@@ -175,12 +175,17 @@ fn run() -> Option<()> {
         return None;
     }
 
-    let mut output = std::io::stdout().lock();
-    let reply = if confirm { "yes" } else { model.field.value() };
-    output.write_all(reply.as_bytes()).ok()?;
-    output.write_all(b"\n").ok()?;
+    // Write directly to OpenSSH's descriptor without buffering the secret in Stdout.
+    let mut output = File::from(std::io::stdout().as_fd().try_clone_to_owned().ok()?);
 
-    output.flush().ok()
+    if confirm {
+        output.write_all(b"yes\n").ok()
+    } else {
+        model
+            .field
+            .consume(|field| field.input().submit(&mut output))
+            .ok()
+    }
 }
 
 fn main() -> ExitCode {
