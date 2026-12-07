@@ -2,6 +2,47 @@ use super::structure_type::*;
 use super::*;
 
 layout! {
+    #[s_type(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES)]
+    struct TimelineFeatures(size 24, align 8) {
+        s_type: u32 = 0,
+        p_next: *mut std::ffi::c_void = 8,
+        timeline_semaphore: u32 = 16,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO)]
+    struct SemaphoreTypeInfo(size 32, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        semaphore_type: u32 = 16,
+        initial_value: u64 = 24,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO)]
+    struct TimelineSubmitInfo(size 48, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        wait_count: u32 = 16,
+        waits: *const u64 = 24,
+        signal_count: u32 = 32,
+        signals: *const u64 = 40,
+    }
+}
+
+layout! {
+    #[s_type(VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO)]
+    struct SemaphoreSignalInfo(size 32, align 8) {
+        s_type: u32 = 0,
+        p_next: *const std::ffi::c_void = 8,
+        semaphore: Handle = 16,
+        value: u64 = 24,
+    }
+}
+
+layout! {
     #[s_type(VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO)]
     struct CommandPoolCreateInfo(size 24, align 8) {
         s_type: u32 = 0,

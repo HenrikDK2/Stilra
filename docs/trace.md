@@ -50,28 +50,52 @@ after a successful `kms_compose`. GPU records join by process generation and
 
 | Chrome event | arg0 | arg1 | arg2 | arg3 |
 | --- | --- | --- | --- | --- |
-| `gpu-job-submit` | submit ID | frame ID | submit site ID | imported wait count |
+| `gpu-job-submit` | submit ID | frame ID | submit site ID | semaphore wait count |
 | `gpu-job-export` | submit ID | 0 | 0 | 0 |
 | `gpu-job-fence` | submit ID | kernel signal ns or 0 | 0 | 0 |
 | `gpu-job-dependency` | submit ID | surface ID | kernel signal ns or 0 | wait stage mask |
+| `gpu-job-test-dependency` | submit ID | host signal call start ns | host signal call end ns | wait stage mask |
 | `gpu-job-pass` | submit ID | packed pass and surface IDs | raw start tick | raw end tick |
 | `gpu-job-pass-clock` | submit ID | packed pass and surface IDs | endpoint uncertainty ns | duration ns |
 | `gpu-job-memory` | submit ID | heap index | estimated usage bytes | estimated budget bytes |
+| `gpu-job-allocation` | submit ID | backing bytes | 0 | 0 |
+| `gpu-job-submit-delay` | submit ID | 0 | 0 | 0 |
 | `gpu-pipeline-create` | submit ID or 0 | 0 | 0 | 0 |
 | `gpu-pipeline-cache` | submit ID or 0 | cache hit (0 or 1) | Vulkan format | DRM modifier |
 
 Submit site IDs are 1 for `record_and_submit` via `Uploads::tuned_output`,
 2 via `hdr::submit` for standard output and 3 via `hdr::submit` for HDR.
 Pass IDs occupy the high 32 bits and surface IDs the low 32 bits. The decoder
-table is `gpu_clients.GPU_JOB_PASSES`. The submit interval measures
+table is `gpu_jobs.GPU_JOB_PASSES`. Raw pass timestamps use GPU ticks and
+carry the device-relative duration in nanoseconds. The submit interval measures
 `vkQueueSubmit`, export measures `vkGetSemaphoreFdKHR`, and the fence point
 marks host dispatch. A dependency interval starts when the import path finds
 the fence unsignaled and ends at the recorded kernel signal when available.
+The private headless dependency probe instead holds the top-of-pipe stage
+with a timeline semaphore and records the host signal call bounds.
 
-`gpu_clients.write_evidence(directory, events, capture, session, loss)` consumes
+`gpu_clients.write_evidence(directory, events, capture, session, loss, *, producers=None)` consumes
 these compositor events and writes `gpu.evidence.json`. Evidence kinds use the
 same event names. Associations use `submit_id`, `frame_id` and the owning
-process generation. Submit records expose `args.submit_site` for stack lookup.
+process generation. If `capture.process_start_ticks` is absent, the writer
+uses the `producers["wm.trace.json"]` PID and start-ticks pair for the matching
+`capture.wm_pid`. Submit records expose `args.submit_site_id`,
+`args.submit_site`, `args.dependency_count` and
+`args.submit_to_gpu_start_ns` and `args.submit_to_gpu_start_uncertainty_ns`
+when calibrated. Queue start refers to the first recorded device timestamp.
+Pass records expose
+`args.pass_name`, `args.surface_id` and raw `args.start_tick` and
+`args.end_tick` when uncalibrated. The calibrated output interval carries
+`args.completion_ns` at its endpoint. Fence records expose `args.signal_ns`
+and `args.signal_to_wake_ns`. Dependency records expose `args.surface_id`,
+`args.signal_ns`, `args.stage_mask` and `args.pending_after_submit_ns`.
+The probe exposes `args.signal_lower_bound_ns`, `args.signal_upper_bound_ns`
+and `args.stage_mask`.
+Memory records expose `args.heap_index`, `args.estimated_usage_bytes` and
+`args.estimated_budget_bytes`. Allocation records expose `args.allocated_bytes`.
+Pipeline cache records expose `args.hit`, `args.format` and `args.modifier`
+for the compositor's pipeline lookup. Driver shader-cache feedback is
+unavailable. The heap samples carry the driver's estimates when supported.
 
 ## Legacy event stream
 

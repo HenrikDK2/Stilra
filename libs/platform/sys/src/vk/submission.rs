@@ -1,6 +1,7 @@
 use super::ffi::*;
-use super::timestamps::{GpuTiming, Queries};
-use super::{Canvas, QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
+use super::profile_wait::ProbeWait;
+use super::timestamps::{GpuSubmitTiming, GpuTiming, Queries, SubmitDiagnostics};
+use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
@@ -12,13 +13,6 @@ const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 /// `VK_TRUE` for `waitAll` in `vkWaitForFences`.
 const WAIT_ALL: u32 = 1;
 const VK_NOT_READY: i32 = 1;
-
-#[derive(Default)]
-struct Timing {
-    fence_check_ns: u64,
-    submit_ns: u64,
-    export_ns: u64,
-}
 
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
@@ -34,9 +28,11 @@ pub(super) struct Submission {
     pending: bool,
     /// The event loop has checked completion after the exported fence signaled.
     confirmed: bool,
-    timing: Option<Timing>,
+    pub(super) timing: Option<SubmitDiagnostics>,
     queries: Option<Queries>,
     profile_gpu: bool,
+    job_timing: Option<GpuSubmitTiming>,
+    pub(super) probe_wait: Option<ProbeWait>,
 }
 
 impl Submission {
@@ -53,6 +49,8 @@ impl Submission {
             timing: None,
             queries: None,
             profile_gpu: false,
+            job_timing: None,
+            probe_wait: None,
         };
 
         slot.allocate()?;
@@ -154,6 +152,8 @@ impl Submission {
             )?;
         }
 
+        self.probe_wait = None;
+
         if self.profile_gpu {
             if let Some(queries) = &mut self.queries {
                 queries.begin(self.command);
@@ -202,6 +202,15 @@ impl Submission {
         }
     }
 
+    pub fn gpu_submit_timing(&self) -> Option<GpuSubmitTiming> {
+        let timing = self.job_timing?;
+        (self.pending && timing.exported_ns != 0).then_some(timing)
+    }
+
+    pub fn profile_gpu_jobs(&mut self, enabled: bool) {
+        self.job_timing = enabled.then(GpuSubmitTiming::default);
+    }
+
     /// Ends recording and submits. The returned sync_file signals on completion.
     pub fn submit(&mut self) -> Result<OwnedFd> {
         self.submit_waiting(&[], &[])
@@ -214,7 +223,7 @@ impl Submission {
 
         self.gpu_boundary("gpu-output");
         let dev = &self.graphics.device;
-        let info = SubmitInfo {
+        let mut info = SubmitInfo {
             wait_semaphore_count: waits.len() as u32,
             p_wait_semaphores: waits.as_ptr(),
             p_wait_dst_stage_mask: stages.as_ptr(),
@@ -224,6 +233,15 @@ impl Submission {
             p_signal_semaphores: &self.semaphore,
             ..Default::default()
         };
+
+        let mut wait_info = self
+            .probe_wait
+            .as_ref()
+            .map(|probe| probe.wait_info(waits, stages));
+
+        if let Some(wait_info) = &mut wait_info {
+            wait_info.attach(&mut info);
+        }
 
         let export = SemaphoreGetFdInfoKHR {
             semaphore: self.semaphore,
@@ -237,22 +255,42 @@ impl Submission {
             timing.submit_ns = crate::time::monotonic_ns();
         }
 
-        if self.profile_gpu
-            && let Some(queries) = &mut self.queries
-        {
-            queries.submitted();
-        }
-
         // SAFETY: callers end active render passes before submit. Slot owns all sync objects.
         unsafe {
             check((dev.functions.end)(self.command), "vkEndCommandBuffer")?;
+            let queries = self.queries.as_mut().filter(|_| self.profile_gpu);
+            let submit_ns =
+                (queries.is_some() || self.job_timing.is_some()).then(crate::time::monotonic_ns);
+
+            if let Some(queries) = queries {
+                queries.submitted_ns = submit_ns.unwrap();
+            }
+
+            if let Some(timing) = &mut self.job_timing {
+                timing.submit_ns = submit_ns.unwrap();
+                timing.dependencies = info.wait_semaphore_count as usize;
+            }
+
             check(
                 (dev.functions.submit)(dev.queue, 1, &info, self.fence),
                 "vkQueueSubmit",
             )?;
+
+            if let Some(timing) = &mut self.job_timing {
+                timing.queued_ns = crate::time::monotonic_ns();
+            }
+
             self.pending = true;
 
+            if let Some(probe) = &self.probe_wait {
+                probe.signal(self.job_timing.as_mut())?;
+            }
+
             if let Some(timing) = &mut self.timing {
+                timing.export_ns = crate::time::monotonic_ns();
+            }
+
+            if let Some(timing) = &mut self.job_timing {
                 timing.export_ns = crate::time::monotonic_ns();
             }
 
@@ -260,6 +298,10 @@ impl Submission {
                 (dev.functions.export)(dev.device, &export, &mut fd),
                 "vkGetSemaphoreFdKHR",
             )?;
+
+            if let Some(timing) = &mut self.job_timing {
+                timing.exported_ns = crate::time::monotonic_ns();
+            }
         }
 
         // A SYNC_FD export can return -1 for already completed work. Private
@@ -318,22 +360,6 @@ impl Submission {
         check(status, "vkGetFenceStatus")?;
 
         Ok(true)
-    }
-}
-
-impl Canvas {
-    /// Time fence readiness, CPU submission and fence export for the next frame.
-    pub fn start_submission_timing(&mut self) {
-        self.slot.timing = Some(Timing::default());
-    }
-
-    /// Stop timing and, if export was reached, return the fence check duration
-    /// and the monotonic times before submission and before export, all in ns.
-    pub fn take_submission_timing(&mut self) -> Option<(u64, u64, u64)> {
-        let timing = self.slot.timing.take()?;
-        let boundaries = (timing.fence_check_ns, timing.submit_ns, timing.export_ns);
-
-        (timing.export_ns != 0).then_some(boundaries)
     }
 }
 

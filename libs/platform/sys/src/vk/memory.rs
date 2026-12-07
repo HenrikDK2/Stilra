@@ -51,6 +51,11 @@ pub struct HeapMemory {
 }
 
 impl Canvas {
+    /// Create an independent offscreen attachment on the canvas device.
+    pub fn offscreen_target(&self, width: u32, height: u32) -> std::io::Result<OutputTarget> {
+        OutputTarget::new(self.target.graphics.clone(), width, height)
+    }
+
     /// Sample retained renderer storage without allocating or waiting for the queue.
     pub fn memory(&self) -> CanvasMemory {
         let swapchain = self.chain.iter().flatten().chain(&self.pq_chain);
@@ -114,5 +119,12 @@ impl Canvas {
                 budget: budget.budget[index],
             },
         )
+    }
+}
+
+impl OutputTarget {
+    /// Device allocation backing this attachment, including driver padding.
+    pub fn allocation_bytes(&self) -> usize {
+        self.allocation_bytes
     }
 }

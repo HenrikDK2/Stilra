@@ -171,6 +171,7 @@ scripts/journey/panel_tray.py
 scripts/journey/polkit_cases.py
 scripts/journey/portal_cases.py
 scripts/journey/profile_wrap.py
+scripts/journey/profile_gpu.py
 scripts/journey/pulse_case.py
 scripts/journey/screenshot.py
 scripts/journey/session_env.py
@@ -197,6 +198,7 @@ libs/support/profile/stilra_profile/contract.py
 libs/support/profile/stilra_profile/evidence.py
 libs/support/profile/stilra_profile/frame_misses.py
 libs/support/profile/stilra_profile/gpu_clients.py
+libs/support/profile/stilra_profile/gpu_jobs.py
 libs/support/profile/stilra_profile/gpu_state.py
 libs/support/profile/stilra_profile/memory.py
 libs/support/profile/stilra_profile/metadata.py

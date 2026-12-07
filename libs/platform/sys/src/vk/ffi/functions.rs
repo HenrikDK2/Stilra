@@ -125,6 +125,10 @@ dispatch!(Global {
     create: "vkCreateInstance"(*const InstanceCreateInfo, Alloc, *mut Handle) -> i32,
 });
 
+dispatch!(TimelineFns {
+    signal: "vkSignalSemaphore"(Handle, *const SemaphoreSignalInfo) -> i32,
+});
+
 dispatch!(InstanceDestroy {
     destroy: "vkDestroyInstance"(Handle, Alloc) -> (),
 });

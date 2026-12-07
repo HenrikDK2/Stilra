@@ -47,7 +47,12 @@ pub use pipelines::QuadPipelines;
 use std::io::{Error, Result};
 use std::ptr::{from_mut, from_ref, null, null_mut};
 pub use target::OutputTarget;
-pub use timestamps::GpuTiming;
+pub use timestamps::{GpuSubmitTiming, GpuTiming};
+mod profile_fences;
+pub use profile_fences::fence_signal_ns;
+mod pipeline_timing;
+mod profile_wait;
+pub use pipeline_timing::{PipelineTiming, profile_pipelines};
 pub use ycbcr::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Linux render-node st_rdev. Zero selects the CPU driver (lavapipe).
@@ -90,6 +95,7 @@ pub struct Device {
     /// Queue family of `queue`, with graphics and compute support.
     family: u32,
     timestamps: Option<timestamps::Support>,
+    profile_timeline: Option<TimelineFns>,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
     copy_supported: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
@@ -109,17 +115,27 @@ impl Device {
     /// Opens the device for `render_node`; zero selects lavapipe.
     /// See `Instance::select_device` for the selection criteria.
     pub fn open(render_node: DevT) -> Result<Self> {
+        Self::open_with_profile_wait(render_node, false)
+    }
+
+    /// Also enable the optional timeline for private profiler dependency probes.
+    /// ```
+    /// # fn open(node: u64) -> std::io::Result<()> {
+    /// let _device = stilra_sys::vk::Device::open_with_profile_wait(node, true)?;
+    /// # Ok(()) }
+    /// ```
+    pub fn open_with_profile_wait(render_node: DevT, profile_wait: bool) -> Result<Self> {
         if let Some(driver) = loader::Library::driver(render_node)
             && let Ok(device) = Instance::open(Some(driver))
-                .and_then(|instance| Self::open_on(instance, render_node))
+                .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
         {
             return Ok(device);
         }
 
-        Self::open_on(Instance::open(None)?, render_node)
+        Self::open_on(Instance::open(None)?, render_node, profile_wait)
     }
 
-    fn open_on(instance: Instance, render_node: DevT) -> Result<Self> {
+    fn open_on(instance: Instance, render_node: DevT, profile_wait: bool) -> Result<Self> {
         let selected = instance.select_device(render_node)?;
 
         let priority = 1.0;
@@ -147,7 +163,16 @@ impl Device {
         }
 
         // Y'CbCr sampling is optional: without it those buffers take the host copy.
-        let mut ycbcr = PhysicalDeviceSamplerYcbcrConversionFeatures::default();
+        let mut timeline = TimelineFeatures::default();
+        let mut ycbcr = PhysicalDeviceSamplerYcbcrConversionFeatures {
+            p_next: if profile_wait {
+                from_mut(&mut timeline).cast()
+            } else {
+                null_mut()
+            },
+            ..Default::default()
+        };
+
         let mut features = PhysicalDeviceFeatures2 {
             p_next: from_mut(&mut ycbcr).cast(),
             ..Default::default()
@@ -159,12 +184,13 @@ impl Device {
 
         let ycbcr_supported = ycbcr.sampler_ycbcr_conversion != 0;
         let enable = PhysicalDeviceSamplerYcbcrConversionFeatures {
-            sampler_ycbcr_conversion: 1,
+            sampler_ycbcr_conversion: ycbcr.sampler_ycbcr_conversion,
+            p_next: ycbcr.p_next,
             ..Default::default()
         };
 
         let info = DeviceCreateInfo {
-            p_next: if ycbcr_supported {
+            p_next: if ycbcr_supported || timeline.timeline_semaphore != 0 {
                 from_ref(&enable).cast()
             } else {
                 null()
@@ -194,6 +220,9 @@ impl Device {
             })?;
 
         let timestamps = timestamps::Support::new(&instance, device, &selected, calibrated);
+        let profile_timeline = (timeline.timeline_semaphore != 0)
+            .then(|| TimelineFns::load(instance.functions.device_proc, device).ok())
+            .flatten();
         let mut result = Self {
             modifier_fns: None,
             instance,
@@ -204,6 +233,7 @@ impl Device {
             queue: null_mut(),
             family: selected.family,
             timestamps,
+            profile_timeline,
             copy_supported: selected.copy_supported,
             ycbcr_supported,
             pool: null_mut(),

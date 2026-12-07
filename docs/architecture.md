@@ -18,6 +18,8 @@ packages/<component>/<crate>/
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
       src/handlers/desktop/panel/launch.rs  panel launch ID correlation with activation and X11 startup IDs
       src/render/gpu/compose.rs  Vulkan scene recording and compose stage timing
+      src/render/gpu/profile_jobs.rs  Vulkan submit identity and joined GPU timing events
+      src/render/gpu/profile_probe.rs  Private headless GPU profile perturbations
       src/render/gpu/staging.rs  Idle Vulkan upload staging reclamation
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain and copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
@@ -75,6 +77,9 @@ libs/                shared libraries
       src/device/monitor.rs  DRM readiness via kobject uevent netlink
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
       src/vk/memory.rs  Vulkan allocation tags and device heap budget
+      src/vk/profile_fences.rs  Nonblocking sync_file signal timestamps for Vulkan jobs
+      src/vk/profile_wait.rs  Timeline semaphore dependency probe for private journeys
+      src/vk/pipeline_timing.rs  Scoped Vulkan pipeline timing observer
     os/              lib `stilra-os`: XDG directories and path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
       src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
@@ -170,6 +175,7 @@ libs/                shared libraries
       stilra_profile/compare.py  paired profile diff and gate
       stilra_profile/evidence.py  capture identity and exit spool ingestion
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
+      stilra_profile/gpu_jobs.py  Joined queue, pass, dependency and budget records
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
@@ -185,6 +191,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_details.py  Files detail column text and sort probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
+    profile_gpu.py  GPU attribution through profiled terminal repaints
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers

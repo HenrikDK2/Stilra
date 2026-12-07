@@ -267,9 +267,15 @@ impl Canvas {
         ycbcr: (Ycbcr, bool),
     ) -> Result<Rc<YcbcrPipelines>> {
         let key = (format, modifier, ycbcr);
+        let timing = super::pipeline_timing::Measure::start();
         let mut cache = self.ycbcr.borrow_mut();
+        let cached = cache.iter().find(|(held, _)| *held == key);
 
-        if let Some((_, pipelines)) = cache.iter().find(|(held, _)| *held == key) {
+        if let Some(timing) = timing {
+            timing.finish(Some((cached.is_some(), format.raw(), modifier)));
+        }
+
+        if let Some((_, pipelines)) = cached {
             return Ok(pipelines.clone());
         }
 

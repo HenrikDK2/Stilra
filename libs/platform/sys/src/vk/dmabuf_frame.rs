@@ -4,6 +4,7 @@
 use super::dmabuf_texture::DmabufTexture;
 use super::external::{FOREIGN_FAMILY, import_wait};
 use super::ffi::*;
+use super::profile_fences::Dependency;
 use super::texture::{VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL, color_range};
 use super::ycbcr::YcbcrPipelines;
 use super::{QuadPipelines, Uploads, check};
@@ -14,7 +15,7 @@ use std::ptr::null;
 use std::rc::Rc;
 
 /// `VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT`: the only stage reading client images.
-const FRAGMENT_SHADER: u32 = 0x80;
+pub(super) const FRAGMENT_SHADER: u32 = 0x80;
 
 /// `VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT`.
 const BOTTOM_OF_PIPE: u32 = 0x2000;
@@ -86,6 +87,8 @@ pub(super) struct DmabufFrame {
     waiting: usize,
     /// Wait stage per waited semaphore; all `FRAGMENT_SHADER`.
     stages: Vec<u32>,
+    pub profile_dependencies: Vec<Dependency>,
+    pub profile: bool,
 }
 
 impl DmabufFrame {
@@ -94,6 +97,7 @@ impl DmabufFrame {
         self.entries.clear();
         self.stages.clear();
         self.waiting = 0;
+        self.profile_dependencies.clear();
     }
 
     /// Descriptor set of the dma-buf drawn as surface `id` this frame, and the
@@ -127,6 +131,7 @@ impl DmabufFrame {
         graphics: &Rc<QuadPipelines>,
         texture: &DmabufTexture,
         writes: WriteFence<'_>,
+        surface: u32,
     ) -> Result<()> {
         let fence = match writes {
             WriteFence::Implicit => export_sync_file(texture.0.fd(), Access::Read)?,
@@ -137,6 +142,13 @@ impl DmabufFrame {
         if sync_file_ready(fence.as_fd())? {
             return Ok(());
         }
+
+        let dependency =
+            (self.profile && self.profile_dependencies.len() < 32).then(|| Dependency {
+                surface,
+                observed_ns: crate::time::monotonic_ns(),
+                fence: fence.try_clone().ok(),
+            });
 
         if self.sync.is_none() {
             let device = &graphics.device;
@@ -180,6 +192,7 @@ impl DmabufFrame {
         )?;
         self.waiting += 1;
         self.stages.push(FRAGMENT_SHADER);
+        self.profile_dependencies.extend(dependency);
 
         Ok(())
     }
@@ -268,7 +281,7 @@ impl Uploads<'_> {
         let graphics = canvas.target.graphics.clone();
         canvas
             .dmabufs
-            .wait_for_writes(&graphics, texture, draw.writes)?;
+            .wait_for_writes(&graphics, texture, draw.writes, id)?;
 
         let image = &texture.0.image;
         let barrier = ImageMemoryBarrier {
