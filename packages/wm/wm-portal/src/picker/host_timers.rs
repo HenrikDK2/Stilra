@@ -1,6 +1,6 @@
 //! Thumbnail subscriptions and deadlines for thumbnail pacing, consent arming,
 //! and releasing idle overlay buffers.
-use super::{host::Host, images::Subject, model::Tab, thumbs};
+use super::{host::Host, images::Subject, layout::Layout, model::Tab, thumbs};
 use std::time::{Duration, Instant};
 use stilra_app::PixelCanvas;
 
@@ -13,20 +13,30 @@ impl Host {
 
         let catalog = &link.state.feed.catalog;
 
-        let wanted: Vec<Subject> = match (active.surface.is_some(), active.model.tab) {
-            (false, _) | (_, Tab::Region) => Vec::new(),
-            (true, Tab::Windows) => catalog
-                .toplevels
-                .iter()
-                .filter(|toplevel| !toplevel.excluded())
-                .map(|toplevel| Subject::Window(toplevel.handle))
-                .collect(),
-            (true, Tab::Screens) => catalog
-                .outputs
-                .iter()
-                .map(|output| Subject::Output(output.name.clone()))
-                .collect(),
-        };
+        let wanted = active.surface.as_ref().map_or_else(Vec::new, |surface| {
+            let size = surface.size();
+            let model = &active.model;
+            let layout = Layout::new(size.width as i32, size.height as i32, model, catalog);
+            let visible = layout
+                .grid
+                .visible(model.item_count(catalog), layout.scroll);
+
+            match model.tab {
+                Tab::Windows => {
+                    let cards = model.cards(catalog);
+                    cards[visible]
+                        .iter()
+                        .filter(|card| !card.toplevel.excluded())
+                        .map(|card| Subject::Window(card.toplevel.handle))
+                        .collect()
+                }
+                Tab::Screens => catalog.outputs[visible]
+                    .iter()
+                    .map(|output| Subject::Output(output.name.clone()))
+                    .collect(),
+                Tab::Region => Vec::new(),
+            }
+        });
 
         let queue = link.queue.handle();
 

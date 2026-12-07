@@ -49,10 +49,6 @@ impl<'a> Painter<'a> {
         self.ui.widgets(self.text, self.theme)
     }
 
-    pub fn clip(&mut self, rect: Rect) {
-        self.ui.set_clip(rect);
-    }
-
     // Inherent so callers may pass `self.theme` colors while borrowing `self`.
     pub fn fill(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
         self.ui.fill(rect, radius, rgba);
@@ -80,15 +76,5 @@ impl<'a> Painter<'a> {
         rgba: Rgba,
     ) -> i32 {
         self.brush().paragraph(text, style, area, max_lines, rgba)
-    }
-
-    /// 2 px focus outline, 2 px outside the widget.
-    pub fn focus_ring(&mut self, rect: Rect, radius: i32) {
-        self.brush().focus_ring(rect, radius);
-    }
-
-    /// Source-over tint of the hover overlay.
-    pub fn hover(&mut self, rect: Rect, radius: i32) {
-        self.ui.hover(rect, radius, self.theme);
     }
 }

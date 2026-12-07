@@ -48,7 +48,10 @@ impl Host {
                 && active.model.filtering
                 && paste.apply_if(&mut active.model.filter, |_| true, 256)
             {
-                active.model.scroll = 0;
+                if let Some(link) = &self.link {
+                    active.model.first_source(&link.state.feed.catalog);
+                }
+
                 redraw = true;
             } else if focused == Some(Kind::Bind)
                 && let Some(bind) = &mut self.bind
@@ -122,7 +125,7 @@ impl Host {
                 let handled = apply(&mut active.model.filter);
 
                 if handled && key.sym == 0x78 {
-                    active.model.scroll = 0;
+                    active.model.first_source(&link.state.feed.catalog);
                 }
 
                 handled
@@ -160,12 +163,18 @@ impl Host {
         match kind {
             Kind::Picker
                 if let Some(active) = &mut self.active
-                    && active.model.tab == Tab::Windows =>
+                    && active.model.tab == Tab::Windows
+                    && !active.model.options_open
+                    && self
+                        .link
+                        .as_ref()
+                        .is_some_and(|link| active.model.has_filter(&link.state.feed.catalog)) =>
             {
                 let handled = active.model.filter.pointer(text, pointer, now);
 
                 if handled {
                     active.model.filtering = true;
+                    active.model.zone = super::model::Zone::Grid;
                 }
 
                 handled

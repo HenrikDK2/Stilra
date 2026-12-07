@@ -1,272 +1,238 @@
-//! Picker dialog geometry for one model state; paint and hit testing share it.
+//! Picker geometry shared by painting and input.
 use super::{
     data::Catalog,
-    model::{Model, Setting, Tab},
-    ui::{dialog, widgets::segments},
+    model::{Model, Tab},
 };
 
-use stilra_ui::{Rect, ViewportGrid, widgets::DialogCard};
-
-use crate::grants::source::UltrawidePart;
-
-const DIALOG_SIZE: (i32, i32) = (1120, 760);
+use stilra_ui::{
+    Rect, ViewportGrid,
+    widgets::{DialogCard, PreviewTile, SettingsPopover},
+};
 
 pub struct Layout {
     pub card: DialogCard,
     pub dialog: Rect,
-    pub icon: Rect,
-    pub filter: Rect,
-    pub tabs: [Rect; 3],
+    pub title: Rect,
+    pub filter: Option<Rect>,
+    pub tabs: [Option<Rect>; 3],
     pub grid: ViewportGrid,
-    pub sources: Rect,
-    pub options: Rect,
-    pub thumb_height: i32,
     pub scroll: i32,
     pub max_scroll: i32,
-    /// Display tiles in catalog order (Screens tab).
-    pub displays: Vec<Rect>,
-    /// Ultrawide chips: output index, part, rectangle.
-    pub chips: Vec<(usize, UltrawidePart, Rect)>,
+    pub scrollbar: Rect,
+    pub chips: [Rect; 3],
     pub chips_label: Rect,
-    /// Region tab call to action.
     pub region_button: Rect,
-    /// Empty-state buttons, left to right.
     pub empty: [Rect; 3],
-    pub preview: Rect,
-    pub kv: Rect,
-    pub settings: Vec<(Setting, Rect)>,
-    pub footer: Rect,
-    pub remember: Rect,
+    pub options: Rect,
+    pub popup: SettingsPopover,
+    pub dropdown_bounds: Rect,
     pub cancel: Rect,
     pub primary: Rect,
 }
 
 impl Layout {
     pub fn new(width: i32, height: i32, model: &Model, catalog: &Catalog) -> Self {
-        let dialog = dialog::frame(width, height, DIALOG_SIZE, 12);
-        let card = DialogCard::within(dialog, dialog.height);
-        let compact = dialog.height < 500;
-        let pad = if compact { 12 } else { 20 };
-        let icon_size = if compact { 32 } else { 44 };
-        let header_height = if compact { 56 } else { 72 };
-        let inner = dialog.inset(pad);
-        let tabs_y = dialog.y + header_height;
-        let filter_width = (inner.width / 3).clamp(72, 220);
-        let tab_width = ((inner.width - filter_width - 12) / 3).clamp(1, 110);
-        let tabs = [0, 1, 2]
-            .map(|index| Rect::new(inner.x + index * (tab_width + 4), tabs_y, tab_width, 32));
-        let stack_footer = model.context.remember && inner.width < 510;
+        let bounds = Rect::new(0, 0, width, height);
 
-        let footer_height = if stack_footer {
-            76
-        } else if compact {
-            46
-        } else {
-            60
-        };
+        let split = model.tab == Tab::Screens && catalog.outputs.iter().any(|o| o.mode.ultrawide());
+        let Dimensions {
+            dialog_width,
+            grid_width,
+            grid_height,
+            row_height,
+            inset,
+            gap,
+            header,
+            footer,
+            columns,
+            compact,
+            chips_height,
+        } = dimensions(width, height, model.source_count(catalog), split);
+        let dialog_height = header + grid_height + chips_height + footer;
+        let card = DialogCard::centered(bounds, dialog_width, dialog_height);
+        let dialog = card.bounds();
+        let inner = dialog.inset(inset);
+        let title = Rect::new(inner.x, inner.y, inner.width, 32);
+        let tabs_y = dialog.y + header - 32 - gap;
+        let filter_on = model.tab == Tab::Windows && model.has_filter(catalog);
 
-        let footer = Rect::new(
-            dialog.x,
-            dialog.bottom() - footer_height,
-            dialog.width,
-            footer_height,
-        );
-        let body_top = tabs_y + 36 + pad;
-        let body_height = (footer.y - body_top - pad).max(1);
-        let side_width = (inner.width * 34 / 100).clamp(92, 320);
-        let side = Rect::new(
-            inner.right() - side_width,
-            body_top,
-            side_width,
-            body_height,
-        );
-        let left = Rect::new(
-            inner.x,
-            body_top,
-            (side.x - inner.x - pad).max(1),
-            body_height,
-        );
-        let columns = ((left.width + 10) / 156).clamp(1, 3);
-        let thumb_height = (left.width / columns * 9 / 16).clamp(44, 146);
-        let grid = ViewportGrid::in_rect(left)
-            .columns(columns)
-            .row_height(thumb_height + 61)
-            .gap(10);
-
-        let count = model.cards(catalog).len();
-        let max_scroll = grid.max_scroll(count);
-        let scroll = model.scroll.clamp(0, max_scroll);
-        let (displays, chips, chips_label) = screens(left, catalog);
-        let setting_count = model.visible_settings().len() as i32;
-        let row_limit = if compact { 24 } else { 34 };
-        let row_height = (side.height / setting_count.max(1)).clamp(14, row_limit);
-        let extra = (side.height - row_height * setting_count - 8).max(0);
-
-        let preview_height = if extra >= 66 {
-            (extra - 6).min(side.width * 9 / 16)
+        let filter_width = if filter_on {
+            (inner.width / 3).min(248)
         } else {
             0
         };
-
-        let facts_height = if extra >= preview_height + 66 { 60 } else { 0 };
-        let preview = Rect::new(side.x, side.y, side.width, preview_height);
-        let kv = Rect::new(side.x, preview.bottom() + 6, side.width, facts_height);
-
-        let settings_top = if preview_height > 0 {
-            kv.bottom() + 2
-        } else {
-            side.y
-        };
-
-        let (remember, cancel, primary) = actions(inner, footer, compact, stack_footer);
-        let empty_width = ((left.width - 12) / 3).clamp(1, 146);
-        let empty_row = left.place(3 * empty_width + 12, 32, 0.5, 0.72);
+        let filter =
+            filter_on.then(|| Rect::new(inner.right() - filter_width, tabs_y, filter_width, 32));
+        let tabs = modes(model, inner.x, tabs_y, inner.width - filter_width, compact);
+        let area = Rect::new(
+            dialog.x + (dialog.width - grid_width) / 2,
+            dialog.y + header,
+            grid_width,
+            grid_height,
+        );
+        let grid = ViewportGrid::in_rect(area)
+            .columns(columns)
+            .row_height(row_height)
+            .gap(gap);
+        let count = model.item_count(catalog);
+        let max_scroll = grid.max_scroll(count);
+        // Re-snap after configure or catalog changes alter the pixel pitch.
+        let scroll = grid.scroll_rows(count, 0, model.scroll_row);
+        let scrollbar = Rect::new(area.right() + 8, area.y, 6, area.height);
+        let action_y = inner.bottom() - 32;
+        let primary = Rect::new(inner.right() - 60, action_y, 60, 32);
+        let cancel = Rect::new(primary.x - 76, action_y, 68, 32);
+        let options = Rect::new(inner.x, action_y, 96, 32);
+        let popup = SettingsPopover::leading(
+            options,
+            bounds.inset(8),
+            model.visible_settings().len() as i32,
+            304,
+        );
+        let chips_label = Rect::new(inner.x, area.bottom() + 4, inner.width, 20);
+        let chip_width = ((inner.width - 16) / 3).clamp(1, 112);
+        let chips = [0, 1, 2].map(|i| {
+            Rect::new(
+                inner.x + i * (chip_width + 8),
+                chips_label.bottom(),
+                chip_width,
+                28,
+            )
+        });
+        let empty_width = ((area.width - 16) / 3).clamp(1, 146);
+        let empty_row = area.place(3 * empty_width + 16, 32, 0.5, 0.72);
 
         Self {
             card,
-            icon: Rect::new(inner.x, dialog.y + pad, icon_size, icon_size),
-            filter: Rect::new(inner.right() - filter_width, tabs_y, filter_width, 32),
             dialog,
+            title,
+            filter,
             tabs,
             grid,
-            sources: left,
-            options: side,
-            thumb_height,
             scroll,
             max_scroll,
-            displays,
+            scrollbar,
             chips,
             chips_label,
-            region_button: left.place(left.width.min(220), 34, 0.5, 0.76),
+            options,
+            popup,
+            dropdown_bounds: bounds.inset(8),
+            region_button: area.place(area.width.min(160), 32, 0.5, 0.68),
             empty: [0, 1, 2].map(|slot| {
-                let x = empty_row.x + slot * (empty_width + 6);
-
-                Rect::new(x, empty_row.y, empty_width, 32)
+                empty_row
+                    .offset(slot * (empty_width + 8), 0)
+                    .place(empty_width, 32, 0.0, 0.0)
             }),
-            preview,
-            kv,
-            settings: settings(model, side, settings_top, row_height),
-            remember,
             cancel,
             primary,
-            footer,
         }
     }
 
-    pub fn remember_cells(&self) -> Vec<Rect> {
-        segments(self.remember, 3)
+    pub fn paint_bounds(&self, model: &Model) -> Rect {
+        if !model.options_open {
+            return self.dialog;
+        }
+
+        let bounds = self.dialog.union(self.popup.area());
+
+        super::paint_side::active_menu(model, self)
+            .and_then(|(_, menu)| menu.menu_area())
+            .map_or(bounds, |area| bounds.union(area))
+    }
+
+    pub fn row_at(&self, scroll: i32) -> i32 {
+        self.grid.row_at(scroll)
     }
 }
 
-fn actions(inner: Rect, footer: Rect, compact: bool, stacked: bool) -> (Rect, Rect, Rect) {
-    let height = if compact { 32 } else { 38 };
-    let primary_width = (inner.width / 3).clamp(88, 132);
-    let cancel_width = if compact { 68 } else { 82 };
-    let y = footer.bottom() - (if compact { 7 } else { 11 }) - height;
-    let primary = Rect::new(inner.right() - primary_width, y, primary_width, height);
-    let cancel = Rect::new(primary.x - 8 - cancel_width, y, cancel_width, height);
+fn modes(model: &Model, x: i32, y: i32, width: i32, compact: bool) -> [Option<Rect>; 3] {
+    let count = Tab::ALL
+        .iter()
+        .filter(|&&tab| model.context.allows(tab))
+        .count() as i32;
+    let gap = if compact { 4 } else { 8 };
+    let width = ((width - gap * count) / count.max(1)).clamp(1, 76);
+    let mut next = x;
 
-    let remember = if stacked {
-        Rect::new(inner.x, footer.y + 4, inner.width, 30)
+    Tab::ALL.map(|tab| {
+        (count > 1 && model.context.allows(tab)).then(|| {
+            let slot = Rect::new(next, y, width, 32);
+            next += width + gap;
+            slot
+        })
+    })
+}
+
+struct Dimensions {
+    dialog_width: i32,
+    grid_width: i32,
+    grid_height: i32,
+    row_height: i32,
+    inset: i32,
+    gap: i32,
+    header: i32,
+    footer: i32,
+    columns: i32,
+    compact: bool,
+    chips_height: i32,
+}
+
+fn dimensions(width: i32, height: i32, total: usize, split: bool) -> Dimensions {
+    let (preferred, columns) = if width >= 1920 {
+        ((width * 68 / 100).min(1344), 4)
+    } else if width > 1330 {
+        ((width * 64 / 100).min(1024), 3)
+    } else if width >= 560 {
+        ((width * 64 / 100).clamp(480, 1024), 2)
     } else {
-        let width = (cancel.x - inner.x - 8).clamp(0, 290);
+        (width - 16, 1)
+    };
+    let preferred = preferred.min(width - 24).max(1);
+    let compact = height < 460 || width < 560;
+    let inset = if compact { 12 } else { 24 };
+    let gap = if compact { 8 } else { 16 };
+    let header = if compact { 100 } else { 128 };
+    let footer = if compact { 56 } else { 80 };
+    let rows = (total.div_ceil(columns as usize) as i32).clamp(1, 3);
+    let three = rows == 3;
+    let limit = height * if three { 92 } else { 80 } / 100;
+    let chips_height = if split { 56 } else { 0 };
+    let spacing = gap * (columns - 1);
+    let side_space = if three || compact { 0 } else { 32 };
+    let width_limit = (preferred - 2 * inset - spacing - side_space) / columns;
+    let row_limit = (limit - header - footer - chips_height - gap * (rows - 1)) / rows;
+    let tile_insets = 2 * PreviewTile::INSET;
+    let height_limit = (row_limit - PreviewTile::CHROME_HEIGHT) * 8 / 5 + tile_insets;
+    let available = width_limit.min(height_limit).min(312);
 
-        Rect::new(inner.x, y, width, height)
+    let tile = if available >= 24 {
+        available / 8 * 8
+    } else {
+        24
+    };
+    let row_height = (tile - tile_insets) * 5 / 8 + PreviewTile::CHROME_HEIGHT;
+    let grid_width = tile * columns + spacing;
+    let grid_height = rows * row_height + gap * (rows - 1);
+
+    let dialog_width = if three {
+        grid_width + 2 * inset
+    } else {
+        preferred
     };
 
-    (remember, cancel, primary)
-}
-
-/// Display tiles drawn to scale and the ultrawide chip row below them.
-fn screens(area: Rect, catalog: &Catalog) -> (Vec<Rect>, Vec<(usize, UltrawidePart, Rect)>, Rect) {
-    let modes = catalog.outputs.iter().map(|output| output.mode);
-    let left = modes.clone().map(|mode| mode.x).min().unwrap_or(0);
-    let top = modes.clone().map(|mode| mode.y).min().unwrap_or(0);
-    let right = modes
-        .clone()
-        .map(|mode| mode.x + mode.width as i32)
-        .max()
-        .unwrap_or(1);
-    let bottom = modes
-        .clone()
-        .map(|mode| mode.y + mode.height as i32)
-        .max()
-        .unwrap_or(1);
-    let has_ultrawide = catalog.outputs.iter().any(|output| output.mode.ultrawide());
-    let labels_height = if has_ultrawide { 68 } else { 22 };
-    let space = Rect::new(
-        area.x,
-        area.y,
-        area.width,
-        (area.height - labels_height).clamp(1, 300),
-    );
-    let scale = (space.width as f32 / (right - left).max(1) as f32)
-        .min(space.height as f32 / (bottom - top).max(1) as f32)
-        .min(0.5);
-    let origin = space.place(
-        ((right - left) as f32 * scale) as i32,
-        ((bottom - top) as f32 * scale) as i32,
-        0.5,
-        0.0,
-    );
-
-    let displays = modes
-        .map(|mode| {
-            Rect::new(
-                origin.x + ((mode.x - left) as f32 * scale) as i32,
-                origin.y + ((mode.y - top) as f32 * scale) as i32,
-                ((mode.width as f32 * scale) as i32 - 4).max(1),
-                ((mode.height as f32 * scale) as i32 - 4).max(1),
-            )
-        })
-        .collect();
-
-    let label = Rect::new(area.x, space.bottom() + 20, area.width, 16);
-    let mut chips = Vec::new();
-
-    if let Some(index) = catalog.outputs.iter().position(|o| o.mode.ultrawide()) {
-        for (slot, part) in [
-            UltrawidePart::Center,
-            UltrawidePart::Left,
-            UltrawidePart::Right,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let width = (area.width / 3).max(1);
-            chips.push((
-                index,
-                part,
-                Rect::new(
-                    area.x + slot as i32 * width,
-                    label.bottom() + 2,
-                    (width - 4).max(1),
-                    26,
-                ),
-            ));
-        }
+    Dimensions {
+        dialog_width,
+        grid_width,
+        grid_height,
+        row_height,
+        inset,
+        gap,
+        header,
+        footer,
+        columns,
+        compact,
+        chips_height,
     }
-
-    (displays, chips, label)
-}
-
-fn settings(model: &Model, side: Rect, top: i32, row_height: i32) -> Vec<(Setting, Rect)> {
-    model
-        .visible_settings()
-        .into_iter()
-        .enumerate()
-        .map(|(row, setting)| {
-            (
-                setting,
-                Rect::new(
-                    side.x,
-                    top + row as i32 * row_height,
-                    side.width,
-                    row_height,
-                ),
-            )
-        })
-        .collect()
 }
 
 impl Tab {

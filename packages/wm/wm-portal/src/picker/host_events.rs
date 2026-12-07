@@ -11,6 +11,7 @@ use super::{
     pointer,
     session::Event,
     surface::Kind,
+    ui::input::Key,
 };
 
 use crate::protocol::share::wm_share_consent_v1::Answer;
@@ -136,13 +137,7 @@ impl Host {
                     .consent
                     .pointer(size.width as i32, size.height as i32, pointer)
             }),
-            Event::Key(Kind::Picker, key) => {
-                let reply = self.with_picker(|model, catalog, layout, _| {
-                    keys::key(model, catalog, layout, &key)
-                });
-
-                self.reply(reply)
-            }
+            Event::Key(Kind::Picker, key) => self.picker_key(key),
             Event::Pointer(Kind::Picker, input) if self.field_pointer(Kind::Picker, input) => true,
             Event::Pointer(Kind::Picker, input) => {
                 let reply = self.with_picker(|model, catalog, layout, hover| {
@@ -170,6 +165,25 @@ impl Host {
                 self.region_reply(reply)
             }
         }
+    }
+
+    fn picker_key(&mut self, key: Key) -> bool {
+        use super::hit::Hit;
+
+        let reply = self.with_picker(|model, catalog, layout, hover| {
+            let reply = keys::key(model, catalog, layout, &key);
+
+            if reply == Reply::Redraw {
+                *hover = match *hover {
+                    Some(Hit::Grid | Hit::Card(_)) => Some(Hit::Grid),
+                    _ => None,
+                };
+            }
+
+            reply
+        });
+
+        self.reply(reply)
     }
 
     /// Runs `step` over the picker's model, catalog, layout and hover.

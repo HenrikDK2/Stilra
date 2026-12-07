@@ -1,4 +1,4 @@
-//! Dialog frame: centered glass panel on a scrim, with header separator.
+//! Dialog frame: centered glass panel on a scrim.
 use super::painter::Painter;
 use stilra_ui::Rect;
 
@@ -16,9 +16,5 @@ impl Painter<'_> {
     /// Opaque-enough glass: popover tint and a border.
     pub fn dialog(&mut self, rect: Rect) {
         self.brush().popover(rect, DIALOG_RADIUS, true);
-    }
-
-    pub fn separator(&mut self, rect: Rect) {
-        self.ui.line(rect, self.theme.separator);
     }
 }

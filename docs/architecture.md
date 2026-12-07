@@ -124,6 +124,7 @@ libs/                shared libraries
       src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
       src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
       src/widgets/workspace_preview.rs  miniature workspace window outlines
+      src/widgets/preview_tile.rs  selectable thumbnail with aspect-fit image and caption
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
@@ -173,6 +174,7 @@ libs/                shared libraries
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
+    sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, first window settle and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch

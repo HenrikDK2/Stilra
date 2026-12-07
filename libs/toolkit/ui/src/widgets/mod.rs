@@ -43,6 +43,7 @@ mod insert_gap;
 mod menu;
 pub use menu::{Menu, MenuAction, MenuItem, PopupIcon, PopupItem};
 mod picker;
+mod preview_tile;
 mod pulse_glow;
 mod row;
 mod section_list;
@@ -103,3 +104,4 @@ pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListV
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;
 pub use workspace_preview::WorkspacePreview;
+pub use preview_tile::PreviewTile;

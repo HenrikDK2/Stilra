@@ -24,17 +24,27 @@ impl Host {
             return false;
         }
 
-        let Some(source) = active.preselect.take() else {
+        if active.initialized {
             return false;
-        };
+        }
 
+        active.initialized = true;
         let catalog = &link.state.feed.catalog;
         let model = &mut active.model;
-        model.preselect(source, catalog);
+        model.first_source(catalog);
 
-        if model.tab == Tab::Windows {
-            let layout = Layout::new(size.width as i32, size.height as i32, model, catalog);
-            model.scroll = layout.grid.reveal(model.focus, model.scroll);
+        if let Some(source) = active.preselect.take() {
+            let default_tab = model.tab;
+            model.preselect(source, catalog);
+
+            if model.tab != Tab::Region {
+                let layout = Layout::new(size.width as i32, size.height as i32, model, catalog);
+
+                if layout.grid.reveal(model.focus, 0) > 0 {
+                    model.tab = default_tab;
+                    model.first_source(catalog);
+                }
+            }
         }
 
         true

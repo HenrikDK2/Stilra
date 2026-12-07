@@ -1,22 +1,19 @@
-//! Picker dialog painting: frame, header, tabs and footer. Tab bodies and the
-//! options column paint in `paint_tabs` and `paint_side`.
+//! Picker frame, title, source controls and fixed actions.
 use super::{
     data::Catalog,
     hit::Hit,
     images::Images,
     layout::Layout,
-    model::{Model, Tab, Zone},
-    ui::{
-        painter::{Painter, State},
-        widgets::{BODY, Kind},
-    },
+    model::{Model, Purpose, Tab, Zone},
+    ui::painter::{Painter, State},
 };
 
-use stilra_ui::{Rect, text::Style};
+use stilra_ui::{
+    IconKind,
+    text::Style,
+    widgets::{Button, Tab as TabButton, TextField},
+};
 
-const TITLE: Style = Style::new(18, 650);
-
-/// Everything one paint needs besides the painter.
 pub struct View<'a> {
     pub model: &'a Model,
     pub catalog: &'a Catalog,
@@ -34,19 +31,8 @@ impl View<'_> {
 
 pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-
     layout.card.paint_bordered(&mut painter.brush());
     header(painter, view);
-    tabs(painter, view);
-
-    painter.separator(Rect::new(
-        layout.dialog.x,
-        layout.tabs[0].bottom() + 4,
-        layout.dialog.width,
-        1,
-    ));
-
-    painter.clip(layout.sources);
 
     match view.model.tab {
         Tab::Windows => super::paint_tabs::windows(painter, view),
@@ -54,108 +40,96 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
         Tab::Region => super::paint_tabs::region(painter, view),
     }
 
-    painter.clip(layout.options);
-    super::paint_side::side(painter, view);
-    painter.clip(layout.dialog);
+    painter
+        .brush()
+        .scroll_thumb(layout.scrollbar, layout.scroll, layout.max_scroll);
     footer(painter, view);
+
+    if view.model.options_open {
+        super::paint_side::paint(painter, view);
+    } else {
+        super::paint_tabs::metadata(painter, view);
+    }
 }
 
 fn header(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
     let context = &view.model.context;
-    let theme = painter.theme;
-    let x = layout.icon.right() + 12;
-    let title_width = layout.filter.right() - x;
-
-    painter.fill(layout.icon, 12, theme.soft);
-
-    let initial: String = context.app_label().chars().take(1).collect();
-
-    painter.label_centered(&initial, TITLE, layout.icon, theme.accent_text);
 
     let title = match context.purpose {
-        super::model::Purpose::Screenshot => "Choose what to capture".to_owned(),
-        super::model::Purpose::ScreenCast => {
-            format!("{} wants to share your screen", context.app_label())
-        }
+        Purpose::Screenshot => "Choose what to capture".to_owned(),
+        Purpose::ScreenCast => format!("Share with {}", context.app_label()),
     };
 
-    let title = painter.text.ellipsize(&title, TITLE, title_width);
-    let title_y = layout.icon.y + (layout.icon.height - TITLE.line()) / 2;
-    painter.label(&title, TITLE, x, title_y, theme.text1);
+    let ink = painter.theme.text1;
+    painter
+        .brush()
+        .label_left(&title, Style::new(24, 400), layout.title, ink);
 
-    if view.model.tab == Tab::Windows {
-        filter(painter, view);
-    }
-}
-
-fn filter(painter: &mut Painter<'_>, view: &View<'_>) {
-    stilra_ui::widgets::TextField::new(view.layout.filter)
-        .rounded(10, 12)
-        .style(BODY)
-        .placeholder("Filter windows  /")
-        .paint(
-            &mut painter.brush(),
-            &view.model.filter,
-            view.model.filtering && view.keyboard,
-        );
-}
-
-fn tabs(painter: &mut Painter<'_>, view: &View<'_>) {
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
-        let state = State {
-            hover: view.hovered(Hit::Tab(index)),
-            selected: view.model.tab == tab,
-            disabled: !view.model.context.allows(tab),
-            ..State::default()
-        };
+        if let Some(area) = layout.tabs[index] {
+            TabButton::new(area, tab.title())
+                .style(Style::new(13, 400))
+                .paint(
+                    &mut painter.brush(),
+                    State {
+                        hover: view.hovered(Hit::Tab(index)),
+                        selected: view.model.tab == tab,
+                        ..State::default()
+                    },
+                );
+        }
+    }
 
-        painter.tab(view.layout.tabs[index], tab.title(), state);
+    if let Some(area) = layout.filter {
+        TextField::new(area)
+            .rounded(8, 12)
+            .style(Style::new(13, 400))
+            .placeholder("Filter windows")
+            .paint(
+                &mut painter.brush(),
+                &view.model.filter,
+                view.model.filtering && view.keyboard,
+            );
     }
 }
 
 fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
     let model = view.model;
-    painter.separator(Rect::new(
-        layout.footer.x,
-        layout.footer.y,
-        layout.footer.width,
-        1,
-    ));
+    let focus = |index| view.keyboard && model.zone == Zone::Footer && model.footer == index;
+    let mut brush = painter.brush();
 
-    if model.context.remember {
-        let labels = if layout.remember.width >= 275 {
-            ["This time", "While app runs", "Until I revoke"]
-        } else {
-            ["Once", "While open", "Remember"]
-        };
-        let focus =
-            (model.zone == Zone::Footer && model.footer == 0).then_some(model.remember as usize);
+    Button::toolbar_trigger(layout.options, "Options", IconKind::ChevronUp, 0).paint(
+        &mut brush,
+        State {
+            hover: view.hovered(Hit::Options),
+            focus: focus(0),
+            selected: model.options_open,
+            ..State::default()
+        },
+    );
+    Button::toolbar_caption(layout.cancel, "Cancel").paint(
+        &mut brush,
+        State {
+            hover: view.hovered(Hit::Cancel),
+            focus: focus(1),
+            ..State::default()
+        },
+    );
 
-        painter.segmented(layout.remember, &labels, model.remember as usize, focus);
-    }
-
-    let footer_focus = |index| model.zone == Zone::Footer && model.footer == index;
-    let cancel_state = State {
-        hover: view.hovered(Hit::Cancel),
-        focus: footer_focus(1),
-        ..State::default()
+    let label = if model.context.purpose == Purpose::Screenshot {
+        "Capture"
+    } else {
+        "Share"
     };
-
-    let primary_state = State {
-        hover: view.hovered(Hit::Primary),
-        focus: footer_focus(2),
-        disabled: !model.can_share(view.catalog),
-        ..State::default()
-    };
-
-    painter.button(layout.cancel, "Cancel", Kind::Secondary, cancel_state);
-
-    let label = model.primary_label(view.catalog);
-    let label = painter
-        .text
-        .ellipsize(&label, BODY, layout.primary.width - 12);
-
-    painter.button(layout.primary, &label, Kind::Primary, primary_state);
+    Button::toolbar_caption(layout.primary, label).primary().paint(
+        &mut brush,
+        State {
+            hover: view.hovered(Hit::Primary),
+            focus: focus(2),
+            disabled: !model.can_share(view.catalog),
+            ..State::default()
+        },
+    );
 }

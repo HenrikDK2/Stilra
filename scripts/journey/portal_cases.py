@@ -26,7 +26,7 @@ SCREENSHOT = "org.freedesktop.portal.Screenshot"
 def prepare_app_entries(data_home):
     entries = Path(data_home) / "applications"
 
-    for suffix in ("Capture", "Denied"):
+    for suffix in ("Capture", "Denied", "Picker"):
         entry = entries / f"org.stilra.Journey{suffix}.desktop"
         entry.write_text("[Desktop Entry]\nType=Application\nName=Journey Capture\nExec=files\n")
 

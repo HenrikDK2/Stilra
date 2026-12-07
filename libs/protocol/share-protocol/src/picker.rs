@@ -31,7 +31,8 @@ pub struct OutputMode {
 
 impl OutputMode {
     pub fn ultrawide(self) -> bool {
-        u64::from(self.width) * 9 > u64::from(self.height) * 16
+        // A 16:9 mode can differ by one logical pixel after fractional scaling.
+        u64::from(self.width) * 9 > (u64::from(self.height) + 1) * 16
     }
 }
 

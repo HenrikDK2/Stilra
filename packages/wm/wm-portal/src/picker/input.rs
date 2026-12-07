@@ -42,7 +42,10 @@ impl SeatHandler for State {
                 y,
                 ..
             } => Pointer::Up(x as i32, y as i32),
-            PointerEvent::Scroll { vertical } => Pointer::Scroll(vertical as i32),
+            PointerEvent::Scroll { vertical } if vertical != 0.0 => {
+                Pointer::Scroll(vertical.signum() as i32)
+            }
+            PointerEvent::Scroll { .. } => return,
             PointerEvent::Button { .. } => return,
         };
 

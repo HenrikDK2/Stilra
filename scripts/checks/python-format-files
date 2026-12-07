@@ -184,6 +184,7 @@ scripts/journey/desktop.py
 scripts/journey/log_guard.py
 scripts/journey/portal_cases.py
 scripts/journey/sharing.py
+scripts/journey/sharing_picker.py
 scripts/checks/check-journey.py
 scripts/dev/start.py
 scripts/dev/layout.py

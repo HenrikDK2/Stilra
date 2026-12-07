@@ -51,7 +51,8 @@ impl Host {
                     let (width, height) = (size.width as i32, size.height as i32);
                     let layout = Layout::new(width, height, &active.model, catalog);
                     let surface_bounds = Rect::new(0, 0, width, height);
-                    let bounds = layout.dialog.inset(-8).intersection(surface_bounds);
+                    let bounds = layout.paint_bounds(&active.model);
+                    let bounds = bounds.inset(-8).intersection(surface_bounds);
                     paint.view(surface, Some(bounds), dim, |painter, _, _| {
                         let view = View {
                             model: &active.model,

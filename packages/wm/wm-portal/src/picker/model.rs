@@ -1,5 +1,5 @@
 //! Picker state: tab, choice, focus, filter, options. No drawing, no I/O.
-use super::data::{Catalog, Toplevel};
+use super::data::{Catalog, Toplevel, Visibility};
 use crate::grants::source::{SOURCE_MONITOR, SOURCE_WINDOW, Source, UltrawidePart};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +90,7 @@ pub enum Setting {
     FrameRate,
     OnResize,
     Switchable,
+    Remember,
 }
 
 pub const FRAME_RATES: [Option<u32>; 4] = [None, Some(30), Some(60), Some(120)];
@@ -108,7 +109,6 @@ pub struct Settings {
 #[derive(Clone, Copy, Debug)]
 pub struct Card<'a> {
     pub toplevel: &'a Toplevel,
-    /// Window of the requesting app: last and dashed.
     pub asking: bool,
 }
 
@@ -117,16 +117,20 @@ pub struct Model {
     pub tab: Tab,
     pub choice: Option<Choice>,
     pub zone: Zone,
-    /// Keyboard focus inside the zone: card, display or setting index.
+    /// Keyboard focus inside the source grid.
     pub focus: usize,
     pub filter: stilra_ui::TextEdit,
     pub filtering: bool,
-    /// Scroll offset of the window grid in pixels.
-    pub scroll: i32,
+    pub scroll_row: i32,
+    pub scrollbar_drag: bool,
+    pub options_open: bool,
+    pub option_focus: usize,
+    pub dropdown: Option<usize>,
+    pub dropdown_focus: usize,
     /// Remember segment: 0 this time, 1 while running, 2 until revoked.
     pub remember: u32,
     pub settings: Settings,
-    /// Footer focus: 0 remember, 1 cancel, 2 primary.
+    /// Footer focus: 0 Options, 1 Cancel, 2 Share.
     pub footer: usize,
 }
 
@@ -140,7 +144,12 @@ impl Model {
             focus: 0,
             filter: stilra_ui::TextEdit::default(),
             filtering: false,
-            scroll: 0,
+            scroll_row: 0,
+            scrollbar_drag: false,
+            options_open: false,
+            option_focus: 0,
+            dropdown: None,
+            dropdown_focus: 0,
             remember: 0,
             settings: Settings::default(),
             footer: 2,
@@ -164,7 +173,13 @@ impl Model {
             })
             .collect();
 
-        cards.sort_by_key(|card| (card.asking, std::cmp::Reverse(card.toplevel.focus_serial)));
+        cards.sort_by_key(|card| {
+            (
+                card.toplevel.state == Visibility::OtherWorkspace,
+                card.asking,
+                std::cmp::Reverse(card.toplevel.focus_serial),
+            )
+        });
 
         cards
     }
@@ -225,74 +240,62 @@ impl Model {
 
     /// Items in the current tab's grid zone.
     pub fn item_count(&self, catalog: &Catalog) -> usize {
+        if self.tab == Tab::Windows && !self.filter.is_empty() {
+            return self.cards(catalog).len();
+        }
+
+        self.source_count(catalog)
+    }
+
+    pub fn source_count(&self, catalog: &Catalog) -> usize {
         match self.tab {
-            Tab::Windows => self.cards(catalog).len(),
+            Tab::Windows => catalog.toplevels.len(),
             Tab::Screens => catalog.outputs.len(),
             Tab::Region => 0,
         }
     }
 
-    pub fn switch_tab(&mut self, tab: Tab) {
+    pub fn has_filter(&self, catalog: &Catalog) -> bool {
+        catalog.toplevels.len() >= 7 || !self.filter.is_empty()
+    }
+
+    pub fn first_source(&mut self, catalog: &Catalog) {
+        self.focus = 0;
+        self.scroll_row = 0;
+        self.choice = match self.tab {
+            Tab::Windows => self
+                .cards(catalog)
+                .iter()
+                .enumerate()
+                .find(|(_, card)| !card.toplevel.excluded())
+                .map(|(index, card)| {
+                    self.focus = index;
+                    Choice::Window(card.toplevel.handle)
+                }),
+            _ => self.item_choice(catalog, 0),
+        };
+    }
+
+    pub fn switch_tab(&mut self, tab: Tab, catalog: &Catalog) {
         if !self.context.allows(tab) || tab == self.tab {
             return;
         }
 
         self.tab = tab;
         self.zone = Zone::Grid;
-        self.focus = 0;
-        self.scroll = 0;
         self.filtering = false;
         self.filter.clear();
+        self.close_options();
+        self.first_source(catalog);
     }
 
-    /// Settings the current choice offers, in focus order.
-    pub fn visible_settings(&self) -> Vec<Setting> {
-        let windows = matches!(self.choice, Some(Choice::Window(_)))
-            || (self.choice.is_none() && self.tab == Tab::Windows);
-        let mut rows = Vec::new();
+    pub fn close_options(&mut self) {
+        self.options_open = false;
+        self.dropdown = None;
+        self.option_focus = 0;
 
-        if !windows {
-            rows.push(Setting::StreamSize);
-        }
-
-        rows.extend([Setting::HideCursor, Setting::FrameRate]);
-
-        if windows {
-            rows.push(Setting::OnResize);
-        }
-
-        rows.push(Setting::Switchable);
-
-        rows
-    }
-
-    pub fn toggle(&mut self, setting: Setting) {
-        let settings = &mut self.settings;
-
-        match setting {
-            Setting::StreamSize => {
-                settings.stream_size = (settings.stream_size + 1) % STREAM_SIZES.len()
-            }
-            Setting::HideCursor => settings.hide_cursor = !settings.hide_cursor,
-            Setting::FrameRate => {
-                settings.frame_rate = (settings.frame_rate + 1) % FRAME_RATES.len()
-            }
-            Setting::OnResize => settings.resize = !settings.resize,
-            Setting::Switchable => settings.switchable = !settings.switchable,
-        }
-    }
-
-    /// Label of the primary button, naming the choice.
-    pub fn primary_label(&self, catalog: &Catalog) -> String {
-        match &self.choice {
-            Some(Choice::Output(name)) => format!("Share {name}"),
-            Some(Choice::Ultrawide(_, part)) => format!("Share {}", ultrawide_name(*part)),
-            Some(Choice::Window(handle)) => match catalog.toplevel(*handle) {
-                Some(toplevel) => format!("Share {}", toplevel.app_id_label()),
-                None => "Share".into(),
-            },
-            Some(Choice::Region(_)) => "Share region".into(),
-            None => "Share".into(),
+        if self.zone == Zone::Options {
+            self.zone = Zone::Footer;
         }
     }
 }
@@ -302,19 +305,6 @@ pub fn ultrawide_name(part: UltrawidePart) -> &'static str {
         UltrawidePart::Center => "16:9 center",
         UltrawidePart::Left => "Left half",
         UltrawidePart::Right => "Right half",
-    }
-}
-
-impl Toplevel {
-    /// Short name for buttons: last app id segment, else the title.
-    pub fn app_id_label(&self) -> String {
-        let name = self.app_id.rsplit('.').next().unwrap_or("");
-
-        if name.is_empty() {
-            self.title.clone()
-        } else {
-            name.to_owned()
-        }
     }
 }
 
@@ -344,7 +334,9 @@ impl Model {
             actions.push(EmptyAction::ClearFilter);
         }
 
-        actions.extend([EmptyAction::ShareScreen, EmptyAction::DrawRegion]);
+        if self.context.allows(Tab::Screens) {
+            actions.extend([EmptyAction::ShareScreen, EmptyAction::DrawRegion]);
+        }
 
         actions
     }

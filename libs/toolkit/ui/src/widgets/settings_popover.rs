@@ -17,10 +17,25 @@ impl SettingsPopover {
     const PAD: i32 = 7;
 
     pub fn new(anchor: Rect, bounds: Rect, count: i32) -> Self {
-        let width = 254.min(bounds.width);
+        Self::sized(anchor, bounds, count, 254, false, 14)
+    }
+
+    /// Align an upward popover with the leading edge of its trigger.
+    pub fn leading(anchor: Rect, bounds: Rect, count: i32, width: i32) -> Self {
+        Self::sized(anchor, bounds, count, width, true, 8)
+    }
+
+    fn sized(anchor: Rect, bounds: Rect, count: i32, width: i32, leading: bool, gap: i32) -> Self {
+        let width = width.min(bounds.width);
         let height = count * Self::ROW + 2 * Self::PAD;
-        let x = (anchor.center().0 - width / 2).clamp(bounds.x, bounds.right() - width);
-        let y = (anchor.y - 14 - height).max(bounds.y);
+
+        let x = if leading {
+            anchor.x
+        } else {
+            anchor.center().0 - width / 2
+        };
+        let x = x.clamp(bounds.x, bounds.right() - width);
+        let y = (anchor.y - gap - height).max(bounds.y);
 
         Self {
             area: Rect::new(x, y, width, height),
@@ -42,6 +57,16 @@ impl SettingsPopover {
 
     pub fn dropdown(self, index: i32, count: usize, bounds: Rect) -> Dropdown {
         Dropdown::new(self.field(self.row(index)), count).in_menu(bounds)
+    }
+
+    /// Wider dropdown for values that need more room than the default field.
+    pub fn wide_dropdown(self, index: i32, count: usize, bounds: Rect) -> Dropdown {
+        let row = self.row(index);
+        let field = row
+            .place((row.width / 2).min(144), 24, 1., 0.5)
+            .offset(-3, 0);
+
+        Dropdown::new(field, count).in_menu(bounds)
     }
 
     pub fn paint(self, brush: &mut Brush) {
