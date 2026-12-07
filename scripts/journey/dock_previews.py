@@ -58,7 +58,8 @@ def preview_interactions(desktop):
         return all(color_at(frame, point, color) for point, color in zip(frames, (first, second)))
 
     def launch(color, *, expect_focus=True):
-        renderer = "gl" if gpu else "cairo"
+        # Vulkan supplies the same dma-buf preview coverage without the slow first GL swap.
+        renderer = "vulkan" if gpu else "cairo"
         env = dict(desktop.env, GDK_BACKEND="wayland", GSK_RENDERER=renderer, GTK_A11Y="none")
 
         if not shot:
@@ -177,13 +178,15 @@ def preview_interactions(desktop):
     close = (577, 125, 27, 27)
 
     with deadline("preview close button did not appear on hover"):
-        desktop.until_frame(
+        revealed = desktop.until_frame(
             lambda frame: frame.crop(*close).max_difference(before.crop(*close)) > 60,
             trigger=lambda: desktop.pointer(f"move {frames[1][0]} {frames[1][1]}"),
         )
 
     close_point = (close[0] + close[2] // 2, close[1] + close[3] // 2)
-    check_button_feedback(desktop, close_point, frames[1], close, reenter=False)
+    check_button_feedback(
+        desktop, close_point, frames[1], close, reenter=False, before=revealed.crop(*close)
+    )
     assert two.poll() is None
     click(desktop, *close_point)
     assert two.wait(timeout=5) == 0

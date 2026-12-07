@@ -271,6 +271,17 @@ def pin_running(desktop, source, target):
         assert drop(desktop, target, source=source) == [*before, "dock-drag-running"]
 
 
+def download_selected(frame):
+    # Firefox paints a lavender selection behind the downloaded launcher.
+    samples = (frame.pixel(x, 156) for x in (132, 145, 158))
+    return all(blue - red >= 10 and red - green >= 8 for red, green, blue in samples)
+
+
+def pointer_button(line, state):
+    event = rb"\bwl_pointer#\d+\.button\([^)]*, 272, " + str(state).encode() + rb"\)"
+    return b"discarded" not in line and re.search(event, line)
+
+
 def browser_pin(desktop, root, entry, config):
     copied = root / "Browser Terminal.desktop"
     copied.write_bytes(entry.read_bytes())
@@ -323,13 +334,11 @@ def browser_pin(desktop, root, entry, config):
             with ExitStack() as stack, deadline("Firefox did not start a file drag"):
                 requests = log_lines(log, stack)
                 click(desktop, 225, 156)
-                desktop.pointer(
-                    "move 225 156",
-                    "button left down",
-                    "move 229 158",
-                    "move 250 162",
-                    "move 274 165",
-                )
+                next(line for line in requests if pointer_button(line, 0))
+                desktop.until_frame(download_selected)
+                desktop.pointer("button left down")
+                next(line for line in requests if pointer_button(line, 1))
+                desktop.pointer("move 229 158", "move 250 162", "move 274 165")
                 next(line for line in requests if b".start_drag(" in line)
 
             desktop.pointer(f"move {INSERT[0]} {INSERT[1]}")

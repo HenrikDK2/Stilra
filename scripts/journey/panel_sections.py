@@ -28,7 +28,7 @@ def cursor_capture(desktop):
     return config_edit(desktop, lambda config: config + "\napp grim {\n share-direct = allow\n}\n")
 
 
-def check_button_feedback(desktop, point, outside, area=None, *, reenter=True):
+def check_button_feedback(desktop, point, outside, area=None, *, reenter=True, before=None):
     """Observe hover and held tint, then cancel even after reentering the target."""
     if desktop.shot:
         return
@@ -36,8 +36,10 @@ def check_button_feedback(desktop, point, outside, area=None, *, reenter=True):
     x, y = point
     away_x, away_y = outside
     area = area or (x - 11, y - 10, 22, 20)
-    desktop.pointer(f"move {away_x} {away_y}")
-    before = desktop.until_frame(lambda _: True).crop(*area)
+
+    if before is None:
+        desktop.pointer(f"move {away_x} {away_y}")
+        before = desktop.until_frame(lambda _: True).crop(*area)
 
     with deadline(f"pointer feedback at {point}"):
         desktop.pointer(f"move {x} {y}")
@@ -289,13 +291,20 @@ def tray_sections(desktop, closed):
         ("Battery", 50, 140, 50, 67),
     )
 
+    def check_closed_after_hover():
+        # Clear any rail tooltip without dismissing an accidentally opened section.
+        desktop.until_frame(
+            lambda frame: frame.crop(*DRAWER).max_difference(closed) <= 12,
+            trigger=lambda: desktop.pointer("move 470 830"),
+        )
+
     for name, x, from_bottom, min_height, max_height in sections:
         desktop.step(f"open only the {name} section from the rail")
 
         with deadline(f"the {name} rail button did not open only its section"):
             point = status_point(x, from_bottom)
             check_button_feedback(desktop, point, (77, point[1]))
-            desktop.golden(DRAWER, closed, tolerance=12)
+            check_closed_after_hover()
             open_tray_section(desktop, x, from_bottom, min_height, max_height)
 
         dismiss_with_escape(desktop, closed, f"{name} section")
@@ -304,7 +313,7 @@ def tray_sections(desktop, closed):
     open_tray_section(desktop, 50, 140, 50, 67)
     open_tray_section(desktop, 22, 168, 155, 375)
     click_status(desktop, 22, 168)
-    desktop.golden(DRAWER, closed, tolerance=12)
+    check_closed_after_hover()
 
     for entry, trigger in (
         ("rail chevron", lambda: open_drawer(desktop)),
