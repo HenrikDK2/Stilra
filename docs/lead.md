@@ -9,7 +9,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
-- Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Apply whole-surface feedback to every affected control group in the brief. Separate symptoms from hypotheses, label assumptions and ask only when the answer changes scope or outcome. Check for omissions and invented work.
+- Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Match each requested interaction to evidence on its named surface before presentation; adjacent controls with the same gesture need separate evidence. Apply whole-surface feedback to every affected control group. Label assumptions and ask when the answer changes scope or outcome.
 - When the owner rejects one or all designs, mark each affected draft superseded, keep its feature active and send its agent a revision brief in the same turn. Preserve approved details. Pause or cancel a feature only on explicit owner direction. Approval applies to the named draft and stage.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - Route every internal tool optimization request, including a single slow command, with the exact path `.claude/skills/tooling-speed/SKILL.md` and require the agent to read it first. Use the specified agent count or ask. For perf and token phases use their matching skills. Fold lessons back into the skill.
@@ -53,7 +53,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Files sidebar divider gallery 21be131f passed private review and awaits owner decision.
+- Files sidebar 21be131f has no owner decision. Revised Files review must show Details column resizing first.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.

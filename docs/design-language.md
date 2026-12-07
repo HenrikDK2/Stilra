@@ -17,7 +17,7 @@ Apply these principles to every surface. Cite them by name in reviews. Visual re
 - **Iconography** uses shared vectors grouped by task. Give icon actions an accessible name, a label on hover or keyboard focus, and a usable target.
 - **Affordance and signifiers** make actions recognizable at rest and over selection. Balance clearance around labels and icons, point chevrons toward opening direction and reserve focus rings for keyboard input.
 - **Pointer feedback** matches the action across its hit area. Use a hand for buttons, an I-beam for selectable text and directional arrows for resize. A sortable header changes from hand to horizontal resize at the divider. Keep the resize cursor through the drag, then resolve it at release. Transition buttons on hover, press, release and exit. Disabled controls stay inert.
-- **Hit targets** include the visible control and its padding. Give thin handles a wider hit area and resolve overlap consistently. Pressing a divider must never sort its column.
+- **Hit targets** include the visible control and its padding. Give resizable header edges a subtle visible divider at rest, a wider hit area and a stronger cue on hover or drag. Dragging a divider preserves sort order.
 - **Gesture cancellation** lets users press a button, move outside and release without activating it. Once a drag starts, suppress the underlying click. Clear pressed state when the gesture ends or is interrupted.
 - **Selection and focus** keep the current selection visible as the pointer moves. Distinguish hover, keyboard focus and selection when they coincide.
 - **Pixel snapping** keeps strokes uniform and unclipped on every side, including at 1.15×.
