@@ -71,6 +71,12 @@ while running. Make changes in Nix when using a managed config.
 
 `theme` maps shared color tokens to `#rrggbb` or `#rrggbbaa` strings.
 
+Set `programs.stilra.settings.panel.dock = [ "thunderbird" "discord" "steam" ];`
+to pin installed desktop entries in that order. The native equivalent is
+`dock = thunderbird discord steam` inside the `panel` block. An empty Nix
+list (native `dock = ""`) clears the pins. Use `"@default"` to select the
+installed defaults.
+
 Omit layout entries to use the output's [aspect-based default](behavior.md#config).
 The first explicit layout entry sets the default for all outputs.
 

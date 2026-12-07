@@ -14,6 +14,7 @@ let
 in
 assert serialize settings == golden;
 assert serialize cfg.settings == golden;
+assert serialize { panel.dock = []; } == "panel {\n    dock = \"\"\n}\n";
 assert serialize {} == "";
 import ./validated-config.nix {
   inherit pkgs wm;

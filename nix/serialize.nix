@@ -21,6 +21,7 @@ let
     else if builtins.isPath value then line "${value}"
     else if builtins.isAttrs value && value ? _quote then quote value._quote
     else if builtins.isAttrs value && value ? _words then concatStringsSep " " (map (arg: quote (toString arg)) value._words)
+    else if parent == "panel" && name == "dock" && value == [] then quote ""
     else if builtins.isList value then
       concatStringsSep (if builtins.elem name [ "columns" "dock" "hide" ] then " " else ", ")
         (map (scalar parent name) value)
