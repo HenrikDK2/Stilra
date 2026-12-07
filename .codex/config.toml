@@ -15,6 +15,14 @@ apps = false
 [agents]
 enabled = false
 
+[[hooks.SessionStart]]
+matcher = "^compact$"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/reload-instructions.py"'
+timeout = 3
+
 [[hooks.PreToolUse]]
 matcher = "^Bash$"
 

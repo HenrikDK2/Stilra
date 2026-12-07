@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""After compaction, remind Claude of existing rules and reload docs/lead.md."""
+"""Restore current repository instructions to the compacted session."""
 
 import json
 import pathlib
@@ -18,13 +18,17 @@ def repo_root() -> pathlib.Path:
 
 
 def main() -> None:
-    json.load(sys.stdin)
-    lead = repo_root() / "docs" / "lead.md"
-    print("Follow AGENTS.md and docs/lead.md. Durable facts go in repo docs, never private memory.")
+    event = json.load(sys.stdin)
+    if event.get("source") != "compact":
+        return
 
-    if lead.exists():
-        print(f"\n{lead}:")
-        print(lead.read_text())
+    root = repo_root()
+    sections = ["Resume under these current instructions. docs/lead.md applies to the lead."]
+    for name in ("AGENTS.md", "docs/lead.md"):
+        sections.append(f"{name}\n{(root / name).read_text(encoding='utf-8')}")
+
+    output = {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(sections)}
+    print(json.dumps({"hookSpecificOutput": output}))
 
 
 if __name__ == "__main__":
