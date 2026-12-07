@@ -26,6 +26,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Agents
 
+- Give every bug, correctness or security agent [issue review](issue-review.md) as required reading in its brief. Specify the reported symptom or the scope of the proactive search.
 - Honor requested model and reasoning. Defaults are full-access Codex, medium, `gpt-6.2-sol` for code and `gpt-6.2-astra` for desktop security. Ask before substituting.
 - For new or resumed Sol agents, check the worktree’s `.codex/config.toml` against main before launch, including branches cut from other agents. Sync stale settings first.
 - Batch `create_workspace` from main, then `create_agent` with its workspaceId. Set `notifyOnFinish: false` on creates and sends. Assign CPU pairs 1,9 through 7,15. At startup or Paseo restart check `taskset -pc <pid>`; restore app.slice affinity with `taskset -a -c -p 1-7,9-15 <pid>`.
