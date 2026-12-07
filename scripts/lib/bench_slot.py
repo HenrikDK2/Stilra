@@ -1,6 +1,6 @@
 """Claim a pinned CPU slot so several benchmarks can run at once.
 
-A slot is one physical core with both SMT siblings. The first core stays free for the desktop.
+A slot is one physical core with its SMT siblings. The first two cores stay free for the desktop.
 A bench holds a per-slot lock file for its whole life and pins itself with `sched_setaffinity`;
 its children (wm, clients, wallpaper) inherit the pin.
 GPU, memory bandwidth and L3 stay shared between slots.
@@ -65,7 +65,7 @@ def physical_cores():
 
 
 def slots():
-    """Give each core after the first its own slot, preserving existing slot IDs.
+    """Give each core after the first two its own slot, preserving existing slot IDs.
 
     Slots shrink to the CPUs in the inherited affinity mask (for example the owner's desktop
     core is excluded); a slot left with no CPU is dropped.
@@ -78,6 +78,9 @@ def slots():
 
     # Append newly available cores so running benchmarks still lock the same slots.
     for index, siblings in enumerate(cores[first:] + cores[1:first]):
+        if siblings in cores[:2]:
+            continue
+
         cpus = siblings & allowed
 
         if cpus:
