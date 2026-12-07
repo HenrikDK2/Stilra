@@ -121,7 +121,7 @@ def snapshot(roots, components, *, detailed=True):
     for proc in Path("/proc").glob("[0-9]*"):
         try:
             status = fields(proc / "status")
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             continue
 
         pid = int(proc.name)
