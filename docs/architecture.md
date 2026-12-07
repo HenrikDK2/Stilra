@@ -249,6 +249,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 
 ## Docs
 
+- [Desktop security review](research/2026-12-07-desktop-security.md)
+
 - [Desktop journey coverage](journey.md)
 - [Widget inventory](research/widget-inventory.md)
 - [Shell client API](app-api.md): client facade
