@@ -9,6 +9,7 @@ const KEYS: [&str; 5] = ["view", "sort", "hidden", "list-size", "grid-size"];
 pub(in crate::app) struct Preferences {
     legacy_zoom: [Option<usize>; 2],
     edits: Cell<[Option<&'static str>; KEYS.len()]>,
+    details_widths: Cell<Option<[i32; 4]>>,
 }
 
 impl Preferences {
@@ -21,6 +22,7 @@ impl Preferences {
         Self {
             legacy_zoom,
             edits: Cell::default(),
+            details_widths: Cell::default(),
         }
     }
 
@@ -31,6 +33,14 @@ impl Preferences {
             let applied = settings.apply(key, value);
             debug_assert!(applied);
         }
+
+        if let Some(widths) = self.details_widths.get() {
+            settings.details_widths = Some(widths);
+        }
+    }
+
+    pub(super) fn remember_details_widths(&self, widths: [i32; 4]) {
+        self.details_widths.set(Some(widths));
     }
 
     pub(super) fn remember(&self, key: &str, value: &'static str) {
@@ -50,12 +60,31 @@ impl Preferences {
     }
 
     pub(super) fn save(&self, path: &Path) -> Result<(), stilra_config::EditError> {
-        let changes = self.changed().collect::<Vec<_>>();
+        let widths = self.widths_value();
+        let mut changes: Vec<(&str, &str)> = self.changed().collect();
+
+        if let Some(value) = widths.as_deref() {
+            changes.push(("details-widths", value));
+        }
 
         if !changes.is_empty() {
             stilra_config::edit_file(path, "files", &changes)?;
         }
 
         Ok(())
+    }
+
+    pub(super) fn save_picker_widths(&self, path: &Path) -> Result<(), stilra_config::EditError> {
+        if let Some(value) = self.widths_value() {
+            stilra_config::edit_file(path, "files", &[("details-widths", value)])?;
+        }
+
+        Ok(())
+    }
+
+    fn widths_value(&self) -> Option<String> {
+        let [name, size, modified, kind] = self.details_widths.get()?;
+
+        Some(format!("{name} {size} {modified} {kind}"))
     }
 }

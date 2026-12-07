@@ -7,7 +7,7 @@ from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
-from files_details import inspect_details
+from files_details import inspect_details, resize_details
 from files_drag_trash import (
     FOCUS,
     click,
@@ -332,4 +332,5 @@ def files(desktop):
         keep_run_app(desktop, open_home_folder, listed, process)
 
     verify_view_restart(desktop, env, config, options + fixture_theme, file_window)
+    resize_details(desktop, env, config, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)

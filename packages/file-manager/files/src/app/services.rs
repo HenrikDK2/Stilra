@@ -77,6 +77,7 @@ pub(super) fn window(
         window::DEFAULT_SIZE,
         240,
         settings.grid,
+        settings.details_widths,
         request.picker.as_ref().map(|picker| picker.mode),
     );
     let picker = request.picker.take().map(super::picker::Picker::new);

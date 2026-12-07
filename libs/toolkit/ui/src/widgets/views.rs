@@ -7,7 +7,7 @@ use super::Brush;
 mod columns;
 mod selection;
 
-pub use columns::{ColumnHeading, ListColumns, column_headers};
+pub use columns::{ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_headers};
 pub use selection::{ItemClick, ItemSelection};
 
 /// Paints visible rows of a borrowed item model using the caller's row delegate.

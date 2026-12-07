@@ -3,6 +3,8 @@ use crate::{IconKind, Rect, text::Style};
 use super::Brush;
 
 const MARKER: i32 = 16;
+const DIVIDER_INSET: i32 = 4;
+const DIVIDER_RADIUS: i32 = 6;
 
 /// Details columns with a flexible leading column and fixed content widths.
 ///
@@ -49,6 +51,137 @@ impl<const N: usize> ListColumns<N> {
         });
 
         (first, trailing)
+    }
+}
+
+/// Fitted column widths shared by the heading, rows, and divider input.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::ColumnLayout};
+/// let columns = ColumnLayout::fit(320, 24, [140, 80], [72, 48]);
+/// let header = Rect::new(0, 0, 320, 32);
+/// let drag = columns.grab(header, 144.0, 16).unwrap();
+/// assert_eq!(drag.widths(164.0), [160, 80]);
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ColumnLayout<const N: usize> {
+    widths: [i32; N],
+    minimum: [i32; N],
+    gap: i32,
+    available: i32,
+}
+
+impl<const N: usize> ColumnLayout<N> {
+    /// Keep a default layout whose widths have already been fitted.
+    pub fn from_fitted(available: i32, gap: i32, widths: [i32; N], minimum: [i32; N]) -> Self {
+        Self {
+            widths,
+            minimum,
+            gap,
+            available,
+        }
+    }
+
+    /// Fit preferred widths, reducing spacing before reducing minimum widths.
+    pub fn fit(available: i32, gap: i32, preferred: [i32; N], minimum: [i32; N]) -> Self {
+        let gaps = N.saturating_sub(1) as i32;
+        let minimum_total = minimum.iter().sum::<i32>();
+        let gap = gap.min((available - minimum_total).max(0) / gaps.max(1));
+        let budget = available - gap * gaps;
+
+        let base = if budget >= minimum_total {
+            minimum
+        } else {
+            [0; N]
+        };
+        let extra = std::array::from_fn::<_, N, _>(|index| preferred[index] - base[index]);
+        let total = extra.iter().sum::<i32>();
+        let remaining = (budget - base.iter().sum::<i32>()).min(total);
+        let mut assigned = 0;
+        let mut consumed = 0;
+        let widths = std::array::from_fn(|index| {
+            consumed += extra[index];
+            let next =
+                (i64::from(consumed) * i64::from(remaining) / i64::from(total.max(1))) as i32;
+            let width = base[index] + next - assigned;
+            assigned = next;
+            width
+        });
+
+        Self::from_fitted(available, gap, widths, minimum)
+    }
+
+    pub fn fields(self, row: Rect) -> [Rect; N] {
+        let mut x = row.x;
+
+        self.widths.map(|width| {
+            let area = Rect::new(x, row.y, width, row.height);
+            x = area.right() + self.gap;
+            area
+        })
+    }
+
+    /// Resolve the nearest reachable divider, including the final column edge.
+    pub fn grab(self, header: Rect, x: f64, y: i32) -> Option<ColumnDrag<N>> {
+        if !header.contains(x.floor() as i32, y)
+            || (0..N).any(|index| self.widths[index] < self.minimum[index])
+        {
+            return None;
+        }
+
+        let x_pixel = x.floor() as i32;
+        let index = self
+            .fields(header)
+            .into_iter()
+            .enumerate()
+            .map(|(index, field)| (index, (field.right() + DIVIDER_INSET - x_pixel).abs()))
+            .filter(|&(_, distance)| distance <= DIVIDER_RADIUS)
+            .min_by_key(|&(_, distance)| distance)?
+            .0;
+        let free = self.available
+            - self.widths.iter().sum::<i32>()
+            - self.gap * N.saturating_sub(1) as i32;
+
+        Some(ColumnDrag {
+            origin: x,
+            index,
+            widths: self.widths,
+            minimum: self.minimum[index],
+            maximum: self.widths[index] + free,
+        })
+    }
+
+    pub fn widths(self) -> [i32; N] {
+        self.widths
+    }
+}
+
+/// A grabbed divider in logical coordinates, returned by [`ColumnLayout::grab`].
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::ColumnLayout};
+/// let columns = ColumnLayout::fit(220, 24, [100, 60], [72, 48]);
+/// let drag = columns.grab(Rect::new(0, 0, 220, 32), 104.0, 16).unwrap();
+/// assert_eq!(drag.widths(0.0), [72, 60]);
+/// ```
+#[derive(Clone, Copy)]
+pub struct ColumnDrag<const N: usize> {
+    origin: f64,
+    index: usize,
+    widths: [i32; N],
+    minimum: i32,
+    maximum: i32,
+}
+
+impl<const N: usize> ColumnDrag<N> {
+    pub fn widths(self, x: f64) -> [i32; N] {
+        let mut widths = self.widths;
+        let original = widths[self.index];
+        widths[self.index] = original
+            .saturating_add((x - self.origin).round() as i32)
+            .clamp(self.minimum, self.maximum);
+
+        widths
     }
 }
 

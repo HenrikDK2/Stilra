@@ -93,7 +93,8 @@ pub(super) fn run_picker(
         .unwrap_or(Path::new("/"));
     let mut request = WindowRequest::folder(directory.to_owned());
     request.picker = Some(picker);
-    let mut window = WindowLoop::open(&config, request, Shared::new()?)?;
+    let shared = Shared::new()?;
+    let mut window = WindowLoop::open(&config, request, shared.clone())?;
     let poll = Poll::new()?;
     poll.watch(window.runtime.as_fd(), FIRST_WINDOW)?;
 
@@ -107,6 +108,7 @@ pub(super) fn run_picker(
         .take()
         .map_or_else(<_>::default, |picker| (picker.result, picker.filter));
     stilra_desktop::file_picker::portal::reply_paths(&paths, filter, std::io::stdout().lock())?;
+    shared.preferences().save_picker_widths(&config)?;
     Ok(())
 }
 

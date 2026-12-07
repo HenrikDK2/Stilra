@@ -63,6 +63,7 @@ packages/<component>/<crate>/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
     files/           bin `files`: standalone file manager, native selection windows and activatable FileChooser backend
+      src/app/input/details.rs  Details heading clicks, divider grabs and resize damage
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
@@ -126,7 +127,7 @@ libs/                shared libraries
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
       src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
-      src/widgets/views/columns.rs  Details column fitting and sortable headings
+      src/widgets/views/columns.rs  Details column fitting, divider drags and sortable headings
       src/widgets/button{.rs,/toolbar.rs}  caption, icon, toolbar, split and palette actions
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
@@ -206,7 +207,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
-    files_details.py  Files detail column text and sort probes
+    files_details.py  Files Details text, sort and resize probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_stacks.py  stack capabilities and symbol build identity in the terminal journey
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input

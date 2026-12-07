@@ -161,3 +161,104 @@ def inspect_details_columns(desktop):
                 lambda frame: chevron(frame, size_marker, descending),
                 trigger=lambda: click(desktop, size[1] - 12, 77),
             )
+
+
+def resize_details(desktop, env, config, file_window):
+    folder = desktop.home / ".details-widths"
+    folder.mkdir()
+
+    for name in ("A.txt", "B.txt", "C.txt"):
+        (folder / name).write_bytes(bytes(1100))
+
+    with file_window(desktop, folder, env, config) as (process, trace, _):
+        desktop.step("drag each Details divider and see live alignment")
+        frame = desktop.until_frame(lambda frame: row_pitch(frame) == 48)
+        rule_y = next(y for y in range(125, 160) if frame.pixel(600, y) == RULE)
+        left = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+        right = next(x for x in range(610, frame.width) if frame.pixel(x, rule_y) != RULE)
+        top = rule_y - 37
+
+        def metadata(frame):
+            return column_spans(frame, left + 112, right, top)
+
+        def type_end(frame):
+            columns = metadata(frame)
+
+            if len(columns) == 3:
+                spans = column_spans(frame, columns[-1][0] - 3, right, 64)
+
+                if spans:
+                    return spans[-1][1]
+
+            return 0
+
+        frame = desktop.until_frame(lambda frame: len(metadata(frame)) == 3)
+        first_type_end = type_end(frame)
+        frame = desktop.until_frame(
+            lambda frame: type_end(frame) > first_type_end + 6,
+            trigger=lambda: click(desktop, metadata(frame)[-1][0] + 8, 77),
+        )
+
+        def signature(frame):
+            columns = metadata(frame)
+
+            if len(columns) == 3:
+                return (columns[0][1], columns[1][0], columns[2][0], type_end(frame))
+
+            return ()
+
+        def move_and_check_cursor(x, y, shape):
+            desktop.pointer(f"move {x} {y}")
+            trace(b"files-details-cursor " + shape)
+
+        for index in range(4):
+            widths = signature(frame)
+            edges = (left + (right - left) * 2 // 5, widths[0], widths[2] - 32, widths[3] + 3)
+            x = edges[index] + 4
+            delta = -18 if index == 0 else 18
+            first_moved = (0, 0, 2, 3)[index]
+            expected = tuple(
+                value + (delta if field >= first_moved else 0) for field, value in enumerate(widths)
+            )
+            samples = set()
+
+            def aligned(frame):
+                actual = signature(frame)
+                samples.add(actual)
+
+                return len(actual) == 4 and all(abs(a - e) <= 2 for a, e in zip(actual, expected))
+
+            try:
+                with deadline(f"Details divider {index + 1} did not resize live"):
+                    frame = desktop.until_frame(
+                        aligned,
+                        trigger=lambda: desktop.pointer(
+                            f"move {x} 77", "button left down", f"move {x + delta} 44"
+                        ),
+                    )
+                    trace(b"files-details-cursor EwResize")
+                    desktop.pointer("button left up")
+                    trace(b"files-details-cursor Default")
+                    move_and_check_cursor(left + 30, 77, b"Pointer")
+            except AssertionError as error:
+                error.add_note(f"x={x}, original={widths}, expected={expected}, frames={samples}")
+                raise
+
+        expected = signature(frame)
+        desktop.pointer(
+            f"move {expected[2] + 8} 77", "button left down", "move 550 44", "button left up"
+        )
+        desktop.until_frame(
+            lambda frame: not signature(frame), trigger=lambda: desktop.key("Ctrl+2")
+        )
+        desktop.until_frame(
+            lambda frame: signature(frame) == expected, trigger=lambda: desktop.key("Ctrl+1")
+        )
+        desktop.key("Ctrl+w")
+        assert process.wait(timeout=5) == 0
+
+    desktop.step("reopen Details with four resized columns and Type sort intact")
+    assert "sort = type\n" in config.read_text()
+
+    with file_window(desktop, folder, env, config):
+        desktop.until_frame(lambda frame: signature(frame) == expected)
