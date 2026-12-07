@@ -110,6 +110,16 @@ impl Buffer {
 }
 
 impl Buffer {
+    pub(crate) fn image_span(&self, image: Rect) -> usize {
+        (image.h as usize - 1) * self.stride + image.w as usize * 4
+    }
+
+    /// The copied pixels own the image. Keep nearby images in the pool warm.
+    pub(crate) fn discard_imported_image(&self, image: Rect) {
+        self.map
+            .discard_image_pages(self.offset, self.image_span(image));
+    }
+
     pub(crate) fn import(
         &self,
         image: crate::render::visibility::FrameImage,

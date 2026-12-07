@@ -15,6 +15,7 @@ use std::{
 unsafe extern "C" {
     fn memfd_create(name: *const i8, flags: u32) -> i32;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
+    fn getpagesize() -> i32;
     #[cfg(target_env = "gnu")]
     fn malloc_trim(pad: usize) -> i32;
 }
@@ -145,6 +146,30 @@ impl Mapping {
     pub fn discard_resident_pages(&self) {
         // SAFETY: this live mapping owns the page-aligned address and length.
         unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
+    }
+
+    /// Discard this process's full pages inside a shared image's byte range.
+    /// Boundary pages can also hold pixels from a different image in the pool.
+    pub fn discard_image_pages(&self, offset: usize, len: usize) {
+        let Some(end) = offset.checked_add(len).filter(|end| *end <= self.len) else {
+            return;
+        };
+
+        // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
+        let page = unsafe { getpagesize() } as usize;
+        let start = offset.div_ceil(page) * page;
+        let end = end / page * page;
+
+        if start < end {
+            // SAFETY: the aligned range lies within this live shared mapping.
+            unsafe {
+                madvise(
+                    (self.base + start) as *mut c_void,
+                    end - start,
+                    MADV_DONTNEED,
+                )
+            };
+        }
     }
 
     /// Copy `rows` rows of `width` bytes from `offset` in the mapping into `dst`.

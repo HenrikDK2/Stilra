@@ -1,4 +1,5 @@
-use super::{PixelStorage, Rect, State};
+use super::{PixelStorage, Rect, State, Surface};
+use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
 use crate::render::visibility::FrameImage;
 use wayland_server::Resource;
@@ -56,8 +57,7 @@ impl State {
         }
 
         if retain {
-            let last =
-                buffer.offset + (height as usize - 1) * buffer.stride + width as usize * 4 - 1;
+            let last = buffer.offset + buffer.image_span(bounds) - 1;
 
             if !buffer.map.copy_rows(last, 1, &mut [0], 1, 1, 1) {
                 surface.obj.post_error(0u32, "unreadable shm buffer");
@@ -107,13 +107,7 @@ impl State {
             }
         }
 
-        surface
-            .solid_rows
-            .resize(if buffer.alpha { height as usize } else { 0 }, None);
-        surface.image_w = width;
-        surface.image_h = height;
-        surface.alpha = buffer.alpha;
-        surface.ten_bit = buffer.ten_bit;
+        surface.set_shm_image(bounds, buffer);
 
         if defer {
             self.first_buffer = Some((surface.id, attachment.clone()));
@@ -150,6 +144,21 @@ impl State {
             }
         }
 
+        if self.gpu.is_none() && new_image && image_bytes >= 1024 * 1024 {
+            buffer.discard_imported_image(bounds);
+        }
+
         true
+    }
+}
+
+impl Surface {
+    fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
+        self.solid_rows
+            .resize(if buffer.alpha { bounds.h as usize } else { 0 }, None);
+        self.image_w = bounds.w;
+        self.image_h = bounds.h;
+        self.alpha = buffer.alpha;
+        self.ten_bit = buffer.ten_bit;
     }
 }
