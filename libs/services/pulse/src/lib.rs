@@ -4,6 +4,7 @@
 mod command;
 mod link;
 mod snapshot;
+mod source_mute;
 mod wire;
 pub use link::{AudioEvent, LazyClient, Link};
 pub use snapshot::{Audio, Endpoint};
@@ -86,6 +87,7 @@ pub enum AudioCommand<'a> {
 pub struct Client {
     wire: Wire,
     pending: HashMap<u32, u32>,
+    source_mute: source_mute::Confirmation,
     /// `INIT_*` bits seen so far; the snapshot is available once all are set.
     initialized: u8,
     pub snapshot: Audio,
@@ -119,6 +121,7 @@ impl Client {
         let mut client = Self {
             wire: Wire::new(UnixStream::connect(path)?)?,
             pending: HashMap::new(),
+            source_mute: source_mute::Confirmation::default(),
             initialized: 0,
             snapshot: Audio::default(),
         };
@@ -157,6 +160,11 @@ impl Client {
 
             if cmd == SUBSCRIBE_EVENT {
                 self.handle_subscribe_event(&mut fields)?;
+                continue;
+            }
+
+            if let Some(result) = self.source_mute_reply(cmd, tag, &mut fields) {
+                changed |= result?;
                 continue;
             }
 

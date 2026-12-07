@@ -159,7 +159,7 @@ libs/                shared libraries
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
     config/          lib `stilra-config`: lexer, UTF-8 and parser diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion
-    pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
+    pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; source_mute confirms default-source toggles after write acknowledgement
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
       src/profiling.rs  component milestones, worker request keys and toolkit owner counters

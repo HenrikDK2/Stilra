@@ -9,7 +9,7 @@ const SET_SINK_VOLUME: u32 = 36;
 const SET_STREAM_VOLUME: u32 = 37;
 const SET_SOURCE_VOLUME: u32 = 38;
 const SET_SINK_MUTE: u32 = 39;
-const SET_SOURCE_MUTE: u32 = 40;
+pub(super) const SET_SOURCE_MUTE: u32 = 40;
 const SET_DEFAULT_SINK: u32 = 44;
 const SET_DEFAULT_SOURCE: u32 = 45;
 const SET_STREAM_MUTE: u32 = 69;
@@ -48,7 +48,7 @@ impl Client {
         Ok(())
     }
 
-    fn device_request(
+    pub(super) fn device_request(
         &self,
         source: Option<u32>,
         change: DeviceChange,
@@ -120,7 +120,7 @@ impl Client {
     }
 }
 
-enum DeviceChange {
+pub(super) enum DeviceChange {
     Volume(u32),
     Mute(bool),
 }

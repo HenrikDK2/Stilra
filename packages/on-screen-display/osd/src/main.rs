@@ -20,6 +20,23 @@ fn main() {
                 return power::run();
             }
 
+            if command == Command::MicMute {
+                return TimedOverlay::standard("osd-microphone")
+                    .corner_glyph()
+                    .run_with_audio(
+                        command,
+                        |command| match command {
+                            Command::MicMute => {
+                                stilra_app::timed_overlay::Request::SourceMute(|muted| {
+                                    reading::Reading::Microphone { muted }
+                                })
+                            }
+                            _ => stilra_app::timed_overlay::Request::Ignore,
+                        },
+                        audio::apply,
+                    );
+            }
+
             let mut brightness = brightness::Brightness::default();
             TimedOverlay::standard("osd").run_with_audio(
                 command,

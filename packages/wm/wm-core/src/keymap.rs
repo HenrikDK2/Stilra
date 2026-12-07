@@ -25,10 +25,17 @@ pub const DEFAULT_COMMANDS: [&str; 9] = [
 pub const FILES_COMMAND: usize = 0;
 /// Index of the built-in power menu command in `Keys::commands`.
 pub const POWER_COMMAND: usize = 1;
+const MIC_MUTE_COMMAND: usize = 5;
 
 /// Hardware media keys without modifiers: evdev code and index in `DEFAULT_COMMANDS`.
-const MEDIA_COMMANDS: [(u32, usize); 6] =
-    [(115, 2), (114, 3), (113, 4), (248, 5), (225, 6), (224, 7)];
+const MEDIA_COMMANDS: [(u32, usize); 6] = [
+    (115, 2),
+    (114, 3),
+    (113, 4),
+    (248, MIC_MUTE_COMMAND),
+    (225, 6),
+    (224, 7),
+];
 
 /// Index of the built-in `lock` command in `Keys::commands`.
 pub const LOCK_COMMAND: usize = 8;
@@ -47,6 +54,7 @@ const KEY_D: u32 = 32;
 const KEY_F: u32 = 33;
 const KEY_X: u32 = 45;
 const KEY_L: u32 = 38;
+const KEY_M: u32 = 50;
 const KEY_N: u32 = 49;
 pub(crate) const KEY_SPACE: u32 = 57;
 const KEY_F4: u32 = 62;
@@ -59,7 +67,7 @@ pub(crate) const KEY_DOWN: u32 = 108;
 /// Returns the default action for a key press.
 ///
 /// `binding_mod` is the configured main modifier. Bindings fire on exactly
-/// `binding_mod` or `binding_mod | SHIFT`; Alt+F4 always closes.
+/// `binding_mod` or `binding_mod | SHIFT` except for fixed system shortcuts.
 pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
     use Action::*;
 
@@ -75,6 +83,10 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         return Some(Screenshot {
             full: modifiers == SHIFT,
         });
+    }
+
+    if modifiers == SUPER && key == KEY_M {
+        return Some(Spawn(MIC_MUTE_COMMAND));
     }
 
     if modifiers == 0

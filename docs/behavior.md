@@ -122,6 +122,7 @@ Tooling:
 | Mod+Escape | spawn `osd power` (see OSD) |
 | Print, Shift+Print | open the screenshot editor, save the full output (see Screenshots) |
 | XF86 volume, mute, mic mute, brightness keys | start `osd` to adjust the setting and show its indicator (see OSD) |
+| Super+M | toggle mute on the default microphone, like XF86AudioMicMute (see OSD) |
 | Caps Lock | toggles the seat's locked modifier silently |
 | Mod+Arrow | focus in direction |
 | Mod+Shift+Arrow | move window in direction |
@@ -334,9 +335,13 @@ panel {
 
 ## OSD
 
-The optional `osd` component shows a bottom-center indicator for volume, brightness, microphone mute and keyboard layout. The indicator updates in place and hides 1.5 s after the last change. Switching the configured layout by shortcut or through the panel shows its name. The native backend seeds Caps Lock from the keyboard or console LED, and the nested backend receives the host modifier state. The greeter and lock screen show Caps Lock state beneath the password field.
+The optional `osd` component shows a bottom-center indicator for volume, brightness and keyboard layout. The indicator updates in place and hides 1.5 s after the last change. Switching the configured layout by shortcut or through the panel shows its name. The native backend seeds Caps Lock from the keyboard or console LED, and the nested backend receives the host modifier state. The greeter and lock screen show Caps Lock state beneath the password field.
 
 `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down` adjusts the default Pulse device or backlight. Volume and brightness step by 5%; volume-up unmutes. Missing services log to stderr. `osd caps [on|off]` reads the keyboard LED when no state is passed. `osd layout <name>` shows the layout name.
+
+To rebind Super+M, set `Super+M = none` and assign `spawn osd mic-mute` to the desired combo under `keybinds`. Super+M uses Super even when `--mod alt` is set.
+
+Super+M and XF86AudioMicMute toggle the current default Pulse source. After the server confirms the source state, a small frosted tile above the bottom-right corner shows a red slashed microphone when muted and a neutral microphone when live. The tile passes pointer input through, keeps keyboard focus in the current app, and fades out within 1.5 s.
 
 `osd power` opens the power menu with Lock, Log out, Suspend, Restart and Power off. Lock starts `lock` or calls logind, Log out sends SIGTERM to wm, and the other actions call logind. Log out, Restart and Power off ask for confirmation. Escape backs out of confirmation or closes the menu. Clicking outside dismisses it.
 

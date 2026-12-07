@@ -30,6 +30,10 @@ pub trait Card {
     fn level(&self) -> Option<u16> {
         None
     }
+
+    fn warning(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(feature = "audio")]
@@ -47,6 +51,7 @@ pub struct TimedOverlay<'a> {
     name: &'a str,
     duration: Duration,
     margin: i32,
+    corner_glyph: bool,
 }
 
 impl<'a> TimedOverlay<'a> {
@@ -60,11 +65,18 @@ impl<'a> TimedOverlay<'a> {
             name,
             duration,
             margin: 64,
+            corner_glyph: false,
         }
     }
 
     pub fn bottom_margin(mut self, margin: i32) -> Self {
         self.margin = margin;
+        self
+    }
+
+    /// Use a 48-pixel frosted glyph tile above the bottom-right corner.
+    pub fn corner_glyph(mut self) -> Self {
+        self.corner_glyph = true;
         self
     }
 
@@ -77,7 +89,7 @@ impl<'a> TimedOverlay<'a> {
             let state;
             let reading = RefCell::new(&mut reading);
             let session = self.open()?;
-            state = RefCell::new(Popup::new(self.duration));
+            state = RefCell::new(Popup::new(self.duration, self.corner_glyph));
             run_commands(
                 session,
                 first,
@@ -93,12 +105,16 @@ impl<'a> TimedOverlay<'a> {
     }
 
     fn open<'s>(&self) -> Result<OverlaySession<'s>> {
-        let (width, height) = IndicatorCard::SIZE;
+        let ((width, height), anchor, right) = if self.corner_glyph {
+            ((48, 48), Anchor::Bottom | Anchor::Right, 16)
+        } else {
+            (IndicatorCard::SIZE, Anchor::Bottom, 0)
+        };
         let role = LayerSurface::builder(Layer::Overlay)
             .namespace(self.name)
-            .anchor(Anchor::Bottom)
+            .anchor(anchor)
             .size(Size::new(width, height))
-            .margin(0, 0, self.margin, 0)
+            .margin(0, right, self.margin, 0)
             .exclusive_zone(-1)
             .input_passthrough();
 
@@ -127,17 +143,25 @@ struct Popup<R> {
     look: Look,
     text: Text,
     dirty: bool,
+    fade_ns: u64,
 }
 
 impl<R: Card> Popup<R> {
-    fn new(duration: Duration) -> Self {
+    fn new(duration: Duration, corner_glyph: bool) -> Self {
         let look = Look::load();
+        let fade = Duration::from_millis(220) / stilra_os::time::scale();
+
         Self {
             duration,
             visible: None,
             text: Text::from_look(&look),
             look,
             dirty: false,
+            fade_ns: if corner_glyph {
+                fade.as_nanos() as u64
+            } else {
+                0
+            },
         }
     }
 
@@ -150,6 +174,10 @@ impl<R: Card> Popup<R> {
 
     fn update(&mut self, app: &mut Overlay, pending: bool) -> Result<ControlFlow<(), Option<u64>>> {
         let Some((reading, deadline)) = &self.visible else {
+            if pending && self.fade_ns != 0 {
+                app.draw(|_, _| {})?;
+            }
+
             return Ok(if !pending {
                 ControlFlow::Break(())
             } else {
@@ -157,16 +185,44 @@ impl<R: Card> Popup<R> {
             });
         };
 
-        if monotonic_ns() >= *deadline {
+        let remaining = deadline.saturating_sub(monotonic_ns());
+
+        if remaining == 0 {
+            if pending && self.fade_ns != 0 {
+                self.visible = None;
+                app.invalidate();
+                app.draw(|_, _| {})?;
+                return Ok(ControlFlow::Continue(None));
+            }
+
             return Ok(ControlFlow::Break(()));
         }
 
-        if std::mem::take(&mut self.dirty) {
+        let fading = remaining <= self.fade_ns;
+
+        if std::mem::take(&mut self.dirty) || fading {
             app.invalidate();
         }
 
         let (text, theme) = (&mut self.text, &self.look.theme);
         app.draw(|painter, size| {
+            let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
+
+            if self.fade_ns != 0 {
+                if let Some(icon) = reading.icon() {
+                    let progress = (remaining as f32 / self.fade_ns as f32).min(1.0);
+                    let opacity = progress * progress * (3.0 - 2.0 * progress);
+                    painter.widgets(text, theme).frosted_glyph(
+                        rect,
+                        icon,
+                        reading.warning(),
+                        opacity,
+                    );
+                }
+
+                return;
+            }
+
             let caption = reading.caption();
             let mut card = IndicatorCard::new(&caption);
 
@@ -178,10 +234,15 @@ impl<R: Card> Popup<R> {
                 card = card.level(level);
             }
 
-            let rect = Rect::new(0, 0, size.width as i32, size.height as i32);
             card.paint(&mut painter.widgets(text, theme), rect, 0);
         })?;
 
-        Ok(ControlFlow::Continue(Some(*deadline)))
+        let next = if fading {
+            monotonic_ns().saturating_add(16_666_667).min(*deadline)
+        } else {
+            *deadline - self.fade_ns
+        };
+
+        Ok(ControlFlow::Continue(Some(next)))
     }
 }
