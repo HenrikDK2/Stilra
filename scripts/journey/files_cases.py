@@ -37,6 +37,7 @@ from files_fixture import (
     fixture_theme,
     hold_archive,
 )
+from files_grid_caption import inspect_caption
 from files_launch import (
     file_window,
     install_mime_apps,
@@ -326,6 +327,7 @@ def files(desktop):
         install_mime_apps(desktop)
         inspect_zoom(desktop)
         inspect_grid_pitch(desktop, listed)
+        inspect_caption(desktop, listed)
         inspect_details(desktop, target, listed, open_row)
         run_files(desktop, target, listed, trace)
         desktop.step("see the embedded AppImage icon and malformed AppImage fallback")

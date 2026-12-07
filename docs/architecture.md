@@ -233,6 +233,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
+    files_grid_caption.py  Files artwork backing and caption clearance at fractional scale
     files_details.py  Files Details text, sort and resize probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
     profile_stacks.py  stack capabilities and symbol build identity in the terminal journey

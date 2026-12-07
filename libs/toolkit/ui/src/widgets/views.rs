@@ -271,7 +271,8 @@ impl GridView {
     const COLUMN_GAP: i32 = 16;
     const HORIZONTAL_PADDING: i32 = 4;
     const VERTICAL_PADDING: i32 = 4;
-    const CAPTION: i32 = 36;
+    const CAPTION_GAP: i32 = ItemSelection::ARTWORK_PADDING + 2;
+    const CAPTION: i32 = 34;
 
     /// Center as many full tiles as fit, leaving room below each preview for its caption.
     pub fn geometry(area: Rect, preview: (i32, i32)) -> ViewportGrid {
@@ -288,7 +289,7 @@ impl GridView {
 
         ViewportGrid::in_rect(centered)
             .columns(columns)
-            .row_height(preview.1 + Self::CAPTION + 2 * Self::VERTICAL_PADDING)
+            .row_height(preview.1 + Self::VERTICAL_PADDING + Self::CAPTION_GAP + Self::CAPTION)
             .gap(Self::ROW_GAP)
             .column_gap(Self::COLUMN_GAP)
     }
@@ -315,7 +316,7 @@ impl GridView {
     pub fn label_area(cell: Rect) -> Rect {
         Rect::new(
             cell.x + Self::HORIZONTAL_PADDING,
-            cell.bottom() - Self::VERTICAL_PADDING - Self::CAPTION,
+            cell.bottom() - Self::CAPTION,
             (cell.width - 2 * Self::HORIZONTAL_PADDING).max(0),
             Self::CAPTION,
         )

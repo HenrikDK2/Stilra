@@ -75,6 +75,8 @@ pub struct ItemSelection {
 }
 
 impl ItemSelection {
+    pub(super) const ARTWORK_PADDING: i32 = 4;
+
     pub fn new(selected: bool, click: Option<ItemClick>, monotonic_ns: u64) -> Self {
         let progress = click.filter(|click| !click.instant).map_or(1.0, |click| {
             click
@@ -115,15 +117,17 @@ impl ItemSelection {
         let artwork = self.scaled_artwork(area);
 
         if self.opacity > 0.0 || hovered || self.pressed {
+            let backing = artwork.inset(-Self::ARTWORK_PADDING);
+
             let tint = if self.opacity > 0.0 {
                 fade(brush.theme.highlight, self.opacity)
             } else {
                 brush.theme.hover
             };
-            brush.painter.fill(artwork.inset(-4), 8, tint);
+            brush.painter.fill(backing, 8, tint);
 
             if self.pressed {
-                brush.tint(artwork.inset(-4), 8, brush.theme.text1, 0.12);
+                brush.tint(backing, 8, brush.theme.text1, 0.12);
             }
         }
 
