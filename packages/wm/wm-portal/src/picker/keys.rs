@@ -1,13 +1,14 @@
-//! Keyboard handling of the picker dialog.
+//! Keyboard input for sources, filter, actions and Options.
 use super::{
     data::Catalog,
     layout::Layout,
     model::{Model, Tab, Zone},
+    paint_side,
     ui::input::Key,
 };
 
 use stilra_keymap::keysyms::{
-    DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
+    BACKSPACE, DELETE, DOWN, ESCAPE, ISO_LEFT_TAB, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
 };
 
 use stilra_ui::grid::Step;
@@ -22,184 +23,179 @@ pub enum Reply {
 }
 
 pub fn key(model: &mut Model, catalog: &Catalog, layout: &Layout, key: &Key) -> Reply {
-    if model.filtering {
-        return filtering(model, key);
+    let backwards = key.mods.shift() || key.sym == ISO_LEFT_TAB;
+
+    if model.options_open {
+        return options(model, layout, key.sym, backwards);
     }
 
-    if key.mods.ctrl() {
-        return match key.text {
-            Some(digit @ '1'..='3') => {
-                model.switch_tab(Tab::from_index(digit as usize - '1' as usize));
-                Reply::Redraw
-            }
-            _ => Reply::None,
-        };
+    if key.mods.ctrl()
+        && let Some(digit @ '1'..='3') = key.text
+    {
+        model.switch_tab(Tab::from_index(digit as usize - '1' as usize), catalog);
+        return Reply::Redraw;
+    }
+
+    if model.filtering
+        && !matches!(
+            key.sym,
+            ESCAPE | RETURN | KP_ENTER | UP | DOWN | TAB | ISO_LEFT_TAB
+        )
+        && (!matches!(key.sym, LEFT | RIGHT) || key.mods.ctrl() || key.mods.shift())
+    {
+        return edit_filter(model, catalog, key);
     }
 
     match key.sym {
-        ESCAPE if !model.filter.is_empty() => {
+        ESCAPE if model.filtering || !model.filter.is_empty() => {
             model.filter.clear();
+            model.filtering = false;
+            model.first_source(catalog);
             Reply::Redraw
         }
         ESCAPE => Reply::Cancel,
         RETURN | KP_ENTER => enter(model, catalog),
         TAB | ISO_LEFT_TAB => {
-            cycle_zone(model, key.mods.shift() || key.sym == ISO_LEFT_TAB);
+            model.filtering = false;
+            tab(model, backwards);
             Reply::Redraw
         }
         LEFT => arrow(model, catalog, layout, Step::Left),
         RIGHT => arrow(model, catalog, layout, Step::Right),
         UP => arrow(model, catalog, layout, Step::Up),
         DOWN => arrow(model, catalog, layout, Step::Down),
-        SPACE => space(model, catalog),
-        _ => character(model, catalog, key),
+        SPACE if model.zone == Zone::Footer => enter(model, catalog),
+        _ if key.mods.ctrl() || key.mods.alt() || key.mods.logo() => Reply::None,
+        _ if model.tab == Tab::Windows
+            && model.has_filter(catalog)
+            && key.text.is_some_and(|text| !text.is_control()) =>
+        {
+            model.filtering = true;
+            model.zone = Zone::Grid;
+            edit_filter(model, catalog, key)
+        }
+
+        _ => {
+            let Some(digit @ '1'..='9') = key.text else {
+                return Reply::None;
+            };
+
+            select(model, catalog, layout, digit as usize - '1' as usize)
+        }
     }
 }
 
-fn filtering(model: &mut Model, key: &Key) -> Reply {
-    match key.sym {
-        ESCAPE => {
-            model.filter.clear();
-            model.filtering = false;
-        }
-        RETURN | KP_ENTER | DOWN => model.filtering = false,
-        _ if stilra_app::text_field::key_parts(&mut model.filter, key.sym, key.text, key.mods) => {}
-        _ => return Reply::None,
+fn edit_filter(model: &mut Model, catalog: &Catalog, key: &Key) -> Reply {
+    if !stilra_app::text_field::key_parts(&mut model.filter, key.sym, key.text, key.mods) {
+        return Reply::None;
     }
 
-    model.focus = 0;
-    model.scroll = 0;
+    if matches!(key.sym, BACKSPACE | DELETE)
+        || (!key.mods.ctrl() && key.text.is_some_and(|text| !text.is_control()))
+    {
+        model.first_source(catalog);
+    }
 
     Reply::Redraw
 }
 
-fn character(model: &mut Model, catalog: &Catalog, key: &Key) -> Reply {
-    match key.text {
-        Some('/') if model.tab == Tab::Windows => {
-            model.filtering = true;
-            Reply::Redraw
-        }
-        Some(digit @ '1'..='9') => {
-            let index = digit as usize - '1' as usize;
-
-            if let Some(choice) = model.item_choice(catalog, index) {
-                model.choice = Some(choice);
-                model.focus = index;
-                model.zone = Zone::Grid;
+fn options(model: &mut Model, layout: &Layout, sym: u32, backwards: bool) -> Reply {
+    if let Some((setting, _)) = paint_side::active_menu(model, layout) {
+        match sym {
+            ESCAPE => model.dropdown = None,
+            UP => model.dropdown_focus = model.dropdown_focus.saturating_sub(1),
+            DOWN => {
+                model.dropdown_focus = (model.dropdown_focus + 1).min(setting.choices().len() - 1)
             }
-
-            Reply::Redraw
+            RETURN | KP_ENTER | SPACE => paint_side::choose(model, model.dropdown_focus),
+            TAB | ISO_LEFT_TAB => {
+                model.close_options();
+                tab(model, backwards);
+            }
+            _ => return Reply::None,
         }
-        _ => Reply::None,
+    } else {
+        match sym {
+            ESCAPE => model.close_options(),
+            RETURN | KP_ENTER | SPACE => paint_side::activate(model, model.option_focus),
+            UP => model.option_focus = model.option_focus.saturating_sub(1),
+            DOWN => {
+                model.option_focus =
+                    (model.option_focus + 1).min(model.visible_settings().len() - 1)
+            }
+            TAB | ISO_LEFT_TAB => {
+                model.close_options();
+                tab(model, backwards);
+            }
+            _ => return Reply::None,
+        }
     }
+
+    Reply::Redraw
 }
 
 fn enter(model: &mut Model, catalog: &Catalog) -> Reply {
     match (model.tab, model.zone, model.footer) {
-        (Tab::Region, Zone::Grid, _) if !model.can_share(catalog) => Reply::DrawRegion,
+        (_, Zone::Footer, 0) => {
+            model.options_open = true;
+            model.zone = Zone::Options;
+            Reply::Redraw
+        }
         (_, Zone::Footer, 1) => Reply::Cancel,
-        (_, Zone::Grid, _) if model.choice.is_none() => {
-            model.choice = model.item_choice(catalog, model.focus);
-
-            share_if_ready(model, catalog)
-        }
-        _ => share_if_ready(model, catalog),
+        (Tab::Region, Zone::Grid, _) if !model.can_share(catalog) => Reply::DrawRegion,
+        _ if model.can_share(catalog) => Reply::Share,
+        _ => Reply::None,
     }
-}
-
-fn share_if_ready(model: &Model, catalog: &Catalog) -> Reply {
-    if model.can_share(catalog) {
-        Reply::Share
-    } else {
-        Reply::None
-    }
-}
-
-fn space(model: &mut Model, catalog: &Catalog) -> Reply {
-    match model.zone {
-        Zone::Grid => {
-            if let Some(choice) = model.item_choice(catalog, model.focus) {
-                model.choice = Some(choice);
-            }
-        }
-        Zone::Options => {
-            if let Some(&setting) = model.visible_settings().get(model.focus) {
-                model.toggle(setting);
-            }
-        }
-        Zone::Footer => return enter(model, catalog),
-    }
-
-    Reply::Redraw
 }
 
 fn arrow(model: &mut Model, catalog: &Catalog, layout: &Layout, step: Step) -> Reply {
-    match model.zone {
-        Zone::Grid => {
-            let count = model.item_count(catalog);
-
-            model.focus = match model.tab {
-                Tab::Windows => layout.grid.step(model.focus, count, step),
-                _ => linear(model.focus, count, step),
-            };
-            model.scroll = layout.grid.reveal(model.focus, model.scroll);
-        }
-        Zone::Options => {
-            let count = model.visible_settings().len();
-
-            match step {
-                Step::Up | Step::Down => model.focus = linear(model.focus, count, step),
-                Step::Left | Step::Right => {
-                    if let Some(&setting) = model.visible_settings().get(model.focus) {
-                        model.toggle(setting);
-                    }
-                }
-            }
-        }
-        Zone::Footer => match (step, model.footer) {
-            (Step::Left, 0) | (Step::Right, 0) if model.context.remember => {
-                let delta = if step == Step::Left { 2 } else { 1 };
-
-                model.remember = (model.remember + delta) % 3;
-            }
-            (Step::Left, 2) => model.footer = 1,
-            (Step::Right, 1) => model.footer = 2,
-            (Step::Left, 1) if model.context.remember => model.footer = 0,
-            (Step::Right, 0) => model.footer = 1,
-            _ => {}
-        },
+    if model.zone == Zone::Footer {
+        model.footer = match step {
+            Step::Left | Step::Up => model.footer.saturating_sub(1),
+            Step::Right | Step::Down => (model.footer + 1).min(2),
+        };
+        return Reply::Redraw;
     }
+
+    let count = model.item_count(catalog);
+    let mut index = model.focus.min(count.saturating_sub(1));
+
+    loop {
+        let next = layout.grid.step(index, count, step);
+
+        if next == index || model.item_choice(catalog, next).is_some() {
+            return select(model, catalog, layout, next);
+        }
+
+        index = next;
+    }
+}
+
+fn select(model: &mut Model, catalog: &Catalog, layout: &Layout, index: usize) -> Reply {
+    let Some(choice) = model.item_choice(catalog, index) else {
+        return Reply::None;
+    };
+
+    model.focus = index;
+    model.choice = Some(choice);
+    model.zone = Zone::Grid;
+    model.scroll_row = layout.row_at(layout.grid.reveal(index, layout.scroll));
 
     Reply::Redraw
 }
 
-/// Previous or next index in a one-dimensional list; Left/Up go back.
-fn linear(index: usize, count: usize, step: Step) -> usize {
-    match step {
-        Step::Left | Step::Up => index.saturating_sub(1),
-        Step::Right | Step::Down => (index + 1).min(count.saturating_sub(1)),
-    }
-}
-
-fn cycle_zone(model: &mut Model, backwards: bool) {
-    let zones = [Zone::Grid, Zone::Options, Zone::Footer];
-    let current = zones
-        .iter()
-        .position(|&zone| zone == model.zone)
-        .unwrap_or(0);
-    let next = if backwards {
-        (current + 2) % 3
+fn tab(model: &mut Model, backwards: bool) {
+    let current = if model.zone == Zone::Grid {
+        0
     } else {
-        (current + 1) % 3
+        model.footer + 1
     };
+    let next = (current + if backwards { 3 } else { 1 }) % 4;
 
-    model.zone = zones[next];
-
-    if model.zone == Zone::Footer {
-        model.footer = if model.context.remember && backwards {
-            0
-        } else {
-            2
-        };
+    if next == 0 {
+        model.zone = Zone::Grid;
+    } else {
+        model.zone = Zone::Footer;
+        model.footer = next - 1;
     }
 }

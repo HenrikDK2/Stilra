@@ -1,20 +1,19 @@
-//! Bodies of the Windows, Screens and Region tabs.
+//! Source tiles, their secondary details, and the region entry point.
 use super::{
     hit::Hit,
-    images::{Subject, show_image},
-    model::{Card, Choice, Zone, ultrawide_name},
+    images::Subject,
+    model::{Choice, ultrawide_name},
     paint::View,
-    ui::{
-        painter::{Painter, State},
-        widgets::{BODY, Kind, SMALL},
-    },
+    ui::painter::{Painter, State},
 };
 
-use stilra_ui::{Rect, Rgba, text::Style, widgets::ListView};
+use stilra_ui::{
+    Rect,
+    text::Style,
+    widgets::{Button, ListView, PreviewTile, Tab, Tooltip},
+};
 
-const CARD_TITLE: Style = Style::new(13, 600);
-const BIG: Style = Style::new(15, 600);
-const RADIUS: i32 = 12;
+const BODY: Style = Style::new(13, 400);
 
 pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
@@ -25,278 +24,196 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
         return;
     }
 
-    painter.clip(layout.grid.area());
-
     let tiles = ListView::new(layout.grid, cards.len()).position(layout.scroll, None);
+    let mut brush = painter.brush();
 
     for (index, rect) in tiles.visible_cells() {
-        let card = &cards[index];
-        let selected = view.model.choice == Some(Choice::Window(card.toplevel.handle));
-        let state = State {
-            hover: view.hovered(Hit::Card(index)) && !card.toplevel.excluded(),
-            focus: view.model.zone == Zone::Grid && view.model.focus == index,
-            selected,
-            disabled: card.toplevel.excluded(),
-            ..State::default()
-        };
+        let top = cards[index].toplevel;
+        let subject = Subject::Window(top.handle);
+        let mut tile = PreviewTile::new(rect, &top.title);
 
-        window_card(painter, view, rect, card, index, state);
-    }
+        if let Some(image) = view.images.get(&subject) {
+            tile = tile.with_image((image.width, image.height), &image.pixels);
+        }
 
-    painter.clip(Rect::new(0, 0, i32::MAX / 2, i32::MAX / 2));
-    painter
-        .brush()
-        .scroll_shadows(layout.grid.area(), layout.scroll, layout.max_scroll);
-}
-
-fn window_card(
-    painter: &mut Painter<'_>,
-    view: &View<'_>,
-    rect: Rect,
-    card: &Card<'_>,
-    index: usize,
-    state: State,
-) {
-    let (toplevel, asking) = (card.toplevel, card.asking);
-    let theme = painter.theme;
-    let thumb = Rect::new(
-        rect.x + 8,
-        rect.y + 8,
-        rect.width - 16,
-        view.layout.thumb_height - 8,
-    );
-
-    if state.selected {
-        painter.fill(rect, RADIUS, theme.soft);
-        painter.ring(rect, RADIUS, 2, theme.accent);
-    } else {
-        painter.fill(rect, RADIUS, theme.card);
-    }
-
-    if asking {
-        painter.dashed(rect, theme.text3);
-    }
-
-    painter.fill(thumb, 8, theme.off);
-    show_image(
-        painter,
-        view.images.get(&Subject::Window(toplevel.handle)),
-        thumb,
-    );
-
-    if toplevel.excluded() {
-        painter.hatch(thumb, theme.border);
-
-        let pill = Rect::new(thumb.x + 12, thumb.center().1 - 22, thumb.width - 24, 44);
-
-        painter.fill(
-            pill,
-            10,
-            Rgba {
-                alpha: 255,
-                ..theme.popover
+        tile.paint(
+            &mut brush,
+            State {
+                selected: view.model.choice == Some(Choice::Window(top.handle)),
+                hover: view.hovered(Hit::Card(index)) && !top.excluded(),
+                disabled: top.excluded(),
+                ..State::default()
             },
         );
-        painter.label_centered(
-            "Hidden from capture",
-            SMALL,
-            pill.offset(0, -9),
-            theme.text1,
-        );
 
-        let rule = format!("Rule: {}", toplevel.excluded_by);
-        let rule = painter.text.ellipsize(&rule, SMALL, pill.width - 16);
-
-        painter.label_centered(&rule, SMALL, pill.offset(0, 9), theme.text3);
-    }
-
-    if index < 9 && !toplevel.excluded() {
-        painter.pill(
-            Rect::new(thumb.x + 6, thumb.y + 6, 22, 20),
-            &(index + 1).to_string(),
-            state.selected,
-        );
-    }
-
-    let tag = if asking {
-        "App asking"
-    } else {
-        toplevel.state.tag()
-    };
-    let tag_width = painter.text.measure(tag, SMALL) + 18;
-
-    if tag_width + 38 <= thumb.width {
-        painter.chip(
-            Rect::new(thumb.right() - tag_width - 6, thumb.y + 6, tag_width, 22),
-            tag,
-            theme.text2,
-        );
-    }
-
-    let text_width = rect.width - 24;
-    let title_area = Rect::new(
-        rect.x + 12,
-        thumb.bottom() + 6,
-        text_width,
-        2 * CARD_TITLE.line(),
-    );
-
-    painter.paragraph(&toplevel.title, CARD_TITLE, title_area, 2, theme.text1);
-
-    let meta = format!("{} · WS {}", toplevel.app_id, toplevel.workspace);
-    let meta = painter.text.ellipsize(&meta, SMALL, text_width);
-
-    painter.label(
-        &meta,
-        SMALL,
-        rect.x + 12,
-        rect.bottom() - SMALL.line() - 4,
-        theme.text3,
-    );
-
-    if state.hover {
-        painter.hover(rect, RADIUS);
-    }
-
-    if state.focus {
-        painter.focus_ring(rect, RADIUS);
+        if top.excluded() {
+            let ink = brush.theme.text3;
+            brush.caption("Hidden from capture", BODY, tile.preview(), ink);
+        }
     }
 }
 
 fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-    let theme = painter.theme;
+    let area = layout.grid.area();
     let message = view.model.empty_message(view.catalog);
-    let area = layout
-        .grid
-        .area()
-        .place(layout.grid.area().width, 52, 0.5, 0.16);
+    let ink = painter.theme.text2;
+    let mut brush = painter.brush();
 
-    painter.paragraph(&message, BIG, area, 3, theme.text2);
+    brush.paragraph(
+        &message,
+        BODY,
+        area.place(area.width, 48, 0.5, 0.16),
+        2,
+        ink,
+    );
 
     let actions = view.model.empty_actions();
     let first = 3 - actions.len();
 
-    for (slot, action) in actions.iter().enumerate() {
-        let state = State {
-            hover: view.hovered(Hit::Empty(*action)),
-            ..State::default()
-        };
-
-        let rect = layout.empty[first + slot];
-        let label = painter.text.ellipsize(action.label(), BODY, rect.width - 8);
-        painter.button(rect, &label, Kind::Secondary, state);
+    for (slot, &action) in actions.iter().enumerate() {
+        Button::toolbar_caption(layout.empty[first + slot], action.label()).paint(
+            &mut brush,
+            State {
+                hover: view.hovered(Hit::Empty(action)),
+                ..State::default()
+            },
+        );
     }
 }
 
 pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-    let theme = painter.theme;
+    let outputs = &view.catalog.outputs;
+    let tiles = ListView::new(layout.grid, outputs.len()).position(layout.scroll, None);
+    let mut brush = painter.brush();
 
-    for (index, (output, rect)) in view
-        .catalog
-        .outputs
-        .iter()
-        .zip(&layout.displays)
-        .enumerate()
-    {
-        let selected = view.model.choice == Some(Choice::Output(output.name.clone()));
-        let focus = view.model.zone == Zone::Grid && view.model.focus == index;
+    for (index, rect) in tiles.visible_cells() {
+        let output = &outputs[index];
+        let subject = Subject::Output(output.name.clone());
+        let mut tile = PreviewTile::new(rect, &output.name);
 
-        painter.fill(*rect, 10, if selected { theme.soft } else { theme.card });
-        painter.fill(rect.inset(6), 6, theme.off);
-        show_image(
-            painter,
-            view.images.get(&Subject::Output(output.name.clone())),
-            rect.inset(6),
-        );
-
-        if selected {
-            painter.ring(*rect, 10, 2, theme.accent);
+        if let Some(image) = view.images.get(&subject) {
+            tile = tile.with_image((image.width, image.height), &image.pixels);
         }
 
-        if rect.width >= 30 && rect.height >= 28 {
-            painter.pill(
-                Rect::new(rect.x + 4, rect.y + 4, 22, 20),
-                &(index + 1).to_string(),
+        let selected =
+            matches!(&view.model.choice, Some(Choice::Output(name)) if name == &output.name);
+        tile.paint(
+            &mut brush,
+            State {
                 selected,
-            );
-        }
-
-        let mode = output.mode;
-        let hertz = (mode.refresh_mhz + 500) / 1000;
-        let caption = format!(
-            "{} · {} × {} · {hertz} Hz{}",
-            output.name,
-            mode.width,
-            mode.height,
-            if mode.hdr { " · HDR" } else { "" }
-        );
-        let caption = painter.text.ellipsize(&caption, SMALL, rect.width);
-
-        painter.label(&caption, SMALL, rect.x, rect.bottom() + 6, theme.text2);
-
-        if view.hovered(Hit::Display(index)) {
-            painter.hover(*rect, 10);
-        }
-
-        if focus {
-            painter.focus_ring(*rect, 10);
-        }
-    }
-
-    if !layout.chips.is_empty() {
-        let label = "Or share part of a display";
-        let label = painter
-            .text
-            .ellipsize(label, BODY, layout.chips_label.width);
-        painter.label(
-            &label,
-            BODY,
-            layout.chips_label.x,
-            layout.chips_label.y,
-            theme.text2,
+                hover: view.hovered(Hit::Card(index)),
+                ..State::default()
+            },
         );
     }
 
-    for (slot, (output, part, rect)) in layout.chips.iter().enumerate() {
-        let name = view.catalog.outputs[*output].name.clone();
-        let selected = view.model.choice == Some(Choice::Ultrawide(name, *part));
-        let state = State {
-            hover: view.hovered(Hit::Chip(slot)),
-            selected,
-            ..State::default()
-        };
+    if let Some(output) = outputs.iter().find(|output| output.mode.ultrawide()) {
+        let ink = brush.theme.text2;
+        brush.label_left("Share part of a display", BODY, layout.chips_label, ink);
 
-        painter.tab(*rect, ultrawide_name(*part), state);
-
-        if selected {
-            painter.ring(*rect, 10, 2, theme.accent);
+        for (index, part) in super::pointer::PARTS.into_iter().enumerate() {
+            let selected = matches!(&view.model.choice, Some(Choice::Ultrawide(name, picked))
+                if name == &output.name && *picked == part);
+            Tab::new(layout.chips[index], ultrawide_name(part))
+                .style(BODY)
+                .paint(
+                    &mut brush,
+                    State {
+                        selected,
+                        hover: view.hovered(Hit::Chip(index)),
+                        ..State::default()
+                    },
+                );
         }
     }
 }
 
 pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-    let theme = painter.theme;
-    let area = layout
-        .grid
-        .area()
-        .place(layout.grid.area().width, 54, 0.5, 0.15);
-
-    painter.paragraph(
-        "Draw a region on this display. The picker hides while you drag.",
-        BIG,
-        area,
-        3,
-        theme.text2,
+    let area = layout.grid.area();
+    let ink = painter.theme.text2;
+    let mut brush = painter.brush();
+    brush.paragraph(
+        "Drag across the part of the display you want to share.",
+        BODY,
+        area.place(area.width, 40, 0.5, 0.15),
+        2,
+        ink,
     );
+    Button::toolbar_caption(layout.region_button, "Draw a region").paint(
+        &mut brush,
+        State {
+            hover: view.hovered(Hit::RegionButton),
+            ..State::default()
+        },
+    );
+}
 
-    let state = State {
-        hover: view.hovered(Hit::RegionButton),
-        focus: view.model.zone == Zone::Grid,
-        ..State::default()
+pub fn metadata(painter: &mut Painter<'_>, view: &View<'_>) {
+    let Some(Hit::Card(index)) = view.hover else {
+        return;
     };
 
-    painter.button(layout.region_button, "Draw a region", Kind::Primary, state);
+    let layout = view.layout;
+
+    if !layout
+        .grid
+        .visible(view.model.item_count(view.catalog), layout.scroll)
+        .contains(&index)
+    {
+        return;
+    }
+
+    let mut brush = painter.brush();
+
+    let (title, detail) = match view.model.tab {
+        super::model::Tab::Windows => {
+            let cards = view.model.cards(view.catalog);
+            let Some(card) = cards.get(index) else { return };
+            let top = card.toplevel;
+
+            let info = if top.excluded() {
+                format!("Hidden by {}", top.excluded_by)
+            } else {
+                let dimensions = if top.width > 0 && top.height > 0 {
+                    format!("{} × {} · ", top.width, top.height)
+                } else {
+                    String::new()
+                };
+
+                let status = if card.asking {
+                    "App asking"
+                } else {
+                    top.state.tag()
+                };
+                format!("{dimensions}SDR · WS {} · {status}", top.workspace)
+            };
+            (top.title.as_str(), info)
+        }
+        super::model::Tab::Screens => {
+            let Some(output) = view.catalog.outputs.get(index) else {
+                return;
+            };
+
+            let mode = output.mode;
+            let kind = if mode.hdr { "HDR" } else { "SDR" };
+            (
+                output.name.as_str(),
+                format!("{} × {} · {kind}", mode.width, mode.height),
+            )
+        }
+        super::model::Tab::Region => return,
+    };
+
+    let cell = layout.grid.cell(index, layout.scroll);
+    let tooltip = Tooltip::new(title).detail(&detail).style(BODY);
+    let (width, height) = tooltip.size();
+    let x = cell
+        .x
+        .min(layout.dialog.right() - width - 8)
+        .max(layout.dialog.x);
+    let y = (cell.y - height - 4).max(layout.title.bottom());
+    tooltip.paint(&mut brush, Rect::new(x, y, width, height));
 }

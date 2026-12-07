@@ -79,6 +79,15 @@ impl ViewportGrid {
         self.height
     }
 
+    /// Scroll by whole rows in a viewport sized to whole rows.
+    pub fn scroll_rows(self, count: usize, scroll: i32, rows: i32) -> i32 {
+        (scroll + rows * self.pitch()).clamp(0, self.max_scroll(count))
+    }
+
+    pub fn row_at(self, scroll: i32) -> i32 {
+        scroll / self.pitch()
+    }
+
     fn cell_width(self) -> i32 {
         (self.area.width - self.column_gap * (self.columns - 1)).max(0) / self.columns
     }

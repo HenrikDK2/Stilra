@@ -8,6 +8,12 @@ pub struct Key {
     pub mods: stilra_wlclient::KeyMods,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Navigation {
+    Pointer,
+    Keyboard,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pointer {
     Move(i32, i32),

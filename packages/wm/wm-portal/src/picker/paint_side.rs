@@ -1,177 +1,163 @@
-//! Right column: what the app sees, source facts and stream options.
+//! Settings rows and their anchored menus.
 use super::{
     hit::Hit,
-    images::{Subject, show_image},
-    model::{Choice, FRAME_RATES, STREAM_SIZES, Setting, Zone, ultrawide_name},
+    layout::Layout,
+    model::{Model, STREAM_SIZES, Setting, Tab, Zone},
     paint::View,
-    ui::{
-        painter::{Painter, State},
-        widgets::SMALL,
-    },
+    ui::painter::{Painter, State},
 };
 
-use stilra_ui::Rect;
+use stilra_ui::widgets::Dropdown;
 
-pub fn side(painter: &mut Painter<'_>, view: &View<'_>) {
-    let layout = view.layout;
+impl Model {
+    /// Settings the current choice offers, in focus order.
+    pub fn visible_settings(&self) -> &'static [Setting] {
+        use Setting::*;
 
-    if layout.preview.height > 0 {
-        preview(painter, view);
+        let rows: &[Setting] = if self.tab == Tab::Windows {
+            &[HideCursor, FrameRate, OnResize, Switchable, Remember]
+        } else {
+            &[StreamSize, HideCursor, FrameRate, Switchable, Remember]
+        };
+
+        &rows[..4 + usize::from(self.context.remember)]
     }
+}
 
-    if layout.kv.height > 0 {
-        let (source, size, color) = facts(view);
-        let rows = [("Source", source), ("Size", size), ("Color", color)];
-
-        for (row, (label, value)) in rows.iter().enumerate() {
-            painter.row(layout.kv.offset(0, row as i32 * 20), label, value);
+impl Setting {
+    pub fn choices(self) -> &'static [&'static str] {
+        match self {
+            Self::StreamSize => &STREAM_SIZES,
+            Self::FrameRate => &["Auto", "30 fps", "60 fps", "120 fps"],
+            Self::OnResize => &["Fit", "Follow window"],
+            Self::Remember => &["This time", "While app runs", "Until I revoke"],
+            Self::HideCursor | Self::Switchable => &[],
         }
     }
 
-    for (slot, (setting, rect)) in layout.settings.iter().enumerate() {
+    fn label(self) -> &'static str {
+        match self {
+            Self::StreamSize => "Stream size",
+            Self::HideCursor => "Hide cursor",
+            Self::FrameRate => "Max frame rate",
+            Self::OnResize => "On resize",
+            Self::Switchable => "Switch source later",
+            Self::Remember => "Remember choice",
+        }
+    }
+
+    fn value(self, model: &Model) -> usize {
+        match self {
+            Self::StreamSize => model.settings.stream_size,
+            Self::FrameRate => model.settings.frame_rate,
+            Self::OnResize => usize::from(model.settings.resize),
+            Self::Remember => model.remember as usize,
+            Self::HideCursor => usize::from(model.settings.hide_cursor),
+            Self::Switchable => usize::from(model.settings.switchable),
+        }
+    }
+
+    fn set(self, model: &mut Model, option: usize) {
+        match self {
+            Self::StreamSize => model.settings.stream_size = option,
+            Self::FrameRate => model.settings.frame_rate = option,
+            Self::OnResize => model.settings.resize = option != 0,
+            Self::Remember => model.remember = option as u32,
+            Self::HideCursor => model.settings.hide_cursor = option != 0,
+            Self::Switchable => model.settings.switchable = option != 0,
+        }
+    }
+}
+
+pub fn activate(model: &mut Model, slot: usize) {
+    let Some(&setting) = model.visible_settings().get(slot) else {
+        return;
+    };
+
+    model.option_focus = slot;
+    model.zone = Zone::Options;
+    let value = setting.value(model);
+
+    if setting.choices().is_empty() {
+        setting.set(model, 1 - value);
+        model.dropdown = None;
+    } else if model.dropdown == Some(slot) {
+        model.dropdown = None;
+    } else {
+        model.dropdown = Some(slot);
+        model.dropdown_focus = value;
+    }
+}
+
+pub fn choose(model: &mut Model, option: usize) {
+    if let Some(slot) = model.dropdown.take()
+        && let Some(&setting) = model.visible_settings().get(slot)
+        && option < setting.choices().len()
+    {
+        setting.set(model, option);
+    }
+}
+
+pub fn active_menu(model: &Model, layout: &Layout) -> Option<(Setting, Dropdown)> {
+    let slot = model.dropdown?;
+    let setting = *model.visible_settings().get(slot)?;
+
+    Some((setting, dropdown(layout, slot, setting)))
+}
+
+fn dropdown(layout: &Layout, slot: usize, setting: Setting) -> Dropdown {
+    layout
+        .popup
+        .wide_dropdown(slot as i32, setting.choices().len(), layout.dropdown_bounds)
+}
+
+pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
+    let model = view.model;
+    let popup = view.layout.popup;
+    let mut brush = painter.brush();
+    popup.paint(&mut brush);
+
+    for (slot, &setting) in model.visible_settings().iter().enumerate() {
+        let row = slot as i32;
         let state = State {
             hover: view.hovered(Hit::Setting(slot)),
-            focus: view.model.zone == Zone::Options && view.model.focus == slot,
+            focus: view.keyboard_navigation()
+                && model.zone == Zone::Options
+                && model.option_focus == slot
+                && model.dropdown.is_none(),
+            selected: model.dropdown == Some(slot),
             ..State::default()
         };
 
-        setting_row(painter, view, *setting, *rect, state);
-    }
-}
+        let value = setting.value(model);
+        let choices = setting.choices();
 
-fn preview(painter: &mut Painter<'_>, view: &View<'_>) {
-    let preview = view.layout.preview;
-
-    let subject = match &view.model.choice {
-        Some(Choice::Window(handle)) => Some(Subject::Window(*handle)),
-        Some(Choice::Output(name) | Choice::Ultrawide(name, _)) => {
-            Some(Subject::Output(name.clone()))
-        }
-        Some(Choice::Region(_)) | None => None,
-    };
-
-    let image = subject
-        .as_ref()
-        .and_then(|subject| view.images.get(subject));
-    show_image(painter, image, preview);
-    let caption = format!("What {} sees", view.model.context.app_label());
-    let caption = painter.text.ellipsize(&caption, SMALL, preview.width - 36);
-    let width = painter.text.measure(&caption, SMALL) + 20;
-
-    painter.chip(
-        Rect::new(preview.x + 8, preview.y + 8, width, 22),
-        &caption,
-        painter.theme.text1,
-    );
-}
-
-fn setting_row(
-    painter: &mut Painter<'_>,
-    view: &View<'_>,
-    setting: Setting,
-    rect: Rect,
-    state: State,
-) {
-    let theme = painter.theme;
-    let settings = &view.model.settings;
-
-    let label = match setting {
-        Setting::StreamSize => "Stream size",
-        Setting::HideCursor => "Hide cursor",
-        Setting::FrameRate => "Max frame rate",
-        Setting::OnResize => "On resize",
-        Setting::Switchable => "Switch source later",
-    };
-
-    let value = match setting {
-        Setting::StreamSize => Some(STREAM_SIZES[settings.stream_size].to_owned()),
-        Setting::FrameRate => {
-            Some(FRAME_RATES[settings.frame_rate].map_or("Auto".into(), |fps| format!("{fps} fps")))
-        }
-        Setting::OnResize => Some(
-            if settings.resize {
-                "Follow window"
-            } else {
-                "Fit"
-            }
-            .to_owned(),
-        ),
-        Setting::HideCursor | Setting::Switchable => None,
-    };
-
-    let control_width = if value.is_some() {
-        (rect.width / 2).min(120)
-    } else {
-        36
-    };
-    let label = painter
-        .text
-        .ellipsize(label, SMALL, rect.width - control_width - 6);
-    painter.label(
-        &label,
-        SMALL,
-        rect.x,
-        rect.y + (rect.height - SMALL.line()) / 2,
-        theme.text1,
-    );
-
-    match value {
-        Some(value) => {
-            let control_x = rect.right() - control_width;
-            let box_rect = Rect::new(control_x, rect.y + 1, control_width, rect.height - 2);
-            let value = painter.text.ellipsize(&value, SMALL, control_width - 6);
-
-            painter.fill(box_rect, 8, theme.card);
-            painter.ring(box_rect, 8, 1, theme.border);
-            painter.label_centered(&value, SMALL, box_rect, theme.text1);
-
-            if state.focus {
-                painter.focus_ring(box_rect, 8);
-            }
-        }
-        None => {
-            let on = if setting == Setting::HideCursor {
-                settings.hide_cursor
-            } else {
-                settings.switchable
-            };
-
-            painter.toggle(
-                Rect::new(rect.right() - 36, rect.y, 36, rect.height),
-                on,
-                state,
+        if choices.is_empty() {
+            popup.switch(&mut brush, row, setting.label(), value != 0, state);
+        } else {
+            popup.label(
+                &mut brush,
+                row,
+                setting.label(),
+                State {
+                    focus: false,
+                    ..state
+                },
             );
+            dropdown(view.layout, slot, setting).paint(&mut brush, choices[value], state);
         }
     }
-}
 
-/// Source title, size and color of the current choice.
-fn facts(view: &View<'_>) -> (String, String, String) {
-    let catalog = view.catalog;
-
-    match &view.model.choice {
-        Some(Choice::Window(handle)) => match catalog.toplevel(*handle) {
-            Some(toplevel) => (
-                toplevel.title.clone(),
-                format!("{} × {}", toplevel.width, toplevel.height),
-                "SDR".into(),
-            ),
-            None => ("—".into(), "—".into(), "—".into()),
-        },
-        Some(Choice::Output(name)) => match catalog.output(name) {
-            Some(output) => (
-                format!("Screen {name}"),
-                format!("{} × {}", output.mode.width, output.mode.height),
-                if output.mode.hdr { "HDR" } else { "SDR" }.into(),
-            ),
-            None => ("—".into(), "—".into(), "—".into()),
-        },
-        Some(Choice::Ultrawide(name, part)) => (
-            format!("{name} · {}", ultrawide_name(*part)),
-            "—".into(),
-            "SDR".into(),
-        ),
-        Some(Choice::Region(source)) => (source.label(), "—".into(), "SDR".into()),
-        None => ("Nothing selected".into(), "—".into(), "—".into()),
+    if let Some((setting, menu)) = active_menu(model, view.layout) {
+        menu.paint_menu(
+            &mut brush,
+            setting.value(model),
+            |option| State {
+                hover: view.hovered(Hit::Option(option)),
+                focus: view.keyboard_navigation() && model.dropdown_focus == option,
+                ..State::default()
+            },
+            |option| setting.choices()[option],
+        );
     }
 }

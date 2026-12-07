@@ -24,7 +24,8 @@ from launch_survival import launched_foot
 from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
-from sharing import MONITOR, Bus, Cast, click as click_logical, consumer, start_cast, stream_format
+from sharing import MONITOR, Bus, Cast, consumer, start_cast, stream_format
+from sharing_picker import click as click_logical
 from visuals import (
     assert_frost,
     assert_opaque_menu,

@@ -27,6 +27,7 @@ pub struct Tab<'a> {
     rect: Rect,
     label: &'a str,
     underline: bool,
+    style: Option<Style>,
 }
 
 impl<'a> Tab<'a> {
@@ -35,11 +36,18 @@ impl<'a> Tab<'a> {
             rect,
             label,
             underline: false,
+            style: None,
         }
     }
 
     pub fn underline(mut self) -> Self {
         self.underline = true;
+        self
+    }
+
+    /// Use a context-specific label style for both selected and idle tabs.
+    pub fn style(mut self, style: Style) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -65,7 +73,9 @@ impl<'a> Tab<'a> {
             (false, false) => theme.text2,
         };
 
-        let style = if self.underline {
+        let style = if let Some(style) = self.style {
+            style
+        } else if self.underline {
             Style::new(14, if state.selected { 600 } else { 400 })
         } else {
             BUTTON

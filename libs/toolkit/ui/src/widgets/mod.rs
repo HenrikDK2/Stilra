@@ -43,6 +43,7 @@ mod insert_gap;
 mod menu;
 pub use menu::{Menu, MenuAction, MenuItem, PopupIcon, PopupItem};
 mod picker;
+mod preview_tile;
 mod pulse_glow;
 mod row;
 mod section_list;
@@ -85,6 +86,7 @@ pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixF
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;
+pub use preview_tile::PreviewTile;
 pub use pulse_glow::PulseGlow;
 pub use row::Row;
 pub use section_list::SectionList;

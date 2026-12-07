@@ -316,6 +316,22 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.painter.focus_ring(rect, radius, self.theme);
     }
 
+    /// Paint a proportional scrollbar thumb for a scrollable viewport.
+    pub fn scroll_thumb(&mut self, track: Rect, scroll: i32, max_scroll: i32) {
+        if max_scroll == 0 || track.is_empty() {
+            return;
+        }
+
+        let height = (track.height * track.height / (track.height + max_scroll))
+            .clamp(track.height.min(16), track.height);
+        let y = track.y + (track.height - height) * scroll / max_scroll;
+        self.painter.fill(
+            Rect::new(track.x, y, track.width, height),
+            track.width / 2,
+            self.theme.border,
+        );
+    }
+
     /// Fade the viewport edges wherever rows continue out of view.
     pub fn scroll_shadows(&mut self, area: Rect, scroll: i32, max_scroll: i32) {
         let strength = self.theme.shadow;

@@ -4,16 +4,15 @@ import os
 import re
 import shutil
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DirectoryEvents
-from frame_pixels import Frame
 from layout_flow import FOCUS
 from portal_cases import DESKTOP, SCRIPTS, Bus, prepare_app_entries, register_app, signals
 from private_bus import private_bus
 from share_real_portal import Cast
+from sharing_picker import cancel_picker, many_windows, prompt, single_source
 from visuals import deadline
 
 
@@ -53,7 +52,10 @@ def prepare(root, env):
     shutil.copy(source / "wm-portals.conf", config)
 
     with (root / "config/stilra/config").open("a") as settings:
-        settings.write("\napp org.stilra.JourneyCapture {\n share-dmabuf = yes\n}\n")
+        settings.write(
+            "\napp org.stilra.JourneyCapture {\n share-dmabuf = yes\n}\n"
+            "app picker-* {\n floating = yes\n}\n"
+        )
 
     services = root / "services"
     services.mkdir()
@@ -114,12 +116,6 @@ def start_frontend(stack, env, child):
     bus.wait_owner(DESKTOP)
 
 
-def click(desktop, x, y):
-    desktop.pointer(
-        f"move {round(x * 1.15)} {round(y * 1.15)}", "button left down", "button left up"
-    )
-
-
 SESSION = "org.freedesktop.portal.Session"
 MONITOR = 1
 WINDOW = 2
@@ -143,29 +139,8 @@ def start_cast(desktop, cast, source, token):
     if token:
         return cast.bus.request("Start", "osa{sv}", (cast.session, ""), {})
 
-    # Wait for the painted dialog before selecting a card. The overlay's first
-    # map can precede the frame shown to the user.
-    area = (323, 107, 12, 12)
-    original = desktop.until_frame(lambda _: True).crop(*area)
-
-    with ThreadPoolExecutor(max_workers=1) as worker:
-        result = worker.submit(cast.bus.request, "Start", "osa{sv}", (cast.session, ""), {})
-        desktop.mapped(b'namespace="wm-share"')
-        desktop.region(area, lambda frame: frame.max_difference(original) > 24)
-        card = (425, 330) if source == WINDOW else (550, 385)
-        click(desktop, *card)
-
-        if source == WINDOW:
-            click(desktop, 1190, 550)
-            click(desktop, 535, 820)
-            # The dialog outside the opaque button shows the desktop underneath.
-            button = Frame.parse(Path(__file__).with_name("picker-share.ppm").read_bytes())
-            desktop.golden((1435, 930, button.width, button.height), button, tolerance=2)
-        else:
-            desktop.golden((1449, 939, 6, 6), Frame.solid(6, 6, (245, 165, 36)), tolerance=2)
-
-        click(desktop, 1310, 820)
-
+    with prompt(desktop, cast) as result:
+        single_source(desktop, source)
         return result.result()
 
 
@@ -365,3 +340,10 @@ def share_window(desktop):
                             closed()
             finally:
                 cast.close()
+
+        cancel_picker(desktop, bus)
+
+        # A separate app starts with the default source tab.
+        with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as picker_bus:
+            register_app(picker_bus, "Picker")
+            many_windows(desktop, picker_bus)
