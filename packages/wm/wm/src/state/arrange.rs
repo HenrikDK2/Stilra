@@ -55,6 +55,7 @@ impl State {
             .anim
             .layout_change(self.model.active_workspace(), self.drag.is_some());
         let mut animated = false;
+        let mut raised = None;
 
         for s in &mut self.surfaces {
             if s.drag_icon
@@ -102,6 +103,10 @@ impl State {
             s.configure_arranged_layer(rect, &mut self.serial);
             let rect = rect.filter(|_| !(hold_notifications && s.is_notification()));
 
+            if active && !s.active && floating {
+                raised = Some(s.id);
+            }
+
             damage_arrangement(&mut self.dirty, s, rect, border, active);
 
             if !locked
@@ -141,6 +146,7 @@ impl State {
         self.update_stack_roots();
         self.position_children();
         self.position_popups();
+        self.damage_raised_window(raised);
         self.position_input_popups();
         self.sync_surface_outputs();
         crate::render::hdr_surface::visibility(self);
@@ -148,6 +154,20 @@ impl State {
         let popup = self.grabbed_popup().filter(|_| !locked);
         self.change_focus(popup.or(focus));
         self.refresh_tile_preview();
+    }
+
+    /// A newly focused float can rise without moving. Repaint its drawn
+    /// surface group, including children and popups outside the window rect.
+    fn damage_raised_window(&mut self, raised: Option<u32>) {
+        let Some(id) = raised else { return };
+
+        for surface in &self.surfaces {
+            if surface.stack_root == Some(id)
+                && let Some(rect) = surface.rect
+            {
+                self.dirty.add(rect);
+            }
+        }
     }
 
     /// The topmost visible popup holding a grab.
