@@ -1,6 +1,7 @@
 //! Font families and glyph rasterization into label masks.
 
 use super::{Label, Style, Text};
+use crate::look::{DEFAULT_FONT, DEFAULT_MONO};
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
 use stilra_raster::Mask;
 
@@ -15,9 +16,10 @@ impl Text {
 
     /// Bytes held by loaded font files, counting shared data once.
     pub fn font_bytes(&self) -> usize {
-        let fonts = self.shaper.body.fonts.iter().chain(&self.shaper.mono.fonts);
+        let families = &self.shaper.families;
+        let fonts = families.body.fonts.iter().chain(&families.mono.fonts);
 
-        match self.shaper.index.as_ref() {
+        match families.index.as_ref() {
             Some(index) => index.retained_bytes(&fonts.collect::<Vec<_>>()),
             None => Font::retained_bytes(fonts),
         }
@@ -70,7 +72,12 @@ impl Family {
             let index = index.get_or_insert_with(FontIndex::discover);
 
             if self.fonts.is_empty()
-                && self.name != crate::look::DEFAULT_FONT
+                && self.name
+                    != if self.mono {
+                        DEFAULT_MONO
+                    } else {
+                        DEFAULT_FONT
+                    }
                 && index.resolve(&self.name, "Regular").is_none()
             {
                 stilra_log::warn!("font", requested = self.name, "requested font unavailable");
@@ -86,28 +93,61 @@ impl Family {
     }
 }
 
-/// Fonts and glyph cache; turns text into coverage masks and measurements.
-pub(super) struct Shaper {
+struct Families {
     body: Family,
     mono: Family,
     index: Option<FontIndex>,
+}
+
+impl Families {
+    fn for_text(&mut self, text: &str, style: Style) -> &[Font] {
+        if !style.mono {
+            return self.body.for_text(text, &mut self.index);
+        }
+
+        let warn_if_empty = !self.mono.has_fallbacks && self.mono.name == DEFAULT_MONO;
+        let mono = self.mono.for_text(text, &mut self.index);
+
+        if !mono.is_empty() {
+            return mono;
+        }
+
+        let body = self.body.for_text(text, &mut self.index);
+
+        if body.is_empty() && warn_if_empty {
+            stilra_log::warn!(
+                "font",
+                requested = DEFAULT_MONO,
+                "no usable mono or body font"
+            );
+        }
+
+        body
+    }
+}
+
+/// Fonts and glyph cache; turns text into coverage masks and measurements.
+pub(super) struct Shaper {
+    families: Families,
     glyphs: GlyphCache,
 }
 
 impl Shaper {
     pub(super) fn new(font: &str, mono: &str) -> Self {
         Self {
-            body: Family::new(font, false),
-            mono: Family::new(mono, true),
-            index: None,
+            families: Families {
+                body: Family::new(font, false),
+                mono: Family::new(mono, true),
+                index: None,
+            },
             glyphs: GlyphCache::new(GLYPH_CACHE),
         }
     }
 
     /// Explicit font files stay alone: no system scan for glyphs they lack.
     pub(super) fn without_fallback_discovery(&mut self) {
-        self.body.discover_missing = false;
-        self.mono.discover_missing = false;
+        self.families.body.discover_missing = false;
+        self.families.mono.discover_missing = false;
     }
 
     /// Runs `measure` on a layout of `style` able to draw `text`.
@@ -117,13 +157,9 @@ impl Shaper {
         style: Style,
         measure: impl FnOnce(&Layout<'_>) -> T,
     ) -> Option<T> {
-        let family = if style.mono {
-            &mut self.mono
-        } else {
-            &mut self.body
-        };
+        let fonts = self.families.for_text(text, style);
 
-        layout(family, &mut self.index, text, style).map(|layout| measure(&layout))
+        layout(fonts, style).map(|layout| measure(&layout))
     }
 
     /// One line of `text` at `style`, baseline `style.px` rows below the top.
@@ -132,12 +168,8 @@ impl Shaper {
             return None;
         }
 
-        let family = if style.mono {
-            &mut self.mono
-        } else {
-            &mut self.body
-        };
-        let layout = layout(family, &mut self.index, text, style)?;
+        let fonts = self.families.for_text(text, style);
+        let layout = layout(fonts, style)?;
         let line = layout.line(text);
         let width = line.width.ceil() as usize + 2;
         let height = (style.px * 2) as usize;
@@ -163,14 +195,8 @@ impl Shaper {
 }
 
 /// Faces of `family` at `style` that can draw `text`; `None` without any font.
-fn layout<'a>(
-    family: &'a mut Family,
-    index: &mut Option<FontIndex>,
-    text: &str,
-    style: Style,
-) -> Option<Layout<'a>> {
-    let faces = family
-        .for_text(text, index)
+fn layout(fonts: &[Font], style: Style) -> Option<Layout<'_>> {
+    let faces = fonts
         .iter()
         .filter_map(|font| Face::new(font, style.px as f32, style.weight, true))
         .collect();

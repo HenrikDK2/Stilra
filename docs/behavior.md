@@ -329,6 +329,7 @@ panel {
 - Workspace cells, dock tiles, and tray and status cells have 4 px gaps. The upper divider has 8 px above and below it. The lower divider is centered between the chevron and clock. The stacked clock has 20 px between its line centers.
 
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
+- Monospace labels use the configured UI body face and its fallbacks when no usable monospace family resolves.
 - Dock launches run the desktop entry's `Exec` with the panel's session environment and a fresh activation token when available. Apps stay open when the panel restarts.
 - Right-click a dock tile to launch its app, open a new window, select an existing window or manage its pin and windows. Tray submenus open beside their parent row.
 - Drag a local desktop entry, executable or AppImage from a Wayland app onto the dock to pin it. Imported entries and generated launchers are saved under the user's applications directory. AppImage launchers use embedded artwork when it is available. Drag a pinned tile to reorder it, or drag an installed running app's tile to pin it.
