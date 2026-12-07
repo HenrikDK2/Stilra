@@ -2,6 +2,7 @@
 
 use super::{Layout, Painting, View};
 use crate::{OutputMemory, Size, lock_screen::wallpaper::Wallpaper, wl::Scale};
+use std::ops::Range;
 use stilra_image::BackdropBlur;
 use stilra_ui::{Rect, Rgba};
 
@@ -51,8 +52,20 @@ impl Screen {
         view: &View,
         backdrop: (u64, Option<&mut Wallpaper>),
     ) {
+        self.draw_rows((surface, None), memory, painting, view, backdrop);
+    }
+
+    /// Repaint the given logical rows of an initialized slot, or the full slot.
+    pub fn draw_rows(
+        &mut self,
+        target: (Surface, Option<Range<i32>>),
+        memory: &mut OutputMemory,
+        painting: &mut Painting,
+        view: &View,
+        backdrop: (u64, Option<&mut Wallpaper>),
+    ) {
         self.account_position = view.row.as_ref().map(|row| row.position);
-        let Surface { size, scale } = surface;
+        let (Surface { size, scale }, rows) = target;
         let physical = Size::new(
             scale.physical(size.width as i32) as u32,
             scale.physical(size.height as i32) as u32,
@@ -60,7 +73,9 @@ impl Screen {
         let (revision, wallpaper) = backdrop;
         let theme = &painting.look.theme;
 
-        if self.key != (physical, revision) {
+        let changed = self.key != (physical, revision);
+
+        if changed {
             self.key = (physical, revision);
             let mut base = theme.greeter_background;
             base.alpha = 255;
@@ -94,8 +109,16 @@ impl Screen {
             return;
         }
 
-        for top in (0..height).step_by(BAND_ROWS as usize) {
-            let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(height - top));
+        let mut rows = rows.unwrap_or(0..height);
+
+        if changed {
+            rows = 0..height;
+        }
+
+        let bottom = rows.end.min(height);
+
+        for top in (rows.start.max(0)..bottom).step_by(BAND_ROWS as usize) {
+            let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(bottom - top));
             let bounds = band.scaled(scale);
             let first = bounds.y as usize;
             let end = bounds.bottom() as usize;

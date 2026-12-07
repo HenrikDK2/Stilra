@@ -86,6 +86,18 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// The clock and date sit above the card. Include space for glyphs whose
+    /// ink extends beyond their line box.
+    pub fn clock_region(size: Size) -> Rect {
+        let layout = Self::new(size, false);
+        Rect::new(
+            0,
+            0,
+            size.width as i32,
+            layout.date.bottom() + layout.clock.height,
+        )
+    }
+
     pub fn new(size: Size, sleep: bool) -> Self {
         let width = size.width as i32;
         let height = size.height as i32;

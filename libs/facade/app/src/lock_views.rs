@@ -1,7 +1,7 @@
 //! Per-output session lock roles and retained paint targets.
 use crate::{OutputMemory, wl::*};
 use lock::{ExtSessionLockManagerV1, ExtSessionLockSurfaceV1, ExtSessionLockV1, LockSurfaceData};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, ops::Range, sync::Arc};
 use wayland_client::{
     Dispatch, QueueHandle,
     protocol::{
@@ -46,9 +46,14 @@ macro_rules! lock_views {
     };
 }
 
+#[cfg(feature = "ui")]
+type PaintHistory = Option<stilra_ui::Rect>;
+#[cfg(not(feature = "ui"))]
+type PaintHistory = ();
+
 struct Screen<V> {
     role: LockSurface,
-    target: BufferedSurface,
+    target: BufferedSurface<PaintHistory>,
     model: V,
     size: Size,
     dirty: bool,
@@ -171,14 +176,23 @@ impl<D, V> LockViews<D, V> {
     #[cfg(feature = "ui")]
     pub fn invalidate_rect(&mut self, output: OutputId, rect: stilra_ui::Rect) {
         if let Some(screen) = self.screens.get_mut(&output) {
-            if !screen.dirty {
-                screen.damage = Some(rect);
-            } else if let Some(damage) = &mut screen.damage {
-                *damage = damage.union(rect);
-            }
-
-            screen.dirty = true;
+            screen.invalidate_rect(rect);
         }
+    }
+
+    /// Damage a logical rectangle on each output, using its configured size.
+    #[cfg(feature = "ui")]
+    pub fn invalidate_regions(&mut self, mut region: impl FnMut(Size) -> stilra_ui::Rect) {
+        for screen in self.screens.values_mut() {
+            screen.invalidate_rect(region(screen.size));
+        }
+    }
+
+    /// Whether a configured output can paint its pending damage.
+    pub fn needs_paint(&self, paced: bool) -> bool {
+        self.screens
+            .values()
+            .any(|screen| screen.needs_paint(paced))
     }
 
     pub fn locked(&mut self) {
@@ -224,18 +238,20 @@ impl<D, V> LockViews<D, V> {
     pub fn view(&self, id: OutputId) -> Option<&V> {
         self.screens.get(&id).map(|screen| &screen.model)
     }
+}
 
+impl<D, V> LockViews<D, V>
+where
+    D: Dispatch<WlBuffer, Arc<BufferData>>
+        + Dispatch<WlShmPool, ()>
+        + Dispatch<WlCallback, FrameTicket>
+        + 'static,
+{
     /// Paint configured dirty outputs with available slots. Return the number committed.
     pub fn paint(
         &mut self,
         mut draw: impl FnMut(OutputId, &mut V, Size, &mut OutputMemory),
-    ) -> Result<usize, Error>
-    where
-        D: Dispatch<WlBuffer, Arc<BufferData>>
-            + Dispatch<WlShmPool, ()>
-            + Dispatch<WlCallback, FrameTicket>
-            + 'static,
-    {
+    ) -> Result<usize, Error> {
         self.paint_scaled(|id, view, size, _, memory| draw(id, view, size, memory))
     }
 
@@ -243,13 +259,7 @@ impl<D, V> LockViews<D, V> {
     pub fn paint_scaled(
         &mut self,
         draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory),
-    ) -> Result<usize, Error>
-    where
-        D: Dispatch<WlBuffer, Arc<BufferData>>
-            + Dispatch<WlShmPool, ()>
-            + Dispatch<WlCallback, FrameTicket>
-            + 'static,
-    {
+    ) -> Result<usize, Error> {
         self.paint_scaled_paced(false, draw)
     }
 
@@ -258,17 +268,24 @@ impl<D, V> LockViews<D, V> {
         &mut self,
         paced: bool,
         mut draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory),
-    ) -> Result<usize, Error>
-    where
-        D: Dispatch<WlBuffer, Arc<BufferData>>
-            + Dispatch<WlShmPool, ()>
-            + Dispatch<WlCallback, FrameTicket>
-            + 'static,
-    {
+    ) -> Result<usize, Error> {
+        self.paint_rows(paced, |id, view, size, scale, memory, _| {
+            draw(id, view, size, scale, memory);
+        })
+    }
+
+    /// While paced, wait for the output's frame callback before painting again.
+    /// The painter receives the logical rows needed to repair the acquired slot,
+    /// or `None` when the entire slot must be drawn.
+    pub fn paint_rows(
+        &mut self,
+        paced: bool,
+        mut draw: impl FnMut(OutputId, &mut V, Size, Scale, &mut OutputMemory, Option<Range<i32>>),
+    ) -> Result<usize, Error> {
         let mut count = 0;
 
         for (&id, screen) in &mut self.screens {
-            if !screen.dirty || screen.size.is_empty() || (paced && !screen.target.ready()) {
+            if !screen.needs_paint(paced) {
                 continue;
             }
 
@@ -279,13 +296,31 @@ impl<D, V> LockViews<D, V> {
                     .target
                     .acquire(screen.role.surface(), screen.size, &self.shm, &self.queue)?
             {
-                draw(id, &mut screen.model, screen.size, scale, slot.pixels().0);
+                #[cfg(feature = "ui")]
+                let change = screen.damage.take();
                 let damage = SurfaceDamage::Full;
                 #[cfg(feature = "ui")]
-                let damage = screen
-                    .damage
-                    .take()
-                    .map_or(damage, |rect| crate::named::buffer_damage(rect, scale));
+                let damage = change.map_or(damage, |rect| crate::named::buffer_damage(rect, scale));
+                #[cfg(feature = "ui")]
+                slot.update_history(|history| {
+                    *history = history
+                        .take()
+                        .zip(change)
+                        .map(|(old, rect)| old.union(rect));
+                });
+                #[cfg(not(feature = "ui"))]
+                let (memory, rows) = (slot.pixels().0, None);
+
+                #[cfg(feature = "ui")]
+                let (memory, rows) = {
+                    let (memory, history) = slot.pixels();
+                    let rows = history
+                        .replace(stilra_ui::Rect::default())
+                        .map(|rect| rect.y..rect.bottom());
+                    (memory, rows)
+                };
+
+                draw(id, &mut screen.model, screen.size, scale, memory, rows);
                 slot.present_with(damage, paced, |_| {});
                 screen.dirty = false;
                 count += 1;
@@ -297,6 +332,21 @@ impl<D, V> LockViews<D, V> {
 }
 
 impl<V> Screen<V> {
+    fn needs_paint(&self, paced: bool) -> bool {
+        self.dirty && !self.size.is_empty() && (!paced || self.target.ready())
+    }
+
+    #[cfg(feature = "ui")]
+    fn invalidate_rect(&mut self, rect: stilra_ui::Rect) {
+        if !self.dirty {
+            self.damage = Some(rect);
+        } else if let Some(damage) = &mut self.damage {
+            *damage = damage.union(rect);
+        }
+
+        self.dirty = true;
+    }
+
     fn invalidate(&mut self) {
         self.dirty = true;
 

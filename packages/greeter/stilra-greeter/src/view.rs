@@ -4,7 +4,7 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_app::lock_screen::{
     Identity,
-    sign_in::{Account, AccountRow, Answer, Control, PointerPaint, Surface, View},
+    sign_in::{Account, AccountRow, Answer, Control, Layout, PointerPaint, Surface, View},
     wallpaper::Wallpaper,
 };
 
@@ -183,7 +183,7 @@ impl App {
             self.time = LocalTime::now();
             let remaining_minute_ns = (60 - u64::from(self.time.second)) * 1_000_000_000;
             self.clock_deadline_monotonic_ns = monotonic_now_ns + remaining_minute_ns;
-            self.screens.invalidate();
+            self.screens.invalidate_regions(Layout::clock_region);
         }
     }
 
@@ -196,13 +196,29 @@ impl App {
         self.update_clock(now_ns);
         let frame = self.motion.frame(now_ns);
         let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
-        let position = frame.position;
-
-        let (enabled, count) = self.paint_controls();
+        let paced = frame.moving || pointer_moving;
 
         let keyboard = self.seat.keyboard_focus();
         let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
         let deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
+
+        if !self.screens.needs_paint(paced) {
+            return Ok(ControlFlow::Continue((deadline_ns, false)));
+        }
+
+        let painted = self.paint_sign_in(now_ns, frame.position, paced, keyboard)?;
+
+        Ok(ControlFlow::Continue((deadline_ns, painted)))
+    }
+
+    fn paint_sign_in(
+        &mut self,
+        now_ns: u64,
+        position: f32,
+        paced: bool,
+        keyboard: Option<OutputId>,
+    ) -> Result<bool> {
+        let (enabled, count) = self.paint_controls();
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
@@ -266,9 +282,9 @@ impl App {
         let painting = &mut self.painting;
         let revision = self.background.wallpaper_revision;
         let wallpaper = &mut self.background.wallpaper;
-        let painted = self.screens.paint_scaled_paced(
-            frame.moving || pointer_moving,
-            |id, screen, size, scale, memory| {
+        let painted = self
+            .screens
+            .paint_rows(paced, |id, screen, size, scale, memory, rows| {
                 view.field_focused = keyboard == Some(id);
                 view.pointer = Some(PointerPaint {
                     tint: &self.pointer.tint,
@@ -279,21 +295,21 @@ impl App {
                         u64::MAX
                     },
                 });
-                screen.draw(
-                    Surface { size, scale },
+                screen.draw_rows(
+                    (Surface { size, scale }, rows),
                     memory,
                     painting,
                     &view,
                     (revision, wallpaper.as_mut()),
                 );
-            },
-        )? != 0;
+            })?
+            != 0;
 
         if painted && let Some(wallpaper) = wallpaper {
             wallpaper.compact();
         }
 
-        Ok(ControlFlow::Continue((deadline_ns, painted)))
+        Ok(painted)
     }
 
     fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
