@@ -2,7 +2,7 @@ use stilra_ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
     text::Style as TextStyle,
-    widgets::{Slider, ToolbarButton},
+    widgets::{Button, Slider},
 };
 
 use super::{Action, Mode, Point, Style, Tool};
@@ -85,10 +85,8 @@ impl Context {
 
             for (index, color) in COLORS.into_iter().enumerate() {
                 let area = Self::swatch(index, row);
-                ToolbarButton::color_chip(
+                Button::swatch(area, color).paint(
                     brush,
-                    area,
-                    color,
                     State {
                         hover: model.pointer.is_some_and(|(x, y)| area.contains(x, y)),
                         selected: color == model.color,

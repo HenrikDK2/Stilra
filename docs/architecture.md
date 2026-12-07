@@ -111,7 +111,8 @@ libs/                shared libraries
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
       src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
       src/widgets/views/columns.rs  Details column fitting and sortable headings
-      src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog headings and actions, expanders, choice lists and grouped toolbar actions
+      src/widgets/button{.rs,/toolbar.rs}  caption, icon, toolbar, split and palette actions
+      src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
@@ -204,6 +205,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 ## Docs
 
 - [Desktop journey coverage](journey.md)
+- [Widget inventory](research/widget-inventory.md)
 - [Shell client API](design/app-api.md): client facade
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance

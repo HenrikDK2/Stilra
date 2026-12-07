@@ -33,7 +33,6 @@ mod disclosure;
 mod drag_feedback;
 mod dropdown;
 mod form;
-mod icon_button;
 mod indicator;
 mod insert_gap;
 mod menu;
@@ -70,7 +69,6 @@ pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight};
 pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row};
-pub use icon_button::IconButton;
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;
@@ -84,9 +82,7 @@ pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
-pub use toolbar_button::ToolbarButton;
 pub use tooltip::Tooltip;
-mod toolbar_button;
 pub use views::{ColumnHeading, ListColumns, column_headers};
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]

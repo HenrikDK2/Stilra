@@ -1,6 +1,6 @@
 use stilra_panel_protocol::panel::wm_panel_v1::SessionAction;
 use stilra_raster::IconKind;
-use stilra_ui::{Rect, widgets::IconButton};
+use stilra_ui::{Rect, widgets::Button};
 
 const LOCK: usize = super::CONTROLS.len();
 const POWER: usize = LOCK + 1;
@@ -24,10 +24,11 @@ impl Header {
             .flatten()
     }
 
-    pub fn buttons(self, row: Rect) -> impl Iterator<Item = (usize, IconButton)> {
-        IconButton::trailing(
+    pub fn buttons(self, row: Rect) -> impl Iterator<Item = (usize, Button<'static>)> {
+        Button::trailing(
             row,
             GAP,
+            190,
             [
                 (LOCK, self.lock.then_some(IconKind::Lock)),
                 (POWER, self.power.then_some(IconKind::Power)),

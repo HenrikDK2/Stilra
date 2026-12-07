@@ -1,11 +1,7 @@
 use super::{Kind, Painter, Rect, Style, Widget};
 use crate::live::{Popover, Tone};
 use stilra_color::Rgba;
-use stilra_ui::{
-    Text, Theme,
-    interact::Interact,
-    widgets::{BUTTON, Button},
-};
+use stilra_ui::{Text, Theme, interact::Interact, widgets::Button};
 
 impl Painter<'_> {
     /// LIVE chip: recording dot, "LIVE", session count badge, ring while the popover is open.
@@ -70,18 +66,10 @@ impl Painter<'_> {
         for (index, item) in page.buttons.iter().enumerate() {
             let rect = at(item.rect);
             let state = pointer.state(index);
-            let button = Button::new(rect, &item.label).radius(8);
-            let mut brush = self.brush(text, theme);
-
-            button.backdrop(&mut brush, state);
-            button.hover(&mut brush, state);
-
-            if item.danger {
-                let canvas = &mut *brush.painter;
-                canvas.caption(brush.text, &item.label, BUTTON, rect, theme.danger);
-            } else {
-                button.caption(&mut brush, state);
-            }
+            Button::new(rect, &item.label)
+                .radius(8)
+                .danger_ink(item.danger)
+                .paint(&mut self.brush(text, theme), state);
         }
     }
 

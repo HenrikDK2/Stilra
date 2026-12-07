@@ -28,11 +28,7 @@ use crate::{
 
 use stilra_color::Rgba;
 use stilra_raster::IconKind;
-use stilra_ui::{
-    Brush, Rect, Text, Theme,
-    interact::State,
-    widgets::{Button, IconButton},
-};
+use stilra_ui::{Brush, Rect, Text, Theme, interact::State, widgets::Button};
 
 /// Rail width in logical pixels; also its exclusive zone.
 pub const RAIL_WIDTH: i32 = 72;
@@ -210,7 +206,7 @@ impl<'a> Painter<'a> {
             );
 
             let tile = if indicator {
-                IconButton::flat_tile(rect).fill(colors.fill)
+                Button::flat_tile(rect).fill(colors.fill)
             } else {
                 Button::tile(rect, colors.fill).radius(radius)
             };

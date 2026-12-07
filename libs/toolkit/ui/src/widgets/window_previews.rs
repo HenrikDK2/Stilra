@@ -1,6 +1,6 @@
 use crate::{IconKind, Rect, Rgba, icon::Icons, interact::State, text::Style};
 
-use super::{Brush, IconButton};
+use super::{Brush, Button};
 
 const INSET: i32 = 8;
 const CARD_INSET: i32 = 4;
@@ -106,13 +106,12 @@ impl WindowPreviews {
         brush.label_left(title, Style::new(13, 500), label, brush.theme.text1);
 
         if let Some(hover) = hover {
-            IconButton::new(close, IconKind::Close).paint(
+            Button::icon(close, IconKind::Close, 1).paint(
                 brush,
                 State {
                     hover,
                     ..State::default()
                 },
-                1,
             );
         }
 
