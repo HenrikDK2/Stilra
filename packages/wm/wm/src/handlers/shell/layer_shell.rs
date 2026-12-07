@@ -13,20 +13,24 @@ restricted!(zwlr_layer_shell_v1::ZwlrLayerShellV1);
 requests!(
     zwlr_layer_shell_v1::ZwlrLayerShellV1,
     (),
-    |s, _obj, req, _ud, init| {
+    |s, obj, req, _ud, init| {
         if let zwlr_layer_shell_v1::Request::GetLayerSurface {
             id,
             surface,
-            layer: WEnum::Value(layer),
+            layer,
             namespace,
             output,
         } = req
         {
+            let WEnum::Value(layer) = layer else {
+                obj.post_error(zwlr_layer_shell_v1::Error::InvalidLayer, "unknown layer");
+                return;
+            };
+
             if s.surface_mut(&surface)
                 .is_some_and(|surface| surface.has_role())
             {
-                init.post_error(
-                    id,
+                obj.post_error(
                     zwlr_layer_shell_v1::Error::Role,
                     "surface already has a role",
                 );

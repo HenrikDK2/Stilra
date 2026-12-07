@@ -122,18 +122,20 @@ global!(timing::WpCommitTimingManagerV1);
 requests!(
     fifo_manager::WpFifoManagerV1,
     (),
-    |state, _object, message, _data, init| {
+    |state, object, message, _data, init| {
         if let fifo_manager::Request::GetFifo { id, surface } = message {
-            let target = state.surface_mut(&surface).expect("live surface");
+            let fifo = init.init(id, surface.clone());
+            let Some(target) = state.surface_mut(&surface) else {
+                return;
+            };
 
             if target.timing.fifo.as_ref().is_some_and(Resource::is_alive) {
-                init.post_error(
-                    id,
+                object.post_error(
                     fifo_manager::Error::AlreadyExists,
                     "surface already has a FIFO",
                 );
             } else {
-                target.timing.fifo = Some(init.init(id, surface));
+                target.timing.fifo = Some(fifo);
             }
         }
     }
@@ -142,18 +144,20 @@ requests!(
 requests!(
     timing::WpCommitTimingManagerV1,
     (),
-    |state, _object, message, _data, init| {
+    |state, object, message, _data, init| {
         if let timing::Request::GetTimer { id, surface } = message {
-            let target = state.surface_mut(&surface).expect("live surface");
+            let timer = init.init(id, surface.clone());
+            let Some(target) = state.surface_mut(&surface) else {
+                return;
+            };
 
             if target.timing.timer.as_ref().is_some_and(Resource::is_alive) {
-                init.post_error(
-                    id,
+                object.post_error(
                     timing::Error::CommitTimerExists,
                     "surface already has a timer",
                 );
             } else {
-                target.timing.timer = Some(init.init(id, surface));
+                target.timing.timer = Some(timer);
             }
         }
     }

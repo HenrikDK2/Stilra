@@ -145,7 +145,7 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
         let fd = Arc::new(File::from(fd));
 
         if size <= 0 {
-            init.post_error(id, wl_shm::Error::InvalidFd, "invalid pool size");
+            obj.post_error(wl_shm::Error::InvalidFd, "invalid pool size");
             return;
         }
 
@@ -162,12 +162,10 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
             }
             Err(error) => {
                 stilra_log::warn!("shm", bytes = size, "Cannot map SHM pool: {error}");
-                init.post_error(id, wl_shm::Error::InvalidFd, "cannot map pool");
+                obj.post_error(wl_shm::Error::InvalidFd, "cannot map pool");
             }
         }
     }
-
-    let _ = obj;
 });
 requests!(
     wl_shm_pool::WlShmPool,
@@ -215,7 +213,7 @@ requests!(
                             | wl_shm::Format::Xrgb2101010
                     )
                 ) {
-                    init.post_error(id, wl_shm::Error::InvalidFormat, "unsupported format");
+                    obj.post_error(wl_shm::Error::InvalidFormat, "unsupported format");
                     return;
                 }
 
@@ -237,7 +235,7 @@ requests!(
                         pool_bytes = p.len,
                         "Invalid SHM buffer bounds"
                     );
-                    init.post_error(id, wl_shm::Error::InvalidStride, "invalid buffer bounds");
+                    obj.post_error(wl_shm::Error::InvalidStride, "invalid buffer bounds");
                     return;
                 }
 

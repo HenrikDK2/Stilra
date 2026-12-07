@@ -46,16 +46,12 @@ pub(super) struct Extension {
 requests!(
     manager::XdgToplevelDragManagerV1,
     (),
-    |_state, _object, message, _data, init| {
+    |_state, object, message, _data, init| {
         if let manager::Request::GetXdgToplevelDrag { id, data_source } = message {
             let mut source = super::dnd::source(&data_source).lock().unwrap();
 
             if source.extension.requested || source.used {
-                init.post_error(
-                    id,
-                    manager::Error::InvalidSource,
-                    "data source already used",
-                );
+                object.post_error(manager::Error::InvalidSource, "data source already used");
             } else {
                 source.extension.requested = true;
                 init.init(id, data_source.clone());

@@ -205,8 +205,8 @@ pub(super) fn run(
     let mode = std::env::args().nth(3);
 
     if mode.as_deref() == Some("fifo") {
-        let fifo = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
-        let fifo = fifo.get_fifo(&s.surface, &q, ());
+        let fifo_manager = globals.bind::<WpFifoManagerV1, _, _>(&q, 1..=1, ())?;
+        let fifo = fifo_manager.get_fifo(&s.surface, &q, ());
         fifo.set_barrier();
         request(&s.surface, 1);
         s.surface.commit();
@@ -218,6 +218,11 @@ pub(super) fn run(
         while s.presentation_tag != 2 {
             queue.blocking_dispatch(s)?;
         }
+
+        let replacement = fifo_manager.get_fifo(&s.surface, &q, ());
+        queue.roundtrip(s)?;
+        replacement.destroy();
+        queue.roundtrip(s)?;
 
         return Ok(());
     }

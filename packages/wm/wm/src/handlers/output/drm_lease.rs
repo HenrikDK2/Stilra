@@ -141,7 +141,7 @@ requests!(
             }
             request::Request::Submit { id } => {
                 let Some(connector) = selected.take() else {
-                    init.post_error(id, request::Error::EmptyLease, "no connector requested");
+                    object.post_error(request::Error::EmptyLease, "no connector requested");
                     return;
                 };
 
