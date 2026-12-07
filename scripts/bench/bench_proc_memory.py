@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 from threading import Event, Thread
 
+import bench_paths  # noqa: F401
 from bench_stats import fields
+from stilra_profile.memory import smaps_fields
 
 
 def resident(rollup):
@@ -81,15 +83,15 @@ def memory(proc, status, detailed):
     if not detailed:
         return result
 
-    mappings = (proc / "smaps").read_text().splitlines()
     heap = 0
     in_heap = False
 
-    for line in mappings:
-        if "-" in line.partition(" ")[0]:
-            in_heap = line.endswith("[heap]")
-        elif in_heap and line.startswith("Pss:"):
-            heap += int(line.split()[1])
+    with (proc / "smaps").open() as stream:
+        for header, _, value in smaps_fields(stream, ("Pss",)):
+            if header is not None:
+                in_heap = header[2].endswith("[heap]")
+            elif in_heap:
+                heap += int(value.split()[0])
 
     drm = {}
 

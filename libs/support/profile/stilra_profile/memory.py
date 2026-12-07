@@ -41,6 +41,19 @@ def mapping(name):
     return "File-backed code / data", ""
 
 
+def smaps_fields(lines, fields):
+    """Yield mapping headers and the requested raw fields in file order."""
+    for line in lines:
+        if header := HEADER.match(line):
+            yield header.groups(), None, None
+            continue
+
+        field, _, value = line.partition(":")
+
+        if field in fields:
+            yield None, field, value
+
+
 def mappings(path):
     rows = {}
     pools = defaultdict(set)
@@ -48,21 +61,16 @@ def mappings(path):
 
     try:
         with path.open(errors="replace") as stream:
-            for line in stream:
-                if header := HEADER.match(line):
-                    device, inode, name = header.groups()
+            for header, field, value in smaps_fields(stream, FIELDS):
+                if header is not None:
+                    device, inode, name = header
                     source, detail = mapping(name)
                     key = source, detail
                     row = rows.setdefault(key, dict.fromkeys(FIELDS.values(), 0))
 
                     if source == "SHM / memfd" and inode != "0":
                         pools[key].add((device, inode))
-
-                    continue
-
-                field, _, value = line.partition(":")
-
-                if row is not None and field in FIELDS:
+                elif row is not None:
                     row[FIELDS[field]] += int(value.split()[0])
     except OSError:
         return None
