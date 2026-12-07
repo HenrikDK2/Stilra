@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot gallery 6efa43e5 approved except destination. Destination 2f546742 and its pass withdrawn: standalone frame showed the rejected chooser. Await integrated native Files flow and independent review.
+- Screenshot gallery 6efa43e5 approved except destination. Destination 4c4a067b at 014310e97 passed independent native review with Files installed and absent. Await owner decision.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Merged approved microphone HUD b97919b84 with confirmed mute state.
 - Owner accepts viewer appearance. Owner approved picker cc246de2 and gallery a922a5ce for both single and multiple selection. Implementation authorized.
