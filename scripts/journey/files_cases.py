@@ -6,6 +6,7 @@ from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEven
 from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
+from files_create import create_file
 from files_details import inspect_details, resize_details
 from files_feedback import (
     capture_archive_progress,
@@ -181,8 +182,7 @@ def operate(desktop, folder, image, target, listed, trace):
     assert renamed.read_bytes() == fixture_png()
     assert not copied.exists()
     trace(b"files-op-done kind=move status=ok")
-    desktop.key("F5")
-    listed(folder)
+    create_file(desktop, folder, listed, trace)
 
 
 def archives(desktop, folder, isolated, broken, gate, listed, trace):

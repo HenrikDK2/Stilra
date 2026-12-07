@@ -247,7 +247,7 @@ def exercise(private):
         assert_state(repo, workspace, checkout, name, present=name not in ("review", "retry"))
 
     listing = command("just", "cleanup-list", cwd=repo).stdout
-    assert "Eligible test/artifact; apply will retain .target" in listing, listing
+    assert "Eligible test/artifact; apply will retain .target/flow/review" in listing, listing
     assert "Held test/dirty: checkout has tracked changes or untracked files" in listing, listing
     assert "Held test/terminal: client terminal still open" in listing, listing
     assert "Held test/legacy (" in listing and "no matching final handoff record" in listing, (
@@ -261,10 +261,11 @@ def exercise(private):
     for name in ("active", "dirty", "legacy", "paused", "terminal", "unmerged"):
         assert_state(repo, *fixtures[name], name, present=True)
 
-    captures = list(
-        (repo / ".git/stilra-assignment-artifacts").glob("*/.target/flow/review/capture.png")
-    )
+    storage = repo / ".git/stilra-assignment-artifacts"
+    captures = list(storage.glob("*/.target/flow/review/capture.png"))
     assert len(captures) == 1 and captures[0].read_bytes() == b"Pending review capture"
+    kept = [item for item in storage.rglob("*") if not item.is_dir()]
+    assert kept == captures, f"Cargo output was retained with the capture: {kept}"
     assert (
         evidence.read_text().strip()
         in json.loads(

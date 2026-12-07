@@ -18,7 +18,7 @@ enum Entry {
     Action(String),
 }
 
-const NAMES: [(&str, Choice<'static>); 20] = [
+const NAMES: [(&str, Choice<'static>); 21] = [
     ("open", Choice::Open),
     ("open-with", Choice::OpenWith),
     ("edit", Choice::Edit),
@@ -34,6 +34,7 @@ const NAMES: [(&str, Choice<'static>); 20] = [
     ("extract-folder", Choice::ExtractFolder),
     ("flash", Choice::Flash),
     ("new-folder", Choice::NewFolder),
+    ("new-file", Choice::NewFile),
     ("terminal", Choice::Terminal),
     ("bookmark", Choice::Bookmark),
     ("new-window", Choice::NewWindow),

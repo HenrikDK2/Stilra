@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from agent_cleanup_cache import ignored_cache
+from agent_cleanup_cache import unknown_ignored
 
 
 def run(*args, cwd=None, data=None, check=True):
@@ -175,8 +175,7 @@ def artifacts(path, ref, sha):
 
         name = change[3:]
 
-        if not ignored_cache(path, name):
-            ignored.append(path / name)
+        ignored.extend(unknown_ignored(path, name))
 
     return ignored
 

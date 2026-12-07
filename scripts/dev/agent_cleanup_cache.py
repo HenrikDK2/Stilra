@@ -11,53 +11,63 @@ def directory(path):
     return not path.is_symlink() and path.is_dir()
 
 
-def cargo_profile(path):
-    if not directory(path):
+def known_profile_entry(path, entry, entries):
+    name = entry.name
+
+    if name in (".fingerprint", "build", "deps", "incremental") and directory(entry):
+        return True
+
+    if name == "examples" and directory(entry) and not any(entry.iterdir()):
+        return True
+
+    if not regular(entry):
         return False
+
+    if name in (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"):
+        return True
+
+    if name.endswith(".d") and regular(path / name[:-2]):
+        return True
+
+    if name + ".d" in entries and os.access(entry, os.X_OK):
+        with entry.open("rb") as binary:
+            if binary.read(4) == b"\x7fELF":
+                return True
+
+    if (
+        name.startswith("lib")
+        and name.endswith(".rlib")
+        and entry.with_suffix(".d").name in entries
+    ):
+        with entry.open("rb") as library:
+            return library.read(8) == b"!<arch>\n"
+
+    return False
+
+
+def profile_unknown(path):
+    """Entries of a Cargo profile that are not Cargo output; None if not a profile."""
+    if not directory(path):
+        return None
 
     entries = {entry.name: entry for entry in path.iterdir()}
 
     if not any(regular(path / name) for name in (".cargo-lock", ".cargo-build-lock")):
-        return False
+        return None
 
-    for name, entry in entries.items():
-        if name in (".fingerprint", "build", "deps", "incremental") and directory(entry):
-            continue
-
-        if name == "examples" and directory(entry) and not any(entry.iterdir()):
-            continue
-
-        if not regular(entry):
-            return False
-
-        if name in (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"):
-            continue
-
-        if name.endswith(".d") and regular(path / name[:-2]):
-            continue
-
-        if name + ".d" in entries and os.access(entry, os.X_OK):
-            with entry.open("rb") as binary:
-                if binary.read(4) == b"\x7fELF":
-                    continue
-
-        if (
-            name.startswith("lib")
-            and name.endswith(".rlib")
-            and entry.with_suffix(".d").name in entries
-        ):
-            with entry.open("rb") as library:
-                if library.read(8) == b"!<arch>\n":
-                    continue
-
-        return False
-
-    return True
+    return [entry for entry in entries.values() if not known_profile_entry(path, entry, entries)]
 
 
-def cargo_target(path):
+def target_unknown(path):
+    """Smallest paths under a Cargo target directory that hold unknown content.
+
+    Recognized Cargo output stays for worktree removal, so retention keeps only
+    captures and other user files, not whole build trees.
+    """
     if not directory(path):
-        return False
+        return [path]
+
+    unknown = []
 
     for entry in path.iterdir():
         if entry.name in (".seed-head", ".rustc_info.json", "CACHEDIR.TAG") and regular(entry):
@@ -73,19 +83,20 @@ def cargo_target(path):
         ):
             continue
 
-        if entry.name in ("flow", "debug", "release") and cargo_profile(entry):
-            continue
+        if entry.name in ("flow", "debug", "release"):
+            inner = profile_unknown(entry)
 
-        return False
+            if inner is not None:
+                unknown.extend(inner)
+                continue
 
-    return True
+        unknown.append(entry)
+
+    return unknown
 
 
 def ignored_cache(root, name):
     path = root / name
-
-    if name == ".target/":
-        return cargo_target(path)
 
     if name == ".ruff_cache/" and directory(path):
         return all(
@@ -102,3 +113,11 @@ def ignored_cache(root, name):
         return all(regular(entry) and entry.suffix == ".pyc" for entry in path.iterdir())
 
     return False
+
+
+def unknown_ignored(root, name):
+    """Ignored paths under `name` that need retention."""
+    if name == ".target/":
+        return target_unknown(root / name)
+
+    return [] if ignored_cache(root, name) else [root / name]
