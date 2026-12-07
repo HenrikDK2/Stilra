@@ -15,6 +15,12 @@ impl App {
             return;
         }
 
+        if matches!(event, PointerEvent::Button { pressed: true, .. })
+            && std::mem::take(&mut self.input.sidebar_action)
+        {
+            self.damage.add(self.layout.sidebar);
+        }
+
         if self.pending_menu.is_some()
             && matches!(event, PointerEvent::Button { pressed: true, .. })
         {
@@ -259,7 +265,10 @@ impl App {
                 .cursor_at(self.layout.sidebar, (x, y))
                 .unwrap_or(0);
 
-            if let Some(path) = self.sidebar.click(self.layout.sidebar, (x, y)) {
+            if let Some(path) =
+                self.sidebar
+                    .click(self.layout.sidebar, (x, y), self.animation_time())
+            {
                 self.navigate(path, Direction::Visit);
             }
 

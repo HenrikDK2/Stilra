@@ -120,10 +120,22 @@ impl App {
         match action {
             Action::Open => {
                 if self.input.sidebar_focused {
-                    if let Some(path) = self
-                        .sidebar
-                        .keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
+                    if self.input.sidebar_action
+                        && self
+                            .sidebar
+                            .empty_keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
                     {
+                        self.confirm_empty_trash();
+                        return;
+                    }
+
+                    self.damage.add(self.layout.sidebar);
+
+                    if let Some(path) = self.sidebar.keyboard_target(
+                        self.layout.sidebar,
+                        self.input.sidebar_cursor,
+                        self.animation_time(),
+                    ) {
                         self.navigate(path, Direction::Visit);
                     }
                 } else if let Some(index) = self.list.cursor {
@@ -172,6 +184,7 @@ impl App {
             }
             Action::Terminal => self.terminal(self.current().to_owned()),
             Action::Focus => {
+                self.input.sidebar_action = false;
                 self.input.sidebar_focused = !self.input.sidebar_focused;
                 self.damage.add(self.layout.sidebar);
                 self.list_changed();
@@ -189,6 +202,21 @@ impl App {
     }
 
     fn move_cursor(&mut self, event: KeyEvent) -> bool {
+        if event.mods.alt() || event.mods.logo() {
+            return false;
+        }
+
+        if self.input.sidebar_focused
+            && matches!(event.sym, bindings::LEFT | bindings::RIGHT)
+            && self
+                .sidebar
+                .empty_keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
+        {
+            self.input.sidebar_action = event.sym == bindings::RIGHT;
+            self.damage.add(self.layout.sidebar);
+            return true;
+        }
+
         let count = self.list.entries.visible().len();
         let grid = self.settings.grid.active && !self.input.sidebar_focused;
 
@@ -213,11 +241,8 @@ impl App {
             _ => return false,
         };
 
-        if event.mods.alt() || event.mods.logo() {
-            return false;
-        }
-
         if self.input.sidebar_focused {
+            self.input.sidebar_action = false;
             self.input.sidebar_cursor = self.sidebar.keyboard_index(
                 self.layout.sidebar,
                 self.input.sidebar_cursor.saturating_add_signed(shift),

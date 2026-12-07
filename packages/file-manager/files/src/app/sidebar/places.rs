@@ -3,7 +3,8 @@ use std::path::Path;
 use files_ops::places::Place;
 use stilra_app::ui::{
     Brush, IconKind, Rect,
-    widgets::{Button, SectionList},
+    interact::State,
+    widgets::{Button, Kind, SectionList},
 };
 
 pub(super) fn paint(
@@ -11,23 +12,13 @@ pub(super) fn paint(
     area: Rect,
     place: &Place,
     current: &Path,
-    tint: &impl Fn(Rect) -> f32,
+    state: State,
+    (tint, empty_tint): (f32, f32),
 ) {
-    let area = if place.trash_count.is_some_and(|count| count > 0) {
-        let button = empty_button(area);
-        Button::new(button, "Empty")
-            .radius(6)
-            .pointer_tint(tint(button))
-            .paint(brush, Default::default());
-        Rect::new(area.x, area.y, area.width - 65, area.height)
-    } else {
-        area
-    };
-    paint_row(
+    let empty = place.trash_count.is_some_and(|count| count > 0);
+    SectionList::<3>::paint_icon_link(
         brush,
         area,
-        place,
-        current,
         match place.name.as_str() {
             "Home" => IconKind::Home,
             "Desktop" => IconKind::Monitor,
@@ -38,26 +29,37 @@ pub(super) fn paint(
             _ if place.trash_count.is_some() => IconKind::Trash,
             _ => IconKind::Folder,
         },
+        &place.name,
+        link_state(place, current),
+        if empty { 68 } else { 0 },
+        tint,
     );
+
+    if empty {
+        Button::new(empty_button(area), "Empty")
+            .kind(Kind::Plain)
+            .fill(brush.theme.card)
+            .radius(8)
+            .focus_gap(0)
+            .pointer_tint(empty_tint)
+            .paint(
+                brush,
+                State {
+                    focus: state.focus,
+                    ..State::default()
+                },
+            );
+    }
 }
 
 pub(super) fn empty_button(row: Rect) -> Rect {
-    Rect::new(row.right() - 64, row.y + 3, 60, row.height - 6)
+    Rect::new(row.right() - 72, row.y + 2, 64, 28)
 }
 
-pub(super) fn paint_row(
-    brush: &mut Brush,
-    area: Rect,
-    place: &Place,
-    current: &Path,
-    icon: IconKind,
-) {
-    SectionList::<3>::paint_icon_link(
-        brush,
-        area,
-        icon,
-        &place.name,
-        place.path == current,
-        place.available,
-    );
+pub(super) fn link_state(place: &Place, current: &Path) -> State {
+    State {
+        selected: place.path == current,
+        disabled: !place.available,
+        ..State::default()
+    }
 }

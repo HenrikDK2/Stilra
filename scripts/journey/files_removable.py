@@ -8,6 +8,7 @@ from pathlib import Path
 from files_fixture import DISABLED_RGB
 from files_feedback import check_disabled, discard_old_frames, hover_action, hover_and_cancel
 from files_drag_trash import click, open_path
+from files_sidebar import inspect_devices
 from files_views import ACCENT, context_menu
 from shell_cases import changed
 from visuals import deadline
@@ -87,23 +88,6 @@ def capture_flash_target(desktop, trace, peer, device):
     desktop.pointer(f"move {back[0]} {back[1]}", "button left down", "button left up")
 
 
-def capture_sidebar_sections(desktop):
-    desktop.step("collapse and reopen Places, Bookmarks and Devices")
-
-    for row in (0, 4, 6):
-        y = round((52 + 8 + row * 32 + 16) * 1.15)
-        children = (12, y + 23, 240, 26)
-        idle = desktop.until_frame(lambda _: True).crop(*children)
-        hover_action(desktop, (175, y))
-        desktop.pointer("button left down")
-        changed(desktop, children, idle)
-        desktop.pointer("button left up")
-        desktop.pointer("button left down", "button left up")
-        desktop.golden(children, idle, tolerance=3)
-
-    hover_action(desktop, (332, round((52 + 8 + 4 * 32 + 16) * 1.15)))
-
-
 def capture_removable(desktop, row, images, listed, trace):
     discard_old_frames(desktop)
     desktop.step("show a removable device in the sidebar")
@@ -125,9 +109,9 @@ def capture_removable(desktop, row, images, listed, trace):
 
             line = trace(b"files-devices rows=", b" managed=1")
             changed(desktop, sidebar, baseline)
-            capture_sidebar_sections(desktop)
+            inspect_devices(desktop)
             count = int(line.split(b"rows=")[1].split()[0])
-            top = 52 + 8 + 7 * 32 + (count - 1) * 50
+            top = 52 + 12 + 3 * 24 + 2 * 4 + 4 * 32 + (count - 1) * 56
             mount_row = (170, round((top + 24) * 1.15))
             controls_y = round((top + 11) * 1.15)
             hover_action(desktop, mount_row)

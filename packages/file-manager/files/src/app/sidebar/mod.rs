@@ -10,7 +10,12 @@ use std::{
 };
 
 use files_ops::{devices::Drive, loader::PlaceWatch, places::Place};
-use stilra_app::ui::{Brush, Rect, widgets::SectionList};
+use stilra_app::ui::{
+    Brush, Rect,
+    interact::State,
+    widgets::SectionList,
+};
+
 use stilra_sys::fs::Space;
 
 pub(super) struct Sidebar {
@@ -48,6 +53,17 @@ enum Row<'a> {
     Drive(&'a Drive),
 }
 
+const ROW_HEIGHT: i32 = 32;
+
+impl super::App {
+    pub(super) fn advance_sidebar(&mut self, now: u64) {
+        if self.sidebar.sections.advance(now) {
+            self.damage.add(self.layout.sidebar);
+            self.refresh_main_feedback();
+        }
+    }
+}
+
 impl Sidebar {
     pub fn cursor_at(&self, area: Rect, at: (i32, i32)) -> Option<usize> {
         self.rows(area)
@@ -58,9 +74,6 @@ impl Sidebar {
         self.rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))
             .and_then(|(rect, row)| match row {
-                Row::Section(1, _) if bookmarks::add_button(rect).contains(at.0, at.1) => {
-                    Some(bookmarks::add_button(rect))
-                }
                 Row::Section(..) => Some(rect),
                 Row::Place(place)
                     if place.trash_count.is_some_and(|count| count > 0)
@@ -75,30 +88,50 @@ impl Sidebar {
     }
 
     fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
-        let places = self.sections.section(
-            0,
-            Row::Section(0, "PLACES"),
-            self.places.iter().map(Row::Place),
-        );
-        let bookmarks = self.sections.section(
-            1,
-            Row::Section(1, "BOOKMARKS"),
-            self.bookmarks.iter().map(Row::Bookmark),
-        );
-        let devices = self.sections.section(
-            2,
-            Row::Section(2, "DEVICES"),
-            self.drives.iter().map(Row::Drive),
-        );
+        self.paint_rows(area)
+            .filter(|(rect, clip, _)| rect == clip)
+            .map(|(rect, _, row)| (rect, row))
+    }
 
-        self.sections.layout(
+    fn paint_rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Rect, Row<'_>)> {
+        let (top, places) = self.sections.layout(
             area,
-            places.chain(bookmarks).chain(devices),
+            area.y + SectionList::<3>::TOP_INSET,
+            (0, Row::Section(0, "Places")),
+            (
+                self.places.len() as i32 * ROW_HEIGHT,
+                self.places.iter().map(Row::Place),
+            ),
+            |_| ROW_HEIGHT,
+        );
+        let (top, bookmarks) = self.sections.layout(
+            area,
+            top,
+            (1, Row::Section(1, "Bookmarks")),
+            (
+                self.bookmarks.len() as i32 * ROW_HEIGHT,
+                self.bookmarks.iter().map(Row::Bookmark),
+            ),
+            |_| ROW_HEIGHT,
+        );
+        let (_, devices) = self.sections.layout(
+            area,
+            top,
+            (2, Row::Section(2, "Devices")),
+            (
+                self.drives
+                    .iter()
+                    .map(|drive| self.devices.height(drive))
+                    .sum(),
+                self.drives.iter().map(Row::Drive),
+            ),
             |row| match row {
                 Row::Drive(drive) => self.devices.height(drive),
-                _ => 32,
+                _ => unreachable!(),
             },
-        )
+        );
+
+        places.chain(bookmarks).chain(devices)
     }
 
     pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
@@ -108,25 +141,13 @@ impl Sidebar {
         })
     }
 
-    pub fn can_empty_trash(&self) -> bool {
-        self.places
-            .iter()
-            .any(|place| place.trash_count.is_some_and(|count| count > 0))
-    }
-
-    pub fn offers_empty_trash(&self, path: &Path) -> bool {
-        self.places
-            .iter()
-            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
-    }
-
-    pub fn click(&mut self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+    pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<PathBuf> {
         let (rect, row) = self
             .rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))?;
         match row {
             Row::Section(index, _) => {
-                self.sections.toggle(index);
+                self.sections.toggle(index, now);
                 None
             }
             Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
@@ -178,11 +199,23 @@ impl Sidebar {
         requested.min(self.rows(area).count().saturating_sub(1))
     }
 
-    pub fn keyboard_target(&mut self, area: Rect, index: usize) -> Option<PathBuf> {
+    pub fn keyboard_target(
+        &mut self,
+        area: Rect,
+        index: usize,
+        now: Option<u64>,
+    ) -> Option<PathBuf> {
         let rect = self.rows(area).nth(index)?.0;
         let at = (rect.center().0, rect.y + 12);
 
-        self.click(area, at)
+        self.click(area, at, now)
+    }
+
+    pub fn empty_keyboard_target(&self, area: Rect, index: usize) -> bool {
+        matches!(
+            self.rows(area).nth(index),
+            Some((_, Row::Place(place))) if place.trash_count.is_some_and(|count| count > 0)
+        )
     }
 
     pub fn paint(
@@ -197,20 +230,44 @@ impl Sidebar {
             return;
         }
 
-        for (index, (rect, row)) in self.rows(area).enumerate() {
-            if !rect.intersects(brush.painter.clip()) {
+        let clip = brush.painter.clip();
+        let mut index = 0;
+
+        for (rect, visible, row) in self.paint_rows(area) {
+            let full = rect == visible;
+            let focused = full
+                && input.keyboard_active
+                && input.sidebar_focused
+                && input.sidebar_cursor == index;
+            index += usize::from(full);
+
+            if !visible.intersects(clip) {
                 continue;
             }
 
+            if !full {
+                brush.painter.set_clip(visible.intersection(clip));
+            }
+
+            let strength = if full { tint(rect) } else { 0.0 };
+
             match row {
-                Row::Section(1, title) => {
-                    let add = bookmarks::add_button(rect);
-                    brush.tint(add.inset(3), 6, brush.theme.text1, tint(add));
-                    self.edits.paint_heading(brush, rect, title);
+                Row::Section(section, title) => {
+                    self.sections
+                        .paint_heading(brush, rect, section, title, strength);
                 }
-                Row::Section(_, title) => SectionList::<3>::paint_heading(brush, rect, title),
-                Row::Place(place) => places::paint(brush, rect, place, current, tint),
-                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
+                Row::Place(place) => places::paint(
+                    brush,
+                    rect,
+                    place,
+                    current,
+                    State {
+                        focus: focused && input.sidebar_action,
+                        ..State::default()
+                    },
+                    (strength, tint(places::empty_button(rect))),
+                ),
+                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current, strength),
                 Row::Drive(drive) => devices::paint(
                     &self.devices,
                     brush,
@@ -221,29 +278,16 @@ impl Sidebar {
                 ),
             }
 
-            if !matches!(row, Row::Drive(_)) {
-                let area = match row {
-                    Row::Section(1, _) => {
-                        Rect::new(rect.x, rect.y, rect.width - rect.height, rect.height)
-                    }
-                    Row::Place(place) if place.trash_count.is_some_and(|count| count > 0) => {
-                        Rect::new(rect.x, rect.y, rect.width - 65, rect.height)
-                    }
-                    _ => rect,
-                };
-
-                brush.tint(area.inset(1), 8, brush.theme.text1, tint(rect));
-            }
-
-            if input.sidebar_focused
-                && input.sidebar_cursor == index
-                && matches!(row, Row::Bookmark(_))
-            {
+            if focused && !input.sidebar_action {
                 brush.painter.fill(
                     Rect::new(rect.x, rect.y + 5, 2, rect.height - 10),
                     1,
                     brush.theme.focus,
                 );
+            }
+
+            if !full {
+                brush.painter.set_clip(clip);
             }
         }
 

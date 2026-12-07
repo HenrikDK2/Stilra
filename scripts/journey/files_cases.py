@@ -49,6 +49,11 @@ from files_launch import (
 from files_properties import inspect_properties
 from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
+from files_sidebar import (
+    inspect_sidebar,
+    inspect_sidebar_empty,
+    inspect_shipped_sidebar,
+)
 from files_views import (
     context_menu,
     inspect_grid_pitch,
@@ -108,6 +113,7 @@ def browse(desktop, folder, thumbnail, listed):
         wait_for(events, bookmarks / "bookmarks")
 
     assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
+    inspect_sidebar(desktop, folder, bookmarks / "bookmarks", listed)
 
     desktop.step("switch file views and see image pixels in the grid thumbnail")
     desktop.key("Ctrl+2")
@@ -298,6 +304,7 @@ def files(desktop):
         "WM_TEST_TIME_SCALE": "4",
     }
     env.pop("XDG_DOWNLOAD_DIR", None)
+    env.pop("WM_TEST_ANIMATIONS", None)
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
 
@@ -307,11 +314,17 @@ def files(desktop):
     ):
         wait_for(events, marker)
         trace(b"files-symbols-ready")
+        config.write_text(options.replace("translucent = yes", "translucent = no"))
+        trace(b"files-config-reloaded")
+        inspect_shipped_sidebar(desktop, trash, listed)
+        config.write_text(options + theme)
+        trace(b"files-config-reloaded")
         edit_path(desktop, trace, FOCUS)
         original_config = config.read_text()
         dialog_config = original_config.replace("translucent = yes", "translucent = no")
         config.write_text(dialog_config.replace("#493366", "#493366d9"))
         trace(b"files-config-reloaded")
+        inspect_sidebar_empty(desktop, trash, listed)
         trash_cases(desktop, trash, listed, trace)
         config.write_text(original_config)
         trace(b"files-config-reloaded")

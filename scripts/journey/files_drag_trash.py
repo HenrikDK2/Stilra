@@ -70,7 +70,7 @@ def trash_button(desktop):
 
     x, y = color_run(frame.crop(*TRASH_BANNER), EMPTY)
 
-    return x, y + TRASH_BANNER[1]
+    return x, y + TRASH_BANNER[1] + 8
 
 
 def click(desktop, x, y, button="left"):

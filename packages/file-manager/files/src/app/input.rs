@@ -30,6 +30,7 @@ pub(super) struct Input {
     details_gesture: Option<details::Gesture>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
+    pub(super) sidebar_action: bool,
     pub(super) scroll_rest: f64,
     pub keyboard_active: bool,
     pub(super) header_feedback: feedback::HeaderFeedback,
@@ -42,6 +43,11 @@ impl Input {
 }
 
 impl App {
+    fn animation_time(&self) -> Option<u64> {
+        (self.settings.animations == super::theme::Animations::On)
+            .then(stilra_sys::time::monotonic_ns)
+    }
+
     pub(super) fn row_path(&self, index: usize) -> Option<(PathBuf, Kind)> {
         let entries = &self.list.entries;
         let id = *entries.visible().get(index)?;

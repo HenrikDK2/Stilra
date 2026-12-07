@@ -305,7 +305,8 @@ renderers must suppress the stripe energy inside each surface.
 | `config/wallpaper` | wallpaper |
 | `config/window` | windows |
 | `files/appimage-icons` | files-trash |
-| `files/bookmarks` | files-trash |
+| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-trash |
+| Sidebar heading and destination contrast in the shipped theme, pointer press, keyboard focus, and expanded and collapsed chevrons at 1.15 | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |

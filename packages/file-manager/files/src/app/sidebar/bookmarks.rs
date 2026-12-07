@@ -13,7 +13,11 @@ use files_ops::{
     places::Place,
 };
 
-use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::TextField};
+use stilra_app::ui::{
+    Brush, IconKind, Rect, TextEdit,
+    text::Style,
+    widgets::{SectionList, TextField},
+};
 
 use super::{super::App, Row, Sidebar};
 
@@ -44,35 +48,33 @@ impl Editor {
         self.writing.is_some()
     }
 
-    pub(super) fn paint_heading(&self, brush: &mut Brush, area: Rect, title: &str) {
-        let line = area.inset(7);
-        brush.label_left(title, Style::new(11, 550), line, brush.theme.text3);
-        brush.caption(
-            "+",
-            Style::new(18, 550),
-            add_button(area),
-            brush.theme.text2,
-        );
-    }
-
-    pub(super) fn paint_row(&self, brush: &mut Brush, area: Rect, place: &Place, current: &Path) {
+    pub(super) fn paint_row(
+        &self,
+        brush: &mut Brush,
+        area: Rect,
+        place: &Place,
+        current: &Path,
+        tint: f32,
+    ) {
         if let Some((path, edit)) = &self.rename
             && *path == place.path
         {
-            TextField::new(area.inset(3))
-                .style(Style::new(13, 500))
+            TextField::new(SectionList::<3>::label_area(area).inset(2))
+                .style(Style::new(13, 400))
                 .paint(brush, edit, true);
         } else {
-            super::places::paint_row(
+            SectionList::<3>::paint_icon_link(
                 brush,
                 area,
-                place,
-                current,
                 if place.available {
                     IconKind::Folder
                 } else {
                     IconKind::DoNotDisturb
                 },
+                &place.name,
+                super::places::link_state(place, current),
+                0,
+                tint,
             );
         }
     }
@@ -82,10 +84,6 @@ impl Editor {
             brush.painter.fill(line, 1, brush.theme.focus);
         }
     }
-}
-
-pub(super) fn add_button(area: Rect) -> Rect {
-    Rect::new(area.right() - area.height, area.y, area.height, area.height)
 }
 
 impl Sidebar {
