@@ -95,6 +95,9 @@ in {
           transition = optional (enum [ "none" "fade" "slide" "wipe" ]) "Slideshow transition.";
           duration = text "Transition duration with a time unit.";
         })) "Wallpaper settings or a top-level wallpaper switch.";
+        image-viewer = optionalBlock {
+          transition = optional (enum [ "none" "fade" "slide" ]) "Image change animation, shared by the standalone and Files viewers.";
+        } "Image Viewer settings.";
         theme = optional (types.attrsOf color) "Shared color token overrides.";
       };
     };

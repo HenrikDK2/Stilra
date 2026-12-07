@@ -187,7 +187,8 @@ impl<'a> Parser<'a> {
         } else if closed_on_same_line {
             block.finish(&mut self.config, &mut self.errors);
         } else {
-            self.skipped_depth = usize::from(kind == BlockKind::Files);
+            self.skipped_depth =
+                usize::from(matches!(kind, BlockKind::Files | BlockKind::ImageViewer));
             self.block = Some(block);
         }
     }

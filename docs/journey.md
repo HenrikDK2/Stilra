@@ -351,6 +351,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `config/app` | windows |
 | `config/app/tile-slot` | windows |
 | `config/files` | files-trash |
+| `config/image-viewer` | files-trash |
 | `config/gaps` | windows |
 | `config/gestures` | windows |
 | `config/idle` | lock |
@@ -395,6 +396,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `files/open-with` | files-trash |
 | Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-trash |
 | Clicking the embedded Image Viewer right arrow at 4 / 4 shows the first image and restores the 1 / 4 counter | files-trash |
+| Embedded Image Viewer slides Next in from the right and Previous from the left, stays inside the stage, wraps from the last image rightward and settles after a mid-slide reversal | files-trash |
 | Find Image Viewer in Seek and select an image in native Files to open a standalone window | launcher |
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
