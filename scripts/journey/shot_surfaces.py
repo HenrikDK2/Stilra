@@ -47,7 +47,11 @@ def panel_environment(env, state):
         "drawer-sound-applications",
     ):
         env["WM_TEST_PANEL_AUDIO_INPUTS"] = "yes"
-        presets = {"sound-no-applications": "silent", "sound-usb-input": "usb"}
+        presets = {
+            "sound-details": "four-outputs",
+            "sound-no-applications": "silent",
+            "sound-usb-input": "usb",
+        }
         env["WM_TEST_PANEL_AUDIO_PREVIEW"] = presets.get(state, "playing")
 
 

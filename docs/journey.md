@@ -407,7 +407,7 @@ renderers must suppress the stripe energy inside each surface.
 | `osd/power`, including confirmed logout of the private compositor | osd-power |
 | All power rows and both confirmation buttons show the pointing hand, hover and press tint, and cancel a drag-off under reduced motion at 1.15 | osd-power |
 | `osd/volume` | osd-power |
-| `panel/audio` | panel-dashboard |
+| `panel/audio`, including microphone selection below four outputs and keyboard and wheel access to further inputs | panel-dashboard |
 | `panel/battery` | panel-dashboard |
 | `panel/bluetooth` | panel-dashboard |
 | `panel/brightness` | panel-dashboard |

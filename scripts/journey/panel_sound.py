@@ -58,9 +58,12 @@ def check_track_title(desktop, label, previous, name):
 
 def sound_controls(desktop):
     desktop.step("expand Sound by keyboard and reveal the full output name on hover")
-    above_label = (150, 902, 310, 31)
+    above_label = (150, 787, 310, 31)
     primary = (106, 867, 400, 55)
     edge = (470, 988)
+    input_track = (250, 1024, 190, 32)
+    input_name = (146, 1024, 96, 32)
+    accent = bytes((245, 165, 36)) * 6
     compact = desktop.until_frame(lambda _: True)
 
     with deadline("Sound did not open the expanded Devices tab"):
@@ -69,20 +72,30 @@ def sound_controls(desktop):
             trigger=lambda: desktop.key("Shift+Right"),
         )
 
-    desktop.pointer("move 470 840")
+    desktop.step("select the microphone below four outputs and see its active level")
+
+    with deadline("the microphone row below four outputs was not selectable"):
+        click(desktop, 186, 1040)
+        next(row for row in desktop.audio if row == b"default source mic\n")
+
+    with deadline("the selected microphone did not show an active slider"):
+        selected = desktop.until_frame(lambda frame: accent in frame.crop(*input_track).data)
+        first_input = selected.crop(*input_name)
+
+    desktop.pointer("move 470 735")
     devices = desktop.until_frame(lambda _: True)
     previous = devices.crop(*above_label)
 
     with deadline("the truncated output name did not show a tooltip above its label"):
         desktop.until_frame(
             lambda frame: frame.crop(*above_label).max_difference(previous) > 40,
-            trigger=lambda: desktop.pointer("move 186 956"),
+            trigger=lambda: desktop.pointer("move 186 842"),
         )
 
     with deadline("the tooltip stayed open over a short name"):
         desktop.until_frame(
             lambda frame: frame.crop(*above_label).max_difference(previous) < 10,
-            trigger=lambda: desktop.pointer("move 186 1010"),
+            trigger=lambda: desktop.pointer("move 186 884"),
         )
 
     with deadline("Sound did not switch to Applications or control the playback stream"):
@@ -90,18 +103,18 @@ def sound_controls(desktop):
             lambda frame: frame.pixel(*edge) == compact.pixel(*edge),
             trigger=lambda: desktop.key("Right"),
         )
-        click(desktop, 415, 940)
+        click(desktop, 415, 824)
         next(row for row in desktop.audio if row.startswith(b"playback volume "))
         desktop.key("Tab", "Return")
         next(row for row in desktop.audio if row == b"playback muted 1\n")
 
     with deadline("Sound did not return to Devices"):
-        click(desktop, 170, 886)
+        click(desktop, 170, 776)
         desktop.until_frame(
             lambda frame: frame.pixel(*edge) == devices.pixel(*edge),
         )
 
-    desktop.pointer("move 77 900")
+    desktop.pointer("move 77 776")
 
     with deadline("the focused output name did not show its tooltip"):
         desktop.until_frame(
@@ -112,5 +125,31 @@ def sound_controls(desktop):
     with deadline("Sound did not return to the compact output row"):
         desktop.until_frame(
             lambda frame: frame.crop(*primary).max_difference(compact.crop(*primary)) < 12,
-            trigger=lambda: click(desktop, 525, 885),
+            trigger=lambda: click(desktop, 525, 775),
+        )
+
+    desktop.step("navigate past the first microphone and select the next input by keyboard")
+
+    with deadline("Sound did not reopen Devices"):
+        desktop.until_frame(
+            lambda frame: frame.pixel(*edge) == devices.pixel(*edge),
+            trigger=lambda: desktop.key("Shift+Right"),
+        )
+
+    with deadline("the second microphone was unreachable in the longer list"):
+        desktop.key("Tab", "Down", "Down", "Down", "Down", "Down", "Return")
+        next(row for row in desktop.audio if row == b"default source usb-mic\n")
+
+    with deadline("the longer list did not reveal the selected microphone and its level"):
+        desktop.until_frame(
+            lambda frame: (
+                frame.crop(*input_name).max_difference(first_input) > 40
+                and accent in frame.crop(*input_track).data
+            ),
+        )
+
+    with deadline("scrolling up did not bring the first microphone back into view"):
+        desktop.until_frame(
+            lambda frame: accent not in frame.crop(*input_track).data,
+            trigger=lambda: desktop.pointer("move 186 1040", "scroll up"),
         )

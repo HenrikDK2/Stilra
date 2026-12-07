@@ -21,6 +21,8 @@ def string(value):
 
 SAMPLE = b"a\x03\x02" + struct.pack(">I", 48000)
 LATENCY = b"U" + bytes(8)
+SET_DEFAULT_SOURCE = 45
+SERVER_CHANGED = number(66) + number(0xFFFFFFFF) + number(0x17) + number(0)
 
 
 def device(index, name, label, volume, related, related_name, muted=False):
@@ -84,6 +86,10 @@ class Client(socketserver.StreamRequestHandler):
                 wire = struct.pack(">II", len(changed), 0xFFFFFFFF) + bytes(12)
                 self.wfile.write(wire + changed)
 
+            if command == SET_DEFAULT_SOURCE:
+                wire = struct.pack(">II", len(SERVER_CHANGED), 0xFFFFFFFF) + bytes(12)
+                self.wfile.write(wire + SERVER_CHANGED)
+
             if command == 24 and "WM_BENCH_WATCHERS" in os.environ:  # Initial source list
                 print(f"audio_snapshot {time.monotonic_ns()}", flush=True)
 
@@ -95,7 +101,7 @@ class Client(socketserver.StreamRequestHandler):
             return number(3)
 
         if command == 20:  # GET_SERVER_INFO
-            default_source = b"usb-mic" if self.server.preview == "usb" else b"mic"
+            default_source = self.server.default_source
             return (
                 b"".join(map(string, (b"Journey", b"1", b"user", b"host")))
                 + SAMPLE
@@ -114,9 +120,17 @@ class Client(socketserver.StreamRequestHandler):
 
             if self.server.dashboard:
                 volume = 24904 if self.server.preview else 45056
-                return speakers + device(
+                outputs = speakers + device(
                     2, b"usb", b"Headphones", volume, 9, string(b"usb-monitor")
                 )
+
+                if self.server.device_list:
+                    outputs += device(3, b"hdmi", b"HDMI", 65536, 12, string(b"hdmi-monitor"))
+                    outputs += device(
+                        4, b"spdif", b"Digital Audio", 65536, 13, string(b"spdif-monitor")
+                    )
+
+                return outputs
 
             return speakers
 
@@ -127,6 +141,9 @@ class Client(socketserver.StreamRequestHandler):
             )
 
             if self.server.dashboard:
+                if self.server.preview == "four-outputs":
+                    return monitor + microphone
+
                 volume = 42599 if self.server.preview else 45056
                 usb = device(11, b"usb-mic", b"USB microphone", volume, 0xFFFFFFFF, b"N")
                 return monitor + microphone + usb
@@ -160,6 +177,10 @@ class Client(socketserver.StreamRequestHandler):
             assert body.startswith(number(25) + b"v\x02"), body
             self.server.stream_volume = struct.unpack_from(">I", body, 7)[0]
             print(f"playback volume {self.server.stream_volume}", flush=True)
+        elif command == SET_DEFAULT_SOURCE and self.server.device_list:
+            assert body in (string(b"mic"), string(b"usb-mic")), body
+            self.server.default_source = body[1:-1]
+            print("default source", self.server.default_source.decode(), flush=True)
         elif command == 69 and self.server.dashboard:
             assert body in (number(25) + b"0", number(25) + b"1"), body
             self.server.stream_muted = body.endswith(b"1")
@@ -171,7 +192,7 @@ class Client(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def pulse(env, *, microphone=False, dashboard=False):
+def pulse(env, *, microphone=False, dashboard=False, device_list=False):
     socket_path = Path(env["HOME"]) / "pulse"
     command = [sys.executable, Path(__file__).resolve(), socket_path]
 
@@ -180,6 +201,9 @@ def pulse(env, *, microphone=False, dashboard=False):
 
     if dashboard:
         command.append("--dashboard")
+
+    if device_list:
+        command.append("--device-list")
 
     with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as peer:
         try:
@@ -193,10 +217,15 @@ def pulse(env, *, microphone=False, dashboard=False):
                 socket_path.unlink()
 
 
-def dashboard_audio(stack, env, cases):
+def dashboard_audio(stack, env, cases, *, device_list):
     if "panel-dashboard" in cases:
         return stack.enter_context(
-            pulse(env, dashboard=True, microphone=env.get("WM_TEST_PANEL_AUDIO_INPUTS") == "yes")
+            pulse(
+                env,
+                dashboard=True,
+                microphone=device_list or env.get("WM_TEST_PANEL_AUDIO_INPUTS") == "yes",
+                device_list=device_list,
+            )
         )
 
 
@@ -207,6 +236,12 @@ if __name__ == "__main__":
         server.microphone = "--microphone" in sys.argv
         server.dashboard = "--dashboard" in sys.argv
         server.preview = os.environ.get("WM_TEST_PANEL_AUDIO_PREVIEW")
+        server.device_list = "--device-list" in sys.argv or server.preview == "four-outputs"
+
+        if server.device_list:
+            server.default_source = b"monitor"
+        else:
+            server.default_source = b"usb-mic" if server.preview == "usb" else b"mic"
         server.stream_volume = 32768
         server.stream_muted = False
         server.muted = False

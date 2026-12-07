@@ -7,28 +7,21 @@ use stilra_ui::Rect;
 
 const SECTION: i32 = 20;
 const LEVEL: i32 = 40;
+const INPUT_SECTION: i32 = 24;
 /// Tallest list part; longer lists scroll with the selection.
 const LIST_MAX: i32 = 6 * ROW;
+/// Room for both headings, four outputs and the first input.
+const DEVICES_LIST_MAX: i32 = SECTION + INPUT_SECTION + 5 * ROW;
 
 pub(super) fn row_height(options: &Options, index: usize) -> i32 {
     let row = &options.rows[index];
 
     if options.control == Some(Control::Volume) {
         return match row.kind {
-            Kind::Section => {
-                if index == 0 {
-                    20
-                } else {
-                    24
-                }
-            }
-            _ => {
-                if options.applications() {
-                    40
-                } else {
-                    36
-                }
-            }
+            Kind::Section if index == 0 => SECTION,
+            Kind::Section => INPUT_SECTION,
+            _ if options.applications() => LEVEL,
+            _ => ROW,
         };
     }
 
@@ -88,9 +81,15 @@ impl Card {
     }
 }
 
-/// First and end index of the rows that fit `LIST_MAX`, keeping the selection visible.
+/// First and end index of the rows that fit the list, keeping the selection visible.
 pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
     let rows = &options.rows;
+
+    let limit = if options.control == Some(Control::Volume) && !options.applications() {
+        DEVICES_LIST_MAX
+    } else {
+        LIST_MAX
+    };
     let extra = |index: usize| {
         if entry && index == options.selected {
             ENTRY
@@ -108,7 +107,7 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
     let selected = options.selected.min(rows.len().saturating_sub(1));
     let mut first = 0;
 
-    while first < selected && span(first, selected + 1) > LIST_MAX {
+    while first < selected && span(first, selected + 1) > limit {
         first += 1;
     }
 
@@ -118,7 +117,7 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
 
     let mut end = first;
 
-    while end < rows.len() && span(first, end + 1) <= LIST_MAX {
+    while end < rows.len() && span(first, end + 1) <= limit {
         end += 1;
     }
 

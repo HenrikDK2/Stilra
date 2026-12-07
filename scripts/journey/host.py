@@ -129,7 +129,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             if sorted(ready) == [b"bluez", b"mpris", b"nm", b"power", b"power"]:
                 break
 
-        audio = dashboard_audio(stack, env, cases)
+        audio = dashboard_audio(stack, env, cases, device_list=shot is None)
         frames = root / "frames"
         frames.mkdir()
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
