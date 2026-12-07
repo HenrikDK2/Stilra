@@ -220,6 +220,8 @@ def osd(desktop):
         assert not caps and len(maps) == 1, f"Caps Lock opened a desktop OSD: {caps or maps}"
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)
 
+    microphone(desktop)
+
     desktop.step("brightness key shows indicator")
     root = desktop.env["WM_PANEL_BACKLIGHT_ROOT"]
     script = f'OSD_BACKLIGHT_ROOT={shlex.quote(root)} exec {installed(desktop, "osd")} "$@"\n'
@@ -241,6 +243,61 @@ def osd(desktop):
         changed(desktop, CENTER, base.crop(*CENTER))
         desktop.key("Escape")
         desktop.golden(CENTER, base.crop(*CENTER), tolerance=2)
+
+
+def microphone(desktop):
+    from directory_events import MOVED_TO, DirectoryEvents
+    from pulse_case import pulse
+    from visuals import deadline
+
+    proof = desktop.home / "mic-input"
+    terminal = [
+        "foot",
+        "-a",
+        "journey-microphone",
+        "--",
+        "sh",
+        "-c",
+        'IFS= read -r line; printf "%s\\n" "$line" > "$1.tmp"; mv "$1.tmp" "$1"; cat',
+        "sh",
+        proof,
+    ]
+
+    with pulse(desktop.env, microphone=True) as events:
+        with DirectoryEvents(desktop.home, MOVED_TO) as files:
+            with desktop.launch(terminal, rb'app_id=Some\("journey-microphone"\)'):
+                desktop.step("toggle the default microphone and keep typing in foot")
+
+                with deadline("Super+M did not mute the default microphone"):
+                    started = time.monotonic_ns()
+                    desktop.key("Super+m")
+                    assert events.readline() == b"source mic muted=1\n"
+                    first_map(desktop, rb'namespace="osd"', started)
+
+                desktop.text("still typing")
+                desktop.key("Return")
+                assert proof.name.encode() in files.names(timeout=2)
+                assert proof.read_text() == "still typing\n"
+
+                with deadline("Super+M did not unmute the default microphone"):
+                    desktop.key("Super+m")
+                    assert events.readline() == b"source mic muted=0\n"
+
+                with deadline("hardware microphone key did not mute the default microphone"):
+                    desktop.key("code248")
+                    assert events.readline() == b"source mic muted=1\n"
+
+                desktop.step("disable Super+M and bind the microphone action to Super+Shift+M")
+                bindings = "\nkeybinds {\n Super+m = none\n Super+Shift+m = spawn osd mic-mute\n}\n"
+
+                started = time.monotonic_ns()
+
+                with configuration(desktop, bindings):
+                    with deadline("rebound microphone shortcut did not unmute the default input"):
+                        desktop.key("Super+m", "Super+Shift+m")
+                        assert events.readline() == b"source mic muted=0\n"
+
+                wm_event(desktop, rb'exe="[^"]*/osd" msg=client disconnected', started)
 
 
 def calibrate(desktop):
