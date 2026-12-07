@@ -60,6 +60,10 @@ enum Face {
         icon: IconKind,
         slot: usize,
     },
+    Chevron {
+        icon: IconKind,
+        slot: usize,
+    },
     LeadingIcon {
         icon: IconKind,
         slot: usize,
@@ -104,6 +108,14 @@ impl<'a> Button<'a> {
         Self {
             face: Face::Icon { icon, slot },
             ..Self::new(rect, "").radius(rect.height / 2).focus_gap(0)
+        }
+    }
+
+    /// Compact navigation action with a secondary-ink chevron.
+    pub fn chevron(rect: Rect, icon: IconKind, slot: usize) -> Self {
+        Self {
+            face: Face::Chevron { icon, slot },
+            ..Self::flat_tile(rect)
         }
     }
 
@@ -211,6 +223,13 @@ impl<'a> Button<'a> {
                 brush.painter.glyph(slot, icon, self.rect, 18, ink);
             }
             Face::LeadingIcon { icon, slot } => self.paint_leading_icon(brush, state, icon, slot),
+            Face::Chevron { icon, slot } => {
+                self.hover(brush, state);
+                self.focus(brush, state);
+                brush
+                    .painter
+                    .glyph(slot, icon, self.rect, 14, brush.theme.text2);
+            }
             Face::ToolbarCaption { trailing } => self.paint_toolbar_caption(brush, state, trailing),
             Face::ToolbarIcon { icon, slot, split } => {
                 self.paint_toolbar_icon(brush, state, icon, slot, split);
