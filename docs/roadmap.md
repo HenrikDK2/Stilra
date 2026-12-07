@@ -58,6 +58,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Desktop reuse audit implemented. Portal and editor share file URI and atomic PNG publication helpers where applicable. Files uses shared text clipboard policy, panel and OSD use common Pulse conversions, capture paths share cursor pixel spans, and RAM benchmarks use the profiler’s memory-map parser.
+
 - Screenshot saves in one click. Save As opens Files directly when installed. Standalone Save works without Files.
 - Super+M toggles the default microphone and shows confirmed mute state in a frosted corner indicator.
 - Native Files picker supports single files, multiple files and destination folders through the shared desktop API.
