@@ -33,8 +33,14 @@ pub struct AppGroups {
     applications: Applications,
     /// Window app ID to the desktop file ID it resolves to.
     resolved: HashMap<String, Option<String>>,
-    /// Desktop file ID to its display name.
-    names: HashMap<String, String>,
+    entries: HashMap<String, Entry>,
+    /// Keep a visible saved tile removable across catalog rescans.
+    bookmarks: HashMap<String, AppGroup>,
+}
+
+struct Entry {
+    name: String,
+    startup_class: Option<String>,
 }
 
 impl Default for AppGroups {
@@ -48,52 +54,107 @@ impl AppGroups {
         Self {
             applications,
             resolved: HashMap::new(),
-            names: HashMap::new(),
+            entries: HashMap::new(),
+            bookmarks: HashMap::new(),
         }
     }
 
-    /// Installed bookmarks first, followed by remaining apps in window order.
+    /// Visible bookmarks first, followed by remaining apps in window order.
     pub fn plan(&mut self, bookmarks: &[impl AsRef<str>], running: &[&str]) -> Vec<AppGroup> {
-        let keys = bookmarks
+        let saved: Vec<_> = bookmarks
             .iter()
-            .filter_map(|id| self.resolve(id.as_ref()))
+            .filter_map(|id| {
+                let id = id.as_ref();
+                let installed = self.resolve(id);
+                let key = installed.clone().or_else(|| {
+                    self.bookmarks
+                        .get(id)
+                        .map(|app| app.key.clone())
+                        .or_else(|| running.contains(&id).then(|| id.to_owned()))
+                })?;
+
+                Some((id, key, installed.is_some()))
+            })
             .collect();
 
-        self.group(keys, running)
+        let slots = self.group(
+            saved
+                .iter()
+                .map(|(_, key, installed)| (key.clone(), *installed)),
+            running,
+        );
+        self.bookmarks = saved
+            .into_iter()
+            .filter_map(|(id, key, _)| {
+                let mut slot = slots.iter().find(|slot| slot.key == key)?.clone();
+
+                if slot.installed {
+                    if let Some(class) = self.entries[&key].startup_class.as_ref()
+                        && !slot.ids.contains(class)
+                    {
+                        slot.ids.push(class.clone());
+                    }
+                } else if let Some(previous) = self.bookmarks.get(id) {
+                    slot.ids.clone_from(&previous.ids);
+                }
+
+                Some((id.to_owned(), slot))
+            })
+            .collect();
+
+        slots
     }
 
     /// Use the first installed entry from each group as a bookmark.
     pub fn plan_defaults(&mut self, defaults: &[&[&str]], running: &[&str]) -> Vec<AppGroup> {
-        let keys = defaults
+        self.bookmarks.clear();
+        let keys: Vec<_> = defaults
             .iter()
             .filter_map(|group| group.iter().find_map(|id| self.resolve(id)))
+            .map(|key| (key, true))
             .collect();
 
         self.group(keys, running)
     }
 
-    fn group(&mut self, keys: Vec<String>, running: &[&str]) -> Vec<AppGroup> {
+    fn group(
+        &mut self,
+        keys: impl IntoIterator<Item = (String, bool)>,
+        running: &[&str],
+    ) -> Vec<AppGroup> {
         let mut slots: Vec<AppGroup> = Vec::new();
 
-        for key in keys {
+        for (key, installed) in keys {
             if !slots.iter().any(|slot| slot.key == key) {
                 slots.push(AppGroup {
                     name: self.name_of(&key),
                     key,
                     ids: Vec::new(),
                     bookmarked: true,
-                    installed: true,
+                    installed,
                 });
             }
         }
 
         for app_id in running {
-            let key = self.resolve(app_id).unwrap_or_else(|| app_id.to_string());
+            let installed = self.resolve(app_id);
+            let key = installed.clone().unwrap_or_else(|| {
+                slots
+                    .iter()
+                    .filter(|slot| !slot.installed)
+                    .find(|slot| {
+                        self.bookmarks.values().any(|app| {
+                            slot.key == app.key
+                                && app.ids.iter().any(|id| id.eq_ignore_ascii_case(app_id))
+                        })
+                    })
+                    .map_or_else(|| app_id.to_string(), |slot| slot.key.clone())
+            });
 
             match slots.iter_mut().find(|slot| slot.key == key) {
                 Some(slot) => slot.ids.push(app_id.to_string()),
                 None => slots.push(AppGroup {
-                    installed: self.resolve(app_id).is_some(),
+                    installed: installed.is_some(),
                     name: self.name_of(&key),
                     key,
                     ids: vec![app_id.to_string()],
@@ -117,7 +178,11 @@ impl AppGroups {
     /// let key = apps.app_key("example-editor");
     /// ```
     pub fn app_key(&mut self, app_id: &str) -> String {
-        self.resolve(app_id).unwrap_or_else(|| app_id.to_owned())
+        self.resolve(app_id).unwrap_or_else(|| {
+            self.bookmarks
+                .get(app_id)
+                .map_or_else(|| app_id.to_owned(), |app| app.key.clone())
+        })
     }
 
     /// Includes a temporary tile for an app that has not opened a window yet.
@@ -146,7 +211,7 @@ impl AppGroups {
     pub fn reload(&mut self) {
         self.applications = Applications::installed();
         self.resolved.clear();
-        self.names.clear();
+        self.entries.clear();
     }
 
     fn resolve(&mut self, app_id: &str) -> Option<String> {
@@ -158,7 +223,13 @@ impl AppGroups {
         let key = entry.as_ref().map(|entry| entry.id.clone());
 
         if let Some(entry) = entry {
-            self.names.insert(entry.id, entry.name);
+            self.entries.insert(
+                entry.id,
+                Entry {
+                    name: entry.name,
+                    startup_class: entry.startup_wm_class,
+                },
+            );
         }
 
         self.resolved.insert(app_id.to_string(), key.clone());
@@ -168,9 +239,15 @@ impl AppGroups {
 
     /// Display name of tile `key`; the key itself without an entry.
     fn name_of(&self, key: &str) -> String {
-        self.names
+        self.entries
             .get(key)
-            .cloned()
+            .map(|entry| entry.name.clone())
+            .or_else(|| {
+                self.bookmarks
+                    .values()
+                    .find(|app| app.key == key)
+                    .map(|app| app.name.clone())
+            })
             .unwrap_or_else(|| key.to_string())
     }
 }

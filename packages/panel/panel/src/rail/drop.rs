@@ -5,8 +5,12 @@ mod protocol;
 #[path = "drop/reorder.rs"]
 mod reorder;
 
-use crate::{Content, Result, State, config};
-use std::{path::Path, sync::mpsc::Sender};
+use crate::{Content, Result, State, pin::Edit};
+use std::{
+    path::{Path, PathBuf},
+    sync::mpsc::Sender,
+};
+
 use stilra_desktop::DroppedApp;
 use stilra_icons::PixelIcon;
 use stilra_ui::{Rect, widgets::InsertGap};
@@ -67,6 +71,7 @@ struct Placement {
 enum Job {
     Preview(u32, Vec<u8>),
     Install(Placement, DroppedApp),
+    InstallImage(Placement, PathBuf, String),
 }
 
 enum Reply {
@@ -87,6 +92,23 @@ pub(crate) struct DockDrop {
 }
 
 impl State {
+    pub(crate) fn prepare_menu_pin(&mut self, output: u32, path: PathBuf, app_id: String) {
+        if let Some(drop) = &mut self.dock_drop
+            && !drop.installing
+            && drop.ready.is_none()
+        {
+            let placement = Placement {
+                output,
+                before: None,
+            };
+
+            drop.installing = drop
+                .jobs
+                .send(Job::InstallImage(placement, path, app_id))
+                .is_ok();
+        }
+    }
+
     pub(crate) fn setup_dock_drop(
         &mut self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
@@ -192,9 +214,12 @@ impl State {
                 .as_ref()
                 .zip(screen.as_ref())
                 .and_then(|(item, screen)| screen.dock_slot(hover.at, item.key()));
-            hover.slot = target
-                .map(|(slot, _)| slot)
-                .filter(|_| path.is_some() && !drop.installing && protocol::copy(&hover.offer));
+            hover.slot = target.map(|(slot, _)| slot).filter(|_| {
+                path.is_some()
+                    && !drop.installing
+                    && drop.ready.is_none()
+                    && protocol::copy(&hover.offer)
+            });
             let accepted = hover.slot.is_some();
 
             if accepted != hover.accepted {
@@ -231,28 +256,19 @@ impl State {
             && monotonic_deadline_ns.is_none()
             && let Some((placement, key)) = drop.ready.take()
         {
-            let result = path.and_then(|path| {
-                let screen = self.screens.get_mut(placement.output)?;
-                let rail = screen.rail.as_ref()?;
-                let keys =
-                    crate::pin::insert(content, &rail.plan.apps, placement.before.as_deref(), key);
-
-                Some(crate::pin::set_dock(path, &keys))
-            });
-
             if let Some(screen) = self.screens.get_mut(placement.output) {
                 screen.reset_dock_gap();
             }
 
-            match result {
-                Some(Ok(())) => {
-                    content.dock.reload();
-                    self.apply_config(content, config::load(path));
-                    self.desktop.changed = true;
-                }
-                Some(Err(error)) => stilra_log::warn!("app", "dock pin: {error}"),
-                None => {}
-            }
+            self.edit_pin(
+                content,
+                path,
+                placement.output,
+                Edit::Insert {
+                    key,
+                    before: placement.before,
+                },
+            );
         }
 
         monotonic_deadline_ns
@@ -303,5 +319,9 @@ fn process(job: Job) -> Reply {
             Reply::Preview(serial, item)
         }
         Job::Install(placement, app) => Reply::Installed(placement, app.install()),
+        Job::InstallImage(placement, path, app_id) => Reply::Installed(
+            placement,
+            DroppedApp::prepare_app_image(&path, &app_id).and_then(DroppedApp::install),
+        ),
     }
 }

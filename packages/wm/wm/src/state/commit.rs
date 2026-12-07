@@ -352,7 +352,8 @@ impl State {
         }
 
         if let Some(id) = opened {
-            self.panel.launch_surface_mapped(id);
+            self.panel
+                .launch_surface_mapped(id, self.surfaces[index].app_id.as_deref());
         }
 
         if map_change {
