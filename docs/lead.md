@@ -34,7 +34,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
 - If owner intent is unclear, ask a focused question before briefing agents or changing the work.
-- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Name the existing native component to reuse in the brief when one fits. During review, check which parts of the reused surface serve this task and inspect compact selectors with short and long values.
+- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Name the existing native component to reuse in the brief when one fits. During review, check which parts of the reused surface serve this task and compare the entire action row with a shipped dialog at normal size, including control widths and enabled primary-action hierarchy.
 - Use `notifyOnFinish: false` on sends. Include the AGENTS.md Talk message templates in every brief. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
 - Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
 - Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
@@ -58,7 +58,7 @@ Update per merge wave; current only.
 - Screenshot gallery 6efa43e5 approved except destination dialog. Use native Files for destination selection.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Merged approved microphone HUD b97919b84 with confirmed mute state.
-- Owner accepts viewer appearance. Picker 48592af6 and gallery 59de0c61 passed private review for selector spacing and footer removal. Presented for owner decision.
+- Owner accepts viewer appearance. Picker action row returned for revision: compact filter bounds and native Open/Cancel hierarchy.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
