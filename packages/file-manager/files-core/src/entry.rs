@@ -324,6 +324,13 @@ impl Entries {
         self.visible
             .retain(|id| self.entries[id.0 as usize].kind.is_directory());
     }
+
+    pub fn retain_visible(&mut self, mut retain: impl FnMut(&OsStr, Kind) -> bool) {
+        self.visible.retain(|id| {
+            let entry = &self.entries[id.0 as usize];
+            retain(entry.name(&self.names), entry.kind)
+        });
+    }
 }
 
 impl Entry {

@@ -192,7 +192,7 @@ fn keep_best(rules: &mut HashMap<String, Rule>, key: String, rule: Rule) {
 }
 
 /// Glob match with `*` and `?`; every other character, `[` included, is literal.
-fn wildcard_match(pattern: &str, text: &str) -> bool {
+pub(crate) fn wildcard_match(pattern: &str, text: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let text: Vec<char> = text.chars().collect();
     let (mut at_pattern, mut at_text) = (0, 0);

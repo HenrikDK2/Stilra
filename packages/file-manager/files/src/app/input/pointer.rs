@@ -22,7 +22,10 @@ impl App {
 
         self.item_click_pointer(event);
 
-        if !self.flash.open() && (self.file_drag_pointer(event) || self.bookmark_pointer(event)) {
+        if self.picker.is_none()
+            && !self.flash.open()
+            && (self.file_drag_pointer(event) || self.bookmark_pointer(event))
+        {
             return;
         }
 
@@ -33,6 +36,16 @@ impl App {
 
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
+                if self.picker.is_some()
+                    && (self
+                        .layout
+                        .footer
+                        .contains(self.input.at.0, self.input.at.1)
+                        || self.layout.footer.contains(x as i32, y as i32))
+                {
+                    self.damage.add(self.layout.footer);
+                }
+
                 self.input.at = (x as i32, y as i32);
                 self.hover(self.list.hit(self.layout, x as i32, y as i32));
             }
@@ -115,6 +128,10 @@ impl App {
     }
 
     fn click(&mut self, button: u32, x: i32, y: i32) {
+        if self.picker.is_some() && (button != BUTTON_LEFT || self.picker_click(x, y)) {
+            return;
+        }
+
         if self.flash_click(button == BUTTON_LEFT, x, y) {
             return;
         }
@@ -288,8 +305,16 @@ impl App {
     fn click_row(&mut self, index: usize) {
         self.clear_sidebar_focus();
         let mods = self.input.mods;
-        self.list
-            .choose(index, self.layout, mods.ctrl(), mods.shift());
+        let multiple = self
+            .picker
+            .as_ref()
+            .is_none_or(|picker| picker.mode() == stilra_desktop::file_picker::Mode::Multiple);
+        self.list.choose(
+            index,
+            self.layout,
+            multiple && mods.ctrl(),
+            multiple && mods.shift(),
+        );
         let now = monotonic_ns();
         let twice = self
             .input

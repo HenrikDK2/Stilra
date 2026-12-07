@@ -62,7 +62,7 @@ packages/<component>/<crate>/
   screenshot/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
-    files/           bin `files`: standalone file manager
+    files/           bin `files`: standalone file manager and native selection windows
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
@@ -138,7 +138,7 @@ libs/                shared libraries
       src/widgets/preview_tile.rs  selectable thumbnail with aspect-fit image and caption
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
-    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
+    desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `file_picker` (native Files requests, selection results and child lifecycle), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
       src/pin.rs       dropped desktop entry resolution and launcher installation
       src/launch/independent.rs and src/scope.rs  independent desktop app launches and systemd scopes

@@ -14,6 +14,7 @@ pub(super) enum Action {
 
 pub(in super::super) struct WindowRequest {
     pub directory: PathBuf,
+    pub picker: Option<stilra_desktop::file_picker::PickerRequest>,
     names: Vec<OsString>,
     properties: bool,
 }
@@ -22,6 +23,7 @@ impl WindowRequest {
     pub fn folder(directory: PathBuf) -> Self {
         Self {
             directory,
+            picker: None,
             names: Vec::new(),
             properties: false,
         }
@@ -53,6 +55,7 @@ impl Action {
                 names.dedup();
                 WindowRequest {
                     directory,
+                    picker: None,
                     names,
                     properties: matches!(self, Self::Properties),
                 }

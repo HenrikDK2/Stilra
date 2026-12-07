@@ -28,14 +28,26 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-    pub fn initial(size: Size, sidebar: i32, grid: Grid) -> Self {
-        Self::new(size, sidebar, grid, super::list::DEFAULT_DETAILS_WIDTHS)
+    pub fn initial(size: Size, sidebar: i32, grid: Grid, picker: bool) -> Self {
+        Self::new(
+            size,
+            sidebar,
+            grid,
+            super::list::DEFAULT_DETAILS_WIDTHS,
+            picker,
+        )
     }
 
-    pub fn new(size: Size, sidebar: i32, grid: Grid, details_widths: [i32; 3]) -> Self {
+    pub fn new(
+        size: Size,
+        sidebar: i32,
+        grid: Grid,
+        details_widths: [i32; 3],
+        picker: bool,
+    ) -> Self {
         let width = size.width as i32;
         let height = size.height as i32;
-        let footer = (height - FOOTER).max(HEADER + COLUMNS);
+        let footer = (height - if picker { 48 } else { FOOTER }).max(HEADER + COLUMNS);
         let columns = if grid.active { 0 } else { COLUMNS };
         let list = Rect::from_edges(sidebar, HEADER + columns, width, footer);
 

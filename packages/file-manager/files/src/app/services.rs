@@ -1,5 +1,6 @@
 mod launch;
 mod replies;
+mod watch;
 
 use std::{fs::File, io, ops::ControlFlow, path::Path, sync::Arc};
 
@@ -16,10 +17,7 @@ use stilra_app::{
 
 use stilra_config::WatchedConfig;
 use stilra_os::mountinfo::Mount;
-use stilra_sys::{
-    inotify::{DirectoryWatch, WatchId},
-    time::monotonic_ns,
-};
+use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
 
 use stilra_time::TimeZone;
 
@@ -53,7 +51,7 @@ pub(super) struct Services {
 
 pub(super) fn window(
     config: &Path,
-    request: WindowRequest,
+    mut request: WindowRequest,
     shared: Shared,
 ) -> Result<(App, Runtime<'static, App>)> {
     stilra_udisks::flash::discover_decoder();
@@ -75,11 +73,17 @@ pub(super) fn window(
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
     let text = Text::from_look(&settings.look);
-    let layout = Layout::initial(window::DEFAULT_SIZE, 240, settings.grid);
+    let layout = Layout::initial(
+        window::DEFAULT_SIZE,
+        240,
+        settings.grid,
+        request.picker.is_some(),
+    );
+    let picker = request.picker.take().map(super::picker::Picker::new);
     let config_watch = WatchedConfig::open(config).ok();
     let mut mounts = File::open("/proc/self/mountinfo")?;
-
     let mut app = App {
+        picker,
         window,
         view_toggle: settings.grid.view_toggle(),
         settings,
@@ -135,7 +139,7 @@ pub(super) fn window(
     app.register_devices(&runtime);
     app.watch_transfers(&mut runtime)?;
     runtime.on_readable(app_watch, move |app, watch| {
-        watched(app, watch, watch_clipboard)
+        watch::watched(app, watch, watch_clipboard)
     })?;
     runtime.on_completions(completions, App::reply)?;
     runtime.on_priority(mounts, |app, file| {
@@ -146,31 +150,6 @@ pub(super) fn window(
     runtime.watch_config(config_watch, Settings::load, App::reload)?;
 
     Ok((app, runtime))
-}
-
-fn watched(app: &mut App, watch: &DirectoryWatch, clipboard: Option<WatchId>) -> Result<bool> {
-    let mut clipboard_changed = false;
-    let mut properties_changed = false;
-    watch.drain(|event| {
-        properties_changed |= app.properties_affected(&event);
-
-        if clipboard.is_some() && event.watch == clipboard {
-            clipboard_changed = true;
-        } else {
-            clipboard_changed |= event.overflow();
-            app.watch_change(event);
-        }
-    })?;
-
-    if properties_changed {
-        app.refresh_properties();
-    }
-
-    if clipboard_changed {
-        app.refresh_clipboard();
-    }
-
-    Ok(true)
 }
 
 impl App {

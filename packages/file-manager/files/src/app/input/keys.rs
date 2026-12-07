@@ -9,6 +9,10 @@ use super::super::{
 
 impl App {
     pub fn key(&mut self, event: KeyEvent) {
+        if self.picker_key(event) {
+            return;
+        }
+
         if self.text_clipboard_key(event) {
             return;
         }
@@ -88,6 +92,32 @@ impl App {
     }
 
     pub(super) fn perform(&mut self, action: Action) {
+        if let Some(picker) = &self.picker
+            && !matches!(
+                action,
+                Action::Open
+                    | Action::Back
+                    | Action::Forward
+                    | Action::Parent
+                    | Action::Reload
+                    | Action::Home
+                    | Action::EditPath
+                    | Action::Filter
+                    | Action::Hidden
+                    | Action::Focus
+                    | Action::Close
+                    | Action::ViewList
+                    | Action::ViewGrid
+                    | Action::ZoomIn
+                    | Action::ZoomOut
+                    | Action::ZoomReset
+            )
+            && !(matches!(action, Action::All)
+                && picker.mode() == stilra_desktop::file_picker::Mode::Multiple)
+        {
+            return;
+        }
+
         match action {
             Action::Open => {
                 if self.input.sidebar_focused {
@@ -214,8 +244,12 @@ impl App {
                     }
                 })
                 .min(count - 1);
+            let range = self
+                .picker
+                .as_ref()
+                .is_none_or(|picker| picker.mode() == stilra_desktop::file_picker::Mode::Multiple);
             self.list
-                .choose(index, self.layout, false, event.mods.shift());
+                .choose(index, self.layout, false, range && event.mods.shift());
             self.list_changed();
         }
 

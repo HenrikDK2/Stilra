@@ -22,6 +22,7 @@ import portal_cases
 from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
+import files_picker
 import greeter_cases
 import panel_cases
 import polkit_cases
@@ -140,6 +141,10 @@ def files_trash(desktop):
     files_cases.files(desktop)
 
 
+def native_picker(desktop):
+    files_picker.files_picker(desktop)
+
+
 def panel_dashboard(desktop):
     panel_cases.desktop_panel(desktop)
 
@@ -251,6 +256,7 @@ CASES = {
     "terminal": terminal,
     "profile-gpu": gpu_profile,
     "files-trash": files_trash,
+    "files-picker": native_picker,
     "windows": windows,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,

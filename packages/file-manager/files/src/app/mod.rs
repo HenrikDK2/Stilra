@@ -13,6 +13,7 @@ mod open_with;
 mod ops_ui;
 mod paint;
 mod pathbar;
+mod picker;
 mod properties;
 mod services;
 mod sidebar;
@@ -37,6 +38,7 @@ use self::{
 };
 
 struct App {
+    picker: Option<picker::Picker>,
     window: Window,
     seat: stilra_app::wl::Seat<window::Role>,
     settings: Settings,
@@ -129,6 +131,13 @@ impl App {
             self.settings.hidden,
             self.ops.picking_extract_folder(),
         );
+
+        if let Some(picker) = &self.picker {
+            self.list
+                .entries
+                .retain_visible(|name, kind| picker.visible(std::path::Path::new(name), kind));
+        }
+
         let count = self.list.entries.visible().len();
         self.list.scroll = self
             .list
@@ -144,6 +153,7 @@ impl App {
             self.sidebar.width,
             self.settings.grid,
             self.details.widths,
+            self.picker.is_some(),
         );
         self.list.scroll = self.list.scroll.clamp(
             0,
@@ -170,4 +180,11 @@ impl App {
 
 pub fn run(config: PathBuf, path: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     instance::run(config, path)
+}
+
+pub fn run_picker(
+    config: PathBuf,
+    request: stilra_desktop::file_picker::PickerRequest,
+) -> Result<(), Box<dyn std::error::Error>> {
+    instance::run_picker(config, request)
 }

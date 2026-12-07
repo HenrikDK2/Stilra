@@ -27,6 +27,7 @@ mod associations;
 mod dirs;
 mod entry;
 mod exec;
+pub mod file_picker;
 mod groups;
 pub mod ini;
 mod launch;

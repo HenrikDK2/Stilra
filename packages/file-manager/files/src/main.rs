@@ -2,6 +2,8 @@ mod app;
 
 use std::{env, io, path::PathBuf};
 
+use stilra_desktop::file_picker::PickerRequest;
+
 fn main() {
     if !stilra_log::in_session() && env::args_os().skip(1).any(|arg| arg == "--dbus-activate") {
         std::process::exit(1);
@@ -13,8 +15,17 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = env::args_os().skip(1);
+    let mut args = env::args_os().skip(1).peekable();
     let mut config = stilra_config::default_path();
+
+    if args
+        .next_if(|argument| argument == PickerRequest::COMMAND)
+        .is_some()
+    {
+        let config = config.unwrap_or_else(|| PathBuf::from("/etc/stilra/config"));
+        return app::run_picker(config, PickerRequest::parse(args)?);
+    }
+
     let mut path = None;
     let mut activate = false;
 
