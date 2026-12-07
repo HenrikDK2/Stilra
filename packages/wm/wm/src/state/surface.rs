@@ -2,29 +2,7 @@
 
 use super::*;
 
-#[derive(Default)]
-pub(crate) enum InputRegionUpdate {
-    #[default]
-    Preserve,
-    Clear,
-    Set(crate::effects::Region),
-}
-
-impl InputRegionUpdate {
-    pub(crate) fn apply(self, current: &mut Option<crate::effects::Region>) {
-        match self {
-            Self::Preserve => {}
-            Self::Clear => *current = None,
-            Self::Set(region) => *current = Some(region),
-        }
-    }
-
-    pub(crate) fn cache(&mut self, pending: &mut Self) {
-        if !matches!(pending, Self::Preserve) {
-            *self = std::mem::take(pending);
-        }
-    }
-}
+pub(crate) type InputRegionUpdate = crate::handlers::staged::Update<crate::effects::Region>;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -125,7 +103,7 @@ pub struct Surface {
     pub outline: wm_core::config::Outline,
     /// Border color drawn now (straight RGBA); fades between the outline colors.
     pub border_color: [u8; 4],
-    pub pending: Option<Option<WlBuffer>>,
+    pub(crate) pending: crate::handlers::staged::Update<WlBuffer>,
     pub presentation: crate::handlers::presentation::Feedback,
     pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
     pub callbacks: Vec<WlCallback>,

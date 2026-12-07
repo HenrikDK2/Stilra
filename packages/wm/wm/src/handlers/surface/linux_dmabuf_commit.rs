@@ -1,7 +1,7 @@
 //! State of a commit deferred behind its dma-buf fence or copy (`State::defer_dma`).
 use crate::{
     effects::Region,
-    handlers::commit_timing::Scheduler,
+    handlers::{commit_timing::Scheduler, staged::Update},
     state::{InputRegionUpdate, State, Surface},
 };
 
@@ -74,7 +74,7 @@ fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
 
 #[derive(Default)]
 pub(super) struct Color {
-    pub(super) description: Option<Option<stilra_color::ColorDescription>>,
+    pub(super) description: Update<stilra_color::ColorDescription>,
     pub(super) pending: Option<crate::handlers::color_representation::PendingRepresentation>,
     pub(super) cached: Option<crate::handlers::color_representation::SurfaceRepresentation>,
 }
@@ -106,7 +106,7 @@ pub(super) struct Commit {
     pub(super) fence: Option<OwnedFd>,
     /// The buffer came with an explicit acquire point (`fence` waits on it).
     pub(super) explicit: bool,
-    pub(super) buffer: Option<Option<WlBuffer>>,
+    pub(super) buffer: Update<WlBuffer>,
     pub(super) damage: Vec<wm_core::layout::Rect>,
     pub(super) callbacks: Vec<WlCallback>,
     pub(super) opaque: Option<Region>,
@@ -130,8 +130,7 @@ impl Commit {
 
         let shm_lease = surface
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
         Self {
             roleless: !surface.has_role(),
@@ -155,7 +154,7 @@ impl Commit {
             color: Color::default(),
             fence,
             explicit,
-            buffer: None,
+            buffer: Update::Preserve,
             damage: Vec::new(),
             opaque: None,
             input_region: InputRegionUpdate::Preserve,
@@ -220,7 +219,7 @@ impl Commit {
             &mut self.content,
         );
 
-        if surface.color.is_some() || self.color.description.is_some() {
+        if surface.color.is_some() || !self.color.description.is_preserved() {
             let color = surface.color.get_or_insert_with(Default::default);
 
             let slot = if surface.sub.is_some() {

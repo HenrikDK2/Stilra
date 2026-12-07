@@ -192,7 +192,7 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
 /// renderer composes and imported it (`Renderer::import`), so the commit needs
 /// no copy and applies as soon as earlier commits did.
 pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: bool) -> bool {
-    let Some(buffer) = surface.pending.as_ref().and_then(Option::as_ref) else {
+    let Some(buffer) = surface.pending.as_set() else {
         return false;
     };
 

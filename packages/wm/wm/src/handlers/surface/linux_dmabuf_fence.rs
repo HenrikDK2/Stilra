@@ -71,8 +71,7 @@ impl State {
         let surface = &mut self.surfaces[index];
         let image = surface
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(|buffer| buffer.data::<Image>());
         let sdr = self.output_color.is_none();
         let gpu_image = image.filter(|image| {
@@ -96,7 +95,7 @@ impl State {
                 && self.fake_kms_clock
                 && fence.is_none()
                 && surface.mapped
-                && surface.pending.as_ref().is_some_and(Option::is_some)
+                && surface.pending.as_set().is_some()
                 && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")
             {
                 test_acquire(&self.dma_poll).map(Some)
@@ -134,8 +133,7 @@ impl State {
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
-                    && surface.pending.as_ref().and_then(Option::as_ref)
-                        == surface.dma.current.as_ref();
+                    && surface.pending.as_set() == surface.dma.current.as_ref();
                 if surface.dma.retain_pixels {
                     surface.show_acquire(shown);
                     return false;
@@ -202,8 +200,7 @@ impl State {
         let surface = &self.surfaces[index];
         let image = surface
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(|buffer| buffer.data::<Image>());
 
         let latch = image.is_some_and(|image| surface.mapped || image.map.is_none())
@@ -256,11 +253,14 @@ fn implicit_fence(
 
 impl Pending {
     /// Last color change waiting to apply before the next commit.
-    pub(crate) fn queued_color(&self) -> Option<Option<stilra_color::ColorDescription>> {
+    pub(crate) fn queued_color(
+        &self,
+    ) -> Option<super::staged::Update<stilra_color::ColorDescription>> {
         self.queue
             .iter()
             .rev()
-            .find_map(|commit| commit.color.description)
+            .find(|commit| !commit.color.description.is_preserved())
+            .map(|commit| commit.color.description)
     }
 
     pub(crate) fn leave_copy_path(&mut self) {
@@ -278,7 +278,7 @@ impl Pending {
             || self
                 .queue
                 .iter()
-                .any(|commit| commit.buffer.as_ref().and_then(Option::as_ref) == Some(buffer))
+                .any(|commit| commit.buffer.as_set() == Some(buffer))
     }
 
     pub(crate) fn retire(
@@ -297,7 +297,7 @@ impl Pending {
 
         for mut commit in self.queue.drain(..) {
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);
-            let buffer = commit.buffer.take().flatten();
+            let buffer = commit.buffer.into_set();
 
             // Only the queue head can own an in-flight host destination.
             if let (Some(copy), Some(buffer)) = (self.active_copy.take(), buffer.as_ref()) {

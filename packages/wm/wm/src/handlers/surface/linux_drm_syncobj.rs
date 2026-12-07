@@ -245,7 +245,7 @@ impl Surface {
         };
 
         let object = sync.object.as_ref().unwrap();
-        let buffer = self.pending.as_ref().and_then(Option::as_ref);
+        let buffer = self.pending.as_set();
         let points = &sync.pending;
 
         let error = match buffer {
@@ -294,7 +294,7 @@ impl Surface {
     /// Records how the buffer of the commit being applied synchronizes; commits that
     /// keep the shown buffer change nothing.
     pub(crate) fn show_acquire(&mut self, explicit: Option<Option<OwnedFd>>) {
-        let Some(Some(buffer)) = &self.pending else {
+        let Some(buffer) = self.pending.as_set() else {
             return;
         };
 

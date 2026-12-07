@@ -138,8 +138,7 @@ impl State {
             head.copy = CopyState::Waiting;
             let image = head
                 .buffer
-                .as_ref()
-                .and_then(Option::as_ref)
+                .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .expect("queued GPU image");
             surface.dma.active_copy =

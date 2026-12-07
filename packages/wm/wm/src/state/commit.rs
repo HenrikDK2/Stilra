@@ -24,8 +24,7 @@ impl State {
             s.tearing.current = hint;
         }
 
-        let reconvert =
-            s.apply_representation(&mut self.trace) && !matches!(s.pending, Some(Some(_)));
+        let reconvert = s.apply_representation(&mut self.trace) && s.pending.as_set().is_none();
 
         self.commit_cursor_surface(index);
 
@@ -65,8 +64,7 @@ impl State {
         let s = &self.surfaces[index];
         let lease = s
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
         if !self.begin_scaled_import(index) {
             return;
@@ -161,7 +159,8 @@ impl State {
 
         crate::profile::surfaces::attachment(s);
 
-        if let Some(buffer) = s.pending.take() {
+        if !s.pending.is_preserved() {
+            let buffer = std::mem::take(&mut s.pending).into_set();
             s.solid_pixel = None;
             s.has_committed_buffer = buffer.is_some();
             let role = s.has_role();

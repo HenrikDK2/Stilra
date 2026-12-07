@@ -96,7 +96,7 @@ impl State {
             border: false,
             outline: self.outline,
             border_color: self.outline.inactive,
-            pending: None,
+            pending: Default::default(),
             presentation: Default::default(),
             timing: Default::default(),
             callbacks: Vec::with_capacity(4),

@@ -253,7 +253,7 @@ impl State {
         let buffer_scale = surface.scaling.pending.buffer_scale;
 
         match &surface.pending {
-            Some(Some(buffer)) => {
+            crate::handlers::staged::Update::Set(buffer) => {
                 surface.cursor_pixels = read(surface, buffer).map(|image| CursorPixels {
                     image,
                     buffer_scale,
@@ -264,8 +264,8 @@ impl State {
                     self.dma_release.retire(Some(buffer.clone()));
                 }
             }
-            Some(None) => surface.cursor_pixels = None,
-            None => {
+            crate::handlers::staged::Update::Clear => surface.cursor_pixels = None,
+            crate::handlers::staged::Update::Preserve => {
                 if let Some(pixels) = &mut surface.cursor_pixels {
                     pixels.buffer_scale = buffer_scale;
                 }

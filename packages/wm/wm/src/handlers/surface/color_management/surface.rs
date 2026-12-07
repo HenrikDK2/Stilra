@@ -1,4 +1,5 @@
 use super::*;
+use crate::handlers::staged::Update;
 use crate::{
     state::Surface,
     trace::{Event, Trace},
@@ -10,16 +11,14 @@ static SDR: LazyLock<ColorDescription> = LazyLock::new(ColorDescription::default
 #[derive(Default)]
 pub struct SurfaceColor {
     pub(super) managed: bool,
-    pub(crate) pending: Option<Option<ColorDescription>>,
-    pub(crate) cached: Option<Option<ColorDescription>>,
+    pub(crate) pending: Update<ColorDescription>,
+    pub(crate) cached: Update<ColorDescription>,
     current: Option<ColorDescription>,
 }
 
 pub fn cache(color: &mut Option<Box<SurfaceColor>>) {
-    if let Some(c) = color
-        && c.pending.is_some()
-    {
-        c.cached = c.pending.take();
+    if let Some(c) = color {
+        c.cached.cache(&mut c.pending);
     }
 }
 
@@ -42,18 +41,25 @@ impl Surface {
             return *SDR;
         }
 
-        let change = self.color.as_ref().and_then(|color| {
-            if self.sub.is_some() {
-                color.cached
-            } else {
-                color.pending
-            }
-        });
+        let change = self
+            .color
+            .as_ref()
+            .map(|color| {
+                if self.sub.is_some() {
+                    color.cached
+                } else {
+                    color.pending
+                }
+            })
+            .filter(|change| !change.is_preserved())
+            .or_else(|| self.dma.queued_color())
+            .unwrap_or_default();
 
-        change.or_else(|| self.dma.queued_color()).map_or_else(
-            || *self.current_color(),
-            |description| description.unwrap_or(*SDR),
-        )
+        match change {
+            Update::Preserve => *self.current_color(),
+            Update::Clear => *SDR,
+            Update::Set(description) => description,
+        }
     }
 
     pub fn apply_color(&mut self, trace: &mut Trace) -> bool {
@@ -64,17 +70,15 @@ impl Surface {
         let mut changed = false;
 
         let change = if self.sub.is_some() {
-            c.cached.take()
+            std::mem::take(&mut c.cached)
         } else {
-            c.pending.take()
+            std::mem::take(&mut c.pending)
         };
 
-        if let Some(next) = change
-            && self.xclient.is_none()
-        {
+        if !change.is_preserved() && self.xclient.is_none() {
             let old = c.current.unwrap_or(*SDR);
-            c.current = next;
-            let new = next.unwrap_or(*SDR);
+            change.apply(&mut c.current);
+            let new = c.current.unwrap_or(*SDR);
 
             if old != new {
                 changed = true;
@@ -90,7 +94,8 @@ impl Surface {
             }
         }
 
-        if !c.managed && c.pending.is_none() && c.cached.is_none() && c.current.is_none() {
+        if !c.managed && c.pending.is_preserved() && c.cached.is_preserved() && c.current.is_none()
+        {
             self.color = None;
         }
 
@@ -147,15 +152,15 @@ requests!(
                 if render_intent != WEnum::Value(manager::RenderIntent::Perceptual) {
                     obj.post_error(managed::Error::RenderIntent, "unsupported render intent");
                 } else if let Some(image) = image_description.data::<Image>() {
-                    c.pending = Some(Some(image.color));
+                    c.pending = Update::Set(image.color);
                 } else {
                     obj.post_error(managed::Error::ImageDescription, "invalid description");
                 }
             }
-            managed::Request::UnsetImageDescription => c.pending = Some(None),
+            managed::Request::UnsetImageDescription => c.pending = Update::Clear,
             managed::Request::Destroy => {
                 c.managed = false;
-                c.pending = Some(None);
+                c.pending = Update::Clear;
             }
             _ => {}
         }

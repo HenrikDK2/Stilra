@@ -1,4 +1,4 @@
-use crate::state::InputRegionUpdate;
+use crate::{handlers::staged::Update, state::InputRegionUpdate};
 
 use crate::handlers::*;
 use wm_core::layout::Rect;
@@ -66,7 +66,7 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             surf.pending_opaque = Some(region);
         }
         Attach { buffer, x, y } => {
-            surf.pending = Some(buffer);
+            surf.pending = buffer.map_or(Update::Clear, Update::Set);
 
             if obj.version() < 5 {
                 surf.pending_drag_offset = Some((x, y));

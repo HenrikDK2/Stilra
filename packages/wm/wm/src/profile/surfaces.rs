@@ -67,7 +67,7 @@ pub(crate) fn attachment(surface: &Surface) {
         return;
     }
 
-    let Some(Some(buffer)) = &surface.pending else {
+    let Some(buffer) = surface.pending.as_set() else {
         return;
     };
 
