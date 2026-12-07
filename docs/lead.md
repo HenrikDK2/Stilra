@@ -4,7 +4,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Owner
 
-- Keep one owner review queue in State. Show one mockup and ask for one decision at a time. Hold other images, variants and follow-ups until the owner decides or asks to skip. Split multi-surface submissions into individual reviews. Send only designs that pass lead review.
+- Keep one owner review queue in State. Show one complete flow and ask for one decision at a time. Keep related surfaces and states together. Hold independent designs until the owner decides or skips. Trace the brief from first input to visible outcome and return missing states privately before owner review.
 - Update and commit the queue on receipt, revision, presentation and decision, before replying. Track every surface, its source crop and its status. On startup or handoff, reconcile it with agent submissions and owner decisions. Before ending every turn, including unrelated agent handoffs, check whether a shown mockup still awaits an owner decision. If the slot is empty, inspect pending submissions in queue order, bypass held or withdrawn items, and show the first passing image in that reply. A queue entry counts as presented only when the reply contains the image. An explicit owner pause takes precedence.
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
