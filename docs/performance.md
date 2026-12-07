@@ -15,8 +15,8 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Hot-path checklist
 
-- Data path: source, copies, conversions, destination. Aim for one copy into final storage.
-- Ownership: one owner and source of truth per datum; storage-independent APIs.
+- Trace source, copies, conversions and destination. Target one copy into final storage.
+- Give each datum one owner and source of truth. Keep APIs storage-independent.
 - Change rate: unchanged input costs a lookup and emits nothing.
 - Budget: µs at 1080p and 5120×1440 against 8.33 ms.
 - Memory: peak and retained bytes, owner, release point.
@@ -46,7 +46,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 - Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
 - At both sizes report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
-- After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
+- After builds, alternate old/new for ≥8 pairs on a fixed base. Isolate flagged reruns.
 - Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
 - Time startup through the first usable frame with fresh or primed private caches.
 - Separate CPU submission, GPU execution and presentation on the same worst frame.
@@ -62,12 +62,12 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
 - Run smoke rows and checklist. Pin paired revisions. Between rounds, rebase when local main advances and refresh affected baselines.
-- Check active claims and merged fixes before each new round or focus. Record wins, rejects and noise; exhaust current costs, then claim the next ranked unowned area.
+- Before each round or focus change, check claims and merged fixes. Record wins, rejects and noise. Exhaust current costs, then claim the next ranked unowned area.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.
 - Exclude optional startup instrumentation and unused interpreter site initialization from default startup.
-- Compare resolved Cargo features before merging build commands; feature unification can remove checked variants.
+- Before combining builds, compare resolved Cargo features to preserve checked variants.
 
 ## Keeping this file current
 

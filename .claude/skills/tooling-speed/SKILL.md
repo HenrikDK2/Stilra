@@ -5,11 +5,11 @@ description: Reduce measured development wait while preserving coverage.
 
 # Tooling speed
 
-Rank wall time × actual daily use across gates, lint, journeys, builds, benchmarks, helpers and hooks. With stale data, time each entry point ≥5 times warm and cold and use session logs for frequency. Split setup from execution.
+Rank gates, lint, journeys, builds, helpers, hooks and benchmarks by wall time × daily use. For stale data, measure ≥5 cold and warm runs each; get frequency from session logs. Separate setup and execution.
 
 Use the requested agent count or ask. Assign disjoint tool areas, CPU pairs and `tool-<area>` branches per [lead workflow](../../../docs/lead.md). Brief the largest recoverable wait, normal entry points and baseline.
 
 - Research each round. Try ≥3 distinct candidates such as eliminating duplicate work, caching by content, reusing fixtures or parallelizing independent checks. Keep tooling in Python stdlib, just and Nix.
 - Compare changed stages on a fixed SHA, ≥3 alternating pairs, matching CPU affinity, job counts and cache state. Record wall p50/max, CPU and peak RSS. Reuse matching baseline logs.
-- Preserve timeouts, assertions, lint rules and test/journey counts. Demonstrate a deliberately broken input still fails. Never trade coverage for speed.
-- Record numbers and rejected trials in commits or benchmark evidence. Continue while improvements exceed measured noise, then take the next ranked area. Merge per lead workflow and update roadmap with before/after times.
+- Preserve timeouts, assertions, lint rules and test/journey counts. Prove broken input still fails.
+- Record results and rejects in commits or benchmarks. Exhaust gains above noise, claim the next area and merge per lead workflow. Add before/after times to roadmap.
