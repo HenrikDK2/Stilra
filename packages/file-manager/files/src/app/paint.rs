@@ -302,6 +302,7 @@ fn header(
             disabled: !available.get(index).copied().unwrap_or(true),
             ..State::default()
         };
+
         Button::icon(area, icon, 0).radius(7).paint(brush, state);
     }
 

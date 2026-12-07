@@ -53,11 +53,14 @@ impl State {
                 .style(NAME)
                 .paint(brush, &self.name, focused);
         } else {
-            TextField::new(name).style(NAME).rounded(6, 6).paint_inactive(
-                brush,
-                self.name.value(),
-                self.name_hover && self.can_edit_name(),
-            );
+            TextField::new(name)
+                .style(NAME)
+                .rounded(6, 6)
+                .paint_inactive(
+                    brush,
+                    self.name.value(),
+                    self.name_hover && self.can_edit_name(),
+                );
         }
 
         if self.paths.len() == 1 {

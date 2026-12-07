@@ -177,7 +177,10 @@ impl Model<'_> {
                 let mark = selection
                     .and_then(|s| s.marks.selected())
                     .map(|(outline, _)| logical_rect(outline, source_area, source));
-                crop_frame.readout(rect, connector).mark(mark).paint(&mut brush);
+                crop_frame
+                    .readout(rect, connector)
+                    .mark(mark)
+                    .paint(&mut brush);
             } else {
                 crop_frame.paint(&mut brush);
             }

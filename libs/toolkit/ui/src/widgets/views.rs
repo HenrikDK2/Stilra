@@ -162,8 +162,8 @@ impl ItemPreview<'_> {
                 return;
             }
 
-            let ratio = (f64::from(area.width) / width as f64)
-                .min(f64::from(area.height) / height as f64);
+            let ratio =
+                (f64::from(area.width) / width as f64).min(f64::from(area.height) / height as f64);
             let fitted = area.place(
                 (width as f64 * ratio) as i32,
                 (height as f64 * ratio) as i32,

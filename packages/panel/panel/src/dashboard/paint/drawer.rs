@@ -138,6 +138,7 @@ impl Painter<'_> {
             (value, title)
         };
         let setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot);
+
         let setting = if control == Control::Media {
             setting.transport(icon, 140 + row.slot * 3)
         } else {

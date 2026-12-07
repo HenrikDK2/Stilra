@@ -80,6 +80,7 @@ impl<'a> SettingsTile<'a> {
         const SIZE: i32 = 30;
 
         let left = area.right() - 10 - 3 * SIZE;
+
         std::array::from_fn(|index| {
             Rect::new(
                 left + index as i32 * SIZE,

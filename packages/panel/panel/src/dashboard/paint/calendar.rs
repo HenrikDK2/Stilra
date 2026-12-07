@@ -103,6 +103,7 @@ impl Painter<'_> {
                 hover: hovered(target),
                 ..State::default()
             };
+
             Button::glyph(rect, icon, id, 14)
                 .paint(&mut self.brush(&mut content.text, theme), state);
         }
@@ -146,6 +147,7 @@ impl Painter<'_> {
                     selected: calendar.month.selected == Some(*day),
                     ..State::default()
                 };
+
                 CalendarDay::new(geometry.cell(row, column), text)
                     .today(*day == calendar.month.today)
                     .outside_month(day.month != shown.month)
