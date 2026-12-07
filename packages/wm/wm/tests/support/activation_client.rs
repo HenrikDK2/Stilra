@@ -59,6 +59,47 @@ pub(super) fn run(
     Ok(())
 }
 
+/// `proto-activate-deferred`: takes a valid token while `focused` holds the keyboard, prints
+/// `token ready`, waits for a stdin line, then activates `target`. When the keyboard returns
+/// it prints `keyboard kept` if `focused` has it (the activation was refused) or
+/// `keyboard stolen`. Used while an exclusive overlay holds the keyboard in between.
+pub(super) fn deferred(
+    globals: &GlobalList,
+    queue: &mut Queue,
+    probe: &mut Probe,
+) -> Result<(), Error> {
+    let q = &queue.handle();
+    let seat: wl_seat::WlSeat = globals.bind(q, 1..=5, ())?;
+    seat.get_keyboard(q, ());
+    let manager: activation::XdgActivationV1 = globals.bind(q, 1..=1, ())?;
+    let (target, _target_role, _target_file) = map_window(globals, queue, probe)?;
+    probe.configured = false;
+    let (focused, _focused_role, _focused_file) = map_window(globals, queue, probe)?;
+    wait_focus(queue, probe, &focused)?;
+    let token = request_token(&manager, queue, probe, Some(&focused))?;
+    println!("token ready");
+
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    manager.activate(token, &target);
+    queue.roundtrip(probe)?;
+
+    while probe.keyboard.is_none() {
+        queue.blocking_dispatch(probe)?;
+    }
+
+    println!(
+        "{}",
+        if probe.keyboard.as_ref() == Some(&focused) {
+            "keyboard kept"
+        } else {
+            "keyboard stolen"
+        }
+    );
+
+    Ok(())
+}
+
 pub(super) fn expired(
     globals: &GlobalList,
     queue: &mut Queue,

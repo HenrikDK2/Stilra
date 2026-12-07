@@ -4,6 +4,15 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
 };
 
 impl Surface {
+    ///  for a layer surface,  for other roles.
+    pub(crate) fn layer_exclusive(&self) -> Option<bool> {
+        self.layer.is_some().then(|| self.exclusive_keyboard())
+    }
+
+    pub(crate) fn exclusive_keyboard(&self) -> bool {
+        self.layer_layout.keyboard == KeyboardInteractivity::Exclusive
+    }
+
     pub(crate) fn is_notification(&self) -> bool {
         self.layer.is_some() && self.layer_namespace == wm_core::config::NOTIFICATIONS_LAYER
     }
@@ -198,6 +207,17 @@ impl LayerLayout {
 type FocusRank = (bool, i8);
 
 impl State {
+    /// A mapped exclusive-keyboard screenshot overlay. Other clients cannot take focus
+    /// from it: activation requests only mark urgency, and X11 focus requests do the same.
+    pub(crate) fn screenshot_overlay_active(&self) -> bool {
+        self.surfaces.iter().any(|s| {
+            s.mapped
+                && s.layer.is_some()
+                && s.layer_namespace == "screenshot"
+                && s.exclusive_keyboard()
+        })
+    }
+
     pub(crate) fn focus_clicked_layer(&mut self) {
         let target = self
             .host

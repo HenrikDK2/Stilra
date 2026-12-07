@@ -107,6 +107,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
         "proto-geometry" => geometry_client::run(&globals, &mut queue, &mut probe),
         "proto-cursor-surface" => cursor_surface_client::run(&globals, &mut queue, &mut probe),
         "proto-activate" => activation_client::run(&globals, &mut queue, &mut probe, false),
+        "proto-activate-deferred" => activation_client::deferred(&globals, &mut queue, &mut probe),
         "proto-activate-expired" => activation_client::expired(&globals, &mut queue, &mut probe),
         "proto-urgent" => activation_client::run(&globals, &mut queue, &mut probe, true),
         "proto-decoration" => decoration_client::run(&conn, &globals, &mut queue, &mut probe),

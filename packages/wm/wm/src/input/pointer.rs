@@ -9,8 +9,17 @@ use stilra_trace::profile::Span;
 use wayland_server::{Resource, protocol::wl_pointer as server_pointer};
 use wm_core::layout::Rect;
 impl State {
-    pub(crate) fn layer_pointer_mapped(&mut self) {
-        if self.pointer_focus.buttons_held == 0 && self.drag.is_none() && self.drag_drop.is_none() {
+    /// A layer surface mapped. An exclusive one breaks window move/resize grabs
+    /// and takes the pointer even while a button is held elsewhere.
+    pub(crate) fn layer_pointer_mapped(&mut self, exclusive: bool) {
+        if exclusive && let Some(drag) = self.drag {
+            self.cancel_window_drag(drag.id);
+        }
+
+        let idle =
+            self.pointer_focus.buttons_held == 0 && self.drag.is_none() && self.drag_drop.is_none();
+
+        if idle || exclusive && self.drag_drop.is_none() {
             self.route_pointer(0, false);
         }
     }

@@ -37,11 +37,17 @@ impl State {
         }
     }
 
-    pub(super) fn arrange_after_commit(&mut self, mapped_layer: bool) {
+    /// `mapped_layer` is `Some(exclusive_keyboard)` when a layer surface just
+    /// mapped. An exclusive one ends popup grabs so the first press reaches it.
+    pub(super) fn arrange_after_commit(&mut self, mapped_layer: Option<bool>) {
+        if mapped_layer == Some(true) {
+            self.release_popup_grabs();
+        }
+
         self.arrange();
 
-        if mapped_layer {
-            self.layer_pointer_mapped();
+        if let Some(exclusive) = mapped_layer {
+            self.layer_pointer_mapped(exclusive);
         }
     }
 

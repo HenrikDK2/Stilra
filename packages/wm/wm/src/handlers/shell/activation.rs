@@ -227,7 +227,9 @@ impl State {
             return;
         };
 
-        let focus = self.activation.redeem(name);
+        // The screenshot overlay keeps focus; a redeemed token still marks urgency.
+        let redeemed = self.activation.redeem(name);
+        let focus = redeemed && !self.screenshot_overlay_active();
 
         if focus {
             self.panel.launch_token_used(name, id, mapped, app_id);

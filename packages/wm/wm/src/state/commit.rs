@@ -99,7 +99,7 @@ impl State {
         }
 
         let mut map_change = s.layer.is_some() && s.layer_layout != s.pending_layer;
-        let mut mapped_layer = false;
+        let mut mapped_layer = None;
         let mut opened = None;
 
         if map_change {
@@ -243,7 +243,7 @@ impl State {
                             s.set_outline(self.outline);
                             s.map_generation += 1;
                             s.mapped = true;
-                            mapped_layer = s.layer.is_some();
+                            mapped_layer = s.layer_exclusive();
                             s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 

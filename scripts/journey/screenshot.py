@@ -1,12 +1,16 @@
 """Drive the standalone screenshot editor with the private desktop's input."""
 
 import re
+import shutil
+import subprocess
 import time
 from contextlib import ExitStack, closing, contextmanager
 from itertools import islice
 from pathlib import Path
 
 from frame_pixels import Frame
+from files_drag_trash import click as files_click
+from files_launch import file_window
 from pointer_feedback import (
     allow_cursor_capture,
     check_button_feedback,
@@ -116,11 +120,59 @@ def first_drags(desktop, folder, size):
         desktop.key("Escape")
 
 
+def drag_over_open_menu(desktop, folder, size):
+    desktop.step("first drag after Print draws a region while a Files context menu is open")
+    env = desktop.env | {"WM_FILES_TRACE": "1"}
+
+    with file_window(desktop, folder.parent, env) as (_, trace, _):
+        # Blank pane below the one-item fixture folder, as in the folder background menu journey.
+        files_click(desktop, 700, 950, "right")
+
+        with deadline("Files context menu did not open"):
+            trace(b"files-menu-ready", b"child=false")
+
+        desktop.pointer("move 230 230")
+
+        # The menu popup still holds its grab when the overlay maps.
+        with editor(desktop), exported(folder, size):
+            desktop.pointer("button left down", "move 690 480", "button left up")
+            desktop.key("Ctrl+s")
+
+
+def activation_during_overlay(desktop, folder, size):
+    desktop.step("another client's activation request cannot take focus from the overlay")
+    flow = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
+    argv = [flow, "proto-activate-deferred"]
+
+    with subprocess.Popen(
+        argv, env=desktop.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    ) as client:
+        try:
+            with deadline("activation client got no token"):
+                assert client.stdout.readline().strip() == "token ready"
+
+            desktop.pointer("move 230 230")
+
+            with editor(desktop), exported(folder, size):
+                # The token was issued while the client had focus; redeem it under the overlay.
+                client.stdin.write("go\n")
+                client.stdin.flush()
+                desktop.pointer("button left down", "move 690 480", "button left up")
+                desktop.key("Ctrl+s")
+
+            with deadline("keyboard did not return after the overlay closed"):
+                assert client.stdout.readline().strip() == "keyboard kept"
+        finally:
+            client.terminate()
+
+
 def exercise_editor(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     # Fractional-scale projection rounds the two drag edges separately.
     region_size = (460, 251)
     first_drags(desktop, folder, region_size)
+    drag_over_open_menu(desktop, folder, region_size)
+    activation_during_overlay(desktop, folder, region_size)
     desktop.step("Print opens the editor without showing the LIVE chip")
 
     desktop.pointer("move 100 150")

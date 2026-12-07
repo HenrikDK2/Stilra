@@ -149,7 +149,7 @@ impl State {
 
         if session.enabled {
             self.set_cursor_shape(DEFAULT);
-            self.layer_pointer_mapped();
+            self.layer_pointer_mapped(false);
         }
     }
 
@@ -321,7 +321,7 @@ impl State {
         }
 
         if !down && self.anim.overview.session.is_none() {
-            self.layer_pointer_mapped();
+            self.layer_pointer_mapped(false);
         }
 
         true

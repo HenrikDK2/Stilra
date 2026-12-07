@@ -486,6 +486,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
 | `screenshot/first-press-after-map` | screenshot-region |
+| `screenshot/first-drag-over-popup-grab` | screenshot-region |
 | `screenshot/options` including the Delay dropdown, Cursor switch, Save location picker and delayed region at 1.15 | screenshot-region |
 | `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |

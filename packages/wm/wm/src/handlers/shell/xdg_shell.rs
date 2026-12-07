@@ -77,6 +77,19 @@ impl State {
         }
     }
 
+    /// Ends every active popup grab (`popup_done`) without rearranging.
+    pub(crate) fn release_popup_grabs(&mut self) {
+        for popup in self
+            .surfaces
+            .iter_mut()
+            .filter_map(|s| s.popup.as_mut())
+            .filter(|p| p.grabbed && !p.dismissed)
+        {
+            popup.dismissed = true;
+            popup.role.popup_done();
+        }
+    }
+
     pub fn dismiss_popup(&mut self) -> bool {
         if let Some(p) = self
             .surfaces
