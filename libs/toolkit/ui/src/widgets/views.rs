@@ -155,6 +155,28 @@ pub enum ItemPreview<'a> {
 }
 
 impl ItemPreview<'_> {
+    /// Paint a fitted image or a file symbol on a rounded card.
+    pub fn paint_thumbnail(self, brush: &mut Brush, area: Rect) {
+        if let Self::Image((width, height), _) = self {
+            if width == 0 || height == 0 {
+                return;
+            }
+
+            let ratio = (f64::from(area.width) / width as f64)
+                .min(f64::from(area.height) / height as f64);
+            let fitted = area.place(
+                (width as f64 * ratio) as i32,
+                (height as f64 * ratio) as i32,
+                0.5,
+                0.5,
+            );
+            self.paint(brush, fitted, 10, 35);
+        } else {
+            brush.painter.fill(area, 12, brush.theme.card);
+            self.paint(brush, area, 10, 35);
+        }
+    }
+
     pub(super) fn paint(self, brush: &mut Brush, area: Rect, radius: i32, size: i32) {
         match self {
             Self::Image(size, pixels) => brush.painter.image(area, radius, size, pixels),

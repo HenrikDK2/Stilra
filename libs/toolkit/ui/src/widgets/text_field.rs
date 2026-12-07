@@ -109,6 +109,23 @@ impl<'a> TextField<'a> {
         );
     }
 
+    /// Inline value that reveals its background on hover before editing begins.
+    pub fn paint_inactive(self, brush: &mut Brush, value: &str, hovered: bool) {
+        let theme = brush.theme;
+        let label = Rect::from_edges(
+            self.bounds.x + self.padding,
+            self.bounds.y,
+            self.bounds.right() - self.padding,
+            self.bounds.bottom(),
+        );
+
+        if hovered {
+            brush.painter.hover(self.bounds, self.radius, theme);
+        }
+
+        brush.label_left(value, self.style, label, theme.text1);
+    }
+
     pub fn paint(self, brush: &mut Brush, edit: &TextEdit<impl TextStorage>, focused: bool) {
         let theme = brush.theme;
         let fill = if self.card { theme.card } else { theme.popover };

@@ -1,6 +1,6 @@
 use stilra_app::ui::{
     IconKind, Rect,
-    widgets::{Brush, TextField},
+    widgets::{Brush, ItemPreview, TextField},
 };
 
 use super::{CAPTION, NAME, Page};
@@ -34,30 +34,17 @@ impl State {
 
         let data = self.data.as_deref();
 
-        if let Some(image) = data.and_then(|data| data.preview.as_ref()) {
-            let ratio = (f64::from(preview.width) / image.width as f64)
-                .min(f64::from(preview.height) / image.height as f64);
-            let fitted = preview.place(
-                (image.width as f64 * ratio) as i32,
-                (image.height as f64 * ratio) as i32,
-                0.5,
-                0.5,
-            );
-            brush
-                .painter
-                .image(fitted, 10, (image.width, image.height), &image.pixels);
+        let artwork = if let Some(image) = data.and_then(|data| data.preview.as_ref()) {
+            ItemPreview::Image((image.width, image.height), &image.pixels)
         } else {
-            brush.painter.fill(preview, 12, brush.theme.card);
-
             let kind = if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) {
                 IconKind::Folder
             } else {
                 IconKind::File
             };
-            brush
-                .painter
-                .file_symbol(kind, preview, 35, brush.theme.text2);
-        }
+            ItemPreview::Icon(kind, false)
+        };
+        artwork.paint_thumbnail(brush, preview);
 
         let name = page.name();
 
@@ -66,17 +53,11 @@ impl State {
                 .style(NAME)
                 .paint(brush, &self.name, focused);
         } else {
-            if self.name_hover && self.can_edit_name() {
-                brush.painter.fill(name, 6, brush.theme.hover);
-            }
-
-            let label = Rect {
-                x: name.x + 6,
-                width: name.width - 12,
-                ..name
-            };
-
-            brush.label_left(self.name.value(), NAME, label, brush.theme.text1);
+            TextField::new(name).style(NAME).rounded(6, 6).paint_inactive(
+                brush,
+                self.name.value(),
+                self.name_hover && self.can_edit_name(),
+            );
         }
 
         if self.paths.len() == 1 {
