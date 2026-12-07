@@ -58,6 +58,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 - Super+M toggles the default microphone and shows confirmed mute state in a frosted corner indicator.
+- Native Files picker supports single files, multiple files and destination folders through the shared desktop API.
 - Desktop security review: PAM enforces unlock and account policy, production credential helpers and capture consent are constrained, and restricted clients cannot control output power.
 - Dashboard shows battery, live CPU and RAM with grouped native spacing.
 
