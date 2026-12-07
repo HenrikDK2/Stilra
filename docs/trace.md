@@ -42,6 +42,14 @@ required compositor event kinds and a callback accepting the directory,
 grouped events, capture, session, native coverage and decoded frames.
 Write each analyzer's sidecar before the report indexes the evidence.
 
+### Function attribution
+
+- Stack capture is opt-in with `stilra-profile record --perf` or `start --perf`. CPU uses user-space DWARF samples. The separate off-CPU source uses perf's frame-pointer scheduler capture where permitted. Off-CPU intervals can include wake-to-run delay.
+- `stacks.evidence.json` contains `stack-cpu` points and `stack-off_cpu` intervals. Their `args.frames` entries carry function, IP, DSO and inline status in root-to-leaf order. `args.period_ns` is the recorded perf period.
+- `stack-frame-window` and `stack-input-window` are owner intervals. Their `args.cause` labels aggregate stacks, and `args.participants` lists additional process generations on the critical path. A participant can restrict matching to a thread generation.
+- `gpu-job-submit` supplies `args.submit_site`. `heap-alloc` supplies `args.bytes` and `args.frames`; `heap-free` closes the allocation ID in the same process generation. Capture-local `heaptrack.*.zst` artifacts supply separate end snapshots.
+- Supply matching Nix debug outputs through `NIX_DEBUG_INFO_DIRS`, pointing each entry at its `lib/debug` directory. CPU sample counts and scheduler interval durations carry separate units.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.

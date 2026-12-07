@@ -29,6 +29,8 @@ let
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
       doCheck = false;
+      separateDebugInfo = true;
+      RUSTFLAGS = "-C force-frame-pointers=yes";
       nativeBuildInputs = [ pkgs.pkg-config pkgs.makeWrapper ];
       buildInputs = inputs;
       meta = { inherit license; };
@@ -160,7 +162,9 @@ let
     mkdir -p "$out/bin" "$out/lib/stilra-profile"
     cp -r ${../libs/support/profile}/stilra_profile "$out/lib/stilra-profile/"
     install -m644 ${../packages/wm/stilra-profile/cli.py} "$out/lib/stilra-profile/cli.py"
-    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" --add-flags "$out/lib/stilra-profile/cli.py"
+    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" \
+      --add-flags "$out/lib/stilra-profile/cli.py" \
+      --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
   '';
 
   components = { inherit wm panel lock osd files greeter polkit screenshot stilra-profile; };
