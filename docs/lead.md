@@ -52,8 +52,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Queued for review: revised Shift+Tab overview, `/tmp/workspace-switch-preview-mockup/shift-tab-centered-overview.mp4`. Check centering, blur, card sizing, click and transitions before presentation.
-- Awaiting owner decision: Region, Fullscreen and Window capture flow, `/tmp/stilra-shot/screenshot-redesign-review.html` (scrollable presentation of screenshot-redesign-storyboard.png).
+- Awaiting owner decision: centered Shift+Tab overview, `/tmp/workspace-switch-preview-mockup/shift-tab-centered-overview.mp4`.
+- Awaiting revision: screenshot capture must open with the complete existing annotation toolbar, Copy and Save split button alongside Region, Window, Fullscreen and capture settings. Multiple rows are welcome. Owner rejected the separate Edit step in `/tmp/stilra-shot/screenshot-redesign-review.html`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
 - Queued for final review: Files sidebar, Empty Trash and Open With at 92cb9e71f. Evidence in /tmp/files-zoom-sidebar-92cb9e71f.log.
