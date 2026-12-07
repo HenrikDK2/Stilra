@@ -171,7 +171,7 @@ impl State {
 
     pub(crate) fn retain_candidate(&self, index: usize) -> bool {
         let surface = &self.surfaces[index];
-        let Some(buffer) = surface.pending.as_ref().and_then(Option::as_ref) else {
+        let Some(buffer) = surface.pending.as_set() else {
             return false;
         };
 
@@ -217,11 +217,14 @@ impl State {
         }
 
         // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
-        let unmapping = matches!(self.surfaces[index].pending, Some(None));
+        let unmapping = matches!(
+            self.surfaces[index].pending,
+            crate::handlers::staged::Update::Clear
+        );
 
         if unmapping {
             self.surfaces[index].held = None;
-        } else if self.surfaces[index].pending.is_some() && self.restore_lease(index) {
+        } else if !self.surfaces[index].pending.is_preserved() && self.restore_lease(index) {
             trace_import(&mut self.trace, self.surfaces[index].id);
         }
 

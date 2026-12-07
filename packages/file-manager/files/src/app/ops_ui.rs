@@ -25,9 +25,11 @@ pub(super) use extract::ArchiveIntent;
 use names::NameEdit;
 
 const QUEUE_LIMIT: usize = 64;
+const PROGRESS_INTERVAL_NS: u64 = 100_000_000;
+const CLOSE_WAIT_NS: u64 = 300_000_000;
 
 struct Active {
-    label: &'static str,
+    kind: Kind,
     progress: Arc<Progress>,
     total: usize,
 }
@@ -46,8 +48,9 @@ pub(super) struct Operations {
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
     sheet: bool,
-    progress_due: Option<u64>,
-    close_due: Option<u64>,
+    // Monotonic nanosecond deadlines.
+    progress_due_ns: Option<u64>,
+    close_due_ns: Option<u64>,
 }
 
 impl Drop for Operations {
@@ -59,7 +62,8 @@ impl Drop for Operations {
 }
 
 impl App {
-    pub(super) fn finish_operations_on_close(&mut self, now: u64) -> Option<u64> {
+    /// Cancel active work and return the monotonic nanosecond deadline for closing.
+    pub(super) fn finish_operations_on_close(&mut self, now_ns: u64) -> Option<u64> {
         self.ops.waiting.clear();
 
         if self.ops.paused.take().is_some() {
@@ -68,9 +72,9 @@ impl App {
 
         let active = self.ops.active.as_ref()?;
         active.progress.cancel();
-        let due = *self.ops.close_due.get_or_insert(now + 300_000_000);
+        let due = *self.ops.close_due_ns.get_or_insert(now_ns + CLOSE_WAIT_NS);
 
-        (now < due).then_some(due)
+        (now_ns < due).then_some(due)
     }
 
     pub(super) fn operation_action(&mut self, action: Action) {
@@ -164,9 +168,8 @@ impl App {
     }
 
     fn submit_operation(&mut self, job: Box<Job>) {
-        let label = job.kind.label();
         self.ops.active = Some(Active {
-            label,
+            kind: job.kind,
             progress: job.progress.clone(),
             total: job.total,
         });
@@ -259,21 +262,22 @@ impl App {
         self.damage.add(self.layout.footer);
     }
 
-    pub(super) fn operation_deadline(&mut self, now: u64) -> Option<u64> {
-        let archive =
-            self.ops.active.as_ref().is_some_and(|active| {
-                matches!(active.label, "extract" | "compress" | "empty-trash")
-            });
+    /// Refresh due progress and return the next monotonic nanosecond deadline.
+    pub(super) fn operation_deadline(&mut self, now_ns: u64) -> Option<u64> {
+        let archive = matches!(
+            self.ops.active.as_ref().map(|active| active.kind),
+            Some(Kind::Extract | Kind::Compress | Kind::EmptyTrash)
+        );
 
         if !(self.ops.sheet || archive)
             || self.ops.visible_dialog().is_some()
             || self.ops.active.is_none()
         {
-            self.ops.progress_due = None;
+            self.ops.progress_due_ns = None;
             return None;
         }
 
-        if self.ops.progress_due.is_some_and(|due| now >= due) {
+        if self.ops.progress_due_ns.is_some_and(|due| now_ns >= due) {
             if self.ops.sheet {
                 self.damage.add(dialog::sheet(self.layout).bounds());
             }
@@ -282,10 +286,12 @@ impl App {
                 self.damage.add(self.layout.footer);
             }
 
-            self.ops.progress_due = None;
+            self.ops.progress_due_ns = None;
         }
 
-        Some(*self.ops.progress_due.get_or_insert(now + 100_000_000))
+        let next_ns = now_ns + PROGRESS_INTERVAL_NS;
+
+        Some(*self.ops.progress_due_ns.get_or_insert(next_ns))
     }
 }
 
@@ -312,9 +318,9 @@ impl Operations {
             && pill.intersects(brush.painter.clip())
             && let Some(active) = &self.active
         {
-            let label = if matches!(active.label, "extract" | "compress") {
+            let label = if matches!(active.kind, Kind::Extract | Kind::Compress) {
                 compress::archive_pill(active)
-            } else if active.label == "empty-trash" {
+            } else if active.kind == Kind::EmptyTrash {
                 use std::sync::atomic::Ordering::Relaxed;
                 let done = active.progress.completed.load(Relaxed);
                 let total = active.progress.total.load(Relaxed);
@@ -325,7 +331,7 @@ impl Operations {
                     format!("Emptying Trash · {done}/{total}")
                 }
             } else {
-                format!("{} · {} queued", active.label, self.waiting.len())
+                format!("{} · {} queued", active.kind.label(), self.waiting.len())
             };
             Badge::status(pill, &label)
                 .tint(

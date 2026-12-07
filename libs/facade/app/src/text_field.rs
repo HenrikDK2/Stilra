@@ -7,7 +7,7 @@ use stilra_sys::secret::SecretInput;
 
 use crate::{
     keymap,
-    ui::{FieldPointer, Rect, Text, TextEdit, TextStorage},
+    ui::{EditDirection, EditSelection, EditUnit, FieldPointer, Rect, Text, TextEdit, TextStorage},
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
@@ -172,20 +172,34 @@ pub fn key_parts(
     text: Option<char>,
     mods: crate::wl::KeyMods,
 ) -> bool {
-    let word = mods.ctrl();
-    let extend = mods.shift();
-
     if mods.alt() || mods.logo() {
         return false;
     }
 
+    let control = mods.ctrl();
+
+    let unit = if control {
+        EditUnit::Word
+    } else {
+        EditUnit::Character
+    };
+
+    let selection = if mods.shift() {
+        EditSelection::Extend
+    } else {
+        EditSelection::Collapse
+    };
+
     match sym {
-        keymap::HOME | keymap::END => edit.boundary(sym == keymap::END, extend),
-        keymap::LEFT | keymap::RIGHT => edit.arrow(sym == keymap::RIGHT, word, extend),
-        keymap::BACKSPACE | keymap::DELETE => edit.delete(sym == keymap::DELETE, word),
-        0x61 | 0x41 if word => edit.select_all(),
+        keymap::HOME => edit.move_to_edge(EditDirection::Backward, selection),
+        keymap::END => edit.move_to_edge(EditDirection::Forward, selection),
+        keymap::LEFT => edit.move_caret(EditDirection::Backward, unit, selection),
+        keymap::RIGHT => edit.move_caret(EditDirection::Forward, unit, selection),
+        keymap::BACKSPACE => edit.delete_toward(EditDirection::Backward, unit),
+        keymap::DELETE => edit.delete_toward(EditDirection::Forward, unit),
+        0x61 | 0x41 if control => edit.select_all(),
         _ => {
-            let Some(ch) = text.filter(|ch| !word && !ch.is_control()) else {
+            let Some(ch) = text.filter(|ch| !control && !ch.is_control()) else {
                 return false;
             };
 

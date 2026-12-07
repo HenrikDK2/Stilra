@@ -24,13 +24,13 @@ pub struct Watchdog {
 }
 
 impl Watchdog {
-    /// Arms a watchdog named `label` that fires after `deadline`.
-    pub fn start(label: &str, deadline: Duration) -> Self {
+    /// Arms a watchdog named `label` that fires after `timeout`.
+    pub fn start(label: &str, timeout: Duration) -> Self {
         let (disarm, armed) = mpsc::channel::<()>();
         let label = label.to_owned();
         let thread = std::thread::spawn(move || {
-            if armed.recv_timeout(deadline) == Err(RecvTimeoutError::Timeout) {
-                eprintln!("watchdog: {label} hung for {deadline:?}");
+            if armed.recv_timeout(timeout) == Err(RecvTimeoutError::Timeout) {
+                eprintln!("watchdog: {label} hung for {timeout:?}");
                 std::process::exit(HUNG_EXIT_CODE);
             }
         });

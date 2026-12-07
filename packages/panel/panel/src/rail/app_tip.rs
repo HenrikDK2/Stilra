@@ -156,7 +156,7 @@ impl Screen {
 
 impl State {
     /// Runs after pointer dispatch, including leave and enter across surfaces.
-    pub fn preview_hover_deadline(&mut self, now: u64) -> Option<u64> {
+    pub fn preview_hover_deadline(&mut self, monotonic_now_ns: u64) -> Option<u64> {
         let pointer = self.seat.pointer_focus();
         let position = self.seat.position();
         let mut next = None;
@@ -175,15 +175,15 @@ impl State {
             };
 
             if hovered {
-                previews.dismiss_at = None;
+                previews.dismiss_at_monotonic_ns = None;
                 continue;
             }
 
-            let expiry = *previews.dismiss_at.get_or_insert_with(|| {
-                now + PREVIEW_GRACE_NS / u64::from(stilra_os::time::scale())
+            let expiry = *previews.dismiss_at_monotonic_ns.get_or_insert_with(|| {
+                monotonic_now_ns + PREVIEW_GRACE_NS / u64::from(stilra_os::time::scale())
             });
 
-            if expiry <= now {
+            if expiry <= monotonic_now_ns {
                 screen.tip_hovered(None);
                 screen.close_tip();
                 restore_rail_hover |= pointer.is_some_and(|key| key.output == output && !key.popup);

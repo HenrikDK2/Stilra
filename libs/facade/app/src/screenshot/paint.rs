@@ -189,7 +189,8 @@ impl Model<'_> {
                 pointer: pointer.filter(|_| self.context.is_none() && self.typing.is_none()),
                 feedback: &feedback,
                 focus: self.focus.filter(|_| self.focused_output == Some(id)),
-                history: selection.map_or((false, false), |selection| selection.marks.available()),
+                history: selection
+                    .map_or_else(Default::default, |selection| selection.marks.available()),
                 controls,
                 folder: self.folder,
             },

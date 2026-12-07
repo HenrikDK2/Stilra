@@ -1,6 +1,10 @@
 use std::{ffi::OsStr, path::PathBuf, sync::atomic::Ordering};
 
-use files_ops::compress::{ArchiveFormat, Compression, valid_name};
+use files_ops::{
+    compress::{ArchiveFormat, Compression, valid_name},
+    fileops::Kind,
+};
+
 use stilra_app::{
     ui::{
         Brush, TextEdit,
@@ -20,7 +24,7 @@ pub(super) fn archive_pill(active: &Active) -> String {
     let progress = &active.progress;
     let count = progress.archive_done.load(Ordering::Relaxed);
 
-    if active.label == "extract" {
+    if active.kind == Kind::Extract {
         return format!("Extracting · {count} entries");
     }
 

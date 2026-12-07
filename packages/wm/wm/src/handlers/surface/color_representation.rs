@@ -1,5 +1,6 @@
 use crate::handlers::*;
 use crate::{
+    handlers::staged::Update,
     state::Surface,
     trace::{Event, Trace},
 };
@@ -44,7 +45,7 @@ impl Default for SurfaceRepresentation {
 pub(crate) struct PendingRepresentation {
     alpha_mode: Option<AlphaMode>,
     coefficients_and_range: Option<(Coefficients, Range)>,
-    chroma_location: Option<Option<ChromaLocation>>,
+    chroma_location: Update<ChromaLocation>,
 }
 
 impl PendingRepresentation {
@@ -58,9 +59,7 @@ impl PendingRepresentation {
             base.range = range;
         }
 
-        if let Some(location) = self.chroma_location {
-            base.chroma_location = location;
-        }
+        self.chroma_location.apply(&mut base.chroma_location);
 
         base
     }
@@ -166,7 +165,7 @@ requests!(
                 SetChromaLocation {
                     chroma_location: WEnum::Value(location),
                 } => {
-                    pending.chroma_location = Some(Some(location));
+                    pending.chroma_location = Update::Set(location);
                 }
                 SetChromaLocation { .. } => {
                     obj.post_error(repr::Error::ChromaLocation, "invalid chroma location");
@@ -178,7 +177,7 @@ requests!(
                     pending = PendingRepresentation {
                         alpha_mode: Some(defaults.alpha_mode),
                         coefficients_and_range: Some((defaults.coefficients, defaults.range)),
-                        chroma_location: Some(defaults.chroma_location),
+                        chroma_location: Update::Clear,
                     };
                 }
                 _ => return,
@@ -236,13 +235,14 @@ impl Surface {
 
         let attached = self
             .pending
-            .as_ref()
-            .or_else(|| self.sub.as_ref().and_then(|sub| sub.buffer.as_ref()));
+            .or_cached(self.sub.as_ref().map(|sub| &sub.buffer));
 
         match attached {
-            Some(Some(buffer)) => !yuv(buffer),
-            Some(None) => false,
-            None => self.has_committed_buffer && !self.dma.current.as_ref().is_some_and(yuv),
+            Update::Set(buffer) => !yuv(buffer),
+            Update::Clear => false,
+            Update::Preserve => {
+                self.has_committed_buffer && !self.dma.current.as_ref().is_some_and(yuv)
+            }
         }
     }
 

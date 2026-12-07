@@ -181,7 +181,7 @@ impl State {
         &mut self,
         content: &mut Content,
         path: Option<&Path>,
-        now: u64,
+        monotonic_now_ns: u64,
     ) -> Option<u64> {
         if let Some(drop) = &mut self.dock_drop
             && let Some(hover) = &mut drop.hover
@@ -212,23 +212,23 @@ impl State {
                         slot,
                         source,
                         hover.item.as_ref().unwrap(),
-                        now,
-                        content.config.dock_motion == config::DockMotion::Animate,
+                        monotonic_now_ns,
+                        content.config.dock_motion,
                     );
                 } else {
-                    screen.close_dock_gap(now);
+                    screen.close_dock_gap(monotonic_now_ns);
                 }
             }
         }
 
-        let deadline = self
+        let monotonic_deadline_ns = self
             .screens
             .iter_mut()
-            .filter_map(|(_, screen)| screen.sample_dock_gap(now))
+            .filter_map(|(_, screen)| screen.sample_dock_gap(monotonic_now_ns))
             .min();
 
         if let Some(drop) = &mut self.dock_drop
-            && deadline.is_none()
+            && monotonic_deadline_ns.is_none()
             && let Some((placement, key)) = drop.ready.take()
         {
             let result = path.and_then(|path| {
@@ -255,7 +255,7 @@ impl State {
             }
         }
 
-        deadline
+        monotonic_deadline_ns
     }
 }
 

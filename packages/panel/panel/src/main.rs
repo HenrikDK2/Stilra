@@ -135,29 +135,32 @@ fn run() -> Result<()> {
             }
 
             let mut content = content.borrow_mut();
-            let now = stilra_wlclient::monotonic_ns();
-            let preview = state.preview_hover_deadline(now);
+            let monotonic_now_ns = stilra_wlclient::monotonic_ns();
+            let preview = state.preview_hover_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
-            let drop = state.advance_dock_drop(&mut content, path.as_deref(), now);
+            let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
-            let caret = state.reply_caret_deadline(now);
-            let resources = state.refresh_resources(now, &resource_jobs)?;
+            let caret = state.reply_caret_deadline(monotonic_now_ns);
+            let resources = state.refresh_resources(monotonic_now_ns, &resource_jobs)?;
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
-            let deadline = preview
+            let monotonic_deadline_ns = preview
                 .into_iter()
                 .chain(drop)
                 .chain(caret)
                 .chain(resources)
                 .min();
             let save_preferences = config_path.is_some() && config::DoNotDisturb::pending(&content);
-            Ok((deadline, content.icons.has_pending() || save_preferences))
+            Ok((
+                monotonic_deadline_ns,
+                content.icons.has_pending() || save_preferences,
+            ))
         },
         |state| {
             let mut content = content.borrow_mut();

@@ -1,16 +1,18 @@
-use super::{App, Kind, Mode, Path, PathBuf, Target};
+use super::{App, Kind, Mode, Path, PathBuf, PointerTarget, Target};
 
 impl App {
-    pub(in crate::app) fn picker_pointer_target(&self, x: i32, y: i32) -> Option<Option<Target>> {
-        let picker = self.picker.as_ref()?;
+    pub(in crate::app) fn picker_pointer_target(&self, x: i32, y: i32) -> PointerTarget {
+        let Some(picker) = &self.picker else {
+            return PointerTarget::Outside;
+        };
 
         if let Some(save) = picker.save.as_ref().filter(|save| save.replacing()) {
-            return Some(save.replace_button(x, y).map(Target::Replace));
+            return PointerTarget::Captured(save.replace_button(x, y).map(Target::Replace));
         }
 
         if let Some((area, dropdown)) = picker.dropdown {
             if let Some(focus) = picker.menu {
-                return Some(
+                return PointerTarget::Captured(
                     dropdown
                         .options(focus)
                         .find(|(_, row)| row.contains(x, y))
@@ -19,18 +21,22 @@ impl App {
             }
 
             if area.contains(x, y) {
-                return Some(Some(Target::Filter));
+                return PointerTarget::Captured(Some(Target::Filter));
             }
         }
 
-        self.layout.footer.contains(x, y).then(|| {
+        if !self.layout.footer.contains(x, y) {
+            return PointerTarget::Outside;
+        }
+
+        PointerTarget::Captured(
             picker
                 .buttons
                 .iter()
                 .position(|button| button.contains(x, y))
                 .filter(|&index| index == 0 || self.picker_enabled())
-                .map(Target::Footer)
-        })
+                .map(Target::Footer),
+        )
     }
 
     pub(in crate::app) fn picker_enabled(&self) -> bool {

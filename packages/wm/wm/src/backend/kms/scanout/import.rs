@@ -4,10 +4,10 @@ use super::{
     request::{Assignment, Prop},
 };
 
-use crate::handlers::linux_dmabuf::Image;
+use crate::handlers::{linux_dmabuf::Image, linux_drm_syncobj::ShownAcquire};
 use std::{
     io,
-    os::fd::{AsFd, OwnedFd},
+    os::fd::{AsFd, BorrowedFd, OwnedFd},
 };
 
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
@@ -98,7 +98,16 @@ impl Imports {
 
 /// The sync file the kernel must wait on before scanning `image` out, or `None` when the
 /// client's rendering already finished.
-pub(super) fn acquire_fence(image: &Image) -> Option<OwnedFd> {
+pub(super) fn acquire_fence(
+    image: &Image,
+    acquire: ShownAcquire<BorrowedFd<'_>>,
+) -> Option<OwnedFd> {
+    match acquire {
+        ShownAcquire::Implicit => {}
+        ShownAcquire::Signaled => return None,
+        ShownAcquire::Fence(fence) => return fence.try_clone_to_owned().ok(),
+    }
+
     let fence = export_sync_file(image.fd.as_fd(), Access::Read).ok()?;
 
     match sync_file_ready(fence.as_fd()) {

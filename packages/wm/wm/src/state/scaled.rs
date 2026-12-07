@@ -16,7 +16,7 @@ const MAX_SIDE: i32 = 8192;
 impl State {
     /// Size of the pending buffer, if the commit attaches one.
     fn pending_buffer_size(&self, index: usize) -> Option<(i32, i32)> {
-        let buffer = self.surfaces[index].pending.as_ref()?.as_ref()?;
+        let buffer = self.surfaces[index].pending.as_set()?;
 
         if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
             return Some((shm.w, shm.h));
@@ -40,7 +40,8 @@ impl State {
         let scale = surface.scale;
         let changed = surface.scaling.commit();
 
-        if surface.pending.is_none() && crate::gpu::dmabuf::samples_current(&self.gpu, surface) {
+        if surface.pending.is_preserved() && crate::gpu::dmabuf::samples_current(&self.gpu, surface)
+        {
             if changed {
                 return self.restore_dma_placement(index);
             }
@@ -51,13 +52,13 @@ impl State {
 
         let existing_solid = surface
             .solid_pixel
-            .filter(|_| changed && surface.pending.is_none());
+            .filter(|_| changed && surface.pending.is_preserved());
         // A crop-only commit can reuse the retained buffer-size pixels.
         let retained = surface
             .scaling
             .other
             .as_deref()
-            .filter(|_| changed && surface.pending.is_none())
+            .filter(|_| changed && surface.pending.is_preserved())
             .map(|source| (source.width, source.height));
 
         if existing_solid.is_some() {

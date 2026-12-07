@@ -54,9 +54,16 @@ pub(crate) struct SurfaceSync {
     pending: Points,
     /// A synchronized subsurface's commit waiting for its parent.
     cached: Points,
-    /// The shown buffer came with an acquire point: its unsignaled fence, for KMS
-    /// and Vulkan to wait on, or `None` once signaled. `None` outside: implicit sync.
-    shown: Option<Option<OwnedFd>>,
+    shown: ShownAcquire<OwnedFd>,
+}
+
+/// How KMS and Vulkan synchronize with the shown buffer.
+#[derive(Default)]
+pub(crate) enum ShownAcquire<F> {
+    #[default]
+    Implicit,
+    Signaled,
+    Fence(F),
 }
 
 /// How a commit's buffer synchronizes with the client's rendering.
@@ -75,28 +82,34 @@ pub(crate) enum Acquire {
 /// acquire fence it shows with (`Surface::show_acquire`).
 pub(crate) struct ExplicitWait {
     pub(crate) wait: Option<OwnedFd>,
-    pub(crate) shown: Option<OwnedFd>,
+    pub(crate) shown: ShownAcquire<OwnedFd>,
+}
+
+pub(crate) enum FenceWaiter {
+    Compositor,
+    Reader,
 }
 
 impl Acquire {
     /// Splits an explicit acquire into its CPU wait and the fence the reader takes.
-    /// `gpu_reader`: the commit applies now and KMS or Vulkan reads the buffer, so a
-    /// pending fence goes to them instead of delaying the commit. A pending fence wm
-    /// waits on is watched by `poll`. `None` for implicit sync.
+    /// With `Reader`, the commit applies now and KMS or Vulkan waits on its fence.
+    /// A pending fence wm waits on is watched by `poll`. `None` for implicit sync.
     pub(crate) fn wait(
         self,
-        gpu_reader: bool,
+        waiter: FenceWaiter,
         poll: &stilra_sys::event::Poll,
     ) -> std::io::Result<Option<ExplicitWait>> {
         let (wait, shown) = match self {
             Self::Implicit => return Ok(None),
-            Self::Signaled => (None, None),
-            Self::Fence(fence) if gpu_reader => (None, Some(fence)),
+            Self::Signaled => (None, ShownAcquire::Signaled),
+            Self::Fence(fence) if matches!(waiter, FenceWaiter::Reader) => {
+                (None, ShownAcquire::Fence(fence))
+            }
             Self::Fence(fence) => {
                 poll.watch(fence.as_fd(), super::linux_dmabuf::fence::TOKEN)?;
-                (Some(fence), None)
+                (Some(fence), ShownAcquire::Signaled)
             }
-            Self::Unsubmitted(eventfd) => (Some(eventfd), None),
+            Self::Unsubmitted(eventfd) => (Some(eventfd), ShownAcquire::Signaled),
         };
 
         Ok(Some(ExplicitWait { wait, shown }))
@@ -245,7 +258,7 @@ impl Surface {
         };
 
         let object = sync.object.as_ref().unwrap();
-        let buffer = self.pending.as_ref().and_then(Option::as_ref);
+        let buffer = self.pending.as_set();
         let points = &sync.pending;
 
         let error = match buffer {
@@ -283,32 +296,30 @@ impl Surface {
         true
     }
 
-    /// The fence KMS or Vulkan waits on before reading the shown buffer: `None` for
-    /// implicit sync, `Some(None)` when its acquire point already signaled.
-    pub(crate) fn explicit_acquire(&self) -> Option<Option<BorrowedFd<'_>>> {
-        let shown = self.sync.as_ref()?.shown.as_ref()?;
-
-        Some(shown.as_ref().map(AsFd::as_fd))
+    pub(crate) fn shown_acquire(&self) -> ShownAcquire<BorrowedFd<'_>> {
+        match self.sync.as_ref().map(|sync| &sync.shown) {
+            None | Some(ShownAcquire::Implicit) => ShownAcquire::Implicit,
+            Some(ShownAcquire::Signaled) => ShownAcquire::Signaled,
+            Some(ShownAcquire::Fence(fence)) => ShownAcquire::Fence(fence.as_fd()),
+        }
     }
 
     /// Records how the buffer of the commit being applied synchronizes; commits that
     /// keep the shown buffer change nothing.
-    pub(crate) fn show_acquire(&mut self, explicit: Option<Option<OwnedFd>>) {
-        let Some(Some(buffer)) = &self.pending else {
-            return;
-        };
-
-        // Readers that only know implicit fences (the copier after the buffer leaves
-        // a plane) then wait on the acquire fence too. Best effort, like
-        // `DmabufFrame::publish`: KMS and Vulkan get the fence directly.
-        if let (Some(Some(fence)), Some(image)) = (&explicit, buffer.data::<Image>()) {
-            for (fd, _, _) in image.memory_planes() {
-                let _ = import_sync_file(fd, Access::Write, fence.as_fd());
+    pub(crate) fn show_acquire(&mut self, acquire: ShownAcquire<OwnedFd>) {
+        if let Some(buffer) = self.pending.as_set() {
+            // Readers that only know implicit fences (the copier after the buffer leaves
+            // a plane) then wait on the acquire fence too. Best effort, like
+            // `DmabufFrame::publish`: KMS and Vulkan get the fence directly.
+            if let (ShownAcquire::Fence(fence), Some(image)) = (&acquire, buffer.data::<Image>()) {
+                for (fd, _, _) in image.memory_planes() {
+                    let _ = import_sync_file(fd, Access::Write, fence.as_fd());
+                }
             }
-        }
 
-        if let Some(sync) = self.sync.as_mut() {
-            sync.shown = explicit;
+            if let Some(sync) = self.sync.as_mut() {
+                sync.shown = acquire;
+            }
         }
     }
 }

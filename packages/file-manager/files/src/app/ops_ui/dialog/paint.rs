@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use files_ops::fileops::{Answer, Details};
+use files_ops::fileops::{Answer, Details, Kind as OperationKind};
 use stilra_app::ui::{
     Brush, Rect, Text, Theme, Widgets,
     interact::State,
@@ -153,7 +153,10 @@ impl Operations {
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect, tint: f32) {
         if let Some(active) = &self.active {
-            let archiving = matches!(active.label, "extract" | "compress");
+            let archiving = matches!(
+                active.kind,
+                OperationKind::Extract | OperationKind::Compress
+            );
 
             let (completed, total) = if archiving {
                 (
@@ -171,11 +174,14 @@ impl Operations {
             let bytes = active.progress.bytes.load(Ordering::Relaxed);
 
             let label = if archiving {
-                super::super::extract::progress_text(&active.progress, active.label == "compress")
+                super::super::extract::progress_text(
+                    &active.progress,
+                    active.kind == OperationKind::Compress,
+                )
             } else {
                 format!(
                     "{} · {completed} of {total} items · {} MiB copied · {} queued",
-                    active.label,
+                    active.kind.label(),
                     bytes / (1024 * 1024),
                     self.waiting.len()
                 )

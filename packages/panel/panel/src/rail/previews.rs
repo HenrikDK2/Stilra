@@ -12,7 +12,7 @@ use stilra_share_protocol::thumbnail::Thumbnail;
 use stilra_ui::{
     grid::Step,
     interact::PointerFeedback,
-    widgets::{Brush, WindowPreviews},
+    widgets::{Brush, PreviewAction, WindowPreviews},
 };
 
 use stilra_wlclient::{Output, monotonic_ns};
@@ -25,7 +25,8 @@ mod input;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
-    Window(usize, u32, bool),
+    Activate(u32),
+    Close(u32),
     Scrollbar,
 }
 
@@ -39,7 +40,7 @@ pub struct Previews {
     pointer: Option<(i32, i32)>,
     pub(crate) feedback: PointerFeedback<Target>,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
-    pub(crate) dismiss_at: Option<u64>,
+    pub(crate) dismiss_at_monotonic_ns: Option<u64>,
 }
 
 impl Previews {
@@ -54,7 +55,7 @@ impl Previews {
             selected: None,
             pointer: None,
             feedback: PointerFeedback::default(),
-            dismiss_at: None,
+            dismiss_at_monotonic_ns: None,
         }
     }
 
@@ -130,28 +131,25 @@ impl Previews {
             return Some(Target::Scrollbar);
         }
 
-        let (index, close) = self.layout.hit(x, y)?;
-        let handle = self.windows.get(index)?.handle.as_ref()?;
-
-        Some(Target::Window(index, handle.id().protocol_id(), close))
+        match self.layout.hit_action(x, y)? {
+            PreviewAction::Activate(index) => {
+                Some(Target::Activate(self.window_at(index)?.id().protocol_id()))
+            }
+            PreviewAction::Close(index) => {
+                Some(Target::Close(self.window_at(index)?.id().protocol_id()))
+            }
+        }
     }
 
-    fn action(&self, desktop: &Desktop, index: usize, close: bool) -> bool {
-        let Some(handle) = self
-            .windows
-            .get(index)
-            .and_then(|window| window.handle.as_ref())
-        else {
-            return false;
-        };
+    fn window_at(&self, index: usize) -> Option<&WindowHandle> {
+        self.windows.get(index)?.handle.as_ref()
+    }
 
-        if close {
-            handle.close();
-            false
-        } else {
-            desktop.activate_window(handle);
-            true
-        }
+    fn window(&self, id: u32) -> Option<&WindowHandle> {
+        self.windows
+            .iter()
+            .filter_map(|window| window.handle.as_ref())
+            .find(|handle| handle.id().protocol_id() == id)
     }
 
     pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons, now: u64) {
@@ -176,8 +174,8 @@ impl Previews {
                 .as_ref()
                 .map_or((false, (0.0, 0.0)), |handle| {
                     let id = handle.id().protocol_id();
-                    let card = Target::Window(index, id, false);
-                    let close = Target::Window(index, id, true);
+                    let card = Target::Activate(id);
+                    let close = Target::Close(id);
                     let hover = self
                         .feedback
                         .hovered()

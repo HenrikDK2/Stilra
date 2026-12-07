@@ -12,8 +12,8 @@ pub struct Subsurface {
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
-    input_region: Option<Option<crate::effects::Region>>,
-    pub(super) buffer: Option<Option<wl_buffer::WlBuffer>>,
+    input_region: crate::state::InputRegionUpdate,
+    pub(super) buffer: staged::Update<wl_buffer::WlBuffer>,
     lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
     callbacks: usize,
@@ -27,18 +27,18 @@ impl Subsurface {
 
     /// Whether a cached commit waiting for the parent attaches `buffer`.
     pub(crate) fn caches(&self, buffer: &wl_buffer::WlBuffer) -> bool {
-        self.buffer.as_ref().and_then(Option::as_ref) == Some(buffer)
+        self.buffer.as_set() == Some(buffer)
     }
 
-    fn replace_buffer(&mut self, next: Option<wl_buffer::WlBuffer>) {
-        if self.buffer.as_ref() == Some(&next) {
+    fn replace_buffer(&mut self, next: staged::Update<wl_buffer::WlBuffer>) {
+        if next.is_preserved() || self.buffer == next {
             return;
         }
 
         self.lease = next
-            .as_ref()
+            .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
-        if let Some(Some(old)) = self.buffer.replace(next)
+        if let staged::Update::Set(old) = std::mem::replace(&mut self.buffer, next)
             && old.data::<linux_dmabuf::Image>().is_some()
             && old.is_alive()
         {
@@ -99,8 +99,8 @@ requests!(
                     cached: false,
                     scale: Default::default(),
                     opaque: None,
-                    input_region: None,
-                    buffer: None,
+                    input_region: Default::default(),
+                    buffer: Default::default(),
                     lease: None,
                     damage,
                     callbacks: 0,
@@ -192,9 +192,7 @@ impl State {
         s.commit_viewport_damage();
 
         if let Some(sub) = s.sub.as_mut() {
-            if let Some(buffer) = s.pending.take() {
-                sub.replace_buffer(buffer);
-            }
+            sub.replace_buffer(std::mem::take(&mut s.pending));
 
             for r in s.damage.iter() {
                 sub.damage.add(r)
@@ -206,9 +204,7 @@ impl State {
                 sub.opaque = s.pending_opaque.take();
             }
 
-            if s.pending_input_region.is_some() {
-                sub.input_region = s.pending_input_region.take();
-            }
+            sub.input_region.cache(&mut s.pending_input_region);
 
             super::color_management::cache(&mut s.color);
 

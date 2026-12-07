@@ -3,7 +3,7 @@ mod ready;
 
 use super::{Image, commit::Commit};
 
-use crate::handlers::linux_drm_syncobj::Acquire;
+use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
 
 use std::{
@@ -71,8 +71,7 @@ impl State {
         let surface = &mut self.surfaces[index];
         let image = surface
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(|buffer| buffer.data::<Image>());
         let sdr = self.output_color.is_none();
         let gpu_image = image.filter(|image| {
@@ -84,19 +83,14 @@ impl State {
         // a pending acquire fence itself.
         let gpu_reader =
             idle && gpu_image.is_none() && image.is_some_and(|image| image.map.is_none());
-
-        let (fence, shown) = match acquire.wait(gpu_reader, &self.dma_poll) {
-            Ok(Some(explicit)) => (Ok(explicit.wait), Some(explicit.shown)),
-            Ok(None) => (implicit_fence(image, &self.dma_poll), None),
-            Err(error) => (Err(error), None),
-        };
+        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
 
         let fence = match fence.and_then(|fence| {
             if stilra_trace::profile::enabled()
                 && self.fake_kms_clock
                 && fence.is_none()
                 && surface.mapped
-                && surface.pending.as_ref().is_some_and(Option::is_some)
+                && surface.pending.as_set().is_some()
                 && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")
             {
                 test_acquire(&self.dma_poll).map(Some)
@@ -120,7 +114,8 @@ impl State {
 
         // The copier waits on implicit fences only: behind a pending acquire point it
         // starts once the point signaled.
-        let explicit_wait = shown.is_some() && fence.is_some();
+        let explicit = !matches!(shown, ShownAcquire::Implicit);
+        let explicit_wait = explicit && fence.is_some();
         let needs_copy = gpu_image.is_some() && (!idle || explicit_wait);
 
         if idle {
@@ -134,8 +129,7 @@ impl State {
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
-                    && surface.pending.as_ref().and_then(Option::as_ref)
-                        == surface.dma.current.as_ref();
+                    && surface.pending.as_set() == surface.dma.current.as_ref();
                 if surface.dma.retain_pixels {
                     surface.show_acquire(shown);
                     return false;
@@ -160,7 +154,7 @@ impl State {
                 .push(crate::trace::Event::Number("syncobj-wait", id));
         }
 
-        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, shown.is_some());
+        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
         commit.tree = tree.cloned();
         commit.timing_blocked |= tree.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
@@ -178,10 +172,11 @@ impl State {
             return Some(acquire);
         }
 
-        let shown = match acquire.wait(true, &self.dma_poll) {
-            Ok(explicit) => explicit.map(|explicit| explicit.shown),
-            Err(_) => None,
-        };
+        let shown = acquire
+            .wait(FenceWaiter::Reader, &self.dma_poll)
+            .ok()
+            .flatten()
+            .map_or(ShownAcquire::Implicit, |explicit| explicit.shown);
 
         self.surfaces[index].show_acquire(shown);
 
@@ -202,8 +197,7 @@ impl State {
         let surface = &self.surfaces[index];
         let image = surface
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(|buffer| buffer.data::<Image>());
 
         let latch = image.is_some_and(|image| surface.mapped || image.map.is_none())
@@ -236,6 +230,25 @@ fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
 
 /// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`
 /// once its rendering finished.
+fn pending_acquire(
+    acquire: Acquire,
+    image: Option<&Image>,
+    poll: &Poll,
+    gpu_reader: bool,
+) -> (io::Result<Option<OwnedFd>>, ShownAcquire<OwnedFd>) {
+    let waiter = if gpu_reader {
+        FenceWaiter::Reader
+    } else {
+        FenceWaiter::Compositor
+    };
+
+    match acquire.wait(waiter, poll) {
+        Ok(Some(explicit)) => (Ok(explicit.wait), explicit.shown),
+        Ok(None) => (implicit_fence(image, poll), ShownAcquire::Implicit),
+        Err(error) => (Err(error), ShownAcquire::Implicit),
+    }
+}
+
 fn implicit_fence(
     image: Option<&Image>,
     poll: &stilra_sys::event::Poll,
@@ -256,11 +269,14 @@ fn implicit_fence(
 
 impl Pending {
     /// Last color change waiting to apply before the next commit.
-    pub(crate) fn queued_color(&self) -> Option<Option<stilra_color::ColorDescription>> {
+    pub(crate) fn queued_color(
+        &self,
+    ) -> Option<super::staged::Update<stilra_color::ColorDescription>> {
         self.queue
             .iter()
             .rev()
-            .find_map(|commit| commit.color.description)
+            .find(|commit| !commit.color.description.is_preserved())
+            .map(|commit| commit.color.description)
     }
 
     pub(crate) fn leave_copy_path(&mut self) {
@@ -278,7 +294,7 @@ impl Pending {
             || self
                 .queue
                 .iter()
-                .any(|commit| commit.buffer.as_ref().and_then(Option::as_ref) == Some(buffer))
+                .any(|commit| commit.buffer.as_set() == Some(buffer))
     }
 
     pub(crate) fn retire(
@@ -297,7 +313,7 @@ impl Pending {
 
         for mut commit in self.queue.drain(..) {
             crate::handlers::presentation::discard(&mut commit.presentation, id, trace);
-            let buffer = commit.buffer.take().flatten();
+            let buffer = commit.buffer.into_set();
 
             // Only the queue head can own an in-flight host destination.
             if let (Some(copy), Some(buffer)) = (self.active_copy.take(), buffer.as_ref()) {

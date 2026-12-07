@@ -13,16 +13,9 @@ use files_ops::{
     places::Place,
 };
 
-use stilra_app::ui::{
-    Brush, IconKind, Rect, TextEdit,
-    text::Style,
-    widgets::{MenuItem, TextField},
-};
+use stilra_app::ui::{Brush, IconKind, Rect, TextEdit, text::Style, widgets::TextField};
 
-use super::{
-    super::{App, menu::Command},
-    Row, Sidebar,
-};
+use super::{super::App, Row, Sidebar};
 
 use store::{Anchor, Edit};
 
@@ -44,36 +37,6 @@ pub(in crate::app) enum MenuAction {
     Add,
     Rename,
     Remove,
-}
-
-pub(in crate::app) fn menu_items(available: bool) -> &'static [MenuItem<'static>] {
-    if available {
-        &[
-            MenuItem::Row("Open"),
-            MenuItem::Row("Open in terminal"),
-            MenuItem::Row("Rename"),
-            MenuItem::Row("Remove from bookmarks"),
-        ]
-    } else {
-        &[
-            MenuItem::Row("Rename"),
-            MenuItem::Row("Remove from bookmarks"),
-        ]
-    }
-}
-
-pub(in crate::app) fn menu_command(
-    available: bool,
-    index: usize,
-    path: PathBuf,
-) -> Option<Command> {
-    Some(match (available, index) {
-        (true, 0) => Command::Open(path),
-        (true, 1) => Command::Terminal(Some(path)),
-        (true, 2) | (false, 0) => Command::Bookmark(MenuAction::Rename, path),
-        (true, 3) | (false, 1) => Command::Bookmark(MenuAction::Remove, path),
-        _ => return None,
-    })
 }
 
 impl Editor {
@@ -198,7 +161,10 @@ impl App {
 
         if !self.sidebar.can_empty_trash()
             && self.menu.as_ref().is_some_and(|menu| {
-                matches!(menu.data.kind, super::super::menu::MenuKind::Place(true))
+                matches!(
+                    menu.data.kind,
+                    super::super::menu::MenuKind::Place { empty_trash: true }
+                )
             })
         {
             self.hide_menu();

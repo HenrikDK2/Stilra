@@ -5,6 +5,7 @@ mod color;
 
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
+use crate::handlers::linux_drm_syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
 use color::signal_gain;
@@ -118,9 +119,10 @@ impl Imports {
             return Ok(false);
         };
 
-        let writes = match surface.explicit_acquire() {
-            Some(fence) => WriteFence::Explicit(fence),
-            None => WriteFence::Implicit,
+        let writes = match surface.shown_acquire() {
+            ShownAcquire::Implicit => WriteFence::Implicit,
+            ShownAcquire::Signaled => WriteFence::Explicit(None),
+            ShownAcquire::Fence(fence) => WriteFence::Explicit(Some(fence)),
         };
 
         let crop = surface.scaling.placement.map(|placement| {
@@ -192,7 +194,7 @@ fn import(canvas: &Canvas, image: &Image, key: Option<Key>) -> std::io::Result<D
 /// renderer composes and imported it (`Renderer::import`), so the commit needs
 /// no copy and applies as soon as earlier commits did.
 pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: bool) -> bool {
-    let Some(buffer) = surface.pending.as_ref().and_then(Option::as_ref) else {
+    let Some(buffer) = surface.pending.as_set() else {
         return false;
     };
 

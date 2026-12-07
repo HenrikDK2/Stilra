@@ -58,8 +58,8 @@ impl Surface {
         let changed = geometry != self.scaling.current;
 
         if let Some(damage) = damage {
-            let cached = self.sub.as_ref().and_then(|sub| sub.buffer.as_ref());
-            let buffer = self.pending.as_ref().or(cached).and_then(Option::as_ref);
+            let cached = self.sub.as_ref().map(|sub| &sub.buffer);
+            let buffer = self.pending.or_cached(cached).as_set();
 
             let size = match buffer {
                 Some(buffer) => buffer

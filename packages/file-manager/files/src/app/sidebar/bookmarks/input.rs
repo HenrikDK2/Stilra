@@ -174,7 +174,12 @@ impl App {
 
             if let Source::Bookmark(path, press) = drag.source {
                 if press.is_some() {
-                    self.show_menu(MenuKind::Bookmark(false, press), at, Some(path));
+                    let menu = MenuKind::Bookmark {
+                        available: false,
+                        press_serial: press,
+                    };
+
+                    self.show_menu(menu, at, Some(path));
                 } else {
                     self.navigate(path, Direction::Visit);
                 }
@@ -218,7 +223,14 @@ impl App {
         self.input.sidebar_focused = true;
         self.input.sidebar_cursor = index;
         self.damage.add(self.layout.sidebar);
-        self.show_menu(MenuKind::Bookmark(available, None), at, Some(path));
+        self.show_menu(
+            MenuKind::Bookmark {
+                available,
+                press_serial: None,
+            },
+            at,
+            Some(path),
+        );
 
         true
     }

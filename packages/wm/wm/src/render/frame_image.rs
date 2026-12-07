@@ -96,7 +96,7 @@ impl super::State {
     pub(crate) fn commit_frame_image(&mut self, index: usize) -> Option<FrameImage> {
         let s = &self.surfaces[index];
 
-        if s.pending.is_none() {
+        if s.pending.is_preserved() {
             if self.frame_image.is_some_and(|image| image.id == s.id) && s.color.is_some() {
                 self.restore_frame_image();
             }
@@ -110,7 +110,7 @@ impl super::State {
         }
 
         // Detaching discards both the visible image and its clipped margins.
-        if s.pending.as_ref().is_some_and(Option::is_none) {
+        if matches!(s.pending, crate::handlers::staged::Update::Clear) {
             self.frame_image = None;
             return None;
         }
@@ -118,8 +118,7 @@ impl super::State {
         use wayland_server::Resource;
         let buffer = s
             .pending
-            .as_ref()
-            .and_then(Option::as_ref)
+            .as_set()
             .and_then(|b| b.data::<crate::handlers::Buffer>());
         let same_format = buffer.is_some_and(|b| {
             !b.alpha && !b.ten_bit && b.w.min(self.w) == s.image_w && b.h.min(self.h) == s.image_h

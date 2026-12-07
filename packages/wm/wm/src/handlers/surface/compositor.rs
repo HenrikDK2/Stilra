@@ -1,3 +1,5 @@
+use crate::{handlers::staged::Update, state::InputRegionUpdate};
+
 use crate::handlers::*;
 use wm_core::layout::Rect;
 global!(wl_compositor::WlCompositor);
@@ -52,9 +54,9 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
 
     match req {
         SetInputRegion { region } => {
-            surf.pending_input_region = Some(
-                region.and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone())),
-            );
+            surf.pending_input_region = region
+                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .map_or(InputRegionUpdate::Clear, InputRegionUpdate::Set);
         }
         SetOpaqueRegion { region } => {
             let mut region = region
@@ -64,7 +66,7 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
             surf.pending_opaque = Some(region);
         }
         Attach { buffer, x, y } => {
-            surf.pending = Some(buffer);
+            surf.pending = buffer.map_or(Update::Clear, Update::Set);
 
             if obj.version() < 5 {
                 surf.pending_drag_offset = Some((x, y));

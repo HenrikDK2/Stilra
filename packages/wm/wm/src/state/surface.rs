@@ -2,6 +2,8 @@
 
 use super::*;
 
+pub(crate) type InputRegionUpdate = crate::handlers::staged::Update<crate::effects::Region>;
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "quality backlog: surface state"
@@ -37,7 +39,7 @@ pub struct Surface {
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
     pub(crate) input_region: Option<crate::effects::Region>,
-    pub(crate) pending_input_region: Option<Option<crate::effects::Region>>,
+    pub(crate) pending_input_region: InputRegionUpdate,
     pub settings: wm_core::config::Effects,
     pub effects: wm_core::config::Effects,
     pub force_opaque: bool,
@@ -101,7 +103,7 @@ pub struct Surface {
     pub outline: wm_core::config::Outline,
     /// Border color drawn now (straight RGBA); fades between the outline colors.
     pub border_color: [u8; 4],
-    pub pending: Option<Option<WlBuffer>>,
+    pub(crate) pending: crate::handlers::staged::Update<WlBuffer>,
     pub presentation: crate::handlers::presentation::Feedback,
     pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
     pub callbacks: Vec<WlCallback>,

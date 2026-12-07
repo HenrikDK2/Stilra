@@ -138,8 +138,7 @@ impl State {
             head.copy = CopyState::Waiting;
             let image = head
                 .buffer
-                .as_ref()
-                .and_then(Option::as_ref)
+                .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .expect("queued GPU image");
             surface.dma.active_copy =
@@ -178,7 +177,11 @@ impl State {
         let later_role = commit.roleless.then(|| surface.sub.take()).flatten();
         commit.swap(surface);
         // Its acquire point signaled before it got here.
-        surface.show_acquire(commit.explicit.then_some(None));
+        surface.show_acquire(if commit.explicit {
+            ShownAcquire::Signaled
+        } else {
+            ShownAcquire::Implicit
+        });
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
         self.apply_commit(index);

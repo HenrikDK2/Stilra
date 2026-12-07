@@ -1,4 +1,4 @@
-mod commands;
+pub(super) mod commands;
 mod paint;
 pub(super) mod rows;
 
@@ -28,13 +28,26 @@ use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
-    Empty(bool),
-    Context(u32, bool),
-    Archive(bool, u32),
+    Empty {
+        show_sort: bool,
+    },
+    Context {
+        press_serial: u32,
+        runnable: bool,
+    },
+    Archive {
+        extract_enabled: bool,
+        press_serial: u32,
+    },
     Folder,
-    Place(bool),
+    Place {
+        empty_trash: bool,
+    },
     Device,
-    Bookmark(bool, Option<u32>),
+    Bookmark {
+        available: bool,
+        press_serial: Option<u32>,
+    },
     Shortcuts,
     Sort,
     OpenWith,
@@ -53,7 +66,7 @@ pub(super) enum Command {
     Operation(Action),
     EmptyTrash,
     PasteInto(PathBuf),
-    Extract(PathBuf, bool),
+    Extract(PathBuf, commands::ExtractDestination),
     Compress(PathBuf),
     Flash(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
@@ -88,8 +101,8 @@ pub(super) struct MenuData {
     default_label: String,
     paste: bool,
     removal: [MenuItem<'static>; 2],
-    compress: Option<MenuItem<'static>>,
-    flash_row: Option<usize>,
+    compress: Option<bool>,
+    flash: bool,
 }
 
 pub(super) struct PendingMenu {
@@ -115,21 +128,14 @@ impl PopupMenu {
         let compress = (target.is_some()
             && matches!(
                 kind,
-                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Archive(..)
+                MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
             ))
-        .then(|| {
-            if app.archiver_available() {
-                MenuItem::Row("Compress…")
-            } else {
-                MenuItem::Disabled("Compress…")
-            }
-        });
+        .then(|| app.archiver_available());
 
-        let flash_row = (matches!(kind, MenuKind::Context(..) | MenuKind::Archive(..))
+        let flash = matches!(kind, MenuKind::Context { .. } | MenuKind::Archive { .. })
             && target
                 .as_deref()
-                .is_some_and(stilra_udisks::flash::supported))
-        .then_some(8 + usize::from(compress.is_some()));
+                .is_some_and(stilra_udisks::flash::supported);
         let removal =
             MenuItem::file_removal(target.is_none() || !files_ops::places::in_trash(app.current()));
         let default_label = choices
@@ -142,7 +148,7 @@ impl PopupMenu {
             target,
             removal,
             compress,
-            flash_row,
+            flash,
             choices,
             default_label,
             paste,
@@ -152,8 +158,13 @@ impl PopupMenu {
         let window = &app.window;
 
         let serial = match kind {
-            MenuKind::Archive(_, press) | MenuKind::Context(press, _) => press,
-            MenuKind::Bookmark(_, Some(press)) => press,
+            MenuKind::Archive { press_serial, .. } | MenuKind::Context { press_serial, .. } => {
+                press_serial
+            }
+            MenuKind::Bookmark {
+                press_serial: Some(press),
+                ..
+            } => press,
             MenuKind::Applications | MenuKind::Sort => app.seat.press_serial(),
             _ => app.seat.serial(),
         };
@@ -223,11 +234,9 @@ impl PopupMenu {
         }
 
         let rows = self.data.declaration(hidden).rows();
-        let action = self
-            .model
-            .key_popup(self.area, event.key, rows.len(), |index| rows.at(index).1);
 
-        rows::translate(&rows, action, hidden)
+        self.model
+            .key_popup(self.area, event.key, rows.len(), |index| rows.at(index).1)
     }
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
@@ -244,10 +253,7 @@ impl PopupMenu {
 
         self.model
             .hovered_action()
-            .map_or(MenuAction::Keep, |index| {
-                let rows = self.data.declaration(hidden).rows();
-                rows::translate(&rows, MenuAction::Activate(index), hidden)
-            })
+            .map_or(MenuAction::Keep, MenuAction::Activate)
     }
 
     pub fn for_token(&mut self, token: u64) -> Option<&mut Self> {
@@ -270,9 +276,11 @@ impl PopupMenu {
 
     pub fn submenu_top(&self, action: MenuAction, hidden: bool) -> i32 {
         let rows = self.data.declaration(hidden).rows();
-        let index = (0..rows.len())
-            .find(|&index| MenuAction::Activate(rows.at(index).0) == action)
-            .unwrap_or(0);
+
+        let index = match action {
+            MenuAction::Activate(index) => index,
+            _ => 0,
+        };
 
         self.model
             .popup_row(self.area, index, |index| rows.at(index).1)
@@ -307,7 +315,7 @@ impl MenuData {
             kind: self.kind,
             removal: self.removal,
             compress: self.compress,
-            flash: self.flash_row.is_some(),
+            flash: self.flash,
             choices: self.choices.as_deref(),
             default_label: &self.default_label,
             paste: self.paste,
