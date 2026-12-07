@@ -1,6 +1,6 @@
 use stilra_ui::Rgba;
 
-use super::Mark;
+use super::{HistoryAvailability, Mark};
 
 enum Change {
     Remove,
@@ -40,8 +40,11 @@ pub(super) struct History {
 }
 
 impl History {
-    pub(super) fn available(&self) -> (bool, bool) {
-        (!self.undo.is_empty(), !self.redo.is_empty())
+    pub(super) fn available(&self) -> HistoryAvailability {
+        HistoryAvailability {
+            undo: !self.undo.is_empty(),
+            redo: !self.redo.is_empty(),
+        }
     }
 
     pub(super) fn add(&mut self, marks: &mut Vec<Mark>, mark: Mark) {

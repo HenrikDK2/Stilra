@@ -41,7 +41,7 @@ impl Editor {
             .selection
             .as_ref()
             .filter(|selection| selection.output == id)
-            .map_or((false, false), |selection| selection.marks.available());
+            .map_or_else(Default::default, |selection| selection.marks.available());
         action.enabled(self.controls_on(id), history)
     }
 

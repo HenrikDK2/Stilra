@@ -1,3 +1,5 @@
+use crate::screenshot::annotations::HistoryAvailability;
+
 use stilra_ui::{
     Brush, IconKind, Rgba,
     interact::State,
@@ -14,7 +16,7 @@ pub(in crate::screenshot) struct Style<'a> {
     pub pointer: Option<Point>,
     pub feedback: &'a dyn Fn(Action) -> f32,
     pub focus: Option<usize>,
-    pub history: (bool, bool),
+    pub history: HistoryAvailability,
     pub controls: Controls,
     pub folder: &'a str,
 }

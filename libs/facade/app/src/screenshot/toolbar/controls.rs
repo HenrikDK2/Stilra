@@ -1,3 +1,5 @@
+use crate::screenshot::annotations::HistoryAvailability;
+
 use super::{Mode, Tool};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -20,10 +22,10 @@ pub(in crate::screenshot) enum Action {
 }
 
 impl Action {
-    pub fn enabled(self, controls: Controls, history: (bool, bool)) -> bool {
+    pub fn enabled(self, controls: Controls, history: HistoryAvailability) -> bool {
         match self {
-            Self::Undo => history.0,
-            Self::Redo => history.1,
+            Self::Undo => history.undo,
+            Self::Redo => history.redo,
             Self::Tool(_) | Self::Crop | Self::Copy | Self::Save => controls.editing(),
             Self::SaveAs => controls.editing() && controls.browse_destination,
             Self::Destination => controls.browse_destination,

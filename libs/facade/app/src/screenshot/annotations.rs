@@ -6,6 +6,13 @@ mod history;
 
 use history::History;
 
+/// Undo and redo availability for toolbar painting and input.
+#[derive(Clone, Copy, Default)]
+pub(super) struct HistoryAvailability {
+    pub undo: bool,
+    pub redo: bool,
+}
+
 /// One annotation operation, edited in source pixel coordinates.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tool {
@@ -103,7 +110,7 @@ impl Annotations {
         self.selected = None;
     }
 
-    pub(super) fn available(&self) -> (bool, bool) {
+    pub(super) fn available(&self) -> HistoryAvailability {
         self.history.available()
     }
 
