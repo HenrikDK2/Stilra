@@ -52,10 +52,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Awaiting owner: standalone Sound tray section, `/tmp/tray-popovers-mockups/sound.png`. Dashboard-wide redesign rejected; revised proposal limited to CPU and RAM beside existing battery.
-- Queued in order for individual review: Wi-Fi, Notifications, Live sharing, Saved permissions (`/tmp/tray-popovers-mockups/{wifi,notifications,sharing,permissions}-2x.png`), then screenshot Save (`/tmp/stilra-shot/screenshot-region-save-mockup-2x.png`).
-- Next after screenshot Save: compact panel preview grid, `/tmp/panel-preview-overflow-compact-1x.png`, awaiting lead review.
-- Awaiting revised crop: full-screen workspace switcher over frosted wallpaper. Prior crop superseded.
+- Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
+- Queued for lead review: screenshot Save (`/tmp/stilra-shot/screenshot-region-save-mockup-2x.png`), compact panel grid (`/tmp/panel-preview-overflow-compact-1x.png`), full-screen workspace switcher (`/tmp/workspace-switch-preview-mockup/full-output-workspace-2.png`).
 - Approved mockups: Files sidebar v5, Empty Trash confirmation and Open With chooser.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
