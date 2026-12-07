@@ -56,8 +56,8 @@ Update per merge wave; current only.
 - Approved for implementation: dashboard resources v7, battery, CPU and RAM.
 - Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone owner-hud gallery in private review for macOS-style frost and terminal status visibility.
-- Image viewer gallery 5f950166 held for scale-toggle state loss and midpoint reversal. Reviewer routed both fixes.
+- Microphone HUD 88f29632e51e held for visible frost on textured content, clean captures and a scrollable walkthrough.
+- Revised image viewer in private review for chooser state across scale changes and reversal during transitions.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
