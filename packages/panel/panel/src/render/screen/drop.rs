@@ -45,8 +45,8 @@ impl Screen {
         slot: usize,
         source: Option<usize>,
         item: &Item,
-        now: u64,
-        animate: bool,
+        monotonic_now_ns: u64,
+        motion: crate::config::DockMotion,
     ) {
         let Some(rail) = &self.rail else { return };
         let preview = &mut self.dock_preview;
@@ -61,12 +61,13 @@ impl Screen {
             }
         }
 
+        let animate = motion == crate::config::DockMotion::Animate;
         preview.animate = animate;
         preview.gap.target(
             rail.plan.apps.len(),
             TILE_PITCH,
             Some((slot, source)),
-            now,
+            monotonic_now_ns,
             animate,
         );
 
@@ -75,7 +76,7 @@ impl Screen {
         }
     }
 
-    pub(crate) fn close_dock_gap(&mut self, now: u64) {
+    pub(crate) fn close_dock_gap(&mut self, monotonic_now_ns: u64) {
         let preview = &mut self.dock_preview;
         let Some(rail) = &self.rail else { return };
 
@@ -89,13 +90,17 @@ impl Screen {
             self.reflow.expose(widget.paint_bounds());
         }
 
-        preview
-            .gap
-            .target(rail.plan.apps.len(), TILE_PITCH, None, now, preview.animate);
+        preview.gap.target(
+            rail.plan.apps.len(),
+            TILE_PITCH,
+            None,
+            monotonic_now_ns,
+            preview.animate,
+        );
         preview.art = None;
     }
 
-    pub(crate) fn settle_dock_gap(&mut self, now: u64) {
+    pub(crate) fn settle_dock_gap(&mut self, monotonic_now_ns: u64) {
         let preview = &mut self.dock_preview;
 
         if let Some(art) = &mut preview.art
@@ -108,7 +113,7 @@ impl Screen {
             }
         }
 
-        preview.gap.settle(now);
+        preview.gap.settle(monotonic_now_ns);
     }
 
     pub(crate) fn reset_dock_gap(&mut self) {
@@ -125,7 +130,7 @@ impl Screen {
         self.dock_preview = Default::default();
     }
 
-    pub(crate) fn sample_dock_gap(&mut self, now: u64) -> Option<u64> {
+    pub(crate) fn sample_dock_gap(&mut self, monotonic_now_ns: u64) -> Option<u64> {
         let rail = self.rail.as_ref()?;
         let count = rail.plan.apps.len();
         let preview = &mut self.dock_preview;
@@ -134,7 +139,7 @@ impl Screen {
             return None;
         }
 
-        let deadline = preview.gap.advance(now);
+        let monotonic_deadline_ns = preview.gap.advance(monotonic_now_ns);
         let first = Rect::new(14, rail.dock_top, 44, TILE_HEIGHT);
         let ghost = preview.gap.ghost(first, TILE_PITCH);
 
@@ -148,7 +153,7 @@ impl Screen {
 
         self.damage_dock_offsets(count);
 
-        deadline
+        monotonic_deadline_ns
     }
 
     fn damage_dock_offsets(&mut self, count: usize) {

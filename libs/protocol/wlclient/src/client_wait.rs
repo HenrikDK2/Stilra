@@ -91,23 +91,27 @@ impl<D: 'static> ClientWait<D> {
         self.source.roundtrip(app)
     }
 
-    /// Arm an absolute deadline, or disarm with `None`.
-    pub fn set_deadline(&mut self, at: Option<u64>) -> Result<(), Error> {
-        if self.deadline.is_none() && at.is_some() {
+    /// Arm an absolute monotonic deadline in nanoseconds, or disarm with `None`.
+    pub fn set_deadline(&mut self, monotonic_deadline_ns: Option<u64>) -> Result<(), Error> {
+        if self.deadline.is_none() && monotonic_deadline_ns.is_some() {
             let deadline = Deadline::new()?;
             deadline.watch(&self.poll, TIMER)?;
             self.deadline = Some(deadline);
         }
 
         if let Some(deadline) = &mut self.deadline {
-            deadline.set(at)?;
+            deadline.set(monotonic_deadline_ns)?;
         }
 
         Ok(())
     }
 
-    pub fn next(&mut self, at: Option<u64>, idle_work: bool) -> Result<Wake, Error> {
-        self.set_deadline(at)?;
+    pub fn next(
+        &mut self,
+        monotonic_deadline_ns: Option<u64>,
+        idle_work: bool,
+    ) -> Result<Wake, Error> {
+        self.set_deadline(monotonic_deadline_ns)?;
         self.wait(idle_work)
     }
 

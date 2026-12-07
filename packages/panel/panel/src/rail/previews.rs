@@ -39,7 +39,7 @@ pub struct Previews {
     pointer: Option<(i32, i32)>,
     pub(crate) feedback: PointerFeedback<Target>,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
-    pub(crate) dismiss_at: Option<u64>,
+    pub(crate) dismiss_at_monotonic_ns: Option<u64>,
 }
 
 impl Previews {
@@ -54,7 +54,7 @@ impl Previews {
             selected: None,
             pointer: None,
             feedback: PointerFeedback::default(),
-            dismiss_at: None,
+            dismiss_at_monotonic_ns: None,
         }
     }
 

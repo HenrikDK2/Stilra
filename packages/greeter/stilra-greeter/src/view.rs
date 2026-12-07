@@ -152,7 +152,7 @@ impl App {
         }
     }
 
-    fn advance_caret(&mut self, now: u64, keyboard: Option<OutputId>) -> u64 {
+    fn advance_caret(&mut self, monotonic_now_ns: u64, keyboard: Option<OutputId>) -> u64 {
         if self.field_output != keyboard {
             self.field_output = keyboard;
             self.screens.invalidate();
@@ -160,42 +160,49 @@ impl App {
 
         let answering = self.answer_focused();
 
-        let (caret_due, damage) = if let Some(picker) = &mut self.picker {
+        let (caret_deadline_monotonic_ns, damage) = if let Some(picker) = &mut self.picker {
             self.secret.stop_caret();
-            stilra_app::text_field::advance(picker.field(), keyboard.is_some(), now)
+            stilra_app::text_field::advance(picker.field(), keyboard.is_some(), monotonic_now_ns)
         } else {
-            stilra_app::text_field::advance(&mut self.secret, keyboard.is_some() && answering, now)
+            stilra_app::text_field::advance(
+                &mut self.secret,
+                keyboard.is_some() && answering,
+                monotonic_now_ns,
+            )
         };
 
         if let (Some(output), Some(rect)) = (keyboard, damage) {
             self.screens.invalidate_rect(output, rect);
         }
 
-        caret_due.unwrap_or(u64::MAX)
+        caret_deadline_monotonic_ns.unwrap_or(u64::MAX)
     }
 
-    fn update_clock(&mut self, now: u64) {
-        if now >= self.deadline {
+    fn update_clock(&mut self, monotonic_now_ns: u64) {
+        if monotonic_now_ns >= self.clock_deadline_monotonic_ns {
             self.time = LocalTime::now();
-            self.deadline = now + (60 - u64::from(self.time.second)) * 1_000_000_000;
+            let remaining_minute_ns = (60 - u64::from(self.time.second)) * 1_000_000_000;
+            self.clock_deadline_monotonic_ns = monotonic_now_ns + remaining_minute_ns;
             self.screens.invalidate();
         }
     }
 
-    pub(super) fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
+    /// Advance the greeter on the runtime's monotonic clock, in nanoseconds.
+    pub(super) fn frame(&mut self, now_ns: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
         if let Stage::Exit(status) = self.stage {
             return Ok(ControlFlow::Break(status));
         }
 
-        self.update_clock(now);
-        let frame = self.motion.frame(now);
-        let pointer_moving = self.advance_pointer_feedback(now, frame.changed);
+        self.update_clock(now_ns);
+        let frame = self.motion.frame(now_ns);
+        let pointer_moving = self.advance_pointer_feedback(now_ns, frame.changed);
         let position = frame.position;
 
         let (enabled, count) = self.paint_controls();
 
         let keyboard = self.seat.keyboard_focus();
-        let caret_due = self.advance_caret(now, keyboard);
+        let caret_deadline_ns = self.advance_caret(now_ns, keyboard);
+        let deadline_ns = self.clock_deadline_monotonic_ns.min(caret_deadline_ns);
         let user = self.other.as_ref().or_else(|| self.users.get(self.user));
         let mut entries = [Account::default(); AccountRow::CAPACITY];
         let visible = AccountRow::visible(position, self.users.len());
@@ -266,7 +273,11 @@ impl App {
                 view.pointer = Some(PointerPaint {
                     tint: &self.pointer.tint,
                     output: id,
-                    now: if self.motion.enabled() { now } else { u64::MAX },
+                    now: if self.motion.enabled() {
+                        now_ns
+                    } else {
+                        u64::MAX
+                    },
                 });
                 screen.draw(
                     Surface { size, scale },
@@ -276,26 +287,22 @@ impl App {
                     (revision, wallpaper.as_mut()),
                 );
             },
-        )?;
+        )? != 0;
 
-        if painted != 0
-            && let Some(wallpaper) = wallpaper
-        {
+        if painted && let Some(wallpaper) = wallpaper {
             wallpaper.compact();
         }
 
-        Ok(ControlFlow::Continue((
-            self.deadline.min(caret_due),
-            painted > 0,
-        )))
+        Ok(ControlFlow::Continue((deadline_ns, painted)))
     }
 
-    fn advance_pointer_feedback(&mut self, now: u64, motion_changed: bool) -> bool {
+    fn advance_pointer_feedback(&mut self, monotonic_now_ns: u64, motion_changed: bool) -> bool {
         if motion_changed || self.pointer.moving {
             self.screens.invalidate();
         }
 
-        self.pointer.moving = self.motion.enabled() && self.pointer.tint.moving(now, |_| true);
+        self.pointer.moving =
+            self.motion.enabled() && self.pointer.tint.moving(monotonic_now_ns, |_| true);
 
         self.pointer.moving
     }

@@ -93,7 +93,7 @@ impl State {
         false
     }
 
-    pub fn reply_caret_deadline(&mut self, now: u64) -> Option<u64> {
+    pub fn reply_caret_deadline(&mut self, monotonic_now_ns: u64) -> Option<u64> {
         let focused = self.seat.keyboard_focus().filter(|key| !key.popup)?.output;
         let screen = self.screens.get_mut(focused)?;
         let (prompt, edit) = screen.options.reply.as_mut()?;
@@ -102,7 +102,8 @@ impl State {
             return None;
         }
 
-        let (deadline, damage) = stilra_app::text_field::advance(edit, true, now);
+        let (monotonic_deadline_ns, damage) =
+            stilra_app::text_field::advance(edit, true, monotonic_now_ns);
 
         if !screen.options.reply_focused {
             screen.options.reply_focused = true;
@@ -111,6 +112,6 @@ impl State {
             screen.damage_field_caret(rect);
         }
 
-        deadline
+        monotonic_deadline_ns
     }
 }

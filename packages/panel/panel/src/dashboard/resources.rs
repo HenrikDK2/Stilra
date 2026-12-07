@@ -10,7 +10,7 @@ const CPU_BASELINE_NS: u64 = 250_000_000;
 pub(crate) struct Resources {
     pub(crate) usage: Usage,
     sample: Option<Sample>,
-    deadline: Option<u64>,
+    monotonic_deadline_ns: Option<u64>,
     pending: bool,
 }
 
@@ -33,7 +33,7 @@ impl Resources {
     fn complete(&mut self, sample: Sample) {
         self.pending = false;
 
-        if self.deadline.is_none() {
+        if self.monotonic_deadline_ns.is_none() {
             return;
         }
 
@@ -52,7 +52,11 @@ impl Resources {
 }
 
 impl State {
-    pub(crate) fn refresh_resources(&mut self, now: u64, job: &Sender<()>) -> Result<Option<u64>> {
+    pub(crate) fn refresh_resources(
+        &mut self,
+        monotonic_now_ns: u64,
+        job: &Sender<()>,
+    ) -> Result<Option<u64>> {
         let resources = &mut self.resources;
         let visible = self
             .screens
@@ -60,7 +64,7 @@ impl State {
             .any(|(_, screen)| screen.drawer == Some(View::Dashboard));
 
         if !visible {
-            resources.deadline = None;
+            resources.monotonic_deadline_ns = None;
             resources.sample = None;
             resources.usage = Usage::default();
             return Ok(None);
@@ -70,8 +74,11 @@ impl State {
             return Ok(None);
         }
 
-        if let Some(deadline) = resources.deadline.filter(|&deadline| deadline > now) {
-            return Ok(Some(deadline));
+        if let Some(monotonic_deadline_ns) = resources
+            .monotonic_deadline_ns
+            .filter(|&monotonic_deadline_ns| monotonic_deadline_ns > monotonic_now_ns)
+        {
+            return Ok(Some(monotonic_deadline_ns));
         }
 
         let interval = if resources.sample.is_some() {
@@ -79,8 +86,8 @@ impl State {
         } else {
             CPU_BASELINE_NS
         };
-        let delay = interval / u64::from(stilra_os::time::scale());
-        resources.deadline = Some(now.saturating_add(delay));
+        let delay_ns = interval / u64::from(stilra_os::time::scale());
+        resources.monotonic_deadline_ns = Some(monotonic_now_ns.saturating_add(delay_ns));
         job.send(())?;
         resources.pending = true;
 
