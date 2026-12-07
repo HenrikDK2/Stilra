@@ -157,6 +157,10 @@ def activation_during_overlay(desktop, folder, size):
                 # The token was issued while the client had focus; redeem it under the overlay.
                 client.stdin.write("go\n")
                 client.stdin.flush()
+
+                with deadline("wm did not process the activation request"):
+                    assert client.stdout.readline().strip() == "activated"
+
                 desktop.pointer("button left down", "move 690 480", "button left up")
                 desktop.key("Ctrl+s")
 

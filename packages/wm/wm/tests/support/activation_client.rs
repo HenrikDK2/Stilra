@@ -83,6 +83,7 @@ pub(super) fn deferred(
     std::io::stdin().read_line(&mut line)?;
     manager.activate(token, &target);
     queue.roundtrip(probe)?;
+    println!("activated");
 
     while probe.keyboard.is_none() {
         queue.blocking_dispatch(probe)?;

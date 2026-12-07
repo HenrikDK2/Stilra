@@ -4,7 +4,7 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::{
 };
 
 impl Surface {
-    ///  for a layer surface,  for other roles.
+    /// `Some(exclusive)` for a layer surface, `None` for other roles.
     pub(crate) fn layer_exclusive(&self) -> Option<bool> {
         self.layer.is_some().then(|| self.exclusive_keyboard())
     }
