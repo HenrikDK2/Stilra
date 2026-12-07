@@ -7,7 +7,7 @@
 
 use super::{Content, copy::Source, damage::FrameDamage, policy::Verdict, target::Target};
 
-use crate::backend::sprite::blend_row;
+use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_row};
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
 use crate::state::{State, Surface};
@@ -22,9 +22,6 @@ use wayland_server::Resource;
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
-
-/// Pixels blended per step, so a draw allocates nothing.
-const CHUNK: usize = 64;
 
 /// The pointer image placed on a source.
 #[derive(Clone)]
@@ -183,28 +180,17 @@ pub(crate) fn draw(source: &Source<'_>, target: &Target, draw: &Draw) -> io::Res
         let mut x = clipped.x;
 
         while x < clipped.x + clipped.w {
-            let count = ((clipped.x + clipped.w - x) as usize).min(CHUNK);
-            let mut pixels = [0u32; CHUNK];
-            let mut bytes = [0u8; CHUNK * BYTES_PER_PIXEL];
+            let count = ((clipped.x + clipped.w - x) as usize).min(SPAN_PIXELS);
+            let mut bytes = [0u8; SPAN_PIXELS * BYTES_PER_PIXEL];
+            let span = &mut bytes[..count * BYTES_PER_PIXEL];
             let start = y as usize * source.stride + x as usize * BYTES_PER_PIXEL;
-            let under = &source.frame[start..start + count * BYTES_PER_PIXEL];
+            let under = &source.frame[start..start + span.len()];
 
-            for (pixel, chunk) in pixels.iter_mut().zip(under.as_chunks::<4>().0) {
-                *pixel = u32::from_le_bytes(*chunk);
-            }
+            blend_le_span(span, Some(under), |pixels| {
+                blend_row(image, row, (x - sprite.x) as usize, pixels);
+            });
 
-            blend_row(image, row, (x - sprite.x) as usize, &mut pixels[..count]);
-
-            for (chunk, pixel) in bytes
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(&pixels[..count])
-            {
-                *chunk = pixel.to_le_bytes();
-            }
-
-            target.write_span(x, y, &bytes[..count * BYTES_PER_PIXEL])?;
+            target.write_span(x, y, span)?;
             x += count as i32;
         }
     }
