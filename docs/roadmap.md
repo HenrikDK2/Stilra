@@ -58,6 +58,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Fixed a compositor panic during Wayland subsurface creation. Request errors now stay local to the client.
 - Audited coding rules across 57 crates. Files and panel dispatch actions by identity, and compositor replay carries explicit surface updates. Physical KMS and deferred input-region clearing still need dedicated coverage.
 - Files Details columns resize by dragging their header edges and restore saved widths on restart.
 

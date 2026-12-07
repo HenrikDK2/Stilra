@@ -9,6 +9,7 @@
 - Use descriptive names beyond five lines. Reserve single letters for short closures, indices, dimensions and coordinates.
 - Aim for ≤80 code lines per function. Extract named steps.
 - Name protocol and ABI constants (e.g. `KEY_ENTER`).
+- For protocol constructors, satisfy the dispatch API’s initialization contract on every return path. Report rejection through the request’s error channel and publish shared state only after validation.
 - Put comments about a block above the code they explain.
 - Use named structs for cross-function tuples with three fields or two of the same type.
 - Model distinct outcomes with enums. For lookups, test absence and failure separately.
