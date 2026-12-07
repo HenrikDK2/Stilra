@@ -92,6 +92,7 @@ pub struct Config {
     pub tray: bool,
     pub do_not_disturb: DoNotDisturb,
     pub tray_hidden: Vec<String>,
+    pub tray_order: Vec<String>,
     pub font: String,
     pub mono: String,
     pub clock12: bool,
@@ -184,6 +185,7 @@ fn parse(source: &str) -> Config {
         tray: true,
         do_not_disturb: DoNotDisturb::Off,
         tray_hidden: Vec::new(),
+        tray_order: Vec::new(),
         font: DEFAULT_FONT.into(),
         mono: DEFAULT_MONO.into(),
         clock12: false,
@@ -245,13 +247,8 @@ fn parse(source: &str) -> Config {
             ("tray", "yes" | "no") => config.tray = v == "yes",
             ("do-not-disturb", "no") => config.do_not_disturb = DoNotDisturb::Off,
             ("do-not-disturb", "yes") => config.do_not_disturb = DoNotDisturb::On,
-            ("tray-hidden", v) => {
-                config.tray_hidden = v
-                    .trim_matches('"')
-                    .split_whitespace()
-                    .map(str::to_owned)
-                    .collect();
-            }
+            ("tray-hidden", v) => config.tray_hidden = tray_ids(v),
+            ("tray-order", v) => config.tray_order = tray_ids(v),
             ("dock", "@default") => config.dock = None,
             ("dock", "\"\"") => config.dock = Some(Vec::new()),
             ("dock", v) => config.dock = Some(v.split_whitespace().map(str::to_owned).collect()),
@@ -260,4 +257,12 @@ fn parse(source: &str) -> Config {
     }
 
     config
+}
+
+fn tray_ids(value: &str) -> Vec<String> {
+    value
+        .trim_matches('"')
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
 }

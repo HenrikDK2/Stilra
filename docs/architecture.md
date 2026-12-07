@@ -49,7 +49,8 @@ packages/<component>/<crate>/
       src/dashboard/paint/card/   sound names and levels, credential and reply controls
       src/dashboard/drawer/card/   detail list geometry and scrolling window
       src/session/desktop/launch.rs  launch feedback state, pulse and expiry
-      src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
+      src/rail/{tray,tray_menu}.rs  StatusNotifier placement, activation and application menus
+      src/rail/{tray_pointer,tray_preferences,tray_settings}.rs  Tray drag, config and visibility menu
       src/rail/previews/input.rs  dock preview card, close action and scrollbar input
       examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
@@ -249,6 +250,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_grid_caption.py  Files artwork backing and caption clearance at fractional scale
     files_details.py  Files Details text, sort and resize probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance
+    panel_tray_preferences.py  Tray order, visibility, overflow and managed config restart
     profile_stacks.py  stack capabilities and symbol build identity in the terminal journey
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     profile_gpu.py  GPU attribution through profiled terminal repaints

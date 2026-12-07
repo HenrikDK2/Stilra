@@ -112,7 +112,7 @@ Tooling:
 | Component | Durable settings and persistent records | Session or operation state |
 |---|---|---|
 | wm | Shared config holds output placement and color, workspace layout definitions, window and startup rules, input profiles, keymaps, bindings, animation, idle and backend policy. | Active workspace, selected layout, keyboard group, window placement and focus, and software brightness and night light overrides. |
-| Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, tray visibility, and Do Not Disturb. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, notification history, launch feedback and current media playback. |
+| Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, tray order and visibility, and Do Not Disturb. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, notification history, launch feedback and current media playback. |
 | Files | Shared config holds Details or Grid, sorting, hidden files, both zoom levels, and the last successful compression format. Bookmarks use the configured bookmark store. Default apps use system MIME associations. | Sidebar collapse, directory, navigation history, selection, scroll, clipboard, undo, and open menus and dialogs. |
 | Wallpaper and Calibrate | Wallpaper reads image and placement from shared config. Calibrate saves output measurements there. | Image caches and unsaved calibration adjustments. |
 | Screen sharing and global shortcuts | Shared config holds capture policy. Portal grants, remembered shortcut assignments and direct capture answers use private stores. | Picker choices, temporary grants, streams, sharing pause and private mode. |
@@ -331,12 +331,15 @@ panel {
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     tray      = yes             # enable the StatusNotifier tray in a Stilra session
     tray-hidden = ""           # space-separated StatusNotifier item IDs to hide
+    tray-order = ""            # space-separated StatusNotifier item IDs in priority order
     do-not-disturb = no        # yes | no
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
 ```
 
 - Active and attention StatusNotifier items sit above system indicators on the rail surface. The two groups share icon dimensions and hover and pressed states. App-provided symbolic variants use the theme foreground, and full-color icons keep their original colours. Muted, recording and attention states can use the accent. Passive items and IDs in `tray-hidden` are hidden. Hover shows application and system tooltips. Left click activates or opens a menu-only item, middle click secondary-activates, the wheel scrolls, and right click opens the application's menu. Existing session watchers keep ownership. XEmbed icons are unsupported.
+- The tray shows registered IDs from `tray-order` first, then other registered items in registration order. Configured IDs retain their priority while offline. The item ID is its StatusNotifier `Id`, with the app icon name as fallback when it can serve as a config token. Items sharing an ID share its settings. In `programs.stilra.settings.panel`, `tray-order` and `tray-hidden` accept lists such as `[ "chat" "sync" ]`. An empty list clears the corresponding preference.
+- Drag a third-party tray icon onto another to move it to that slot. The target shows a held tint. Leaving the rail or pressing Escape cancels the drag. Right-click the clock or use Menu or Shift+F10 with the clock focused to show or hide individual tray items, including overflow and hidden offline items. This menu remains available when all icons are hidden. Changes save to the shared panel config or its local overlay.
 - Up to seven tray items and system indicators use one column and a stacked clock. More use a two-column grid and a one-line clock. The dashboard chevron and clock stay anchored as items change. If the rail runs out of space, trailing tray entries stay off the rail. The clock uses tabular numerals in the configured UI body face, shows the date on hover, and opens the calendar on click.
 - Workspace cells, dock tiles, and tray and status cells have 4 px gaps. The upper divider has 8 px above and below it. The lower divider is centered between the chevron and clock. The stacked clock has 20 px between its line centers.
 

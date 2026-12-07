@@ -10,6 +10,9 @@ const PANEL: &[&str] = &[
     "week",
     "dock",
     "icon-theme",
+    "tray",
+    "tray-hidden",
+    "tray-order",
     "enabled",
     "do-not-disturb",
 ];

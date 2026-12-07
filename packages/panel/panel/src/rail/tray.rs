@@ -7,7 +7,7 @@ use crate::{
     widgets::{Kind, Rail},
 };
 
-use stilra_tray::{Item, ItemId, Status, Tray};
+use stilra_tray::{Item, ItemId, Tray};
 use stilra_ui::widgets::Menu;
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 
@@ -15,6 +15,13 @@ pub const SLOTS: usize = 64;
 
 #[path = "tray_menu.rs"]
 mod menu;
+#[path = "tray_pointer.rs"]
+mod pointer;
+pub(crate) use pointer::Press;
+#[path = "tray_preferences.rs"]
+pub(crate) mod preferences;
+#[path = "tray_settings.rs"]
+mod settings;
 
 #[derive(Clone, Copy)]
 pub enum MenuAction {
@@ -100,14 +107,7 @@ impl Screen {
         };
 
         let mut ids = [None; SLOTS];
-        let items = content
-            .services
-            .tray
-            .iter()
-            .flat_map(Tray::items)
-            .filter(|item| {
-                item.status != Status::Passive && !content.config.tray_hidden.contains(&item.id)
-            });
+        let items = preferences::visible_items(content.services.tray.as_ref(), &content.config);
 
         for (slot, item) in ids.iter_mut().zip(items) {
             *slot = Some(item.handle);
@@ -120,6 +120,7 @@ impl Screen {
                 self.tip_hovered(None);
             }
 
+            self.cancel_tray_press();
             self.check_app_menu();
         }
     }
@@ -247,21 +248,10 @@ impl Screen {
 
                 if button == BUTTON_RIGHT || (button == BUTTON_LEFT && item_is_menu) {
                     if tray.open_menu(id)? {
-                        self.app_menu = Some(AppMenu {
-                            widget: index,
-                            key: String::new(),
-                            rows: Vec::new(),
-                            view: menu_view(&[]),
-                            grab: seat.cloned().map(|seat| (seat, serial)),
-                            tray: Some((id, Vec::new())),
-                            tray_revision: 0,
-                            measured: None,
-                            parent_pages: Vec::new(),
-                            opening: None,
-                            bounds: stilra_ui::Rect::default(),
-                            hovered_page: None,
-                            feedback: Default::default(),
-                        });
+                        let mut menu = AppMenu::with_rows(index, Vec::new());
+                        menu.grab = seat.cloned().map(|seat| (seat, serial));
+                        menu.tray = Some((id, Vec::new()));
+                        self.app_menu = Some(menu);
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;
                     }

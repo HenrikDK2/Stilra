@@ -34,6 +34,10 @@ impl State {
             return false;
         }
 
+        if screen.reorder_tray_pointer(event, self.seat.press_serial()) {
+            return true;
+        }
+
         let Some(rail) = &screen.rail else {
             return false;
         };
@@ -49,32 +53,6 @@ impl State {
         let kind = rail.widgets[index].kind;
 
         if let Kind::Tray(id) = kind {
-            if let PointerEvent::Button {
-                button: BUTTON_LEFT,
-                pressed,
-                x,
-                y,
-            } = event
-            {
-                let action = screen.rail_button(x.floor() as i32, y.floor() as i32, pressed);
-
-                if action != Some(index) {
-                    return true;
-                }
-
-                return screen.tray_pointer(
-                    id,
-                    index,
-                    self.seat.press_serial(),
-                    PointerEvent::Button {
-                        button: BUTTON_LEFT,
-                        pressed: true,
-                        x,
-                        y,
-                    },
-                );
-            }
-
             return screen.tray_pointer(id, index, self.seat.serial(), event);
         }
 
@@ -89,6 +67,21 @@ impl State {
                     screen.rail_actions.push(RailAction::OpenMenu {
                         index,
                         serial: self.seat.serial(),
+                    });
+                }
+
+                true
+            }
+            PointerEvent::Button {
+                button: BUTTON_RIGHT,
+                pressed,
+                ..
+            } if kind == Kind::Clock => {
+                if pressed {
+                    screen.rail_actions.push(RailAction::TraySettings {
+                        index,
+                        serial: self.seat.serial(),
+                        keyboard: false,
                     });
                 }
 

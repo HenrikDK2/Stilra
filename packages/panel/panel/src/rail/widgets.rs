@@ -7,6 +7,11 @@ pub mod status;
 pub use colors::Colors;
 pub(crate) use overflow::{TILE_HEIGHT, TILE_PITCH};
 
+/// Distance before a rail press becomes a drag, in logical pixels.
+pub(crate) fn drag_started(from: (i32, i32), to: (i32, i32)) -> bool {
+    from.0.abs_diff(to.0).max(from.1.abs_diff(to.1)) >= 5
+}
+
 use crate::providers::*;
 use stilra_desktop::AppGroup;
 use stilra_ui::{

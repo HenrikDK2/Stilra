@@ -69,12 +69,7 @@ impl State {
             PointerEvent::Move { x, y }
                 if drop.press.as_ref().is_some_and(|press| {
                     press.output == output
-                        && press
-                            .at
-                            .0
-                            .abs_diff(x as i32)
-                            .max(press.at.1.abs_diff(y as i32))
-                            >= 5
+                        && crate::widgets::drag_started(press.at, (x as i32, y as i32))
                 }) =>
             {
                 let press = drop.press.take().unwrap();

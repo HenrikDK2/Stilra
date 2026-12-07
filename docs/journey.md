@@ -58,6 +58,9 @@ clicking either digit.
 It checks that dock and tray menus conceal a high-contrast background.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
+It checks priority against registration order, tray drag in one and two columns,
+overflow and menu pages, keyboard focus return to the clock, and restoration after
+restarting a panel that uses a managed config and local overlay.
 It measures equal tray row pitch, horizontal centering, and equal space on both
 sides of the lower divider at scale 1.15.
 It opens the individual rail popovers beside their sources, switches between

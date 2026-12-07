@@ -34,6 +34,8 @@ pub enum MenuAction {
     /// Close every window of the app with these window app IDs.
     QuitAll(Vec<String>),
     Tray(crate::tray::MenuAction),
+    TrayEdit(crate::tray::preferences::Edit),
+    TrayPage(usize),
 }
 
 pub struct MenuRow {
@@ -98,7 +100,8 @@ pub struct AppMenu {
     /// Rail widget index of the tile the menu belongs to.
     pub widget: usize,
     /// App key of that tile; a different key at the index closes the menu.
-    pub key: String,
+    pub key: Option<String>,
+    pub(crate) restore_focus: bool,
     pub rows: Vec<MenuRow>,
     pub view: Menu,
     pub(crate) feedback: stilra_ui::interact::PointerFeedback<usize>,
@@ -207,11 +210,19 @@ impl AppMenu {
             separator: false,
         });
 
+        let mut menu = Self::with_rows(widget, rows);
+        menu.key = Some(app.key.clone());
+
+        menu
+    }
+
+    pub(crate) fn with_rows(widget: usize, rows: Vec<MenuRow>) -> Self {
         let view = Menu::actions(rows.len(), |index| rows[index].enabled);
 
         Self {
             widget,
-            key: app.key.clone(),
+            key: None,
+            restore_focus: false,
             rows,
             view,
             grab: None,
@@ -224,6 +235,10 @@ impl AppMenu {
             hovered_page: None,
             feedback: Default::default(),
         }
+    }
+
+    pub(crate) fn is_tray_settings(&self) -> bool {
+        self.tray.is_none() && self.key.is_none()
     }
 
     /// Popup size.

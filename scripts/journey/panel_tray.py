@@ -8,7 +8,7 @@ from jeepney.io.blocking import open_dbus_connection
 from files_cases import click
 from panel_sections import check_button_feedback
 from pointer_feedback import assert_cursor
-from visuals import deadline, frost_backdrop, opaque_menu
+from visuals import config_edit, deadline, frost_backdrop, opaque_menu
 
 
 ITEM = "/StatusNotifierItem"
@@ -110,6 +110,8 @@ def assert_rail_rhythm(frame):
 
 
 def tray_layouts(desktop):
+    from panel_tray_preferences import tray_preferences
+
     address = desktop.env["DBUS_SESSION_BUS_ADDRESS"]
     stacked = (True, False, True)
     compact = (False, True, False)
@@ -180,6 +182,33 @@ def tray_layouts(desktop):
             trigger=lambda: desktop.pointer(f"move 41 {restored.height - 43}"),
         )
 
+        with config_edit(
+            desktop,
+            lambda text: text.replace(
+                "dock = files", 'dock = files\n tray-order = "journey-priority journey-offline"'
+            ),
+        ):
+            desktop.step("insert a preconfigured tray item above an earlier registration")
+
+            with closing(open_dbus_connection(address)) as priority:
+                register(
+                    priority,
+                    properties={
+                        **PROPERTIES,
+                        "Id": ("s", "journey-priority"),
+                        "IconPixmap": ("a(iiay)", [(16, 16, bytes((255, *CYAN)) * 256)]),
+                    },
+                )
+                desktop.until_frame(
+                    lambda frame: (
+                        (first := icon_position(frame, CYAN)) is not None
+                        and (second := icon_position(frame)) is not None
+                        and first[1] < second[1]
+                    )
+                )
+
+    tray_preferences(desktop)
+
 
 def tray(desktop):
     desktop.step("see an application register its tray icon")
@@ -201,6 +230,14 @@ def tray(desktop):
         activate = receive(connection, "Activate")
         assert all(coordinate > 0 for coordinate in activate.body)
         connection.send(new_method_return(activate))
+
+        desktop.step("send secondary activation and scroll to the app")
+        click(desktop, x, y, "middle")
+        connection.send(new_method_return(receive(connection, "SecondaryActivate")))
+        desktop.pointer("scroll down")
+        scroll = receive(connection, "Scroll")
+        assert scroll.body[0] != 0 and scroll.body[1] == "vertical"
+        connection.send(new_method_return(scroll))
 
         desktop.step("open and select a tray menu row with the pointer")
         click(desktop, x, y, "right")

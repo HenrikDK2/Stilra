@@ -1,0 +1,125 @@
+//! Primary clicks and drag-to-reorder gestures share the rail's button feedback.
+
+use super::{ItemId, Kind, Screen, preferences::Edit};
+use crate::{app_menu::MenuAction, rail_actions::RailAction, widgets::drag_started};
+use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
+
+pub(crate) struct Press {
+    item: ItemId,
+    start: (i32, i32),
+    dragging: bool,
+}
+
+impl Screen {
+    pub(crate) fn cancel_tray_press(&mut self) -> bool {
+        if self.tray_press.take().is_none() {
+            return false;
+        }
+
+        self.hover_rail(None);
+
+        true
+    }
+
+    pub(crate) fn reorder_tray_pointer(&mut self, event: PointerEvent, serial: u32) -> bool {
+        match event {
+            PointerEvent::Button {
+                button: BUTTON_LEFT,
+                pressed,
+                x,
+                y,
+            } => {
+                let at = (x.floor() as i32, y.floor() as i32);
+                let target = self.tray_hit(at);
+
+                if pressed {
+                    let Some((_, item)) = target else {
+                        return false;
+                    };
+
+                    self.rail_button(at.0, at.1, true);
+                    self.tray_press = Some(Press {
+                        item,
+                        start: at,
+                        dragging: false,
+                    });
+
+                    return true;
+                }
+
+                let Some(press) = self.tray_press.take() else {
+                    return false;
+                };
+
+                let clicked = self.rail_button(at.0, at.1, false);
+
+                if let Some((index, item)) = target {
+                    if press.dragging || drag_started(press.start, at) {
+                        if press.item != item {
+                            let edit = Edit::Move {
+                                source: press.item,
+                                target: item,
+                            };
+
+                            self.rail_actions
+                                .push(RailAction::Menu(MenuAction::TrayEdit(edit)));
+                        }
+                    } else if press.item == item && clicked == Some(index) {
+                        self.tray_pointer(
+                            item,
+                            index,
+                            serial,
+                            PointerEvent::Button {
+                                button: BUTTON_LEFT,
+                                pressed: true,
+                                x,
+                                y,
+                            },
+                        );
+                    }
+                }
+
+                true
+            }
+            PointerEvent::Move { x, y } => {
+                let Some(press) = &mut self.tray_press else {
+                    return false;
+                };
+
+                let at = (x.floor() as i32, y.floor() as i32);
+                let source = press.item;
+                let started = !press.dragging && drag_started(press.start, at);
+                press.dragging |= started;
+
+                if !press.dragging {
+                    return false;
+                }
+
+                if started && let Some(rail) = &mut self.rail {
+                    rail.pointer.take_press();
+                }
+
+                match self.tray_hit(at) {
+                    Some((_, item)) if item != source => {
+                        self.rail_button(at.0, at.1, true);
+                    }
+                    Some((index, _)) => self.hover_rail(Some(index)),
+                    None => self.hover_rail(None),
+                }
+
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tray_hit(&self, at: (i32, i32)) -> Option<(usize, ItemId)> {
+        let rail = self.rail.as_ref()?;
+        let index = rail.hit(at.0, at.1)?;
+        let Kind::Tray(item) = rail.widgets[index].kind else {
+            return None;
+        };
+
+        Some((index, item))
+    }
+}

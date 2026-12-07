@@ -25,6 +25,11 @@ pub enum RailAction {
         serial: u32,
     },
     Menu(MenuAction),
+    TraySettings {
+        index: usize,
+        serial: u32,
+        keyboard: bool,
+    },
 }
 
 /// The action of a primary click (or Enter) on rail widget `index`; `None` for controls
@@ -93,6 +98,15 @@ impl State {
                     }
                 }
                 RailAction::OpenMenu { index, serial } => self.open_app_menu(output, index, serial),
+                RailAction::TraySettings {
+                    index,
+                    serial,
+                    keyboard,
+                } => {
+                    if config.is_some() && content.config.tray {
+                        self.open_tray_settings(output, index, serial, keyboard, content);
+                    }
+                }
                 RailAction::Menu(action) => {
                     self.run_menu_action(output, action, content, config, signals)
                 }
@@ -127,6 +141,12 @@ impl State {
             MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
             MenuAction::QuitAll(ids) => self.desktop.close_app(&ids),
             MenuAction::Tray(_) => {}
+            MenuAction::TrayEdit(edit) => self.edit_tray(content, config, edit),
+            MenuAction::TrayPage(page) => {
+                if let Some(screen) = self.screens.get_mut(output) {
+                    screen.tray_settings_page(content, page);
+                }
+            }
         }
     }
 

@@ -48,6 +48,7 @@ pub struct Screen {
     /// Context menu of an app tile while its popup is open.
     pub app_menu: Option<crate::app_menu::AppMenu>,
     pub tray_commands: Vec<crate::tray::Command>,
+    pub(crate) tray_press: Option<crate::tray::Press>,
     pub tray_tips: Vec<(stilra_tray::ItemId, String, String)>,
     /// App tile under the pointer, waiting for the tooltip delay.
     pub tip_hover: Option<usize>,
@@ -119,6 +120,7 @@ impl Default for Screen {
             section_closing: false,
             app_menu: None,
             tray_commands: Vec::new(),
+            tray_press: None,
             tray_tips: Vec::new(),
             tip_hover: None,
             tip_arm: false,
@@ -251,6 +253,7 @@ impl Screen {
     }
 
     pub fn reset(&mut self) {
+        self.tray_press = None;
         self.shapes = Shapes::default();
         self.popup_shapes = Shapes::default();
 

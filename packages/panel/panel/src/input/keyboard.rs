@@ -25,6 +25,10 @@ const KEY_MENU: u32 = 139;
 pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     let key = event.key;
 
+    if key == KEY_ESCAPE && screen.cancel_tray_press() {
+        return;
+    }
+
     if screen.app_menu.is_some() {
         screen.app_menu_key(key);
         return;

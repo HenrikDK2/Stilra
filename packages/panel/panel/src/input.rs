@@ -79,6 +79,15 @@ impl SeatHandler for State {
                 screen.damage_detail();
             }
 
+            if !key.popup
+                && screen
+                    .app_menu
+                    .as_ref()
+                    .is_some_and(|menu| menu.is_tray_settings() && menu.restore_focus)
+            {
+                screen.close_app_menu();
+            }
+
             screen.lose_keyboard();
         }
     }
@@ -88,6 +97,7 @@ impl State {
     fn clear_pointer(&mut self, key: SurfaceKey) {
         if let Some(screen) = self.screens.get_mut(key.output) {
             screen.end_slider_drag();
+            screen.cancel_tray_press();
             screen.hover_rail(None);
             screen.hover_drawer(None);
             screen.hover_card(None);

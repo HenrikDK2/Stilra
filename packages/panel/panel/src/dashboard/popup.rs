@@ -128,7 +128,7 @@ impl Screen {
             || self
                 .app_menu
                 .as_ref()
-                .is_some_and(|menu| menu.tray.is_some()))
+                .is_some_and(|menu| menu.tray.is_some() || menu.is_tray_settings()))
             && let Some(popup) = self.popup.as_mut()
             && popup.detail == detail
             && popup.anchor == anchor

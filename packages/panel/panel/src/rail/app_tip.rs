@@ -233,6 +233,12 @@ impl State {
 
 fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
     let (name, description) = match kind {
+        Kind::Clock if content.config.tray => {
+            return Some((
+                "Calendar · Right-click for tray".into(),
+                content.clock.full_date.clone(),
+            ));
+        }
         Kind::Clock => ("Calendar", content.clock.full_date.as_str()),
         Kind::Layout(layout) => {
             return Some(("Keyboard layout".into(), layout.as_str().into()));

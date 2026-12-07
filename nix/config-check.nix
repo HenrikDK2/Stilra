@@ -15,6 +15,8 @@ in
 assert serialize settings == golden;
 assert serialize cfg.settings == golden;
 assert serialize { panel.dock = []; } == "panel {\n    dock = \"\"\n}\n";
+assert serialize { panel = { tray-hidden = []; tray-order = []; }; }
+  == "panel {\n    tray-hidden = \"\"\n    tray-order = \"\"\n}\n";
 assert serialize {} == "";
 import ./validated-config.nix {
   inherit pkgs wm;

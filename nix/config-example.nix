@@ -19,7 +19,12 @@
     "DP-1" = { position = [ 0 0 ]; vrr = "auto"; };
     "HDMI-A-1" = { enabled = false; };
   };
-  panel = { dock = [ "Alacritty" "firefox" "files" ]; enabled = true; };
+  panel = {
+    dock = [ "Alacritty" "firefox" "files" ];
+    enabled = true;
+    tray-hidden = [ "chat" "sync" ];
+    tray-order = [ "network" "chat" "sync" ];
+  };
   screenshare = {
     border = true;
     "exclude password-managers" = {};

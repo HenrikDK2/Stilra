@@ -13,11 +13,13 @@ impl Screen {
                 .as_ref()
                 .and_then(|rail| rail.widgets.get(menu.widget))
                 .is_some_and(|widget| widget.kind == Kind::Tray(id))
-        } else {
+        } else if let Some(key) = &menu.key {
             self.rail
                 .as_ref()
                 .and_then(|rail| rail.app_at(menu.widget))
-                .is_some_and(|app| app.key == menu.key)
+                .is_some_and(|app| app.key == *key)
+        } else {
+            self.is_clock(menu.widget)
         };
 
         if !same {
@@ -30,7 +32,12 @@ impl Screen {
             self.detail = None;
         }
 
-        self.app_menu = None;
+        if let Some(menu) = self.app_menu.take()
+            && menu.restore_focus
+            && self.is_clock(menu.widget)
+        {
+            self.focus_rail(Some(menu.widget));
+        }
     }
 
     /// Runs the menu row `row` when enabled, then closes the menu.
@@ -68,9 +75,13 @@ impl Screen {
             return;
         }
 
+        let page = matches!(item.action, MenuAction::TrayPage(_));
         self.rail_actions
             .push(RailAction::Menu(item.action.clone()));
-        self.close_app_menu();
+
+        if !page {
+            self.close_app_menu();
+        }
     }
 
     /// Pointer over the menu popup at popup coordinates `position`.
@@ -178,12 +189,19 @@ impl Screen {
             return false;
         };
 
-        if !self.is_app_tile(index) {
+        let action = if self.is_clock(index) {
+            RailAction::TraySettings {
+                index,
+                serial,
+                keyboard: true,
+            }
+        } else if self.is_app_tile(index) {
+            RailAction::OpenMenu { index, serial }
+        } else {
             return false;
-        }
+        };
 
-        self.rail_actions
-            .push(RailAction::OpenMenu { index, serial });
+        self.rail_actions.push(action);
 
         true
     }
@@ -193,5 +211,12 @@ impl Screen {
         self.rail
             .as_ref()
             .is_some_and(|rail| matches!(rail.widgets[index].kind, Kind::Dock(_)))
+    }
+
+    pub(crate) fn is_clock(&self, index: usize) -> bool {
+        self.rail
+            .as_ref()
+            .and_then(|rail| rail.widgets.get(index))
+            .is_some_and(|widget| widget.kind == Kind::Clock)
     }
 }
