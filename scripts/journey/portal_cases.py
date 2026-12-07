@@ -20,7 +20,8 @@ from picker_flow import read_png
 from pointer_feedback import assert_cursor
 from portal_feedback import assert_crosshair, frontend_restart, portal_button
 from session_io import log_lines
-from visuals import config_edit, deadline, first_map, outline_bounds
+from focus_geometry import focused_content_center
+from visuals import config_edit, deadline, first_map
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS / "bench"))
@@ -151,15 +152,9 @@ def portal_requests(desktop):
     def dark_dialog(frame):
         # The panel uses the same accent as the focused window.
         center_strip = frame.crop(frame.width // 4, 0, frame.width // 2, frame.height)
-        bounds = outline_bounds(center_strip, FOCUS)
+        center = focused_content_center(center_strip, FOCUS)
 
-        if bounds is None:
-            return False
-
-        left, top, right, bottom = bounds
-        center = center_strip.pixel((left + right) // 2, (top + bottom) // 2)
-
-        return max(center) < 80
+        return center is not None and max(center) < 80
 
     shortcut = (
         "\nkeybinds {\n Mod+F8 = spawn env GTK_A11Y=none GSK_RENDERER=cairo "

@@ -71,6 +71,25 @@ def challenge(desktop, connection, agent, cookie, baseline):
     return serial
 
 
+def assert_rounded_card(frame, baseline):
+    def changes(x, y):
+        return any(
+            abs(a - b) > 2 for a, b in zip(frame.pixel(x, y), baseline.pixel(x, y), strict=True)
+        )
+
+    x, y, width, height = 680, 300, 560, 480
+    horizontal = [col for col in range(x, x + width) if changes(col, y + height // 2)]
+    vertical = [row for row in range(y, y + height) if changes(x + width // 2, row)]
+    assert horizontal and vertical, "Polkit card has no visible edges"
+
+    for col in (horizontal[0], horizontal[-1]):
+        for row in (vertical[0], vertical[-1]):
+            assert not changes(col, row), (col, row)
+
+    dock = (16, 149, 51, 104)
+    assert frame.crop(*dock).max_difference(baseline.crop(*dock)) <= 2
+
+
 def response(connection, serial):
     while True:
         message = connection.receive(timeout=10)
@@ -226,7 +245,11 @@ def polkit(desktop):
                 serial = challenge(desktop, connection, destination, "cancel", idle_frame)
 
                 with deadline("Both polkit buttons must fit"):
-                    desktop.until_frame(lambda frame: complete_footer(frame, True, idle_frame))
+                    frame = desktop.until_frame(
+                        lambda frame: complete_footer(frame, True, idle_frame)
+                    )
+
+                assert_rounded_card(frame, idle_frame)
 
                 check_button_feedback(desktop, (960, 657), (760, 550))
                 desktop.pointer("move 1105 657")

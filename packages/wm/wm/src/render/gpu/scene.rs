@@ -182,7 +182,8 @@ fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> 
         return Ok(());
     }
 
-    border(frame, place.tile, clip, place.border, place.border_width)?;
+    border(frame, place.outline, clip, place.border)?;
+    focus_mark(frame, &place, clip)?;
 
     if !picture.complete() {
         return Ok(());
@@ -259,7 +260,9 @@ fn draw(
         }
     });
 
-    border(frame, place.tile, clip, color, place.border_width)?;
+    if !place.outline.rounded() {
+        border(frame, place.outline, clip, color)?;
+    }
 
     let content = place.content.clip(clip);
 
@@ -283,7 +286,7 @@ fn draw(
         place.opacity
     };
 
-    let result = if let Some(mut color) = surface.solid_pixel {
+    if let Some(mut color) = surface.solid_pixel {
         if state.effects_enabled && surface.force_opaque {
             color[3] = 255;
         }
@@ -291,13 +294,18 @@ fn draw(
         solid(frame, &place, clip, color, opacity)
     } else {
         blit(frame, surface.id, &place, clip, opacity)
-    };
+    }?;
+
+    if place.outline.rounded() {
+        border(frame, place.outline, clip, color)?;
+    }
 
     if focus {
+        focus_mark(frame, &place, clip)?;
         frame.gpu_boundary("gpu-scene-surface", surface.id);
     }
 
-    result
+    Ok(())
 }
 
 #[inline(never)]
@@ -328,21 +336,28 @@ fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.
 pub(super) fn border(
     frame: &mut Paint<'_>,
-    tile: Rect,
+    outline: crate::render::outline::Outline,
     clip: Rect,
     color: Option<[f32; 4]>,
-    width: i32,
 ) -> Result<()> {
     let Some(color) = color else {
         return Ok(());
     };
 
-    for strip in crate::render::strips(tile, width) {
-        let rect = strip.clip(clip);
-
+    outline.visit(clip, |rect| {
         if visible(rect) {
             frame.fill(area(rect), color)?;
         }
+
+        Ok(())
+    })
+}
+
+pub(super) fn focus_mark(frame: &mut Paint<'_>, place: &Placement, clip: Rect) -> Result<()> {
+    if place.border.is_some()
+        && let Some((rect, color)) = place.outline.focus_mark(clip)
+    {
+        return frame.fill(area(rect), premultiplied(color).map(|c| c * place.opacity));
     }
 
     Ok(())

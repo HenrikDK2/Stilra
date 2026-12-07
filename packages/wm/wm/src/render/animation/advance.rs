@@ -122,7 +122,8 @@ impl State {
                 if surface.border
                     && let Some(r) = drawn(surface)
                 {
-                    self.dirty.borders(r, surface.border_width());
+                    crate::render::outline::Outline::for_surface(surface, r)
+                        .damage_color(&mut self.dirty);
                 }
             }
 

@@ -23,16 +23,29 @@ from polkit_cases import call_from, response
 from pointer_feedback import assert_cursor, check_button_feedback
 from screenshot import click
 from shell_cases import CENTER, changed
-from visuals import config_edit, deadline, focus_outline, focused_bounds, outline
+from visuals import config_edit, deadline, floating_focus, focus_outline, focused_bounds, outline
 from window_tiling import FOOT, FOOT_MAP, client
+
+
+RUNNING_TILE = (16, 149, 51, 49)
+EXTRA_TILE = (16, 204, 51, 49)
 
 
 def movable_vpn(desktop, connection, agent):
     desktop.step("focus, move and cancel a VPN prompt while Foot is open")
 
     with config_edit(desktop, focus_outline), ExitStack() as stack:
+        empty_dock = desktop.until_frame(lambda _: True)
         client(stack, desktop, [*FOOT, "cat"], FOOT_MAP)
         foot = outline(desktop, "Foot did not take focus")
+
+        with deadline("Foot must appear in the dock"):
+            before_prompt = desktop.until_frame(
+                lambda frame: (
+                    frame.crop(*RUNNING_TILE).max_difference(empty_dock.crop(*RUNNING_TILE)) > 30
+                )
+            )
+
         serial = get(connection, agent, "missing", 1)
 
         with deadline("VPN prompt did not request stored secrets"):
@@ -40,6 +53,7 @@ def movable_vpn(desktop, connection, agent):
 
         prompt = outline(desktop, "VPN prompt did not take focus", lambda box: box != foot)
         left, top, right, bottom = prompt
+        prompt_frame_before_drag = desktop.until_frame(lambda shot: focused_bounds(shot) == prompt)
         terminal = (foot[0] + 8, foot[1] + 4, 420, 42)
         click(desktop, foot[0] + 40, foot[1] + 40)
         outline(desktop, "click did not refocus Foot", lambda box: box == foot)
@@ -73,6 +87,18 @@ def movable_vpn(desktop, connection, agent):
             moved = outline(
                 desktop, "heading drag did not move VPN prompt", lambda box: box[0] > left + 60
             )
+
+        frame = desktop.until_frame(lambda shot: focused_bounds(shot) == moved)
+        assert frame.crop(*EXTRA_TILE).max_difference(before_prompt.crop(*EXTRA_TILE)) <= 2, (
+            "The system dialog must stay out of the dock"
+        )
+        accent = tuple(floating_focus())
+        assert prompt_frame_before_drag.pixel((left + right) // 2, top) == accent
+        assert prompt_frame_before_drag.pixel(left, (top + bottom) // 2) == accent
+
+        for x in (left, right):
+            for y in (top, bottom):
+                assert prompt_frame_before_drag.pixel(x, y) == before_prompt.pixel(x, y), (x, y)
 
         click(desktop, moved[2] - 160, bottom - 46)
         active_path = activations(connection)

@@ -99,6 +99,8 @@ pub struct Surface {
     pub visual: Option<crate::animation::Visual>,
     pub active: bool,
     pub border: bool,
+    pub(crate) tiled_outline: bool,
+    pub(crate) outline_corners: crate::render::outline::Corners,
     /// Border colors from config and app rules.
     pub outline: wm_core::config::Outline,
     /// Border color drawn now (straight RGBA); fades between the outline colors.

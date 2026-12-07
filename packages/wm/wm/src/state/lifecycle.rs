@@ -94,6 +94,8 @@ impl State {
             visual: None,
             active: false,
             border: false,
+            tiled_outline: false,
+            outline_corners: Default::default(),
             outline: self.outline,
             border_color: self.outline.inactive,
             pending: Default::default(),

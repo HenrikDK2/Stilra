@@ -20,7 +20,7 @@ pub(crate) struct Ghost {
     buffer: Rect,
     content: Rect,
     border: Option<[u8; 4]>,
-    border_width: i32,
+    outline: crate::render::outline::Outline,
     /// Rectangle drawn by the latest frame.
     pub drawn: Option<super::Visual>,
 }
@@ -41,8 +41,14 @@ impl Ghost {
             multiplier: surface.alpha_modifier.current(),
             buffer: surface.buffer_rect(),
             content: surface.content(),
-            border: surface.border.then_some(surface.border_color),
-            border_width: surface.border_width(),
+            border: surface
+                .border
+                .then(|| crate::render::outline::Outline::color(surface)),
+            outline: crate::render::outline::Outline::for_surface(
+                surface,
+                surface.rect.unwrap_or_default(),
+            )
+            .without_mark(),
             drawn: None,
         }
     }
@@ -59,7 +65,7 @@ impl Ghost {
             buffer: self.buffer,
             content: self.content,
             border: self.border,
-            border_width: self.border_width,
+            outline: self.outline,
         }
     }
 }

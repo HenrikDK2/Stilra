@@ -183,6 +183,7 @@ scripts/journey/files_scroll.py
 scripts/journey/files_sidebar.py
 scripts/journey/files_views.py
 scripts/journey/files_zoom.py
+scripts/journey/focus_geometry.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
 scripts/journey/launch_survival.py

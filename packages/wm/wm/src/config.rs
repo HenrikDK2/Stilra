@@ -171,14 +171,16 @@ impl State {
         for surface in &mut self.surfaces {
             surface.settings = self.window.resolve(&self.apps, surface.window());
             let shown = surface.border_color;
+            let active_changed = surface.outline.active != self.outline.active;
             surface.set_outline(self.outline);
 
             // An unchanged reload draws nothing.
             if surface.border
-                && (surface.border_color != shown || inactive_changed)
+                && (surface.border_color != shown || inactive_changed || active_changed)
                 && let Some(r) = surface.rect
             {
-                self.dirty.borders(r, surface.border_width());
+                crate::render::outline::Outline::for_surface(surface, r)
+                    .damage_color(&mut self.dirty);
             }
         }
 

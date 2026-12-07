@@ -4,6 +4,26 @@ pub(super) fn image_rect(surface: &Surface) -> Rect {
     surface.buffer_rect().clip(surface.content())
 }
 
+pub(super) fn uses_rounded_outline(surface: &Surface) -> bool {
+    surface.border && !surface.tiled_outline && surface.outline_corners.rounded()
+}
+
+pub(super) fn rounded_outline(
+    frame: &mut [u8],
+    stride: usize,
+    surface: &Surface,
+    tile: Rect,
+    damage: Rect,
+) {
+    if uses_rounded_outline(surface) {
+        let outline = super::outline::Outline::for_surface(surface, tile);
+
+        if outline.rounded() {
+            outline.paint(frame, stride, damage, surface.border_color);
+        }
+    }
+}
+
 pub(super) fn clear_background(
     frame: &mut [u8],
     stride: usize,
@@ -180,18 +200,14 @@ fn paint_border<const EFFECTS: bool>(
     tile: Rect,
     damage: Rect,
 ) {
-    if surface.border {
-        let color = super::fill::premultiplied(surface.border_color);
+    let outline = super::outline::Outline::for_surface(surface, tile);
+
+    if surface.border && !outline.rounded() {
+        let rgba = super::outline::Outline::color(surface);
+        let color = super::fill::premultiplied(rgba);
 
         if color[3] < 255 {
-            super::fill::blend_strips(
-                frame,
-                stride,
-                tile,
-                damage,
-                surface.border_color,
-                surface.border_width(),
-            );
+            super::fill::blend_strips(frame, stride, tile, damage, rgba, surface.border_width());
         } else if EFFECTS {
             for edge in edges(tile, surface.border_width()) {
                 fill(frame, stride, edge.clip(damage), color)
@@ -199,6 +215,8 @@ fn paint_border<const EFFECTS: bool>(
         } else {
             clear_around(frame, stride, damage, damage.clip(surface.content()), color);
         }
+
+        outline.paint_mark(frame, stride, damage, 100);
     }
 }
 

@@ -211,11 +211,11 @@ After logout it checks the Vulkan compose stage records.
 Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 95% cadence assertion still fails.
 
-`windows` checks the focused foot outline against the default accent and
+`windows` checks the focused Foot mark against the default accent and
 checks that an accent-only config reload recolors it on both renderers at 1.15.
 `windows` cycles two tiled terminals through real Super+Tab presses at 1.15.
-Intermediate frames check that the focused outline meets the terminal content
-on all four sides and leaves no stray outline pixels during either switch.
+Intermediate frames check that the mark stays centered, the divider meets
+terminal content, and the previous mark leaves no stray pixels.
 `windows` swaps patterned foot windows and raises translucent Alacritty during
 layout animations. Vulkan checks blur against the moving tiles. Both renderers
 compare the exposed tiles and blurred backdrop with the same layout reached
@@ -309,6 +309,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
 | `surface/subsurface-role-teardown` | windows |
+| Tiled focus mark and quiet dividers, focus transfer and retile, muted floating outline and fullscreen | windows |
 | `bug/retile-outline` | windows |
 | `bug/stale-blurred-backdrop` | windows |
 | `bug/menu-hover-icons` | files-trash |
@@ -317,6 +318,8 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `bug/prompt-surface-size` | polkit |
 | `bug/nm-prompt-fields` | polkit |
 | VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
+| Rounded VPN outline meets the real dialog edges and clears its corners at 1.15 scale, the dialog stays out of the dock, and Foot remains listed | polkit |
+| PolicyKit authentication has a rounded outline at 1.15 scale and stays out of the dock | polkit |
 | VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
 | VPN username edits use runtime storage without Remember, and approved remembered edits update a saved profile and store its agent-owned password | polkit |
 | Locked noninteractive lookup returns no password, a missing service permits a one-time connection, and NetworkManager can cancel a fresh credential prompt | polkit |

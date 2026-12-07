@@ -288,6 +288,7 @@ impl State {
             crate::render::hdr_surface::import(self, index);
         }
 
+        self.update_outline_corners(index);
         self.damage_committed_surface(index);
 
         self.damage_padding(index);

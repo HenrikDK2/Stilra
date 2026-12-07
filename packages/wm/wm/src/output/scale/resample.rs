@@ -12,6 +12,22 @@ pub struct Source<'a> {
     pub ten_bit: bool,
 }
 
+impl Source<'_> {
+    /// Sample one physical pixel without allocating a destination image.
+    pub(crate) fn sample(&self, placement: &Placement, (x, y): (i32, i32)) -> [u8; 4] {
+        let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
+        let across = position(x, placement.physical.0, crop_x, crop_w);
+        let down = position(y, placement.physical.1, crop_y, crop_h);
+        let oriented = Oriented::new(self, placement.transform);
+
+        if self.ten_bit {
+            oriented.nearest(across, down)
+        } else {
+            oriented.bilinear(across, down)
+        }
+    }
+}
+
 /// Destination area `(x, y, w, h)` inside the physical image.
 pub type Area = (i32, i32, i32, i32);
 

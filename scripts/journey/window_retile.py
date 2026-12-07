@@ -2,7 +2,15 @@
 
 from contextlib import ExitStack
 
-from visuals import OUTLINE, TEST_TIME_SCALE, config_edit, deadline, focused_bounds, outline
+from visuals import (
+    DIVIDER,
+    OUTLINE,
+    TEST_TIME_SCALE,
+    config_edit,
+    deadline,
+    focused_bounds,
+    outline,
+)
 from window_tiling import FOOT, FOOT_MAP, client
 
 
@@ -146,14 +154,15 @@ gaps {
             (mid_x, top, 0, 1),
             (mid_x, bottom, 0, -1),
         )
-        expected = [tuple(OUTLINE)] * stroke + [pixels_rgb]
 
         for x, y, dx, dy in edges:
             pixels = [frame.pixel(x + dx * i, y + dy * i) for i in range(stroke + 1)]
+            color = OUTLINE if y == top else DIVIDER
+            expected = [tuple(color)] * stroke + [pixels_rgb]
             assert pixels == expected, f"outline detached at {(x, y)} in {bounds}: {pixels}"
 
-        perimeter = 2 * stroke * (right - left + bottom - top + 2 - 2 * stroke)
-        assert frame.data.count(OUTLINE) == perimeter, f"incomplete or stale outline at {bounds}"
+        mark = min(55, (right - left + 1) // 2)
+        assert frame.data.count(OUTLINE) == stroke * mark, f"missing or stale mark at {bounds}"
 
         return bounds
 

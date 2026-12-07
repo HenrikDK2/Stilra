@@ -49,9 +49,20 @@ impl State {
                 continue;
             }
 
-            let rect = self.popup_rect(s.id).filter(|_| s.mapped).map(|(_, r)| r);
+            let border = s.outline_corners.rounded();
+            let rect = self
+                .popup_rect(s.id)
+                .filter(|_| s.mapped)
+                .map(|(_, placed)| {
+                    if border {
+                        let size = s.geometry_rect();
+                        Rect::new(placed.x, placed.y, size.w, size.h).inset_by(-s.border_width())
+                    } else {
+                        placed
+                    }
+                });
 
-            if s.rect != rect {
+            if s.rect != rect || s.border != border {
                 if let Some(old) = s.rect {
                     self.dirty.add(old)
                 }
@@ -60,9 +71,8 @@ impl State {
                     self.dirty.add(new)
                 }
 
-                if let Some(s) = self.surfaces.get_mut(i) {
-                    s.rect = rect
-                }
+                self.surfaces[i].rect = rect;
+                self.surfaces[i].border = border;
             }
         }
     }
@@ -162,6 +172,8 @@ requests!(
                     parent.and_then(|p| p.data::<wl_surface::WlSurface>().cloned())
                     && let Some(w) = s.prepare(surface)
                 {
+                    w.border = false;
+                    w.tiled_outline = false;
                     w.popup = Some(Popup {
                         role,
                         parent,

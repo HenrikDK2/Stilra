@@ -7,13 +7,17 @@ from files_cases import click
 from layout_flow import FOCUS
 from visuals import (
     BLUE,
+    DIVIDER,
+    OUTLINE,
     TIMEOUT_SCALE,
     config_edit,
     deadline,
     desktop_color,
     first_map,
+    floating_focus,
     focused_bounds,
     outline,
+    outline_bounds,
 )
 from window_tiling import FOOT, FOOT_MAP, client
 
@@ -45,6 +49,12 @@ def focus_pixels(desktop):
         blue_tile = outline(
             desktop, "blue terminal did not tile", lambda box: box[2] - box[0] < 1100
         )
+        framed = desktop.until_frame(lambda frame: focused_bounds(frame) == blue_tile)
+        left, top, right, bottom = blue_tile
+        x = (left + right) // 2
+        assert outline_bounds(framed, OUTLINE) == (x - 27, top, x + 27, top + 1)
+        assert framed.pixel(x, bottom) == tuple(DIVIDER)
+        assert framed.pixel(left, (top + bottom) // 2) == tuple(DIVIDER)
         red_tile = outline(
             desktop,
             "red terminal did not take focus",
@@ -62,6 +72,9 @@ def focus_pixels(desktop):
             "red terminal did not settle at its floating size",
             lambda box: box[2] - box[0] < 800,
         )
+        framed = desktop.until_frame(lambda frame: focused_bounds(frame) == red_float)
+        assert outline_bounds(framed, OUTLINE) is None
+        assert outline_bounds(framed, floating_focus()) == red_float
         desktop.key("down:code56", "Tab", "up:code56")
         outline(desktop, "blue terminal did not take focus", lambda box: box != red_float)
         desktop.key("Super+t")
@@ -130,8 +143,18 @@ def dock_reflow(desktop, dock_x, dock_y):
 def accent_outline(desktop):
     def expect_outline(color):
         def matches(frame):
-            x = frame.width // 2
-            return frame.pixel(x, 0) == frame.pixel(x, frame.height - 1) == tuple(color)
+            margin = frame.width // 4
+            center = frame.crop(margin, 0, frame.width - margin * 2, frame.height)
+
+            if not (mark := outline_bounds(center, color)):
+                return False
+
+            left, top, right, bottom = mark
+            x = margin + (left + right) // 2
+
+            return (top, bottom, right - left + 1) == (0, 1, 55) and frame.pixel(
+                x, frame.height - 1
+            ) == tuple(DIVIDER)
 
         with deadline(f"focused foot outline did not match accent #{color.hex()}"):
             desktop.until_frame(matches)

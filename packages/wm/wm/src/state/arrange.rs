@@ -2,12 +2,15 @@ use super::*;
 
 fn damage_arrangement(
     dirty: &mut Damage,
-    surface: &Surface,
+    surface: &mut Surface,
     rect: Option<Rect>,
     border: bool,
     active: bool,
+    floating: bool,
 ) {
-    if rect != surface.rect || surface.border != border {
+    let tiled_outline = border && !floating;
+
+    if rect != surface.rect || surface.border != border || surface.tiled_outline != tiled_outline {
         for area in [surface.rect, rect].into_iter().flatten() {
             dirty.add(area);
         }
@@ -15,8 +18,10 @@ fn damage_arrangement(
         && border
         && let Some(area) = rect
     {
-        dirty.borders(area, surface.border_width());
+        crate::render::outline::Outline::for_surface(surface, area).damage_color(dirty);
     }
+
+    surface.tiled_outline = tiled_outline;
 }
 
 impl State {
@@ -95,7 +100,7 @@ impl State {
             };
             let active = focus == Some(s.id);
             let full = full.map(|(id, _)| id);
-            let border = s.layer.is_none() && s.lock.is_none() && full != Some(s.id);
+            let border = (s.top.is_some() || s.xwindow.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
             let floating = self.model.floating(s.id);
@@ -107,7 +112,7 @@ impl State {
                 raised = Some(s.id);
             }
 
-            damage_arrangement(&mut self.dirty, s, rect, border, active);
+            damage_arrangement(&mut self.dirty, s, rect, border, active, floating);
 
             if !locked
                 && let Some(kind) =

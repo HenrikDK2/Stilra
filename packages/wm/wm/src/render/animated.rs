@@ -1,7 +1,7 @@
 //! Software drawing of animated windows: the buffer scaled into its animated
 //! tile, blended at the animation's opacity, plus the border.
 
-use super::{Rect, Surface, fill::blend_strips};
+use super::{Rect, Surface, outline::Outline};
 pub(crate) use crate::animation::Visual;
 use crate::animation::nearest_samples;
 use stilra_sys::opacity::Backdrop;
@@ -22,8 +22,7 @@ pub(crate) struct Picture<'a> {
     pub content: Rect,
     /// Straight RGBA border color, if the window has a border.
     pub border: Option<[u8; 4]>,
-    /// Border width in physical pixels at the window's scale.
-    pub border_width: i32,
+    pub outline: Outline,
 }
 
 impl<'a> Picture<'a> {
@@ -41,8 +40,8 @@ impl<'a> Picture<'a> {
             multiplier: surface.alpha_modifier.current(),
             buffer: surface.buffer_rect_in(content),
             content,
-            border: surface.border.then_some(surface.border_color),
-            border_width: surface.border_width(),
+            border: surface.border.then(|| Outline::color(surface)),
+            outline: Outline::for_surface(surface, base),
         }
     }
 
@@ -66,7 +65,7 @@ impl<'a> Picture<'a> {
     /// between the inner edges of the base and animated tiles.
     fn content_space(&self, visual: Visual) -> (Rect, Rect) {
         if visual.stretch && self.border.is_some() {
-            (self.content, visual.tile.inset_by(self.border_width))
+            (self.content, visual.tile.inset_by(self.outline.width()))
         } else {
             (visual.base, visual.tile)
         }
@@ -114,7 +113,7 @@ pub(crate) struct Placement {
     pub opacity: f32,
     /// Premultiplied RGBA border color.
     pub border: Option<[f32; 4]>,
-    pub border_width: i32,
+    pub(super) outline: Outline,
 }
 
 impl Placement {
@@ -129,7 +128,7 @@ impl Placement {
                 image: picture.buffer,
                 opacity: 1.0,
                 border: picture.border.map(|color| premultiplied(color, 1.0)),
-                border_width: picture.border_width,
+                outline: picture.outline,
             });
         };
 
@@ -156,7 +155,7 @@ impl Placement {
             image,
             opacity,
             border: picture.border.map(|color| premultiplied(color, opacity)),
-            border_width: picture.border_width,
+            outline: picture.outline.animated(visual),
         }
     }
 }
@@ -213,14 +212,9 @@ fn paint_picture<const GHOST: bool>(
 
     if let Some(color) = picture.border {
         let alpha = (u16::from(color[3]) * u16::from(opacity) / 100) as u8;
-        blend_strips(
-            frame,
-            stride,
-            visual.tile,
-            damage,
-            [color[0], color[1], color[2], alpha],
-            picture.border_width,
-        );
+        let outline = picture.outline.animated(visual);
+        outline.paint(frame, stride, damage, [color[0], color[1], color[2], alpha]);
+        outline.paint_mark(frame, stride, damage, opacity);
     }
 
     let (source, target) = picture.paint_rects(visual);
