@@ -79,13 +79,48 @@ impl AtomicWrite {
         self.publish(fill, |temporary, path| fs::rename(temporary, path))
     }
 
+    /// Publish at the target, or append ` (2)`, ` (3)`, and so on before
+    /// the extension if the target already exists.
+    /// Existing files are left untouched, even when writers race.
+    pub fn write_numbered(self, bytes: &[u8]) -> io::Result<PathBuf> {
+        self.publish(
+            |file| file.write_all(bytes),
+            |temporary, base| {
+                let mut candidate = base.to_owned();
+
+                for number in 2u64.. {
+                    match stilra_sys::rename::exclusive(temporary, &candidate) {
+                        Ok(()) => return Ok(candidate),
+                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                            let mut name = base
+                                .file_stem()
+                                .ok_or(io::ErrorKind::InvalidInput)?
+                                .to_owned();
+                            name.push(format!(" ({number})"));
+
+                            if let Some(extension) = base.extension() {
+                                name.push(".");
+                                name.push(extension);
+                            }
+
+                            candidate.set_file_name(name);
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+
+                unreachable!()
+            },
+        )
+    }
+
     /// Write and flush a temporary file before publishing it with `install`.
     /// The installer must move the temporary file on success.
-    pub fn publish(
+    pub fn publish<T>(
         self,
         fill: impl FnOnce(&mut File) -> io::Result<()>,
-        install: impl FnOnce(&Path, &Path) -> io::Result<()>,
-    ) -> io::Result<()> {
+        install: impl FnOnce(&Path, &Path) -> io::Result<T>,
+    ) -> io::Result<T> {
         let parent = match self.path.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),

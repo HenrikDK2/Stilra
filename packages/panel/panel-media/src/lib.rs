@@ -19,7 +19,7 @@ use stilra_dbus::{
 };
 
 pub use stilra_mpris::{Playback, Player, Transport};
-pub use stilra_pulse::{Audio, AudioCommand, Endpoint};
+pub use stilra_pulse::{Audio, AudioCommand, Endpoint, VolumeRounding, volume_percent, volume_raw};
 
 const ERROR_UNKNOWN_INTERFACE: &str = "org.freedesktop.DBus.Error.UnknownInterface";
 

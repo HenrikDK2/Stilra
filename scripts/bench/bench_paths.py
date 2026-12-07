@@ -10,6 +10,7 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1]
 SEARCH_DIRECTORIES = (
     SCRIPTS / "lib",
+    SCRIPTS.parent / "libs/support/profile",
     SCRIPTS / "fixtures",
     SCRIPTS.parent / "packages/wm/wm-bench/src",
 )

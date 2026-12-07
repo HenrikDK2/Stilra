@@ -7,7 +7,7 @@ mod snapshot;
 mod source_mute;
 mod wire;
 pub use link::{AudioEvent, LazyClient, Link};
-pub use snapshot::{Audio, Endpoint};
+pub use snapshot::{Audio, Endpoint, VolumeRounding, volume_percent, volume_raw};
 use std::{
     collections::HashMap,
     env, fs, io,

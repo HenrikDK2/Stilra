@@ -25,6 +25,33 @@ pub(crate) fn blend_row(image: &Image, row: usize, column: usize, pixels: &mut [
     }
 }
 
+/// Maximum pixels per encoded cursor span. Scratch stays on the stack.
+pub(crate) const SPAN_PIXELS: usize = 64;
+
+/// Blend a little-endian XRGB span from a source frame or in place.
+#[inline]
+pub(crate) fn blend_le_span(
+    output: &mut [u8],
+    under: Option<&[u8]>,
+    blend: impl FnOnce(&mut [u32]),
+) {
+    let mut scratch = [0u32; SPAN_PIXELS];
+    let pixels = &mut scratch[..output.len() / 4];
+
+    for (pixel, bytes) in pixels
+        .iter_mut()
+        .zip(under.unwrap_or(output).as_chunks::<4>().0)
+    {
+        *pixel = u32::from_le_bytes(*bytes);
+    }
+
+    blend(pixels);
+
+    for (bytes, pixel) in output.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+        *bytes = pixel.to_le_bytes();
+    }
+}
+
 pub(crate) fn blend_pixel(pixel: &mut u32, over: u32) {
     let alpha = over >> 24;
 

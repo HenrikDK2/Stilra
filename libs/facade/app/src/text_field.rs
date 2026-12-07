@@ -11,6 +11,68 @@ use crate::{
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
+/// Preference order for plain text offers, with explicit UTF-8 first.
+///
+/// ```
+/// use stilra_app::text_field::TextMime;
+/// assert!(TextMime::parse("text/plain") == Some(TextMime::Plain));
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TextMime {
+    Plain,
+    LegacyUtf8,
+    Utf8,
+}
+
+impl TextMime {
+    /// Offer order, from most to least preferred.
+    pub const ALL: [Self; 3] = [Self::Utf8, Self::LegacyUtf8, Self::Plain];
+
+    /// Recognize a supported plain-text offer.
+    pub fn parse(mime: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|offered| offered.name() == mime)
+    }
+
+    /// Wayland MIME name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Plain => "text/plain",
+            Self::LegacyUtf8 => "UTF8_STRING",
+            Self::Utf8 => "text/plain;charset=utf-8",
+        }
+    }
+}
+
+/// A plain-text clipboard shortcut, independent of the Wayland data device.
+///
+/// ```
+/// use stilra_app::{text_field::ClipboardCommand, wl::KeyMods};
+/// let command = ClipboardCommand::for_key(u32::from(b'v'), KeyMods::CTRL);
+/// assert!(command == Some(ClipboardCommand::Paste));
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ClipboardCommand {
+    Copy,
+    Cut,
+    Paste,
+}
+
+impl ClipboardCommand {
+    /// Recognize Ctrl+C/X/V using the caller's key symbol and seat modifiers.
+    pub fn for_key(sym: u32, mods: crate::wl::KeyMods) -> Option<Self> {
+        if !mods.ctrl() || mods.alt() || mods.logo() || mods.shift() {
+            return None;
+        }
+
+        match sym {
+            0x63 => Some(Self::Copy),
+            0x78 => Some(Self::Cut),
+            0x76 => Some(Self::Paste),
+            _ => None,
+        }
+    }
+}
+
 /// Route a Wayland pointer event to the last painted field bounds.
 pub fn pointer(
     edit: &mut TextEdit<impl TextStorage>,

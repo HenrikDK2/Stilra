@@ -124,6 +124,7 @@ def start_frontend(stack, env, child, *, activate=False):
 SESSION = "org.freedesktop.portal.Session"
 MONITOR = 1
 WINDOW = 2
+CURSOR_EMBEDDED = 2
 CURSOR_METADATA = 4
 PERSISTENT = 2
 
@@ -131,7 +132,7 @@ PERSISTENT = 2
 def start_cast(desktop, cast, source, token):
     options = {
         "types": ("u", source),
-        "cursor_mode": ("u", CURSOR_METADATA),
+        "cursor_mode": ("u", CURSOR_EMBEDDED if source == MONITOR else CURSOR_METADATA),
         "multiple": ("b", False),
         "persist_mode": ("u", PERSISTENT),
     }
@@ -221,7 +222,8 @@ def redraw_files(desktop, lines):
     desktop.key("Ctrl+l")
     changed = frame_value(lines, "hash", initial)
     desktop.key("Escape")
-    frame_value(lines, "hash", changed)
+
+    return frame_value(lines, "hash", changed)
 
 
 def exercise_window(desktop, lines, size):
@@ -334,7 +336,14 @@ def share_window(desktop):
                         exercise_window(desktop, lines, size)
                     elif not restore:
                         desktop.step("redraw Files while sharing the monitor")
-                        redraw_files(desktop, lines)
+                        before = redraw_files(desktop, lines)
+                        desktop.step("move the embedded cursor over the shared wallpaper")
+                        desktop.pointer("move 1450 800")
+                        first = frame_value(lines, "hash", before)
+                        desktop.pointer("move 1600 850")
+                        second = frame_value(lines, "hash", first)
+                        desktop.pointer("move 1450 800")
+                        assert frame_value(lines, "hash", second) == first
                     else:
                         frame_value(lines, "size", "0")
 

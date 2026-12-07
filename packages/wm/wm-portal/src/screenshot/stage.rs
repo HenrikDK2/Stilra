@@ -3,7 +3,6 @@
 use super::{
     Env, Outcome, Screenshots,
     job::{Origin, Stage},
-    save,
 };
 
 use crate::{
@@ -72,7 +71,10 @@ impl Screenshots {
 
         for done in finished {
             let outcome = match done.result {
-                Ok(path) => Outcome::Saved(save::file_uri(&path)),
+                Ok(path) => Outcome::Saved(format!(
+                    "file://{}",
+                    stilra_os::file_uri::encode_path(&path)
+                )),
                 Err(error) => {
                     stilra_log::warn!("app", "wm-portal: screenshot not saved: {error}");
                     Outcome::Failed

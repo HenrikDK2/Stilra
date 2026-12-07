@@ -25,7 +25,7 @@ use crate::{
     wl::KeyEvent,
 };
 
-const TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
+use super::{ClipboardCommand, TextMime};
 
 /// Plain-text selection for a client with a Wayland seat.
 ///
@@ -103,7 +103,7 @@ impl Clipboard {
         Ok(self
             .transfer
             .ready()?
-            .and_then(|(token, data)| data.ok().map(|bytes| Paste { token, bytes })))
+            .and_then(|(token, data)| data.ok().map(|bytes| Paste::new(token, bytes))))
     }
 
     pub fn watch<D: ClipboardClient + 'static>(
@@ -144,12 +144,12 @@ impl Clipboard {
         (sym, mods): (u32, crate::wl::KeyMods),
         export: bool,
     ) -> bool {
-        if !mods.ctrl() || mods.alt() || mods.logo() || mods.shift() {
+        let Some(command) = ClipboardCommand::for_key(sym, mods) else {
             return false;
-        }
+        };
 
-        match sym {
-            0x63 | 0x78 => {
+        match command {
+            ClipboardCommand::Copy | ClipboardCommand::Cut => {
                 let selected = edit.selected_text();
 
                 if export && !selected.is_empty() {
@@ -157,28 +157,27 @@ impl Clipboard {
                         .manager
                         .create_data_source(queue, Arc::from(selected.as_bytes()));
 
-                    for mime in TYPES {
-                        source.offer(mime.into());
+                    for mime in TextMime::ALL {
+                        source.offer(mime.name().into());
                     }
 
                     self.device.set_selection(Some(&source), serial);
                 }
 
-                if sym == 0x78 && !edit.selection().is_empty() {
+                if command == ClipboardCommand::Cut && !edit.selection().is_empty() {
                     edit.replace("");
                     edit.restart_caret(stilra_wlclient::monotonic_ns());
                 }
             }
-            0x76 => {
+            ClipboardCommand::Paste => {
                 if let Some((offer, mime)) = self.selection.as_ref().and_then(|offer| {
-                    let kind = *offer.data::<Mutex<Option<usize>>>()?.lock().ok()?;
-                    Some((offer, TYPES[kind?]))
+                    let kind = *offer.data::<Mutex<Option<TextMime>>>()?.lock().ok()?;
+                    Some((offer, kind?.name()))
                 }) && let Ok(fd) = self.transfer.receive(edit.begin_paste())
                 {
                     offer.receive(mime.into(), fd.as_fd());
                 }
             }
-            _ => return false,
         }
 
         true
@@ -196,6 +195,11 @@ pub struct Paste {
 }
 
 impl Paste {
+    /// Wrap bytes read for the token returned by `TextEdit::begin_paste`.
+    pub fn new(token: u64, bytes: Vec<u8>) -> Self {
+        Self { token, bytes }
+    }
+
     pub fn apply(&self, edit: &mut TextEdit<impl TextStorage>) -> bool {
         self.apply_if(edit, |_| true, usize::MAX)
     }
@@ -248,11 +252,11 @@ impl<D> Dispatch<WlDataDevice, (), D> for Clipboard
 where
     D: ClipboardClient
         + Dispatch<WlDataDevice, ()>
-        + Dispatch<WlDataOffer, Mutex<Option<usize>>>
+        + Dispatch<WlDataOffer, Mutex<Option<TextMime>>>
         + 'static,
 {
     event_created_child!(D, WlDataDevice, [
-        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, Mutex::<Option<usize>>::default())
+        wl_data_device::EVT_DATA_OFFER_OPCODE => (WlDataOffer, Mutex::<Option<TextMime>>::default())
     ]);
 
     fn event(
@@ -281,22 +285,22 @@ where
     }
 }
 
-impl<D: Dispatch<WlDataOffer, Mutex<Option<usize>>> + 'static>
-    Dispatch<WlDataOffer, Mutex<Option<usize>>, D> for Clipboard
+impl<D: Dispatch<WlDataOffer, Mutex<Option<TextMime>>> + 'static>
+    Dispatch<WlDataOffer, Mutex<Option<TextMime>>, D> for Clipboard
 {
     fn event(
         _: &mut D,
         _: &WlDataOffer,
         event: wl_data_offer::Event,
-        mime: &Mutex<Option<usize>>,
+        mime: &Mutex<Option<TextMime>>,
         _: &Connection,
         _: &QueueHandle<D>,
     ) {
         if let wl_data_offer::Event::Offer { mime_type } = event
-            && let Some(index) = TYPES.iter().position(|kind| *kind == mime_type)
+            && let Some(offered) = TextMime::parse(&mime_type)
         {
             let mut mime = mime.lock().unwrap();
-            *mime = Some(mime.map_or(index, |previous| previous.min(index)));
+            *mime = (*mime).max(Some(offered));
         }
     }
 }
@@ -314,7 +318,7 @@ impl<D: ClipboardClient + Dispatch<WlDataSource, Arc<[u8]>> + 'static>
     ) {
         match event {
             wl_data_source::Event::Send { mime_type, fd }
-                if TYPES.contains(&mime_type.as_str()) =>
+                if TextMime::parse(&mime_type).is_some() =>
             {
                 if let Some(clipboard) = model.text_clipboard() {
                     let _ = clipboard.transfer.send(fd, bytes.clone());
@@ -339,7 +343,7 @@ macro_rules! delegate_text_clipboard {
         ] => $crate::text_field::Clipboard);
         $crate::wl::wayland_client::delegate_dispatch!($model: [
             $crate::wl::wayland_client::protocol::wl_data_offer::WlDataOffer:
-                std::sync::Mutex<Option<usize>>
+                std::sync::Mutex<Option<$crate::text_field::TextMime>>
         ] => $crate::text_field::Clipboard);
         $crate::wl::wayland_client::delegate_dispatch!($model: [
             $crate::wl::wayland_client::protocol::wl_data_source::WlDataSource: std::sync::Arc<[u8]>

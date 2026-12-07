@@ -101,6 +101,7 @@ with arrows, and filters and shares with Enter. It checks that Options shows
 focus rings for keyboard navigation and exercises Screens, the region tool,
 and Cancel.
 It checks that opening and closing the Files location field updates a monitor stream.
+It checks window cursor metadata and monitor frame pixels as the embedded cursor moves.
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.
 

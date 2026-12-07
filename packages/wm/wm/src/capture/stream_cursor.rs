@@ -13,7 +13,7 @@ use super::{
     target::Target,
 };
 
-use crate::backend::sprite::{blend_pixel, blend_row};
+use crate::backend::sprite::{SPAN_PIXELS, blend_le_span, blend_pixel, blend_row};
 use crate::handlers::share::protocol::{
     wm_share_session_v1::WmShareSessionV1, wm_share_v1::CursorMode,
 };
@@ -26,9 +26,6 @@ use std::{
 use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
-
-/// Pixels blended per step, so a draw allocates nothing.
-const CHUNK: usize = 64;
 
 /// Largest cursor image side `cursor_image` carries; larger images count as hidden.
 const MAX_SIDE: u32 = 256;
@@ -244,36 +241,25 @@ pub(crate) fn draw_in_slot(target: &Target, damage: &FrameDamage, draw: &Draw) -
         let mut x = clipped.x;
 
         while x < clipped.x + clipped.w {
-            let count = ((clipped.x + clipped.w - x) as usize).min(CHUNK);
-            let mut bytes = [0u8; CHUNK * BYTES_PER_PIXEL];
-            let mut pixels = [0u32; CHUNK];
+            let count = ((clipped.x + clipped.w - x) as usize).min(SPAN_PIXELS);
+            let mut bytes = [0u8; SPAN_PIXELS * BYTES_PER_PIXEL];
             let span = &mut bytes[..count * BYTES_PER_PIXEL];
 
             target.read_span(x, y, span)?;
+            blend_le_span(span, None, |pixels| {
+                if native {
+                    blend_row(image, row, (x - sprite.x) as usize, pixels);
+                } else {
+                    let source_row = scaled(row as i32, image.height as i32, sprite.h) as usize;
+                    let start = source_row * image.width as usize;
 
-            for (pixel, chunk) in pixels.iter_mut().zip(span.as_chunks::<4>().0) {
-                *pixel = u32::from_le_bytes(*chunk);
-            }
-
-            let pixels = &mut pixels[..count];
-
-            if native {
-                blend_row(image, row, (x - sprite.x) as usize, pixels);
-            } else {
-                let source_row = scaled(row as i32, image.height as i32, sprite.h) as usize;
-                let start = source_row * image.width as usize;
-
-                for (offset, pixel) in pixels.iter_mut().enumerate() {
-                    let column = x - sprite.x + offset as i32;
-                    let source = scaled(column, image.width as i32, sprite.w) as usize;
-                    blend_pixel(pixel, image.pixels[start + source]);
+                    for (offset, pixel) in pixels.iter_mut().enumerate() {
+                        let column = x - sprite.x + offset as i32;
+                        let source = scaled(column, image.width as i32, sprite.w) as usize;
+                        blend_pixel(pixel, image.pixels[start + source]);
+                    }
                 }
-            }
-
-            for (chunk, pixel) in span.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
-                *chunk = pixel.to_le_bytes();
-            }
-
+            });
             target.write_span(x, y, span)?;
             x += count as i32;
         }

@@ -1,6 +1,6 @@
 use std::{
     error::Error,
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
     sync::mpsc,
     thread::{self, JoinHandle},
@@ -89,32 +89,7 @@ pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
         "Screenshot from {}",
         stilra_time::LocalTime::now().file_stamp()
     );
-    let base = folder.join(format!("{stem}.png"));
-    let mut saved = None;
-    AtomicWrite::private(&base).publish(
-        |file| file.write_all(bytes),
-        |temporary, base| {
-            for number in 1.. {
-                let path = if number == 1 {
-                    base.to_owned()
-                } else {
-                    folder.join(format!("{stem} ({number}).png"))
-                };
-
-                match stilra_sys::rename::exclusive(temporary, &path) {
-                    Ok(()) => {
-                        saved = Some(path);
-                        return Ok(());
-                    }
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                    Err(error) => return Err(error),
-                }
-            }
-
-            unreachable!()
-        },
-    )?;
-    let path = saved.expect("published screenshot");
+    let path = AtomicWrite::private(folder.join(format!("{stem}.png"))).write_numbered(bytes)?;
     notify("Screenshot saved", &path.to_string_lossy());
 
     Ok(path)
