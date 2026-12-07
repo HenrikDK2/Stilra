@@ -64,15 +64,22 @@ def status_point(x, from_bottom):
 
 
 def dashboard_controls(desktop, closed, audio):
-    desktop.step("show full battery charge and update CPU and RAM in the dashboard")
-    check_button_feedback(desktop, (41, 985), (77, 985))
-    open_drawer(desktop)
-    changed(desktop, DRAWER, closed)
+    desktop.step("prime CPU on tray approach and show full battery charge and resource updates")
     # The dashboard is bottom anchored. Its rows are measured in logical
     # pixels and compositor frames and pointer events use physical pixels.
     bottom = 1080 / 1.15
     top = bottom - (14 + 40 + 2 * 48 + 3 * 60 + 68 + 48 + 14)
-    resource_readings(desktop, round((top + 14) * 1.15))
+
+    def show_drawer():
+        open_drawer(desktop)
+        changed(desktop, DRAWER, closed)
+
+    resource_readings(
+        desktop,
+        round((top + 14) * 1.15),
+        lambda: desktop.pointer("move 41 985"),
+        show_drawer,
+    )
 
     desktop.step("change dashboard volume and brightness")
 
@@ -116,6 +123,12 @@ def dashboard_controls(desktop, closed, audio):
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.key("Escape")
+    desktop.golden(DRAWER, closed, tolerance=12)
+    check_button_feedback(desktop, (41, 985), (470, 830))
+    desktop.until_frame(
+        lambda frame: frame.crop(*DRAWER).max_difference(closed) <= 12,
+        trigger=lambda: desktop.pointer("move 470 830"),
+    )
 
 
 def drag_dashboard_slider(desktop, x, y):

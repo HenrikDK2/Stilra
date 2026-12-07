@@ -274,7 +274,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/password-caret` | polkit |
 | `bug/greeter-password-selection` | greeter-login |
 | `bug/battery-full-charge-label` | panel-dashboard |
-| `panel/resource-readings` | panel-dashboard |
+| Prime CPU on tray approach and display real delta, full battery and mixed CPU/RAM updates | panel-dashboard |
 | `bug/lock-password-selection` | lock |
 | `bug/text-field-selection` | polkit |
 | `bug/shortcut-search-selection` | portal |
