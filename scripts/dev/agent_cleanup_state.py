@@ -84,6 +84,25 @@ def live_agent_rows(path, workspace):
     return live_agents(related(paseo("ls", "--global", "--all"), path, workspace))
 
 
+def owner_row(rows, owner):
+    """The assignment owner among live agents, or None.
+
+    Other live agents may share the workspace only when the owner started them, such as an
+    independent reviewer; session review covers them and workspace archive closes them.
+    """
+    live = live_agents(rows)
+    owned = [row for row in live if row["id"] == owner]
+
+    if len(owned) != 1 or any(
+        paseo("inspect", row["id"]).get("ParentAgentId") != owner
+        for row in live
+        if row["id"] != owner
+    ):
+        return None
+
+    return owned[0]
+
+
 def idle(agent):
     return (
         not agent["archivedAt"]
@@ -271,14 +290,17 @@ def candidate(branch, record, snapshot):
 
     matches = related(snapshot.workspaces, path, workspace)
     history = related(snapshot.agents, path, workspace)
-    owners = live_agents(history)
 
-    if not matches:
-        require(record["archiving"] and not owners, "workspace absent without archive confirmation")
-        owners = [agent for agent in history if agent["id"] == record["agent"]]
+    if matches:
+        agent = owner_row(history, record["agent"])
+    else:
+        require(
+            record["archiving"] and not live_agents(history),
+            "workspace absent without archive confirmation",
+        )
+        agent = next((row for row in history if row["id"] == record["agent"]), None)
 
-    require(len(owners) == 1, f"assignment requires one client owner; found {len(owners)}")
-    agent = owners[0]
+    require(agent, "assignment needs its owner; other live agents must be ones it started")
     require(
         agent["id"] == record["agent"] and agent["workspaceId"] == workspace and under(agent, path),
         "client agent identity changed",

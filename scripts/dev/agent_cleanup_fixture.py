@@ -123,3 +123,38 @@ def assert_lead_delivery(private):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+def assert_helper_ownership(private):
+    """A reviewer the owner started keeps the assignment managed; an unrelated agent does not."""
+    repo = private / "project"
+    project = pase("project", "ls", cwd=repo)[0]["projectId"]
+    saved = os.environ.get("PASEO_AGENT_ID")
+
+    try:
+        for name, started_by_owner in (("helper", True), ("stranger", False)):
+            workspace, path = fixture(repo, project, name)
+            (owner,) = [row for row in pase("ls", cwd=path) if row["workspaceId"] == workspace]
+            os.environ.pop("PASEO_AGENT_ID", None)
+
+            if started_by_owner:
+                os.environ["PASEO_AGENT_ID"] = owner["id"]
+
+            start_agent(workspace, path, "Review the change")
+            os.environ["PASEO_AGENT_ID"] = owner["id"]
+            command("just", "handoff-ready", cwd=path)
+            os.environ.pop("PASEO_AGENT_ID")
+            ref = f"refs/stilra/assignments/test/{name}"
+            registered = command("git", "cat-file", "-e", ref, cwd=repo, check=False)
+            assert (registered.returncode == 0) == started_by_owner, name
+
+            if started_by_owner:
+                sha = command("git", "rev-parse", "HEAD", cwd=path).stdout.strip()
+                review_sessions(repo, workspace, name, sha)
+                command("just", "handoff-verified", f"test/{name}", sha, sha, cwd=repo)
+                assert_state(repo, workspace, path, name, present=False)
+    finally:
+        os.environ.pop("PASEO_AGENT_ID", None)
+
+        if saved is not None:
+            os.environ["PASEO_AGENT_ID"] = saved

@@ -25,6 +25,7 @@ from agent_cleanup_state import (
     idle,
     inventory,
     live_agent_rows,
+    owner_row,
     native_worktree,
     oid,
     paseo,
@@ -63,14 +64,12 @@ def register(branch, sha, evidence=None):
 
     workspace = rows[0]["workspaceId"]
     agents = live_agent_rows(path, workspace)
-
-    if len(agents) != 1:
-        return False
-
-    agent = agents[0]
+    owner = os.environ.get("PASEO_AGENT_ID") or (agents[0]["id"] if len(agents) == 1 else None)
+    agent = owner_row(agents, owner)
 
     if (
-        agent["workspaceId"] != workspace
+        agent is None
+        or agent["workspaceId"] != workspace
         or not under(agent, path)
         or agent["id"] != os.environ.get("PASEO_AGENT_ID", agent["id"])
         or workspace != os.environ.get("PASEO_WORKSPACE_ID", workspace)

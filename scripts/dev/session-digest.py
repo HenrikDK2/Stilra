@@ -8,7 +8,9 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from agent_cleanup_state import RECORD, git, paseo, related
+from agent_cleanup_state import RECORD, git, paseo, related, worktrees
+
+ENTRY_LIMIT = 6000
 
 
 def compact(value, limit=200):
@@ -121,8 +123,22 @@ def summarize(items):
     show_leads(items, limit=4)
 
 
+def assignment(branch):
+    """The handoff record, or the branch's live worktree when no handoff registered."""
+    if git("for-each-ref", "--format=%(objectname)", RECORD + branch):
+        return json.loads(git("cat-file", "blob", RECORD + branch))
+
+    target = "refs/heads/" + branch
+    paths = [path for path, entry in worktrees().items() if entry.get("branch") == target]
+
+    if not paths:
+        raise ValueError(f"no handoff record or worktree for {branch}")
+
+    return {"path": str(paths[0]), "workspace": None, "sha": git("rev-parse", target)}
+
+
 def main(branch, agent_id=None, entry=None):
-    record = json.loads(git("cat-file", "blob", RECORD + branch))
+    record = assignment(branch)
     rows = related(paseo("ls", "--global", "--all"), Path(record["path"]), record["workspace"])
 
     if agent_id:
@@ -159,14 +175,12 @@ def main(branch, agent_id=None, entry=None):
         print(f"[{index}] {event['type']} {event.get('name', '')} {event.get('status', '')}")
 
         if event["type"] != "reasoning":
-            print(
-                compact(
-                    event.get("text") or detail.get("command") or detail.get("label") or "", 500
-                )
-            )
+            # One requested entry prints in full (bounded) so its findings need no raw-log reread.
+            body = event.get("text") or detail.get("command") or detail.get("label") or ""
+            print(str(body)[:ENTRY_LIMIT])
 
             if event.get("error"):
-                print(compact(event["error"]))
+                print(compact(event["error"], 400))
 
 
 if __name__ == "__main__":

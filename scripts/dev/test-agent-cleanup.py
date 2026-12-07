@@ -10,6 +10,7 @@ import shutil
 import tempfile
 
 from agent_cleanup_fixture import (
+    assert_helper_ownership,
     assert_lead_delivery,
     assert_state,
     command,
@@ -328,6 +329,7 @@ if __name__ == "__main__":
             command(cli, "start", "--timeout", "25")
             exercise(private)
             exercise_adoption(private)
+            assert_helper_ownership(private)
         finally:
             command(cli, "daemon", "stop")
         print("Assignment cleanup integration passed")

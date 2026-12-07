@@ -64,7 +64,7 @@ Prefix `nix develop -c`.
 - All tests and headless runs use scripts/dev/sandbox. Allow renderD* and read-only DRM/PCI sysfs for Mesa; isolate HOME, sessions, card*, input and uinput.
 - Journey fails on the first unexpected warn/error log line.
 
-- Exercise real apps with real input through greeter, login and session. Use the same host and VM journey (real greetd/PAM in VM). Assert visible frames, files, process state and logs. Every bug adds a failing-first interaction to an existing flow.
+- Exercise real apps with real input through greeter, login and session. Use the same host and VM journey (real greetd/PAM in VM). Assert visible frames, files, process state and logs. Every bug adds a failing-first interaction to an existing flow. Prove failing-first by breaking the asserted behavior in product code, then reverting; a broken setup, config key or launch proves nothing. Each assertion must fail on frames that lack the target state. When a race cannot be forced, say so in the commit.
 - Every new feature or behavior change adds or updates real journey steps in the same branch; keep the journey coverage map current.
 - Reserve unit tests for pure parsers, codecs and math hard to exercise interactively. Cover empty, maximum, malformed, boundary and unusual encodings.
 - Synthetic clients only for protocol paths no real app reaches; say why. Assert order/exact traces only if specified.
