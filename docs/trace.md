@@ -30,6 +30,18 @@ Version 1 changes are additive. Readers ignore unknown fields and record kinds. 
 
 Timed and rolling captures bind same-boot tails within the requested interval, trim records outside it, and publish them as sidecars. When a live export and an exit tail carry the same PID and start ticks, the live export takes precedence. Captures keep copies, so offline analysis does not depend on spool retention.
 
+## Seams
+
+The collector writes `capture.json` with `capture_id`, `boot_id`, `clock_domain`
+and `schema_version`, plus `wm_pid` and `process_start_ticks` from the compositor export. Chrome
+exports carry `processId`, `processStartTicks` and a `profile` object with
+clock provenance, window endpoints, lane exhaustion and snapshot copy time.
+
+Register offline analyzers in `stilra_profile.report.ANALYZERS` with their
+required compositor event kinds and a callback accepting the directory,
+grouped events, capture, session, native coverage and decoded frames.
+Write each analyzer's sidecar before the report indexes the evidence.
+
 ## Legacy event stream
 
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.

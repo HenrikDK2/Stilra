@@ -69,6 +69,13 @@ impl FlushOnExit {
         fs::create_dir_all(&directory)?;
         let pid = std::process::id();
         let start = process_start_ticks()?;
+        let process = contract::Process {
+            pid,
+            process_start_ticks: start,
+            tid: None,
+            thread_start_ticks: None,
+        };
+
         let boot = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
         let exited = monotonic_ns();
         let snapshot = stop();
@@ -80,11 +87,21 @@ impl FlushOnExit {
             .open(directory.join(".lock"))?;
         lock.lock()?;
 
-        let mut files: Vec<_> = fs::read_dir(&directory)?
-            .filter_map(Result::ok)
-            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "trace"))
-            .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
-            .collect();
+        let mut files = Vec::new();
+
+        for entry in fs::read_dir(&directory)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+
+            if name.starts_with('.') && name.contains(".trace.tmp-") {
+                // A writer can leave one temporary file if killed before rename.
+                fs::remove_file(entry.path())?;
+            } else if name.ends_with(".trace") {
+                files.push((entry.metadata()?.modified()?, entry.path()));
+            }
+        }
+
         files.sort_unstable();
         let evict = files.len().saturating_sub(FILE_LIMIT - 1);
 
@@ -93,19 +110,12 @@ impl FlushOnExit {
         }
 
         let target = directory.join(format!("{component}-{pid}-{start}.trace"));
+
         AtomicWrite::private(target)
             .without_sync()
             .write_with(|out| {
                 let mut out = BufWriter::new(out);
-                write_tail(
-                    &mut out,
-                    &snapshot,
-                    component,
-                    pid,
-                    start,
-                    boot.trim(),
-                    exited,
-                )?;
+                write_tail(&mut out, &snapshot, component, process, boot.trim(), exited)?;
                 out.flush()
             })
     }
@@ -115,12 +125,16 @@ fn write_tail(
     out: &mut impl Write,
     snapshot: &Snapshot,
     component: &str,
-    pid: u32,
-    start: u64,
+    process: contract::Process,
     boot: &str,
     exited: u64,
 ) -> io::Result<()> {
     let samples = snapshot.samples();
+    let contract::Process {
+        pid,
+        process_start_ticks: start,
+        ..
+    } = process;
     let first = samples.len().saturating_sub(RECORD_LIMIT);
     let tail = &samples[first..];
     let dropped = tail
@@ -129,6 +143,7 @@ fn write_tail(
         .count();
     let overwritten = snapshot.overwritten().saturating_add(first);
     let exhausted = snapshot.dropped();
+
     let status = if dropped > 0 || overwritten > 0 || exhausted > 0 {
         "partial"
     } else {
@@ -136,10 +151,20 @@ fn write_tail(
     };
     write!(
         out,
-        r#"{{"schema_version":{},"clock_domain":"{}","capture_id":null,"boot_id":"{boot}","source":"{component}","pid":{pid},"process_start_ticks":{start},"exit_ns":{exited},"coverage":{{"exit_ring":{{"status":"{status}","loss":{{"dropped":{dropped},"overwritten":{overwritten},"lane_exhausted":{exhausted}}}"#,
+        r#"{{"schema_version":{},"clock_domain":"{}","capture_id":null,"boot_id":"{boot}","#,
         contract::SCHEMA_VERSION,
         contract::CLOCK_DOMAIN,
     )?;
+    write!(
+        out,
+        r#""source":"{component}","pid":{pid},"process_start_ticks":{start},"exit_ns":{exited},"#,
+    )?;
+    write!(out, r#""coverage":{{"exit_ring":{{"status":"{status}","#)?;
+    write!(
+        out,
+        r#""loss":{{"dropped":{dropped},"overwritten":{overwritten},"#,
+    )?;
+    write!(out, r#""lane_exhausted":{exhausted}}}"#)?;
 
     if status == "partial" {
         out.write_all(br#","reason":"exit ring lost observations""#)?;
@@ -171,7 +196,11 @@ fn write_tail(
         let [arg0, arg1, arg2, arg3] = sample.args;
         write!(
             out,
-            r#","args":{{"arg0":{arg0},"arg1":{arg1},"arg2":{arg2},"arg3":{arg3},"lane":{},"counter":{}}}}}"#,
+            r#","args":{{"arg0":{arg0},"arg1":{arg1},"arg2":{arg2},"arg3":{arg3},"#,
+        )?;
+        write!(
+            out,
+            r#""lane":{},"counter":{}}}}}"#,
             sample.thread, sample.counter
         )?;
     }

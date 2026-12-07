@@ -1,4 +1,5 @@
-use super::{Sample, Snapshot};
+use super::{Sample, Snapshot, contract};
+use std::fs;
 use std::io::{self, Write};
 
 /// Write a JSON string without allocating an escaped copy.
@@ -31,14 +32,34 @@ impl Snapshot {
             event(&mut output, pid, sample)?;
         }
 
-        writeln!(
+        let start = super::exit::process_start_ticks()
+            .map_or_else(|_| "null".into(), |ticks| ticks.to_string());
+        let (begin, end, copy) = self.window();
+        write!(
             output,
-            r#"],"displayTimeUnit":"ns","droppedEvents":{},"overwrittenEvents":{},"processId":{pid},"processStartTicks":{}}}"#,
+            r#"],"displayTimeUnit":"ns","droppedEvents":{},"overwrittenEvents":{},"#,
             self.dropped(),
             self.overwritten(),
-            super::exit::process_start_ticks()
-                .map_or_else(|_| "null".into(), |ticks| ticks.to_string())
-        )
+        )?;
+        write!(output, r#""processId":{pid},"processStartTicks":{start},"#)?;
+        write!(
+            output,
+            r#""profile":{{"schema_version":{},"clock_domain":"{}","#,
+            contract::SCHEMA_VERSION,
+            contract::CLOCK_DOMAIN,
+        )?;
+        write!(
+            output,
+            r#""start_ns":{begin},"end_ns":{end},"snapshot_copy_ns":{copy},"#,
+        )?;
+        write!(output, r#""lane_exhausted":{},"boot_id":"#, self.dropped(),)?;
+
+        match fs::read_to_string("/proc/sys/kernel/random/boot_id") {
+            Ok(boot) => json_string(&mut output, boot.trim())?,
+            Err(_) => output.write_all(b"null")?,
+        }
+
+        output.write_all(b"}}\n")
     }
 }
 

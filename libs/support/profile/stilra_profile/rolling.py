@@ -9,6 +9,7 @@ import time
 
 from .phases import PHASES, metrics, table
 from .evidence import identity
+from .metadata import build_metadata
 from .proc import TICKS
 from .record import signals
 from .report import atomic, jsonl, report
@@ -23,13 +24,16 @@ REASONS = {
 def capture(session, cutoff, *, trigger=None, scenario=False, directory=None):
     directory = directory or session.capture_path()
     components = session.components()
-    pid = session.request(f"rolling {cutoff} {directory}")
     end = time.monotonic_ns()
+    pid = session.request(f"rolling {cutoff} {directory}")
     metadata = {
         **identity(),
         "wm_pid": pid,
         "wayland_display": session.display,
         "os_release": os.uname().release,
+        "diagnostics": build_metadata({str(pid)}),
+        "mode": "rolling",
+        "deep_perf": False,
         "missing_component_dumps": session.finish_components(components, directory),
         "duration_ns": end - cutoff,
         "start_mono_ns": cutoff,
@@ -104,7 +108,7 @@ def prompt(message, seconds, step):
         time.sleep(seconds)
 
 
-def scenario(session, step):
+def scenario(session, step, workload=None):
     with recording(session):
         root = session.capture_path()
 
@@ -117,19 +121,21 @@ def scenario(session, step):
             session.request(f"marker {phase + 1}")
             capture(session, begin, scenario=True, directory=folder)
 
-    (root / "scenario.json").write_text(json.dumps(list(PHASES)) + "\n")
+    (root / "scenario.json").write_text(json.dumps({"phases": PHASES, "workload": workload}) + "\n")
     scenario_report(root, runtime=session.runtime)
 
     return root
 
 
 def scenario_report(root, *, runtime=None):
-    labels = json.loads((root / "scenario.json").read_text())
+    specification = json.loads((root / "scenario.json").read_text())
+    labels = specification if isinstance(specification, list) else specification["phases"]
     rows = []
 
     for phase, label in enumerate(labels, 1):
         data = report(root / str(phase), runtime=runtime)
-        rows.append(next(iter(data["phases"]), {"phase": label, "unavailable": True}))
+        row = next(iter(data["phases"]), {"phase": label, "unavailable": True})
+        rows.append({**row, "coverage": data["coverage"]["frames"]})
 
     lines = ["# Scenario phases", "", *table(rows, "phase", "Phase"), ""]
     atomic(root, "report.md", lambda path: path.write_text("\n".join(lines)))

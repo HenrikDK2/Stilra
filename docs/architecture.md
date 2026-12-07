@@ -154,6 +154,7 @@ libs/                shared libraries
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
       stilra_profile/contract.py  profiler evidence reader and coverage predicate
+      stilra_profile/compare.py  paired profile diff and gate
       stilra_profile/evidence.py  capture identity and exit spool ingestion
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths

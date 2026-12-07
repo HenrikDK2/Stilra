@@ -258,6 +258,7 @@ fn run_command(
         }
         command if command.starts_with("marker ") && profile::enabled() => {
             let phase: u64 = command[7..].parse().map_err(io::Error::other)?;
+            capture::test_lanes(headless, phase);
             stilra_trace::profile::instant!("profile-marker", [phase, 0, 0, 0]);
         }
         _ => return Err(io::Error::other("expected start, stop or dump [directory]")),

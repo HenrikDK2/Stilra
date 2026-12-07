@@ -6,6 +6,7 @@ use std::sync::{
 };
 
 use std::thread::{self, ThreadId};
+use stilra_sys::time::monotonic_ns;
 
 const LANES: usize = 16;
 const DEFAULT_RING_MIB: usize = 16;
@@ -136,6 +137,7 @@ fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {
 #[derive(Default)]
 struct Control {
     epoch: usize,
+    started_ns: u64,
     snapshot: Snapshot,
 }
 
@@ -151,6 +153,9 @@ pub struct Snapshot {
     samples: Arc<[Sample]>,
     dropped: usize,
     overwritten: usize,
+    started_ns: u64,
+    ended_ns: u64,
+    copy_ns: u64,
 }
 
 impl Snapshot {
@@ -167,6 +172,10 @@ impl Snapshot {
     /// Older observations replaced by newer samples in the rolling buffer.
     pub fn overwritten(&self) -> usize {
         self.overwritten
+    }
+
+    pub(super) fn window(&self) -> (u64, u64, u64) {
+        (self.started_ns, self.ended_ns, self.copy_ns)
     }
 }
 
@@ -206,6 +215,7 @@ pub fn start() {
     debug_assert!(ring_bytes().0 <= ring_budget());
     UNREGISTERED_DROPS.store(0, Relaxed);
     control.epoch = control.epoch.wrapping_add(1).max(1);
+    control.started_ns = monotonic_ns();
     EPOCH.store(control.epoch, SeqCst);
 }
 
@@ -214,7 +224,7 @@ pub fn stop() -> Snapshot {
     let mut control = CONTROL.lock().unwrap();
 
     if EPOCH.swap(0, SeqCst) != 0 {
-        control.snapshot = collect(0);
+        control.snapshot = collect(control.started_ns);
     }
 
     control.snapshot.clone()
@@ -225,7 +235,7 @@ pub fn snapshot() -> Snapshot {
     let control = CONTROL.lock().unwrap();
 
     if enabled() {
-        collect(0)
+        collect(control.started_ns)
     } else {
         control.snapshot.clone()
     }
@@ -242,13 +252,14 @@ pub fn snapshot_since(cutoff: u64) -> Snapshot {
     let control = CONTROL.lock().unwrap();
 
     if enabled() {
-        collect(cutoff)
+        collect(cutoff.max(control.started_ns))
     } else {
         let mut snapshot = control.snapshot.clone();
         let first = snapshot
             .samples
             .partition_point(|sample| sample.timestamp_ns < cutoff);
         snapshot.samples = snapshot.samples[first..].into();
+        snapshot.started_ns = snapshot.started_ns.max(cutoff);
         snapshot
     }
 }
@@ -277,7 +288,8 @@ pub(super) fn ring_bytes() -> (usize, usize) {
     (reserved, occupied)
 }
 
-fn collect(cutoff: u64) -> Snapshot {
+fn collect(started_ns: u64) -> Snapshot {
+    let ended_ns = monotonic_ns();
     let mut samples = Vec::new();
     let mut overwritten = 0usize;
 
@@ -285,7 +297,7 @@ fn collect(cutoff: u64) -> Snapshot {
         samples.extend(
             lane.samples
                 .iter()
-                .filter(|sample| sample.timestamp_ns >= cutoff)
+                .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
                 .copied(),
         );
         overwritten = overwritten.saturating_add(lane.overwritten);
@@ -293,10 +305,15 @@ fn collect(cutoff: u64) -> Snapshot {
 
     samples.sort_by_key(|sample| sample.timestamp_ns);
 
+    let samples = samples.into();
+
     Snapshot {
-        samples: samples.into(),
+        samples,
         dropped: UNREGISTERED_DROPS.load(Relaxed),
         overwritten,
+        started_ns,
+        ended_ns,
+        copy_ns: monotonic_ns().saturating_sub(ended_ns),
     }
 }
 

@@ -190,6 +190,9 @@ scripts/journey/failure_report.py
 libs/support/profile/stilra_profile/__init__.py
 libs/support/profile/stilra_profile/analysis.py
 libs/support/profile/stilra_profile/attribution.py
+libs/support/profile/stilra_profile/compare.py
+libs/support/profile/stilra_profile/contract.py
+libs/support/profile/stilra_profile/evidence.py
 libs/support/profile/stilra_profile/frame_misses.py
 libs/support/profile/stilra_profile/gpu_clients.py
 libs/support/profile/stilra_profile/gpu_state.py
