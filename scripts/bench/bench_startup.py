@@ -26,7 +26,7 @@ APPLICATIONS = (
     ("GTK", ("zenity", "--entry", "--text=Startup"), rb'app_id=Some\("[^"]*zenity'),
     ("Qt", ("kdialog", "--inputbox", "Startup"), rb'app_id=Some\("[^"]*kdialog'),
     ("Firefox", ("firefox", "--offline", "--no-remote"), rb'app_id=Some\("[^"]*firefox'),
-    ("launcher", ("lookapp",), rb'namespace="lookapp"'),
+    ("Seek", ("stilra-seek",), rb'namespace="stilra-seek"'),
     ("screenshot editor", (), rb'namespace="screenshot"'),
 )
 STAMP = re.compile(rb"\bmono_ns=(\d+)")

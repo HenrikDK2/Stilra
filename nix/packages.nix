@@ -46,13 +46,17 @@ let
     fi
   '';
   profileEnvironment = pkgs.lib.escapeShellArg ''
-    if [ -z "''${STILRA_PROFILE+x}" ]; then
+    if [ -z "''${STILRA_PROFILE+x}" ] || [ -z "''${STILRA_SEEK+x}" ]; then
       for vars in "''${XDG_STATE_HOME:-$HOME/.local/state}"/nix/profile/etc/profile.d/hm-session-vars.sh \
                   "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" \
                   "/etc/profiles/per-user/$(id -un)/etc/profile.d/hm-session-vars.sh"; do
         if [ -r "$vars" ]; then
-          STILRA_PROFILE="$(unset __HM_SESS_VARS_SOURCED; . "$vars"; printf '%s' "''${STILRA_PROFILE-}")"
-          if [ -n "$STILRA_PROFILE" ]; then export STILRA_PROFILE; fi
+          {
+            IFS= read -r -d "" hmProfile
+            IFS= read -r -d "" hmSeek
+          } < <(unset __HM_SESS_VARS_SOURCED; . "$vars"; printf '%s\0%s\0' "''${STILRA_PROFILE-}" "''${STILRA_SEEK-}")
+          if [ -z "''${STILRA_PROFILE+x}" ] && [ -n "$hmProfile" ]; then export STILRA_PROFILE="$hmProfile"; fi
+          if [ -z "''${STILRA_SEEK+x}" ] && [ -n "$hmSeek" ]; then export STILRA_SEEK="$hmSeek"; fi
           break
         fi
       done
@@ -156,6 +160,16 @@ let
 
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 
+  stilra-seek = component {
+    pname = "stilra-seek";
+    crates = [ "stilra-seek" ];
+    postInstall = ''
+      wrapProgram "$out/bin/stilra-seek" \
+        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.glib pkgs.wl-clipboard ]} \
+        --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.shared-mime-info}/share:${pkgs.papirus-icon-theme}/share"'
+    '';
+  };
+
   stilra-profile = pkgs.runCommand "stilra-profile-${version}" {
     nativeBuildInputs = [ pkgs.makeWrapper ];
     meta = { inherit license; };
@@ -169,15 +183,15 @@ let
   '';
 
   components = { inherit wm panel lock osd files greeter polkit screenshot stilra-profile; };
-  desktop = pkgs.symlinkJoin {
+  desktop = pkgs.lib.makeOverridable ({ enableSeek ? true }: pkgs.symlinkJoin {
     name = "desktop-${version}";
-    paths = builtins.attrValues components;
+    paths = builtins.attrValues components ++ pkgs.lib.optional enableSeek stilra-seek;
     meta = { inherit license; };
-  };
+  }) {};
 in {
   inherit rust libraries buildInputs;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek;
     default = desktop;
   };
 }

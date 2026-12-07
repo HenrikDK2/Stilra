@@ -1,0 +1,12 @@
+[package]
+name = "stilra-seek"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["ui", "result-artwork"] }
+stilra-desktop.workspace = true
+stilra-keymap.workspace = true

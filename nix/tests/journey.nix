@@ -1,4 +1,4 @@
-{ pkgs, rust, buildInputs, libraries, launcher, cursors, journeyGtk }:
+{ pkgs, rust, buildInputs, libraries, cursors, journeyGtk }:
 let
   platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
   bins = platform.buildRustPackage {
@@ -55,13 +55,8 @@ let
     export GSK_RENDERER=cairo GTK_A11Y=none
     exec ${pkgs.zenity}/bin/zenity "$@"
   '';
-  look = pkgs.writeShellScriptBin "lookapp" ''
-    # Compile LookApp's first pipelines without LLVM optimization under TCG.
-    export GALLIVM_PERF=nopt
-    exec ${launcher}/bin/lookapp "$@"
-  '';
   path = pkgs.lib.makeBinPath (with pkgs; [
-    python look consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland journeyGtk
+    python consumer bubblewrap terminal firefox foot fuzzel grim wl-clipboard dialog kdePackages.kdialog xwayland journeyGtk
     bash coreutils gnugrep gnutar gzip gawk dbus pipewire wireplumber libarchive libxkbcommon squashfs-tools glib vulkan-tools glibc.getent
   ]);
 in pkgs.writeShellScript "guest-journey" ''

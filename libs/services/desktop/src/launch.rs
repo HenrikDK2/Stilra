@@ -14,6 +14,7 @@ use stilra_sys::inherit::new_session;
 
 use super::{AppChild, DesktopEntry};
 
+mod document;
 mod independent;
 
 /// Tests whether a path names a regular file with an executable bit.

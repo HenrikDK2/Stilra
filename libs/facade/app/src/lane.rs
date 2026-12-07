@@ -29,7 +29,7 @@ impl<J> Lane<J> {
 /// Runs workers with typed requests and collects their replies on a stable fd.
 ///
 /// ```no_run
-/// let mut results = stilra_app::Completions::new(4)?;
+/// let results = stilra_app::Completions::new(4)?;
 /// let lane = results.lane("double", 2, |value: u32| value * 2)?;
 /// lane.submit(3).unwrap();
 /// // Register results with the event loop and call this on readiness.
@@ -70,7 +70,7 @@ impl<R: Send + 'static> Completions<R> {
         self.workers.lane(name, capacity, perform)
     }
 
-    pub fn drain(&mut self, mut receive: impl FnMut(R)) -> io::Result<()> {
+    pub fn drain(&self, mut receive: impl FnMut(R)) -> io::Result<()> {
         for _ in 0..self.workers.wake.read()?.unwrap_or_default() {
             let reply = self.replies.try_recv().map_err(io::Error::other)?;
             receive(reply);

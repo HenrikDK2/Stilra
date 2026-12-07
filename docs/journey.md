@@ -130,9 +130,13 @@ checks the SHM path without readback.
 `logs` checks that the sandbox rejects a host log directory inside its
 writable build mount before starting the desktop.
 
-`launcher` opens, dismisses and reopens LookApp over a sharp wallpaper edge.
-A layer client replays the live LookApp ext and KDE blur requests on one surface
-and checks that the ext region draws and the connection survives.
+`launcher` opens Seek with stock Super+Space, including after loading the old
+generated Look launcher stanza, and with a custom Alt+Space binding.
+It corrects a transposed app name and launches the app, verifies desktop icons
+and real aspect-fit image thumbnails, and opens an image with its XDG default app.
+It also scrolls results, navigates with the arrow keys, edits with a pointer drag,
+copies arithmetic results by keyboard and pointer, and restores terminal focus
+after Escape. A layer client checks ext and KDE blur compatibility on one surface.
 
 `windows` checks paint damage, compose time and fake KMS flip cadence during
 a floating foot drag over Files and Alacritty on hardware Vulkan at 5120×1440
@@ -208,6 +212,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bin/stilra-polkit` | polkit |
 | `bin/stilra-ssh-askpass` | polkit |
 | `bin/stilra-profile` | terminal |
+| `bin/stilra-seek` | launcher |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |
 | `bin/wm` | windows |

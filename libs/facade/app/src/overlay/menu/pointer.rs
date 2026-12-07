@@ -3,7 +3,9 @@ use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
 
 use super::super::Overlay;
 
-pub(super) fn dragging(field: Option<super::ActiveField<'_>>) -> bool {
+pub(super) fn dragging<B: stilra_ui::TextStorage>(
+    field: Option<super::ActiveField<'_, B>>,
+) -> bool {
     field.is_some_and(|(edit, editing, _)| editing && edit.pointer_dragging())
 }
 

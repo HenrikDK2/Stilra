@@ -98,6 +98,14 @@ impl Animations {
         !self.tracks.is_empty() || !self.ghosts.is_empty() || !self.fades.is_empty()
     }
 
+    pub(crate) fn shell_motion_speed(&self) -> f32 {
+        if self.settings.enabled {
+            self.settings.speed * self.scale.max(1) as f32
+        } else {
+            0.0
+        }
+    }
+
     /// Windows are drawn away from their committed geometry; shortcuts that
     /// present or keep a client image 1:1 must stay off.
     pub fn moving(&self) -> bool {

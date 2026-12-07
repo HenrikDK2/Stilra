@@ -1,7 +1,9 @@
+mod activation;
 mod companion;
 mod polkit;
 mod portal;
 mod screenshot;
+use activation::pass_token;
 use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
 use std::{
@@ -228,7 +230,7 @@ impl Programs {
         self.start(&words, &socket, None)
     }
 
-    pub fn launch(&mut self, terminal: bool) -> std::io::Result<StartedProgram> {
+    pub fn launch(&mut self, terminal: bool, motion_speed: f32) -> std::io::Result<StartedProgram> {
         let launch = if terminal {
             &mut self.terminal
         } else {
@@ -236,6 +238,13 @@ impl Programs {
         };
 
         let launch = launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
+
+        if !terminal && launch.id() == "stilra-seek" {
+            launch
+                .command_mut()
+                .env("STILRA_MOTION_SPEED", motion_speed.to_string());
+        }
+
         let token = pass_token(&mut self.activation_token, launch);
 
         let pid = self.children.spawn(launch)?;
@@ -353,21 +362,4 @@ impl crate::state::State {
             stilra_log::warn!("app", "wm-portal reap failed: {e}");
         }
     }
-}
-
-/// Hand the pending activation token to `launch`; without one the child gets none.
-fn pass_token(token: &mut Option<String>, launch: &mut Launch) -> Option<String> {
-    let command = launch.command_mut();
-    let token = token.take();
-
-    match token.as_deref() {
-        Some(token) => command
-            .env("XDG_ACTIVATION_TOKEN", token)
-            .env("DESKTOP_STARTUP_ID", token),
-        None => command
-            .env_remove("XDG_ACTIVATION_TOKEN")
-            .env_remove("DESKTOP_STARTUP_ID"),
-    };
-
-    token
 }

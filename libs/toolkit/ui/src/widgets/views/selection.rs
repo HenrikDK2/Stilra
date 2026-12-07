@@ -83,14 +83,22 @@ impl ItemSelection {
                     (elapsed_ns as f32 / ItemClick::RELEASE_NS as f32).min(1.0)
                 })
         });
-        let eased = 1.0 - (1.0 - progress).powi(2);
+        Self::with_progress(
+            selected,
+            1.0 - (1.0 - progress).powi(2),
+            click.is_some_and(|click| click.fade),
+            click.is_some_and(|click| click.instant && !click.released()),
+        )
+    }
 
+    /// Apply externally paced progress, where 1 is the settled appearance.
+    pub fn appearing(selected: bool, progress: f32) -> Self {
+        Self::with_progress(selected, progress.clamp(0.0, 1.0), true, false)
+    }
+
+    fn with_progress(selected: bool, progress: f32, fade: bool, pressed: bool) -> Self {
         let opacity = if selected {
-            if click.is_some_and(|click| click.fade) {
-                eased
-            } else {
-                1.0
-            }
+            if fade { progress } else { 1.0 }
         } else {
             0.0
         };
@@ -98,8 +106,8 @@ impl ItemSelection {
         Self {
             selected,
             opacity,
-            scale: 0.93 + 0.07 * eased,
-            pressed: click.is_some_and(|click| click.instant && !click.released()),
+            scale: 0.93 + 0.07 * progress,
+            pressed,
         }
     }
 

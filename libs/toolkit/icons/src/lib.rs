@@ -20,14 +20,15 @@ mod theme_cache;
 mod window;
 
 use cache::{Cache, Key, Lookup};
-use load::Raster;
 use resolver::{Load, Resolver};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use stilra_raster::Canvas;
 
 pub use file_symbols::FileSymbols;
+pub use load::Raster;
 pub use pixel_icon::PixelIcon;
+pub use resolver::IconLookup;
 pub use window::{ProcessIcons, WindowIcon};
 
 /// Theme used when the config names none; its fallbacks follow.

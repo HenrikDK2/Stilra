@@ -257,6 +257,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-icons",
  "stilra-image",
  "stilra-log",
  "stilra-login",
@@ -506,6 +507,15 @@ dependencies = [
 [[package]]
 name = "stilra-scale"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-seek"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-desktop",
+ "stilra-keymap",
+]
 
 [[package]]
 name = "stilra-share-protocol"

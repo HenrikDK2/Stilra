@@ -14,7 +14,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
-          "stilra-profile"
+          "stilra-profile" "stilra-seek"
           "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot"
         ];
       };
@@ -126,7 +126,6 @@
           module = self.nixosModules.stilra;
           suite = import ./nix/tests/journey.nix {
             inherit pkgs rust buildInputs libraries journeyGtk;
-            launcher = lookapp.packages.${system}.default;
             cursors = packages.sunity-cursors;
           };
         };

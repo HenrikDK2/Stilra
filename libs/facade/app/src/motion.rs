@@ -1,0 +1,141 @@
+//! Timing and motion preferences for shell surfaces.
+
+use std::{fs, time::Duration};
+
+/// Motion speed for a shell surface, with zero duration under reduced motion.
+///
+/// ```
+/// use stilra_app::motion::MotionPreference;
+/// let preference = MotionPreference::session();
+/// let duration = preference.duration_ns(140);
+/// ```
+pub struct MotionPreference(f32);
+
+impl MotionPreference {
+    /// Use the session's active setting or the XDG config for standalone runs.
+    pub fn session() -> Self {
+        if Self::test_off() {
+            return Self(0.0);
+        }
+
+        if let Ok(value) = std::env::var("STILRA_MOTION_SPEED")
+            && let Ok(speed) = value.parse::<f32>()
+            && (speed == 0.0 || (speed.is_finite() && speed >= 0.1))
+        {
+            return Self(speed);
+        }
+
+        let config = stilra_config::default_path()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .unwrap_or_default();
+
+        Self::from_sources([config.as_str()])
+    }
+
+    pub(crate) fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Self {
+        if Self::test_off() {
+            return Self(0.0);
+        }
+
+        let mut enabled = true;
+        let mut speed = 1.0;
+
+        for source in sources {
+            let mut depth = 0usize;
+            let mut animations = false;
+
+            for line in source.lines() {
+                let line = stilra_config::uncomment(line).trim();
+
+                if let Some(header) = stilra_config::block_header(line) {
+                    if depth == 0 {
+                        animations = header.trim() == "animations";
+                    }
+
+                    depth += usize::from(!line.ends_with('}'));
+                    continue;
+                }
+
+                if line == "}" {
+                    depth = depth.saturating_sub(1);
+                    continue;
+                }
+
+                let Some((key, value)) = line.split_once('=') else {
+                    continue;
+                };
+
+                match (depth, animations, key.trim(), value.trim()) {
+                    (0, _, "animations", "off") | (1, true, "enabled", "no") => enabled = false,
+                    (0, _, "animations", "on") | (1, true, "enabled", "yes") => enabled = true,
+                    (1, true, "speed", value) => {
+                        if let Ok(multiplier) = value.parse::<f32>()
+                            && (0.1..=10.0).contains(&multiplier)
+                        {
+                            speed = multiplier;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        Self(if enabled { speed } else { 0.0 })
+    }
+
+    fn test_off() -> bool {
+        std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off")
+    }
+
+    pub fn duration_ns(&self, millis: u64) -> u64 {
+        if self.0 == 0.0 {
+            return 0;
+        }
+
+        Duration::from_millis(millis).div_f32(self.0).as_nanos() as u64
+    }
+}
+
+/// A finite transition sampled against a monotonic clock.
+///
+/// ```
+/// use stilra_app::motion::Transition;
+/// let transition = Transition::new(0, 100_000_000);
+/// assert!(transition.ease(50_000_000) > 0.0);
+/// ```
+#[derive(Clone, Copy)]
+pub struct Transition {
+    start: u64,
+    duration: u64,
+}
+
+impl Transition {
+    pub fn new(start: u64, duration: u64) -> Self {
+        Self { start, duration }
+    }
+
+    pub fn active(self, now: u64) -> bool {
+        now.saturating_sub(self.start) < self.duration
+    }
+
+    pub fn progress(self, now: u64) -> f32 {
+        if !self.active(now) {
+            return 1.0;
+        }
+
+        now.saturating_sub(self.start) as f32 / self.duration as f32
+    }
+
+    pub fn ease(self, now: u64) -> f32 {
+        let progress = self.progress(now);
+        progress * progress * (3.0 - 2.0 * progress)
+    }
+
+    pub fn ease_out(self, now: u64) -> f32 {
+        1.0 - (1.0 - self.progress(now)).powi(2)
+    }
+
+    pub fn ease_in(self, now: u64) -> f32 {
+        self.progress(now).powi(2)
+    }
+}

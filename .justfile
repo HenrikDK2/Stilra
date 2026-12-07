@@ -66,7 +66,7 @@ check-preflight: lint-preflight lint-format check-packages
 # Options: --size WxH, --config FILE, --private-bus.
 [positional-arguments]
 desktop *args:
-    @cargo build --quiet --locked --release -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate --bins
+    @cargo build --quiet --locked --release -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate -p stilra-seek --bins
     ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
 
 alias run := desktop
