@@ -1,4 +1,7 @@
-use std::path::{Component, Path, PathBuf};
+use std::{
+    ffi::{OsStr, OsString},
+    path::{Component, Path, PathBuf},
+};
 
 use stilra_app::{
     text_field,
@@ -14,6 +17,7 @@ use super::super::layout::Layout;
 
 pub(super) struct Save {
     name: TextEdit,
+    native_name: Option<OsString>,
     pub focused: bool,
     replace: Option<PathBuf>,
     replace_focused: bool,
@@ -21,12 +25,14 @@ pub(super) struct Save {
 }
 
 impl Save {
-    pub fn new(name: String) -> Self {
-        let mut name = TextEdit::new(name, 0);
+    pub fn new(name: &OsStr) -> Self {
+        let native_name = name.to_str().is_none().then(|| name.to_owned());
+        let mut name = TextEdit::new(name.to_string_lossy().into_owned(), 0);
         name.select_all();
 
         Self {
             name,
+            native_name,
             focused: true,
             replace: None,
             replace_focused: false,
@@ -72,11 +78,25 @@ impl Save {
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
-        text_field::key(&mut self.name, event)
+        let handled = text_field::key(&mut self.name, event);
+
+        if self
+            .native_name
+            .as_ref()
+            .is_some_and(|native| native.to_string_lossy() != self.name.value())
+        {
+            self.native_name = None;
+        }
+
+        handled
     }
 
     pub fn filename(&self) -> Option<&Path> {
-        let path = Path::new(self.name.value());
+        let path = Path::new(
+            self.native_name
+                .as_deref()
+                .unwrap_or_else(|| OsStr::new(self.name.value())),
+        );
         let Component::Normal(name) = path.components().next()? else {
             return None;
         };

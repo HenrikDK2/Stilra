@@ -9,8 +9,8 @@ from files_fixture import fixture_png
 
 
 @contextmanager
-def picker(desktop, folder, mode):
-    argv = ["files", "--picker-v1", mode, folder, "", "0"]
+def picker(desktop, folder, mode, name=""):
+    argv = ["files", "--picker-v1", mode, folder, name, "0"]
 
     if mode in ("single", "multiple"):
         argv.extend(("PNG", "1", "png", "0", "0", "JPEG", "1", "jpeg", "0", "0"))
@@ -102,3 +102,11 @@ def files_picker(desktop):
         frame = desktop.until_frame(lambda _: True)
         click(desktop, frame.width - 50, frame.height - 30)
         result(folder)
+
+    desktop.step("preserve the suggested native filename when saving")
+    name = os.fsdecode(b"notes-\xff.txt")
+
+    with picker(desktop, empty, "save-file", name) as (listed, result):
+        listed(empty, 0)
+        desktop.key("Return")
+        result(empty / name)
