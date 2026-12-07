@@ -5,7 +5,8 @@
 //! `cursor ready <w> <h>`, and logs every cursor event (`cursor enter`,
 //! `cursor leave`, `cursor hotspot <x> <y>`, `cursor position <x> <y>`) while
 //! dispatching. Stdin lines: `w <x> <y>` dispatches until the reported position
-//! is (`x`, `y`); `l` dispatches until the cursor left; `f` captures one
+//! is (`x`, `y`); `h <x> <y>` waits for the hotspot and prints `cursor matched`;
+//! `l` dispatches until the cursor left; `f` captures one
 //! ARGB8888 frame, prints `captured <seq> rects=<x,y,w,h;...>` and writes the
 //! raw BGRA buffer to `OUT`; `x` exits.
 use super::*;
@@ -30,6 +31,7 @@ struct Cursor {
     shm_argb: bool,
     constraints_done: bool,
     position: Option<(i32, i32)>,
+    hotspot: Option<(i32, i32)>,
     damage: Vec<(i32, i32, i32, i32)>,
     /// `Some(true)` after `ready`, `Some(false)` after `failed`.
     outcome: Option<bool>,
@@ -80,6 +82,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                     queue.blocking_dispatch(&mut state)?;
                 }
 
+                continue;
+            }
+            ["h", x, y] => {
+                let hotspot = Some((x.parse()?, y.parse()?));
+
+                while state.hotspot != hotspot {
+                    queue.blocking_dispatch(&mut state)?;
+                }
+
+                eprintln!("cursor matched");
                 continue;
             }
             ["l"] => {
@@ -174,9 +186,13 @@ impl Dispatch<cursor_session::ExtImageCopyCaptureCursorSessionV1, ()> for Cursor
             cursor_session::Event::Enter => eprintln!("cursor enter"),
             cursor_session::Event::Leave => {
                 state.position = None;
+                state.hotspot = None;
                 eprintln!("cursor leave");
             }
-            cursor_session::Event::Hotspot { x, y } => eprintln!("cursor hotspot {x} {y}"),
+            cursor_session::Event::Hotspot { x, y } => {
+                state.hotspot = Some((x, y));
+                eprintln!("cursor hotspot {x} {y}");
+            }
             cursor_session::Event::Position { x, y } => {
                 state.position = Some((x, y));
                 eprintln!("cursor position {x} {y}");

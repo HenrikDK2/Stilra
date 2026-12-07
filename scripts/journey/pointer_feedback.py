@@ -1,17 +1,24 @@
 """Verify the compositor's themed pointer in a capture containing the cursor."""
 
+import shutil
 import struct
+import subprocess
+from collections import deque
 from pathlib import Path
 
+from apps import application
 from frame_pixels import Frame
 from visuals import deadline
 
 
-def allow_cursor_capture(config):
-    return config + "\napp grim {\n share-direct = allow\n}\n"
+def allow_cursor_capture(config, *clients):
+    for client in clients or ("grim",):
+        config += f"\napp {client} {{\n share-direct = allow\n}}\n"
+
+    return config
 
 
-def cursor_pixels(path, nominal):
+def cursor_image(path, nominal):
     data = path.read_bytes()
     magic, header_size, _, count = struct.unpack_from("<4s3I", data)
     assert magic == b"Xcur", path
@@ -28,6 +35,12 @@ def cursor_pixels(path, nominal):
     header, _, _, _, width, height, hot_x, hot_y, _ = struct.unpack_from("<9I", data, offset)
     pixels = struct.unpack_from(f"<{width * height}I", data, offset + header)
 
+    return width, (hot_x, hot_y), pixels
+
+
+def cursor_pixels(path, nominal):
+    width, (hot_x, hot_y), pixels = cursor_image(path, nominal)
+
     return [
         (index % width - hot_x, index // width - hot_y, (p >> 16) & 255, (p >> 8) & 255, p & 255)
         for index, p in enumerate(pixels)
@@ -35,16 +48,21 @@ def cursor_pixels(path, nominal):
     ]
 
 
-def assert_cursor(desktop, x, y, *names):
+def cursor_theme(desktop):
     root = Path(desktop.env["XCURSOR_PATH"]) / "Sunity-cursors/cursors"
+    nominal = round(int(desktop.env.get("XCURSOR_SIZE", "24")) * 1.15)
+
+    return root, nominal
+
+
+def assert_cursor(desktop, x, y, *names):
+    root, nominal = cursor_theme(desktop)
     path = next(root / name for name in names if (root / name).is_file())
 
     with deadline(f"capture cursor {path.name}"):
         frame = Frame.parse(desktop.run("grim", "-c", "-t", "ppm", "-"))
 
     assert frame.sample_size == 1
-
-    nominal = round(int(desktop.env.get("XCURSOR_SIZE", "24")) * 1.15)
 
     def score(samples, left, top):
         hits = 0
@@ -166,16 +184,47 @@ def check_drag_source_disconnect(desktop, source, x, disappeared):
             ),
         )
 
-    source.terminate()
-    source.wait(timeout=10)
+    wm = Path(shutil.which("wm", path=desktop.env["PATH"]))
+    argv = [wm.parent / "examples/flow-client", "cursor-session", desktop.home / "drag-cursor.raw"]
+    root, nominal = cursor_theme(desktop)
+    _, (hot_x, hot_y), _ = cursor_image(root / "pointer", nominal)
+    assert (hot_x, hot_y) != cursor_image(root / "default", nominal)[1]
 
-    with deadline("disconnected Files source or its drag icon stayed visible"):
-        desktop.until_frame(
-            lambda frame: disappeared(frame) and thumbnail not in frame.crop(*icon).data
-        )
+    with application(desktop, argv, stdin=subprocess.PIPE, stderr=subprocess.PIPE) as capture:
+        with deadline("drag cursor session did not start"):
+            next(line for line in capture.stderr if line.startswith(b"cursor ready "))
 
-    assert_cursor(desktop, x, 45, "pointer")
-    desktop.pointer("button left up")
+        source.terminate()
+        source.wait(timeout=10)
+
+        with deadline("disconnected Files source or its drag icon stayed visible"):
+            desktop.until_frame(
+                lambda frame: disappeared(frame) and thumbnail not in frame.crop(*icon).data
+            )
+
+        # The disappearance frame can be recorded before the surviving client
+        # has received pointer enter and picked its own cursor.
+        command = f"h {hot_x} {hot_y}\n"
+        events = deque(maxlen=8)
+
+        try:
+            with deadline("surviving Files window did not restore its cursor"):
+                capture.stdin.write(command.encode())
+                capture.stdin.flush()
+
+                for line in capture.stderr:
+                    if line == b"cursor matched\n":
+                        break
+
+                    events.append(line.rstrip())
+                else:
+                    raise AssertionError("cursor session ended before reporting the pointing hand")
+        except AssertionError as error:
+            error.add_note(f"Cursor match command {command.strip()!r}. Events {list(events)!r}")
+            raise
+
+        assert_cursor(desktop, x, 45, "pointer")
+        desktop.pointer("button left up")
 
 
 def check_power_menu_feedback(desktop):
