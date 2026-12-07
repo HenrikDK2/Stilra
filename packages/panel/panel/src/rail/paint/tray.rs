@@ -1,7 +1,7 @@
 use super::{Painter, Rect, Style};
 use crate::widgets::{Colors, status::GLYPH};
-use stilra_ui::widgets::Badge;
 use stilra_tray::{Icon, ItemId, Status, Tray};
+use stilra_ui::widgets::Badge;
 
 impl Painter<'_> {
     pub(super) fn tray_icon(
