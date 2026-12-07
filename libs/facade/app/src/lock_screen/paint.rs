@@ -5,7 +5,7 @@ use super::{
     sign_in::{self, Answer, Control},
 };
 
-use crate::{Size, text_field::Credential};
+use crate::text_field::Credential;
 use stilra_time::LocalTime;
 use stilra_ui::{Look, Rect, Shapes, Text, TextEdit};
 
@@ -28,6 +28,38 @@ pub struct View<'a> {
     pub failed: bool,
     /// Horizontal field offset of the shake animation.
     pub shake: i32,
+}
+
+impl View<'_> {
+    pub(super) fn sign_in(&self) -> sign_in::View<'_> {
+        sign_in::View {
+            time: self.time,
+            user: &self.identity.name,
+            picture: self.identity.picture.as_deref(),
+            session: "",
+            answer: Answer::Secret {
+                edit: self.edit,
+                caps: self.caps,
+            },
+            note: self.note.unwrap_or_default(),
+            sessions: &[],
+            menu: None,
+            accounts: None,
+            row: None,
+            account_control: None,
+            sleep: false,
+            failed: self.failed,
+            shake: self.shake,
+            focus: Control::Answer,
+            field_focused: self.focused,
+            pointer: None,
+            enabled: if self.focused {
+                &[Control::Answer]
+            } else {
+                &[]
+            },
+        }
+    }
 }
 
 /// Fonts, theme and cached shapes shared by every frame.
@@ -83,41 +115,6 @@ impl Painting {
         event: stilra_wlclient::PointerEvent,
     ) -> bool {
         crate::text_field::pointer(edit, &mut self.text, event)
-    }
-
-    pub(super) fn frame(&mut self, pixels: &mut [u32], size: Size, view: &View) {
-        self.sign_in(
-            pixels,
-            size,
-            1.into(),
-            &sign_in::View {
-                time: view.time,
-                user: &view.identity.name,
-                picture: view.identity.picture.as_deref(),
-                session: "",
-                answer: Answer::Secret {
-                    edit: view.edit,
-                    caps: view.caps,
-                },
-                note: view.note.unwrap_or_default(),
-                sessions: &[],
-                menu: None,
-                accounts: None,
-                row: None,
-                account_control: None,
-                sleep: false,
-                failed: view.failed,
-                shake: view.shake,
-                focus: Control::Answer,
-                field_focused: view.focused,
-                pointer: None,
-                enabled: if view.focused {
-                    &[Control::Answer]
-                } else {
-                    &[]
-                },
-            },
-        );
     }
 }
 

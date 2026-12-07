@@ -12,7 +12,7 @@ pub fn blurred(w: usize, h: usize, fallback: u32) -> Backdrop {
 
     BackdropBlur::default()
         .background(fallback)
-        .render(&image, (w, h))
+        .render_owned(image, (w, h))
         .map(Backdrop::Image)
         .unwrap_or(Backdrop::Solid(fallback))
 }

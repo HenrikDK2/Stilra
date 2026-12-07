@@ -8,6 +8,9 @@ pub mod wallpaper;
 use crate::{OutputMemory, Size};
 pub use identity::Identity;
 pub use paint::{Painting, View};
+use stilra_ui::{Rect, wash};
+
+const BAND_ROWS: i32 = 512;
 
 /// Static color or decoded output-sized wallpaper, before the readability scrim.
 ///
@@ -48,9 +51,16 @@ impl Screen {
         view: &View,
         background: impl FnOnce(usize, usize) -> Backdrop,
     ) {
+        if size.is_empty() {
+            return;
+        }
+
+        let width = size.width as usize;
+        let height = size.height as i32;
+
         if size != self.size {
             self.size = size;
-            self.background = background(size.width as usize, size.height as usize);
+            self.background = background(width, height as usize);
 
             let samples = match &mut self.background {
                 Backdrop::Solid(color) => {
@@ -64,18 +74,27 @@ impl Screen {
                 }
             };
 
-            stilra_ui::wash(samples, painting.look.theme.lock_scrim);
+            wash(samples, painting.look.theme.lock_scrim);
         }
 
-        match &self.background {
-            Backdrop::Solid(color) => {
-                self.pixels.clear();
-                self.pixels.resize(size.area(), *color);
+        let view = view.sign_in();
+        let layout = sign_in::Layout::new(size, view.sleep);
+        self.pixels
+            .resize(height.min(BAND_ROWS) as usize * width, 0);
+
+        for top in (0..height).step_by(BAND_ROWS as usize) {
+            let rows = BAND_ROWS.min(height - top);
+            let first = top as usize * width;
+            let band = Rect::new(0, top, size.width as i32, rows);
+            let pixels = &mut self.pixels[..rows as usize * width];
+
+            match &self.background {
+                Backdrop::Solid(color) => pixels.fill(*color),
+                Backdrop::Image(source) => pixels.copy_from_slice(&source[first..][..pixels.len()]),
             }
-            Backdrop::Image(image) => self.pixels.clone_from(image),
-        }
 
-        painting.frame(&mut self.pixels, size, view);
-        memory.copy_pixels(0, &self.pixels);
+            painting.sign_in_region(pixels, band, 1.into(), &view, &layout);
+            memory.copy_pixels(first, pixels);
+        }
     }
 }

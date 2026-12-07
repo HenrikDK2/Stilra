@@ -33,11 +33,20 @@ impl BackdropBlur {
     }
 
     /// Returns row-major opaque pixels for the requested (width, height).
-    pub fn render(
-        &self,
-        image: &Image,
-        (width, height): (usize, usize),
-    ) -> Result<Vec<u32>, Error> {
+    pub fn render(&self, image: &Image, size: (usize, usize)) -> Result<Vec<u32>, Error> {
+        let blurred = self.prepare(image, size)?;
+        self.stretch(&blurred, size)
+    }
+
+    /// Releases the decoded source before allocating the output-sized raster.
+    pub fn render_owned(&self, image: Image, size: (usize, usize)) -> Result<Vec<u32>, Error> {
+        let blurred = self.prepare(&image, size)?;
+        drop(image);
+
+        self.stretch(&blurred, size)
+    }
+
+    fn prepare(&self, image: &Image, (width, height): (usize, usize)) -> Result<Image, Error> {
         dimensions(width, height)?;
         let small_width = (width / DOWNSCALE).max(1);
         let small_height = (height / DOWNSCALE).max(1);
@@ -51,19 +60,15 @@ impl BackdropBlur {
 
         blur(&mut pixels, small_width, small_height);
 
-        let blurred = Image {
+        Ok(Image {
             width: small_width,
             height: small_height,
             pixels,
-        };
+        })
+    }
 
-        render(
-            Some(&blurred),
-            width,
-            height,
-            Mode::Stretch,
-            self.background,
-        )
+    fn stretch(&self, blurred: &Image, (width, height): (usize, usize)) -> Result<Vec<u32>, Error> {
+        render(Some(blurred), width, height, Mode::Stretch, self.background)
     }
 }
 

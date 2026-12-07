@@ -68,7 +68,7 @@ impl Painting {
         self.sign_in_region(pixels, area, scale, view, &Layout::new(size, view.sleep));
     }
 
-    fn sign_in_region(
+    pub(super) fn sign_in_region(
         &mut self,
         pixels: &mut [u32],
         area: Rect,
