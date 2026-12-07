@@ -16,6 +16,15 @@ APPIMAGE_RGB = (17, 211, 87)
 EXECUTABLE_RGB = (231, 103, 27)
 FOLDER_RGB = (87, 155, 237)
 PROPERTIES_RGB = (86, 116, 138)
+DISABLED_RGB = (51, 69, 82)
+
+
+def fixture_theme(focus):
+    return (
+        "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n"
+        f" separator = #715a8b\n card = #315677\n focus = #{focus.hex()}\n"
+        f" toggle-off = #{bytes(DISABLED_RGB).hex()}\n}}\n"
+    )
 
 
 def fixture_png(color=(235, 21, 161), *, pixels=None):
