@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
 
-- Files Details divider gallery 42bf006a rejected: compare the revised strokes directly with shipped Files outlines before presentation. Sidebar 21be131f remains undecided.
+- Files Details divider gallery c920a422 awaits private comparison with shipped Files outlines. Sidebar 21be131f remains undecided.
 - Stilra Seek gallery v2 (d95c020b) is held for revision in the launcher workspace.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
