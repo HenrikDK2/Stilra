@@ -35,7 +35,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
 - If owner intent is unclear, ask a focused question before briefing agents or changing the work.
 - Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Name the existing native component to reuse in the brief when one fits. During review, check which parts of the reused surface serve this task and compare the entire action row with a shipped dialog at normal size, including control widths and enabled primary-action hierarchy.
-- Use `notifyOnFinish: false` on sends. Include the AGENTS.md Talk message templates in every brief. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
+- Use `notifyOnFinish: false` on sends. Include the lead server and agent ID, private reply route and AGENTS.md Talk templates in every brief. Resolve agent questions yourself; only lead asks the owner when their decision is needed. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
 - Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
 - Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
 
