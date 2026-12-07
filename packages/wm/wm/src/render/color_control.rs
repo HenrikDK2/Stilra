@@ -21,11 +21,18 @@ const DEFAULT_KELVIN: u16 = 3400;
 const REQUEST_FADE: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
+enum NightOverride {
+    #[default]
+    Configured,
+    Off,
+    On(NightLight),
+}
+
+#[derive(Default)]
 pub(crate) struct ColorControl {
     base: Option<Settings>,
     brightness: Option<u8>,
-    /// `Some(None)` is switched off, `Some(Some(_))` always on at that temperature.
-    night: Option<Option<NightLight>>,
+    night: NightOverride,
 }
 
 pub(crate) struct ColorReport {
@@ -39,7 +46,7 @@ impl ColorControl {
     pub(super) fn set_base(&mut self, settings: &Settings) {
         self.base = Some(settings.clone());
         self.brightness = None;
-        self.night = None;
+        self.night = NightOverride::Configured;
     }
 
     /// The tuning the output runs: config with overrides on top.
@@ -50,20 +57,27 @@ impl ColorControl {
             tuning.brightness = percent;
         }
 
-        if let Some(night) = &self.night {
-            tuning.night = night.clone();
-        }
+        tuning.night = match &self.night {
+            NightOverride::Configured => tuning.night,
+            NightOverride::Off => None,
+            NightOverride::On(night) => Some(night.clone()),
+        };
 
         Some(tuning)
+    }
+
+    fn night_light<'a>(&'a self, configured: Option<&'a NightLight>) -> Option<&'a NightLight> {
+        match &self.night {
+            NightOverride::Configured => configured,
+            NightOverride::Off => None,
+            NightOverride::On(night) => Some(night),
+        }
     }
 
     /// Settings shown in the panel. Zero kelvin means night light is off.
     pub(crate) fn report(&self) -> ColorReport {
         let base = self.base.as_ref().map(|settings| &settings.tuning);
-        let night = self.night.as_ref().map_or_else(
-            || base.and_then(|tuning| tuning.night.as_ref()),
-            |night| night.as_ref(),
-        );
+        let night = self.night_light(base.and_then(|tuning| tuning.night.as_ref()));
 
         ColorReport {
             brightness: self
@@ -111,7 +125,7 @@ impl State {
     /// temperature) or off. Out of range temperatures are ignored.
     pub(crate) fn set_night_light(&mut self, on: bool, kelvin: u32) {
         if !on {
-            self.color_control.night = Some(None);
+            self.color_control.night = NightOverride::Off;
             self.retune();
 
             return;
@@ -132,12 +146,12 @@ impl State {
             },
         };
 
-        self.color_control.night = Some(Some(NightLight {
+        self.color_control.night = NightOverride::On(NightLight {
             kelvin,
             schedule: None,
             location: None,
             fade: configured.map_or(REQUEST_FADE, |night| night.fade),
-        }));
+        });
         self.retune();
     }
 }
