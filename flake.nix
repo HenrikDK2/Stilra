@@ -14,6 +14,7 @@
       pkgs = import nixpkgs {
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
+          "stilra-profile"
           "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot"
         ];
       };
