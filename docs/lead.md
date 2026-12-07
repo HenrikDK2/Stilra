@@ -42,7 +42,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 ## State
 
 - Files Details 1570368943537931f7a9e1676cd2eff7a4e1a1e173e4d874817ef0f9be83b8db awaits firsthand private lead inspection. Prior 2c247f9c failed alignment. Compare rendered dividers, headings and first values with Dolphin at rest and after drag. Sidebar 21be131f undecided.
-- Seek v3 (91d35281) approved. Artwork 9ed940303a2118f1b8ee78cb945dd50a84b8889f50c591749a28b7ee346f0b73 held in its queue slot for revision.
+- Seek v3 (91d35281) approved. Replacement artwork `native-search-launcher/.target/seek-artwork-settled/index.html` in private review in the same slot.
 - Shift+Tab 99ef47c7d recording awaits private review and owner sign-off. LIVE typography in revision; preserve sharing and permission actions.
 - Viewer appearance and single/multiple picker approved (cc246de2, a922a5ce). Files sidebar, Empty Trash and Open With visuals approved; pointer evidence held at 92cb9e71f (`/tmp/files-zoom-sidebar-92cb9e71f.log`).
 - Profiler and screenshot tooling merged; combined verification incomplete. Archive clean merged workspaces. After owner’s post-push Paseo capture, assign four agents to ranked WM costs.
