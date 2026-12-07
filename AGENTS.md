@@ -25,7 +25,7 @@ Prefix `nix develop -c`.
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Outcome first. Final max 15 lines plus required handoff. Tables only for 3+ measured rows. "check ok" for passes. Skip file/line-count lists; lead reads diff stat. Keep exact numbers, paths, symbols, commands and errors. Report failures, skips, tradeoffs and measurements.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Message lead only for a decision, blocker or one final handoff with SHA.
+- Message lead only for a decision that needs lead or owner, an unresolved blocker, or one merge-ready or final handoff. Bundle related items. Skip acknowledgments, progress, routine retries and interim benchmark reports. Coordinate shared files and timed slots directly with their owners.
 
 ## Rules
 

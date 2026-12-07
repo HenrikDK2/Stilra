@@ -17,7 +17,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
    First slice while roadmap Next lists it: make `just vm-test` pass (correctness, not scored).
    Skip closed areas unless new data reopens them. If the ranking is stale (many merges since it was made), the first area is a re-measure slice.
 2. **Ask** the owner how many agents (AskUserQuestion). Offer counts up to the free CPU pairs, recommend one per ranked area, and list the areas each count covers. Wait for the answer.
-3. **Spawn** one Codex agent per area: `codex/gpt-6.2-sol`, settings `{thinkingOptionId: medium, modeId: full-access}`. Each gets its own worktree branch `s2-<area>` from the main tip and its own CPU pair from 1,9 / 2,10 / 3,11 / 4,12 / 5,13 / 6,14 / 7,15. Never 0,8. Pass `notifyOnFinish: false` on every later `send_agent_prompt`.
+3. **Spawn** one Codex agent per area: `codex/gpt-6.2-sol`, settings `{thinkingOptionId: medium, modeId: full-access}`. Each gets its own worktree branch `s2-<area>` from the main tip and its own CPU pair from 1,9 / 2,10 / 3,11 / 4,12 / 5,13 / 6,14 / 7,15. Never 0,8. Pass `notifyOnFinish: false` on creation and every later `send_agent_prompt`.
 4. **Approve sizes.** Binary growth is pre-approved up to +16 KB per slice when the gate is otherwise clean. Report the size, record it in the commit and ask only above the allowance. Size never counts toward the stop rule.
 5. **Hold or merge.**
    - Hold if any flagged row is unexplained. The agent reruns it with 8 or more isolated pairs: noise reverses, a real cost gets fixed.
@@ -25,7 +25,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
    - After the merge: keep the agent on the optimization queue, `git worktree prune`, delete the branches.
 6. **Next round or close.**
    - Continue while an evidence-backed candidate can improve the target beyond paired noise with guardrails intact.
-   - Once current candidates are exhausted, the same agent automatically claims the next ranked unowned area, informs lead, and coordinates paths and timed cores.
+   - Once current candidates are exhausted, the same agent automatically claims the next ranked unowned area, coordinates paths and timed cores with their owners, and includes the change of focus in its next actionable handoff.
 7. **Roadmap.** Update it once per wave of merges, never during a check: a Done line with the key before -> after numbers and the size, and Now/Next rows. Keep the lead-state memory current.
 
 ## Agent brief template
