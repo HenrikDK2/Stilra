@@ -99,13 +99,40 @@ pub struct GpuTiming {
     pub uncertainty_ns: Option<u64>,
     pub calibrated: bool,
     pub surface: u32,
+    pub start_tick: u64,
+    pub end_tick: u64,
+}
+
+/// Host timing of a measured queue submission, in monotonic nanoseconds.
+/// ```
+/// # fn report(canvas: &stilra_sys::vk::Canvas) {
+/// if let Some(submit) = canvas.gpu_submit_timing() {
+///     println!("queue call: {} ns", submit.queued_ns - submit.submit_ns);
+/// }
+/// # }
+/// ```
+#[derive(Clone, Copy, Default)]
+pub struct GpuSubmitTiming {
+    pub submit_ns: u64,
+    pub queued_ns: u64,
+    pub exported_ns: u64,
+    pub export_ns: u64,
+    pub dependencies: usize,
+    pub probe_signal_bounds: Option<(u64, u64)>,
+}
+
+#[derive(Default)]
+pub(super) struct SubmitDiagnostics {
+    pub fence_check_ns: u64,
+    pub submit_ns: u64,
+    pub export_ns: u64,
 }
 
 pub(super) struct Queries {
     device: Rc<Device>,
     pool: Handle,
     stages: [(&'static str, u32); QUERIES],
-    submitted_ns: u64,
+    pub submitted_ns: u64,
     count: usize,
 }
 
@@ -164,10 +191,6 @@ impl Queries {
         self.count >= 2
     }
 
-    pub fn submitted(&mut self) {
-        self.submitted_ns = crate::time::monotonic_ns();
-    }
-
     pub fn read(&mut self, mut report: impl FnMut(GpuTiming)) {
         let support = self.device.timestamps.as_ref().unwrap();
         let mut ticks = [0_u64; QUERIES];
@@ -191,39 +214,46 @@ impl Queries {
 
         let observed_ns = crate::time::monotonic_ns();
         let delta_ns = |delta: i128| (delta as f64 * support.period).round() as u64;
-        let mut elapsed = 0;
-        let duration_ns = |pair: &[u64]| {
-            delta_ns((i128::from(pair[1]) - i128::from(pair[0])).rem_euclid(support.wrap))
-        };
+        let tick_delta =
+            |pair: &[u64]| (i128::from(pair[1]) - i128::from(pair[0])).rem_euclid(support.wrap);
+        let mut elapsed_ticks = 0;
 
-        let duration: u64 = ticks[..self.count].windows(2).map(duration_ns).sum();
+        let duration = delta_ns(ticks[..self.count].windows(2).map(tick_delta).sum());
         let slack = observed_ns
             .saturating_sub(self.submitted_ns)
             .saturating_sub(duration);
-        let calibration = support.calibrate(self.device.device);
-        let (start, uncertainty) = calibration
-            .and_then(|([device, cpu], deviation)| {
-                let half = support.wrap / 2;
-                let delta = (i128::from(ticks[0]) - i128::from(device) + half)
-                    .rem_euclid(support.wrap)
-                    - half;
-                let start = i128::from(cpu) + (delta as f64 * support.period).round() as i128;
-                Some((u64::try_from(start).ok()?, deviation))
-            })
-            .unwrap_or((self.submitted_ns + slack / 2, slack.div_ceil(2)));
+        let calibration =
+            support
+                .calibrate(self.device.device)
+                .and_then(|([device, cpu], deviation)| {
+                    let half = support.wrap / 2;
+                    let delta = (i128::from(ticks[0]) - i128::from(device) + half)
+                        .rem_euclid(support.wrap)
+                        - half;
+                    let start = i128::from(cpu) + (delta as f64 * support.period).round() as i128;
+                    Some((
+                        u64::try_from(start).ok()?,
+                        deviation.saturating_add(support.period.ceil() as u64),
+                    ))
+                });
+        let (start, uncertainty) =
+            calibration.unwrap_or((self.submitted_ns + slack / 2, slack.div_ceil(2)));
 
         for (index, pair) in ticks[..self.count].windows(2).enumerate() {
-            let duration_ns = duration_ns(pair);
+            let elapsed_ns = delta_ns(elapsed_ticks);
+            elapsed_ticks += tick_delta(pair);
+            let duration_ns = delta_ns(elapsed_ticks) - elapsed_ns;
             let (stage, surface) = self.stages[index + 1];
             report(GpuTiming {
                 stage,
                 duration_ns,
-                start_ns: Some(start + elapsed),
+                start_ns: Some(start + elapsed_ns),
                 uncertainty_ns: Some(uncertainty),
                 calibrated: calibration.is_some(),
                 surface,
+                start_tick: pair[0],
+                end_tick: pair[1],
             });
-            elapsed += duration_ns;
         }
 
         self.count = 0;
@@ -244,6 +274,20 @@ impl Drop for Queries {
 }
 
 impl Canvas {
+    /// Time fence readiness, CPU submission and fence export for the next frame.
+    pub fn start_submission_timing(&mut self) {
+        self.slot.timing = Some(SubmitDiagnostics::default());
+    }
+
+    /// Stop timing and, if export was reached, return the fence check duration
+    /// and the monotonic times before submission and before export, all in ns.
+    pub fn take_submission_timing(&mut self) -> Option<(u64, u64, u64)> {
+        let timing = self.slot.timing.take()?;
+        let boundaries = (timing.fence_check_ns, timing.submit_ns, timing.export_ns);
+
+        (timing.export_ns != 0).then_some(boundaries)
+    }
+
     /// Configure GPU measurements for the next command recording.
     pub fn profile_gpu(&mut self, enabled: bool) {
         self.slot.profile_gpu(enabled);
@@ -252,6 +296,17 @@ impl Canvas {
     /// Read ready intervals after a completion notification without waiting for the GPU.
     pub fn gpu_timings(&mut self, report: impl FnMut(GpuTiming)) {
         self.slot.gpu_timings(report);
+    }
+
+    /// Host timing for the last submitted frame if detailed measurement was active.
+    pub fn gpu_submit_timing(&self) -> Option<GpuSubmitTiming> {
+        self.slot.gpu_submit_timing()
+    }
+
+    /// Also measure host submission and retain pending dependency fences for inspection.
+    pub fn profile_gpu_jobs(&mut self, enabled: bool) {
+        self.dmabufs.profile = enabled;
+        self.slot.profile_gpu_jobs(enabled);
     }
 }
 

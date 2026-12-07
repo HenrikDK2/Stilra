@@ -4,6 +4,7 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 
 from .analysis import distribution, frame_time
+from .gpu_jobs import KINDS, slow_stages, write_evidence as write_evidence
 from .gpu_state import INTERVAL_NS
 
 PATHS = {
@@ -30,12 +31,23 @@ SETUP = {
 WARN = ("readback", "full-upload", "cpu-conversion")
 
 
+def analyze(directory, events, capture, session, coverage, _frames):
+    rows = (event for kind in sorted(KINDS) for event in events.get(kind, ()))
+    loss = coverage.get("wm.trace.json", {}).get("loss", {})
+    write_evidence(directory, rows, capture, session, loss)
+
+
 def gpu_pass(event):
-    return event["name"].startswith("gpu-") and event["ph"] == "X" and "arg1" in event["args"]
+    return (
+        event["name"].startswith("gpu-")
+        and event["name"] not in KINDS
+        and event["ph"] == "X"
+        and "arg1" in event["args"]
+    )
 
 
 def observed(event):
-    return event["name"] in PATHS | SETUP or gpu_pass(event)
+    return event["name"] in PATHS | SETUP | KINDS or gpu_pass(event)
 
 
 def pass_summary(events):
@@ -263,6 +275,7 @@ def summarize(events, surfaces, frames, samples, duration):
     costly = client_summary(events, surfaces, duration)
     return {
         "gpu_passes": pass_summary(events),
+        "gpu_job_outliers": slow_stages(events),
         "costly_clients": costly,
         "client_paths": client_totals(costly, duration),
         "gpu_clocks": clock_summary(samples, frames),
@@ -271,6 +284,13 @@ def summarize(events, surfaces, frames, samples, duration):
 
 def markdown(data):
     lines = []
+
+    if outliers := data.get("gpu_job_outliers"):
+        lines += ["", "## GPU job outliers", ""]
+
+        for stage, record in outliers.items():
+            site = record["args"].get("submit_site") or "submit site unavailable"
+            lines.append(f"- {stage} · {record['duration_ns'] / 1e6:.3f} ms · {site}")
 
     if passes := data["gpu_passes"]:
         lines += [

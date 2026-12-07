@@ -84,6 +84,11 @@ def environment(root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=Fa
     if "windows" in cases:
         env["STILRA_PROFILE_RING_MIB"] = "1"
 
+    if "profile-gpu" in cases:
+        env.update(
+            STILRA_PROFILE_GPU="1", WM_TEST_GPU_PROFILE="1", MESA_SHADER_CACHE_DISABLE="true"
+        )
+
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
     shims.mkdir()

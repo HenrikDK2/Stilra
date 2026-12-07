@@ -1,3 +1,5 @@
+use super::profile_jobs::{self, Job};
+use super::profile_probe::Probe;
 use super::{Renderer, coalesce, color, effects, hdr, lost, scene};
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
@@ -19,7 +21,10 @@ impl Renderer {
 
         self.publish_gpu_profile();
         let profiling = stilra_trace::profile::enabled();
+        let job = (profiling && self.profile_deep.is_some()).then(|| Job::new(state));
         self.canvas.profile_gpu(profiling);
+        self.canvas.profile_gpu_jobs(job.is_some());
+        self.profile_job = None;
         self.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
         let warning_start = Frames::start(state.presentation_clock);
         let trace_enabled = state.trace.enabled();
@@ -31,7 +36,32 @@ impl Renderer {
             self.canvas.start_submission_timing();
         }
 
-        let result = self.draw_scene(state, start.is_some().then_some(&mut prepared));
+        let result = if let Some(job) = job {
+            let probe = Probe::take(self.profile_probe.as_deref());
+            let result = stilra_sys::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
+                if probe == Probe::Pipeline {
+                    self.canvas.measure_pipeline_setup()?;
+                }
+
+                let pressure = (probe == Probe::Allocation)
+                    .then(|| self.canvas.offscreen_target(2048, 2048))
+                    .transpose()?;
+
+                if let Some(target) = &pressure {
+                    self.profile_allocation(job, target.allocation_bytes());
+                }
+
+                self.draw_scene(state, start.map(|_| &mut prepared), probe, job.id)
+            });
+
+            if result.is_ok() {
+                self.submitted_job(job);
+            }
+
+            result
+        } else {
+            self.draw_scene(state, start.map(|_| &mut prepared), Probe::None, 0)
+        };
 
         if let Some(start) = start {
             let end = monotonic_ns();
@@ -80,9 +110,16 @@ impl Renderer {
         &mut self,
         state: &mut State,
         prepared: Option<&mut (u64, u64)>,
+        probe: Probe,
+        job: u64,
     ) -> Result<(OwnedFd, usize)> {
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
+
+        if probe == Probe::Dependency {
+            uploads.probe_dependency_wait()?;
+        }
+
         self.capture
             .prepare(&mut uploads, state.capture.reads_frame())?;
         let mapped = |id| {
@@ -186,7 +223,10 @@ impl Renderer {
             *prepared = (uploaded, monotonic_ns());
         }
 
-        Ok((record_and_submit(state, uploads, &backdrops)?, refiltered))
+        Ok((
+            record_and_submit(state, uploads, &backdrops, probe, job)?,
+            refiltered,
+        ))
     }
 
     pub(super) fn publish_gpu_profile(&mut self) {
@@ -195,8 +235,13 @@ impl Renderer {
         };
 
         let mut ready = false;
+        let job = self.profile_job;
         self.canvas.gpu_timings(|timing| {
             ready = true;
+
+            if let Some(job) = job {
+                job.pass(timing);
+            }
 
             if let Some(start) = timing.start_ns {
                 let uncertainty = timing.uncertainty_ns.unwrap_or(0);
@@ -232,6 +277,8 @@ fn record_and_submit(
     state: &State,
     uploads: Uploads<'_>,
     backdrops: &effects::Backdrops,
+    probe: Probe,
+    job: u64,
 ) -> Result<OwnedFd> {
     if let Some(output) = &state.sdr_output {
         let damage = state
@@ -248,6 +295,8 @@ fn record_and_submit(
             |paint| {
                 let _record = stilra_trace::profile::span!("record");
                 scene::paint(state, paint, backdrops)?;
+                probe.backdrop(paint, scene::area(state.bounds()))?;
+                probe.before_submit(job);
                 lost::check(lost::Point::Submit)
             },
             scene::indicator(state, false),
@@ -257,8 +306,10 @@ fn record_and_submit(
     let mut paint = uploads.paint();
     let record = stilra_trace::profile::span!("record");
     scene::paint(state, &mut paint, backdrops)?;
+    probe.backdrop(&mut paint, scene::area(state.bounds()))?;
     drop(record);
     lost::check(lost::Point::Submit)?;
+    probe.before_submit(job);
 
     let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
 

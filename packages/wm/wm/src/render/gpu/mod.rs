@@ -13,6 +13,8 @@ pub mod lost;
 mod nested;
 mod offscreen;
 mod options;
+mod profile_jobs;
+mod profile_probe;
 mod propagation;
 mod scene;
 mod staging;
@@ -47,6 +49,10 @@ pub struct Renderer {
     measured_ns: Option<u64>,
     profile_fence: Option<stilra_trace::profile::Span>,
     profile_frame: Option<u64>,
+    profile_job: Option<profile_jobs::Job>,
+    profile_heap_sample: Option<u64>,
+    profile_deep: Option<profile_jobs::Deep>,
+    profile_probe: Option<std::path::PathBuf>,
     trace_stages: bool,
 }
 
@@ -113,6 +119,11 @@ impl Renderer {
             measured_ns: None,
             profile_fence: None,
             profile_frame: None,
+            profile_job: None,
+            profile_heap_sample: None,
+            profile_deep: (std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1"))
+                .then_some(profile_jobs::Deep),
+            profile_probe: None,
             trace_stages: std::env::var_os("WM_BENCH_COMPOSE_STAGES").is_some(),
         }
     }
@@ -150,6 +161,7 @@ impl State {
             poll.unwatch(fd.as_fd())?;
             let gpu = self.gpu.as_mut().unwrap();
             drop(gpu.profile_fence.take());
+            gpu.job_fence_wake(fd.as_fd());
 
             // A signalled fence does not say the frame finished: ask the device.
             if let Err(cause) = gpu

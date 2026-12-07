@@ -82,7 +82,9 @@ impl Selection {
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
         };
 
-        let device = Rc::new(Device::open(node)?);
+        let probes =
+            backend == "headless" && std::env::var("WM_TEST_GPU_PROFILE").as_deref() == Ok("1");
+        let device = Rc::new(Device::open_with_profile_wait(node, probes)?);
         stilra_log::info!(
             "renderer",
             renderer = "vulkan",
@@ -91,9 +93,26 @@ impl Selection {
             driver = device.driver(),
             "Vulkan device selected"
         );
-        let graphics = Rc::new(QuadPipelines::new(device)?);
+        let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
+            && stilra_trace::profile::enabled()
+        {
+            stilra_sys::vk::profile_pipelines(0, super::profile_jobs::pipeline, || {
+                QuadPipelines::new(device)
+            })?
+        } else {
+            QuadPipelines::new(device)?
+        };
+        let graphics = Rc::new(graphics);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
 
-        Ok(Renderer::new(canvas))
+        let mut renderer = Renderer::new(canvas);
+
+        if probes {
+            renderer.profile_probe = std::env::var_os("XDG_RUNTIME_DIR")
+                .map(std::path::PathBuf::from)
+                .map(|runtime| runtime.join("profile-gpu-probe"));
+        }
+
+        Ok(renderer)
     }
 }

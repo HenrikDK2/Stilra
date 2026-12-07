@@ -107,22 +107,26 @@ impl QuadPipelines {
         };
 
         let mut handle = null_mut();
+        let timing = super::pipeline_timing::Measure::start();
 
         // SAFETY: all create structures and code modules live through this call.
         // A null pipeline cache is allowed.
-        unsafe {
-            check(
-                (self.functions.create_pipelines)(
-                    self.device.device,
-                    null_mut(),
-                    1,
-                    &info,
-                    null(),
-                    &mut handle,
-                ),
-                "vkCreateGraphicsPipelines",
-            )?
+        let status = unsafe {
+            (self.functions.create_pipelines)(
+                self.device.device,
+                null_mut(),
+                1,
+                &info,
+                null(),
+                &mut handle,
+            )
         };
+
+        if let Some(timing) = timing {
+            timing.finish(None);
+        }
+
+        check(status, "vkCreateGraphicsPipelines")?;
 
         Ok(handle)
     }

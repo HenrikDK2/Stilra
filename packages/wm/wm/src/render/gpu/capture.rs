@@ -70,6 +70,12 @@ impl State {
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
         if let Some(gpu) = &mut self.gpu {
             drop(gpu.profile_fence.take());
+
+            if let Some(fence) = gpu.capture.fence.take() {
+                gpu.job_fence_wake(fence.as_fd());
+                gpu.capture.fence = Some(fence);
+            }
+
             gpu.publish_gpu_profile();
         }
 

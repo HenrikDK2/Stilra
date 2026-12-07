@@ -15,6 +15,11 @@ with the public desktop portal and PipeWire absent.
 and memory attribution for the compositor canvas, profiler rings and terminal processes.
 The Vulkan recording checks that startup skips the software canvas and excess upload staging is released.
 
+`profile-gpu` maps foot terminals at scale 1.15 while injecting one GPU workload
+change at a time. It checks the submitting call site and the exact submit delay,
+dependency wait, pass, cold pipeline creation and allocation pressure in the
+capture. Software rendering reports GPU evidence as unavailable.
+
 `windows` wraps the compositor's 1 MiB profile rings with keyboard input. It
 checks that recent keys replace older keys, dispatch spans survive that wrap,
 and compositor residency stays flat across two dumps.
