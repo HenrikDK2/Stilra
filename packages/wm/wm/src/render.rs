@@ -266,7 +266,7 @@ impl State {
 
                         let under =
                             animated::beneath(&mut self.frame, stride, r, painted, background);
-                        animated::paint(
+                        animated::paint_ghost(
                             &mut self.frame,
                             stride,
                             &ghost.picture(),

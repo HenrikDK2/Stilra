@@ -14,7 +14,7 @@ pub(crate) use workspace_swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
-pub(crate) use path::map;
+pub(crate) use path::{map, nearest_samples};
 
 use path::Path;
 use wm_core::config::{Animations as Settings, Curve, Motion};

@@ -25,6 +25,110 @@ pub enum Backdrop<'a> {
     Rows(&'a [Pixel], &'a [Pixel], u8),
 }
 
+/// A reusable column map for scaling an opaque image over the frame.
+///
+/// ```
+/// use stilra_sys::opacity::SampledRow;
+/// let mut samples = SampledRow::default();
+/// samples.prepare(2, [0, 0, 1]);
+/// samples.blend(&mut [[0; 4]; 3], &[[255; 4]; 2], 50);
+/// ```
+#[derive(Default)]
+pub struct SampledRow {
+    columns: Vec<i32>,
+    contiguous: Vec<bool>,
+    source_width: usize,
+}
+
+impl SampledRow {
+    /// Validate the column map once, then reuse it for rows of `source_width` pixels.
+    pub fn prepare(&mut self, source_width: usize, columns: impl IntoIterator<Item = usize>) {
+        self.source_width = source_width;
+        self.contiguous.clear();
+        self.columns.clear();
+        self.columns.extend(columns.into_iter().map(|column| {
+            assert!(column < source_width);
+            i32::try_from(column).expect("source column fits a signed vector index")
+        }));
+        self.contiguous.extend(
+            self.columns
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|group| group.windows(2).all(|pair| pair[1] - pair[0] == 1)),
+        );
+    }
+
+    /// Draw one sampled opaque source row at `opacity` percent.
+    pub fn blend(&self, dst: &mut [Pixel], src: &[Pixel], opacity: u8) {
+        assert_eq!(dst.len(), self.columns.len());
+        assert!(src.len() >= self.source_width);
+        assert_eq!(self.contiguous.len(), dst.len() / 8);
+
+        let strength = opacity_strength(opacity);
+        let inverse = FULL_WEIGHT - strength;
+        let mut done = 0;
+
+        if dst.len() >= 8 && std::is_x86_feature_detected!("avx2") {
+            let (groups, _) = dst.as_chunks_mut::<8>();
+
+            // SAFETY: detection establishes AVX2. prepare checked each column and
+            // the source covers them. The destination length matches the map.
+            unsafe { self.blend_avx2(groups, src, strength, inverse) };
+            done = groups.len() * 8;
+        }
+
+        for (target, &column) in dst[done..].iter_mut().zip(&self.columns[done..]) {
+            let source = src[column as usize];
+
+            for channel in 0..3 {
+                target[channel] =
+                    mix_channel(source[channel], target[channel].into(), strength, inverse);
+            }
+
+            target[ALPHA] = 255;
+        }
+    }
+
+    #[target_feature(enable = "avx2")]
+    fn blend_avx2(&self, dst: &mut [[Pixel; 8]], src: &[Pixel], strength: u16, inverse: u16) {
+        let zero = _mm256_setzero_si256();
+        let factor = _mm256_set1_epi16(strength as i16);
+        let inverse = _mm256_set1_epi16(inverse as i16);
+        let opaque = _mm256_set1_epi32(OPAQUE_ALPHA as i32);
+        let groups = self.columns.as_chunks::<8>().0;
+
+        for ((target, columns), &contiguous) in dst.iter_mut().zip(groups).zip(&self.contiguous) {
+            // SAFETY: prepare checked every column against the source width, and
+            // marks contiguous groups only when all eight adjacent pixels exist.
+            // These arrays provide 32 readable or exclusively writable bytes.
+            unsafe {
+                let source = if contiguous {
+                    _mm256_loadu_si256(src.as_ptr().add(columns[0] as usize).cast())
+                } else {
+                    let indices = _mm256_loadu_si256(columns.as_ptr().cast());
+                    _mm256_i32gather_epi32::<4>(src.as_ptr().cast(), indices)
+                };
+                let under = _mm256_loadu_si256(target.as_ptr().cast());
+                let lo = mix_lanes(
+                    _mm256_unpacklo_epi8(source, zero),
+                    _mm256_unpacklo_epi8(under, zero),
+                    factor,
+                    inverse,
+                );
+                let hi = mix_lanes(
+                    _mm256_unpackhi_epi8(source, zero),
+                    _mm256_unpackhi_epi8(under, zero),
+                    factor,
+                    inverse,
+                );
+                let out = _mm256_or_si256(_mm256_packus_epi16(lo, hi), opaque);
+                _mm256_storeu_si256(target.as_mut_ptr().cast(), out);
+            }
+        }
+    }
+}
+
 /// Draw `src` at `opacity` percent over `backdrop` into `dst`.
 ///
 /// With `alpha` set, each surface pixel also lets the backdrop through by its
@@ -268,5 +372,35 @@ unsafe fn mix_lanes(
             ),
             _mm256_set1_epi16(128),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Backdrop, SampledRow, blend};
+
+    #[test]
+    fn sampled_opaque_rows_match_expanded_rows() {
+        let source: Vec<_> = (0..64u8)
+            .map(|code| [code * 3, 255 - code, code * 2, code])
+            .collect();
+        let mut samples = SampledRow::default();
+
+        for columns in [
+            (0..27).collect::<Vec<_>>(),
+            (0..27).map(|i| i * 2).collect(),
+            (0..17).map(|i| i / 2).collect(),
+        ] {
+            let expanded: Vec<_> = columns.iter().map(|&x| source[x]).collect();
+            samples.prepare(source.len(), columns);
+
+            for opacity in 0..=100 {
+                let mut actual = vec![[249, 62, 16, 4]; expanded.len()];
+                let mut expected = actual.clone();
+                blend(&mut expected, &expanded, Backdrop::Frame, opacity, false);
+                samples.blend(&mut actual, &source, opacity);
+                assert_eq!(actual, expected);
+            }
+        }
     }
 }

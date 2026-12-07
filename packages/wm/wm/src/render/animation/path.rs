@@ -153,3 +153,53 @@ pub(crate) fn map(rect: Rect, base: Rect, tile: Rect) -> Rect {
         scale_y(rect.y + rect.h) - y,
     )
 }
+
+/// Pixel-center nearest samples across a clipped destination span. Carry the
+/// fractional step to keep the same rounding without dividing per pixel.
+pub(crate) fn nearest_samples(
+    offset: i32,
+    count: i32,
+    target: i32,
+    source: i32,
+) -> impl Iterator<Item = usize> {
+    let divisor = i64::from(target) * 2;
+    let step = i64::from(source) * 2;
+    let first = (i64::from(offset) * 2 + 1) * i64::from(source);
+    let whole = step / divisor;
+    let fraction = step % divisor;
+
+    (0..count).scan(
+        (first / divisor, first % divisor),
+        move |(pixel, error), _| {
+            let result = *pixel as usize;
+            *error += fraction;
+            *pixel += whole;
+
+            if *error >= divisor {
+                *error -= divisor;
+                *pixel += 1;
+            }
+
+            Some(result)
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nearest_samples;
+
+    #[test]
+    fn nearest_samples_match_pixel_centers_for_clipped_spans() {
+        for target in [1, 3, 5, 16, 29, 96, 5120] {
+            for source in [1, 2, 7, 26, 100, 4631, 5120] {
+                for offset in [0, target / 2, target - 1] {
+                    let samples = nearest_samples(offset, target - offset, target, source);
+                    let expected =
+                        (offset..target).map(|p| ((2 * p + 1) * source / (2 * target)) as usize);
+                    assert!(samples.eq(expected));
+                }
+            }
+        }
+    }
+}

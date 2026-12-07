@@ -3,6 +3,7 @@
 
 use super::{Rect, Surface, fill::blend_strips};
 pub(crate) use crate::animation::Visual;
+use crate::animation::nearest_samples;
 use stilra_sys::opacity::Backdrop;
 
 /// A window image in its logical (unanimated) geometry.
@@ -173,11 +174,34 @@ fn premultiplied(color: [u8; 4], opacity: f32) -> [f32; 4] {
 pub(crate) struct Scratch {
     columns: Vec<usize>,
     row: Vec<[u8; 4]>,
+    samples: stilra_sys::opacity::SampledRow,
 }
 
 /// Draws `picture` as `visual` (at `visual.opacity`) inside `damage`. The frame under `damage` must
 /// already hold whatever lies beneath.
 pub(crate) fn paint(
+    frame: &mut [u8],
+    stride: usize,
+    picture: &Picture<'_>,
+    visual: Visual,
+    damage: Rect,
+    scratch: &mut Scratch,
+) {
+    paint_picture::<false>(frame, stride, picture, visual, damage, scratch);
+}
+
+pub(super) fn paint_ghost(
+    frame: &mut [u8],
+    stride: usize,
+    picture: &Picture<'_>,
+    visual: Visual,
+    damage: Rect,
+    scratch: &mut Scratch,
+) {
+    paint_picture::<true>(frame, stride, picture, visual, damage, scratch);
+}
+
+fn paint_picture<const GHOST: bool>(
     frame: &mut [u8],
     stride: usize,
     picture: &Picture<'_>,
@@ -203,6 +227,18 @@ pub(crate) fn paint(
     let area = target.clip(damage);
 
     if area.w <= 0 || area.h <= 0 || source.w <= 0 || source.h <= 0 || !picture.complete() {
+        return;
+    }
+
+    if GHOST
+        && target.w != source.w
+        && opacity < 100
+        && !picture.alpha
+        && picture.multiplier == u32::MAX
+        && picture.solid.is_none()
+        && picture.solid_rows.is_empty()
+    {
+        scratch.paint_sampled_opaque((frame, stride), picture, (source, target), area, opacity);
         return;
     }
 
@@ -282,6 +318,35 @@ pub(crate) fn paint(
                 opacity,
                 picture.multiplier,
                 picture.alpha,
+            );
+        }
+    }
+}
+
+impl Scratch {
+    fn paint_sampled_opaque(
+        &mut self,
+        (frame, stride): (&mut [u8], usize),
+        picture: &Picture<'_>,
+        (source, target): (Rect, Rect),
+        area: Rect,
+        opacity: u8,
+    ) {
+        let width = picture.width as usize;
+        let columns = nearest_samples(area.x - target.x, area.w, target.w, source.w);
+        self.samples
+            .prepare(width, columns.map(|x| source.x as usize + x));
+        let rows = nearest_samples(area.y - target.y, area.h, target.h, source.h);
+        let pixels = picture.pixels.as_chunks::<4>().0;
+
+        for (y, row) in (area.y..).zip(rows) {
+            let first = (source.y as usize + row) * width;
+            let destination = (y as usize * stride + area.x as usize) * 4;
+            let row = &mut frame[destination..][..area.w as usize * 4];
+            self.samples.blend(
+                row.as_chunks_mut::<4>().0,
+                &pixels[first..][..width],
+                opacity,
             );
         }
     }
