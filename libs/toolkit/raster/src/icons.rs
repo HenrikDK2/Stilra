@@ -22,6 +22,11 @@ pub enum IconKind {
         level: u8,
         charging: bool,
     },
+    /// Battery on external power, with space for a plug over the middle.
+    BatteryExternal {
+        level: u8,
+        charging: bool,
+    },
     Processor,
     Memory,
     Lock,

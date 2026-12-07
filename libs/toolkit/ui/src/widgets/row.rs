@@ -31,7 +31,9 @@ struct Choice<'a> {
     leading: Option<IconKind>,
     trailing: Option<IconKind>,
     note: &'a str,
+    trailing_space: i32,
     highlight: bool,
+    leading_badge: bool,
 }
 
 impl<'a> Row<'a> {
@@ -55,7 +57,9 @@ impl<'a> Row<'a> {
                 leading: None,
                 trailing: None,
                 note: "",
+                trailing_space: 0,
                 highlight: false,
+                leading_badge: false,
             }),
             ..Self::new(rect, text)
         }
@@ -64,6 +68,24 @@ impl<'a> Row<'a> {
     pub fn leading_icon(mut self, icon: Option<IconKind>) -> Self {
         if let Some(choice) = &mut self.choice {
             choice.leading = icon;
+        }
+
+        self
+    }
+
+    /// Place the leading symbol on a small round badge.
+    pub fn leading_badge(mut self, badge: bool) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.leading_badge = badge;
+        }
+
+        self
+    }
+
+    /// Keep a caller-painted action at the trailing edge clear of the row label.
+    pub fn trailing_space(mut self, pixels: i32) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.trailing_space = pixels;
         }
 
         self
@@ -138,9 +160,7 @@ impl<'a> Row<'a> {
         let rect = self.rect;
 
         if self.active && choice.highlight {
-            brush.painter.fill(rect, 10, theme.soft);
-            let edge = Rect::new(rect.x + 2, rect.y + 8, 2, (rect.height - 16).max(0));
-            brush.painter.fill(edge, 1, theme.accent);
+            brush.choice_surface(rect);
         }
 
         if let Some(tint) = self.pointer_tint {
@@ -154,15 +174,27 @@ impl<'a> Row<'a> {
         }
 
         let left = if let Some(icon) = choice.leading {
-            let cell = Rect::new(rect.x + 8, rect.y, 24, rect.height);
+            let x = if choice.highlight { 0 } else { 8 };
+            let cell = Rect::new(rect.x + x, rect.y, 24, rect.height);
+
+            if choice.leading_badge {
+                brush
+                    .painter
+                    .fill(cell.place(24, 24, 0.5, 0.5), 12, theme.card);
+            }
+
             brush
                 .painter
                 .glyph(choice.slot, icon, cell, 16, theme.text2);
-            40
+            if choice.highlight {
+                if choice.leading_badge { 40 } else { 28 }
+            } else {
+                40
+            }
         } else {
             12
         };
-        let mut right = 10;
+        let mut right = if choice.highlight { 3 } else { 10 } + choice.trailing_space;
         let end = |right| Rect::new(rect.right() - right - 20, rect.y, 20, rect.height);
 
         if self.active && !choice.highlight {
@@ -177,9 +209,14 @@ impl<'a> Row<'a> {
         }
 
         if let Some(icon) = choice.trailing {
+            let (size, ink) = if choice.highlight {
+                (17, theme.text2)
+            } else {
+                (14, theme.text3)
+            };
             brush
                 .painter
-                .glyph(choice.slot + 60, icon, end(right), 14, theme.text3);
+                .glyph(choice.slot + 60, icon, end(right), size, ink);
             right += 24;
         }
 
@@ -189,7 +226,7 @@ impl<'a> Row<'a> {
             right += 74;
         }
 
-        let ink = if self.active {
+        let ink = if self.active || choice.highlight {
             theme.text1
         } else {
             theme.text2

@@ -70,6 +70,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Bell => bell(outline),
         Battery { level, charging } => battery(outline, solid, level, charging),
+        BatteryExternal { level, .. } => battery(outline, solid, level, false),
         Processor => interface::processor(outline),
         Memory => interface::memory(outline),
         Lock | LockOpen => interface::lock(outline, kind == LockOpen),

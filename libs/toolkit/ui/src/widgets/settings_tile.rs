@@ -82,6 +82,8 @@ impl<'a> SettingsTile<'a> {
     /// Lay the controls directly on the host surface.
     pub fn flat(mut self) -> Self {
         self.flat = true;
+        self.trailing_width = 100;
+
         self
     }
 
@@ -178,9 +180,13 @@ impl<'a> SettingsTile<'a> {
                     brush.tint(rect, 8, theme.hover, tint[2 + index]);
                 }
 
-                brush
-                    .painter
-                    .glyph(first_slot + index, icon, rect, GLYPH, theme.text1);
+                brush.painter.glyph(
+                    first_slot + index,
+                    icon,
+                    rect,
+                    if self.flat { 16 } else { GLYPH },
+                    theme.text1,
+                );
             }
         }
     }
