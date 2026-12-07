@@ -72,6 +72,7 @@ def retain_thumbnails(desktop, pid, folder, listed, trace):
     def snapshot(directory):
         session.request(f"dump {directory}", endpoint)
         document = json.loads(next(Path(directory).glob(f"*-{pid}.trace.json")).read_text())
+
         return [
             event | {"process_start_ticks": document["processStartTicks"]}
             for event in document["traceEvents"]
@@ -141,6 +142,7 @@ def verify(capture, cases, startup_ns):
 
         document = json.loads(path.read_text())
         live.add((document.get("processId"), document.get("processStartTicks")))
+
         for record in component_records(document, component):
             records.append(record)
             kind = record["kind"].removeprefix("service:")
@@ -153,6 +155,7 @@ def verify(capture, cases, startup_ns):
             traces.setdefault((tail["source"], kind), []).append(record.get("duration_ns", 0))
 
     frame_path = capture.directory / "frames.jsonl"
+
     if frame_path.exists():
         with frame_path.open() as stream:
             records.extend(presented_records(map(json.loads, stream)))
@@ -174,6 +177,7 @@ def verify(capture, cases, startup_ns):
 
     joins = analyze_services(records)["joins"]
     joined = {row["target"]["kind"] for row in joins}
+
     for case, targets in (
         ("panel-dashboard", ("service:minute-clock-fire",)),
         ("files-trash", ("service:files-thumbnail",)),

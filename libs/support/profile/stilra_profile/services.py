@@ -227,6 +227,7 @@ def write_service_evidence(directory, _events, capture, _session, coverage, fram
 
     result = analyze_services((*stages, *presented_records(frames)))
     records = result["stages"]
+
     for join in result["joins"]:
         origin, target = join["origin"], join["target"]
         records.append(

@@ -107,6 +107,7 @@ def activate_portal(root, env):
             new_method_call(address, method, signature, args), timeout=10
         )
         assert response.header.message_type == MessageType.method_return, response.body
+
         return response.body
 
     with (

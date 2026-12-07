@@ -11,6 +11,7 @@ use stilra_app::{
     profiling::Request as ProfileRequest,
     ui::{Text, text::Style},
 };
+
 use stilra_os::{mountinfo::Mount, xdg};
 use stilra_sys::{
     fs::Space,
