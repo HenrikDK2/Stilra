@@ -6,6 +6,7 @@ stilra_dbus::proxy_properties! {
         alias: &'a str = "Alias" => Text,
         name: &'a str = "Name" => Text,
         address: &'a str = "Address" => Text,
+        icon: &'a str = "Icon" => Text,
         paired: bool = "Paired" => Bool,
         connected: bool = "Connected" => Bool,
         trusted: bool = "Trusted" => Bool,
@@ -37,6 +38,7 @@ pub struct Snapshot<'a> {
 pub struct Device<'a> {
     pub path: &'a str,
     pub name: &'a str,
+    pub icon: Option<&'a str>,
     pub paired: bool,
     pub connected: bool,
     pub trusted: bool,
@@ -66,6 +68,7 @@ impl Snapshot<'_> {
             Some(Device {
                 path,
                 name: props.alias.or(props.name).or(props.address).unwrap_or(path),
+                icon: props.icon,
                 paired: props.paired.unwrap_or(false),
                 connected: props.connected.unwrap_or(false),
                 trusted: props.trusted.unwrap_or(false),

@@ -31,6 +31,7 @@ struct Choice<'a> {
     leading: Option<IconKind>,
     trailing: Option<IconKind>,
     note: &'a str,
+    highlight: bool,
 }
 
 impl<'a> Row<'a> {
@@ -54,6 +55,7 @@ impl<'a> Row<'a> {
                 leading: None,
                 trailing: None,
                 note: "",
+                highlight: false,
             }),
             ..Self::new(rect, text)
         }
@@ -62,6 +64,15 @@ impl<'a> Row<'a> {
     pub fn leading_icon(mut self, icon: Option<IconKind>) -> Self {
         if let Some(choice) = &mut self.choice {
             choice.leading = icon;
+        }
+
+        self
+    }
+
+    /// Mark the current choice with a tinted background and a leading accent.
+    pub fn highlight_active(mut self) -> Self {
+        if let Some(choice) = &mut self.choice {
+            choice.highlight = true;
         }
 
         self
@@ -126,6 +137,12 @@ impl<'a> Row<'a> {
         let theme = brush.theme;
         let rect = self.rect;
 
+        if self.active && choice.highlight {
+            brush.painter.fill(rect, 10, theme.soft);
+            let edge = Rect::new(rect.x + 2, rect.y + 8, 2, (rect.height - 16).max(0));
+            brush.painter.fill(edge, 1, theme.accent);
+        }
+
         if let Some(tint) = self.pointer_tint {
             brush.tint(rect, 10, theme.hover, tint);
         } else if state.hover || state.pressed {
@@ -148,7 +165,7 @@ impl<'a> Row<'a> {
         let mut right = 10;
         let end = |right| Rect::new(rect.right() - right - 20, rect.y, 20, rect.height);
 
-        if self.active {
+        if self.active && !choice.highlight {
             brush.painter.glyph(
                 choice.slot + 30,
                 IconKind::Check,

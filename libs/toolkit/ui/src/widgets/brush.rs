@@ -235,7 +235,22 @@ impl<'a, 'p> Brush<'a, 'p> {
 
     /// Paint panel glass, optionally with a one-pixel theme border.
     pub fn panel_glass(&mut self, area: Rect, border: bool) {
-        self.glass_surface(area, 0, self.theme.glass, border, false);
+        self.rounded_panel_glass(area, 0, border);
+    }
+
+    /// Paint panel glass with the same radius for the tint, frost and border.
+    pub fn rounded_panel_glass(&mut self, area: Rect, radius: i32, border: bool) {
+        self.glass_surface(area, radius, self.theme.glass, border, false);
+    }
+
+    /// Paint rounded panel glass and a shadow in its transparent margin.
+    pub fn shadowed_panel_glass(&mut self, area: Rect, radius: i32, margin: i32) {
+        if area.is_empty() {
+            return;
+        }
+
+        self.popover_shadow(area, radius, margin);
+        self.rounded_panel_glass(area, radius, true);
     }
 
     /// Paint the window background, optionally using the glass theme color.

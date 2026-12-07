@@ -25,6 +25,8 @@ pub enum IconKind {
     Processor,
     Memory,
     Lock,
+    LockOpen,
+    Plug,
     Gear,
     Power,
     ChevronLeft,
