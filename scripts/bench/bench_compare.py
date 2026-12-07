@@ -34,7 +34,7 @@ FLOORS = {
     "cpu_ns_per_frame": 1_000,
     "cpu_ns_per_event": 1_000,
 }
-# Metrics summed by the round stop rule. Binary size is reported but never
+# Metrics summarized for each round. Binary size is reported but never
 # counted (owner decision): disk size does not decide whether an area is done.
 PRIMARY = {
     "p99": "latency",
@@ -262,9 +262,8 @@ def gate(metrics):
     return int(bool(regressions))
 
 
-def round_report(metrics, *, startup=False):
+def round_report(metrics):
     gains = defaultdict(list)
-    undefined = False
 
     for label, metric, left, right in metrics:
         before, after = median(left), median(right)
@@ -272,7 +271,6 @@ def round_report(metrics, *, startup=False):
 
         if before == 0 and after > 0:
             print(f"{label}: {metric} 0 -> {after} (percent undefined)")
-            undefined |= category is not None
             continue
 
         change = 100 * (after - before) / before if before else 0
@@ -283,11 +281,6 @@ def round_report(metrics, *, startup=False):
 
     total = sum(sum(values) / len(values) for values in gains.values())
     print(f"Summed gain: {total:+.2f}% across {', '.join(gains)}")
-
-    if undefined:
-        print("Stop rule unavailable: a primary metric increased from zero")
-    elif gains and total < 5:
-        print("advance to next ranked startup component" if startup else "area optimized")
 
     return 0
 
@@ -368,7 +361,7 @@ def main(*, sandbox=False):
         if args.mode == "gate":
             return gate(metrics)
 
-        return round_report(metrics, startup=args.area == "startup")
+        return round_report(metrics)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"bench {args.mode}: {error}", file=sys.stderr)
         return 2

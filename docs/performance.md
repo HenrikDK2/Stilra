@@ -61,8 +61,9 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 - Feature slices run hot-path smoke rows only and answer checklist.
 - Optimize after feature commit on a fixed SHA. Remeasure after rebase only when measured paths change. Commit wins with numbers. Report rejects.
-- Stop single-topic areas below 5% summed gains (latency, CPU, RAM, GPU, wakes); size excluded, +16 KB pre-approved.
-- Rank cross-cutting areas by component cost; below 5%, advance to the next component; close after every major cost.
+- Continue until guarded gains fall within paired noise.
+- Exhaust ranked component costs, then automatically take the next unowned area.
+- Size separate; +16 KB pre-approved.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.

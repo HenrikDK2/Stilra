@@ -51,7 +51,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Owner review queue: panel preview overflow first (already shown), then Files sidebar, then workspace switcher. Tray surfaces enter individually after lead review. Empty Trash and Open With mockups approved.
+- Owner review queue: Files sidebar first, then workspace switcher. Panel preview overflow rejected; revision returns after lead review. Tray surfaces enter individually after lead review. Empty Trash and Open With mockups approved.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.

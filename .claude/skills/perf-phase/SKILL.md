@@ -1,6 +1,6 @@
 ---
 name: perf-phase
-description: Performance phase (stage 2 method). Owner says "run the performance phase" or "/perf-phase [area]". Lead picks the top-cost areas, asks how many agents, spawns one paired-measurement optimization agent per area, merges wins, applies the 5% round stop rule (binary size never counts) and keeps the roadmap current.
+description: Performance phase (stage 2 method). Owner says "run the performance phase" or "/perf-phase [area]". Lead picks the top-cost areas, asks how many agents, spawns one paired-measurement optimization agent per area, merges wins, keeps reproducible gains beyond noise (binary size never counts) and keeps the roadmap current.
 ---
 
 # Performance phase
@@ -22,11 +22,10 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 5. **Hold or merge.**
    - Hold if any flagged row is unexplained. The agent reruns it with 8 or more isolated pairs: noise reverses, a real cost gets fixed.
    - To merge: pin the SHA as `<branch>-a`, then run `scripts/dev/lead-merge <branch>-a` in the background. One check at a time. Never commit on main while a check runs.
-   - After the merge: archive the agent (or send its next round), `git worktree prune`, delete the branches.
+   - After the merge: keep the agent on the optimization queue, `git worktree prune`, delete the branches.
 6. **Next round or close.**
-   - Round of +5% or more: the same agent continues the area on the same branch, rebased. Each new round starts with fresh research like round 1.
-   - Under +5%: the area is closed, and its leftovers go to roadmap Next.
-   - Each freed CPU pair takes the next ranked area. A new area always gets a new agent.
+   - Continue while an evidence-backed candidate can improve the target beyond paired noise with guardrails intact.
+   - Once current candidates are exhausted, the same agent automatically claims the next ranked unowned area, informs lead, and coordinates paths and timed cores.
 7. **Roadmap.** Update it once per wave of merges, never during a check: a Done line with the key before -> after numbers and the size, and Now/Next rows. Keep the lead-state memory current.
 
 ## Agent brief template
@@ -49,7 +48,7 @@ Goal: the fastest compositor with every feature on. Games and input latency come
 > Handoff: SHA, researched techniques with sources (tried / skipped and why), before/after table, round score, rejected trials, entry points and commands, and a `roadmap:` line. Put size and numbers in each kept commit. Merge generic lessons into docs/performance.md as one-line rules.
 ## Stop rule (owner)
 
-- **Scoring:** work each area in rounds of at least 3 distinct optimizations. The score is the summed % gain against the round start across latency (p99), CPU, RAM, GPU and wakeups, from `bench-round`. Binary size never counts.
-- **Cross-cutting areas** (RAM, startup, CPU, energy/wakeups): first list every component: wm (each renderer, idle and loaded, narrow and wide), Xwayland, panel, files, greeter, lock, screenshot, portal, wallpaper, polkit/NM agent, notifications, OSD, services. Measure each one and rank by cost. A round under 5% moves the agent on to the next-ranked component; it does not close the area. The area closes only when every component has been measured and its top costs tried, and no component has a round of 5% or more left. Single-topic areas (for example wide drag blur) use the normal closing rule below.
-- **Closing:** a round under 5% closes the area. A negative round also closes it, even when one row improved a lot. Report both.
+- Use per-metric paired variation to distinguish repeatable gains from noise. Keep researching after a win or an unsuccessful trial while actionable candidates remain.
+- For cross-cutting work, rank components by measured cost and exhaust actionable candidates across components before changing areas.
+- Record rejected trials, measured noise and uncovered cases when moving on. If evidence is insufficient, improve attribution or record the blocker and switch to the next actionable area.
 - **Exclusions:** rows at a proven hardware floor, and changes that need upstream projects (Xwayland, the Wayland libraries). Those go to roadmap Next as upstream items.
