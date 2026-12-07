@@ -4,6 +4,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Owner
 
+- Keep one owner review queue in State. Show one mockup and ask for one decision at a time. Hold other images, variants and follow-ups until the owner decides or asks to skip. Split multi-surface submissions into individual reviews. Send only designs that pass lead review.
+
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
@@ -48,6 +50,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 ## State
 
 Update per merge wave; current only.
+
+- Owner review queue: panel preview overflow first (already shown), then Files sidebar, then workspace switcher. Tray surfaces enter individually after lead review. Empty Trash and Open With mockups approved.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
