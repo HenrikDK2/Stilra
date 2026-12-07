@@ -52,7 +52,7 @@ def inspect_menu(desktop, row, trace):
     padding = (x + 80, y + 6)
     files_feedback.hover_and_cancel(desktop, (x + width - 34, y + 28), padding)
 
-    for row, sections in ((2, 1), (3, 1), (4, 1), (5, 2), (6, 2), (7, 3), (8, 4)):
+    for row, sections in ((2, 0), (3, 1), (4, 1), (5, 1), (6, 2), (7, 2), (8, 3), (9, 4)):
         center = y + round((24 + row * 32 + sections * 8) * 1.15)
         files_feedback.hover_and_cancel(desktop, (x + width - 34, center), padding)
 

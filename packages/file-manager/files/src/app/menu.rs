@@ -1,6 +1,13 @@
 pub(super) mod commands;
+mod custom;
+mod kinds;
+mod layout;
 mod paint;
 pub(super) mod rows;
+mod run;
+pub(super) use custom::Custom;
+pub(in crate::app) use kinds::{Command, MenuKind};
+pub(super) use layout::Layout;
 
 use std::{
     path::PathBuf,
@@ -10,7 +17,6 @@ use std::{
     },
 };
 
-use files_core::Column;
 use files_ops::apps::Choices;
 use stilra_app::{
     DamageSurface, Size,
@@ -24,57 +30,7 @@ use stilra_app::{
     },
 };
 
-use super::{App, bindings::Action, open_with::OpenWith, window::Role};
-
-#[derive(Clone, Copy)]
-pub(super) enum MenuKind {
-    Empty {
-        show_sort: bool,
-    },
-    Context {
-        press_serial: u32,
-        runnable: bool,
-    },
-    Archive {
-        extract_enabled: bool,
-        press_serial: u32,
-    },
-    Folder,
-    Place {
-        empty_trash: bool,
-    },
-    Device,
-    Bookmark {
-        available: bool,
-        press_serial: Option<u32>,
-    },
-    Shortcuts,
-    Sort,
-    OpenWith,
-    Applications,
-}
-
-pub(super) enum Command {
-    NewWindow,
-    Hidden(bool),
-    Shortcuts,
-    SortMenu,
-    Sort(Column),
-    Terminal(Option<PathBuf>),
-    Open(PathBuf),
-    Run(PathBuf),
-    Operation(Action),
-    EmptyTrash,
-    PasteInto(PathBuf),
-    Extract(PathBuf, commands::ExtractDestination),
-    Compress(PathBuf),
-    Flash(PathBuf),
-    Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
-    OpenWith(PathBuf),
-    Launch(stilra_desktop::DesktopEntry, PathBuf),
-    Properties(PathBuf),
-    DeviceProperties(PathBuf),
-}
+use super::{App, open_with::OpenWith, window::Role};
 
 pub(super) struct PopupMenu {
     pub child: Option<Box<Self>>,
@@ -103,6 +59,8 @@ pub(super) struct MenuData {
     removal: [MenuItem<'static>; 2],
     compress: Option<bool>,
     flash: bool,
+    layout: Option<Vec<commands::Choice<'static>>>,
+    actions: Vec<Custom>,
 }
 
 pub(super) struct PendingMenu {
@@ -149,6 +107,8 @@ impl PopupMenu {
             removal,
             compress,
             flash,
+            layout: app.settings.menu.resolve(kind, &app.settings.actions),
+            actions: app.settings.actions.clone(),
             choices,
             default_label,
             paste,
@@ -208,7 +168,7 @@ impl PopupMenu {
             model: if matches!(kind, MenuKind::OpenWith) {
                 Menu::default()
             } else {
-                Menu::popup()
+                Menu::popup().quiet_focus()
             },
             feedback: Default::default(),
             motion: Default::default(),
@@ -323,6 +283,8 @@ impl MenuData {
             removal: self.removal,
             compress: self.compress,
             flash: self.flash,
+            layout: self.layout.as_deref(),
+            actions: &self.actions,
             choices: self.choices.as_deref(),
             default_label: &self.default_label,
             paste: self.paste,

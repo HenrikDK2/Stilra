@@ -7,29 +7,13 @@ use stilra_app::ui::{
 
 use super::{MenuKind, commands::Choice};
 
-const SHORTCUT_ROWS: [(Choice<'static>, MenuItem<'static>); 9] = [
-    (Choice::None, MenuItem::Row("Edit path     Ctrl+L")),
-    (Choice::None, MenuItem::Row("Filter     Ctrl+F")),
-    (Choice::None, MenuItem::Row("Back     Alt+Left")),
-    (Choice::None, MenuItem::Row("Parent     Alt+Up")),
-    (
-        Choice::HelpTerminal,
-        MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
-    ),
-    (Choice::None, MenuItem::Row("Reload     F5")),
-    (Choice::None, MenuItem::Row("New window     Ctrl+N")),
-    (Choice::None, MenuItem::Row("Show hidden files     Ctrl+H")),
-    (
-        Choice::None,
-        MenuItem::Row("Zoom     Ctrl+= / Ctrl+- / Ctrl+0"),
-    ),
-];
-
 pub(super) struct Declaration<'a> {
     pub kind: MenuKind,
     pub removal: [MenuItem<'static>; 2],
     pub compress: Option<bool>,
     pub flash: bool,
+    pub layout: Option<&'a [Choice<'static>]>,
+    pub actions: &'a [super::Custom],
     pub choices: Option<&'a Choices>,
     pub default_label: &'a str,
     pub paste: bool,
@@ -37,7 +21,7 @@ pub(super) struct Declaration<'a> {
 }
 
 pub(super) struct Rows<'a> {
-    commands: [(Choice<'a>, PopupItem<'a>); 13],
+    commands: [(Choice<'a>, PopupItem<'a>); 17],
     count: usize,
     applications: Option<&'a Choices>,
     excluded: Option<usize>,
@@ -73,7 +57,7 @@ impl<'a> Declaration<'a> {
     pub fn rows(&self) -> Rows<'a> {
         let default = self.choices.and_then(|choices| choices.default.as_ref());
         let mut rows = Rows {
-            commands: [(Choice::None, PopupItem::new("")); 13],
+            commands: [(Choice::None, PopupItem::new("")); 17],
             count: 0,
             applications: None,
             excluded: None,
@@ -109,34 +93,33 @@ impl<'a> Declaration<'a> {
                 .shortcut("Enter")
         });
 
-        if matches!(self.kind, MenuKind::Archive { .. }) {
-            push(default_row.map_or(
-                (Choice::Open, PopupItem::new("Open").symbol(IconKind::File)),
-                |row| (Choice::DefaultApplication, row),
-            ));
-            let (choice, item) = Choice::OpenWith.submenu();
-            push((choice, choice.decorate(item)));
-        }
-
         for &(choice, item) in &items[..count] {
-            if matches!(self.kind, MenuKind::Archive { .. }) && choice == Choice::OpenWith {
-                continue;
-            }
+            let archive = matches!(self.kind, MenuKind::Archive { .. });
 
-            if matches!(
-                self.kind,
-                MenuKind::Context {
-                    runnable: false,
-                    ..
-                }
-            ) && matches!(choice, Choice::Open | Choice::Run)
-                && let Some(row) = default_row
+            if (archive
+                || matches!(
+                    self.kind,
+                    MenuKind::Context {
+                        runnable: false,
+                        ..
+                    }
+                ))
+                && matches!(choice, Choice::Open | Choice::Run)
             {
-                push((Choice::DefaultApplication, row));
-                continue;
+                if let Some(row) = default_row {
+                    push((Choice::DefaultApplication, row));
+                    continue;
+                } else if archive {
+                    push((choice, PopupItem::new("Open").symbol(IconKind::File)));
+                    continue;
+                }
             }
 
-            let row = choice.decorate(item);
+            let row = if let Choice::Custom(index) = choice {
+                PopupItem::new(&self.actions[index].label).symbol(IconKind::Run)
+            } else {
+                choice.decorate(item)
+            };
             push((choice, row));
 
             if matches!(self.kind, MenuKind::Context { runnable: true, .. })
@@ -147,12 +130,16 @@ impl<'a> Declaration<'a> {
             }
         }
 
+        if rows.count > 0 {
+            rows.commands[0].1.section = false;
+        }
+
         rows
     }
 
-    pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 11], usize) {
+    pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
         let blank = (Choice::None, MenuItem::Row(""));
-        let mut items = [blank; 11];
+        let mut items = [blank; 16];
 
         let [trash, delete] = self.removal;
         let extract = matches!(
@@ -171,6 +158,8 @@ impl<'a> Declaration<'a> {
 
         let values: &[(Choice<'static>, MenuItem<'static>)] = match self.kind {
             MenuKind::Archive { .. } => &[
+                Choice::Open.row(),
+                Choice::OpenWith.submenu(),
                 Choice::ExtractHere.enabled_row(extract),
                 Choice::ExtractFolder.enabled_row(extract),
                 Choice::Cut.row(),
@@ -178,7 +167,7 @@ impl<'a> Declaration<'a> {
                 Choice::Rename.row(),
                 (Choice::Trash, trash),
                 (Choice::Delete, delete),
-                Choice::OpenWith.submenu(),
+                Choice::Edit.row(),
             ],
             MenuKind::Sort => &[
                 Choice::Sort(Column::Name).row(),
@@ -189,6 +178,7 @@ impl<'a> Declaration<'a> {
             MenuKind::Context { .. } => &[
                 primary.row(),
                 Choice::OpenWith.submenu(),
+                Choice::Edit.row(),
                 Choice::Cut.row(),
                 Choice::Copy.row(),
                 Choice::Rename.row(),
@@ -206,9 +196,8 @@ impl<'a> Declaration<'a> {
                     Choice::Hidden,
                     MenuItem::Toggle(Choice::Hidden.label(), self.hidden),
                 ),
-                Choice::Shortcuts.row(),
                 Choice::SortMenu.submenu(),
-            ][..7 + usize::from(show_sort)],
+            ][..6 + usize::from(show_sort)],
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
@@ -219,6 +208,7 @@ impl<'a> Declaration<'a> {
                 (Choice::Trash, trash),
                 (Choice::Delete, delete),
                 Choice::Bookmark.row(),
+                Choice::Edit.row(),
                 Choice::Properties.row(),
             ],
             MenuKind::Place { empty_trash } => &[
@@ -237,7 +227,6 @@ impl<'a> Declaration<'a> {
                 Choice::RenameBookmark.row(),
                 Choice::RemoveBookmark.row(),
             ][if available { 0 } else { 2 }..],
-            MenuKind::Shortcuts => &SHORTCUT_ROWS,
             MenuKind::OpenWith | MenuKind::Applications => &[],
         };
 
@@ -254,6 +243,50 @@ impl<'a> Declaration<'a> {
             count += 1;
         }
 
-        (items, count)
+        self.arrange(items, count)
+    }
+
+    /// Applies the configured order and visibility to the rows a menu offers.
+    /// Open in editor is on by default for files; folders and archives opt in.
+    fn arrange(
+        &self,
+        mut items: [(Choice<'static>, MenuItem<'static>); 16],
+        count: usize,
+    ) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
+        let Some(layout) = self.layout else {
+            let editor_default = matches!(self.kind, MenuKind::Context { .. });
+            let mut kept = 0;
+
+            for index in 0..count {
+                if items[index].0 != Choice::Edit || editor_default {
+                    items[kept] = items[index];
+                    kept += 1;
+                }
+            }
+
+            return (items, kept);
+        };
+
+        let pool = items;
+        let mut shown = 0;
+
+        for &wanted in layout {
+            if shown == items.len() {
+                break;
+            }
+
+            if matches!(wanted, Choice::Custom(_)) {
+                items[shown] = (wanted, MenuItem::Row(""));
+                shown += 1;
+            } else if let Some(&row) = pool[..count]
+                .iter()
+                .find(|(choice, _)| super::layout::same(*choice, wanted))
+            {
+                items[shown] = row;
+                shown += 1;
+            }
+        }
+
+        (items, shown)
     }
 }

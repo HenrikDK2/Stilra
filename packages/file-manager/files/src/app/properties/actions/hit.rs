@@ -3,7 +3,7 @@ use stilra_app::ui::{
     widgets::{DialogFrame, PickerList, Tabs},
 };
 
-use super::{State, TABS};
+use super::State;
 use crate::app::properties::{
     pages::{Page, details::ALGORITHMS, footer_button},
     picker::Kind,
@@ -32,7 +32,12 @@ impl State {
     }
 
     pub(super) fn hit(&self, frame: DialogFrame, x: i32, y: i32) -> PointerHit<Target> {
-        if let Some(tab) = Tabs::new(frame.tabs(), TABS, self.tab).hit(x, y) {
+        let (labels, order) = self.visible_tabs();
+
+        if let Some(tab) = Tabs::new(frame.tabs(), &labels, self.tab_position())
+            .hit(x, y)
+            .map(|position| order[position])
+        {
             return PointerHit::Action(Target::Tab(tab));
         }
 

@@ -5,7 +5,7 @@ use stilra_app::ui::{
 };
 
 use super::super::sidebar::bookmarks::MenuAction as Bookmark;
-use super::{Action, Command, MenuData, MenuKind};
+use super::{super::bindings::Action, Command, MenuData, MenuKind};
 
 pub(in crate::app) enum ExtractDestination {
     Here,
@@ -36,6 +36,8 @@ pub(in crate::app) enum Choice<'a> {
     OtherApplication,
     Open,
     OpenWith,
+    Edit,
+    Custom(usize),
     Run,
     Cut,
     Copy,
@@ -50,14 +52,12 @@ pub(in crate::app) enum Choice<'a> {
     Paste,
     PasteInto,
     Terminal,
-    HelpTerminal,
     BookmarkCurrent,
     Bookmark,
     RenameBookmark,
     RemoveBookmark,
     NewWindow,
     Hidden,
-    Shortcuts,
     SortMenu,
     Sort(Column),
     EmptyTrash,
@@ -86,6 +86,8 @@ impl MenuData {
             }
             Choice::Open => Command::Open(path()?),
             Choice::OpenWith => Command::OpenWith(path()?),
+            Choice::Edit => Command::Editor(path()?),
+            Choice::Custom(index) => Command::Custom(self.actions.get(index)?.clone(), path()),
             Choice::Run => Command::Run(path()?),
             Choice::Cut => Command::Operation(Action::Cut),
             Choice::Copy => Command::Operation(Action::Copy),
@@ -106,16 +108,12 @@ impl MenuData {
             Choice::RemoveBookmark => Command::Bookmark(Bookmark::Remove, path()?),
             Choice::NewWindow => Command::NewWindow,
             Choice::Hidden => Command::Hidden(!hidden),
-            Choice::Shortcuts => Command::Shortcuts,
             Choice::SortMenu => Command::SortMenu,
             Choice::Sort(column) => Command::Sort(column),
             Choice::EmptyTrash => Command::EmptyTrash,
             Choice::Properties => Command::Properties(path()?),
             Choice::DeviceProperties => Command::DeviceProperties(path()?),
-            Choice::None
-            | Choice::Application(_)
-            | Choice::OtherApplication
-            | Choice::HelpTerminal => return None,
+            Choice::None | Choice::Application(_) | Choice::OtherApplication => return None,
         })
     }
 }
@@ -135,7 +133,6 @@ impl Choice<'_> {
             Self::Terminal => "Open in terminal",
             Self::BookmarkCurrent => "Bookmark this folder",
             Self::NewWindow => "New window",
-            Self::Shortcuts => "Keyboard shortcuts",
             Self::Open => "Open",
             Self::Bookmark => "Bookmark",
             Self::EmptyTrash => "Empty Trash",
@@ -148,6 +145,7 @@ impl Choice<'_> {
             Self::ExtractHere => "Extract here",
             Self::ExtractFolder => "Extract to folder…",
             Self::OpenWith => "Open With",
+            Self::Edit => "Open in editor",
             Self::SortMenu => "Sort by",
             Self::Hidden => "Show hidden files",
             Self::Compress => "Compress…",
@@ -200,7 +198,6 @@ impl Choice<'_> {
                 | Self::DeviceProperties
                 | Self::ExtractHere
                 | Self::Terminal
-                | Self::HelpTerminal
                 | Self::Hidden
                 | Self::Compress
                 | Self::EmptyTrash
@@ -213,6 +210,7 @@ impl Choice<'_> {
         let (icon, shortcut) = match self {
             Self::Open => (IconKind::Folder, "Enter"),
             Self::OpenWith => (IconKind::GridLauncher, ""),
+            Self::Edit => (IconKind::Edit, ""),
             Self::Run => (IconKind::Run, "Enter"),
             Self::Cut => (IconKind::Cut, "Ctrl+X"),
             Self::Copy => (IconKind::Copy, "Ctrl+C"),
@@ -224,12 +222,11 @@ impl Choice<'_> {
             Self::Compress | Self::ExtractHere | Self::ExtractFolder => (IconKind::Archive, ""),
             Self::Properties | Self::DeviceProperties => (IconKind::Properties, "Alt+Enter"),
             Self::NewFolder => (IconKind::NewFolder, "Ctrl+Shift+N"),
-            Self::Terminal | Self::HelpTerminal => (IconKind::Terminal, "Ctrl+Alt+T"),
+            Self::Terminal => (IconKind::Terminal, "Ctrl+Alt+T"),
             Self::Bookmark | Self::BookmarkCurrent => (IconKind::Bookmark, ""),
             Self::NewWindow => (IconKind::NewWindow, "Ctrl+N"),
             Self::Hidden if checked => (IconKind::Check, "Ctrl+H"),
             Self::Hidden => return row.shortcut("Ctrl+H"),
-            Self::Shortcuts => (IconKind::Keyboard, ""),
             Self::SortMenu => (IconKind::Sort, ""),
             Self::Flash => (IconKind::Drive, ""),
             _ => return row,

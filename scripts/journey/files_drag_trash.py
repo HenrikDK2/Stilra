@@ -198,7 +198,7 @@ def delete_from_menu(desktop, trash, listed, trace):
     confirmation = confirm_frame(
         desktop,
         "Delete permanently context action did not ask for confirmation",
-        lambda: desktop.key("Home", *(["Down"] * 6), "Return"),
+        lambda: desktop.key("Home", *(["Down"] * 7), "Return"),
     )
     assert item.is_file()
     accept_confirmation(desktop, confirmation)

@@ -115,6 +115,7 @@ impl Menu {
                     item.enabled && item.kind != Kind::Separator && row.contains(x, y)
                 })
             });
+        self.keyed &= next.is_none();
         std::mem::replace(&mut self.hover, next) != next
     }
 
@@ -163,6 +164,7 @@ impl Menu {
         }
 
         self.hover = None;
+        self.keyed = true;
         MenuAction::Redraw
     }
 
@@ -185,7 +187,8 @@ impl Menu {
         let leading = (0..count).any(|index| items(index).icon.is_some());
         let focus = (self.focus..count)
             .chain(0..self.focus.min(count))
-            .find(|&index| items(index).enabled && items(index).kind != Kind::Separator);
+            .find(|&index| items(index).enabled && items(index).kind != Kind::Separator)
+            .filter(|_| self.keyed || !self.quiet_focus);
         let mut y = inner.y - self.scroll;
         #[cfg(feature = "icons")]
         let mut icons = icons;

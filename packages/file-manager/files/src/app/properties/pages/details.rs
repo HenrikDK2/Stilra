@@ -8,6 +8,11 @@ pub(in super::super) const ALGORITHMS: [(&str, Checksum); 2] =
     [("SHA-256", Checksum::Sha256), ("MD5", Checksum::Md5)];
 
 impl State {
+    /// Details lists checksums for one regular file and any media metadata.
+    pub(in super::super) fn details_visible(&self) -> bool {
+        self.entry().is_some_and(|entry| entry.regular) || self.media_rows().next().is_some()
+    }
+
     pub(in super::super) fn details_height(&self) -> i32 {
         let page = Page(stilra_app::ui::Rect::new(0, 0, 0, 0));
 

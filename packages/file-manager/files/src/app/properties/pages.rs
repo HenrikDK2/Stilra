@@ -9,7 +9,7 @@ use stilra_app::ui::{
     widgets::{Brush, Button, DialogFrame, FormRow, SettingsGroup, Tabs, capacity_bar},
 };
 
-use super::{State, TABS, actions::Target, picker};
+use super::{State, actions::Target, picker};
 use crate::app::list::bytes;
 
 pub(super) const BODY: Style = Style::new(14, 400);
@@ -88,8 +88,9 @@ impl State {
         frame.paint(brush, "Properties");
         let page = Page(frame.content());
         self.identity(brush, page, self.entry(), focused);
-        Tabs::new(frame.tabs(), TABS, self.tab)
-            .paint_feedback(brush, |index| self.tint(Target::Tab(index)));
+        let (labels, order) = self.visible_tabs();
+        Tabs::new(frame.tabs(), &labels, self.tab_position())
+            .paint_feedback(brush, |position| self.tint(Target::Tab(order[position])));
 
         if let Some(picker) = &self.picker {
             picker.paint(brush, self, page);

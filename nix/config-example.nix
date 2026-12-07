@@ -5,7 +5,10 @@
     view = "grid";
     compress-level.zip = 6;
     devices = { hide = [ "/boot" "/efi" ]; show-unmounted = true; };
+    "action open-code" = { label = "Open in Code"; command = [ "code" "--goto" "%f" ]; };
+    editor = "code.desktop";
     keys."Ctrl+D" = null;
+    menu = { file = [ "open" "edit" "open-code" "properties" ]; background = [ "new-folder" "paste" ]; };
   };
   focus-follows-mouse = false;
   gaps = { inner = 8; outer = 12; };

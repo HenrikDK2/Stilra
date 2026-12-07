@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
+from files_custom import verify_custom_menu
 from files_drag_trash import click, open_path
 from files_fixture import fixture_png, save_preview
 from files_viewer_motion import verify_slide
@@ -235,7 +236,7 @@ def verify_image_viewer_wrap(desktop, listed, trace):
     trace(b"files-viewer-closed")
 
 
-def verify_default(desktop, image, trace):
+def verify_default(desktop, image, trace, config, listed):
 
     def present_popup(trigger, sample, label, *, preview=None):
         # Configure can arrive before the popup commits a buffer and accepts pointer input.
@@ -323,6 +324,8 @@ def verify_default(desktop, image, trace):
         with launched_foot(desktop, "journey-alternate", lambda: click(desktop, 691, 219)):
             assert os.fsencode(mimeapps.name) in events.names(timeout=5)
             assert "image/png=journey-alternate.desktop;" in mimeapps.read_text()
+
+    verify_custom_menu(desktop, config, image.parent, listed, trace)
 
 
 def run_files(desktop, folder, listed, trace):

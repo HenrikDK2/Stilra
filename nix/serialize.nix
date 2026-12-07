@@ -24,6 +24,10 @@ let
     else if parent == "panel" && builtins.elem name [ "tray-hidden" "tray-order" ] && builtins.isList value then
       quote (concatStringsSep " " (map toString value))
     else if parent == "panel" && name == "dock" && value == [] then quote ""
+    else if lib.hasPrefix "action " parent && name == "command" && builtins.isList value then
+      concatStringsSep " " (map (arg: quote (toString arg)) value)
+    else if parent == "menu" && builtins.isList value then
+      (if value == [] then "none" else concatStringsSep " " (map toString value))
     else if builtins.isList value then
       concatStringsSep (if builtins.elem name [ "columns" "dock" "hide" ] then " " else ", ")
         (map (scalar parent name) value)

@@ -40,3 +40,41 @@ fn mime_globs_handle_bad_fields_weight_overflow_and_case() {
     assert_eq!(globs.lookup("é.txt"), Some("overflow/fallback"));
     assert_eq!(globs.lookup("é.TXT"), Some("text/custom"));
 }
+
+#[test]
+fn editor_prefers_the_configured_id_and_reads_categories() {
+    let locale = Locale::parse("C");
+    let entry = DesktopEntry::parse(
+        "fixture",
+        "[Desktop Entry]\nName=Fixture\nExec=fixture %f\nCategories=Utility;TextEditor;\n",
+        &locale,
+    )
+    .unwrap();
+    assert_eq!(entry.categories, ["Utility", "TextEditor"]);
+
+    let dir = std::env::temp_dir().join(format!("stilra-editor-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("chosen.desktop"),
+        "[Desktop Entry]\nName=Chosen\nNoDisplay=true\nExec=chosen %f\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("noexec.desktop"), "[Desktop Entry]\nName=Plain\n").unwrap();
+    let applications = stilra_desktop::Applications::scan(std::slice::from_ref(&dir));
+
+    for id in ["chosen.desktop", "chosen"] {
+        assert_eq!(
+            stilra_desktop::editor(&applications, Some(id))
+                .unwrap()
+                .name,
+            "Chosen"
+        );
+    }
+
+    // Without Exec the entry never qualifies, so the lookup moves on to discovery.
+    assert_ne!(
+        stilra_desktop::editor(&applications, Some("noexec")).map(|app| app.id.as_str()),
+        Some("noexec")
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

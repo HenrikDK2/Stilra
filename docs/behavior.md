@@ -498,6 +498,7 @@ files {
     thumbnail-pixels = 50MP
     thumbnail-cache  = 256MB     # disk cache cap, LRU
     terminal         = inherit   # inherit: wm terminal resolution; or a command line
+    editor           = auto      # auto: text/plain default, then a TextEditor entry; or a desktop file ID such as code.desktop
     extract-here     = smart     # smart | flat
     compress-format  = zip       # zip | tar.gz | tar.xz | tar; successful choice written back
     compress-level {             # unset: bsdtar defaults; no dialog control
@@ -516,8 +517,19 @@ files {
         Ctrl+Alt+T = terminal
         Ctrl+D     = none             # remove a default binding
     }
+    action open-code {             # custom menu action, listed by its ID in `menu`
+        label   = Open in Code
+        command = code --goto %f     # argv, no shell; %f path, %d folder, %n name, %% literal
+    }
+    menu {                           # optional; a list shows only these actions, in this order
+        file       = open open-with edit open-code cut copy rename trash delete properties compress
+        folder     = open terminal cut copy paste rename trash delete bookmark edit properties compress
+        background = new-folder paste terminal bookmark new-window hidden sort   # `none` hides every entry
+    }
 }
 ```
+
+`menu` lists name actions, built in or a custom `action` ID (an action without a command or an unknown ID warns and is dropped; the command runs in the item folder with its path as one argument even with spaces): `open`, `open-with`, `edit`, `cut`, `copy`, `paste`, `rename`, `trash`, `delete`, `properties`, `compress`, `extract-here`, `extract-folder`, `flash`, `new-folder`, `terminal`, `bookmark`, `new-window`, `hidden` and `sort`. Names that do not apply to a menu are skipped, an unknown name or menu key warns and keeps the built-in menu, and separators follow each action's group with none above the first row. `programs.stilra.settings.files.menu.<menu>` takes the same names as a list. `edit` (Open in editor) is on by default in the file menu only; archives and folders opt in. It opens the item with the configured `editor` or the discovered editor through its desktop entry, passing the path as one argument with no shell. Without an editor, Files shows an error. Removed: the Keyboard shortcuts entry and F1 (a `shortcuts` key binding warns as an unknown action).
 
 Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
 
@@ -533,7 +545,7 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 - In Details view, Name, Size, Modified and Type share one left inset within their respective columns. Each row’s text starts directly under its heading, including filenames and file sizes. Sorting shows a chevron and preserves text alignment. Rows have separators and full-width hover. Labels use Inter with system font fallback. Size and date use tabular digits.
 - In Details view, folder Size shows recursive logical bytes in the same units as files. A worker measures visible folders first without following symbolic links and cancels work on navigation. Empty folders show 0 B. Sizes that are pending or could not be read stay blank. Size sorting updates as totals arrive and keeps the configured folder grouping. A newly measured size fades in over 150 ms inside its fixed column, with no layout shift, and appears instantly when animations are disabled. Reload (F5 or Ctrl+R) and automatic rescans keep the last measured sizes and row order visible until each folder is measured again. Unchanged metadata does not re-sort the list.
 - Drag the right edge of any Details heading, including Type, to resize it live. The hand over sortable headings changes to a horizontal resize cursor on a divider and stays through the drag. Release over the same heading to sort. Divider drags leave the sort order in place. Widths carry across views and are saved on exit. In a narrow window columns fit the pane and restore their preferred widths when space returns. The native picker uses the same Details controls.
-- Right-click empty space for New window, Show hidden files, and Keyboard shortcuts. The same actions are available with Ctrl+N, Ctrl+H, and F1. The grid's empty-area menu also offers Sort by.
+- Right-click empty space for New window and Show hidden files, also available with Ctrl+N and Ctrl+H. The grid's empty-area menu also offers Sort by.
 - The header groups Details and Grid in one control. Its selection highlight slides over 150 ms and switches instantly when animations are disabled.
 - Ctrl+scroll, Ctrl+=, and Ctrl+- change item size. Ctrl+0 restores the default size for the current view. Grid icons use 48, 64, 96, or 128 logical pixels, with 96 as the default. Details rows use 34, 38, 42, or 52 logical pixels, with 42 as the default. Each view remembers its level across mode switches and after Files exits.
 - Grid zoom scales cached previews immediately and replaces them as previews for the new size arrive.
@@ -549,10 +561,11 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 - Properties shows logical and allocated size separately. Folder and selection totals update as a worker counts files and folders without following symbolic links. Stop scan keeps the partial totals. Multiple selected items show combined totals.
 - Properties uses the embedded AppImage artwork shown in the grid when available. It reads the artwork without launching the AppImage and keeps the generic document icon when no artwork can be read.
 - Permissions offers owner and group dropdowns that open below and match the width of their fields. Login accounts appear first, with a separate system section. Long lists support scrolling and search. Ownership changes use polkit when the local change is denied. Read, write and execute bits are shown by class, with mixed checkboxes for differing bits. Apply Permissions appears only for pending changes. Folder edits can include files and subfolders. Errors appear in the dialog.
-- Details shows only available image and media metadata. Regular files offer SHA-256 and MD5. Each checksum row shows its own calculate action, progress or result with a copy action. With no media, Checksums is the first section. Storage shows free and used space, filesystem, mount point, device, and drive when available.
+- The Details tab appears only for a single regular file or when media metadata exists; folders and multiple selections show General, Permissions and Storage. Details shows only available image and media metadata. Regular files offer SHA-256 and MD5. Each checksum row shows its own calculate action, progress or result with a copy action. With no media, Checksums is the first section. Storage shows free and used space, filesystem, mount point, device, and drive when available.
 
 - Double-click or Enter opens a regular file in its MIME default application from `mimeapps.list`. The item menu starts with Open with followed by the default application's name and icon. The adjacent Open With submenu lists other associated applications and Other application…, which opens the searchable chooser. Select Set as default before choosing an application to save it for that MIME type. With no default, Files opens the chooser, or extracts a supported archive. Executable files and AppImages run on double-click or Enter and start their item menu with Run. Run grants the owner execute permission on an AppImage with no execute bits and uses its containing folder as the working directory. File launches pass a new activation token when available and survive the Files process. Launch errors appear in the Files error dialog.
 - The application chooser uses the context menu surface and app rows, with search and the Set as default switch above the results.
+- A Files context menu highlights a row only under the pointer or after a key moves focus; a menu opened with the pointer starts with no row highlighted, and the gaps at separators highlight nothing.
 
 - List and grid views show the embedded `.DirIcon` or an application icon under `usr/share/icons` for type 2 SquashFS AppImages. Files reads the icon with `unsquashfs` and uses the thumbnail policy and cache. The thumbnail byte limit applies to the icon data. An unavailable preview uses the generic executable icon.
 

@@ -1,6 +1,7 @@
 mod actions;
 mod pages;
 mod picker;
+mod tabs;
 mod worker;
 
 use std::{

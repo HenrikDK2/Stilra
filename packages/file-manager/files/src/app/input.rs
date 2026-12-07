@@ -137,11 +137,6 @@ impl App {
         self.menu = Some(PopupMenu::new(self, kind, at, target, None));
     }
 
-    fn show_shortcuts(&mut self) {
-        let area = self.layout.items;
-        self.show_menu(MenuKind::Shortcuts, (area.x, area.y), None);
-    }
-
     pub(super) fn hide_menu(&mut self) {
         self.menu = None;
 
@@ -223,7 +218,6 @@ impl App {
         match command {
             Some(Command::NewWindow) => self.new_window(),
             Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
-            Some(Command::Shortcuts) => self.show_shortcuts(),
             Some(Command::SortMenu | Command::OpenWith(_)) => {}
             Some(Command::Sort(column)) => self.sort_by(column),
             Some(Command::Terminal(path)) => {
@@ -241,6 +235,8 @@ impl App {
                 }
             }
             Some(Command::Run(path)) => self.run_file(&path),
+            Some(Command::Editor(path)) => self.open_in_editor(path),
+            Some(Command::Custom(action, path)) => self.run_custom(&action, path),
             Some(Command::Launch(app, path)) => self.launch_file(&app, &path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),

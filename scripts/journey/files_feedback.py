@@ -132,17 +132,17 @@ def capture_sort_menu(desktop, trace):
     desktop.pointer(f"move {x} {y}", "button right down", "button right up")
 
     with deadline("Grid did not open the empty area menu"):
-        line = trace(b"files-menu-ready", b"height=296", b"child=false")
+        line = trace(b"files-menu-ready", b"height=264", b"child=false")
 
     width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
-    top = y + round((7 * 32 + 16) * 1.15)
+    top = y + round((6 * 32 + 16) * 1.15)
     opener = (x + width - 34, top + 28)
     padding = (x + 80, y + 6)
 
     with deadline("Grid context popup did not render"):
         desktop.until_frame(lambda shot: shot.pixel(opener[0] - 6, opener[1] - 6) == (73, 51, 102))
 
-    for row, sections in ((0, 0), (1, 0), (2, 1), (3, 1), (4, 1), (5, 2), (6, 2)):
+    for row, sections in ((0, 0), (1, 0), (2, 1), (3, 1), (4, 1), (5, 2)):
         point = (opener[0], y + round((24 + row * 32 + sections * 8) * 1.15))
 
         if row == 1:

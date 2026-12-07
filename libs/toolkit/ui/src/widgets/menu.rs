@@ -70,6 +70,8 @@ pub struct Menu {
     pointer_feedback: Option<(PointerFeedback<usize>, u64)>,
     action_rows: ActionRows,
     popup: bool,
+    quiet_focus: bool,
+    keyed: bool,
 }
 
 const ROW_HEIGHT: i32 = 32;
@@ -95,6 +97,18 @@ impl Menu {
             popup: true,
             ..Self::default()
         }
+    }
+
+    /// Show the keyboard focus row only after a key moved it.
+    /// Pointer-opened popups start with no highlighted row.
+    ///
+    /// ```
+    /// use stilra_ui::widgets::Menu;
+    /// let _ = Menu::popup().quiet_focus();
+    /// ```
+    pub fn quiet_focus(mut self) -> Self {
+        self.quiet_focus = true;
+        self
     }
 
     fn item_height(&self) -> i32 {

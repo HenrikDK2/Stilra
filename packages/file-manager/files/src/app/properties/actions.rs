@@ -12,7 +12,7 @@ use stilra_app::{
 };
 
 use super::{
-    App, State, TABS, filename,
+    App, State, filename,
     pages::{Page, details::ALGORITHMS},
 };
 
@@ -282,13 +282,14 @@ impl State {
 
         match keymap::Binding::event(event).parts().1 {
             keymap::TAB if event.mods.ctrl() => {
-                self.tab = (self.tab
+                let (labels, order) = self.visible_tabs();
+                self.tab = order[(self.tab_position()
                     + if event.mods.shift() {
-                        TABS.len() - 1
+                        labels.len() - 1
                     } else {
                         1
                     })
-                    % TABS.len();
+                    % labels.len()];
                 return self.commit_name();
             }
             keymap::F2 if self.can_edit_name() => self.focus_name(),

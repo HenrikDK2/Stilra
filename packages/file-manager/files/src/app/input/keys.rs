@@ -183,7 +183,6 @@ impl App {
             Action::ZoomIn => self.zoom_items(Zoom::In),
             Action::ZoomOut => self.zoom_items(Zoom::Out),
             Action::ZoomReset => self.zoom_items(Zoom::Reset),
-            Action::Shortcuts => self.show_shortcuts(),
             action => self.operation_action(action),
         }
     }

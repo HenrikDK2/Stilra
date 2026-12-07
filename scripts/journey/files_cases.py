@@ -270,7 +270,7 @@ def files(desktop):
     archiver, gate = fixture_archiver(desktop.home)
     options = (
         "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n"
-        f" archiver = {archiver}\n}}\n"
+        f" archiver = {archiver}\n editor = journey-editor.desktop\n}}\n"
     )
     theme = fixture_theme(FOCUS)
     stable_options = options + "animations = off\n"
@@ -330,7 +330,7 @@ def files(desktop):
         browse(desktop, folder, image, listed, open_row)
         discard_old_frames(desktop)
         inspect_menu(desktop, ROW, trace)
-        verify_default(desktop, image, trace)
+        verify_default(desktop, image, trace, config, listed)
         operate(desktop, folder, image, target, listed, trace)
         archives(desktop, folder, target, broken, gate, listed, trace)
         open_home_folder(desktop, images, listed, row=1)

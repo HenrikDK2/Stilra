@@ -87,6 +87,7 @@ pub enum Task {
     Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Applications(PathBuf, ApplicationIntent),
+    Editor(PathBuf, Option<String>),
     Clipboard(Clipboard, Request),
     TimeZone,
     PrepareText(String, String, &'static str, Style),
@@ -111,6 +112,7 @@ pub enum Loaded {
     Archiver(String, bool),
     BookmarkEdited(BookmarkResult),
     Applications(PathBuf, ApplicationIntent, Box<crate::apps::Choices>),
+    Editor(PathBuf, Option<Box<stilra_desktop::DesktopEntry>>),
     Clipboard(io::Result<Updated>),
     TimeZone(Option<TimeZone>),
     PreparedText(String, String, Box<Text>),
@@ -158,6 +160,13 @@ impl Task {
             Self::Applications(path, open) => {
                 let choices = crate::apps::Choices::load(&path);
                 Loaded::Applications(path, open, Box::new(choices))
+            }
+            Self::Editor(path, preferred) => {
+                let applications = stilra_desktop::Applications::installed();
+                let editor = stilra_desktop::editor(&applications, preferred.as_deref())
+                    .cloned()
+                    .map(Box::new);
+                Loaded::Editor(path, editor)
             }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
             Self::TimeZone => Loaded::TimeZone(TimeZone::load().ok()),

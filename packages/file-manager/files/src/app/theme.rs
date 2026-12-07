@@ -36,6 +36,9 @@ pub(super) struct Settings {
     pub bindings: Vec<(Binding, Option<Action>)>,
     pub compress_format: ArchiveFormat,
     pub compress_levels: Levels,
+    pub menu: super::menu::Layout,
+    pub editor: Option<String>,
+    pub actions: Vec<super::menu::Custom>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,6 +92,9 @@ impl Settings {
             bindings: Vec::new(),
             compress_format: ArchiveFormat::default(),
             compress_levels: Levels::default(),
+            menu: Default::default(),
+            editor: None,
+            actions: Vec::new(),
         };
 
         let mut blocks = Vec::new();
@@ -140,22 +146,13 @@ impl Settings {
                     }
                     _ => settings.apply(key, value),
                 },
-                ["files", "devices"] if key == "hide" => {
-                    settings.hidden_mounts = command(value).unwrap_or_default();
-                    true
-                }
-                ["files", "devices"] if key == "show-unmounted" => {
-                    yes_no(value).is_some_and(|show| {
-                        settings.device_rows = if show {
-                            DeviceRows::All
-                        } else {
-                            DeviceRows::Mounted
-                        };
-                        true
-                    })
-                }
+                ["files", "devices"] => settings.device_setting(key, value),
                 ["files", "keys"] => settings.add_binding(key, value),
+                ["files", "menu"] => settings.menu_setting(key, value),
                 ["files", "compress-level"] => settings.compress_levels.set(key, value),
+                ["files", block] if block.starts_with("action ") => {
+                    settings.action_setting(block["action ".len()..].trim(), key, value)
+                }
                 _ => true,
             };
 
@@ -168,6 +165,7 @@ impl Settings {
             }
         }
 
+        settings.finish_actions();
         settings.animations.apply_test_override();
 
         if let Some(terminal) = terminal
@@ -182,6 +180,24 @@ impl Settings {
         }
 
         settings
+    }
+
+    fn device_setting(&mut self, key: &str, value: &str) -> bool {
+        match key {
+            "hide" => {
+                self.hidden_mounts = command(value).unwrap_or_default();
+                true
+            }
+            "show-unmounted" => yes_no(value).is_some_and(|show| {
+                self.device_rows = if show {
+                    DeviceRows::All
+                } else {
+                    DeviceRows::Mounted
+                };
+                true
+            }),
+            _ => true,
+        }
     }
 
     fn add_binding(&mut self, key: &str, value: &str) -> bool {
@@ -202,6 +218,22 @@ impl Settings {
     }
 
     pub(super) fn apply(&mut self, key: &str, value: &str) -> bool {
+        if key == "editor" {
+            let words = command(value).unwrap_or_default();
+
+            return match words.as_slice() {
+                [word] if word == "auto" => {
+                    self.editor = None;
+                    true
+                }
+                [word] => {
+                    self.editor = Some(word.clone());
+                    true
+                }
+                _ => false,
+            };
+        }
+
         if key == "archiver" {
             let Some(arguments) = command(value).filter(|arguments| !arguments.is_empty()) else {
                 return false;

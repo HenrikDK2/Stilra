@@ -50,6 +50,8 @@ pub struct DesktopEntry {
     pub startup_wm_class: Option<String>,
     /// `MimeType` values the program opens.
     pub mime_types: Vec<String>,
+    /// `Categories` values, such as `TextEditor`.
+    pub categories: Vec<String>,
 }
 
 impl DesktopEntry {
@@ -95,6 +97,10 @@ impl DesktopEntry {
                 .get("MimeType")
                 .map(ini::semicolon_list)
                 .unwrap_or_default(),
+            categories: group
+                .get("Categories")
+                .map(ini::semicolon_list)
+                .unwrap_or_default(),
         })
     }
 
@@ -123,6 +129,7 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
                 | "DesktopNames"
                 | "StartupWMClass"
                 | "MimeType"
+                | "Categories"
         ),
     }
 }

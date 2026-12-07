@@ -23,6 +23,42 @@ pub struct MimeHandlers<'a> {
     pub apps: Vec<&'a DesktopEntry>,
 }
 
+/// The text editor to open files and folders with.
+///
+/// `preferred` is a desktop file ID (with or without `.desktop`). Without a usable
+/// preference the `text/plain` default wins, then the first visible `TextEditor`
+/// entry by name. Entries without an `Exec` never match.
+///
+/// ```no_run
+/// use stilra_desktop::{Applications, editor};
+/// let applications = Applications::installed();
+/// println!("{:?}", editor(&applications, None).map(|app| &app.name));
+/// ```
+pub fn editor<'a>(
+    applications: &'a Applications,
+    preferred: Option<&str>,
+) -> Option<&'a DesktopEntry> {
+    let launchable = |entry: &&DesktopEntry| entry.exec.is_some() && !entry.hidden;
+    let preferred = preferred
+        .map(|id| id.strip_suffix(".desktop").unwrap_or(id))
+        .and_then(|id| applications.entry(id))
+        .filter(launchable);
+
+    preferred
+        .or_else(|| {
+            MimeHandlers::installed(applications, "text/plain")
+                .default
+                .filter(launchable)
+        })
+        .or_else(|| {
+            applications
+                .visible()
+                .into_iter()
+                .filter(launchable)
+                .find(|entry| entry.categories.iter().any(|name| name == "TextEditor"))
+        })
+}
+
 impl<'a> MimeHandlers<'a> {
     pub fn installed(applications: &'a Applications, mime: &str) -> Self {
         let visible = applications.for_mime(mime);

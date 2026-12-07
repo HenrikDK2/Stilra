@@ -87,6 +87,8 @@ packages/<component>/<crate>/
       src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/properties/actions/hit.rs  Properties action targets
+      src/app/properties/tabs.rs  visible Properties tabs; Details hides without content
+      src/app/menu/{layout,custom,kinds,run}.rs  configured menu order and visibility, custom argv actions, menu kinds and commands, editor and action launches
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/dialog/pointer.rs  operation and archive action targets
       src/app/flash/pointer.rs  drive and image-writing action targets
@@ -249,6 +251,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     apps.py          terminal, launcher, browser and application logs
     seek.py          XDG apps, image thumbnails, default handlers, clipboard and focus restoration
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
+    files_custom.py  custom menu action and editor launches with hostile paths
     files_feedback.py  Files pointer action and cancellation assertions
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input

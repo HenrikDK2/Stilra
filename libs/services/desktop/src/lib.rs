@@ -43,7 +43,7 @@ pub mod search;
 pub use app_child::AppChild;
 pub use appimage::read_app_image_icon;
 pub use applications::Applications;
-pub use associations::MimeHandlers;
+pub use associations::{MimeHandlers, editor};
 pub use dirs::{application_dirs, data_dirs, mime_dirs};
 pub use entry::DesktopEntry;
 pub use groups::{AppGroup, AppGroups};

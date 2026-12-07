@@ -83,6 +83,7 @@ impl App {
         match reply {
             PropertyReply::Read(Ok(data)) => {
                 state.data = Some(data);
+                state.normalize_tab();
                 state.work.scanning = self.lanes.property(
                     token,
                     PropertyTask::Scan(
