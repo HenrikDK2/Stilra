@@ -1,5 +1,6 @@
 use std::sync::Mutex;
 
+use stilra_app::text_field::TextMime;
 use stilra_app::wl::wayland_client::{
     Connection, Dispatch, WEnum, delegate_noop, event_created_child,
     protocol::{wl_data_device, wl_data_offer, wl_data_source},
@@ -12,14 +13,14 @@ struct Offer {
     uri_list: bool,
     gnome: bool,
     action: Option<DndAction>,
-    text: Option<text::Mime>,
+    text: Option<TextMime>,
 }
 
 fn data(offer: &WlDataOffer) -> std::sync::MutexGuard<'_, Offer> {
     offer.data::<Mutex<Offer>>().unwrap().lock().unwrap()
 }
 
-pub(super) fn text_mime(offer: &WlDataOffer) -> Option<text::Mime> {
+pub(super) fn text_mime(offer: &WlDataOffer) -> Option<TextMime> {
     data(offer).text
 }
 
@@ -55,7 +56,7 @@ impl Dispatch<WlDataOffer, Mutex<Offer>> for App {
                 URI_LIST => data.uri_list = true,
                 GNOME_FILES => data.gnome = true,
                 other => {
-                    if let Some(mime) = text::Mime::parse(other) {
+                    if let Some(mime) = TextMime::parse(other) {
                         data.text = data.text.max(Some(mime));
                     }
                 }
@@ -99,7 +100,7 @@ impl Dispatch<WlDataSource, Payload> for App {
                 let bytes = match (payload, mime_type.as_str()) {
                     (Payload::Files { uris, .. }, URI_LIST) => uris,
                     (Payload::Files { gnome, .. }, GNOME_FILES) => gnome,
-                    (Payload::Text(bytes), mime) if text::Mime::parse(mime).is_some() => bytes,
+                    (Payload::Text(bytes), mime) if TextMime::parse(mime).is_some() => bytes,
                     _ => return,
                 };
 
