@@ -300,6 +300,7 @@ renderers must suppress the stripe energy inside each surface.
 | `config/wallpaper` | wallpaper |
 | `config/window` | windows |
 | `files/appimage-icons` | files-trash |
+| Embedded AppImage artwork matches between Grid and Properties without launching the image at 1.15 | files-trash |
 | `files/bookmarks` | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |

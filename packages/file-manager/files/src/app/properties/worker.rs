@@ -54,7 +54,11 @@ impl App {
         state.stop = Arc::default();
         state.work.scanning = self.lanes.property(
             state.token,
-            PropertyTask::Read(state.paths.clone(), state.stop.clone()),
+            PropertyTask::Read(
+                state.paths.clone(),
+                self.settings.grid.limits,
+                state.stop.clone(),
+            ),
         );
 
         if !state.work.scanning {

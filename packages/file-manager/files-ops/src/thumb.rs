@@ -112,7 +112,14 @@ impl Loader {
         let disk = self.disk.get_or_insert_with(|| {
             xdg::cache_home().and_then(|path| DiskCache::open(path.join("wm/files/thumbs")).ok())
         });
-        let tile = read(&request, disk.as_mut()).map(|(tile, hit)| Ready {
+        let tile = read(
+            &request.path,
+            request.size,
+            request.limits,
+            disk.as_mut(),
+            || request.cancelled(),
+        )
+        .map(|(tile, hit)| Ready {
             tile,
             hit,
             elapsed: monotonic_ns() - start,
@@ -132,19 +139,32 @@ impl Loader {
     }
 }
 
-fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)> {
-    let Request {
-        path, size, limits, ..
-    } = request;
+/// Explicit item previews share the grid decoder and limits. They do not populate
+/// the listing cache or apply its automatic prefetch scope.
+pub(crate) fn app_image(path: &Path, limits: Limits, cancelled: impl Fn() -> bool) -> Option<Tile> {
+    read(path, (144, 144), limits, None, cancelled).map(|(tile, _)| tile)
+}
+
+fn read(
+    path: &Path,
+    size: (usize, usize),
+    limits: Limits,
+    disk: Option<&mut DiskCache>,
+    cancelled: impl Fn() -> bool,
+) -> Option<(Tile, bool)> {
+    if cancelled() {
+        return None;
+    }
+
     let file = open_regular(path).ok()?;
     let metadata = file.metadata().ok()?;
     let app_image = is_app_image(path);
 
-    if limits.bytes == 0 || (!app_image && metadata.len() > limits.bytes) || request.cancelled() {
+    if limits.bytes == 0 || (!app_image && metadata.len() > limits.bytes) || cancelled() {
         return None;
     }
 
-    let source_key = Key::new(&metadata, *size);
+    let source_key = Key::new(&metadata, size);
 
     let key = if app_image {
         source_key.with_variant(limits.bytes)
@@ -157,7 +177,7 @@ fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)>
         let _ = cache.trim(limits.disk);
 
         if limits.disk != 0
-            && let Some(tile) = cache.get(key, *size)
+            && let Some(tile) = cache.get(key, size)
         {
             return (tile.source_pixels() <= limits.pixels).then_some((tile, true));
         }
@@ -174,13 +194,13 @@ fn read(request: &Request, disk: Option<&mut DiskCache>) -> Option<(Tile, bool)>
         bytes
     };
 
-    if bytes.len() as u64 > limits.bytes || request.cancelled() {
+    if bytes.len() as u64 > limits.bytes || cancelled() {
         return None;
     }
 
-    let tile = Tile::decode(&bytes, *size, limits.pixels).ok()?;
+    let tile = Tile::decode(&bytes, size, limits.pixels).ok()?;
 
-    if !request.cancelled() && Key::new(&file.metadata().ok()?, *size) == source_key {
+    if !cancelled() && Key::new(&file.metadata().ok()?, size) == source_key {
         if let Some(cache) = disk {
             let _ = cache.insert(key, &tile, limits.disk);
         }

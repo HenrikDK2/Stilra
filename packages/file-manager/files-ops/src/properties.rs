@@ -5,13 +5,16 @@ use std::{
     fs, io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::AtomicBool},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use stilra_os::{file_usage::Usage, permissions};
 use stilra_sys::{fs::Space, rename};
 
-use crate::apps::Choices;
+use crate::{apps::Choices, thumb};
 pub use watch::{PropertyLease, PropertyWatch};
 
 /// One dialog's asynchronously loaded metadata and editable state.
@@ -22,7 +25,28 @@ pub struct Properties {
     pub accounts: Accounts,
     pub details: Vec<String>,
     pub storage: Vec<Storage>,
-    pub preview: Option<stilra_image::Image>,
+    pub preview: Option<Artwork>,
+}
+
+/// General-tab raster with either a fitted photo or the listing's AppImage artwork.
+/// ```
+/// let preview = files_ops::properties::Artwork::Photo(stilra_image::Image {
+///     width: 1, height: 1, pixels: vec![0xff000000],
+/// });
+/// assert_eq!(preview.raster().0, (1, 1));
+/// ```
+pub enum Artwork {
+    Photo(stilra_image::Image),
+    AppImage(thumb::Tile),
+}
+
+impl Artwork {
+    pub fn raster(&self) -> ((usize, usize), &[u32]) {
+        match self {
+            Self::Photo(image) => ((image.width, image.height), &image.pixels),
+            Self::AppImage(tile) => (tile.size, &tile.pixels),
+        }
+    }
 }
 
 pub struct Entry {
@@ -126,7 +150,7 @@ impl Edit {
 }
 
 impl Properties {
-    pub fn read(paths: &[PathBuf]) -> io::Result<Self> {
+    pub fn read(paths: &[PathBuf], limits: thumb::Limits, stop: &AtomicBool) -> io::Result<Self> {
         let entries = paths
             .iter()
             .map(|path| Entry::read(path))
@@ -143,7 +167,15 @@ impl Properties {
             .and_then(|choices| stilra_desktop::MimeGlobs::description(&choices.mime));
         let (details, preview) = regular.zip(choices.as_ref()).map_or_else(
             || (Vec::new(), None),
-            |(path, choices)| details::read(path, &choices.mime),
+            |(path, choices)| {
+                if stilra_desktop::is_app_image(path) {
+                    let preview = thumb::app_image(path, limits, || stop.load(Ordering::Relaxed));
+                    (Vec::new(), preview.map(Artwork::AppImage))
+                } else {
+                    let (details, preview) = details::read(path, &choices.mime);
+                    (details, preview.map(Artwork::Photo))
+                }
+            },
         );
         let (users, interactive_users) = details::users();
 

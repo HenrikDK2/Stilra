@@ -33,7 +33,7 @@ pub(super) struct Grid {
     pub active: bool,
     steps: [usize; 2],
     configured_sizes: [bool; 2],
-    limits: Limits,
+    pub(super) limits: Limits,
 }
 
 impl Default for Grid {

@@ -57,7 +57,7 @@ pub enum PropertyReply {
 }
 
 pub enum PropertyTask {
-    Read(Vec<PathBuf>, Arc<AtomicBool>),
+    Read(Vec<PathBuf>, crate::thumb::Limits, Arc<AtomicBool>),
     Scan(Vec<PathBuf>, Arc<AtomicBool>, Option<Arc<PropertyWatch>>),
     Edit(Edit),
 }
@@ -65,11 +65,11 @@ pub enum PropertyTask {
 impl PropertyTask {
     fn run(self, progress: impl FnMut(Usage)) -> PropertyReply {
         match self {
-            Self::Read(paths, stop) => {
+            Self::Read(paths, limits, stop) => {
                 let result = if stop.load(Ordering::Relaxed) {
                     Err(io::Error::from(io::ErrorKind::Interrupted))
                 } else {
-                    Properties::read(&paths).map(Box::new)
+                    Properties::read(&paths, limits, &stop).map(Box::new)
                 };
                 PropertyReply::Read(result)
             }

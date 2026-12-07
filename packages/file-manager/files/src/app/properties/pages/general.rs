@@ -35,7 +35,8 @@ impl State {
         let data = self.data.as_deref();
 
         let artwork = if let Some(image) = data.and_then(|data| data.preview.as_ref()) {
-            ItemPreview::Image((image.width, image.height), &image.pixels)
+            let (size, pixels) = image.raster();
+            ItemPreview::Image(size, pixels)
         } else {
             let kind = if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) {
                 IconKind::Folder
