@@ -11,6 +11,49 @@ from visuals import deadline, field_caret
 FIELD_SELECTION = bytes((43, 82, 125))
 
 
+def check_mouse_history(desktop, folder, branch, trace):
+    def expect_listing(path):
+        assert b'path="' + os.fsencode(path) + b'"' in trace(b"files-listed ")
+
+    def thumb(code):
+        desktop.pointer("move 600 200", f"button {code} down", f"button {code} up")
+
+    desktop.step("navigate folder history with the mouse thumb buttons")
+    back, forward = 275, 276  # Linux BTN_SIDE and BTN_EXTRA
+    thumb(back)
+    open_path(desktop, folder.parent, expect_listing)
+    open_path(desktop, folder, expect_listing)
+    thumb(back)
+    expect_listing(folder.parent)
+    thumb(forward)
+    expect_listing(folder)
+    thumb(forward)
+    thumb(back)
+    expect_listing(folder.parent)
+    thumb(back)
+    expect_listing(desktop.home)
+    open_path(desktop, branch, expect_listing)
+    thumb(forward)
+    thumb(back)
+    expect_listing(desktop.home)
+    thumb(forward)
+    expect_listing(branch)
+
+    desktop.key("Ctrl+n")
+    expect_listing(branch)
+    trace(b"files-ready ")
+    desktop.key("Super+Shift+2", "Super+2")
+    thumb(278)  # Linux BTN_BACK
+    open_path(desktop, folder, expect_listing)
+    thumb(278)
+    expect_listing(branch)
+    thumb(277)  # Linux BTN_FORWARD
+    expect_listing(folder)
+    desktop.key("Ctrl+w", "Super+1")
+    thumb(back)
+    expect_listing(desktop.home)
+
+
 def edit_path(desktop, trace, focus):
     desktop.step("see the Files location caret, focus border and selection")
     bounds = (0, 0, 1450, 78)

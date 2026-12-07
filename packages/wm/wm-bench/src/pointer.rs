@@ -10,7 +10,7 @@ delegate_noop!(State: ignore ZwlrVirtualPointerManagerV1);
 delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str = concat!(
-    "pointer move X Y | button left|middle|right down|up | drag left|right X Y",
+    "pointer move X Y | button left|middle|right|CODE down|up | drag left|right X Y",
     " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up",
 );
 
@@ -47,7 +47,7 @@ fn button_code(name: &str) -> Result<u32> {
         "left" => Ok(BTN_LEFT),
         "right" => Ok(BTN_RIGHT),
         "middle" => Ok(BTN_MIDDLE),
-        _ => Err("expected left, middle or right".into()),
+        code => Ok(code.parse()?),
     }
 }
 

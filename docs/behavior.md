@@ -418,6 +418,8 @@ files {
 
 Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
 
+- In a regular Files window, press a mouse Back or Forward thumb button to move one step through that window's folder history. At either end, the button leaves the folder unchanged. Opening a different folder after going back discards the old forward history.
+
 Files writes changes to the view, sort direction and column, hidden files, and both zoom levels when its last window closes. The next launch restores them. Zoom levels from older installations apply when the corresponding config key is omitted. Revealing a hidden item from an external request applies to that window only.
 
 - Details shows modified times as `Today HH:MM` for the current local day and `6 Dec 2026` for other dates. The Modified column fits both forms at the default window size. Clicking Modified sorts by timestamp and clicking again reverses it.

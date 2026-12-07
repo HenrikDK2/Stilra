@@ -4,6 +4,7 @@ import os
 
 from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_artwork import inspect_appimage_properties
+from files_breadcrumb import check_mouse_history
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
 from files_feedback import (
@@ -291,6 +292,7 @@ def files(desktop):
     ):
         wait_for(events, marker)
         trace(b"files-symbols-ready")
+        check_mouse_history(desktop, folder, images, trace)
         config.write_text(options.replace("translucent = yes", "translucent = no"))
         trace(b"files-config-reloaded")
         inspect_shipped_sidebar(desktop, trash, listed)

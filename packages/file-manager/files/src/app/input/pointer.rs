@@ -8,6 +8,12 @@ use super::super::{
 
 const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
+// Linux evdev button codes carried by wl_pointer.button.
+const BTN_SIDE: u32 = 0x113;
+const BTN_EXTRA: u32 = 0x114;
+const BTN_FORWARD: u32 = 0x115;
+const BTN_BACK: u32 = 0x116;
+
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
         if self.details_pointer(event) {
@@ -158,25 +164,27 @@ impl App {
             return;
         }
 
-        let at = (x, y);
-
         if self.menu.is_some() {
             self.hide_menu();
             return;
         }
 
-        let row = self.list.hit(self.layout, x, y);
-
-        if button == BUTTON_RIGHT {
-            self.context(at, row);
-        } else if button == BUTTON_MIDDLE {
-            if let Some((path, kind)) = row.and_then(|index| self.row_path(index))
-                && kind.is_directory()
-            {
-                self.spawn_window(path);
+        match button {
+            BTN_SIDE | BTN_BACK if !self.ops.overlays_list() => self.perform(Action::Back),
+            BTN_EXTRA | BTN_FORWARD if !self.ops.overlays_list() => self.perform(Action::Forward),
+            BUTTON_RIGHT => self.context((x, y), self.list.hit(self.layout, x, y)),
+            BUTTON_MIDDLE => {
+                if let Some((path, kind)) = self
+                    .list
+                    .hit(self.layout, x, y)
+                    .and_then(|index| self.row_path(index))
+                    && kind.is_directory()
+                {
+                    self.spawn_window(path);
+                }
             }
-        } else if button == BUTTON_LEFT {
-            self.primary_click(at, row);
+            BUTTON_LEFT => self.primary_click((x, y), self.list.hit(self.layout, x, y)),
+            _ => {}
         }
     }
 
