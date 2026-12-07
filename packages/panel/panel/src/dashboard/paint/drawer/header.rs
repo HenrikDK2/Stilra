@@ -15,7 +15,7 @@ impl Painter<'_> {
                 ..State::default()
             };
 
-            button.paint(&mut self.brush(&mut content.text, theme), state, 190 + slot);
+            button.paint(&mut self.brush(&mut content.text, theme), state);
         }
     }
 }

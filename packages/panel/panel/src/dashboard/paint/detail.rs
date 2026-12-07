@@ -1,5 +1,6 @@
 use super::{Painter, Rect, Style};
 use crate::Content;
+use stilra_ui::widgets::WorkspacePreview;
 
 impl Painter<'_> {
     pub fn detail(
@@ -36,17 +37,10 @@ impl Painter<'_> {
                 );
                 label(SHORTCUTS[number - 1], rect.height - 30, theme.text2);
                 let area = Rect::new(rect.x + 40, 35, rect.width - 80, rect.height - 70);
-                self.round(area, 4, theme.card, 0);
-
-                for window in &desktop.sketch[number - 1] {
-                    let tile = Rect::new(
-                        area.x + window.x * area.width / 65535,
-                        area.y + window.y * area.height / 65535,
-                        (window.width * area.width / 65535).max(1),
-                        (window.height * area.height / 65535).max(1),
-                    );
-                    self.round(tile, 2, theme.accent_text, 1);
-                }
+                WorkspacePreview::new(area).paint(
+                    &mut self.brush(&mut content.text, theme),
+                    &desktop.sketch[number - 1],
+                );
             }
             Detail::Live
             | Detail::Calendar

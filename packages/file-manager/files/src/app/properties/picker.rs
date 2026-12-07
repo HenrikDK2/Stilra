@@ -1,7 +1,7 @@
 use files_ops::properties::{Edit, Properties};
 use stilra_app::{
     keymap, text_field,
-    ui::widgets::{Brush, DropdownSearch, PickerList},
+    ui::widgets::{Brush, Dropdown, DropdownSearch, PickerList},
     wl::KeyEvent,
 };
 
@@ -110,7 +110,7 @@ impl AccountPicker {
     pub fn new(kind: Kind, data: &Properties) -> Self {
         Self {
             kind,
-            popup: DropdownSearch::new(kind.len(data) > 6),
+            popup: Dropdown::scrolling(kind.len(data) > 6),
         }
     }
 

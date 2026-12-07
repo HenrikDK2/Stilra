@@ -14,7 +14,7 @@ Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewF
 
 Every GUI control comes from [`libs/toolkit/ui`](../../libs/toolkit/ui). Apps compose the shared themed widgets and define their actions.
 
-- `Button`, `IconButton` and `ButtonStrip` show rounded label or icon actions, with an accent fill for primary buttons and a focus outline.
+- `Button` shows caption, icon, toolbar, split and palette actions. `ButtonStrip` lays out dialog actions.
 - `Toggle` has a pill track and round thumb. `Slider` fills a horizontal track from the left and can show a round knob.
 - `Tab` highlights the active label with a soft pill. `Segmented` puts equal-width choices side by side and highlights the selected segment.
 - `Row` highlights the active or focused row. `Row::choice` adds a check beside the active option. `Menu` stacks `MenuItem` rows with command labels, submenu chevrons, switches or sliders. Tray menus show checked or empty square markers in command rows.

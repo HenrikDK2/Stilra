@@ -30,6 +30,15 @@ impl Dropdown {
         }
     }
 
+    /// Keep a scrolling menu between frames, with an optional search field.
+    pub fn scrolling(search: bool) -> DropdownSearch {
+        DropdownSearch::new(search)
+    }
+
+    fn below(anchor: Rect, gap: i32, height: i32) -> Rect {
+        Rect::new(anchor.x, anchor.bottom() + gap, anchor.width, height)
+    }
+
     /// Use a flat field and a single menu surface, placed above the field if needed.
     pub fn in_menu(mut self, limit: Rect) -> Self {
         self.menu_limit = Some(limit);
@@ -39,10 +48,11 @@ impl Dropdown {
     pub fn menu_area(self) -> Option<Rect> {
         let limit = self.menu_limit?;
         let height = self.count.min(Self::PAGE) as i32 * Self::MENU_ROW + 2 * Self::MENU_PAD;
-        let below = self.anchor.bottom() + Self::MENU_PAD;
+        let mut menu = Self::below(self.anchor, Self::MENU_PAD, height);
+        let below = menu.y;
         let above = self.anchor.y - Self::MENU_PAD - height;
 
-        let y = if below + height <= limit.bottom() {
+        menu.y = if below + height <= limit.bottom() {
             below
         } else if above >= limit.y {
             above
@@ -50,7 +60,7 @@ impl Dropdown {
             below.min(limit.bottom() - height).max(limit.y)
         };
 
-        Some(Rect::new(self.anchor.x, y, self.anchor.width, height))
+        Some(menu)
     }
 
     pub fn options(self, focused: usize) -> impl Iterator<Item = (usize, Rect)> {

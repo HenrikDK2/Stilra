@@ -1,6 +1,7 @@
 use super::{Painter, Rect, Style};
 use crate::widgets::{Colors, status::GLYPH};
 use stilra_tray::{Icon, ItemId, Status, Tray};
+use stilra_ui::widgets::Badge;
 
 impl Painter<'_> {
     pub(super) fn tray_icon(
@@ -47,7 +48,7 @@ impl Painter<'_> {
         );
 
         if attention {
-            self.indicator_dot(tile, colors.detail);
+            Badge::attention(&mut self.ui, tile, colors.detail);
         }
     }
 

@@ -3,6 +3,7 @@ use crate::{
     popup::{Control, Detail},
 };
 
+use stilra_ui::widgets::Slider;
 use stilra_wlclient::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
@@ -216,8 +217,8 @@ impl State {
             if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
                 let control = crate::drawer::CONTROLS[index];
                 let row = screen.drawer_layout().controls[index];
-                let track = crate::drawer::slider_track(row, crate::drawer::has_chevron(control));
-                let percent = stilra_ui::widgets::Slider::percent_at(track, x as i32);
+                let track = Slider::control_track(row, crate::drawer::has_chevron(control));
+                let percent = Slider::percent_at(track, x as i32);
 
                 if percent != last {
                     screen.slider_drag = Some((index, percent));

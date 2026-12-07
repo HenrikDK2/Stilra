@@ -1,6 +1,6 @@
 use stilra_ui::{
     IconKind, Rect, Rgba,
-    widgets::{Dropdown, IconSegmented, SettingsPopover},
+    widgets::{Dropdown, Segmented, SettingsPopover},
 };
 
 use super::{Mode, Tool, annotations::Point};
@@ -259,8 +259,7 @@ impl Toolbar {
             return Some((self.items.len(), action));
         }
 
-        if let Some(index) = IconSegmented::new(MODE_ICONS, 0).hit(self.mode_area, point.0, point.1)
-        {
+        if let Some(index) = Segmented::icons(MODE_ICONS, 0).hit(self.mode_area, point.0, point.1) {
             return Some((index, Action::Mode(MODES[index])));
         }
 

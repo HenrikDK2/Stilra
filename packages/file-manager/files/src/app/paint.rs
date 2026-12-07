@@ -1,7 +1,12 @@
 use std::borrow::Cow;
 
 use stilra_app::{
-    ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::IconSegmented},
+    ui::{
+        Brush, IconKind, Rect, Widgets,
+        interact::State,
+        text::Style,
+        widgets::{Button, Segmented},
+    },
     wl::Error,
 };
 
@@ -278,7 +283,7 @@ fn header(
     brush: &mut Brush,
     layout: Layout,
     available: [bool; 3],
-    view_toggle: &mut IconSegmented<2>,
+    view_toggle: &mut Segmented<[IconKind; 2]>,
     now: u64,
 ) {
     let icons = [
@@ -293,13 +298,12 @@ fn header(
     for (index, icon) in icons.into_iter().enumerate() {
         let area = layout.header_button(index);
 
-        let color = if available.get(index).copied().unwrap_or(true) {
-            brush.theme.text1
-        } else {
-            brush.theme.text3
+        let state = State {
+            disabled: !available.get(index).copied().unwrap_or(true),
+            ..State::default()
         };
-        brush.painter.fill(area, 7, brush.theme.card);
-        brush.painter.glyph(0, icon, area, 18, color);
+
+        Button::icon(area, icon, 0).radius(7).paint(brush, state);
     }
 
     let area = layout.header;

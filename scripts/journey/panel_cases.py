@@ -184,8 +184,10 @@ def panel_interactions(desktop, audio):
 
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
+
     with config_edit(desktop, focus_outline):
         rail_media(desktop, closed)
+
     desktop.golden(DRAWER, closed, tolerance=12)
 
     desktop.step("show a toast and open notification history")

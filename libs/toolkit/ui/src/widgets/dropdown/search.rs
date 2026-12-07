@@ -1,12 +1,12 @@
 use crate::{Rect, TextEdit, interact::State, text::Style};
 
-use super::{Brush, Row};
+use super::{Brush, Dropdown, Row};
 use crate::widgets::TextField;
 
 /// Search and scroll state for an anchored dropdown with optional section headings.
 /// ```
-/// use stilra_ui::widgets::DropdownSearch;
-/// let mut popup = DropdownSearch::new(true);
+/// use stilra_ui::widgets::Dropdown;
+/// let mut popup = Dropdown::scrolling(true);
 /// popup.search().insert('a');
 /// assert_eq!(popup.search().value(), "a");
 /// ```
@@ -21,7 +21,7 @@ const VISIBLE: usize = 6;
 const ROW: i32 = 30;
 
 impl DropdownSearch {
-    pub fn new(searchable: bool) -> Self {
+    pub(super) fn new(searchable: bool) -> Self {
         Self {
             search: TextEdit::default(),
             searchable,
@@ -79,12 +79,8 @@ impl DropdownSearch {
     }
 
     pub fn bounds(&self, anchor: Rect, count: usize) -> Rect {
-        Rect::new(
-            anchor.x,
-            anchor.bottom() + 4,
-            anchor.width,
-            16 + self.search_height() + ROW * count.clamp(1, VISIBLE) as i32,
-        )
+        let height = 16 + self.search_height() + ROW * count.clamp(1, VISIBLE) as i32;
+        Dropdown::below(anchor, 4, height)
     }
 
     fn search_height(&self) -> i32 {

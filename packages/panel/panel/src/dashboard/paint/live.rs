@@ -4,7 +4,7 @@ use stilra_color::Rgba;
 use stilra_ui::{
     Text, Theme,
     interact::Interact,
-    widgets::{BUTTON, Button},
+    widgets::{Button, StatusChip},
 };
 
 impl Painter<'_> {
@@ -21,23 +21,9 @@ impl Painter<'_> {
             return;
         };
 
-        let rect = widget.rect;
-        let dot = Rect::new(rect.x + rect.width / 2 - 5, rect.y + 9, 10, 10);
-        self.round(dot, 5, theme.on_rec, 0);
-
-        let caption = Rect::new(rect.x, rect.y + 24, rect.width, 14);
-        self.ui
-            .label(text, "LIVE", Style::Date, caption, theme.on_rec);
-
-        let size = 15;
-        let badge = Rect::new(rect.x + rect.width - size - 3, rect.y + 2, size, size);
-        self.round(badge, size / 2, theme.badge, 0);
-        self.ui
-            .label(text, &count.to_string(), Style::Date, badge, theme.ink);
-
-        if open {
-            self.round(rect, 16, theme.on_rec, 1);
-        }
+        StatusChip::new(widget.rect, "LIVE", count)
+            .expanded(open)
+            .paint(&mut self.brush(text, theme));
     }
 
     /// Sharing popover page inside `body`: rules, texts, then buttons.
@@ -70,18 +56,10 @@ impl Painter<'_> {
         for (index, item) in page.buttons.iter().enumerate() {
             let rect = at(item.rect);
             let state = pointer.state(index);
-            let button = Button::new(rect, &item.label).radius(8);
-            let mut brush = self.brush(text, theme);
-
-            button.backdrop(&mut brush, state);
-            button.hover(&mut brush, state);
-
-            if item.danger {
-                let canvas = &mut *brush.painter;
-                canvas.caption(brush.text, &item.label, BUTTON, rect, theme.danger);
-            } else {
-                button.caption(&mut brush, state);
-            }
+            Button::new(rect, &item.label)
+                .radius(8)
+                .danger_ink(item.danger)
+                .paint(&mut self.brush(text, theme), state);
         }
     }
 

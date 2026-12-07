@@ -186,11 +186,7 @@ impl DialogFrame {
         } else {
             brush.label_ellipsized(title, Style::new(15, 600), title_area, brush.theme.text1);
             let close = Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32);
-            super::IconButton::new(close, crate::IconKind::Close).paint(
-                brush,
-                Default::default(),
-                0,
-            );
+            super::Button::icon(close, crate::IconKind::Close, 0).paint(brush, Default::default());
         }
     }
 }

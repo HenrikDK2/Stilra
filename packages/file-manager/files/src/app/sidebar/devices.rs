@@ -9,8 +9,9 @@ use std::{
 use files_ops::devices::Drive;
 use stilra_app::ui::{
     Brush, IconKind, Rect,
+    interact::State,
     text::Style,
-    widgets::{capacity_bar, capacity_outline},
+    widgets::{Button, capacity_bar, capacity_outline},
 };
 
 use stilra_sys::fs::Space;
@@ -192,7 +193,7 @@ pub(super) fn paint(
     );
 
     for (rect, _, icon) in controls(area, drive) {
-        brush.painter.glyph(0, icon, rect, 15, brush.theme.text2);
+        Button::glyph(rect, icon, 0, 15).paint(brush, State::default());
     }
 
     let bar = Rect::new(title.x, area.y + 25, area.width - 44, 4);

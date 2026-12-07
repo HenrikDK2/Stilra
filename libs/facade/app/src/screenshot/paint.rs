@@ -1,5 +1,7 @@
 use stilra_ui::{
-    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit, text::Style, widgets::Menu,
+    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit,
+    text::Style,
+    widgets::{Badge, CropFrame, Menu},
 };
 
 use stilra_wlclient::{SurfaceDamage, still::Still};
@@ -165,23 +167,22 @@ impl Model<'_> {
         let confirmed = selection.is_some_and(|selection| selection.confirmed);
 
         if let Some(area) = candidate.filter(|rect| !rect.is_empty()) {
-            brush.painter.ring(area, 0, 2, look.theme.accent);
-
-            if confirmed {
-                handles(&mut brush, area);
-            }
+            let crop_frame = CropFrame::new(bounds, area).resizable(confirmed);
 
             if let Some(frame) = self.frames.get(name) {
                 let (source_area, source) =
                     selection.map_or((bounds, frame), |s| s.source(bounds, frame));
                 let rect = pixel_rect(area, source_area, source);
                 let connector = (self.mode == Mode::Output).then_some(name);
-                readout(&mut brush, bounds, area, rect, connector);
-
-                if let Some((outline, _)) = selection.and_then(|s| s.marks.selected()) {
-                    let outline = logical_rect(outline, source_area, source).intersection(area);
-                    brush.painter.ring(outline, 0, 1, look.theme.accent);
-                }
+                let mark = selection
+                    .and_then(|s| s.marks.selected())
+                    .map(|(outline, _)| logical_rect(outline, source_area, source));
+                crop_frame
+                    .readout(rect, connector)
+                    .mark(mark)
+                    .paint(&mut brush);
+            } else {
+                crop_frame.paint(&mut brush);
             }
         }
 
@@ -254,52 +255,11 @@ impl Model<'_> {
         if let Some(notice) = self.notice {
             let width = bounds.width.min(430);
             let area = Rect::new((bounds.width - width) / 2, 48, width, 28);
-            brush.popover(area, 7, true);
-            brush.label(notice, Style::new(13, 600), area, brush.theme.text1);
+            Badge::new(area, notice)
+                .glass()
+                .radius(7)
+                .style(Style::new(13, 600))
+                .paint(brush);
         }
-    }
-}
-
-fn readout(
-    brush: &mut stilra_ui::Brush<'_, '_>,
-    bounds: Rect,
-    area: Rect,
-    pixels: Rect,
-    connector: Option<&str>,
-) {
-    let dimensions = format!("{} × {}", pixels.width, pixels.height);
-
-    let (label, width) = match connector {
-        Some(name) => (format!("{name} · {dimensions}"), 174),
-        None => (dimensions, 110),
-    };
-
-    let rect = Rect::new(
-        area.x.clamp(0, (bounds.width - width).max(0)),
-        (area.y - 27).max(48).min((bounds.height - 24).max(0)),
-        width.min(bounds.width),
-        24,
-    );
-    brush.popover(rect, 5, true);
-    brush.label(&label, Style::mono(12), rect, brush.theme.text1);
-}
-
-fn handles(brush: &mut stilra_ui::Brush<'_, '_>, rect: Rect) {
-    let (middle_x, middle_y) = rect.center();
-    let accent = brush.theme.accent;
-
-    for (x, y) in [
-        (rect.x, rect.y),
-        (middle_x, rect.y),
-        (rect.right(), rect.y),
-        (rect.x, middle_y),
-        (rect.right(), middle_y),
-        (rect.x, rect.bottom()),
-        (middle_x, rect.bottom()),
-        (rect.right(), rect.bottom()),
-    ] {
-        let handle = Rect::new(x - 4, y - 4, 8, 8);
-        brush.painter.fill(handle, 2, accent);
-        brush.painter.ring(handle, 2, 1, Rgba::BLACK);
     }
 }

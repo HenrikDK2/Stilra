@@ -1,7 +1,7 @@
 use files_core::Kind;
 use stilra_app::ui::{
     Brush,
-    widgets::{GridItem, GridView, ListView},
+    widgets::{GridItem, GridView},
 };
 
 use super::super::{
@@ -22,9 +22,8 @@ impl Grid {
         now: Option<u64>,
     ) {
         let entries = &list.entries;
-        let view =
-            ListView::new(layout.list, entries.visible().len()).position(list.scroll, list.hovered);
-        GridView::new(view, self.size())
+        GridView::new(layout.list, entries.visible().len(), self.size())
+            .position(list.scroll, list.hovered)
             .icon_size(self.icon_size())
             .paint(brush, |index| {
                 let id = entries.visible()[index];

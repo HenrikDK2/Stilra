@@ -6,7 +6,7 @@ pub(super) use thumbnails::Thumbnails;
 use files_ops::thumb::{Limits, Scope};
 use stilra_app::ui::{
     IconKind, Rect, ViewportGrid,
-    widgets::{GridView, IconSegmented},
+    widgets::{GridView, Segmented},
 };
 
 use stilra_sys::time::monotonic_ns;
@@ -44,8 +44,8 @@ impl Default for Grid {
 }
 
 impl Grid {
-    pub fn view_toggle(self) -> IconSegmented<2> {
-        IconSegmented::new(
+    pub fn view_toggle(self) -> Segmented<[IconKind; 2]> {
+        Segmented::icons(
             [IconKind::List, IconKind::GridLauncher],
             usize::from(self.active),
         )

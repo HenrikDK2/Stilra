@@ -8,10 +8,6 @@ use super::{
 use stilra_ui::{Brush, IconKind, Rect, interact::State, text::Style, widgets::Button};
 
 const CARD_RADIUS: i32 = 18;
-const ICON_SIZE: i32 = 20;
-const ICON_INSET: i32 = 14;
-const LABEL_INSET: i32 = 52;
-const ROW_LABEL: Style = Style::new(15, 500);
 const TITLE: Style = Style::new(18, 650);
 const WARNING: Style = Style::new(13, 400);
 
@@ -45,27 +41,8 @@ pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout) {
 
 fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout) {
     for (index, item) in ITEMS.iter().enumerate() {
-        let rect = layout.row(index);
-        let state = highlighted(menu.focus == index);
-        let tile = Button::tile(rect, brush.theme.card);
-        tile.backdrop(brush, state);
-        tile.hover(brush, state);
-
-        let glyph = Rect::new(rect.x + ICON_INSET, rect.y, ICON_SIZE, rect.height);
-        let color = brush.theme.text1;
-        brush
-            .painter
-            .glyph(index, icon(*item), glyph, ICON_SIZE, color);
-
-        let label = Rect::new(
-            rect.x + LABEL_INSET,
-            rect.y,
-            rect.width - LABEL_INSET - ICON_INSET,
-            rect.height,
-        );
-        brush.label_left(item.label(), ROW_LABEL, label, color);
-
-        tile.focus(brush, state);
+        Button::leading_icon(layout.row(index), item.label(), icon(*item), index)
+            .paint(brush, highlighted(menu.focus == index));
     }
 }
 

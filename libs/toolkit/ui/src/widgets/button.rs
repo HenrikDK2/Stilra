@@ -1,10 +1,18 @@
 use super::Brush;
-use crate::{Rect, Rgba, interact::State, text::Style};
+use crate::{IconKind, Rect, Rgba, interact::State, text::Style};
+
+mod toolbar;
 
 /// Caption style of buttons and tabs.
 pub const BUTTON: Style = Style::new(13, 400);
 
 /// Which role a button plays.
+///
+/// ```
+/// use stilra_ui::{Rect, widgets::{Button, Kind}};
+/// let remove = Button::new(Rect::default(), "Remove").kind(Kind::Destructive);
+/// assert_eq!(remove.role(), Kind::Destructive);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// Accent fill: the main action.
@@ -41,6 +49,36 @@ pub struct Button<'a> {
     radius: i32,
     fill: Option<Rgba>,
     gap: i32,
+    face: Face,
+    danger_ink: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Face {
+    Caption,
+    Icon {
+        icon: IconKind,
+        slot: usize,
+    },
+    Glyph {
+        icon: IconKind,
+        slot: usize,
+        size: i32,
+    },
+    Inline(Style),
+    LeadingIcon {
+        icon: IconKind,
+        slot: usize,
+    },
+    ToolbarCaption {
+        trailing: Option<(IconKind, usize)>,
+    },
+    ToolbarIcon {
+        icon: IconKind,
+        slot: usize,
+        split: Option<State>,
+    },
+    Swatch(Rgba),
 }
 
 impl<'a> Button<'a> {
@@ -52,6 +90,8 @@ impl<'a> Button<'a> {
             radius: 10,
             fill: None,
             gap: 4,
+            face: Face::Caption,
+            danger_ink: false,
         }
     }
 
@@ -60,12 +100,86 @@ impl<'a> Button<'a> {
         Self::new(rect, "").kind(Kind::Plain).fill(fill)
     }
 
+    /// Compact tile for caller-painted content on a shared surface.
+    pub fn flat_tile(rect: Rect) -> Self {
+        Self::tile(rect, Rgba::default()).radius(8).focus_gap(0)
+    }
+
+    /// Round icon action. Use a stable glyph cache slot for each visible icon.
+    pub fn icon(rect: Rect, icon: IconKind, slot: usize) -> Self {
+        Self {
+            face: Face::Icon { icon, slot },
+            ..Self::new(rect, "").radius(rect.height / 2).focus_gap(0)
+        }
+    }
+
+    /// Compact glyph action with secondary ink and no idle fill.
+    pub fn glyph(rect: Rect, icon: IconKind, slot: usize, size: i32) -> Self {
+        Self {
+            face: Face::Glyph { icon, slot, size },
+            ..Self::flat_tile(rect)
+        }
+    }
+
+    /// Card action with a left-aligned caption.
+    pub fn inline(rect: Rect, label: &'a str, style: impl Into<Style>) -> Self {
+        Self {
+            face: Face::Inline(style.into()),
+            ..Self::new(rect, label).radius(8).kind(Kind::Plain)
+        }
+    }
+
+    /// Full-width action with a leading icon and a left-aligned caption.
+    pub fn leading_icon(rect: Rect, label: &'a str, icon: IconKind, slot: usize) -> Self {
+        Self {
+            face: Face::LeadingIcon { icon, slot },
+            ..Self::new(rect, label).kind(Kind::Plain)
+        }
+    }
+
+    /// Lay out square icon actions from the right, skipping unavailable actions.
+    pub fn trailing<Actions>(
+        row: Rect,
+        gap: i32,
+        first_slot: usize,
+        actions: Actions,
+    ) -> impl Iterator<Item = (usize, Self)>
+    where
+        Actions: IntoIterator<Item = (usize, Option<IconKind>)>,
+        Actions::IntoIter: DoubleEndedIterator,
+    {
+        let mut right = row.right();
+
+        actions.into_iter().rev().filter_map(move |(action, icon)| {
+            let icon = icon?;
+            let rect = Rect::new(right - row.height, row.y, row.height, row.height);
+            right = rect.x - gap;
+
+            Some((action, Self::icon(rect, icon, first_slot + action)))
+        })
+    }
+
+    pub fn bounds(self) -> Rect {
+        self.rect
+    }
+
+    pub fn label(mut self, label: &'a str) -> Self {
+        self.label = label;
+        self
+    }
+
     pub fn primary(self) -> Self {
         self.kind(Kind::Primary)
     }
 
     pub fn destructive(self) -> Self {
         self.kind(Kind::Destructive)
+    }
+
+    /// Keep the button's chrome and use the theme's danger color for its caption.
+    pub fn danger_ink(mut self, enabled: bool) -> Self {
+        self.danger_ink = enabled;
+        self
     }
 
     pub fn kind(mut self, kind: Kind) -> Self {
@@ -96,10 +210,74 @@ impl<'a> Button<'a> {
 
     /// Fill, border, hover tint, caption and focus ring.
     pub fn paint(&self, brush: &mut Brush, state: State) {
-        self.backdrop(brush, state);
-        self.hover(brush, state);
-        self.caption(brush, state);
-        self.focus(brush, state);
+        match self.face {
+            Face::Caption => {
+                self.backdrop(brush, state);
+                self.hover(brush, state);
+                self.caption(brush, state);
+                self.focus(brush, state);
+            }
+            Face::Icon { icon, slot } => {
+                let button = self
+                    .kind(Kind::Plain)
+                    .fill(self.fill.unwrap_or(brush.theme.card));
+                button.backdrop(brush, state);
+                button.hover(brush, state);
+                button.focus(brush, state);
+
+                let ink = if state.disabled {
+                    brush.theme.text3
+                } else {
+                    brush.theme.text1
+                };
+                brush.painter.glyph(slot, icon, self.rect, 18, ink);
+            }
+            Face::LeadingIcon { icon, slot } => self.paint_leading_icon(brush, state, icon, slot),
+            Face::Glyph { icon, slot, size } => {
+                self.hover(brush, state);
+                self.focus(brush, state);
+                brush
+                    .painter
+                    .glyph(slot, icon, self.rect, size, brush.theme.text2);
+            }
+            Face::Inline(style) => {
+                let button = self.fill(self.fill.unwrap_or(brush.theme.card));
+                button.backdrop(brush, state);
+                button.hover(brush, state);
+                brush.label_left(self.label, style, self.rect, self.ink(brush, state));
+                button.focus(brush, state);
+            }
+            Face::ToolbarCaption { trailing } => self.paint_toolbar_caption(brush, state, trailing),
+            Face::ToolbarIcon { icon, slot, split } => {
+                self.paint_toolbar_icon(brush, state, icon, slot, split);
+            }
+            Face::Swatch(color) => self.paint_swatch(brush, color, state),
+        }
+    }
+
+    fn paint_leading_icon(&self, brush: &mut Brush, state: State, icon: IconKind, slot: usize) {
+        const ICON_SIZE: i32 = 20;
+        const ICON_INSET: i32 = 14;
+        const LABEL_INSET: i32 = 52;
+        const LABEL: Style = Style::new(15, 500);
+
+        let button = self.fill(self.fill.unwrap_or(brush.theme.card));
+        button.backdrop(brush, state);
+        button.hover(brush, state);
+
+        let rect = self.rect;
+        let glyph = Rect::new(rect.x + ICON_INSET, rect.y, ICON_SIZE, rect.height);
+        let ink = self.ink(brush, state);
+        brush.painter.glyph(slot, icon, glyph, ICON_SIZE, ink);
+
+        let label = Rect::new(
+            rect.x + LABEL_INSET,
+            rect.y,
+            rect.width - LABEL_INSET - ICON_INSET,
+            rect.height,
+        );
+        brush.label_left(self.label, LABEL, label, ink);
+        button.focus(brush, state);
     }
 
     /// Fill and, for secondary buttons, the border.
@@ -130,18 +308,25 @@ impl<'a> Button<'a> {
     }
 
     pub fn caption(&self, brush: &mut Brush, state: State) {
+        let ink = self.ink(brush, state);
+        brush
+            .painter
+            .caption(brush.text, self.label, BUTTON, self.rect, ink);
+    }
+
+    fn ink(&self, brush: &Brush, state: State) -> Rgba {
         let theme = brush.theme;
 
-        let ink = match (self.kind, state.disabled) {
+        if self.danger_ink {
+            return theme.danger;
+        }
+
+        match (self.kind, state.disabled) {
             (_, true) => theme.text3,
             (Kind::Primary, false) => theme.ink,
             (Kind::Destructive, false) => Rgba::opaque(255, 140, 144),
             _ => theme.text1,
-        };
-
-        brush
-            .painter
-            .caption(brush.text, self.label, BUTTON, self.rect, ink);
+        }
     }
 
     /// Ring while focused.
