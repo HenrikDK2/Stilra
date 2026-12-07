@@ -116,6 +116,8 @@ pub struct Options {
     )>,
     pub reply_focused: bool,
     pub focus: CardFocus,
+    /// Height of the Devices card most recently shown in this Sound popover.
+    pub audio_device_height: i32,
     audio: AudioPage,
     next_audio: Option<AudioPage>,
 }
@@ -174,7 +176,12 @@ impl Screen {
             self.options.reply = None;
             self.options.focus = CardFocus::None;
             self.options.audio = AudioPage::Devices;
+            self.options.audio_device_height = 0;
         } else if let Some(page) = next_audio {
+            if matches!(page, AudioPage::Applications) {
+                self.options.audio_device_height = crate::drawer::Card::height(&self.options);
+            }
+
             self.options.audio = page;
         }
 

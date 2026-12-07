@@ -85,7 +85,13 @@ struct Stack {
 
 impl Layout {
     /// Standalone controls use the same detail geometry without the dashboard tile.
-    pub fn section(height: i32, anchor: Rect, control: Control, tiles: Tiles, detail: i32) -> Self {
+    pub fn section(
+        height: i32,
+        anchor: Rect,
+        control: Control,
+        tiles: Tiles,
+        (detail, device_height): (i32, i32),
+    ) -> Self {
         let width = match control {
             Control::Volume => 400,
             Control::Battery => 288,
@@ -100,8 +106,23 @@ impl Layout {
             _ => 0,
         };
 
-        let needed = (primary + detail).min(height).max(0);
-        let top = (anchor.y + anchor.height / 2 - 28).clamp(0, height - needed);
+        let sound_details = control == Control::Volume && detail > 0;
+
+        let inset = if sound_details {
+            GAP.min(height / 2)
+        } else {
+            0
+        };
+        let available = (height - 2 * inset).max(0);
+        let needed = (primary + detail).min(available);
+
+        // Keep the tabs where Devices put them when Applications needs less space.
+        let reserve = if sound_details {
+            needed.max(device_height).min(available)
+        } else {
+            needed
+        };
+        let top = (anchor.center().1 - 28).clamp(inset, height - reserve - inset);
         let glass = Rect::new(GLASS_X + GAP, top, width, needed);
         let mut controls = [Rect::default(); CONTROLS.len()];
 

@@ -336,10 +336,13 @@ def shot_live(desktop):
 
     rail = desktop.until_frame(lambda frame: live_row(frame) is not None)
     anchor = live_row(rail) + 10
+    header = range(anchor - 4, anchor + 31)
+
+    def stop_all_visible(frame):
+        return any(rose(frame, x, y) for y in header for x in range(390, 424))
+
     frame = desktop.until_frame(
-        lambda frame: any(
-            rose(frame, x, y) for y in range(anchor - 4, anchor + 31) for x in range(390, 424)
-        ),
+        stop_all_visible,
         trigger=lambda: click(desktop, shot.px(41), shot.px(anchor)),
     )
 
@@ -352,11 +355,10 @@ def shot_live(desktop):
         frame = shot_tip(desktop, frame, (116, y - 28, 302, 26), (178, y + 4))
 
     if shot.state == "live-permissions":
-        frame = shot.changed(
-            desktop,
-            frame,
-            (110, anchor - 55, 335, 134),
-            lambda: desktop.key("Tab", "Tab", "Tab", "Return"),
+        body = shot.px(100), shot.px(anchor)
+        frame = desktop.until_frame(
+            lambda frame: frame.pixel(*body) != rail.pixel(*body) and not stop_all_visible(frame),
+            trigger=lambda: desktop.key("Tab", "Tab", "Tab", "Return"),
         )
 
     shot.save(frame, (0, anchor - 42, 475, 220))

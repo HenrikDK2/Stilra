@@ -307,7 +307,7 @@ impl crate::Screen {
                 anchor.map_or(Default::default(), |widget| widget.rect),
                 control,
                 self.drawer_tiles(),
-                detail,
+                (detail, self.options.audio_device_height),
             );
         }
 
