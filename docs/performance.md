@@ -13,7 +13,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Thread only full-frame kernels that miss single-thread budget. Fixed `stilra-sys` pool, row splits, futex idle. Disable with `--render-threads 1`.
 - Use `stilra-sys` Vulkan FFI. Software is pixel reference, fallback and test default. KMS auto selects Vulkan after successful init.
 
-## Hot-path checklist (answer in report)
+## Hot-path checklist
 
 - Data path: source, copies, conversions, destination. Aim for one copy into final storage.
 - Ownership: one owner and source of truth per datum; storage-independent APIs.
@@ -59,10 +59,8 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Workflow
 
-- Feature slices run hot-path smoke rows only and answer checklist.
-- Optimize after feature commit on a fixed SHA. Remeasure after rebase only when measured paths change. Commit wins with numbers. Report rejects.
-- Continue until guarded gains fall within paired noise.
-- Exhaust ranked component costs, then automatically take the next unowned area.
+- Run feature smoke rows and the checklist. Optimize on a fixed SHA. Remeasure after rebase when measured paths change.
+- Record wins, rejects and paired noise. Exhaust actionable component costs, then claim the next ranked unowned area.
 - Size separate; +16 KB pre-approved.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
@@ -72,6 +70,5 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Keeping this file current
 
-- Generic rules only, one line each, no source names. Numbers go in commits, benchmarks or roadmap.
-- Fold lessons into existing rules. Cite commits when correcting disproved rules.
-- Measured commits give units and update a rule or carry a `Perf-doc:` reason.
+- Fold lessons into generic one-line rules. Cite commits when correcting disproved rules.
+- Measured commits give numbers with units and a rule update or `Perf-doc:` reason.
