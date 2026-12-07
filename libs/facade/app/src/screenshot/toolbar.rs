@@ -1,20 +1,27 @@
 use stilra_ui::{
-    IconKind, Rect, Rgba,
-    widgets::{Dropdown, Segmented, SettingsPopover},
+    Rect, Text,
+    widgets::{Button, Dropdown, SettingsPopover},
 };
 
 use super::{Mode, Tool, annotations::Point};
 
 mod context;
+mod controls;
 mod paint;
 pub(super) use context::COLORS;
 use context::Context;
+pub(super) use controls::{Action, Controls, OptionsMenu, Stage};
+pub(super) use paint::Style;
 
-const SIZE: i32 = 31;
+const SIZE: i32 = 32;
+const GAP: i32 = 12;
+const TOOL_GROUP: i32 = 320;
+const HISTORY_GROUP: i32 = 64;
+const EXPORT_GROUP: i32 = 160;
+const EDITOR_WIDTH: i32 = 16 + TOOL_GROUP + GAP + HISTORY_GROUP + GAP + EXPORT_GROUP;
 pub(super) const DELAYS: [u8; 3] = [0, 3, 5];
 const DELAY_LABELS: [&str; 3] = ["None", "3 seconds", "5 seconds"];
 const MODES: [Mode; 3] = [Mode::Region, Mode::Window, Mode::Output];
-const MODE_ICONS: [IconKind; 3] = [IconKind::Expand, IconKind::Floating, IconKind::Monitor];
 const TOOLS: [Action; 10] = [
     Action::Tool(Tool::Select),
     Action::Crop,
@@ -28,103 +35,63 @@ const TOOLS: [Action; 10] = [
     Action::Tool(Tool::Pixelate),
 ];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Action {
-    Mode(Mode),
-    Tool(Tool),
-    Crop,
-    Color(usize),
-    Width(i32),
-    Undo,
-    Redo,
-    Copy,
-    Save,
-    SaveAs,
-    Capture,
-    Options,
-    Delay,
-    ChooseDelay(usize),
-    Pointer,
-    Destination,
-}
-
-#[derive(Clone, Copy, Default)]
-pub(super) struct Controls {
-    pub stage: Stage,
-    pub options: OptionsMenu,
-    pub style: bool,
-    pub delay: u8,
-    pub pointer: bool,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum OptionsMenu {
-    #[default]
-    Closed,
-    Settings,
-    Delay,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Stage {
-    #[default]
-    Selection,
-    Annotation,
-    Crop,
-}
-
-impl Controls {
-    pub fn editing(self) -> bool {
-        self.stage != Stage::Selection
-    }
-
-    pub fn cropping(self) -> bool {
-        self.stage == Stage::Crop
-    }
-}
-
 pub(super) struct Toolbar {
     items: Vec<(Rect, Action)>,
     bounds: Rect,
+    panel: Rect,
+    rows: [Rect; 3],
     bar: Rect,
+    mode_widths: [i32; 3],
+    editor_bar: Option<Rect>,
     popup: Option<SettingsPopover>,
     delay: Option<Dropdown>,
     context: Option<Context>,
-    mode_area: Rect,
-    dividers: [Option<Rect>; 2],
+    dividers: [Option<Rect>; 3],
 }
 
 impl Toolbar {
-    pub fn new(bounds: Rect, controls: Controls, tool: Tool) -> Self {
-        let bar = Self::bar(bounds, controls.editing());
+    pub fn readout_obstruction(&self) -> Rect {
+        self.popup
+            .map_or(self.panel, |popup| self.panel.union(popup.area()))
+    }
+
+    pub fn measure_modes(text: &mut Text) -> [i32; 3] {
+        MODES.map(|mode| Button::toolbar_icon_width(text, Action::Mode(mode).info().label))
+    }
+
+    pub fn new(bounds: Rect, controls: Controls, tool: Tool, mode_widths: [i32; 3]) -> Self {
+        let mut bar = Self::bar(bounds, mode_widths);
+        let editor_bar = controls.editing().then(|| Self::editor_bar(bounds, bar));
+
+        if let Some(editor) = editor_bar {
+            bar.y -= editor.height - 8;
+        }
+
+        let panel = editor_bar.map_or(bar, |editor| bar.union(editor));
+        let rows = Self::surface_rows(bar, editor_bar);
         let mut toolbar = Self {
-            items: Vec::with_capacity(15),
+            items: Vec::with_capacity(25),
             bounds,
+            panel,
+            rows,
             bar,
+            mode_widths,
+            editor_bar,
             popup: None,
             delay: None,
             context: None,
-            mode_area: Rect::default(),
-            dividers: [None, None],
+            dividers: [None; 3],
         };
 
-        if controls.editing() {
-            toolbar.editor(controls, tool);
-        } else {
-            toolbar.selection(controls);
-        }
+        toolbar.actions(controls, tool);
+        toolbar.selection(controls);
 
         toolbar
     }
 
-    fn bar(bounds: Rect, editing: bool) -> Rect {
-        let width = if editing { 668 } else { 280 }.min(bounds.width);
-
-        let height = match editing {
-            true if width < 668 => 84,
-            true => 51,
-            false => 48,
-        };
+    fn bar(bounds: Rect, mode_widths: [i32; 3]) -> Rect {
+        let width = (16 + mode_widths.into_iter().sum::<i32>() + 8 + GAP + SIZE).min(bounds.width);
+        let height = 48;
 
         Rect::new(
             bounds.x + (bounds.width - width) / 2,
@@ -134,27 +101,77 @@ impl Toolbar {
         )
     }
 
-    fn selection_areas(bar: Rect) -> (Rect, Rect, Rect) {
-        let row = Rect::new(bar.x + 10, bar.y + 7, bar.width - 20, bar.height - 14);
-        let modes = Rect::new(row.x, row.y, 3 * (row.width / 8), row.height);
-        let x = modes.right() + 7;
-        let width = (row.right() - x - 7) / 2;
-        let options = Rect::new(x, row.y, width, row.height);
-        let capture = Rect::new(options.right() + 7, row.y, width, row.height);
+    fn editor_bar(bounds: Rect, bar: Rect) -> Rect {
+        let compact = bounds.width < EDITOR_WIDTH + 32;
 
-        (modes, options, capture)
+        let width = if compact {
+            TOOL_GROUP + 16
+        } else {
+            EDITOR_WIDTH
+        };
+        let width = width.min(bounds.width);
+        let height = if compact { 88 } else { 48 };
+
+        Rect::new(
+            bar.center().0 - width / 2,
+            bar.bottom() - height,
+            width,
+            height,
+        )
+    }
+
+    fn surface_rows(bar: Rect, editor: Option<Rect>) -> [Rect; 3] {
+        let Some(editor) = editor else {
+            return [bar, Rect::default(), Rect::default()];
+        };
+
+        if editor.height == bar.height {
+            return [bar, editor, Rect::default()];
+        }
+
+        let history_width = HISTORY_GROUP + GAP + EXPORT_GROUP + 16;
+
+        [
+            bar,
+            Rect::new(editor.x, editor.y, editor.width, bar.height),
+            Rect::new(
+                editor.center().0 - history_width / 2,
+                editor.bottom() - bar.height,
+                history_width,
+                bar.height,
+            ),
+        ]
+    }
+
+    fn options_button(bar: Rect) -> Rect {
+        let row = bar.inset(8);
+        Rect::new(row.right() - SIZE, row.y, SIZE, SIZE)
     }
 
     fn options(bar: Rect, bounds: Rect) -> SettingsPopover {
-        SettingsPopover::new(Self::selection_areas(bar).1, bounds, 3)
+        let width = 288.min(bar.width);
+        let trigger = Self::options_button(bar);
+        let anchor = Rect::new(trigger.right() - width, bar.y, width, 0);
+
+        SettingsPopover::leading(anchor, bounds, 3, width).label_inset(12)
     }
 
     fn delay_field(popup: SettingsPopover, bounds: Rect) -> Dropdown {
         popup.dropdown(0, DELAYS.len(), bounds)
     }
 
-    pub fn over_selection(bounds: Rect, controls: Controls, (x, y): Point) -> bool {
-        let bar = Self::bar(bounds, false);
+    pub fn may_hit(bounds: Rect, controls: Controls, mode_widths: [i32; 3], (x, y): Point) -> bool {
+        let mut bar = Self::bar(bounds, mode_widths);
+
+        if controls.editing() {
+            let editor = Self::editor_bar(bounds, bar);
+
+            if controls.style || editor.contains(x, y) {
+                return true;
+            }
+
+            bar.y -= editor.height - 8;
+        }
 
         if bar.contains(x, y) {
             return true;
@@ -174,93 +191,111 @@ impl Toolbar {
     }
 
     fn selection(&mut self, controls: Controls) {
-        let (modes, options, capture) = Self::selection_areas(self.bar);
-        self.mode_area = modes;
-        let cell = modes.width / 3;
-
-        for (index, mode) in MODES.into_iter().enumerate() {
-            self.items.push((
-                Rect::new(modes.x + index as i32 * cell, modes.y, cell, modes.height),
-                Action::Mode(mode),
-            ));
+        if controls.options == OptionsMenu::Closed {
+            return;
         }
 
-        self.items.push((options, Action::Options));
-        self.items.push((capture, Action::Capture));
+        let popup = Self::options(self.bar, self.bounds);
+        self.popup = Some(popup);
 
-        if controls.options != OptionsMenu::Closed {
-            let popup = Self::options(self.bar, self.bounds);
-            self.popup = Some(popup);
+        for (index, action) in [Action::Delay, Action::Pointer, Action::Destination]
+            .into_iter()
+            .enumerate()
+        {
+            self.items.push((popup.row(index as i32), action));
+        }
 
-            for (index, action) in [Action::Delay, Action::Pointer, Action::Destination]
-                .into_iter()
-                .enumerate()
-            {
-                self.items.push((popup.row(index as i32), action));
-            }
-
-            if controls.options == OptionsMenu::Delay {
-                let delay = Self::delay_field(popup, self.bounds);
-                self.delay = Some(delay);
-                self.items.extend(
-                    delay
-                        .options(0)
-                        .map(|(index, area)| (area, Action::ChooseDelay(index))),
-                );
-            }
+        if controls.options == OptionsMenu::Delay {
+            let delay = Self::delay_field(popup, self.bounds);
+            self.delay = Some(delay);
+            self.items.extend(
+                delay
+                    .options(0)
+                    .map(|(index, area)| (area, Action::ChooseDelay(index))),
+            );
         }
     }
 
-    fn editor(&mut self, controls: Controls, tool: Tool) {
-        let compact = self.bar.width < 668;
-        let row = self.bar.inset(10);
-        let step = (row.width / 10).min(SIZE + 4);
-        let cell = (step - 4).max(1);
+    fn actions(&mut self, controls: Controls, tool: Tool) {
+        let row = self.bar.inset(8);
+        let mut x = row.x;
 
-        for (index, action) in TOOLS.into_iter().enumerate() {
-            self.items.push((
-                Rect::new(row.x + index as i32 * step, row.y, cell, SIZE),
-                action,
-            ));
+        for (mode, width) in MODES.into_iter().zip(self.mode_widths) {
+            self.items
+                .push((Rect::new(x, row.y, width, SIZE), Action::Mode(mode)));
+            x += width + 4;
         }
 
-        let mut x = if compact {
-            row.right() - 280
-        } else {
-            row.x + 9 * step + cell + 22
+        let options = Self::options_button(self.bar);
+        self.items.push((options, Action::Options));
+        self.dividers[0] = Some(Rect::new(options.x - GAP / 2, row.y, 1, SIZE));
+
+        let Some(editor_bar) = self.editor_bar else {
+            return;
         };
-        let y = if compact { row.bottom() - SIZE } else { row.y };
-        let history = Rect::new(x, y, SIZE, SIZE);
-        self.dividers[0] = (!compact).then_some(Rect::new(x - 11, y, 1, SIZE));
-        self.items.push((history, Action::Undo));
+
+        let row = editor_bar.inset(8);
+        let compact = editor_bar.height > 48;
+        let center = editor_bar.center().0;
+        let tool_width = TOOL_GROUP.min(row.width) / TOOLS.len() as i32;
+
+        let tool_x = if compact {
+            center - 5 * tool_width
+        } else {
+            row.x
+        };
+
+        for (index, action) in TOOLS.into_iter().enumerate() {
+            let x = tool_x + index as i32 * tool_width;
+            self.items
+                .push((Rect::new(x, row.y, tool_width, SIZE), action));
+        }
+
+        let history_x = if compact {
+            center - (HISTORY_GROUP + GAP + EXPORT_GROUP) / 2
+        } else {
+            tool_x + TOOL_GROUP + GAP
+        };
+        let y = row.y + if compact { 40 } else { 0 };
         self.items
-            .push((Rect::new(x + 35, y, SIZE, SIZE), Action::Redo));
-        x += 35 + SIZE + 22;
-        self.dividers[1] = Some(Rect::new(x - 11, y, 1, SIZE));
-        self.items.push((Rect::new(x, y, 80, SIZE), Action::Copy));
+            .push((Rect::new(history_x, y, SIZE, SIZE), Action::Undo));
         self.items
-            .push((Rect::new(x + 84, y, 77, SIZE), Action::Save));
+            .push((Rect::new(history_x + SIZE, y, SIZE, SIZE), Action::Redo));
+
+        let export_x = history_x + HISTORY_GROUP + GAP;
         self.items
-            .push((Rect::new(x + 161, y, SIZE, SIZE), Action::SaveAs));
+            .push((Rect::new(export_x, y, 60, SIZE), Action::Copy));
+        self.items
+            .push((Rect::new(export_x + 64, y, 64, SIZE), Action::Save));
+        self.items
+            .push((Rect::new(export_x + 128, y, SIZE, SIZE), Action::SaveAs));
+
+        if !compact {
+            self.dividers[1] = Some(Rect::new(history_x - GAP / 2, y, 1, SIZE));
+        }
+
+        self.dividers[2] = Some(Rect::new(export_x - GAP / 2, y, 1, SIZE));
 
         if controls.style
+            && controls.options == OptionsMenu::Closed
             && tool != Tool::Select
             && let Some((anchor, _)) = self
                 .items
                 .iter()
                 .find(|(_, action)| *action == Action::Tool(tool))
         {
-            self.context = Some(Context::new(*anchor, self.bar, self.bounds, tool.effect()));
+            self.context = Some(Context::new(
+                *anchor,
+                self.panel,
+                self.bounds,
+                tool.effect(),
+            ));
         }
     }
 
     pub fn hit(&self, point: Point) -> Option<(usize, Action)> {
         if let Some(action) = self.context.and_then(|context| context.hit(point)) {
             return Some((self.items.len(), action));
-        }
-
-        if let Some(index) = Segmented::icons(MODE_ICONS, 0).hit(self.mode_area, point.0, point.1) {
-            return Some((index, Action::Mode(MODES[index])));
         }
 
         let in_delay = self
@@ -273,14 +308,13 @@ impl Toolbar {
             .enumerate()
             .find_map(|(index, (rect, action))| {
                 (rect.contains(point.0, point.1)
-                    && !matches!(action, Action::Mode(_))
                     && in_delay == matches!(action, Action::ChooseDelay(_)))
                 .then_some((index, *action))
             })
     }
 
     pub fn covers(&self, (x, y): Point) -> bool {
-        self.bar.contains(x, y)
+        self.rows.iter().any(|row| row.contains(x, y))
             || self.popup.is_some_and(|popup| popup.area().contains(x, y))
             || self
                 .delay
@@ -302,17 +336,4 @@ impl Toolbar {
     pub fn len(&self) -> usize {
         self.items.len()
     }
-}
-
-pub(super) struct Style<'a> {
-    pub mode: Mode,
-    pub tool: Tool,
-    pub color: Rgba,
-    pub width: i32,
-    pub pointer: Option<Point>,
-    pub focus: Option<usize>,
-    pub history: (bool, bool),
-    pub controls: Controls,
-    pub can_capture: bool,
-    pub folder: &'a str,
 }

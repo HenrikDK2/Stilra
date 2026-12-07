@@ -1,5 +1,8 @@
 use super::*;
-use crate::screenshot::toolbar::{DELAYS, OptionsMenu, Stage};
+use crate::screenshot::{
+    destination::Intent,
+    toolbar::{DELAYS, OptionsMenu, Stage},
+};
 
 impl Editor {
     pub(super) fn handle_key(&mut self, id: u32, event: KeyEvent) {
@@ -8,29 +11,6 @@ impl Editor {
 
         if self.typing.is_some() {
             self.edit(event);
-            return;
-        }
-
-        if let Some(picker) = &mut self.picker {
-            match event.key {
-                1 => {
-                    self.picker = None;
-                    self.choosing_destination = false;
-                }
-                28 => {
-                    let path = picker.path().to_owned();
-                    self.confirm_folder(path);
-                }
-                14 => {
-                    if let Some(parent) = picker.path().parent().map(std::path::Path::to_owned) {
-                        self.choose_folder(parent);
-                    }
-                }
-                103 => picker.scroll(-1),
-                108 => picker.scroll(1),
-                _ => {}
-            }
-
             return;
         }
 
@@ -73,7 +53,7 @@ impl Editor {
         }
 
         match event.key {
-            1 if self.controls.options != OptionsMenu::Closed => {
+            1 if self.controls.options == OptionsMenu::Settings => {
                 self.controls.options = OptionsMenu::Closed;
                 self.focus = self
                     .toolbar(id)
@@ -83,7 +63,9 @@ impl Editor {
             1 => self.closed = true,
             15 => self.tab(id, event.mods.shift()),
             28 | 57 if self.focus.is_some() => {
-                if let Some(action) = self.focus.and_then(|index| self.toolbar(id)?.at(index)) {
+                if let Some(action) = self.focus.and_then(|index| self.toolbar(id)?.at(index))
+                    && self.action_enabled(id, action)
+                {
                     self.action(action);
                 }
             }
@@ -134,25 +116,40 @@ impl Editor {
         };
 
         let length = toolbar.len();
-        self.focus = match (self.focus, back) {
-            (None, false) => Some(0),
-            (None, true) => length.checked_sub(1),
-            (Some(index), true) => index.checked_sub(1),
-            (Some(index), false) => (index + 1 < length).then_some(index + 1),
+        let enabled = |&index: &usize| {
+            toolbar
+                .at(index)
+                .is_some_and(|action| self.action_enabled(id, action))
+        };
+
+        self.focus = if back {
+            (0..self.focus.unwrap_or(length)).rev().find(enabled)
+        } else {
+            (self.focus.map_or(0, |index| index + 1)..length).find(enabled)
         };
     }
 
     pub(super) fn action(&mut self, action: Action) {
+        if matches!(action, Action::Destination | Action::SaveAs) && self.files.is_none() {
+            return;
+        }
+
         let effect = self
             .selection
             .as_ref()
             .and_then(|selection| selection.marks.selected())
             .map_or(self.tool, |(_, tool)| tool)
             .effect();
+
         match action {
-            Action::Capture => self.start_capture(),
-            Action::Options => self.toggle_options(OptionsMenu::Closed, OptionsMenu::Settings),
-            Action::Delay => self.toggle_options(OptionsMenu::Settings, OptionsMenu::Delay),
+            Action::Options => {
+                self.controls.options = match self.controls.options {
+                    OptionsMenu::Closed => OptionsMenu::Settings,
+                    OptionsMenu::Settings | OptionsMenu::Delay => OptionsMenu::Closed,
+                };
+                self.controls.style = false;
+            }
+            Action::Delay => self.controls.options = OptionsMenu::Delay,
             Action::ChooseDelay(index) => {
                 self.controls.delay = DELAYS[index];
                 self.controls.options = OptionsMenu::Settings;
@@ -170,10 +167,13 @@ impl Editor {
             }
             Action::Destination => {
                 self.controls.options = OptionsMenu::Settings;
-                self.choosing_destination = true;
-                self.choose_folder(self.folder.clone());
+                self.pending = Some(Command::ChooseDestination(Intent::Remember));
             }
             Action::Crop => {
+                if !self.controls.editing() {
+                    return;
+                }
+
                 self.controls.stage = Stage::Crop;
                 self.controls.style = false;
                 self.tool = Tool::Select;
@@ -189,8 +189,16 @@ impl Editor {
                 self.focus = None;
                 self.controls.stage = Stage::Selection;
                 self.controls.options = OptionsMenu::Closed;
+
+                if mode == Mode::Output {
+                    self.start_capture();
+                }
             }
             Action::Tool(tool) => {
+                if !self.controls.editing() {
+                    return;
+                }
+
                 self.controls.style =
                     tool != Tool::Select && (self.tool != tool || !self.controls.style);
                 self.controls.stage = Stage::Annotation;
@@ -217,34 +225,27 @@ impl Editor {
                     }
                 }
             }
-            Action::Copy | Action::Save | Action::SaveAs => {
-                if self
-                    .selection
-                    .as_ref()
-                    .is_none_or(|selection| !selection.confirmed)
-                {
-                    return;
-                }
-
-                match action {
-                    Action::Copy => self.pending = Some(Command::Copy),
-                    Action::Save => self.pending = Some(Command::Save(self.folder.clone())),
-                    Action::SaveAs => {
-                        self.choosing_destination = false;
-                        self.choose_folder(self.folder.clone());
-                    }
-                    _ => unreachable!(),
-                }
-            }
+            Action::Copy | Action::Save | Action::SaveAs => self.export_action(action),
         }
     }
 
-    fn toggle_options(&mut self, closed: OptionsMenu, open: OptionsMenu) {
-        self.controls.options = if self.controls.options == closed {
-            open
-        } else {
-            closed
-        };
+    fn export_action(&mut self, action: Action) {
+        if self
+            .selection
+            .as_ref()
+            .is_none_or(|selection| !selection.confirmed)
+        {
+            return;
+        }
+
+        match action {
+            Action::Copy => self.pending = Some(Command::Copy),
+            Action::Save => self.pending = Some(Command::Save(self.folder.clone())),
+            Action::SaveAs => {
+                self.pending = Some(Command::ChooseDestination(Intent::SaveAs));
+            }
+            _ => unreachable!(),
+        }
     }
 
     fn restyle(&mut self, effect: bool) {

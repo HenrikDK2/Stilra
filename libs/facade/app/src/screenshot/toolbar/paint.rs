@@ -1,51 +1,55 @@
 use stilra_ui::{
-    Brush, IconKind,
+    Brush, IconKind, Rgba,
     interact::State,
-    widgets::{Button, Kind, Segmented, Tooltip},
+    widgets::{Button, Kind, Tooltip},
 };
 
-use super::{Action, DELAY_LABELS, DELAYS, MODE_ICONS, MODES, OptionsMenu, Style, Toolbar};
+use super::{Action, Controls, DELAY_LABELS, DELAYS, Mode, OptionsMenu, Point, Tool, Toolbar};
+
+pub(in crate::screenshot) struct Style<'a> {
+    pub mode: Mode,
+    pub tool: Tool,
+    pub color: Rgba,
+    pub width: i32,
+    pub pointer: Option<Point>,
+    pub feedback: &'a dyn Fn(Action) -> f32,
+    pub pressed: Option<Action>,
+    pub focus: Option<usize>,
+    pub history: (bool, bool),
+    pub controls: Controls,
+    pub folder: &'a str,
+}
 
 impl Toolbar {
     pub fn paint(&self, brush: &mut Brush, model: Style<'_>) {
-        brush.popover(self.bar, 14, false);
+        brush.stacked_popover(self.rows, 14, 8);
 
-        if let Some(popup) = self.popup {
-            popup.paint(brush);
-        }
+        let role = if self.popup.is_some() {
+            Kind::Secondary
+        } else {
+            Kind::Plain
+        };
 
         for divider in self.dividers.into_iter().flatten() {
             Button::toolbar_divider(brush, divider.x, divider);
-        }
-
-        if !self.mode_area.is_empty() {
-            let selected = MODES
-                .iter()
-                .position(|mode| *mode == model.mode)
-                .unwrap_or_default();
-            Segmented::icons(MODE_ICONS, selected).paint(brush, self.mode_area, 0);
         }
 
         let hover = model
             .pointer
             .and_then(|point| self.hit(point))
             .map(|(index, _)| index);
-        let state = |index, action| State {
+        let state = |index, action: Action| State {
             hover: hover == Some(index),
+            pressed: hover == Some(index) && model.pressed == Some(action),
             focus: model.focus == Some(index),
             selected: match action {
+                Action::Mode(mode) => mode == model.mode,
                 Action::Tool(tool) => tool == model.tool && !model.controls.cropping(),
                 Action::Crop => model.controls.cropping(),
                 Action::Options => model.controls.options != OptionsMenu::Closed,
                 _ => false,
             },
-            disabled: match action {
-                Action::Undo => !model.history.0,
-                Action::Redo => !model.history.1,
-                Action::Capture => !model.can_capture,
-                _ => false,
-            },
-            ..State::default()
+            disabled: !action.enabled(model.controls, model.history),
         };
 
         let mut tooltip = None;
@@ -61,8 +65,14 @@ impl Toolbar {
             let info = action.info();
             let item = state(index, action);
             let slot = index * 2 + 8;
+            let tint = (model.feedback)(action);
 
-            if item.hover && info.hint && !(self.context.is_some() && item.selected) {
+            if (item.hover || item.focus)
+                && !item.disabled
+                && info.hint
+                && !(self.context.is_some() && item.selected)
+                && !(action == Action::Options && item.selected)
+            {
                 tooltip = Some((rect, info.label));
             }
 
@@ -71,30 +81,36 @@ impl Toolbar {
                     let split = rect.union(self.items[index + 1].0);
                     Button::toolbar_icon(split, IconKind::Save, slot)
                         .label("Save")
+                        .kind(role)
                         .split(state(index + 1, Action::SaveAs))
+                        .toolbar_feedback(tint, (model.feedback)(Action::SaveAs))
                         .paint(brush, item)
                 }
                 Action::Copy => Button::toolbar_icon(rect, IconKind::Copy, slot)
                     .label("Copy")
+                    .toolbar_feedback(tint, 0.0)
                     .paint(brush, item),
-                Action::SaveAs | Action::Mode(_) => {
-                    if item.focus && matches!(action, Action::Mode(_)) {
-                        brush.painter.focus_ring_gap(rect, 7, 0, brush.theme);
+                Action::Mode(_) => {
+                    if let Some(icon) = info.icon {
+                        Button::toolbar_icon(rect, icon, slot)
+                            .label(info.label)
+                            .kind(role)
+                            .toolbar_feedback(tint, 0.0)
+                            .paint(brush, item);
                     }
                 }
+                Action::SaveAs => {}
                 _ => {
                     if let Some(icon) = info.icon {
-                        Button::toolbar_icon(rect, icon, slot).paint(brush, item);
-                    } else {
-                        let role = if action == Action::Capture {
-                            Kind::Primary
-                        } else {
-                            Kind::Secondary
-                        };
+                        let button =
+                            Button::toolbar_icon(rect, icon, slot).toolbar_feedback(tint, 0.0);
 
-                        Button::toolbar_caption(rect, info.label)
-                            .kind(role)
-                            .paint(brush, item);
+                        let button = if action == Action::Options {
+                            button
+                        } else {
+                            button.kind(role)
+                        };
+                        button.paint(brush, item);
                     }
                 }
             }
@@ -118,6 +134,7 @@ impl Toolbar {
         state: impl Fn(usize, Action) -> State,
     ) {
         if let Some(popup) = self.popup {
+            popup.paint(brush);
             let state_for = |action| {
                 self.index(action)
                     .map_or_else(State::default, |index| state(index, action))
@@ -129,19 +146,20 @@ impl Toolbar {
                 .position(|&value| value == model.controls.delay)
                 .unwrap_or_default();
             let mut field = state_for(Action::Delay);
-            popup.label(brush, 0, "Delay", field);
+            let row = |action| popup.row_feedback((model.feedback)(action));
+            row(Action::Delay).label(brush, 0, "Delay", field);
             field.selected = self.delay.is_some();
             field.hover = false;
             field.focus = false;
             delay.paint(brush, DELAY_LABELS[selected], field);
-            popup.switch(
+            row(Action::Pointer).switch(
                 brush,
                 1,
                 "Cursor",
                 model.controls.pointer,
                 state_for(Action::Pointer),
             );
-            popup.folder(
+            row(Action::Destination).folder(
                 brush,
                 2,
                 "Save location",
@@ -150,11 +168,12 @@ impl Toolbar {
             );
 
             if self.delay.is_some() {
-                delay.paint_menu(
+                delay.paint_menu_feedback(
                     brush,
                     selected,
                     |index| state_for(Action::ChooseDelay(index)),
                     |index| DELAY_LABELS[index],
+                    |index| Some((model.feedback)(Action::ChooseDelay(index))),
                 );
             }
         }

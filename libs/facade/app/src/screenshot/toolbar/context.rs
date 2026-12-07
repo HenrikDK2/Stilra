@@ -85,14 +85,15 @@ impl Context {
 
             for (index, color) in COLORS.into_iter().enumerate() {
                 let area = Self::swatch(index, row);
-                Button::swatch(area, color).paint(
-                    brush,
-                    State {
-                        hover: model.pointer.is_some_and(|(x, y)| area.contains(x, y)),
-                        selected: color == model.color,
-                        ..State::default()
-                    },
-                );
+                Button::swatch(area, color)
+                    .toolbar_feedback((model.feedback)(Action::Color(index)), 0.0)
+                    .paint(
+                        brush,
+                        State {
+                            selected: color == model.color,
+                            ..State::default()
+                        },
+                    );
             }
         }
 
@@ -130,14 +131,10 @@ impl Action {
         use IconKind as Icon;
 
         let (label, icon) = match self {
-            Self::Mode(mode) => (
-                match mode {
-                    Mode::Region => "Region",
-                    Mode::Window => "Window",
-                    Mode::Output => "Screen",
-                },
-                None,
-            ),
+            Self::Mode(Mode::Region) => ("Region", Some(Icon::Expand)),
+            Self::Mode(Mode::Window) => ("Window", Some(Icon::Window)),
+            Self::Mode(Mode::Output) => ("Fullscreen", Some(Icon::Monitor)),
+            Self::Options => ("Capture options", Some(Icon::Gear)),
             Self::Tool(tool) => {
                 let (label, icon) = match tool {
                     Tool::Select => ("Select", Icon::Pointer),
@@ -159,8 +156,6 @@ impl Action {
             Self::Copy => ("Copy  Ctrl+C", None),
             Self::Save => ("Save  Ctrl+S", None),
             Self::SaveAs => ("Save As  Ctrl+Shift+S", None),
-            Self::Capture => ("Capture", None),
-            Self::Options => ("Options", None),
             Self::Delay
             | Self::ChooseDelay(_)
             | Self::Pointer
@@ -169,8 +164,8 @@ impl Action {
             | Self::Width(_) => unreachable!("popover control"),
         };
 
-        let hint = icon.is_some()
-            || matches!(self, Self::Mode(_) | Self::SaveAs | Self::Copy | Self::Save);
+        let hint = icon.is_some() && !matches!(self, Self::Mode(_))
+            || matches!(self, Self::SaveAs | Self::Copy | Self::Save);
 
         Info { label, icon, hint }
     }

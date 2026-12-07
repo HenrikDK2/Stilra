@@ -1,10 +1,59 @@
 use stilra_wlclient::{
     BUTTON_LEFT, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
+    cursor_shapes::wp_cursor_shape_device_v1::Shape,
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
-use super::{Action, Editor, SAVE_AS};
+use super::{Action, Editor, SAVE_AS, Toolbar};
 use stilra_ui::widgets::{Menu, MenuAction};
+
+impl Editor {
+    fn toolbar_cursor(&mut self) {
+        let toolbar_active = self.context.is_none() && self.typing.is_none();
+        let target = self
+            .pointer
+            .filter(|_| toolbar_active)
+            .and_then(|(id, point)| {
+                if !self.bounds(id).is_some_and(|bounds| {
+                    Toolbar::may_hit(bounds, self.controls_on(id), self.mode_widths, point)
+                }) {
+                    return None;
+                }
+
+                self.toolbar(id)
+                    .and_then(|toolbar| toolbar.hit(point))
+                    .filter(|(_, action)| self.action_enabled(id, *action))
+                    .map(|(_, action)| (id, action))
+            });
+        self.pointer_feedback.update(
+            target,
+            target.is_some() && self.pressed == target,
+            stilra_wlclient::monotonic_ns(),
+        );
+
+        let dialog_action = self.pointer.is_some_and(|(id, point)| {
+            if let Some((output, menu)) = self.context {
+                let mut view = Menu::default();
+                view.hover_popup(menu, Some(point), 1, |_| SAVE_AS);
+                return id == output && view.hovered_action().is_some();
+            }
+
+            false
+        });
+
+        let shape = if target.is_some() || dialog_action {
+            Shape::Pointer
+        } else {
+            Shape::Default
+        };
+
+        if self.pointer_shape != Some(shape) {
+            self.pointer_shape = Some(shape);
+            self.seat
+                .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
+        }
+    }
+}
 
 impl SeatHandler for Editor {
     type Key = u32;
@@ -23,6 +72,10 @@ impl SeatHandler for Editor {
     }
 
     fn pointer_event(&mut self, id: u32, event: PointerEvent) {
+        if self.destination_pending.is_some() {
+            return;
+        }
+
         if let Some(edit) = &mut self.typing
             && self
                 .selection
@@ -50,10 +103,11 @@ impl SeatHandler for Editor {
                     (BUTTON_LEFT, true) => self.press(id, point),
                     (BUTTON_LEFT, false) => self.release(id, point),
                     (BUTTON_RIGHT, true)
-                        if self
-                            .toolbar(id)
-                            .and_then(|toolbar| toolbar.hit(point))
-                            .is_some_and(|(_, action)| action == Action::Save) =>
+                        if self.files.is_some()
+                            && self
+                                .toolbar(id)
+                                .and_then(|toolbar| toolbar.hit(point))
+                                .is_some_and(|(_, action)| action == Action::Save) =>
                     {
                         if let Some((_, display)) =
                             self.displays.iter().find(|(output, _)| *output == id)
@@ -72,18 +126,24 @@ impl SeatHandler for Editor {
             }
             PointerEvent::Leave => {
                 self.pointer = None;
+                self.pressed = None;
+                self.pointer_shape = None;
+                self.pointer_feedback
+                    .update(None, false, stilra_wlclient::monotonic_ns());
                 self.change();
+                return;
             }
-            PointerEvent::Scroll { vertical } => {
-                if let Some(picker) = &mut self.picker {
-                    picker.scroll(vertical.signum() as i32);
-                    self.change();
-                }
-            }
+            PointerEvent::Scroll { .. } => {}
         }
+
+        self.toolbar_cursor();
     }
 
     fn key_event(&mut self, id: u32, event: KeyEvent) {
+        if self.destination_pending.is_some() {
+            return;
+        }
+
         if let Some((_, menu)) = self.context {
             match Menu::default().key_popup(menu, event.key, 1, |_| SAVE_AS) {
                 MenuAction::Activate(_) => {
@@ -95,6 +155,7 @@ impl SeatHandler for Editor {
             }
 
             self.change();
+            self.toolbar_cursor();
             return;
         }
 
@@ -107,6 +168,7 @@ impl SeatHandler for Editor {
         }
 
         self.handle_key(id, event);
+        self.toolbar_cursor();
     }
 
     fn keyboard_leave(&mut self, _: u32) {

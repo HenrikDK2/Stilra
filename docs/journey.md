@@ -352,12 +352,12 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/copy` | screenshot-region |
 | `screenshot/clipboard-after-close` | screenshot-region |
 | `screenshot/first-press-after-map` | screenshot-region |
-| `screenshot/options` including the Delay dropdown, Cursor switch, Save location picker and delayed Capture at 1.15 | screenshot-region |
+| `screenshot/options` including the Delay dropdown, Cursor switch, Save location picker and delayed region at 1.15 | screenshot-region |
 | `screenshot/ctrl-c-closes` | screenshot-region |
 | `screenshot/output` | screenshot-region |
 | `screenshot/region` | screenshot-region |
-| `screenshot/save` | screenshot-region |
-| `screenshot/save-as` | screenshot-region |
+| `screenshot/save` including one-click PNG export, blocked destination and retry | screenshot-region |
+| `screenshot/save-as` including Files handoff and process exit, cancel, parent navigation, and direct save with browsing disabled when Files is absent | screenshot-region |
 | `screenshot/save-context-menu` | screenshot-region |
 | `screenshot/undo-redo` | screenshot-region |
 | `screenshot/window` | screenshot-region |

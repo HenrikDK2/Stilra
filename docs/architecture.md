@@ -196,6 +196,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
     shot.py, shot_surfaces.py  default-theme capture command and surface states
+    screenshot_destination.py  screenshot journey export and Files picker probes
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, restart survival, Do Not Disturb restoration and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
@@ -243,7 +244,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `input/key_delivery.rs` delivers focused key events and tracks held presses.
-- `screenshot` uses the shared `stilra-app` editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. wm supplies the visible window and output targets through the optional launch path.
+- `screenshot` uses the shared `stilra-app` capture editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. The capture editor keeps tool availability and capture options in `toolbar/controls.rs`. Its `destination.rs` opens the optional Files picker through `stilra-desktop` and keeps the capture while browsing. wm supplies the visible window and output targets through the optional launch path.
 - The editor's `raster` module positions and shades captured frames. The capture controller owns the target and delay. The toolbar places shared controls and anchors the annotation settings.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.

@@ -24,6 +24,7 @@ impl Editor {
         let (operation, path) = match &command {
             Command::Copy => ("copy", None),
             Command::Save(folder) => ("save", Some(folder.clone())),
+            Command::ChooseDestination(_) => ("open-folder", Some(self.folder.clone())),
         };
 
         let result = match command {
@@ -43,6 +44,7 @@ impl Editor {
                         Ok(())
                     })
             }
+            Command::ChooseDestination(action) => self.open_destination(action).map_err(Into::into),
         };
 
         if let Err(error) = result {

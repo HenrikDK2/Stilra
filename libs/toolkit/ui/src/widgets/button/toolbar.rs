@@ -198,9 +198,15 @@ impl<'a> Button<'a> {
             );
             tile.focus(brush, split_state);
             Self::toolbar_divider(brush, tail.x, tail);
+
+            let arrow_ink = if split_state.disabled {
+                theme.text3
+            } else {
+                ink
+            };
             brush
                 .painter
-                .glyph(slot + 1, IconKind::ChevronDown, tail, 14, ink);
+                .glyph(slot + 1, IconKind::ChevronDown, tail, 14, arrow_ink);
         }
     }
 

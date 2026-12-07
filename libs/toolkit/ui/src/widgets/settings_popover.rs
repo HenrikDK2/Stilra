@@ -100,7 +100,7 @@ impl SettingsPopover {
             brush.tint(row, 7, theme.card, amount);
         }
 
-        if state.focus {
+        if state.focus && !state.disabled {
             brush.painter.focus_ring_gap(row, 7, 0, theme);
         }
 
@@ -110,7 +110,13 @@ impl SettingsPopover {
             self.field(row).x,
             row.bottom(),
         );
-        brush.label_left(label, Style::new(13, 400), label_area, theme.text1);
+
+        let color = if state.disabled {
+            theme.text2
+        } else {
+            theme.text1
+        };
+        brush.label_left(label, Style::new(13, 400), label_area, color);
     }
 
     pub fn switch(self, brush: &mut Brush, index: i32, label: &str, on: bool, state: State) {
@@ -129,9 +135,12 @@ impl SettingsPopover {
         brush
             .painter
             .glyph(3, IconKind::Folder, icon, 14, theme.text2);
-        brush
-            .painter
-            .glyph(4, IconKind::ChevronRight, arrow, 14, theme.text2);
+        if !state.disabled {
+            brush
+                .painter
+                .glyph(4, IconKind::ChevronRight, arrow, 14, theme.text2);
+        }
+
         brush.label_right(name, Style::new(13, 400), text, theme.text2);
     }
 

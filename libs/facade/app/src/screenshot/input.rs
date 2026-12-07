@@ -7,8 +7,6 @@ use stilra_wlclient::KeyEvent;
 
 mod seat;
 
-use crate::folder_picker::{Choice, FolderPicker};
-
 use super::{
     Command, Editor, Mode, Tool,
     annotations::Point,
@@ -17,10 +15,19 @@ use super::{
 };
 
 impl Editor {
+    fn action_enabled(&self, id: u32, action: Action) -> bool {
+        let history = self
+            .selection
+            .as_ref()
+            .filter(|selection| selection.output == id)
+            .map_or((false, false), |selection| selection.marks.available());
+        action.enabled(self.controls_on(id), history)
+    }
+
     fn toolbar(&self, output: u32) -> Option<Toolbar> {
         self.bounds(output).map(|bounds| {
             let controls = self.controls_on(output);
-            Toolbar::new(bounds, controls, self.style_tool(output))
+            Toolbar::new(bounds, controls, self.style_tool(output), self.mode_widths)
         })
     }
 
@@ -37,9 +44,9 @@ impl Editor {
         }
 
         if !self.controls.editing()
-            && self
-                .bounds(id)
-                .is_some_and(|bounds| !Toolbar::over_selection(bounds, self.controls, point))
+            && self.bounds(id).is_some_and(|bounds| {
+                !Toolbar::may_hit(bounds, self.controls, self.mode_widths, point)
+            })
         {
             self.target = Some((id, point));
         }
@@ -81,20 +88,6 @@ impl Editor {
             return;
         }
 
-        if let Some(picker) = &self.picker {
-            match picker.click(bounds, point) {
-                Some(Choice::Folder(path)) => self.choose_folder(path),
-                Some(Choice::Confirm(path)) => self.confirm_folder(path),
-                Some(Choice::Cancel) => {
-                    self.picker = None;
-                    self.choosing_destination = false;
-                }
-                None => {}
-            }
-
-            return;
-        }
-
         if self.typing.is_some() {
             return;
         }
@@ -104,7 +97,10 @@ impl Editor {
         self.notice = None;
 
         if let Some((_, action)) = toolbar.hit(point) {
-            self.action(action);
+            if self.action_enabled(id, action) {
+                self.pressed = Some((id, action));
+            }
+
             return;
         }
 
@@ -116,6 +112,15 @@ impl Editor {
         self.controls.style = false;
 
         if self.controls.editing() && self.tool == Tool::Select && !self.controls.cropping() {
+            if self.mode == Mode::Region
+                && let Some(selection) = &mut self.selection
+                && selection.output == id
+                && selection.crop.resize_hit(point.0, point.1)
+            {
+                selection.crop.press(point.0, point.1);
+                return;
+            }
+
             if self.select_mark(id, point) {
                 self.controls.style = true;
             }
@@ -141,6 +146,10 @@ impl Editor {
                 self.typing = Some(TextEdit::new(String::new(), 0));
             }
 
+            return;
+        }
+
+        if self.controls.editing() && !self.controls.cropping() {
             return;
         }
 
@@ -190,11 +199,26 @@ impl Editor {
     }
 
     fn release(&mut self, id: u32, point: Point) {
+        if let Some((output, action)) = self.pressed.take() {
+            if output == id
+                && self.action_enabled(id, action)
+                && self
+                    .toolbar(id)
+                    .and_then(|toolbar| toolbar.hit(point))
+                    .is_some_and(|(_, hit)| hit == action)
+            {
+                self.action(action);
+            }
+
+            return;
+        }
+
         if self.typing.is_some() {
             return;
         }
 
         let pixel = self.source_point(id, point);
+        let mut capture = false;
 
         if let Some(selection) = self
             .selection
@@ -205,6 +229,8 @@ impl Editor {
                 selection.crop.motion(point.0, point.1);
                 selection.crop.release();
                 selection.confirmed = !selection.crop.too_small(1);
+
+                capture = selection.confirmed && !self.controls.editing();
             }
 
             if selection.marks.active() {
@@ -214,6 +240,10 @@ impl Editor {
 
                 selection.marks.finish(String::new());
             }
+        }
+
+        if capture {
+            self.start_capture();
         }
     }
 
@@ -228,34 +258,6 @@ impl Editor {
         let (area, frame) = selection.source(bounds, frame);
 
         Some(pixel_point(point, area, frame))
-    }
-
-    fn choose_folder(&mut self, path: std::path::PathBuf) {
-        match FolderPicker::open(path.clone()) {
-            Ok(picker) => self.picker = Some(picker),
-            Err(error) => {
-                stilra_log::warn!(
-                    "action",
-                    operation = "open-folder",
-                    path = path,
-                    errno = error.raw_os_error(),
-                    "open folder failed: {error}"
-                );
-                self.notice = Some(format!("Open folder: {error}"));
-            }
-        }
-    }
-
-    fn confirm_folder(&mut self, path: std::path::PathBuf) {
-        if self.choosing_destination {
-            self.folder = path;
-            self.picker = None;
-            self.choosing_destination = false;
-            self.controls.options = OptionsMenu::Closed;
-            self.focus = None;
-        } else {
-            self.pending = Some(Command::Save(path));
-        }
     }
 }
 

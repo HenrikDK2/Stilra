@@ -12,17 +12,23 @@ use stilra_image::{Image, Level, Png};
 use stilra_ui::{Look, Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     OutputId, Seat, Source,
+    cursor_shapes::{
+        wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
     still::{Capture, Still},
+    wayland_client::delegate_noop,
 };
 
 use crate::text_field::{Clipboard, ClipboardClient, Paste};
-use crate::{LayerViews, OutputModel, Runtime, Size, folder_picker::FolderPicker};
+use crate::{LayerViews, OutputModel, Runtime, Size};
 use annotations::{Point, Tool};
 use selection::Selection;
 use topology::Topology;
 
 mod annotations;
 mod capture;
+mod destination;
 mod export;
 mod input;
 mod paint;
@@ -82,12 +88,19 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         .keyboard()
         .bind(&globals, &queue)?;
     let text_clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
+    let mut text = Text::from_look(&look);
+    let mode_widths = toolbar::Toolbar::measure_modes(&mut text);
+    let destinations = crate::Completions::new(1)?;
     let mut editor = Editor {
         displays: LayerViews::bind(&globals, &queue)?,
         seat,
+        cursor_shapes: globals.try_bind(&queue, 1),
+        pointer_shape: None,
+        pointer_feedback: Default::default(),
         queue: queue.clone(),
         text_clipboard,
-        text: Text::from_look(&look),
+        text,
+        mode_widths,
         shapes: Shapes::default(),
         capture,
         frames,
@@ -98,17 +111,19 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         controls: toolbar::Controls::default(),
         capture_at: None,
         target: None,
-        choosing_destination: false,
+        files: stilra_desktop::executable("files"),
+        destinations: destinations.workers(),
+        destination_pending: None,
         tool: Tool::Select,
         color: toolbar::COLORS[0],
         width: 3,
         revision: 1,
         selection: None,
         pointer: None,
+        pressed: None,
         focus: None,
         pending: None,
         context: None,
-        picker: None,
         typing: None,
         typing_focused: false,
         caret_damage: None,
@@ -121,6 +136,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
     let connection = source.connection().clone();
     let mut runtime = Runtime::new(source)?;
+    runtime.on_completions(destinations, Editor::destination_reply)?;
 
     if let Some(clipboard) = &editor.text_clipboard {
         clipboard.watch(&mut runtime)?;
@@ -139,23 +155,11 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
             return Ok(ControlFlow::Break(()));
         }
 
-        let focused = editor.typing.is_some() && editor.seat.keyboard_focus().is_some();
-
-        if focused != editor.typing_focused {
-            editor.typing_focused = focused;
-            editor.change();
+        if editor.destination_pending.is_some() {
+            return Ok(ControlFlow::Continue(None));
         }
 
-        let caret = editor.typing.as_mut().and_then(|edit| {
-            let (due, damage) =
-                crate::text_field::advance(edit, focused, stilra_wlclient::monotonic_ns());
-
-            if let Some(rect) = damage {
-                editor.caret_damage = Some(rect);
-            }
-
-            due
-        });
+        let caret = editor.advance_caret();
 
         if editor.update(&queue)?.is_none() {
             return Ok(ControlFlow::Break(()));
@@ -198,6 +202,7 @@ struct Display {
     bounds: Rect,
     scale: stilra_ui::Scale,
     revision: u64,
+    animated: bool,
     pixels: Vec<u32>,
     previous: Vec<u32>,
 }
@@ -207,6 +212,7 @@ impl OutputModel for Display {
 
     fn reset(&mut self) {
         self.revision = 0;
+        self.animated = false;
         self.previous.clear();
     }
 }
@@ -217,27 +223,33 @@ struct Editor {
     frames: BTreeMap<String, Still>,
     topology: Topology,
     seat: Seat<OutputId>,
+    cursor_shapes: Option<WpCursorShapeManagerV1>,
+    pointer_shape: Option<stilra_wlclient::cursor_shapes::wp_cursor_shape_device_v1::Shape>,
+    pointer_feedback: stilra_ui::interact::PointerFeedback<(OutputId, toolbar::Action)>,
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     text_clipboard: Option<Clipboard>,
     look: Look,
     text: Text,
+    mode_widths: [i32; 3],
     shapes: Shapes,
     folder: PathBuf,
     mode: Mode,
     controls: toolbar::Controls,
     capture_at: Option<(u64, capture::Target)>,
     target: Option<(OutputId, Point)>,
-    choosing_destination: bool,
+    files: Option<PathBuf>,
+    destinations: crate::WorkerPool<destination::Reply>,
+    destination_pending: Option<destination::Intent>,
     tool: Tool,
     color: Rgba,
     width: i32,
     revision: u64,
     selection: Option<Selection>,
     pointer: Option<(OutputId, Point)>,
+    pressed: Option<(OutputId, toolbar::Action)>,
     focus: Option<usize>,
     pending: Option<Command>,
     context: Option<(OutputId, Rect)>,
-    picker: Option<FolderPicker>,
     typing: Option<TextEdit>,
     typing_focused: bool,
     caret_damage: Option<Rect>,
@@ -265,6 +277,7 @@ impl ClipboardClient for Editor {
 enum Command {
     Copy,
     Save(PathBuf),
+    ChooseDestination(destination::Intent),
 }
 
 impl Editor {
@@ -320,3 +333,5 @@ fn extent(size: Size) -> Rect {
 
 crate::layer_views!(Editor, displays);
 stilra_wlclient::delegate_seat!(Editor);
+delegate_noop!(Editor: ignore WpCursorShapeManagerV1);
+delegate_noop!(Editor: ignore WpCursorShapeDeviceV1);
