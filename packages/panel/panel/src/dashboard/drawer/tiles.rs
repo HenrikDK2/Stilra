@@ -1,4 +1,4 @@
-use super::CONTROLS;
+use super::{CONTROLS, View, slot_of};
 use crate::popup::Control;
 use crate::providers::Indicator;
 use std::ops::Range;
@@ -60,6 +60,21 @@ impl Tiles {
 }
 
 impl crate::Screen {
+    pub fn drawer_tiles(&self) -> Tiles {
+        match self.drawer {
+            Some(View::Section(control)) => {
+                let mut shown = [false; CONTROLS.len()];
+
+                if let Some(slot) = slot_of(control) {
+                    shown[slot] = self.tiles.shown(slot);
+                }
+
+                Tiles { shown }
+            }
+            _ => self.tiles,
+        }
+    }
+
     /// Applies a tile set after hardware or services changed, repainting the
     /// whole drawer because remaining tiles move.
     pub fn set_tiles(&mut self, tiles: Tiles) {
@@ -69,8 +84,16 @@ impl crate::Screen {
 
         self.tiles = tiles;
 
-        if self.drawer.is_none() {
-            return;
+        match self.drawer {
+            Some(View::Dashboard) => {}
+            Some(View::Section(control)) => {
+                if slot_of(control).is_some_and(|slot| !tiles.shown(slot)) {
+                    self.close_drawer();
+                }
+
+                return;
+            }
+            None => return,
         }
 
         self.dirty[0] = true;

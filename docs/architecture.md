@@ -186,6 +186,7 @@ libs/                shared libraries
       stilra_profile/services.py  observed service stages and process, request and surface joins
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
+    panel_sections.py  Quick Settings section and full dashboard interactions
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
     shot.py, shot_surfaces.py  default-theme capture command and surface states

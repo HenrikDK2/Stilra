@@ -16,6 +16,14 @@ from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
+from panel_sections import (
+    DRAWER,
+    WALLPAPER,
+    click_status,
+    open_drawer,
+    open_tray_section,
+    tray_sections,
+)
 from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
@@ -35,9 +43,7 @@ from visuals import (
 RAIL_DOCK = (3, 109, 70, 56)
 RAIL_WORKSPACES = (3, 3, 70, 90)
 CALENDAR = (100, 710, 420, 345)
-DRAWER = (96, 530, 365, 550)
 RAIL_PIXELS = 83  # 72 logical px at the journey scale 1.15
-WALLPAPER = (34, 96, 142)
 NOTIFICATIONS = "org.freedesktop.Notifications"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 
@@ -130,11 +136,6 @@ def open_dock_menu(desktop):
     click(desktop, x, y, "right")
 
 
-def open_drawer(desktop):
-    x, y = map(desktop.shot.px, (41, 985)) if desktop.shot else (41, 985)
-    click(desktop, x, y)
-
-
 def panel_interactions(desktop, audio):
     panel_flush(desktop)
     desktop.step("see the dock menu cover a high-contrast backdrop")
@@ -189,9 +190,10 @@ def panel_interactions(desktop, audio):
 
     dashboard_controls(desktop, closed, audio)
     desktop.golden(DRAWER, closed, tolerance=12)
+    tray_sections(desktop, closed)
 
     with config_edit(desktop, focus_outline):
-        rail_media(desktop, closed)
+        rail_media(desktop)
 
     desktop.golden(DRAWER, closed, tolerance=12)
 
@@ -212,10 +214,7 @@ def panel_interactions(desktop, audio):
             assert_frost(frame, backdrop, area, limit=9)
 
         wallpaper_pixel(desktop)
-        desktop.key("Super+s")
-        history = changed(desktop, DRAWER, closed)
-        click(desktop, 271, 1035)
-        changed(desktop, DRAWER, history)
+        open_tray_section(desktop, 22, 140, 180, 350)
         click(desktop, 261, 1040)
 
         while True:
@@ -225,7 +224,7 @@ def panel_interactions(desktop, audio):
                 assert message.body[0] == notification
                 break
 
-        desktop.key("Escape", "Escape")
+        desktop.key("Escape")
 
     desktop.golden(DRAWER, closed, tolerance=12)
     sharing_indicator(desktop)
@@ -278,7 +277,7 @@ def dashboard_controls(desktop, closed, audio):
     desktop.key("Escape")
 
 
-def rail_media(desktop, closed):
+def rail_media(desktop):
     desktop.step("place the private MPRIS player's window on workspace 2")
     desktop.key("Super+2")
 
@@ -288,16 +287,13 @@ def rail_media(desktop, closed):
         outline(desktop, "media window did not get focus on workspace 2")
         desktop.key("Super+1")
         desktop.region((960, 540, 16, 16), lambda shot: shot.pixel(0, 0) == WALLPAPER)
-        desktop.step("open the dashboard from the rail media button")
-        bottom = 1080 / 1.15
-        # The media indicator sits one 28 px row above the dashboard chevron.
-        click_logical(desktop, 43, bottom - 112)
-        changed(desktop, DRAWER, closed)
-        desktop.step("pause the private MPRIS player from the dashboard media card")
+        desktop.step("open only the media card from the rail media button")
+        open_tray_section(desktop, 43, 112, 75, 100)
+        desktop.step("pause the private MPRIS player from the media card")
 
         with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
             watch_properties(connection)
-            click_logical(desktop, 338, bottom - 100)
+            click_status(desktop, 338, 44)
             assert property_changed(
                 connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
             ) == ("s", "Paused")
@@ -306,7 +302,7 @@ def rail_media(desktop, closed):
         outline(
             desktop,
             "media card did not switch to workspace 2 and focus the media window",
-            trigger=lambda: click_logical(desktop, 165, bottom - 100),
+            trigger=lambda: click_status(desktop, 165, 44),
         )
 
     desktop.key("Super+1")

@@ -123,14 +123,13 @@ impl<'a> Painter<'a> {
         &mut self,
         rail: &Rail,
         content: &mut Content,
-        origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
+        drawer_open: bool,
         calendar_open: bool,
         (launching, preview): (
             Option<(&crate::desktop::Launches, std::time::Instant)>,
             &crate::dock_drop::Preview,
         ),
     ) {
-        use stilra_panel_protocol::panel::wm_panel_v1::Origin;
         let theme = &content.config.theme;
         // Flush with the screen edge: square glass, one border line on the inner edge.
         let glass = Rect::new(0, 0, RAIL_WIDTH, self.height);
@@ -141,7 +140,6 @@ impl<'a> Painter<'a> {
         }
 
         self.round(rail.indicator_line, 0, theme.separator, 0);
-        let drawer_open = origin == Some(Origin::Status);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
             let mut widget = *widget;

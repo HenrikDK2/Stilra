@@ -66,7 +66,7 @@ pub struct Screen {
     /// Live capture sessions, shown on the LIVE chip.
     pub live_count: u16,
     pub popup: Option<crate::popup::Popup>,
-    pub drawer: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
+    pub drawer: Option<crate::drawer::View>,
     pub surface: Option<WlSurface>,
     pub(crate) role: Option<ZwlrLayerSurfaceV1>,
     pub logical: (u32, u32),
@@ -151,18 +151,15 @@ impl Screen {
         }
     }
 
-    pub fn set_drawer(
-        &mut self,
-        origin: Option<stilra_panel_protocol::panel::wm_panel_v1::Origin>,
-    ) {
-        if self.drawer == origin {
+    pub fn set_drawer(&mut self, view: Option<crate::drawer::View>) {
+        if self.drawer == view {
             return;
         }
 
-        let resize = self.drawer.is_some() != origin.is_some();
+        let resize = self.drawer.is_some() != view.is_some();
         self.answer_pairing(false);
         self.detail = None;
-        self.drawer = origin;
+        self.drawer = view;
         self.expand = Default::default();
         self.drawer_focus = Focus::default();
         self.drawer_pointer = Interact::default();
@@ -171,16 +168,10 @@ impl Screen {
         self.slider_drag = None;
 
         if resize {
-            self.resize(origin.is_some());
-        } else if let Some(rail) = &self.rail {
-            self.dirty[rail.widgets.len() + 1] = true;
-            self.dirty[rail.widgets.len()] = true;
-
-            for (i, widget) in rail.widgets.iter().enumerate() {
-                if matches!(widget.kind, crate::widgets::Kind::Status(_)) {
-                    self.dirty[i + 1] = true;
-                }
-            }
+            self.resize(view.is_some());
+        } else if let Some(full) = self.dirty.first_mut() {
+            // The row set can change while the layer surface keeps the same width.
+            *full = true;
         }
     }
 

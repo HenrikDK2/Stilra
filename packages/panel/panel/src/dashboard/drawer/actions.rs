@@ -1,9 +1,8 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
-use super::{CONTROLS, CardHit, Command, has_chevron, has_switch, slot_of};
+use super::{CONTROLS, CardHit, Command, View, has_chevron, has_switch, slot_of};
 use crate::details::Kind;
-use crate::popup::{Control, Detail};
-use stilra_panel_protocol::panel::wm_panel_v1::Origin;
+use crate::popup::Control;
 
 /// Level change of one scroll notch on an application volume row, in percent.
 const STEP: i16 = 5;
@@ -96,33 +95,20 @@ impl crate::Screen {
         true
     }
 
-    /// Opens Quick Settings from a rail status icon, expanding its detail or focusing media.
+    /// Shows the clicked section using its existing dashboard row and detail card.
     pub fn open_from_rail(&mut self, control: Control) {
-        let detail = Detail::Status(control);
-        let card = slot_of(control).is_some_and(|slot| has_chevron(CONTROLS[slot]));
+        let view = Some(View::Section(control));
 
-        if self.drawer.is_some()
-            && control != Control::Media
-            && (!card || self.detail == Some(detail))
-        {
+        if self.drawer == view {
             self.close_drawer();
             return;
         }
 
-        if self.drawer.is_none() {
-            self.set_drawer(Some(Origin::Status));
-        }
+        self.set_drawer(view);
 
-        if control == Control::Media {
-            if let Some(Detail::Status(open)) = self.detail
-                && let Some(slot) = slot_of(open)
-            {
-                self.drawer_detail(slot);
-            }
-
-            let change = self.drawer_focus.set(Some(super::tiles::MEDIA));
-            self.mark_drawer(change);
-        } else if card && let Some(slot) = slot_of(control) {
+        if has_chevron(control)
+            && let Some(slot) = slot_of(control)
+        {
             self.drawer_detail(slot);
         }
     }
