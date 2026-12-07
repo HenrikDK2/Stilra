@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
 
-- Files sidebar 21be131f has no owner decision. Revised Files review must show Details column resizing first.
+- Files Details header resize gallery 42bf006a passed private review and awaits owner decision. Sidebar 21be131f remains undecided.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
