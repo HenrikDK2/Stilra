@@ -4,7 +4,7 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 
 ## Principles
 
-- **Progressive disclosure**: make the main action obvious. Group required upfront choices and disclose secondary detail.
+- **Progressive disclosure**: show the choices needed to start and keep the main action in reach. Put occasional settings behind one recognizable control. Closing it returns space to the content and preserves the current selection. Keep the default view compact through disclosure while preserving legible type and usable targets.
 - **Design tokens**: colors, radii, spacing and type come only from `Theme` config defaults (orange accent). No hardcoded values, and no journey fixture colors (blue wallpaper, pink `#fd13b7` outline).
 - **Grid alignment / Gestalt continuity**: edges share lines. Popover and menu edges align with their trigger and the content grid. Row text aligns with column text. No columns floating apart.
 - **Sidebar rhythm**: keep disclosure headers visually quieter than destinations. Align header and item labels to the same leading grid, center icons and chevrons in their shared column, and use one gap between groups in both expanded and collapsed states. Hover changes paint without moving or enlarging a row.
