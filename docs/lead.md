@@ -41,7 +41,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 - At dispatch, resolve the lead’s local merge branch with `git symbolic-ref HEAD` and record its tip in the brief. Pass the full `refs/heads/…` as `create_workspace.baseBranch`. Verify the new worktree’s HEAD equals the current local tip before `create_agent`; correct stale worktrees first.
 - Pass the verified workspaceId to `create_agent` and set `notifyOnFinish: false` on creates and sends. Reserve physical cores 0 and 1, including all SMT siblings, for the owner. Constrain Paseo and its agent scopes at launch. Check effective CPU masks after restart and queue work on remaining cores.
 - One agent per dashed group, otherwise one per feature or bug. For 3+ modules or ~60 calls, define the contract and split. Start unblocked slices after each spawn or merge. Wait for required changes to land locally before dispatching dependent work.
-- Use AGENTS Work loop fields. Include symbols, native component, target library, journeys, hot-path targets, benchmark scope, settled decisions and private lead server/ID. Use the [Talk rules](../AGENTS.md#talk) for dispatch and handoff. Skip polling and acknowledgments.
+- Use AGENTS Work loop fields. Include symbols, native component, target library, exact reproducing interaction and visible assertion, hot-path targets, benchmark scope, settled decisions and private lead server/ID. Use Paseo messaging for cross-workspace agent IDs and follow the [Talk rules](../AGENTS.md#talk).
 
 ## Merge
 
