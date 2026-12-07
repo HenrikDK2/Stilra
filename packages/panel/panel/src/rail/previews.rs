@@ -12,7 +12,7 @@ use stilra_share_protocol::thumbnail::Thumbnail;
 use stilra_ui::{
     grid::Step,
     interact::PointerFeedback,
-    widgets::{Brush, WindowPreviews},
+    widgets::{Brush, PreviewAction, WindowPreviews},
 };
 
 use stilra_wlclient::{Output, monotonic_ns};
@@ -131,14 +131,14 @@ impl Previews {
             return Some(Target::Scrollbar);
         }
 
-        let (index, close) = self.layout.hit(x, y)?;
-        let id = self.window_at(index)?.id().protocol_id();
-
-        Some(if close {
-            Target::Close(id)
-        } else {
-            Target::Activate(id)
-        })
+        match self.layout.hit_action(x, y)? {
+            PreviewAction::Activate(index) => {
+                Some(Target::Activate(self.window_at(index)?.id().protocol_id()))
+            }
+            PreviewAction::Close(index) => {
+                Some(Target::Close(self.window_at(index)?.id().protocol_id()))
+            }
+        }
     }
 
     fn window_at(&self, index: usize) -> Option<&WindowHandle> {
