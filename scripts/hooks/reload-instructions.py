@@ -19,11 +19,13 @@ def repo_root() -> pathlib.Path:
 
 def main() -> None:
     event = json.load(sys.stdin)
+
     if event.get("source") != "compact":
         return
 
     root = repo_root()
     sections = ["Resume under these current instructions. docs/lead.md applies to the lead."]
+
     for name in ("AGENTS.md", "docs/lead.md"):
         sections.append(f"{name}\n{(root / name).read_text(encoding='utf-8')}")
 
