@@ -63,7 +63,7 @@ mod layer_dispatch;
 mod layers;
 #[cfg(feature = "screenshot")]
 pub mod screenshot;
-pub use instance::{cli, command_cli};
+pub use instance::{cli, command_cli, log};
 mod lock_loop;
 #[cfg(feature = "lock-screen")]
 pub mod lock_screen;
@@ -191,15 +191,6 @@ impl PixelCanvas {
         if fill_surroundings {
             target.fill_pixels(end, size.area() - end, color);
         }
-    }
-}
-
-/// Write a diagnostic on stderr with the same prefix as CLI failures.
-pub fn log(name: &str, message: impl std::fmt::Display) {
-    if stilra_log::initialized() {
-        stilra_log::warn!("app", "{name}: {message}");
-    } else {
-        eprintln!("{name}: {message}");
     }
 }
 

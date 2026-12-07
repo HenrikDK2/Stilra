@@ -12,6 +12,15 @@ use std::{
     time::Duration,
 };
 
+/// Write a diagnostic on stderr with the same prefix as CLI failures.
+pub fn log(name: &str, message: impl std::fmt::Display) {
+    if stilra_log::initialized() {
+        stilra_log::warn!("app", "{name}: {message}");
+    } else {
+        eprintln!("{name}: {message}");
+    }
+}
+
 /// Run a CLI with arguments after the program name. Report failures through stderr.
 pub fn cli(name: &str, run: impl FnOnce(env::ArgsOs) -> Result<(), Box<dyn std::error::Error>>) {
     let mut args = env::args_os();

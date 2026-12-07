@@ -102,16 +102,6 @@ crate::delegate_solid_overlay!(Overlay);
 crate::delegate_frost!(Overlay);
 crate::delegate_text_clipboard!(Overlay);
 
-impl crate::text_field::ClipboardClient for Overlay {
-    fn text_clipboard(&mut self) -> Option<&mut crate::text_field::Clipboard> {
-        self.clipboard.as_mut()
-    }
-
-    fn text_paste(&mut self, paste: crate::text_field::Paste) {
-        self.pasted = Some(paste);
-    }
-}
-
 impl OutputHandler for Overlay {
     fn outputs(&mut self) -> &mut Outputs {
         &mut self.outputs
@@ -220,6 +210,7 @@ impl OverlaySession<'_> {
     }
 }
 
+mod clipboard;
 mod draw;
 mod menu;
 pub use menu::{Menu, PointerPaint};
