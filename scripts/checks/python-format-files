@@ -15,7 +15,10 @@ scripts/bench/bench_deadline.py
 scripts/bench/bench_compare.py
 scripts/bench/bench_stage2.py
 scripts/bench/bench_ram.py
+scripts/bench/bench_ram_capture.py
+scripts/bench/bench_ram_greeter.py
 scripts/bench/bench_ram_services.py
+scripts/bench/bench_wallpaper_ram.py
 scripts/bench/bench_proc_memory.py
 scripts/bench/bench_stage2_host.py
 scripts/bench/bench-ab

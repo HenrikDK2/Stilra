@@ -213,7 +213,10 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
     bench_color.py   matched ICC, night-light and uncorrected output workloads
     bench_ram.py     paired private desktop workloads and per-process memory reports
+    bench_ram_capture.py  screenshot editor and clipboard memory milestones
+    bench_ram_greeter.py  isolated greeter residency and private greetd handoff
     bench_ram_services.py  private service reply milestones for desktop trials
+    bench_wallpaper_ram.py  paired slideshow residency and rotation measurements
     bench_components.py  Stage 2 wallpaper kernel rows
     bench_idle.py    private desktop companion setup for settled process counters
     bench_stage2_host.py  host CPU slot and sandbox report publication
