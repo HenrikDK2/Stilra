@@ -50,14 +50,17 @@ class DirectoryEvents:
         os.close(self.fd)
 
     def names(self, *, timeout=None):
-        """Yield names until closed, or stop when the optional budget expires."""
-        deadline = None if timeout is None else time.monotonic() + timeout
+        """Yield names until closed, with an optional timeout in seconds."""
+        monotonic_deadline_seconds = None if timeout is None else time.monotonic() + timeout
 
         while True:
-            if deadline is not None:
-                remaining = deadline - time.monotonic()
+            if monotonic_deadline_seconds is not None:
+                remaining_seconds = monotonic_deadline_seconds - time.monotonic()
 
-                if remaining <= 0 or not select.select([self.fd], [], [], remaining)[0]:
+                if (
+                    remaining_seconds <= 0
+                    or not select.select([self.fd], [], [], remaining_seconds)[0]
+                ):
                     return
 
             batch = os.read(self.fd, 4096)
