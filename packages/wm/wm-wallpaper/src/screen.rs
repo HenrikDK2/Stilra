@@ -3,7 +3,7 @@
 use crate::{Result, State, options::Settings};
 use stilra_app::{OutputModel, ViewFrame};
 use stilra_image::{
-    Playlist,
+    PackedPixels, Playlist,
     transition::{Effect, Slide, Transition},
 };
 
@@ -12,7 +12,7 @@ use stilra_wlclient::{SurfaceDamage, wayland_client::QueueHandle};
 /// Everything drawn on one output.
 ///
 /// `current` holds the pixels on screen: `None` before the first paint, and
-/// an empty vec when nothing more will transition from it.
+/// an empty vec between transitions when the raster is packed or no longer needed.
 #[derive(Default)]
 pub struct Screen {
     /// Bumped on reset so stale worker results and frame callbacks are ignored.
@@ -21,6 +21,7 @@ pub struct Screen {
     /// Owned by the image worker while `working`.
     pub playlist: Option<Playlist>,
     pub current: Option<Vec<u32>>,
+    pub packed: Option<PackedPixels>,
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
     /// The image worker holds a job for this screen.
@@ -42,6 +43,7 @@ impl OutputModel for Screen {
         self.settings = None;
         self.playlist = None;
         self.current = None;
+        self.packed = None;
         self.next = None;
         self.transition = Transition::default();
         self.working = false;
@@ -65,7 +67,7 @@ impl Screen {
         let settings = self.settings.as_ref().unwrap();
         let (effect, duration, interval) = (settings.effect, settings.duration, settings.interval);
         let slide = Slide {
-            old: self.current.as_deref(),
+            old: self.current.as_deref().filter(|pixels| !pixels.is_empty()),
             new: self.next.as_ref().unwrap(),
             width,
             effect,
@@ -98,22 +100,31 @@ impl Screen {
 
         if presented && !self.transition.running() {
             view.free_memory();
-            self.finish_transition(now, effect, interval);
+            self.finish_transition(now, effect, duration, interval);
         }
 
         Ok(())
     }
 
     /// The new image is fully shown: promote it and schedule the next change.
-    fn finish_transition(&mut self, now: u64, effect: Effect, interval: u64) {
+    fn finish_transition(&mut self, now: u64, effect: Effect, duration: u64, interval: u64) {
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
-        self.current = self.next.take();
+        let next = self.next.take().unwrap();
         self.deadline = now.saturating_add(interval);
 
         let rotates = self.playlist.as_ref().is_some_and(Playlist::multiple);
 
-        if effect == Effect::None || interval == 0 || !rotates {
+        if effect == Effect::None || duration == 0 || interval == 0 || !rotates {
             self.current = Some(Vec::new());
+        } else if interval > crate::MIN_PREFETCH_LEAD_NS {
+            self.packed = Some(stilra_app::profiling::stage(
+                "service:wallpaper-pack",
+                [self.generation, 0, 0],
+                || PackedPixels::from_opaque(next),
+            ));
+            self.current = Some(Vec::new());
+        } else {
+            self.current = Some(next);
         }
     }
 }

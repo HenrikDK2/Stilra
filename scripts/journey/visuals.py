@@ -227,15 +227,16 @@ def wallpaper(desktop):
                 )
             )
 
-    desktop.step("show a folder slideshow and slide to the next image")
+    desktop.step("transition between folder slideshow images with both slide and cut")
 
     with TemporaryDirectory(dir=desktop.home) as directory:
         folder = Path(directory)
-        ppm(folder / "01.ppm", 1, 4, [BLUE, RED, RED, BLUE])
+        first = folder / "01.ppm"
+        ppm(first, 1, 4, [BLUE, RED, RED, BLUE])
         ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
         settings = (
-            f"path = {folder}\nmode = fill\ninterval = {300 * TEST_TIME_SCALE}ms\n"
-            "order = sorted\ntransition = slide\nduration = 70ms"
+            f"path = {folder}\nmode = fill\ninterval = {1400 * TEST_TIME_SCALE}ms\n"
+            "order = sorted\ntransition = slide\nduration = 300ms"
         )
 
         with config_edit(desktop, lambda config: replace_wallpaper(config, settings)):
@@ -245,8 +246,27 @@ def wallpaper(desktop):
                 desktop_color(desktop, RED)
 
             with deadline(
+                "wallpaper did not slide from the original red image", 4 * TEST_TIME_SCALE
+            ):
+                desktop.until_frame(
+                    lambda frame: (
+                        frame.pixel(120, frame.height // 2) == RED
+                        and frame.pixel(frame.width - 30, frame.height // 2) == BLUE
+                    ),
+                    trigger=lambda: ppm(first, 1, 1, [(0, 255, 0)]),
+                )
+
+            with deadline(
                 "wallpaper did not advance to the blue slideshow image", 4 * TEST_TIME_SCALE
             ):
+                desktop_color(desktop, BLUE)
+
+        ppm(first, 1, 1, [RED])
+        cut = settings.replace("duration = 300ms", "duration = 0ms")
+
+        with config_edit(desktop, lambda config: replace_wallpaper(config, cut)):
+            with deadline("wallpaper did not cut from red to blue", 4 * TEST_TIME_SCALE):
+                desktop_color(desktop, RED)
                 desktop_color(desktop, BLUE)
 
             restoring = time.monotonic_ns()
