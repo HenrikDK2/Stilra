@@ -41,9 +41,13 @@ impl Screen {
             changed = repaint;
 
             match target {
-                Some(Target::Window(index, _, close)) if previews.action(desktop, index, close) => {
+                Some(Target::Activate(id)) if let Some(handle) = previews.window(id) => {
+                    desktop.activate_window(handle);
                     self.tip_hovered(None);
                     return true;
+                }
+                Some(Target::Close(id)) if let Some(handle) = previews.window(id) => {
+                    handle.close();
                 }
                 Some(Target::Scrollbar) => {
                     if let Some((x, y)) = previews.pointer
@@ -96,7 +100,8 @@ impl Screen {
                     .selected
                     .unwrap_or_else(|| previews.layout.visible().start);
 
-                if previews.action(desktop, index, false) {
+                if let Some(handle) = previews.window_at(index) {
+                    desktop.activate_window(handle);
                     self.tip_hovered(None);
                 }
             }
