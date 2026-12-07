@@ -112,13 +112,7 @@ def cross_device_move(desktop, folder, listed, trace):
 
 
 def double_click(desktop):
-    desktop.pointer(
-        "move 600 113",
-        "button left down",
-        "button left up",
-        "button left down",
-        "button left up",
-    )
+    desktop.pointer("move 600 113", *["button left down", "button left up"] * 2)
 
 
 def verify_image_viewer(desktop, listed, trace):
