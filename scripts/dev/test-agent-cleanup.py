@@ -77,9 +77,11 @@ def exercise(private):
 
     for file in (
         ".justfile",
+        ".ruff.toml",
         "scripts/dev/agent-cleanup.py",
         "scripts/dev/agent_cleanup_cache.py",
         "scripts/dev/agent_cleanup_state.py",
+        "scripts/dev/lead-merge",
         "scripts/dev/start.py",
     ):
         dest = repo / file
@@ -103,6 +105,7 @@ def exercise(private):
     completed, path = fixture(repo, project, "completed")
     (path / ".target").mkdir()
     (path / ".target" / ".seed-head").touch()
+    (path / ".target" / "tmp").mkdir()
     command(
         "cargo",
         "build",
@@ -126,12 +129,24 @@ def exercise(private):
     command("git", "commit", "-qm", "Complete assignment", cwd=path)
     sha = command("git", "rev-parse", "HEAD", cwd=path).stdout.strip()
     command("just", "handoff-ready", cwd=path)
-    command("git", "merge", "--ff-only", "test/completed", cwd=repo)
 
     fixtures = {}
 
-    for name in ("review", "dirty", "unmerged", "paused", "active", "retry"):
+    for name in (
+        "review",
+        "artifact",
+        "dirty",
+        "legacy",
+        "terminal",
+        "unmerged",
+        "paused",
+        "active",
+        "retry",
+    ):
         workspace, checkout = fixtures[name] = fixture(repo, project, name)
+
+        if name == "legacy":
+            continue
 
         if name == "unmerged":
             command("git", "commit", "-qm", "Unmerged work", "--allow-empty", cwd=checkout)
@@ -155,7 +170,13 @@ def exercise(private):
 
         command("just", "handoff-review", str(evidence), cwd=checkout)
 
+        if name == "terminal":
+            pase("terminal", "create", "--workspace", workspace, cwd=checkout)
+
         if name == "dirty":
+            (checkout / "untracked").touch()
+
+        if name == "artifact":
             command(
                 "cargo",
                 "build",
@@ -182,13 +203,26 @@ def exercise(private):
     )
     wrapper.chmod(0o700)
     os.environ["PASEO_CLI"] = str(wrapper)
+    nix = private / "nix"
+    nix.write_text('#!/bin/sh\n[ "$*" = "develop -c just check" ] && [ -f "$0.pass" ]\n')
+    nix.chmod(0o700)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = f"{private}:{original_path}"
 
     try:
-        output = command("just", "handoff-verified", "test/completed", sha, sha, cwd=repo)
+        merge = ("bash", "scripts/dev/lead-merge", "test/completed")
+        pending = "refs/handoffs/test/completed"
+        assert command(*merge, cwd=repo, check=False).returncode
+        assert command("git", "rev-parse", pending, cwd=repo).stdout.strip() == sha
+        assert_state(repo, completed, path, "completed", present=True)
+        nix.with_suffix(".pass").touch()
+        output = command(*merge, cwd=repo)
         assert "Cleaned assignment test/completed" in output.stdout, output
-        assert "Cleanup deferred for test/retry" in output.stderr, output
+        log = Path(output.stdout.splitlines()[-1].split()[-1])
+        assert "Cleanup deferred for test/retry" in log.read_text(), output
     finally:
         os.environ["PASEO_CLI"] = real_paseo
+        os.environ["PATH"] = original_path
 
     assert_state(repo, completed, path, "completed", present=False)
     assert command("git", "show-ref", "--verify", "refs/heads/test/retry", cwd=repo).returncode == 0
@@ -201,7 +235,25 @@ def exercise(private):
     for name, (workspace, checkout) in fixtures.items():
         assert_state(repo, workspace, checkout, name, present=name not in ("review", "retry"))
 
-    assert (fixtures["dirty"][1] / ".target/flow/review/capture.png").is_file()
+    listing = command("just", "cleanup-list", cwd=repo).stdout
+    assert "Eligible test/artifact; apply will retain .target" in listing, listing
+    assert "Held test/dirty: checkout has tracked changes or untracked files" in listing, listing
+    assert "Held test/terminal: client terminal still open" in listing, listing
+    assert "Held test/legacy (" in listing and "no matching final handoff record" in listing, (
+        listing
+    )
+    workspace, checkout = fixtures["artifact"]
+    assert_state(repo, workspace, checkout, "artifact", present=True)
+    assert "Cleaned assignment test/artifact" in command("just", "cleanup-apply", cwd=repo).stdout
+    assert_state(repo, workspace, checkout, "artifact", present=False)
+
+    for name in ("active", "dirty", "legacy", "paused", "terminal", "unmerged"):
+        assert_state(repo, *fixtures[name], name, present=True)
+
+    captures = list(
+        (repo / ".git/stilra-assignment-artifacts").glob("*/.target/flow/review/capture.png")
+    )
+    assert len(captures) == 1 and captures[0].read_bytes() == b"Pending review capture"
     assert (
         evidence.read_text().strip()
         in json.loads(
@@ -245,18 +297,15 @@ def exercise_adoption(private):
     try:
         command("just", "handoff-ready", cwd=path)
         command("just", "handoff-review", str(private / "review.txt"), cwd=review_path)
-        command("just", "handoff-verified", "test/adopt", sha, sha, cwd=repo)
-        assert_state(repo, workspace, path, "adopt", present=True)
         ref = "refs/stilra/assignments/test/adopt"
         record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
-        assert record["generation"] is None and record["sha"] == sha and record["tested"] == sha
-        command("just", "handoff-adopt", "test/adopt", sha, cwd=repo)
+        assert record["generation"] is None and record["sha"] == sha and record["settled"]
+        command("just", "handoff-verified", "test/adopt", sha, sha, cwd=review_path)
         assert_state(repo, workspace, path, "adopt", present=False)
         record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
         assert record["done"] and record["settled"]
 
         assert_state(repo, review, review_path, "adopt-review", present=True)
-        command("just", "handoff-adopt", "test/adopt-review", sha, cwd=review_path)
         agent = next(
             row for row in pase("ls", "--global", cwd=repo) if row["workspaceId"] == review
         )

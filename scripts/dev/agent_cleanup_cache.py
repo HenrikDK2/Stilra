@@ -63,6 +63,9 @@ def cargo_target(path):
         if entry.name in (".seed-head", ".rustc_info.json", "CACHEDIR.TAG") and regular(entry):
             continue
 
+        if entry.name == "tmp" and directory(entry) and not any(entry.iterdir()):
+            continue
+
         if (
             entry.name == "lint"
             and directory(entry)

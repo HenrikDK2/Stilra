@@ -244,6 +244,14 @@ handoff-verified branch sha tested:
 handoff-adopt branch sha:
     @python3 -B scripts/dev/agent-cleanup.py adopt "$1" "$2"
 
+# List eligible and held project assignments without changing them.
+cleanup-list:
+    @python3 -B scripts/dev/agent-cleanup.py list
+
+# Retry all currently eligible assignments and retain unknown ignored artifacts.
+cleanup-apply:
+    @python3 -B scripts/dev/agent-cleanup.py apply
+
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]

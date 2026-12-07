@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reclaim explicitly handed-off Paseo assignments after local integration."""
 
+from dataclasses import replace
 import fcntl
 import json
 import os
@@ -9,24 +10,28 @@ import subprocess
 import sys
 
 from agent_cleanup_state import (
+    DEFERRED,
+    HANDOFF,
+    MAIN,
+    RECORD,
     agent_rows,
     ancestor,
-    clean,
+    assignment_branch,
+    candidate,
     git,
     identity,
+    idle,
+    inventory,
     native_worktree,
     oid,
     paseo,
+    preserve,
+    require,
+    retained_paths,
     settled_agent,
-    under,
     workspace_rows,
     worktrees,
 )
-
-
-HANDOFF = "refs/handoffs/"
-RECORD = "refs/stilra/assignments/"
-MAIN = "refs/heads/main"
 
 
 def load(ref):
@@ -36,19 +41,6 @@ def load(ref):
 def save(ref, record):
     blob = git("hash-object", "-w", "--stdin", data=json.dumps(record))
     git("update-ref", ref, blob)
-
-
-def assignment_branch(branch):
-    return branch.split("/")[0] not in {
-        "main",
-        "master",
-        "trunk",
-        "develop",
-        "release",
-        "releases",
-        "stable",
-        "production",
-    }
 
 
 def register(branch, sha, evidence=None):
@@ -88,6 +80,9 @@ def register(branch, sha, evidence=None):
             "workspace": workspace,
             "agent": agent["id"],
             "generation": agent.get("lastUserMessageAt"),
+            "settled": agent["updatedAt"]
+            if agent.get("lastUserMessageAt") is None and idle(agent)
+            else None,
             "path": str(path),
             "identity": identity(path),
             "sha": sha,
@@ -141,189 +136,162 @@ def adopt(branch, sha):
     save(ref, record)
 
 
-def cleanup(ref, record):
+def cleanup(ref, record, snapshot, storage):
     branch = ref.removeprefix(RECORD)
+    path, workspace, sha = Path(record["path"]), record["workspace"], record["sha"]
     target = "refs/heads/" + branch
-    path, sha, workspace = Path(record["path"]), record["sha"], record["workspace"]
-    trees = worktrees()
-    current = Path(git("rev-parse", "--show-toplevel")).resolve()
+    require(
+        candidate(branch, record, inventory()) == snapshot, "assignment changed since selection"
+    )
 
-    if (
-        not assignment_branch(branch)
-        or path in (current, next(iter(trees)))
-        or path.resolve() != path
-        or workspace == os.environ.get("PASEO_WORKSPACE_ID")
-    ):
-        return
+    if snapshot.retained:
+        preserve(snapshot.retained, path, storage, branch)
+        require(
+            candidate(branch, record, inventory()) == replace(snapshot, retained=[]),
+            "assignment changed during artifact preservation",
+        )
 
-    tested = record["tested"] if record["evidence"] is None else sha
-
-    if (
-        not tested
-        or (record["generation"] is None and not record.get("settled"))
-        or oid(HANDOFF + branch)
-        or git("for-each-ref", "--format=%(upstream)", target)
-    ):
-        return
-
-    main = oid(MAIN)
-
-    if not main or not ancestor(sha, tested) or not ancestor(tested, main):
-        return
-
-    tip = oid(target)
-
-    if tip != sha and (tip is not None or not record["archiving"]):
-        return
-
-    if any(entry.get("branch") == target and tree != path for tree, entry in trees.items()):
-        return
-
-    if path in trees:
-        entry = trees[path]
-
-        if entry.get("branch") != target or entry.get("HEAD") != sha:
-            return
-
-        # A lock or prunable entry requires inspection, even after an interrupted archive.
-        if (
-            "locked" in entry
-            or "prunable" in entry
-            or identity(path) != record["identity"]
-            or not clean(path, target, sha)
-        ):
-            return
-    elif os.path.lexists(path):
-        return
-
-    rows = workspace_rows(path)
-    agents = agent_rows(path, workspace)
-
-    if len(agents) != 1:
-        return
-
-    agent = agents[0]
-
-    if (
-        agent["id"] != record["agent"]
-        or agent["workspaceId"] != workspace
-        or agent.get("lastUserMessageAt") != record["generation"]
-    ):
-        return
-
-    if rows:
-        if (
-            len(rows) != 1
-            or rows[0]["workspaceId"] != workspace
-            or Path(rows[0]["cwd"]) != path
-            or rows[0]["isolation"] != "worktree"
-            or path not in trees
-            or not native_worktree(path)
-            or any(
-                row["workspaceId"] == workspace or under(row, path)
-                for row in paseo("terminal", "ls", "--all")
-            )
-        ):
-            return
-
-        if (
-            identity(path) != record["identity"]
-            or not clean(path, target, sha)
-            or oid(target) != sha
-        ):
-            return
-
-        if workspace_rows(path) != rows:
-            return
-
-        latest = agent_rows(path, workspace)
-
-        if len(latest) != 1 or (
-            latest[0]["id"] != agent["id"]
-            or latest[0]["workspaceId"] != workspace
-            or latest[0].get("lastUserMessageAt") != record["generation"]
-            or (record.get("settled") and latest[0]["updatedAt"] != record["settled"])
-            or latest[0]["archivedAt"]
-            or latest[0]["status"] not in ("idle", "closed")
-            or (latest[0].get("backgroundWork") or {}).get("count")
-        ):
-            return
-
+    if snapshot.workspace_active:
         if not record["archiving"]:
             record["archiving"] = True
             save(ref, record)
 
-        snapshot = paseo("agent", "inspect", agent["id"])
-
-        if (
-            snapshot["Id"] != agent["id"]
-            or snapshot["Status"] != latest[0]["status"]
-            or snapshot["Archived"]
-            or snapshot["PendingPermissions"]
-            or snapshot["UpdatedAt"] != latest[0]["updatedAt"]
-        ):
-            return
-
         result = paseo("workspace", "archive", workspace)
-
-        if result["workspaceId"] != workspace or result["status"] != "archived":
-            raise ValueError("unexpected workspace archive response")
-    elif not record["archiving"] or not agent["archivedAt"]:
-        return
-
-    remaining = agent_rows(path, workspace)
-
-    if (
-        workspace_rows(path)
-        or len(remaining) != 1
-        or (
-            remaining[0]["id"] != record["agent"]
-            or not remaining[0]["archivedAt"]
-            or remaining[0].get("lastUserMessageAt") != record["generation"]
+        require(
+            result["workspaceId"] == workspace and result["status"] == "archived",
+            "unexpected workspace archive response",
         )
-    ):
-        return
+
+    archived = candidate(branch, record, inventory())
+    require(
+        not archived.workspace_active and archived.agent["archivedAt"] and not archived.retained,
+        "archive unconfirmed or artifacts appeared",
+    )
 
     if path in worktrees():
-        if identity(path) != record["identity"] or not clean(path, target, sha):
-            return
-
         git("worktree", "remove", "--", str(path))
 
-    trees = worktrees()
-
-    if (
-        os.path.lexists(path)
-        or path in trees
-        or any(entry.get("branch") == target for entry in trees.values())
-    ):
-        return
-
-    if workspace_rows(path):
-        return
+    require(
+        not os.path.lexists(path)
+        and not workspace_rows(path, workspace)
+        and not any(
+            tree == path or entry.get("branch") == target for tree, entry in worktrees().items()
+        ),
+        "worktree or workspace still present",
+    )
 
     if oid(target) is not None:
         git(
             "update-ref",
             "--stdin",
-            data=(f"verify {MAIN} {main}\nverify {HANDOFF + branch}\ndelete {target} {sha}\n"),
+            data=(
+                f"verify {MAIN} {snapshot.main}\nverify {HANDOFF + branch}\ndelete {target} {sha}\n"
+            ),
         )
 
-    if oid(target) is None and not workspace_rows(path):
-        record["done"] = True
-        save(ref, record)
-        print(f"Cleaned assignment {branch}")
+    require(oid(target) is None, "branch still present")
+    record["done"] = True
+    save(ref, record)
+    print(f"Cleaned assignment {branch}")
 
 
-def sweep():
+def sweep(command, common):
+    storage = Path(common) / "stilra-assignment-artifacts"
+    records = pending_records()
+
+    if command != "list" and not records:
+        return
+
+    try:
+        data = inventory()
+    except DEFERRED as error:
+        if command != "sweep":
+            raise
+
+        print(f"Cleanup inventory unavailable: {error}", file=sys.stderr)
+        return
+
+    eligible = []
+
+    for ref, record in records.items():
+        branch = ref.removeprefix(RECORD)
+
+        try:
+            snapshot = candidate(branch, record, data)
+            retained = snapshot.retained
+
+            if retained:
+                retained_paths(retained, storage)
+
+            if command == "list":
+                sources = ", ".join(
+                    sorted(str(path.relative_to(record["path"])) for path in retained)
+                )
+                reason = f"; apply will retain {sources} in {storage}" if retained else ""
+                print(f"Eligible {branch}{reason}")
+            elif command == "apply" or not retained:
+                eligible.append((ref, record, snapshot))
+        except DEFERRED as error:
+            if command != "sweep":
+                print(f"Held {branch}: {error}")
+
+    if command == "list":
+        legacy(data, records, git("for-each-ref", "--format=%(refname)", HANDOFF).splitlines())
+
+    for ref, record, snapshot in eligible:
+        try:
+            cleanup(ref, record, snapshot, storage)
+        except DEFERRED as error:
+            print(f"Cleanup deferred for {ref.removeprefix(RECORD)}: {error}", file=sys.stderr)
+
+
+def pending_records():
+    records = {}
+
     for ref in git("for-each-ref", "--format=%(refname)", RECORD).splitlines():
         try:
             record = load(ref)
 
-            if not record["done"] and not record.get("cancelled"):
-                cleanup(ref, record)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-            print(f"Cleanup deferred for {ref.removeprefix(RECORD)}: {error}", file=sys.stderr)
+            if not record["done"]:
+                records[ref] = record
+        except DEFERRED as error:
+            print(
+                f"Held {ref.removeprefix(RECORD)}: unreadable assignment record: {error}",
+                file=sys.stderr,
+            )
+
+    return records
+
+
+def legacy(data, records, pending):
+    registered = {(record["path"], record["workspace"]) for record in records.values()}
+    shown = set()
+
+    for row in data.workspaces:
+        path = Path(row["cwd"])
+
+        if (
+            path not in data.trees
+            or row["isolation"] != "worktree"
+            or (str(path), row["workspaceId"]) in registered
+        ):
+            continue
+
+        branch = data.trees[path].get("branch", "").removeprefix("refs/heads/")
+        shown.add(branch)
+        print(
+            f"Held {branch or path} ({row['workspaceId']}): no matching final handoff record; "
+            "confirm ownership and completion, then register a fresh handoff from that checkout"
+        )
+
+    for ref in pending:
+        branch = ref.removeprefix(HANDOFF)
+
+        if branch not in shown and RECORD + branch not in records:
+            print(
+                f"Held {branch}: pending handoff without a cleanup record; "
+                "register a fresh handoff if the checkout remains"
+            )
 
 
 def main(command, *args):
@@ -366,13 +334,26 @@ def main(command, *args):
                 git("rev-parse", "--verify", sha + "^{commit}"),
                 git("rev-parse", "--verify", tested + "^{commit}"),
             )
-            sweep()
-        elif command == "sweep":
-            sweep()
+            sweep("sweep", common)
+        elif command == "verified-batch":
+            tested, *pairs = args
+
+            for branch, sha in zip(pairs[::2], pairs[1::2], strict=True):
+                if oid(HANDOFF + branch) == sha and ancestor(sha, tested):
+                    verify(branch, sha, tested)
+                else:
+                    print(
+                        f"Handoff held for {branch}: ref changed or SHA was outside the tested tip",
+                        file=sys.stderr,
+                    )
+
+            sweep("sweep", common)
+        elif command in ("sweep", "list", "apply"):
+            sweep(command, common)
         elif command == "adopt":
             branch, sha = args
             adopt(branch, git("rev-parse", "--verify", sha + "^{commit}"))
-            sweep()
+            sweep("sweep", common)
         else:
             raise ValueError(f"unknown command {command}")
 
