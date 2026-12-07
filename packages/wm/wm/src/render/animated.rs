@@ -60,13 +60,25 @@ impl<'a> Picture<'a> {
         target.clip(damage)
     }
 
+    /// Coordinate spaces for mapping the image and its clip into the visual.
+    /// Retiling keeps the outline at its physical width, so scale the content
+    /// between the inner edges of the base and animated tiles.
+    fn content_space(&self, visual: Visual) -> (Rect, Rect) {
+        if visual.stretch && self.border.is_some() {
+            (self.content, visual.tile.inset_by(self.border_width))
+        } else {
+            (visual.base, visual.tile)
+        }
+    }
+
     /// Image-local source and output destination for software painting.
     fn paint_rects(&self, visual: Visual) -> (Rect, Rect) {
+        let (base, tile) = self.content_space(visual);
         let resized = (self.width, self.height) != (self.content.w, self.content.h);
 
         if visual.stretch && resized {
             let source = Rect::new(0, 0, self.width, self.height);
-            let target = crate::animation::map(self.content, visual.base, visual.tile);
+            let target = crate::animation::map(self.content, base, tile);
             return (source, target);
         }
 
@@ -77,7 +89,7 @@ impl<'a> Picture<'a> {
             shown.w,
             shown.h,
         );
-        let target = crate::animation::map(shown, visual.base, visual.tile);
+        let target = crate::animation::map(shown, base, tile);
 
         (source, target)
     }
@@ -125,13 +137,14 @@ impl Placement {
 
     /// Where `picture` draws as `visual`: a moving window or a closing snapshot.
     pub(crate) fn animated(picture: &Picture<'_>, visual: Visual) -> Self {
+        let (base, tile) = picture.content_space(visual);
         let resized = (picture.width, picture.height) != (picture.content.w, picture.content.h);
-        let content = crate::animation::map(picture.content, visual.base, visual.tile);
+        let content = crate::animation::map(picture.content, base, tile);
 
         let image = if visual.stretch && resized {
             content
         } else {
-            crate::animation::map(picture.buffer, visual.base, visual.tile)
+            crate::animation::map(picture.buffer, base, tile)
         };
 
         let opacity = f32::from(visual.opacity) / 100.0;
