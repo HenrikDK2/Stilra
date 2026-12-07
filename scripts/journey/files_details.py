@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from files_drag_trash import click
 from files_double_click import double_click_interval
-from files_drive_layout import assert_resting_dividers
+from files_drive_layout import assert_resting_dividers, stroke_groups
 from files_views import RULE, row_pitch
 from visuals import deadline
 
@@ -64,13 +64,47 @@ def column_spans(frame, left, right, y):
     return spans
 
 
+def sidebar_edge(frame, rule_y):
+    """The sidebar's 1-pixel outline, which the heading rule meets."""
+    edge = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+    assert frame.pixel(edge + 1, rule_y) == RULE, "heading rule must meet the sidebar outline"
+
+    return edge
+
+
+def assert_sidebar_outline(frame, edge, rule_y):
+    """The outline runs unbroken from the heading row down to the footer rule."""
+    footer = next(
+        y for y in range(frame.height - 40, rule_y, -1) if frame.pixel(edge + 40, y) == RULE
+    )
+    gaps = [y for y in range(rule_y - 36, footer) if frame.pixel(edge, y) != RULE]
+
+    assert not gaps, f"sidebar outline broken at rows {gaps[:5]}"
+    assert frame.pixel(edge - 1, rule_y + 60) != RULE, "sidebar outline thicker than one pixel"
+
+
+def assert_headings_left(frame, divider, spans):
+    """Each heading starts at its column's text inset, like its cells."""
+    heading = column_spans(frame, divider, frame.width, 64)[-3:]
+    assert len(heading) == 3, heading
+    size, date, kind = spans
+    # Size starts one column gap past the Name divider and leaves room before the
+    # right edge its cells share; a right-aligned heading would end on that edge.
+    assert 20 <= heading[0][0] - divider <= 36, (heading, divider)
+    assert size[1] - heading[0][1] >= 20, (heading, spans)
+    assert abs(heading[1][0] - date[0]) <= 2, (heading, spans)
+    assert abs(heading[2][0] - kind[0]) <= 2, (heading, spans)
+
+    return heading[0]
+
+
 def inspect_details_columns(desktop):
     desktop.step("see complete Modified dates and right-aligned sizes in Details")
     frame = desktop.until_frame(
         lambda frame: row_pitch(frame) == 48 and frame.pixel(600, 242) != RULE
     )
     rule_y = next(y for y in range(125, 160) if frame.pixel(600, y) == RULE)
-    left = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+    left = sidebar_edge(frame, rule_y) + 1
     right = next(x for x in range(610, frame.width) if frame.pixel(x, rule_y) != RULE)
     top = rule_y - 37
 
@@ -101,6 +135,12 @@ def inspect_details_columns(desktop):
     assert dates[0] != dates[1]
     assert min(date[0] - size[1] - 1, kind[0] - max(date[1], lower[1][1]) - 1) >= 27
     assert size[1] == lower[0][1]
+
+    desktop.step("see the sidebar outline and left-aligned headings")
+    assert_sidebar_outline(details, left - 1, rule_y)
+    divider = stroke_groups(details, RULE, left, 77)[0][0]
+    heading = assert_headings_left(details, divider, upper)
+    assert heading[1] - heading[0] <= 32, heading
 
     desktop.step("show and hide a file with Ctrl+H")
     sizes = [row_ink(details, index, size[0] - 8, size[1] + 3) for index in range(2)]
@@ -160,8 +200,8 @@ def inspect_details_columns(desktop):
                 trigger=lambda: click(desktop, date[0] + 16, 77),
             )
 
-    desktop.step("click Size and see its sort marker without moving the label")
-    size_marker = (size[1] - 47, 65, 24, 28)
+    desktop.step("click Size and see its sort marker at the column end")
+    size_marker = (size[1] - 18, 65, 24, 28)
 
     for descending in (False, True):
         with deadline(f"Size sort chevron did not settle, descending={descending}"):
@@ -182,7 +222,7 @@ def resize_details(desktop, env, config, file_window):
         desktop.step("drag each Details divider and see live alignment")
         frame = desktop.until_frame(lambda frame: row_pitch(frame) == 48)
         rule_y = next(y for y in range(125, 160) if frame.pixel(600, y) == RULE)
-        left = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+        left = sidebar_edge(frame, rule_y) + 1
         right = next(x for x in range(610, frame.width) if frame.pixel(x, rule_y) != RULE)
         top = rule_y - 37
 

@@ -156,7 +156,6 @@ impl List {
                 let heading = ColumnHeading::new(title)
                     .sorted((sort.column == column).then_some(sort.descending));
                 let heading = match column {
-                    Column::Size => heading.right_aligned(),
                     Column::Name => {
                         area = Rect::from_edges(area.x + 8, area.y, area.right(), area.bottom());
                         heading

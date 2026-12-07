@@ -316,6 +316,12 @@ impl Sidebar {
         }
 
         self.edits.paint_drop(brush);
+
+        // The outline runs from the heading row to the footer rule.
+        brush.painter.line(
+            Rect::new(area.right() - 1, area.y, 1, area.height),
+            brush.theme.separator,
+        );
     }
 
     pub fn current_space(&self, path: &Path) -> Option<(&str, Space)> {
