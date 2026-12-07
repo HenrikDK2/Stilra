@@ -25,6 +25,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Code agents: `codex/gpt-6.2-sol`, `{thinkingOptionId: medium, modeId: full-access}` (Claude: `claude-sonnet-5-5` medium, bypassPermissions). Manager only: Opus or `gpt-6.2-astra` medium.
 - Spawn batched: `create_workspace` (worktree off main) then `create_agent` with its workspaceId. One CPU pair each from 1,9 … 7,15; never 0,8.
 - Paseo pinned off CPUs 0,8: at session start and after Paseo restart check `taskset -pc <paseo pid>`; re-pin app.slice procs with `taskset -a -c -p 1-7,9-15 <pid>`.
+- In owner briefs, each block separated by a line of dashes goes to one agent unless the owner specifies otherwise. Keep all items in that block together.
 - One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
 - Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual → mockup first.
