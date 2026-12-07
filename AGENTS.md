@@ -33,6 +33,7 @@ Prefix `nix develop -c`.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
 - Dependencies: workspace crates + `wayland-*` only. Never `libc`/`rustix`/others, even transitive. `just lint` enforces.
+- Before designing or implementing a feature, check which native app, service or shared API already handles the task. Reuse it when it fits, through its supported interface. Preserve standalone behavior when an optional component is absent.
 - No from-scratch rewrites of what an existing tool or service does (subprocess, D-Bus, system helper) unless in-house gives meaningful measured performance; state the win in the brief or report.
 - Unsafe: only `libs/platform/sys/`, behind safe wrappers, each block `// SAFETY:` invariants.
 - Follow repo conventions. Make smallest complete change, preserving out-of-scope behavior. Done means brief met, performance rules applied, targets reported, checks passed. Skip extra polish; report leftovers for other agents.
