@@ -232,7 +232,7 @@ def panel_interactions(desktop, audio):
 
 
 def dashboard_controls(desktop, closed, audio):
-    desktop.step("show battery and change dashboard volume and brightness")
+    desktop.step("show the full battery percentage in the dashboard")
     open_drawer(desktop)
     changed(desktop, DRAWER, closed)
     # The dashboard is bottom anchored. Its rows are measured in logical
@@ -240,7 +240,7 @@ def dashboard_controls(desktop, closed, audio):
     bottom = 1080 / 1.15
     top = bottom - (14 + 40 + 2 * 48 + 3 * 60 + 68 + 48 + 14)
     header = (144, round((top + 14) * 1.15), 60, 32)
-    desktop.region(
+    battery = desktop.region(
         header,
         lambda shot: (
             shot.max_difference(
@@ -249,6 +249,9 @@ def dashboard_controls(desktop, closed, audio):
             > 25
         ),
     )
+    assert_full_charge(battery)
+
+    desktop.step("change dashboard volume and brightness")
     click_logical(desktop, 292, top + 74)
     assert audio.readline().startswith(b"volume ")
     level = desktop.home / "backlight/panel/brightness"
@@ -275,6 +278,15 @@ def dashboard_controls(desktop, closed, audio):
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.key("Escape")
+
+
+def assert_full_charge(battery):
+    # At full charge the percent sign sits beyond three digits, with ink
+    # above the baseline where the truncated label only drew an ellipsis.
+    percent = battery.crop(32, 9, 15, 11)
+    assert any(
+        min(percent.pixel(x, y)) > 150 for y in range(percent.height) for x in range(percent.width)
+    ), "full battery label must show 100 % without truncation"
 
 
 def rail_media(desktop):

@@ -100,7 +100,8 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             start_audio_video(stack, env, child)
 
         fixtures = binaries / "examples/panel-fixtures"
-        peers = child(stack, [fixtures, "nm", "bluez", "power", "mpris"], env)
+        power_fixture = "power:100" if "panel-dashboard" in cases and shot is None else "power"
+        peers = child(stack, [fixtures, "nm", "bluez", power_fixture, "mpris"], env)
         ready = []
 
         for row in peers.stdout:
