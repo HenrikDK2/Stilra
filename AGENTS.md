@@ -24,7 +24,7 @@ Prefix `nix develop -c`.
 
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Contact lead only for action. After gates and trailers send exactly `Merge ready. <final SHA>` or `Awaiting owner approval. <artifact>`. Send blockers privately to the brief’s lead ID or parent handoff. Only lead contacts owner or uses user-input tools. Keep evidence in commit/artifact. Skip retry, reject and focus updates. Coordinate paths and slots with owners.
+- Contact lead only for action. After gates and trailers run `just handoff-ready` and send its output. For design review send `Awaiting owner approval. <artifact>`. Send blockers privately to the brief’s lead ID or parent handoff. Only lead contacts owner or uses user-input tools. Keep evidence in commit/artifact. Skip retry, reject and focus updates. Coordinate paths and slots with owners.
 
 ## Rules
 

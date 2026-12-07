@@ -220,6 +220,15 @@ read +args:
 start:
     @python3 scripts/dev/start.py
 
+# Preserve the exact handoff even if its worktree is removed.
+handoff-ready:
+    @branch=$(git symbolic-ref --short HEAD) && sha=$(git rev-parse HEAD) && git update-ref "refs/handoffs/$branch" "$sha" && echo "Merge ready. $sha"
+
+# Clear only the reviewed handoff, after its passing gate reaches local main.
+[positional-arguments]
+handoff-verified branch sha tested:
+    @git merge-base --is-ancestor "$2" "$3" && git merge-base --is-ancestor "$3" refs/heads/main && git update-ref -d "refs/handoffs/$1" "$(git rev-parse --verify "$2^{commit}")"
+
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]

@@ -42,7 +42,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Merge
 
-- Track merge-ready handoffs until local main contains the change and its combined gate passes. On startup, reconcile handoffs with worktrees, including idle and closed agents. Check ancestry or equivalent patches. Resolve conflicts and distinguish merged work from the deployed revision.
+- Reconcile pending handoffs from `just start` with active and closed agents. After the combined gate passes, run `just handoff-verified <branch> <handoff-sha> <tested-sha>`. For rebased work, have the author register the replacement first. Before reporting a feature shipped, check the deployed revision.
 - Gate the combined tip once. Inspect recipes and run lint/checks and journey host with matching existing binaries. Skip compilation, including builds in `lead-merge`, `just check` and `just journey`. Report missing coverage. Docs only use `just check-docs`. Route failures back.
 - Require failing-first feature/bug journeys and a generic one-line performance rule for perf claims. Apply `roadmap:` outcomes once per wave and clear Now. After merge batch-archive clean workspaces, prune and delete merged branches.
 - Owner pushes green main and trials from `~/nixos` with `nix flake update stilra && nix-switch`. Leave owner locks/settings untouched. Use `setsid xdg-open` for owner images.

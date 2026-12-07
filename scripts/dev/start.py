@@ -57,6 +57,13 @@ def main():
 
     print(f"dirty {len(dirty)}" + (f": {names}" if dirty else ""))
     print(f"worktrees {worktrees}")
+
+    fields = "--format=%(refname:strip=2) %(objectname:short)"
+    pending = git("for-each-ref", fields, "refs/handoffs/")
+
+    for handoff in pending.splitlines():
+        print(f"pending handoff {handoff}")
+
     print(f"cpus {cpu_ranges(os.sched_getaffinity(0))}")
     print(f"nix {nix}, render nodes {nodes}")
 
