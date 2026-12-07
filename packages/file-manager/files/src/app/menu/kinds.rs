@@ -29,6 +29,7 @@ pub(in crate::app) enum MenuKind {
     Sort,
     OpenWith,
     Applications,
+    Editors,
 }
 
 pub(in crate::app) enum Command {
@@ -47,7 +48,7 @@ pub(in crate::app) enum Command {
     Flash(PathBuf),
     Bookmark(crate::app::sidebar::bookmarks::MenuAction, PathBuf),
     OpenWith(PathBuf),
-    Editor(PathBuf),
+    Editors(PathBuf),
     Custom(Custom, Option<PathBuf>, bool),
     Launch(stilra_desktop::DesktopEntry, PathBuf),
     Properties(PathBuf),

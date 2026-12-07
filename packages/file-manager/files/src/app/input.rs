@@ -112,11 +112,19 @@ impl App {
 
     pub(super) fn show_menu(&mut self, kind: MenuKind, at: (i32, i32), target: Option<PathBuf>) {
         self.hide_menu();
+        // Folder and background menus also need the installed editors.
+        let target = target
+            .or_else(|| matches!(kind, MenuKind::Empty { .. }).then(|| self.current().to_owned()));
 
-        if let Some(path) = target
-            .as_ref()
-            .filter(|_| matches!(kind, MenuKind::Context { .. } | MenuKind::Archive { .. }))
-        {
+        if let Some(path) = target.as_ref().filter(|_| {
+            matches!(
+                kind,
+                MenuKind::Context { .. }
+                    | MenuKind::Archive { .. }
+                    | MenuKind::Folder
+                    | MenuKind::Empty { .. }
+            )
+        }) {
             let token = PopupMenu::next_token();
 
             if self.load_choices(
@@ -129,6 +137,7 @@ impl App {
                     at,
                     token,
                     generation: self.navigation.generation,
+                    serial: self.seat.serial(),
                 });
                 return;
             }
@@ -208,7 +217,7 @@ impl App {
             .as_ref()
             .and_then(|menu| menu.data.command(action, self.settings.hidden));
 
-        if let Some(Command::OpenWith(_) | Command::SortMenu) = command {
+        if let Some(Command::OpenWith(_) | Command::Editors(_) | Command::SortMenu) = command {
             self.show_submenu(command, action);
             return;
         }
@@ -218,7 +227,7 @@ impl App {
         match command {
             Some(Command::NewWindow) => self.new_window(),
             Some(Command::Hidden(hidden)) => self.show_hidden(hidden),
-            Some(Command::SortMenu | Command::OpenWith(_)) => {}
+            Some(Command::SortMenu | Command::OpenWith(_) | Command::Editors(_)) => {}
             Some(Command::Sort(column)) => self.sort_by(column),
             Some(Command::Terminal(path)) => {
                 self.terminal(path.unwrap_or_else(|| self.current().to_owned()))
@@ -235,7 +244,6 @@ impl App {
                 }
             }
             Some(Command::Run(path)) => self.run_file(&path),
-            Some(Command::Editor(path)) => self.open_in_editor(path),
             Some(Command::Custom(action, path, folder)) => self.run_custom(&action, path, folder),
             Some(Command::Launch(app, path)) => self.launch_file(&app, &path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),

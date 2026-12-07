@@ -63,6 +63,7 @@ struct App {
     filter: Filter,
     menu: Option<PopupMenu>,
     pending_menu: Option<menu::PendingMenu>,
+    menu_serial: Option<u32>,
     menu_icons: stilra_app::ui::icon::Icons,
     properties: Option<properties::Dialog>,
     flash: flash::Flash,

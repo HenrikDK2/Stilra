@@ -139,7 +139,9 @@ impl XdgHandler for App {
                     menu.area.height,
                     matches!(
                         menu.data.kind,
-                        super::menu::MenuKind::Applications | super::menu::MenuKind::Sort
+                        super::menu::MenuKind::Applications
+                            | super::menu::MenuKind::Editors
+                            | super::menu::MenuKind::Sort
                     )
                 ));
             }

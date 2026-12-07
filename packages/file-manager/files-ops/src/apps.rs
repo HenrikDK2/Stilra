@@ -6,10 +6,12 @@ pub struct Choices {
     pub default: Option<DesktopEntry>,
     pub handlers: Vec<DesktopEntry>,
     pub all: Vec<DesktopEntry>,
+    /// Editors to offer for the item; empty when none is installed.
+    pub editors: Vec<DesktopEntry>,
 }
 
 impl Choices {
-    pub fn load(path: &Path) -> Self {
+    pub fn load(path: &Path, editor: Option<&str>) -> Self {
         let globs = MimeGlobs::installed();
         let mime = path
             .file_name()
@@ -23,6 +25,10 @@ impl Choices {
             mime: mime.to_owned(),
             default: handlers.default.cloned(),
             handlers: handlers.apps.into_iter().cloned().collect(),
+            editors: stilra_desktop::editors(&applications, editor)
+                .into_iter()
+                .cloned()
+                .collect(),
             all: applications
                 .visible()
                 .into_iter()

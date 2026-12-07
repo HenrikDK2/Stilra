@@ -30,7 +30,9 @@ impl App {
             let action = if event.key == 105
                 && matches!(
                     menu.data.kind,
-                    super::super::menu::MenuKind::Applications | super::super::menu::MenuKind::Sort
+                    super::super::menu::MenuKind::Applications
+                        | super::super::menu::MenuKind::Editors
+                        | super::super::menu::MenuKind::Sort
                 ) {
                 stilra_app::ui::widgets::MenuAction::Close
             } else {

@@ -86,7 +86,6 @@ impl App {
             Loaded::Applications(path, open, choices) => {
                 self.choices_loaded(token, path, open, *choices)
             }
-            Loaded::Editor(path, editor) => self.editor_loaded(token, path, editor),
             Loaded::Clipboard(result) => self.clipboard_reply(token, result),
             Loaded::Thumbnail(result) => self.thumbnail_reply(result),
             Loaded::ThumbnailsFlushed => self.thumbnails_flushed(),
