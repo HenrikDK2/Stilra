@@ -55,7 +55,7 @@ Update per merge wave; current only.
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
 - Lead review passed, presented for owner decision: contextual screenshot walkthrough in the 24-image browser gallery, `/tmp/stilra-shot/screenshot-contextual-gallery.html`.
-- In revision: dashboard resource v5 rejected for spacing at ordinary values. Verify stable grouping across mixed one-, two- and three-digit readings.
+- Queued for private lead validation after screenshot decision: dashboard resource v6, `/tmp/stilra-panel-resource-review-v6/index.html`. Check mixed-width readings and spacing through value changes.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
