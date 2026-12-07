@@ -24,7 +24,7 @@ const VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 const BYTES_PER_CODE: usize = 4;
 
 impl Uploads<'_> {
-    /// Download the changed scene region at its output offset in a persistent mapping.
+    /// Download the changed scene region into packed rows in a persistent mapping.
     /// The first download initializes the full image and returns its area.
     pub fn capture_output(&mut self, enabled: bool, damage: Option<Area>) -> Result<Option<Area>> {
         let canvas = &mut self.canvas;
@@ -121,11 +121,9 @@ impl Canvas {
     }
 
     fn record_download(&self, image: Handle, layout: u32, staging: &Staging, area: Area) {
-        let pitch = self.target.extent.width;
-        let offset = area.y as u64 * u64::from(pitch) + area.x as u64;
         let copy = BufferImageCopy {
-            buffer_offset: offset * BYTES_PER_CODE as u64,
-            buffer_row_length: pitch,
+            buffer_offset: 0,
+            buffer_row_length: 0,
             image_subresource: ImageSubresourceLayers {
                 aspect_mask: VK_IMAGE_ASPECT_COLOR_BIT,
                 layer_count: 1,
@@ -145,7 +143,7 @@ impl Canvas {
         };
 
         // SAFETY: image is in a transfer-readable layout. The selected rectangle
-        // is within both the image and the full-size tightly packed staging buffer.
+        // is within the image and fits, packed, at the beginning of staging.
         unsafe {
             (self.target.graphics.functions.download)(
                 self.slot.command,
@@ -186,15 +184,15 @@ impl Canvas {
         }
     }
 
-    /// Completed BGRA scene from the last capture submission. Call after its fence signals.
-    pub fn captured_output(&self) -> Result<Option<&[u8]>> {
+    /// Completed scene area and packed BGRA rows. Call after the capture fence signals.
+    pub fn captured_output(&self) -> Result<Option<(Area, &[u8])>> {
         if !self.capture_ready {
             return Ok(None);
         }
 
         self.completed()?;
 
-        Ok(self.capture.as_ref().map(Staging::dump_bytes))
+        Ok(captured_rows(self.capture.as_ref(), self.capture_area))
     }
 
     /// Synchronous dump of the PQ code image as native XRGB2101010 words;
@@ -223,15 +221,18 @@ impl Canvas {
         Ok(Some(staging.dump_bytes().to_vec()))
     }
 
-    /// Completed PQ codes from the same submission as the captured BGRA scene.
-    pub fn captured_codes(&self) -> Result<Option<&[u8]>> {
-        if !self.capture_ready || !self.codes_recorded {
+    /// Completed PQ area and packed codes from the same submission as the BGRA scene.
+    pub fn captured_codes(&self) -> Result<Option<(Area, &[u8])>> {
+        if !self.capture_ready || self.capture_codes_area.is_none() {
             return Ok(None);
         }
 
         self.completed()?;
 
-        Ok(self.capture_codes.as_ref().map(Staging::dump_bytes))
+        Ok(captured_rows(
+            self.capture_codes.as_ref(),
+            self.capture_codes_area,
+        ))
     }
 
     pub(super) fn record_capture_codes(&mut self) -> Result<()> {
@@ -249,7 +250,7 @@ impl Canvas {
 
             self.record_codes(image, self.capture_codes.as_ref().unwrap(), area);
             self.slot.gpu_boundary("gpu-capture-readback");
-            self.codes_recorded = true;
+            self.capture_codes_area = Some(area);
         }
 
         Ok(())
@@ -303,4 +304,12 @@ impl Canvas {
             )
         };
     }
+}
+
+fn captured_rows(staging: Option<&Staging>, area: Option<Area>) -> Option<(Area, &[u8])> {
+    let staging = staging?;
+    let area = area?;
+    let len = area.width as usize * area.height as usize * BYTES_PER_CODE;
+
+    Some((area, &staging.dump_bytes()[..len]))
 }

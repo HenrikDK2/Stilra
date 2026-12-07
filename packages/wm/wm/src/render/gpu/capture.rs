@@ -6,7 +6,7 @@ use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
-use stilra_sys::vk::Uploads;
+use stilra_sys::vk::{Area, Uploads};
 use wm_core::layout::Rect;
 
 pub(crate) const CAPTURE: u64 = COMPLETE + 2;
@@ -96,9 +96,10 @@ impl State {
         };
 
         gpu.capture.fence = None;
-        let Some(damage) = gpu.capture.damage.take() else {
+
+        if gpu.capture.damage.take().is_none() {
             return Ok(());
-        };
+        }
 
         if gpu.software
             || !self.capture.reads_frame()
@@ -109,63 +110,77 @@ impl State {
 
         let _readback = stilra_trace::profile::span!("capture-readback");
 
-        if let Some(bytes) = gpu.canvas.captured_output()? {
-            let codes = gpu.canvas.captured_codes()?;
+        let Some((area, bytes)) = gpu.canvas.captured_output()? else {
+            return Ok(());
+        };
 
-            if self.frame.len() != bytes.len() {
-                self.frame = crate::state::PixelStorage::output(bytes.len());
-            }
+        let codes = gpu.canvas.captured_codes()?;
+        let stride = self.w as usize * 4;
+        let frame_len = stride * self.h as usize;
 
-            if codes.is_some() {
-                self.capture.hdr_bytes.resize(bytes.len(), 0);
-            }
+        if self.frame.len() != frame_len {
+            self.frame = crate::state::PixelStorage::output(frame_len);
+        }
 
-            let damage = damage.clip(Rect::new(0, 0, self.w, self.h));
-            let stride = self.w as usize * 4;
-            let width = damage.w as usize * 4;
+        copy_plane(&mut self.frame, stride, area, bytes);
 
-            if codes.is_none() && width == stride {
-                let start = damage.y as usize * stride;
-                let end = start + damage.h as usize * stride;
-                self.frame[start..end].copy_from_slice(&bytes[start..end]);
+        let Some((area, codes)) = codes else {
+            return Ok(());
+        };
 
-                return Ok(());
-            }
+        self.capture.hdr_bytes.resize(frame_len, 0);
+        copy_plane(&mut self.capture.hdr_bytes, stride, area, codes);
 
-            let mut stream_words = if codes.is_some() && self.capture.reads_pq_stream() {
-                self.output_color.as_mut().and_then(|output| {
-                    let Pixels::Memory(words) = &mut output.pixels else {
-                        return None;
-                    };
-
-                    Some(Arc::make_mut(words).as_mut_slice())
-                })
-            } else {
-                None
-            };
-
-            for y in damage.y..damage.y + damage.h {
-                let offset = y as usize * stride + damage.x as usize * 4;
-                self.frame[offset..offset + width].copy_from_slice(&bytes[offset..offset + width]);
-
-                let Some(codes) = codes else {
-                    continue;
-                };
-
-                let row = &codes[offset..offset + width];
-                self.capture.hdr_bytes[offset..offset + width].copy_from_slice(row);
-
-                if let Some(words) = stream_words.as_deref_mut() {
-                    for (word, code) in words[offset / 4..(offset + width) / 4]
-                        .iter_mut()
-                        .zip(row.as_chunks::<4>().0)
-                    {
-                        *word = u32::from_le_bytes(*code);
-                    }
-                }
-            }
+        if self.capture.reads_pq_stream()
+            && let Some(output) = &mut self.output_color
+            && let Pixels::Memory(words) = &mut output.pixels
+        {
+            copy_stream_codes(Arc::make_mut(words).as_mut_slice(), stride, area, codes);
         }
 
         Ok(())
+    }
+}
+
+fn copy_plane(destination: &mut [u8], stride: usize, area: Area, bytes: &[u8]) {
+    let width = area.width as usize * 4;
+    let start = area.y as usize * stride + area.x as usize * 4;
+
+    if width == stride {
+        destination[start..start + bytes.len()].copy_from_slice(bytes);
+        return;
+    }
+
+    for (row, source) in destination[start..]
+        .chunks_mut(stride)
+        .zip(bytes.chunks_exact(width))
+    {
+        row[..width].copy_from_slice(source);
+    }
+}
+
+#[cfg(target_endian = "little")]
+fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8]) {
+    copy_plane(
+        stilra_sys::memory::pixel_bytes_mut(words),
+        stride,
+        area,
+        codes,
+    );
+}
+
+#[cfg(target_endian = "big")]
+fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8]) {
+    let width = area.width as usize;
+    let stride = stride / 4;
+    let start = area.y as usize * stride + area.x as usize;
+
+    for (row, source) in words[start..]
+        .chunks_mut(stride)
+        .zip(codes.chunks_exact(width * 4))
+    {
+        for (word, code) in row[..width].iter_mut().zip(source.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(*code);
+        }
     }
 }

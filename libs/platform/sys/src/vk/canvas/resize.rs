@@ -19,7 +19,7 @@ impl Canvas {
         self.capture = None;
         self.capture_codes = None;
         self.capture_ready = false;
-        self.codes_recorded = false;
+        self.capture_codes_area = None;
 
         Ok(true)
     }

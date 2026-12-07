@@ -70,7 +70,7 @@ pub struct Canvas {
     pub(super) capture_area: Option<Area>,
     pub(super) capture_ready: bool,
     pub(super) capture_codes: Option<Staging>,
-    pub(super) codes_recorded: bool,
+    pub(super) capture_codes_area: Option<Area>,
 }
 
 impl Canvas {
@@ -94,7 +94,7 @@ impl Canvas {
             capture_area: None,
             capture_ready: false,
             capture_codes: None,
-            codes_recorded: false,
+            capture_codes_area: None,
         })
     }
 
@@ -143,7 +143,7 @@ impl Canvas {
         self.slot.begin()?;
         self.capture_area = None;
         self.capture_ready = false;
-        self.codes_recorded = false;
+        self.capture_codes_area = None;
 
         for id in self.created.drain(..) {
             self.textures.remove(&id);
