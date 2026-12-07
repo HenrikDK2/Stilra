@@ -20,7 +20,7 @@ Apply these principles to every surface. Cite them by name in reviews. Visual re
 - **Hit targets** include the visible control and its padding. Give resizable header edges a subtle visible divider at rest, a wider hit area and a stronger cue on hover or drag. Dragging a divider preserves sort order.
 - **Gesture cancellation** lets users press a button, move outside and release without activating it. Once a drag starts, suppress the underlying click. Clear pressed state when the gesture ends or is interrupted.
 - **Selection and focus** keep the current selection visible as the pointer moves. Distinguish hover, keyboard focus and selection when they coincide.
-- **Pixel snapping** keeps strokes uniform and unclipped on every side, including at 1.15×.
+- **Outlines and pixel snapping** use the same theme color and stroke weight for equivalent edges. Match new dividers to nearby outlines and keep strokes uniform and unclipped, including at 1.15×.
 - **Content-fit sizing** fits surfaces to whole rows or tiles and avoids excess empty space.
 - **Keyboard navigation** reaches every action in reading order. Keep focus visible and restore it to the opener after dismissal.
 - **Accessible feedback** pairs meaningful color changes with shape, icon or text. Check contrast on light, dark and textured backdrops, including translucent surfaces.
