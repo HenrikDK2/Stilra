@@ -195,4 +195,12 @@ def verify(capture, cases, startup_ns):
             for row in joins
         ), joined
 
+        if "osd-power" in cases:
+            assert any(
+                row["origin"]["kind"] == "service:overlay-show"
+                and row["origin"]["args"].get("component") == "osd"
+                and row["target"]["kind"] == "surface-presented"
+                for row in joins
+            ), joined
+
     print("profile services " + ", ".join(sorted(expected)), flush=True)
