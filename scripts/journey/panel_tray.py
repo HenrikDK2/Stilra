@@ -6,7 +6,7 @@ from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_retur
 from jeepney.io.blocking import open_dbus_connection
 
 from files_cases import click
-from visuals import assert_opaque_menu, frost_backdrop
+from visuals import deadline, frost_backdrop, opaque_menu
 
 
 ITEM = "/StatusNotifierItem"
@@ -184,7 +184,7 @@ def tray(desktop):
     # The journey's installed desktop apps have no StatusNotifierItem service.
     # Use the same private-bus peer transport as the other service interactions.
     with (
-        nullcontext() if desktop.shot else frost_backdrop(desktop),
+        nullcontext() if desktop.shot else frost_backdrop(desktop) as backdrop,
         closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection,
     ):
         register(connection)
@@ -218,11 +218,9 @@ def tray(desktop):
             )
             return
 
-        area = (90, y - 10, 200, 20)
-        opened = desktop.until_frame(
-            lambda frame: frame.crop(*area).max_difference(shown.crop(*area)) > 30,
-        )
-        assert_opaque_menu(opened, shown, y)
+        with deadline("tray menu did not cover both stripes with opaque padding"):
+            desktop.until_frame(lambda frame: opaque_menu(frame, backdrop, y))
+
         # The menu anchors to the tile's top edge, above the first row.
         row_y = y + 20
         click(desktop, 140, row_y)

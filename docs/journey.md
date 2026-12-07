@@ -63,6 +63,8 @@ It opens Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications,
 battery and media from their rail indicators and checks that each drawer fits
 only that section. It switches sections, dismisses one with a second click and
 opens the full dashboard from a section with both the chevron and Super+S.
+It waits for each Escape dismissal before opening the next section and checks
+that tray menu padding fully covers both light and dark wallpaper stripes.
 It clears a notification from the rail's notification section. It clicks
 play/pause in the media section and checks that the private MPRIS player reports
 Paused, then clicks the card body to focus the matching window on another workspace.
