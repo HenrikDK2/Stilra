@@ -58,6 +58,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Dock supports end drops, persists pins and shows compact live window previews.
 - Raising a floating window repaints its overlap on hover and Alt+Tab. Paseo-specific layout remains unverified.
 - Tray buttons open individual dashboard sections. Chevron and Super+S open the full dashboard.
 - Callback-only presentation pacing lets ready redraws reach the same refresh. Direct DRM confirmation remains pending.

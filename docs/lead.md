@@ -53,9 +53,10 @@ Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
 - Awaiting revision: center the Shift+Tab grid, visibly blur the scene, enlarge previews for fewer workspaces, support click and show smooth transitions. Prior clip: `/tmp/workspace-switch-preview-mockup/shift-tab-overview-review.mp4`.
-- Awaiting revision: screenshot tool opens with Region, Fullscreen, Window and all capture options visible. Group controls by purpose and show each mode through Save or Edit. Owner superseded the Region-only storyboard `/tmp/stilra-shot/screenshot-region-save-storyboard.png`.
+- Awaiting owner decision: Region, Fullscreen and Window capture flow, `/tmp/stilra-shot/screenshot-redesign-storyboard.png`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
-- Awaiting final owner approval: built compact panel previews, panel-pin-previews/.target/preview-grid-1-grid.png at 5cd6b6918.
+- Approved and merged: built compact panel previews at 5cd6b6918.
+- Queued for final review: Files sidebar, Empty Trash and Open With at 92cb9e71f. Evidence in /tmp/files-zoom-sidebar-92cb9e71f.log.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.

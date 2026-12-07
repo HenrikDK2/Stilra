@@ -17,6 +17,7 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 - **Typography**: regular-weight Inter, no fallback fonts, no heavy bold. Glyph baselines snap to whole pixels.
 - **Iconography**: shared vector icon set only. No Unicode or tofu glyphs as icons.
 - **Affordance and signifiers**: make actions recognizable at rest and on selected rows. Match chevrons to opening direction. Use keyboard-only focus rings and exercise every visible control.
+- **Pointer feedback**: every enabled button, including icon, toolbar and row actions, transitions smoothly on hover, press, release and exit. Use the pointing-hand cursor across its full hit area and restore the appropriate cursor on exit or disable. Disabled controls stay inert. Verify visible feedback and cursor changes with real pointer input.
 - **Pixel snapping**: outlines, rounded rects and insets snap to physical pixels at every scale, 1.15 included. Strokes stay uniform on all sides, and nothing clips.
 - **Content-fit sizing**: surfaces size to their content in whole units, such as whole rows of tiles. No big empty boxes, and no partly cut items in the initial view.
 
