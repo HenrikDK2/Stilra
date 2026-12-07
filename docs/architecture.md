@@ -107,6 +107,7 @@ libs/                shared libraries
       src/widgets/badge.rs  themed status labels, readouts, counts and fallback initials
       src/widgets/calendar_day.rs  day cell with today, selection and adjacent-month states
       src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
+      src/widgets/destination_dialog.rs  compact folder destination dialog and action bounds
       src/widgets/dock_mark.rs  running, minimized and focused dock marks
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
