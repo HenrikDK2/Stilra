@@ -34,6 +34,14 @@ def open_tray_section(desktop, x, from_bottom, min_height, max_height):
     )
 
 
+def dismiss_with_escape(desktop, closed, name):
+    with deadline(f"Escape did not close the {name}"):
+        desktop.until_frame(
+            lambda shot: shot.crop(*DRAWER).max_difference(closed) <= 12,
+            trigger=lambda: desktop.key("Escape"),
+        )
+
+
 def tray_sections(desktop, closed):
     sections = (
         ("Wi-Fi", 22, 224, 155, 375),
@@ -52,11 +60,7 @@ def tray_sections(desktop, closed):
         with deadline(f"the {name} rail button did not open only its section"):
             open_tray_section(desktop, x, from_bottom, min_height, max_height)
 
-        with deadline(f"Escape did not close the {name} section"):
-            desktop.until_frame(
-                lambda shot: shot.crop(*DRAWER).max_difference(closed) <= 12,
-                trigger=lambda: desktop.key("Escape"),
-            )
+        dismiss_with_escape(desktop, closed, f"{name} section")
 
     desktop.step("switch between rail sections and dismiss by clicking the same button")
     open_tray_section(desktop, 50, 140, 50, 67)
@@ -71,5 +75,4 @@ def tray_sections(desktop, closed):
         desktop.step(f"open the full dashboard from a section with {entry}")
         open_tray_section(desktop, 50, 140, 50, 67)
         desktop.until_frame(lambda shot: shot.pixel(94, 640) != WALLPAPER, trigger=trigger)
-        desktop.key("Escape")
-        desktop.golden(DRAWER, closed, tolerance=12)
+        dismiss_with_escape(desktop, closed, f"dashboard opened with {entry}")

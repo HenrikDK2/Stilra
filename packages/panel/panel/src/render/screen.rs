@@ -157,6 +157,7 @@ impl Screen {
         }
 
         let resize = self.drawer.is_some() != view.is_some();
+        self.tip_hovered(None);
         self.answer_pairing(false);
         self.detail = None;
         self.drawer = view;
