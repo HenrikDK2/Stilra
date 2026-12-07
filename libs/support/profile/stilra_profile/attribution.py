@@ -249,7 +249,14 @@ def write_evidence(directory, events, frames, capture, *, coverage=None):
     if not capture.get("boot_id") or not capture.get("capture_id"):
         return
 
-    process = {key: capture[key] for key in ("pid", "process_start_ticks") if key in capture}
+    process = {
+        key: value
+        for key, value in (
+            ("pid", capture.get("wm_pid", capture.get("pid"))),
+            ("process_start_ticks", capture.get("process_start_ticks")),
+        )
+        if value is not None
+    }
     records = [
         {
             "kind": "input-response",

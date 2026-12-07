@@ -3,6 +3,13 @@
 
 def verify(desktop, result, frames):
     desktop.step("attribute terminal input and displayed surface generations")
+    evidence = next(
+        (row for row in result["evidence"]["accepted"] if row["file"] == "frames.evidence.json"),
+        None,
+    )
+    assert evidence is not None, result["evidence"]
+    assert evidence["coverage"]["input"] == result["coverage"]["frames"], evidence
+    assert evidence["coverage"]["presentation"]["status"] == "unavailable", evidence
     response = result["attribution"]["input_response"]
     stages = response["stages"]
     end_to_end = stages["dispatch_to_present_ns"]

@@ -169,6 +169,7 @@ libs/                shared libraries
       stilra_profile/contract.py  profiler evidence reader and coverage predicate
       stilra_profile/compare.py  paired profile diff and gate
       stilra_profile/evidence.py  capture identity and exit spool ingestion
+      stilra_profile/frame_evidence.py  collector registration and coverage for frame attribution
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
