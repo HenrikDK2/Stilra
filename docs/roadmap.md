@@ -58,6 +58,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Tray buttons open individual dashboard sections. Chevron and Super+S open the full dashboard.
+- Callback-only presentation pacing lets ready redraws reach the same refresh. Direct DRM confirmation remains pending.
 - Window management and input: tiling, floating, drag previews, animations, focus policies, gestures, tablet, touchscreen, IME and XWayland.
 - Outputs and color: per-output workspaces, scale, transforms, hotplug, nested outputs, HDR, calibration, ICC and night light.
 - Rendering and KMS: software default, Vulkan effects, DMA-BUF, explicit sync, scanout, plane targets and device-loss fallback.

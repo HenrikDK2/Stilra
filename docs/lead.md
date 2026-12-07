@@ -56,7 +56,7 @@ Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
 - Awaiting revision: workspace switcher must show all workspace previews together over the frosted scene. Desktop-plus-label mockup superseded.
-- Held: screenshot Save awaits toolkit-rendered replacement.
+- Awaiting revision: screenshot tool opens with Region, Fullscreen, Window and all capture options visible. Group controls by purpose and show each mode through Save or Edit. Owner superseded the Region-only storyboard `/tmp/stilra-shot/screenshot-region-save-storyboard.png`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
