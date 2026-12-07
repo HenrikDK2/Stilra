@@ -6,6 +6,22 @@ use super::{super::App, COLUMNS};
 pub(in crate::app) const DETAILS_TEXT: Style = Style::new(12, 450);
 pub(in crate::app) const KIND_NAMES: [&str; 4] = ["Folder", "File", "Link", "Other"];
 pub(in crate::app) const DEFAULT_DETAILS_WIDTHS: [i32; 3] = [72, 96, 44];
+pub(in crate::app) const MIN_DETAILS_WIDTHS: [i32; 4] = [72, 44, 66, 42];
+
+pub(in crate::app) fn parse_widths(value: &str) -> Option<[i32; 4]> {
+    let mut values = value.split_whitespace();
+    let mut widths = MIN_DETAILS_WIDTHS;
+
+    for (width, minimum) in widths.iter_mut().zip(MIN_DETAILS_WIDTHS) {
+        *width = values.next()?.parse().ok()?;
+
+        if !(minimum..=i32::from(u16::MAX)).contains(width) {
+            return None;
+        }
+    }
+
+    values.next().is_none().then_some(widths)
+}
 
 pub(in crate::app) struct DetailsState {
     pub widths: [i32; 3],

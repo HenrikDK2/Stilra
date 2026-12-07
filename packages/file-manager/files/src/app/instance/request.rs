@@ -92,6 +92,10 @@ impl WindowRequests {
         self.shared.preferences().remember(key, value);
     }
 
+    pub fn remember_details_widths(&self, widths: [i32; 4]) {
+        self.shared.preferences().remember_details_widths(widths);
+    }
+
     pub fn open(&self, path: PathBuf) {
         self.shared
             .0

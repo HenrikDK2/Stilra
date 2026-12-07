@@ -148,13 +148,20 @@ impl App {
     }
 
     fn relayout(&mut self) {
+        let previous = self.layout;
         self.layout = Layout::new(
             self.view_size,
             self.sidebar.width,
             self.settings.grid,
             self.details.widths,
+            self.settings.details_widths,
             self.picker.as_ref().map(picker::Picker::mode),
         );
+
+        if self.layout.columns != previous.columns || self.layout.details != previous.details {
+            self.cancel_details_gesture();
+        }
+
         self.list.scroll = self.list.scroll.clamp(
             0,
             self.layout

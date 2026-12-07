@@ -23,6 +23,7 @@ pub(super) struct Settings {
     pub grid: Grid,
     pub animations: Animations,
     pub sort: Sort,
+    pub details_widths: Option<[i32; 4]>,
     pub hidden: bool,
     pub single_click: bool,
     pub translucent: bool,
@@ -75,6 +76,7 @@ impl Settings {
             grid: Grid::default(),
             animations: Animations::On,
             sort: Sort::default(),
+            details_widths: None,
             hidden: false,
             single_click: false,
             translucent: false,
@@ -223,6 +225,14 @@ impl Settings {
             "translucent" => &mut self.translucent,
             "folders-first" => &mut self.sort.folders_first,
             "sort" => return self.sort(value),
+            "details-widths" => {
+                let Some(widths) = super::list::parse_widths(value) else {
+                    return false;
+                };
+
+                self.details_widths = Some(widths);
+                return true;
+            }
             "compress-format" => {
                 let Some(format) = ArchiveFormat::parse(value) else {
                     return false;

@@ -1,3 +1,4 @@
+mod details;
 mod item_click;
 mod keys;
 mod pointer;
@@ -24,6 +25,8 @@ pub(super) struct Input {
     pub(super) at: (i32, i32),
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
+    details_gesture: Option<details::Gesture>,
+    details_cursor: Option<stilra_app::wl::cursor_shapes::wp_cursor_shape_device_v1::Shape>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
     pub(super) scroll_rest: f64,

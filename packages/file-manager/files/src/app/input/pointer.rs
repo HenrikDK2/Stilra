@@ -2,14 +2,17 @@ use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 use stilra_sys::time::monotonic_ns;
 
 use super::super::{
-    App, bindings::Action, grid::Zoom, list::COLUMNS, menu::MenuKind, navigation::Direction,
-    paint::ScrollPaint,
+    App, bindings::Action, grid::Zoom, menu::MenuKind, navigation::Direction, paint::ScrollPaint,
 };
 
 const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
+        if self.details_pointer(event) {
+            return;
+        }
+
         if self.pending_menu.is_some()
             && matches!(event, PointerEvent::Button { pressed: true, .. })
         {
@@ -61,7 +64,7 @@ impl App {
         }
     }
 
-    fn hover(&mut self, hovered: Option<usize>) {
+    pub(super) fn hover(&mut self, hovered: Option<usize>) {
         if hovered == self.list.hovered {
             return;
         }
@@ -238,8 +241,6 @@ impl App {
             }
 
             self.damage.add(self.layout.sidebar);
-        } else if self.layout.columns.contains(x, y) {
-            self.column_click(x, y);
         } else if let Some(index) = row {
             self.click_row(index);
         } else if self.layout.items.contains(x, y) {
@@ -289,16 +290,6 @@ impl App {
                     self.window.role.toplevel()._move(seat, self.seat.serial());
                 }
             }
-        }
-    }
-
-    fn column_click(&mut self, x: i32, y: i32) {
-        if let Some(((column, _), _)) = COLUMNS
-            .into_iter()
-            .zip(self.layout.fields(self.layout.columns))
-            .find(|(_, area)| area.contains(x, y))
-        {
-            self.sort_by(column);
         }
     }
 

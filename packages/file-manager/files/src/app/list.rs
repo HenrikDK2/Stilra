@@ -12,7 +12,10 @@ use super::layout::Layout;
 
 mod details;
 
-pub(super) use details::{DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, details_widths};
+pub(super) use details::{
+    DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, MIN_DETAILS_WIDTHS, details_widths, parse_widths,
+};
+
 use details::{DETAILS_TEXT, KIND_NAMES};
 
 pub(super) const COLUMNS: [(Column, &str); 4] = [
