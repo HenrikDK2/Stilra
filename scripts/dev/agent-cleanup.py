@@ -31,7 +31,6 @@ from agent_cleanup_state import (
     preserve,
     require,
     retained_paths,
-    settled_agent,
     under,
     workspace_rows,
     worktrees,
@@ -116,28 +115,6 @@ def verify(branch, sha, tested):
             save(ref, record)
 
     git("update-ref", "-d", pending, sha)
-
-
-def adopt(branch, sha):
-    ref = RECORD + branch
-    record = load(ref)
-    tested = record["tested"] if record["evidence"] is None else sha
-
-    if (
-        record["sha"] != sha
-        or oid("refs/heads/" + branch) != sha
-        or oid(HANDOFF + branch)
-        or not tested
-        or not ancestor(sha, tested)
-        or not ancestor(tested, MAIN)
-        or record["generation"] is not None
-        or record.get("cancelled")
-        or record["archiving"]
-    ):
-        raise ValueError("adoption requires a verified assignment with missing prompt history")
-
-    record["settled"] = settled_agent(Path(record["path"]), record)
-    save(ref, record)
 
 
 def cleanup(ref, record, snapshot, storage):
@@ -360,10 +337,6 @@ def main(command, *args):
             sweep("sweep", common)
         elif command in ("sweep", "list", "apply"):
             sweep(command, common)
-        elif command == "adopt":
-            branch, sha = args
-            adopt(branch, git("rev-parse", "--verify", sha + "^{commit}"))
-            sweep("sweep", common)
         else:
             raise ValueError(f"unknown command {command}")
 
