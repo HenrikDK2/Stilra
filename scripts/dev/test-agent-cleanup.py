@@ -23,10 +23,16 @@ SOURCE = Path(__file__).resolve().parents[2]
 
 
 def exercise(private):
-    review_leads = runpy.run_path(str(SOURCE / "scripts/dev/session-digest.py"))["review_leads"]
+    digest = runpy.run_path(str(SOURCE / "scripts/dev/session-digest.py"))
+    review_leads, failure_cause = digest["review_leads"], digest["failure_cause"]
     gap = {"type": "assistant_message", "text": "Not covered: restart with explicit config"}
     ready = {"type": "assistant_message", "text": "Merge ready"}
     assert review_leads([gap, gap, ready]) == [(gap["text"], 2)]
+    hook = (
+        'PreToolUse:Bash hook error: [python3 "scripts/hooks/token-guard.py"]: Blocked: sleep. Use'
+    )
+    assert failure_cause({"content": hook}) == "token-guard: sleep"
+    assert failure_cause(None) == "command exit"
     repo = private / "project"
     command("git", "init", "-q", "-b", "main", str(repo))
 

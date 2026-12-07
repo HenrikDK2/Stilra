@@ -60,9 +60,21 @@ def show_leads(items, limit=None):
         print(f"Review lead [{index}] {line}")
 
 
+def failure_cause(error):
+    """Group failures so repeated guard blocks point at an instruction gap."""
+    text = error.get("content", "") if isinstance(error, dict) else str(error or "")
+    hook = re.search(r"hooks/([\w-]+)\.py.*?Blocked: ([^.]+)", text, re.S)
+
+    if hook:
+        return f"{hook[1]}: {hook[2]}"
+
+    return compact(re.sub(r"</?tool_use_error>", "", text))[:60] or "command exit"
+
+
 def summarize(items):
     tools = Counter()
     gates, failures, handoffs = [], [], []
+    causes = Counter()
     messages = []
 
     for index, event in enumerate(items, 1):
@@ -85,6 +97,7 @@ def summarize(items):
 
         if event.get("status") == "failed" or event.get("error"):
             failures.append(index)
+            causes[failure_cause(event.get("error"))] += 1
 
         if re.search(r"\bjust\s+handoff-(ready|review)\b", command):
             handoffs.append(index)
@@ -97,6 +110,9 @@ def summarize(items):
         ("handoff commands", handoffs),
     ):
         print(f"{label}: {len(numbers)}" + (f" (entries {sample(numbers)})" if numbers else ""))
+
+    if causes:
+        print(f"failure causes: {causes.most_common(4)}")
 
     if messages:
         index, message = messages[-1]

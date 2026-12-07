@@ -20,7 +20,8 @@ command = json.load(sys.stdin).get("tool_input", {}).get("command", "")
 if CAT_TO_FILE.search(command) or PYTHON_WRITER.search(command):
     print(
         "Blocked: heredoc file rewrite. Use Edit(file_path, old_string, new_string) for "
-        "changes or Write(file_path, content) for new files; Codex uses apply_patch "
+        "changes after a ranged Read (offset/limit) of the target lines, or Write(file_path, "
+        "content) for new files; Codex uses apply_patch "
         "(AGENTS.md Tokens).",
         file=sys.stderr,
     )
