@@ -3,6 +3,7 @@ use crate::{
     popup::{Control, Detail},
 };
 
+use stilra_ui::widgets::Slider;
 use stilra_wlclient::{
     BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
     wayland_client::protocol::wl_surface::WlSurface,
@@ -216,8 +217,8 @@ impl State {
             if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
                 let control = crate::drawer::CONTROLS[index];
                 let row = screen.drawer_layout().controls[index];
-                let track = crate::drawer::slider_track(row, crate::drawer::has_chevron(control));
-                let percent = stilra_ui::widgets::Slider::percent_at(track, x as i32);
+                let track = Slider::control_track(row, crate::drawer::has_chevron(control));
+                let percent = Slider::percent_at(track, x as i32);
 
                 if percent != last {
                     screen.slider_drag = Some((index, percent));
@@ -252,10 +253,7 @@ impl State {
 
             if screen.drawer.is_some()
                 || screen.app_menu.is_some()
-                || matches!(
-                    screen.detail,
-                    Some(Detail::Calendar | Detail::Live | Detail::Status(Control::Media))
-                )
+                || matches!(screen.detail, Some(Detail::Calendar | Detail::Live))
             {
                 return;
             }
@@ -315,12 +313,7 @@ fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
         }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
             if let Some(control) = Control::from_icon(indicator.icon) {
-                if control == Control::Media {
-                    screen.set_drawer(None);
-                    screen.detail = Some(Detail::Status(control));
-                } else {
-                    screen.open_from_rail(control);
-                }
+                screen.open_from_rail(control);
             }
 
             return;

@@ -4,12 +4,7 @@
 use super::SurfaceKey;
 use stilra_wlclient::{BUTTON_LEFT, BUTTON_RIGHT, PointerEvent};
 
-use crate::{
-    State,
-    popup::{Control, Detail},
-    rail_actions::RailAction,
-    widgets::Kind,
-};
+use crate::{State, popup::Detail, rail_actions::RailAction, widgets::Kind};
 
 /// Scroll distance in logical pixels that makes one step; one wheel notch exceeds it.
 const SCROLL_STEP: f64 = 10.;
@@ -112,11 +107,6 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
         Some(Detail::Live) => {
             screen.detail = None;
             return matches!(kind, Some(Kind::Live(_)));
-        }
-        Some(Detail::Status(Control::Media)) if screen.drawer.is_none() => {
-            screen.detail = None;
-            return matches!(kind, Some(Kind::Status(indicator))
-                if Control::from_icon(indicator.icon) == Some(Control::Media));
         }
         _ => {}
     }

@@ -19,9 +19,7 @@ mod tiles;
 pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
 pub use expand::Expand;
 pub use header::Header;
-pub use layout::{
-    CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
-};
+pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split};
 
 pub use slider_keys::SliderKey;
 
@@ -47,6 +45,7 @@ pub enum Command {
     CardMute(crate::details::LevelTarget, bool),
     /// Media card button.
     Transport(panel_media::Transport),
+    FocusPlayer,
 }
 
 impl Command {
@@ -64,6 +63,7 @@ impl Command {
             Self::CardLevel(..) => "set-device-level",
             Self::CardMute(..) => "mute-device",
             Self::Transport(_) => "media-transport",
+            Self::FocusPlayer => "focus-media-player",
         }
     }
 }
@@ -213,6 +213,9 @@ impl crate::Screen {
         match zone {
             Some(Zone::Chevron) => self.drawer_detail(index),
             Some(Zone::Transport(button)) => self.commands.push(Command::Transport(button)),
+            None | Some(Zone::Body) if control == Control::Media => {
+                self.commands.push(Command::FocusPlayer);
+            }
             Some(Zone::Track(percent)) => {
                 self.slider_drag = Some((index, percent));
                 self.commands.push(Command::Level(control, percent));
@@ -311,7 +314,7 @@ impl crate::Screen {
 
         Some(Hit {
             index,
-            zone: layout.zone(index, x),
+            zone: layout.zone(index, x, y),
         })
     }
 

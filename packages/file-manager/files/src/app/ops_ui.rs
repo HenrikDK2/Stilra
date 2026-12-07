@@ -16,7 +16,7 @@ use std::{
 
 use files_ops::fileops::{Answer, Job, Kind, Notice, Progress, clipboard::Selection};
 
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{Brush, Rect, widgets::Badge};
 
 use super::{App, bindings::Action, layout::Layout};
 use dialog::Dialog;
@@ -339,8 +339,7 @@ impl Operations {
             } else {
                 format!("{} · {} queued", active.label, self.waiting.len())
             };
-            brush.painter.fill(pill, 8, brush.theme.soft);
-            brush.caption(&label, Style::new(12, 550), pill, brush.theme.accent_text);
+            Badge::status(pill, &label).paint(brush);
         }
 
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {

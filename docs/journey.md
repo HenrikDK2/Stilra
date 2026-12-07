@@ -46,6 +46,9 @@ It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
 It checks that frost softens striped wallpaper across every rail column at scale 1.15.
+It opens Quick Settings from the rail media indicator, clicks play/pause on the
+media card and checks that the private MPRIS player reports Paused. It clicks
+the card body and checks that the matching window gains focus on another workspace.
 It launches foot from the dock and closes it after restarting the panel.
 It hovers a dock app with two GTK windows
 on separate workspaces, checks both preview frames and the absence of a share
@@ -173,6 +176,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/openvpn-secret-loop` | polkit |
 | `bug/prompt-surface-size` | polkit |
 | `bug/nm-prompt-fields` | polkit |
+| VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
+| VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
 | `bug/polkit-fractional-footer` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |

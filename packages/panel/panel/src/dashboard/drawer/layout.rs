@@ -2,10 +2,13 @@ use super::tiles::{MEDIA, SLIDERS, TOGGLES, Tiles};
 use super::{CONTROLS, Zone};
 use crate::popup::Control;
 use panel_media::Transport;
-use stilra_ui::{Rect, widgets::Slider};
+use stilra_ui::{
+    Rect,
+    widgets::{SettingsTile, Slider},
+};
 
 /// Right end of a split tile and of the volume row that opens the detail card.
-pub const CHEVRON_ZONE: i32 = 36;
+const CHEVRON_ZONE: i32 = SettingsTile::CHEVRON_WIDTH;
 
 /// Rows that open a detail card under them.
 pub fn has_chevron(control: Control) -> bool {
@@ -25,38 +28,6 @@ pub fn is_split(control: Control) -> bool {
     matches!(
         control,
         Control::Wifi | Control::Ethernet | Control::Vpn | Control::Bluetooth
-    )
-}
-
-/// Width of one media transport button.
-const TRANSPORT_WIDTH: i32 = 30;
-
-/// Previous, play or pause, and next buttons at the right edge of the media card.
-pub fn media_buttons(row: Rect) -> [Rect; 3] {
-    let left = row.x + row.width - 10 - 3 * TRANSPORT_WIDTH;
-
-    std::array::from_fn(|button| {
-        Rect::new(
-            left + button as i32 * TRANSPORT_WIDTH,
-            row.y + (row.height - TRANSPORT_WIDTH) / 2,
-            TRANSPORT_WIDTH,
-            TRANSPORT_WIDTH,
-        )
-    })
-}
-
-/// Start of a slider track: right of the icon button.
-const TRACK_LEFT: i32 = 44;
-
-/// The draggable track of a slider row: after the icon, before the chevron if any.
-pub fn slider_track(row: Rect, chevron: bool) -> Rect {
-    let right = if chevron { CHEVRON_ZONE + 14 } else { 14 };
-
-    Rect::new(
-        row.x + TRACK_LEFT,
-        row.y + row.height / 2 - 3,
-        row.width - TRACK_LEFT - right,
-        6,
     )
 }
 
@@ -159,8 +130,8 @@ impl Layout {
         self.controls.iter().position(|rect| rect.contains(x, y))
     }
 
-    /// The part of control `index` that a click at column `x` lands on.
-    pub fn zone(&self, index: usize, x: i32) -> Zone {
+    /// The part of control `index` that a click at `(x, y)` lands on.
+    pub fn zone(&self, index: usize, x: i32, y: i32) -> Zone {
         let rect = self.controls[index];
         let control = CONTROLS[index];
         let right_end = x >= rect.x + rect.width - CHEVRON_ZONE;
@@ -174,21 +145,20 @@ impl Layout {
         }
 
         if control == Control::Media {
-            let [previous, toggle, next] = media_buttons(rect);
-
-            return match x {
-                x if x >= next.x => Zone::Transport(Transport::Next),
-                x if x >= toggle.x => Zone::Transport(Transport::PlayPause),
-                x if x >= previous.x => Zone::Transport(Transport::Previous),
-                _ => Zone::Body,
-            };
+            return SettingsTile::transport_bounds(rect)
+                .into_iter()
+                .zip([Transport::Previous, Transport::PlayPause, Transport::Next])
+                .find_map(|(button, action)| {
+                    button.contains(x, y).then_some(Zone::Transport(action))
+                })
+                .unwrap_or(Zone::Body);
         }
 
         if !SLIDERS.contains(&index) {
             return Zone::Body;
         }
 
-        let track = slider_track(rect, has_chevron(control));
+        let track = Slider::control_track(rect, has_chevron(control));
 
         if x < track.x {
             Zone::Icon

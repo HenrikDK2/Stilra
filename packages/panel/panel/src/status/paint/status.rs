@@ -6,9 +6,8 @@ use crate::{
     widgets::{Colors, status::GLYPH},
 };
 
-use stilra_color::Rgba;
 use stilra_raster::IconKind;
-use stilra_ui::Rect;
+use stilra_ui::{Rect, widgets::Badge};
 
 impl Painter<'_> {
     /// One status cell. `drawer_open` flips the chevron.
@@ -29,12 +28,7 @@ impl Painter<'_> {
         self.icon(index, glyph, rect, GLYPH, colors.icon);
 
         if indicator.badge.is_some() {
-            self.indicator_dot(rect, colors.detail);
+            Badge::attention(&mut self.ui, rect, colors.detail);
         }
-    }
-
-    pub(super) fn indicator_dot(&mut self, cell: Rect, color: Rgba) {
-        let dot = Rect::new(cell.right() - 6, cell.y + 2, 5, 5);
-        self.round(dot, 3, color, 0);
     }
 }

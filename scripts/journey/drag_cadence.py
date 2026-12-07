@@ -17,7 +17,7 @@ OUTPUT_PIXELS = 5120 * 1440
 
 
 @contextmanager
-def held_drag(desktop, button, start):
+def held_drag(desktop, button, start, *, modifier=True):
     with subprocess.Popen(
         ["wm-bench", "pointer"],
         env=desktop.env,
@@ -34,7 +34,12 @@ def held_drag(desktop, button, start):
             return int(pointer.stdout.readline())
 
         x, y = start
-        send(f"drag {button} {x} {y}")
+
+        if modifier:
+            send(f"drag {button} {x} {y}")
+        else:
+            send(f"move {x} {y}")
+            send(f"button {button} down")
 
         try:
             yield send

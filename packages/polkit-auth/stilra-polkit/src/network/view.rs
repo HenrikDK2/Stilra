@@ -8,6 +8,10 @@ use stilra_ui::{
 };
 
 impl Dialog {
+    pub(super) fn heading(size: Size) -> Rect {
+        Rect::new(20, 20, (size.width as i32 - 40).max(0), 44)
+    }
+
     pub(super) fn size(&self) -> Size {
         let height = 152
             + FIELD_HEIGHT * self.edit_count() as i32
@@ -25,7 +29,8 @@ impl Dialog {
         panel.paint_bordered(brush);
         let row = |top, height| Rect::new(20, top, (size.width as i32 - 40).max(0), height);
         let theme = brush.theme;
-        DialogHeading::new(self.icon, self.title, &self.connection).paint(brush, row(20, 44));
+        DialogHeading::new(self.icon, self.title, &self.connection)
+            .paint(brush, Self::heading(size));
         let mut top = 72;
         let mut index = 0;
         let mut controls = self.controls.borrow_mut();

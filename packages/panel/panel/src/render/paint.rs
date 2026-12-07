@@ -31,7 +31,7 @@ use stilra_raster::IconKind;
 use stilra_ui::{
     Brush, Rect, Text, Theme,
     interact::State,
-    widgets::{Button, IconButton},
+    widgets::{Button, DockMark},
 };
 
 /// Rail width in logical pixels; also its exclusive zone.
@@ -108,30 +108,10 @@ impl<'a> Painter<'a> {
                 0,
             ),
             Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
-            Kind::Dock(windows) if windows.count > 0 => {
-                let all_minimized = windows.minimized == windows.count;
-
-                let h = if windows.focused || all_minimized {
-                    20
-                } else {
-                    6
-                };
-                self.round(
-                    Rect::new(1, rect.y + (rect.height - h) / 2, 3, h),
-                    2,
-                    colors.icon,
-                    i32::from(all_minimized),
-                );
-
-                if windows.count > 1 {
-                    self.round(
-                        Rect::new(1, rect.y + rect.height / 2 - 9, 3, 4),
-                        2,
-                        colors.detail,
-                        0,
-                    )
-                }
-            }
+            Kind::Dock(windows) => DockMark::new(rect, windows.count)
+                .minimized(windows.minimized)
+                .focused(windows.focused)
+                .paint(&mut self.ui, colors.icon, colors.detail),
             Kind::Status(indicator) => {
                 self.status_cell(index, rect, indicator, colors, drawer_open);
             }
@@ -210,7 +190,7 @@ impl<'a> Painter<'a> {
             );
 
             let tile = if indicator {
-                IconButton::flat_tile(rect).fill(colors.fill)
+                Button::flat_tile(rect).fill(colors.fill)
             } else {
                 Button::tile(rect, colors.fill).radius(radius)
             };
@@ -233,7 +213,7 @@ impl<'a> Painter<'a> {
                     rect.offset(0, glow.as_ref().map_or(0, |glow| glow.icon_y())),
                 ),
                 (&mut content.icons, &mut content.text),
-                colors.icon,
+                (theme, colors.icon),
                 launching.map(|(launches, _)| launches),
             );
 

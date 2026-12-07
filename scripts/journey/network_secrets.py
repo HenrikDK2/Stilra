@@ -29,8 +29,8 @@ ITEM = "/org/freedesktop/secrets/collection/default/item"
 
 
 def prompt_frame(desktop, before, height, *, frost=False):
-    # Bound the centered layer at 1.15 scale, including rounding at the edges.
-    top = 540 - round(height * 1.15 / 2) - 2
+    # Allow for the compositor border and rounding at 1.15 scale.
+    top = 540 - round(height * 1.15 / 2) - 5
     bottom = 1080 - top
     footer = (760, bottom - 45, 400, 18)
     idle = before.crop(*CENTER)
@@ -40,8 +40,8 @@ def prompt_frame(desktop, before, height, *, frost=False):
     for outside in (
         (736, 0, 448, top),
         (736, bottom, 448, 1080 - bottom),
-        (700, top, 36, bottom - top),
-        (1184, top, 36, bottom - top),
+        (700, top, 33, bottom - top),
+        (1187, top, 33, bottom - top),
     ):
         assert frame.crop(*outside).max_difference(before.crop(*outside)) <= 2, outside
 
@@ -148,6 +148,20 @@ def store(connection, uuid, secret):
     connection.send(new_method_return(request, "oo", (ITEM, "/")))
 
 
+def activations(connection, *, active=True):
+    request = call_from(connection, "GetManagedObjects")
+    active_path = "/" + NM.replace(".", "/") + "/ActiveConnection/1"
+    props = {
+        "Connection": ("o", PROFILE_PATH),
+        "SpecificObject": ("o", "/"),
+        "State": ("u", 1),
+    }
+    objects = {active_path: {NM + ".Connection.Active": props}} if active else {}
+    connection.send(new_method_return(request, "a{oa{sa{sv}}}", (objects,)))
+
+    return active_path
+
+
 def username_update(connection, profile, *, denied=False):
     properties = call_from(connection, "GetAll")
     assert properties.body == (NM + ".Settings.Connection",)
@@ -166,18 +180,8 @@ def username_update(connection, profile, *, denied=False):
 
     profile["vpn"] = expected["vpn"]
     connection.send(new_method_return(update, "a{sv}", ({},)))
-    active = call_from(connection, "GetManagedObjects")
-    path = NM.replace(".", "/")
-    active_path = f"/{path}/ActiveConnection/1"
-    props = {
-        "Connection": ("o", PROFILE_PATH),
-        "SpecificObject": ("o", "/"),
-        "State": ("u", 1),
-    }
-    objects = {active_path: {NM + ".Connection.Active": props}}
-    connection.send(new_method_return(active, "a{oa{sa{sv}}}", (objects,)))
 
-    return active_path
+    return activations(connection)
 
 
 def vpn_form(desktop, connection, agent, before):
@@ -238,6 +242,7 @@ def denied_identity(desktop, connection, agent, before):
 
     desktop.region((780, 626, 350, 28), red_hint)
     desktop.key("Escape")
+    activations(connection, active=False)
     assert response(connection, serial).header.fields[HeaderFields.error_name] == (
         AGENT + ".UserCanceled"
     )
@@ -264,6 +269,8 @@ def run(desktop, address, environment, baseline):
 
 
 def exercise(desktop, connection, baseline):
+    from vpn_prompt import movable_vpn
+
     desktop.step("register NetworkManager secret agent")
     register = call_from(connection, "RegisterWithCapabilities")
     assert register.body == ("org.stilra.NetworkAgent", 1)
@@ -271,6 +278,8 @@ def exercise(desktop, connection, baseline):
     owner = register.header.fields[HeaderFields.sender]
     agent = DBusAddress("/org/freedesktop/NetworkManager/SecretAgent", owner, AGENT)
 
+    movable_vpn(desktop, connection, agent)
+    desktop.golden(CENTER, baseline, tolerance=2)
     before = desktop.until_frame(lambda _: True)
     vpn_form(desktop, connection, agent, before)
     desktop.golden(CENTER, baseline, tolerance=2)
@@ -299,6 +308,7 @@ def exercise(desktop, connection, baseline):
         AGENT + ".NoSecrets"
     )
     desktop.key("Escape")
+    activations(connection, active=False)
 
     for serial in (first, duplicate):
         assert response(connection, serial).header.fields[HeaderFields.error_name] == (

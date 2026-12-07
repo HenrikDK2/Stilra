@@ -1,4 +1,4 @@
-use super::{ControlFlow, Input, Overlay, Result, Size};
+use super::{ControlFlow, Input, Overlay, Result, Role, Size, WindowDialog};
 use crate::{text_field::Credential, ui::TextEdit};
 
 type ActiveField<'a> = (&'a mut TextEdit<Credential>, bool, bool);
@@ -12,6 +12,7 @@ impl Overlay {
             bounds: None,
             wake: None,
             size: None,
+            window: None,
         }
     }
 
@@ -29,7 +30,7 @@ impl Overlay {
     }
 }
 
-/// Keyboard-exclusive menu or dialog presentation.
+/// Menu or dialog presentation.
 ///
 /// ```
 /// use stilra_app::overlay::Overlay;
@@ -41,9 +42,23 @@ pub struct Menu<'a> {
     background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
     size: Option<Size>,
+    window: Option<(&'a str, stilra_ui::Rect)>,
 }
 
 impl<'a> Menu<'a> {
+    /// Present a sized dialog as a window with normal keyboard focus.
+    /// The drag region uses logical coordinates inside the dialog.
+    ///
+    /// ```
+    /// use stilra_app::{Size, overlay::Overlay, ui::Rect};
+    /// let dialog = Overlay::dialog("connect", Size::new(384, 160))
+    ///     .movable("Connect", Rect::new(0, 0, 384, 48));
+    /// ```
+    pub fn movable(mut self, title: &'a str, drag: stilra_ui::Rect) -> Self {
+        self.window = Some((title, drag));
+        self
+    }
+
     /// Wake the update callback on external readiness. The caller handles shutdown signals.
     pub fn wake_on(mut self, fd: std::os::fd::BorrowedFd<'a>) -> Self {
         self.wake = Some(fd);
@@ -104,6 +119,27 @@ impl<'a> Menu<'a> {
         self.run_inner(model, layout, input, update, (paint, Some(field)))
     }
 
+    fn role(&self) -> Role<'a> {
+        use stilra_wlclient::{
+            LayerSurface,
+            layer::{Anchor, KeyboardInteractivity, Layer},
+        };
+        let role = LayerSurface::builder(Layer::Overlay)
+            .namespace(self.name)
+            .exclusive_zone(-1)
+            .keyboard(KeyboardInteractivity::Exclusive);
+
+        match (self.size, self.window) {
+            (Some(size), Some((title, drag))) => Role::Dialog {
+                name: self.name,
+                title,
+                dialog: WindowDialog { size, drag },
+            },
+            (Some(size), None) => Role::Layer(role.size(size)),
+            (None, _) => Role::Layer(role.anchor(Anchor::all())),
+        }
+    }
+
     fn run_inner<M, L>(
         self,
         model: &mut M,
@@ -115,23 +151,10 @@ impl<'a> Menu<'a> {
             Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
         ),
     ) -> Result<Option<u32>> {
-        use stilra_wlclient::{
-            LayerSurface,
-            layer::{Anchor, KeyboardInteractivity, Layer},
-        };
-        let role = LayerSurface::builder(Layer::Overlay)
-            .namespace(self.name)
-            .exclusive_zone(-1)
-            .keyboard(KeyboardInteractivity::Exclusive);
-        let role = match self.size {
-            Some(size) => role.size(size),
-            None => role.anchor(Anchor::all()),
-        };
-
         let look = stilra_ui::Look::load();
         let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
-            role,
+            self.role(),
             true,
             self.bounds.map(|_| background),
             self.wake,

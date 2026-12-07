@@ -19,21 +19,25 @@
 //! Toggle::new(Rect::new(8, 56, 36, 20), true).paint(&mut brush, State::default());
 //! ```
 
+mod badge;
 mod breadcrumb;
 mod brush;
 mod button;
+mod calendar_day;
 mod capacity;
 mod checkbox;
 mod choice;
 mod confirm;
+mod crop_frame;
+mod destination_dialog;
 mod dialog;
 mod dialog_controls;
 mod dialog_form;
 mod disclosure;
+mod dock_mark;
 mod drag_feedback;
 mod dropdown;
 mod form;
-mod icon_button;
 mod indicator;
 mod insert_gap;
 mod menu;
@@ -44,7 +48,9 @@ mod row;
 mod section_list;
 mod settings_group;
 mod settings_popover;
+mod settings_tile;
 mod slider;
+mod status_chip;
 mod text_field;
 #[cfg(feature = "timed")]
 mod timed_indicator;
@@ -53,24 +59,29 @@ mod tooltip;
 mod views;
 #[cfg(feature = "icons")]
 mod window_previews;
+mod workspace_preview;
 
+pub use badge::Badge;
 pub use breadcrumb::{Breadcrumb, Crumb};
 pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};
+pub use calendar_day::CalendarDay;
 pub use capacity::{capacity_bar, capacity_outline};
 pub use checkbox::Checkbox;
-pub use choice::{IconSegmented, Segmented, Tab, Tabs, segments};
+pub use choice::{Segmented, Tab, Tabs, segments};
 pub use confirm::{ConfirmDialog, Decision};
+pub use crop_frame::CropFrame;
+pub use destination_dialog::DestinationDialog;
 pub use dialog::{DialogCard, DialogFrame, progress_bar};
 pub use dialog_controls::{DialogActions, DialogHeading};
 pub use dialog_form::FormRow;
 pub use disclosure::Disclosure;
+pub use dock_mark::DockMark;
 #[cfg(feature = "icons")]
 pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight};
 pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row};
-pub use icon_button::IconButton;
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;
@@ -79,15 +90,16 @@ pub use row::Row;
 pub use section_list::SectionList;
 pub use settings_group::SettingsGroup;
 pub use settings_popover::SettingsPopover;
+pub use settings_tile::SettingsTile;
 pub use slider::Slider;
+pub use status_chip::StatusChip;
 pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
-pub use toolbar_button::ToolbarButton;
 pub use tooltip::Tooltip;
-mod toolbar_button;
 pub use views::{ColumnHeading, ListColumns, column_headers};
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;
+pub use workspace_preview::WorkspacePreview;

@@ -1,15 +1,14 @@
-//! One layer-shell overlay window with an input queue: the Wayland side shared by the
-//! indicator popup and the power menu.
+//! Shared surface, input queue and event loop for menus and dialogs.
 
 use std::error::Error;
 
-use crate::{Frost, FrostRegion, NamedView, PixelCanvas, RegionBackdrop, Runtime, SolidProtocols};
+use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, named::ViewRole};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
-use stilra_ui::{Painter, Shapes};
+use stilra_ui::Shapes;
 use stilra_wlclient::{
-    KeyEvent, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent, Scale, ScaleHandler,
-    Scaling, Seat, SeatHandler, Size, Source,
+    BUTTON_LEFT, Configure, KeyEvent, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent,
+    Scale, ScaleHandler, Scaling, Seat, SeatHandler, Size, Source, Window, XdgHandler,
     layer::{LayerBuilder, ZwlrLayerShellV1},
     wayland_client::{
         QueueHandle,
@@ -17,6 +16,7 @@ use stilra_wlclient::{
             wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm, wl_surface::WlSurface,
         },
     },
+    xdg::XdgWmBase,
 };
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -64,9 +64,26 @@ pub struct Overlay {
     input: Vec<Input>,
     clipboard: Option<crate::text_field::Clipboard>,
     pasted: Option<crate::text_field::Paste>,
+    dialog: Option<WindowDialog>,
+}
+
+#[derive(Clone, Copy)]
+struct WindowDialog {
+    size: Size,
+    drag: stilra_ui::Rect,
+}
+
+enum Role<'a> {
+    Layer(LayerBuilder<'a>),
+    Dialog {
+        name: &'a str,
+        title: &'a str,
+        dialog: WindowDialog,
+    },
 }
 
 stilra_wlclient::delegate_core!(Overlay);
+stilra_wlclient::delegate_xdg!(Overlay);
 stilra_wlclient::delegate_outputs!(Overlay);
 stilra_wlclient::delegate_layer!(Overlay);
 stilra_wlclient::delegate_seat!(Overlay);
@@ -117,6 +134,20 @@ impl ScaleHandler for Overlay {
     }
 }
 
+impl XdgHandler for Overlay {
+    type Key = ();
+
+    fn xdg_configure(&mut self, _: (), _: Configure) {
+        if let (Some(view), Some(dialog)) = (&mut self.view, self.dialog) {
+            view.configure(dialog.size);
+        }
+    }
+
+    fn xdg_close(&mut self, _: ()) {
+        self.closed = true;
+    }
+}
+
 impl SeatHandler for Overlay {
     type Key = ();
 
@@ -129,6 +160,22 @@ impl SeatHandler for Overlay {
     }
 
     fn pointer_event(&mut self, _: (), event: PointerEvent) {
+        if let PointerEvent::Button {
+            button: BUTTON_LEFT,
+            pressed: true,
+            x,
+            y,
+        } = event
+            && self
+                .dialog
+                .is_some_and(|dialog| dialog.drag.contains(x as i32, y as i32))
+            && let Some(window) = self.view.as_ref().and_then(NamedView::window)
+            && let Some(seat) = self.seat.wl_seat()
+        {
+            window.toplevel()._move(seat, self.seat.serial());
+            return;
+        }
+
         self.input.push(Input::Pointer(event));
     }
 
@@ -163,6 +210,7 @@ impl OverlaySession<'_> {
     }
 }
 
+mod draw;
 mod menu;
 pub use menu::Menu;
 
@@ -172,11 +220,11 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
     ) -> Result<OverlaySession<'a>> {
-        Self::open_with_wake(role, with_seat, solid, None, false, false)
+        Self::open_with_wake(Role::Layer(role), with_seat, solid, None, false, false)
     }
 
     fn open_with_wake<'a>(
-        role: LayerBuilder<'_>,
+        role: Role<'_>,
         with_seat: bool,
         solid: Option<u32>,
         wake: Option<std::os::fd::BorrowedFd<'a>>,
@@ -221,7 +269,7 @@ impl Overlay {
 
     /// Connects and opens an overlay on the compositor's focused output.
     fn connect(
-        role: LayerBuilder<'_>,
+        role: Role<'_>,
         with_seat: bool,
         solid: Option<u32>,
         fractional: bool,
@@ -230,7 +278,6 @@ impl Overlay {
         let (mut source, globals) = Source::<Self>::connect()?;
         let queue = source.handle();
         let compositor: WlCompositor = globals.bind(&queue, COMPOSITOR_VERSION)?;
-        let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
         let mut app = Self {
             background: 0,
             shm: globals.bind(&queue, 1)?,
@@ -246,6 +293,7 @@ impl Overlay {
             input: Vec::new(),
             clipboard: None,
             pasted: None,
+            dialog: None,
         };
 
         if with_seat {
@@ -258,20 +306,40 @@ impl Overlay {
             app.seat.attach(seat);
         }
 
-        // Request keyboard and pointer devices before the layer takes focus.
+        // Request keyboard and pointer devices before the surface takes focus.
         // Their setup events precede configure on the same connection.
         if with_seat {
             source.roundtrip(&mut app)?;
         }
 
-        let layer = role.build(&compositor, &shell, &queue, ());
+        let role = match role {
+            Role::Layer(role) => {
+                let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
+                ViewRole::from(role.build(&compositor, &shell, &queue, ()))
+            }
+            Role::Dialog {
+                name,
+                title,
+                dialog,
+            } => {
+                let shell: XdgWmBase = globals.bind(&queue, 1)?;
+                app.dialog = Some(dialog);
+                ViewRole::from(
+                    Window::builder()
+                        .app_id(name)
+                        .title(title)
+                        .fixed_size(dialog.size)
+                        .build(&compositor, &shell, &queue, ()),
+                )
+            }
+        };
 
         let scaling = if fractional {
             Scaling::bind(&globals, &queue)
         } else {
             Scaling::default()
         };
-        let mut view = NamedView::new((), layer, &scaling, &queue);
+        let mut view = NamedView::new((), role, &scaling, &queue);
 
         if fractional {
             view.ceil_buffer();
@@ -291,80 +359,5 @@ impl Overlay {
         self.view
             .as_ref()
             .map_or_else(Size::default, NamedView::size)
-    }
-
-    pub(crate) fn invalidate(&mut self) {
-        if let Some(view) = &mut self.view {
-            view.invalidate();
-        }
-    }
-
-    /// Paints the dirty overlay once the compositor has released a slot.
-    pub(crate) fn draw(&mut self, paint: impl FnOnce(&mut Painter, Size)) -> Result<()> {
-        self.draw_region(None, paint)
-    }
-
-    fn draw_region(
-        &mut self,
-        bounds: Option<stilra_ui::Rect>,
-        paint: impl FnOnce(&mut Painter, Size),
-    ) -> Result<()> {
-        let Some(view) = self.view.as_mut().filter(|view| view.pending()) else {
-            return Ok(());
-        };
-
-        let fallback = self
-            .outputs
-            .iter()
-            .map(|output| output.scale())
-            .max()
-            .unwrap_or(1);
-        view.set_fallback(Scale::from_integer(fallback));
-        let scale = view.scale();
-        let size = view.size();
-        let logical = (size.width as i32, size.height as i32);
-        let frost = &self.frost;
-        let frost_region = &mut self.frost_region;
-        let shapes = &mut self.shapes;
-        let queue = &self.queue;
-
-        if let Some(bounds) = bounds {
-            let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
-            let bounds = bounds.intersection(surface);
-            let backdrop = RegionBackdrop {
-                region: bounds,
-                color: self.background,
-            };
-
-            let (surface, origin) = view.region_surface(backdrop);
-            let surface = surface.clone();
-            view.paint_region(&self.shm, queue, &mut self.canvas, backdrop, |pixels| {
-                shapes.begin_frost(frost.supported());
-                paint(&mut Painter::in_region(pixels, bounds, scale, shapes), size);
-                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), origin);
-            })?;
-            return Ok(());
-        }
-
-        let surface = view.surface().clone();
-        view.paint(&self.shm, queue, |physical, memory| {
-            self.canvas.paint(physical, memory, |pixels| {
-                shapes.begin_frost(frost.supported());
-                pixels.fill(self.background);
-                paint(
-                    &mut Painter::in_buffer(
-                        pixels,
-                        logical,
-                        (physical.width, physical.height),
-                        scale,
-                        shapes,
-                    ),
-                    size,
-                );
-                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), (0, 0));
-            });
-        })?;
-
-        Ok(())
     }
 }

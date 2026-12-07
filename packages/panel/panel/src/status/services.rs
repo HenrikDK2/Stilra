@@ -1,4 +1,5 @@
 use crate::Content;
+use crate::drawer::Command;
 use panel_media::Media;
 use panel_system::System;
 use std::{
@@ -23,7 +24,17 @@ impl crate::State {
         let mut changed = false;
 
         for (_, screen) in self.screens.iter_mut() {
+            let mut focused_player = false;
+
             for command in screen.commands.drain(..) {
+                if matches!(command, Command::FocusPlayer) {
+                    if let Some(player) = services.media.players().active() {
+                        focused_player |= self.desktop.focus_player(player.app_id(), &player.title);
+                    }
+
+                    continue;
+                }
+
                 let operation = command.operation();
 
                 match services.command(self.panel.as_ref(), command) {
@@ -35,6 +46,10 @@ impl crate::State {
                         "panel control failed: {error}"
                     ),
                 }
+            }
+
+            if focused_player {
+                screen.close_drawer();
             }
         }
 

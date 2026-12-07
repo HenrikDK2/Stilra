@@ -5,7 +5,7 @@ use crate::{desktop::Launches, text::Style};
 use stilra_color::Rgba;
 use stilra_icons::Icons;
 use stilra_raster::IconKind;
-use stilra_ui::{Rect, Text};
+use stilra_ui::{Rect, Text, Theme, widgets::Badge};
 
 /// Logical size of an app icon inside its 44 px tile.
 const DOCK_ICON_SIZE: i32 = 32;
@@ -31,7 +31,7 @@ impl Painter<'_> {
         rail: &crate::widgets::Rail,
         (index, rect): (usize, Rect),
         (icons, text): (&mut Icons, &mut Text),
-        glyph: Rgba,
+        (theme, glyph): (&Theme, Rgba),
         launching: Option<&Launches>,
     ) {
         if let Some(app) = rail.app_at(index) {
@@ -44,7 +44,7 @@ impl Painter<'_> {
                     self.ui.glyph(index, IconKind::Executable, badge, 24, glyph);
                 }
             } else {
-                self.dock_icon(rect, &app.key, icons, text, glyph);
+                self.dock_icon(rect, &app.key, icons, (text, theme), glyph);
             }
         }
     }
@@ -55,7 +55,7 @@ impl Painter<'_> {
         rect: Rect,
         app_id: &str,
         icons: &mut Icons,
-        text: &mut Text,
+        (text, theme): (&mut Text, &Theme),
         glyph: Rgba,
     ) {
         let badge = dock_icon_rect(rect);
@@ -71,8 +71,9 @@ impl Painter<'_> {
             .map(|letter| letter.to_uppercase().collect())
             .unwrap_or_default();
 
-        self.round(badge, icon / 2, glyph, 1);
-        self.ui
-            .label(text, &initial, Style::Workspace, badge, glyph);
+        Badge::new(badge, &initial)
+            .outline(glyph)
+            .style(Style::Workspace)
+            .paint(&mut self.brush(text, theme));
     }
 }

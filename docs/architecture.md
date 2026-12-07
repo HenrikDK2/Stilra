@@ -45,7 +45,7 @@ packages/<component>/<crate>/
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   polkit-auth/
-    stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy and layer UI
+    stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy
       src/network/view.rs        Network credential card rendering
   on-screen-display/
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
@@ -104,6 +104,11 @@ libs/                shared libraries
       src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
       src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
+      src/widgets/badge.rs  themed status labels, readouts, counts and fallback initials
+      src/widgets/calendar_day.rs  day cell with today, selection and adjacent-month states
+      src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
+      src/widgets/destination_dialog.rs  compact folder destination dialog and action bounds
+      src/widgets/dock_mark.rs  running, minimized and focused dock marks
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
@@ -111,9 +116,14 @@ libs/                shared libraries
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
       src/widgets/views/selection.rs  Details row fills, Grid item selection and press animation
       src/widgets/views/columns.rs  Details column fitting and sortable headings
-      src/widgets/{dialog_controls,disclosure,dropdown,toolbar_button}.rs  dialog headings and actions, expanders, choice lists and grouped toolbar actions
+      src/widgets/button{.rs,/toolbar.rs}  caption, icon, toolbar, split and palette actions
+      src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
+      src/widgets/settings_tile.rs  dashboard settings tiles with expanders or media transport actions
+      src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
+      src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
+      src/widgets/workspace_preview.rs  miniature workspace window outlines
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)
@@ -129,7 +139,7 @@ libs/                shared libraries
       src/secret_agent/profile/fields.rs  Credential fields and secret flags
       src/secret_agent/prompt.rs    Prompt state and credential submission
       src/secret_agent/identity.rs  Profile identity edits over NetworkManager Settings
-      src/secret_agent/restart.rs   Activation restart with transient credential reuse
+      src/secret_agent/restart.rs   Activation cancellation and restart with transient credential reuse
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands
@@ -143,6 +153,8 @@ libs/                shared libraries
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
       src/profiling.rs  toolkit owner counters for the profile collector
       src/drag_icon.rs  Wayland drag icon surface and repaint
+      src/overlay.rs   Shared layer menu and window dialog presentation
+      src/overlay/draw.rs  Buffered overlay painting and frost regions
       src/named/region.rs  named surface painting over a uniform backdrop
       src/text_field/  Wayland clipboard transfers for toolkit text fields
       src/text_field.rs  Wayland editing input and credential storage
@@ -155,6 +167,7 @@ libs/                shared libraries
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
+    vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, first window settle and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
@@ -201,6 +214,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 ## Docs
 
 - [Desktop journey coverage](journey.md)
+- [Widget inventory](research/widget-inventory.md)
 - [Shell client API](design/app-api.md): client facade
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance

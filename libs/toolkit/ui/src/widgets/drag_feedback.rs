@@ -1,4 +1,8 @@
-use crate::{Brush, IconKind, Rect, Rgba, text::Style, widgets::ItemPreview};
+use crate::{
+    Brush, IconKind, Rect, Rgba,
+    text::Style,
+    widgets::{Badge, ItemPreview},
+};
 
 /// Paint a drag icon with a stack and item count when the selection has multiple items.
 ///
@@ -59,19 +63,21 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
 
     if stacked {
         let badge = Rect::new(32, 29, 34, 20);
-        brush.painter.fill(badge, 10, brush.theme.accent);
-        brush.caption(
-            &count.to_string(),
-            Style::new(12, 700),
-            badge,
-            brush.theme.ink,
-        );
+        Badge::new(badge, &count.to_string())
+            .tint(brush.theme.accent, brush.theme.ink)
+            .style(Style::new(12, 700))
+            .caption()
+            .paint(brush);
     }
 
     if !action.is_empty() {
         let hint = Rect::new(0, 51, 74, 22);
-        brush.painter.fill(hint, 8, card);
-        brush.caption(action, Style::new(12, 400), hint, brush.theme.text1);
+        Badge::new(hint, action)
+            .tint(card, brush.theme.text1)
+            .style(Style::new(12, 400))
+            .radius(8)
+            .caption()
+            .paint(brush);
     }
 }
 

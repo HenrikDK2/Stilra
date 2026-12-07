@@ -1,7 +1,7 @@
 use stilra_ui::{
     Brush, IconKind,
     interact::State,
-    widgets::{IconSegmented, ToolbarButton, Tooltip},
+    widgets::{Button, Kind, Segmented, Tooltip},
 };
 
 use super::{Action, DELAY_LABELS, DELAYS, MODE_ICONS, MODES, OptionsMenu, Style, Toolbar};
@@ -15,7 +15,7 @@ impl Toolbar {
         }
 
         for divider in self.dividers.into_iter().flatten() {
-            ToolbarButton::divider(brush, divider.x, divider);
+            Button::toolbar_divider(brush, divider.x, divider);
         }
 
         if !self.mode_area.is_empty() {
@@ -23,7 +23,7 @@ impl Toolbar {
                 .iter()
                 .position(|mode| *mode == model.mode)
                 .unwrap_or_default();
-            IconSegmented::new(MODE_ICONS, selected).paint(brush, self.mode_area, 0);
+            Segmented::icons(MODE_ICONS, selected).paint(brush, self.mode_area, 0);
         }
 
         let hover = model
@@ -60,6 +60,7 @@ impl Toolbar {
 
             let info = action.info();
             let item = state(index, action);
+            let slot = index * 2 + 8;
 
             if item.hover && info.hint && !(self.context.is_some() && item.selected) {
                 tooltip = Some((rect, info.label));
@@ -67,14 +68,15 @@ impl Toolbar {
 
             match action {
                 Action::Save => {
-                    ToolbarButton::new(rect.union(self.items[index + 1].0), IconKind::Save)
+                    let split = rect.union(self.items[index + 1].0);
+                    Button::toolbar_icon(split, IconKind::Save, slot)
                         .label("Save")
-                        .split()
-                        .paint(brush, item, state(index + 1, Action::SaveAs), index * 2 + 8)
+                        .split(state(index + 1, Action::SaveAs))
+                        .paint(brush, item)
                 }
-                Action::Copy => ToolbarButton::new(rect, IconKind::Copy)
+                Action::Copy => Button::toolbar_icon(rect, IconKind::Copy, slot)
                     .label("Copy")
-                    .paint(brush, item, State::default(), index * 2 + 8),
+                    .paint(brush, item),
                 Action::SaveAs | Action::Mode(_) => {
                     if item.focus && matches!(action, Action::Mode(_)) {
                         brush.painter.focus_ring_gap(rect, 7, 0, brush.theme);
@@ -82,20 +84,17 @@ impl Toolbar {
                 }
                 _ => {
                     if let Some(icon) = info.icon {
-                        ToolbarButton::new(rect, icon).paint(
-                            brush,
-                            item,
-                            State::default(),
-                            index * 2 + 8,
-                        );
+                        Button::toolbar_icon(rect, icon, slot).paint(brush, item);
                     } else {
-                        ToolbarButton::paint_label(
-                            brush,
-                            rect,
-                            info.label,
-                            action == Action::Capture,
-                            item,
-                        );
+                        let role = if action == Action::Capture {
+                            Kind::Primary
+                        } else {
+                            Kind::Secondary
+                        };
+
+                        Button::toolbar_caption(rect, info.label)
+                            .kind(role)
+                            .paint(brush, item);
                     }
                 }
             }

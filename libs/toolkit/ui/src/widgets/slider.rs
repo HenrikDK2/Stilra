@@ -1,5 +1,5 @@
-use super::Brush;
-use crate::Rect;
+use super::{Brush, Button, SettingsTile};
+use crate::{IconKind, Rect, interact::State};
 
 /// Horizontal level bar, filled from the left. A drag maps pointer positions
 /// to a percentage with [`Slider::percent_at`].
@@ -13,6 +13,8 @@ use crate::Rect;
 /// assert_eq!(Slider::percent_at(track, 400), 100);
 /// assert_eq!(Slider::new(track, 25u8).filled().width, 50);
 /// assert_eq!(Slider::new(track, 50u8).knob(12).knob_rect().unwrap().x, 104);
+/// let volume = Slider::control(track, stilra_ui::IconKind::VolumeHigh, 0, Some(50));
+/// assert!(volume.knob_rect().is_some());
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct Slider {
@@ -20,6 +22,17 @@ pub struct Slider {
     percent: u16,
     knob: i32,
     focused: bool,
+    controls: Option<Controls>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Controls {
+    area: Rect,
+    icon: IconKind,
+    slot: usize,
+    available: bool,
+    hovered: bool,
+    expander: Option<(bool, usize)>,
 }
 
 impl Slider {
@@ -29,7 +42,61 @@ impl Slider {
             percent: percent.into().min(100),
             knob: 0,
             focused: false,
+            controls: None,
         }
+    }
+
+    /// Settings slider with an icon button and an optional detail expander.
+    pub fn control(area: Rect, icon: IconKind, slot: usize, level: Option<u16>) -> Self {
+        Self {
+            controls: Some(Controls {
+                area,
+                icon,
+                slot,
+                available: level.is_some(),
+                hovered: false,
+                expander: None,
+            }),
+            ..Self::new(Self::control_track(area, false), level.unwrap_or_default()).knob(16)
+        }
+    }
+
+    pub fn expander(mut self, open: bool, slot: usize) -> Self {
+        if let Some(controls) = &mut self.controls {
+            controls.expander = Some((open, slot));
+            self.track = Self::control_track(controls.area, true);
+        }
+
+        self
+    }
+
+    pub fn interaction(mut self, state: State) -> Self {
+        self.focused = state.focus;
+
+        if let Some(controls) = &mut self.controls {
+            controls.hovered = state.hover;
+        }
+
+        self
+    }
+
+    /// Track bounds for settings slider input handling.
+    pub fn control_track(area: Rect, expander: bool) -> Rect {
+        const LEFT: i32 = 44;
+        const RIGHT: i32 = 14;
+
+        let trailing = if expander {
+            SettingsTile::CHEVRON_WIDTH
+        } else {
+            0
+        };
+
+        Rect::new(
+            area.x + LEFT,
+            area.center().1 - 3,
+            area.width - LEFT - RIGHT - trailing,
+            6,
+        )
     }
 
     /// Percentage under pointer column `x`, clamped to 0..=100.
@@ -63,7 +130,7 @@ impl Slider {
 
     /// The handle square, when a knob is set.
     pub fn knob_rect(&self) -> Option<Rect> {
-        (self.knob > 0).then(|| {
+        (self.knob > 0 && self.controls.is_none_or(|controls| controls.available)).then(|| {
             let filled = self.filled();
 
             Rect::new(
@@ -76,6 +143,14 @@ impl Slider {
     }
 
     pub fn paint(&self, brush: &mut Brush) {
+        if let Some(controls) = self.controls {
+            self.paint_control(brush, controls);
+        } else {
+            self.paint_track(brush);
+        }
+    }
+
+    fn paint_track(&self, brush: &mut Brush) {
         let radius = self.track.height / 2;
 
         brush.painter.fill(self.track, radius, brush.theme.track);
@@ -91,6 +166,47 @@ impl Slider {
                     .painter
                     .focus_ring_gap(knob, self.knob / 2, 2, brush.theme);
             }
+        }
+    }
+
+    fn paint_control(&self, brush: &mut Brush, controls: Controls) {
+        const SIZE: i32 = 32;
+        let area = controls.area;
+        let top = area.center().1 - SIZE / 2;
+        let button = Rect::new(area.x + 4, top, SIZE, SIZE);
+        Button::icon(button, controls.icon, controls.slot).paint(
+            brush,
+            State {
+                hover: controls.hovered,
+                ..State::default()
+            },
+        );
+
+        if controls.available {
+            self.paint_track(brush);
+        } else if self.focused {
+            brush
+                .painter
+                .focus_ring_gap(button, SIZE / 2, 2, brush.theme);
+        }
+
+        if let Some((open, slot)) = controls.expander {
+            let rect = Rect::new(area.right() - SIZE - 4, top, SIZE, SIZE);
+
+            let icon = if open {
+                IconKind::ChevronUp
+            } else {
+                IconKind::ChevronDown
+            };
+
+            let fill = if open {
+                brush.theme.soft
+            } else {
+                brush.theme.card
+            };
+
+            brush.painter.fill(rect, SIZE / 2, fill);
+            brush.painter.glyph(slot, icon, rect, 14, brush.theme.text1);
         }
     }
 }

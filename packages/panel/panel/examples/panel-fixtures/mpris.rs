@@ -5,6 +5,7 @@ use stilra_dbus::{Connection, Kind, Message, Type, Value};
 
 const NAME: &str = "org.mpris.MediaPlayer2.PanelFixture";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+const APPLICATION: &str = "org.mpris.MediaPlayer2";
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
 const TRACKS: [(&str, &str); 3] = [
     (
@@ -96,7 +97,12 @@ impl Service for Player {
         let member = msg.member.as_deref().unwrap_or("");
 
         if member == "GetAll" {
-            bus.send(msg.reply(vec![props(self.properties())])).unwrap();
+            let properties = if msg.body.first() == Some(&string(APPLICATION)) {
+                vec![("DesktopEntry", string("journey-media-window"))]
+            } else {
+                self.properties()
+            };
+            bus.send(msg.reply(vec![props(properties)])).unwrap();
         } else if self.command(member) {
             log("mpris", member.to_lowercase());
             bus.send(msg.reply(vec![])).unwrap();

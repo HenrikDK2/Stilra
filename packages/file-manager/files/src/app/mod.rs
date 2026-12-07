@@ -25,7 +25,7 @@ use std::{path::PathBuf, sync::Arc};
 use files_ops::lanes::Lanes;
 use stilra_app::{
     Size,
-    ui::{Damage, Text},
+    ui::{Damage, IconKind, Text, widgets::Segmented},
 };
 
 use stilra_sys::{inotify::DirectoryWatch, time::monotonic_ns};
@@ -44,7 +44,7 @@ struct App {
     instance: instance::WindowRequests,
     view_size: Size,
     layout: Layout,
-    view_toggle: stilra_app::ui::widgets::IconSegmented<2>,
+    view_toggle: Segmented<[IconKind; 2]>,
     damage: Damage,
     text: Text,
     zone: stilra_time::TimeZone,
