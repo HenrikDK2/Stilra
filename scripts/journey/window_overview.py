@@ -184,14 +184,8 @@ def carry_workspace_move(desktop):
                         desktop.until_frame(
                             lambda frame: selected(frame, 1, 2), trigger=lambda: tab(send)
                         )
-
-                    with deadline("Escape did not close the carry overview"):
-                        desktop.until_frame(
-                            lambda frame: not selected(frame, 1, 2),
-                            trigger=lambda: (send("key 1 down"), send("key 1 up")),
-                        )
-
-                tab(send)
+                else:
+                    tab(send)
 
                 send("key 42 up")
                 send(f"move {x + 80} {y + 51}")

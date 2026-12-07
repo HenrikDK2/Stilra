@@ -229,6 +229,7 @@ scripts/journey/visuals.py
 scripts/journey/vpn_prompt.py
 scripts/journey/window_focus.py
 scripts/journey/window_overview.py
+scripts/journey/window_overview_escape.py
 scripts/journey/windows.py
 scripts/journey/window_retile.py
 scripts/journey/window_reservations.py
