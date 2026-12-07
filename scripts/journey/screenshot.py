@@ -234,6 +234,7 @@ def exercise_editor(desktop):
 
     desktop.step("paste the PNG after close and compare it with a saved copy")
     copied = desktop.run("wl-paste", "--type", "image/png")
+    assert desktop.run("wl-paste", "--type", "image/png") == copied, "second paste differs"
     desktop.pointer("move 100 150")
 
     with editor(desktop):

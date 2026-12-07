@@ -39,6 +39,16 @@ pub fn copy(mime: &str, data: &[u8]) -> Result<(), Error> {
 /// # Ok::<(), stilra_wlclient::Error>(())
 /// ```
 pub fn offer(mime: &str, data: &[u8], ready: impl FnOnce()) -> Result<(), Error> {
+    offer_owned(mime, data.to_vec(), ready)
+}
+
+/// Serve an owned selection without duplicating its payload.
+///
+/// ```no_run
+/// stilra_wlclient::clipboard::offer_owned("text/plain", b"hello".to_vec(), || {})?;
+/// # Ok::<(), stilra_wlclient::Error>(())
+/// ```
+pub fn offer_owned(mime: &str, data: Vec<u8>, ready: impl FnOnce()) -> Result<(), Error> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Copy>(&connection)?;
     let handle = &queue.handle();
@@ -59,7 +69,7 @@ pub fn offer(mime: &str, data: &[u8], ready: impl FnOnce()) -> Result<(), Error>
     }
 
     let mut state = Copy {
-        data: data.to_vec(),
+        data,
         cancelled: false,
     };
 

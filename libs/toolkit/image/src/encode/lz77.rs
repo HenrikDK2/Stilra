@@ -82,6 +82,7 @@ impl<'a> Matcher<'a> {
         let length = self.data.len();
         let mut tokens = Vec::with_capacity(group);
         let mut position = 0;
+        let mut next_match = None;
 
         while position < length {
             if tokens.len() >= group {
@@ -89,12 +90,14 @@ impl<'a> Matcher<'a> {
                 tokens.clear();
             }
 
-            let found = self.longest(position);
+            let found = next_match.take().or_else(|| self.longest(position));
 
             if let Some(found) = found {
                 self.insert(position);
 
-                if self.lazy_wins(position, found) {
+                next_match = self.better_next(position, found);
+
+                if next_match.is_some() {
                     tokens.push(Token::literal(self.data[position]));
                     position += 1;
                     continue;
@@ -117,14 +120,14 @@ impl<'a> Matcher<'a> {
         sink(&tokens);
     }
 
-    /// The next position holds a longer match than `found`.
-    fn lazy_wins(&self, position: usize, found: Found) -> bool {
+    /// Returns a better match that can be used after emitting one literal.
+    fn better_next(&self, position: usize, found: Found) -> Option<Found> {
         if !self.effort.lazy || found.length >= self.effort.nice_length {
-            return false;
+            return None;
         }
 
         self.longest(position + 1)
-            .is_some_and(|next| next.length > found.length)
+            .filter(|next| next.length > found.length)
     }
 
     fn hash(&self, position: usize) -> usize {
@@ -201,23 +204,21 @@ impl<'a> Matcher<'a> {
 
 /// Length of the common prefix of `earlier` and `later`, at most `limit`.
 fn common_prefix(earlier: &[u8], later: &[u8], limit: usize) -> usize {
-    let mut length = 0;
+    let (left_words, left_tail) = earlier[..limit].as_chunks::<8>();
+    let (right_words, right_tail) = later[..limit].as_chunks::<8>();
 
-    while length + 8 <= limit {
-        let left = u64::from_le_bytes(earlier[length..length + 8].try_into().unwrap());
-        let right = u64::from_le_bytes(later[length..length + 8].try_into().unwrap());
-        let difference = left ^ right;
+    for (index, (&left, &right)) in left_words.iter().zip(right_words).enumerate() {
+        let difference = u64::from_le_bytes(left) ^ u64::from_le_bytes(right);
 
         if difference != 0 {
-            return length + (difference.trailing_zeros() / 8) as usize;
+            return index * 8 + (difference.trailing_zeros() / 8) as usize;
         }
-
-        length += 8;
     }
 
-    while length < limit && earlier[length] == later[length] {
-        length += 1;
-    }
-
-    length
+    left_words.len() * 8
+        + left_tail
+            .iter()
+            .zip(right_tail)
+            .take_while(|(left, right)| left == right)
+            .count()
 }

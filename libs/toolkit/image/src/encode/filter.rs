@@ -36,25 +36,39 @@ impl Candidates {
         above: &[u8],
         output: &mut Vec<u8>,
     ) {
-        for index in 0..raw.len() {
-            let left = if index >= bytes_per_pixel {
-                raw[index - bytes_per_pixel]
-            } else {
-                0
-            };
+        let prefix = bytes_per_pixel.min(raw.len());
+        let above = &above[..raw.len()];
+        self.sub[..prefix].copy_from_slice(&raw[..prefix]);
 
-            let upper_left = if index >= bytes_per_pixel {
-                above[index - bytes_per_pixel]
-            } else {
-                0
-            };
-            let up = above[index];
+        // With no left neighbors, Paeth predicts the byte above.
+        for index in 0..prefix {
             let value = raw[index];
-
-            self.sub[index] = value.wrapping_sub(left);
+            let up = above[index];
             self.up[index] = value.wrapping_sub(up);
-            self.average[index] = value.wrapping_sub(((u16::from(left) + u16::from(up)) / 2) as u8);
-            self.paeth[index] = value.wrapping_sub(paeth(left, up, upper_left));
+            self.average[index] = value.wrapping_sub(up / 2);
+            self.paeth[index] = self.up[index];
+        }
+
+        let body_len = raw.len() - prefix;
+        let sub = &mut self.sub[prefix..raw.len()];
+        let up = &mut self.up[prefix..raw.len()];
+        let average = &mut self.average[prefix..raw.len()];
+        let paeth_row = &mut self.paeth[prefix..raw.len()];
+        let left_bytes = &raw[..body_len];
+        let upper_left_bytes = &above[..body_len];
+        let current = &raw[prefix..];
+        let upper_bytes = &above[prefix..];
+
+        for index in 0..body_len {
+            let value = current[index];
+            let upper = upper_bytes[index];
+            let left = left_bytes[index];
+            let upper_left = upper_left_bytes[index];
+
+            sub[index] = value.wrapping_sub(left);
+            up[index] = value.wrapping_sub(upper);
+            average[index] = value.wrapping_sub(((u16::from(left) + u16::from(upper)) / 2) as u8);
+            paeth_row[index] = value.wrapping_sub(paeth(left, upper, upper_left));
         }
 
         let choices: [(u8, &[u8]); 5] = [
