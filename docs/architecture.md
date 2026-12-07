@@ -218,6 +218,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_feedback.py  Files pointer action and cancellation assertions
+    files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
     files_details.py  Files Details text, sort and resize probes

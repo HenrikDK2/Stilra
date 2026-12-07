@@ -283,11 +283,11 @@ renderers must suppress the stripe energy inside each surface.
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
 | `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
-| `files/compress-extract` including cursor, hover, press and canceled release on four format choices and both archive buttons | files-trash |
-| `files/flash` including disabled Accept cursor and pixels and Cancel hover, press and canceled release | files-trash |
-| `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
+| `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-trash |
+| `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-trash |
+| `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
 | Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-trash |
-| Files Open, Open With and first application submenu row cursors, hover, press and canceled release, arrow cursor in padding, and submenu activation | files-trash |
+| Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-trash |
 | Files restart restores the clicked Grid view and both zoom levels. Sort and hidden files save. First write from a system default preserves unrelated lines and the system source. | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
@@ -299,10 +299,10 @@ renderers must suppress the stripe energy inside each surface.
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
-| Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and filter button cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
+| Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
 | `files/open-default-and-change-default` | files-trash |
-| `files/operation-error` | files-trash |
+| `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-trash |
 | `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-trash |
 | `files/properties-aggregate` | files-trash |
 | `files/properties-default-app` including Change cursor, hover, press, canceled release and accepted click | files-trash |
@@ -310,12 +310,12 @@ renderers must suppress the stripe energy inside each surface.
 | `files/properties-rename` | files-trash |
 | `files/properties-text-edit` | files-trash |
 | `files/properties-inter-sublabel` | files-trash |
-| `files/properties-owner-dropdown` | files-trash |
+| `files/properties-owner-dropdown` including native filtering and account row feedback | files-trash |
 | `files/properties-button-weight-and-dropdown-alignment` | files-trash |
-| `files/properties-details-checksum` | files-trash |
+| `files/properties-details-checksum` including Calculate and Copy feedback and clipboard contents, and `files/properties-storage` Next filesystem feedback across two mounts | files-trash |
 | `files/properties-open-containing-folder` | files-trash |
 | `files/properties-window-close-and-middle-ellipsis` | files-trash |
-| `files/removable` | files-trash |
+| `files/removable` including sidebar section and drive controls, and private mount and unmount | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |
 | `files/run-survives-close` | files-trash |

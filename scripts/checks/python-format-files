@@ -167,6 +167,7 @@ scripts/journey/files_properties.py
 scripts/journey/files_fixture.py
 scripts/journey/files_launch.py
 scripts/journey/files_picker.py
+scripts/journey/files_removable.py
 scripts/journey/file_chooser.py
 scripts/journey/files_scroll.py
 scripts/journey/files_views.py

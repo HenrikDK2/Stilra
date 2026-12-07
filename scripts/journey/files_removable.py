@@ -1,0 +1,164 @@
+"""Drive sidebar and Flash actions through the private UDisks peer."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from files_feedback import check_disabled, discard_old_frames, hover_action, hover_and_cancel
+from files_drag_trash import click, open_path
+from files_views import context_menu
+from shell_cases import changed
+from visuals import deadline
+
+
+def capture_flash_target(desktop, trace, peer, device):
+    desktop.step("see Flash drive selection and cancel erase confirmation")
+    away = (1110, 410)
+    flash = (1336, 726)
+    back = (1200, 726)
+    area = (1280, 705, 105, 38)
+    before = desktop.until_frame(lambda _: True).crop(*area)
+    drive = (1190, 520)
+    hover_action(desktop, drive)
+    x, y = drive
+    desktop.pointer(f"move {x} {y}", "button left down", "button left up")
+    changed(desktop, area, before)
+    hover_and_cancel(desktop, flash, away, leave=True)
+    chooser = desktop.until_frame(lambda _: True)
+    desktop.pointer(
+        f"move {flash[0]} {flash[1]}",
+        "button left down",
+        "button left up",
+        f"move {away[0]} {away[1]}",
+    )
+    trace(b"files-flash-confirm")
+    confirmation = desktop.until_frame(lambda shot: bytes((255, 140, 144)) in shot.crop(*area).data)
+
+    hover_and_cancel(desktop, back, away, idle=confirmation, leave=True)
+    hover_and_cancel(desktop, flash, away, leave=True)
+
+    desktop.pointer(f"move {back[0]} {back[1]}", "button left down", "button left up")
+    desktop.golden(area, chooser.crop(*area), tolerance=3)
+
+    desktop.step("flash a private image and eject the sandbox drive")
+    desktop.pointer(f"move {flash[0]} {flash[1]}", "button left down", "button left up")
+    trace(b"files-flash-confirm")
+    desktop.pointer("button left down", "button left up", f"move {away[0]} {away[1]}")
+
+    with deadline("Private UDisks peer did not open the target"):
+        assert peer.stdout.readline() == b"opened\n"
+
+    with deadline("Flash progress dialog did not render"):
+        active = desktop.until_frame(lambda shot: shot.pixel(1262, 720) == (49, 86, 119))
+
+    hover_and_cancel(desktop, (1268, 726), away, idle=active, leave=True)
+    peer.stdin.write(b"go\n")
+    peer.stdin.flush()
+    trace(b"files-flash-result Done")
+    assert device.read_bytes()[:1024] == (desktop.home / "01-Images/installer.iso").read_bytes()
+
+    with deadline("Flash completion dialog did not render"):
+        result = desktop.until_frame(
+            lambda shot: shot.crop(*area).max_difference(active.crop(*area)) > 20
+        )
+
+    for point in (back, flash):
+        hover_and_cancel(desktop, point, away, idle=result, leave=True)
+
+    desktop.pointer(
+        f"move {flash[0]} {flash[1]}",
+        "button left down",
+        "button left up",
+        f"move {away[0]} {away[1]}",
+    )
+    trace(b"files-flash-ejected")
+    closed = desktop.until_frame(
+        lambda shot: shot.crop(*area).max_difference(result.crop(*area)) > 20
+    )
+    check_disabled(desktop, flash, idle=closed)
+    desktop.pointer(f"move {back[0]} {back[1]}", "button left down", "button left up")
+
+
+def capture_sidebar_sections(desktop):
+    desktop.step("collapse and reopen Places, Bookmarks and Devices")
+
+    for row in (0, 4, 6):
+        y = round((52 + 8 + row * 32 + 16) * 1.15)
+        children = (12, y + 23, 240, 26)
+        idle = desktop.until_frame(lambda _: True).crop(*children)
+        hover_action(desktop, (175, y))
+        desktop.pointer("button left down")
+        changed(desktop, children, idle)
+        desktop.pointer("button left up")
+        desktop.pointer("button left down", "button left up")
+        desktop.golden(children, idle, tolerance=3)
+
+    hover_action(desktop, (332, round((52 + 8 + 4 * 32 + 16) * 1.15)))
+
+
+def capture_removable(desktop, row, images, listed, trace):
+    discard_old_frames(desktop)
+    desktop.step("show a removable device in the sidebar")
+    sidebar = (110, 75, 235, 440)
+    dialog = (650, 310, 620, 420)
+    baseline = desktop.until_frame(lambda _: True).crop(*sidebar)
+    peer_script = Path(__file__).with_name("files_udisks_peer.py").resolve()
+    device = desktop.home / ".journey-usb"
+    device.write_bytes(bytes(4096))
+    mount = Path("/tmp/files-journey-device")
+    mount.mkdir()
+    command = [sys.executable, peer_script, desktop.env["DBUS_SYSTEM_BUS_ADDRESS"], device, mount]
+    env = desktop.env | {"PYTHONPATH": os.pathsep.join(sys.path)}
+
+    with subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as peer:
+        try:
+            with deadline("Private UDisks peer did not acquire its bus name"):
+                assert peer.stdout.readline() == b"ready\n"
+
+            line = trace(b"files-devices rows=", b" managed=1")
+            changed(desktop, sidebar, baseline)
+            capture_sidebar_sections(desktop)
+            count = int(line.split(b"rows=")[1].split()[0])
+            top = 52 + 8 + 7 * 32 + (count - 1) * 50
+            mount_row = (170, round((top + 24) * 1.15))
+            controls_y = round((top + 11) * 1.15)
+            hover_action(desktop, mount_row)
+            click(desktop, *mount_row)
+            listed(mount)
+            hover_action(desktop, (317, controls_y))
+            click(desktop, 317, controls_y)
+            trace(b"files-device-complete drive=")
+            open_path(desktop, images, listed)
+            hover_action(desktop, (345, controls_y))
+            desktop.step("see the disabled Flash button before choosing a drive")
+            before = desktop.until_frame(lambda _: True).crop(*dialog)
+
+            def open_flash():
+                context_menu(desktop, row, trace)
+                desktop.key("End", "Return")
+                image = b"files-flash-image bytes=1024"
+                targets = b"files-flash-targets count=1"
+
+                with deadline("Flash image and private drive did not become ready"):
+                    pending = {image, targets}
+
+                    while pending:
+                        line = trace(b"files-flash-")
+                        pending = {event for event in pending if event not in line}
+
+                changed(desktop, dialog, before)
+
+            open_flash()
+            check_disabled(desktop, (1336, 726))
+            hover_and_cancel(desktop, (1200, 726), (1110, 410))
+            click(desktop, 1200, 726)
+            desktop.golden(dialog, before, tolerance=12)
+            open_flash()
+            capture_flash_target(desktop, trace, peer, device)
+            desktop.golden(dialog, before, tolerance=12)
+        finally:
+            if peer.poll() is None:
+                peer.terminate()
+
+            peer.wait(timeout=10)

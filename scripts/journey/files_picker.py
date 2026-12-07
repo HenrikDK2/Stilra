@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from files_drag_trash import click
 from files_feedback import assert_cursor, cursor_capture, hover_and_cancel
 from files_fixture import fixture_png
+from shell_cases import changed
 from visuals import deadline
 
 
@@ -85,8 +86,19 @@ def files_picker(desktop):
             )
 
         desktop.step("see the file type filter button respond to pointer input")
-        hover_and_cancel(desktop, (idle.width - 285, idle.height - 30), (165, 100))
-        desktop.key("Tab", "Return", "Down", "Down", "Return", "Shift+Tab")
+        filter_button = (idle.width - 285, idle.height - 30)
+        hover_and_cancel(desktop, filter_button, (165, 100))
+        desktop.step("cancel a press on every file type and then choose JPEG")
+        filter_rows = [(filter_button[0], idle.height - offset) for offset in (116, 92, 68)]
+        menu_area = (filter_button[0] - 8, idle.height - 126, 16, 68)
+        baseline = desktop.until_frame(lambda _: True).crop(*menu_area)
+        click(desktop, *filter_button)
+        changed(desktop, menu_area, baseline)
+
+        for point in filter_rows:
+            hover_and_cancel(desktop, point, (165, 100))
+
+        click(desktop, *filter_rows[-1])
         desktop.key("Home", "Return")
         listed(empty, 0)
         hover_and_cancel(desktop, (116, 30), (165, 100))

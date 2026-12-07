@@ -1,21 +1,92 @@
 """Test inputs and desktop entries for the Files journey."""
 
+import os
+import shlex
 import struct
 import subprocess
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 
+from directory_events import CREATE, DirectoryEvents
 from frame_pixels import rgb_png
 
 APPIMAGE_RGB = (17, 211, 87)
 EXECUTABLE_RGB = (231, 103, 27)
 FOLDER_RGB = (87, 155, 237)
+PROPERTIES_RGB = (86, 116, 138)
 
 
 def fixture_png(color=(235, 21, 161), *, pixels=None):
     rows = (bytes(color) * 24 for _ in range(24)) if pixels is None else pixels
     return rgb_png(24, 24, rows)
+
+
+@contextmanager
+def companion_conflict(folder, target):
+    source = folder / "second.png"
+    destination = target / source.name
+    source.write_bytes(b"Incoming")
+    destination.write_bytes(b"Existing")
+
+    try:
+        yield
+        assert destination.read_bytes() == b"Existing"
+    finally:
+        source.unlink()
+        destination.unlink()
+
+
+def fixture_archiver(home):
+    script = home / ".archiver"
+    gate = home / ".hold-archive"
+    ready = gate.with_suffix(".open")
+    script.write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = -a ] && [ -p {shlex.quote(str(gate))} ]; then\n'
+        f"    exec 3< {shlex.quote(str(gate))}\n"
+        f"    : > {shlex.quote(str(ready))}\n"
+        "    read -r go <&3\n"
+        "    exec 3<&-\n"
+        "fi\n"
+        'exec bsdtar "$@"\n'
+    )
+    script.chmod(0o700)
+
+    return script, gate
+
+
+@contextmanager
+def hold_archive(gate):
+    os.mkfifo(gate, 0o600)
+    ready = gate.with_suffix(".open")
+
+    with (
+        DirectoryEvents(gate.parent, CREATE) as events,
+        os.fdopen(os.open(gate, os.O_RDWR), "wb") as stream,
+    ):
+        try:
+            yield lambda: next(name for name in events.names() if name == os.fsencode(ready.name))
+        finally:
+            stream.write(b"go\n")
+            stream.flush()
+            gate.unlink()
+            ready.unlink(missing_ok=True)
+
+
+def fixture_properties(home):
+    root = home / "00-Copies"
+    entries = root / "entries"
+    entries.mkdir(parents=True)
+    (entries / "nested").mkdir()
+    (entries / "alpha.bin").write_bytes(b"a" * 1536)
+    (entries / "nested/beta.bin").write_bytes(b"b" * 2560)
+    image = root / "sample.png"
+    image.write_bytes(fixture_png(PROPERTIES_RGB))
+    image.chmod(0o600)
+
+    return root, image
 
 
 def fixture_properties_desktop_entry(desktop):
