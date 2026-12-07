@@ -38,6 +38,8 @@ mod protocol;
 mod providers;
 #[path = "rail/rail_actions.rs"]
 mod rail_actions;
+#[path = "dashboard/resources.rs"]
+mod resources;
 #[path = "render/scale.rs"]
 mod scale;
 #[path = "render/screen.rs"]
@@ -79,6 +81,7 @@ fn run() -> Result<()> {
     let (mut runtime, globals) = Runtime::connect_profiled(sample_memory)?;
     let handle = runtime.queue();
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
+    let resource_jobs = resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
@@ -94,19 +97,7 @@ fn run() -> Result<()> {
         },
     )?;
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
-    runtime.on_readable(&icon_worker, |state, worker| {
-        let mut content = content.borrow_mut();
-        let Content {
-            icons, services, ..
-        } = &mut *content;
-        worker.complete(icons, |id| {
-            for (_, screen) in state.screens.iter_mut() {
-                screen.invalidate_app_icon(id);
-                screen.invalidate_tray_icon(id, services.tray.as_ref());
-            }
-        });
-        Ok(true)
-    })?;
+    watch_icons(&mut runtime, &content, &icon_worker)?;
     runtime.on_readable(timer, |state, timer| {
         let mut content = content.borrow_mut();
         content.clock = timer.tick(&content.services.system.clock)?;
@@ -153,12 +144,18 @@ fn run() -> Result<()> {
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
             let caret = state.reply_caret_deadline(now);
+            let resources = state.refresh_resources(now, &resource_jobs)?;
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
-            let deadline = preview.into_iter().chain(drop).chain(caret).min();
+            let deadline = preview
+                .into_iter()
+                .chain(drop)
+                .chain(caret)
+                .chain(resources)
+                .min();
             let save_preferences = config_path.is_some() && config::DoNotDisturb::pending(&content);
             Ok((deadline, content.icons.has_pending() || save_preferences))
         },
@@ -172,6 +169,27 @@ fn run() -> Result<()> {
 
     config::DoNotDisturb::save(config_path, &mut content.borrow_mut());
 
+    Ok(())
+}
+
+fn watch_icons<'a>(
+    runtime: &mut Runtime<'a, State>,
+    content: &'a RefCell<Content>,
+    icon_worker: &'a stilra_icons::ProcessIcons,
+) -> Result<()> {
+    runtime.on_readable(icon_worker, |state, worker| {
+        let mut content = content.borrow_mut();
+        let Content {
+            icons, services, ..
+        } = &mut *content;
+        worker.complete(icons, |id| {
+            for (_, screen) in state.screens.iter_mut() {
+                screen.invalidate_app_icon(id);
+                screen.invalidate_tray_icon(id, services.tray.as_ref());
+            }
+        });
+        Ok(true)
+    })?;
     Ok(())
 }
 

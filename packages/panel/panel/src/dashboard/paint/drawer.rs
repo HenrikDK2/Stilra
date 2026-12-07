@@ -19,6 +19,7 @@ pub struct Marks {
     pub open: Option<usize>,
     /// Battery level and charging state for the header pill.
     pub battery: Option<(u8, bool)>,
+    pub usage: Option<stilra_os::usage::Usage>,
     pub actions: crate::drawer::Header,
 }
 
@@ -95,7 +96,9 @@ impl Painter<'_> {
     /// Battery glyph and percentage in a pill at the left of the header.
     fn battery_pill(&mut self, content: &mut Content, header: Rect, (level, charging): (u8, bool)) {
         let theme = &content.config.theme;
-        let pill = Rect::new(header.x, header.y + 2, 76, header.height - 4);
+        // Full charge needs room for a third digit and the percent sign.
+        let width = if level == 100 { 84 } else { 76 };
+        let pill = Rect::new(header.x, header.y + 2, width, header.height - 4);
         let low = level < 15 && !charging;
         let color = if low { theme.danger } else { theme.text1 };
 

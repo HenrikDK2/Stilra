@@ -22,6 +22,8 @@ pub enum IconKind {
         level: u8,
         charging: bool,
     },
+    Processor,
+    Memory,
     Lock,
     Gear,
     Power,
@@ -140,10 +142,7 @@ impl Icon {
             return;
         }
 
-        if self.cached != Some((kind, size)) {
-            self.rasterize(kind, size);
-            self.cached = Some((kind, size));
-        }
+        self.prepare(kind, size);
 
         // Center the square icon inside the requested rectangle.
         let x = rect.x.saturating_add_unsigned((rect.width - size) / 2);
@@ -159,6 +158,41 @@ impl Icon {
             if !path.commands.is_empty() {
                 canvas.composite(&self.masks[layer], x, y, ink);
             }
+        }
+    }
+
+    /// Horizontal bounds of icon coverage, in pixels within its square.
+    pub fn ink_span(&mut self, kind: IconKind, size: u32, minimum: u8) -> std::ops::Range<i32> {
+        if size == 0 {
+            return 0..0;
+        }
+
+        self.prepare(kind, size);
+        let mut left = size as i32;
+        let mut right = 0;
+
+        for (mask, path) in self
+            .masks
+            .iter()
+            .zip([&self.dim, &self.outline, &self.solid])
+        {
+            if path.commands.is_empty() {
+                continue;
+            }
+
+            if let Some(span) = mask.horizontal_ink(minimum) {
+                left = left.min(span.start);
+                right = right.max(span.end);
+            }
+        }
+
+        left.min(right)..right
+    }
+
+    fn prepare(&mut self, kind: IconKind, size: u32) {
+        if self.cached != Some((kind, size)) {
+            self.rasterize(kind, size);
+            self.cached = Some((kind, size));
         }
     }
 

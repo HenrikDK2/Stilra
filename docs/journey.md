@@ -69,6 +69,9 @@ only that section. It switches sections, dismisses one with a second click and
 opens the full dashboard from a section with both the chevron and Super+S.
 It waits for each Escape dismissal before opening the next section and checks
 that tray menu padding fully covers both light and dark wallpaper stripes.
+It supplies kernel-format CPU and RAM counters to the real panel reader and
+checks the visible header through full battery charge, steady-width updates,
+CPU crossing 9–10%, RAM crossing 99–100% and three complete 100% readings.
 It clears a notification from the rail's notification section. It clicks
 play/pause in the media section and checks that the private MPRIS player reports
 Paused, then clicks the card body to focus the matching window on another workspace.
@@ -229,6 +232,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/text-input-caret` | files-trash |
 | `bug/password-caret` | polkit |
 | `bug/greeter-password-selection` | greeter-login |
+| `bug/battery-full-charge-label` | panel-dashboard |
+| `panel/resource-readings` | panel-dashboard |
 | `bug/lock-password-selection` | lock |
 | `bug/text-field-selection` | polkit |
 | `bug/shortcut-search-selection` | portal |

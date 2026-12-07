@@ -70,6 +70,8 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Bell => bell(outline),
         Battery { level, charging } => battery(outline, solid, level, charging),
+        Processor => interface::processor(outline),
+        Memory => interface::memory(outline),
         Lock => lock(outline),
         Power => power(outline),
         ChevronLeft => polyline(outline, &[(14.5, 6.5), (9., 12.), (14.5, 17.5)]),

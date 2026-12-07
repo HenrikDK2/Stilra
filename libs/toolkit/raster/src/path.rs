@@ -98,6 +98,21 @@ pub struct Mask {
 }
 
 impl Mask {
+    /// Horizontal bounds of pixels with at least the requested coverage.
+    pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
+        let mut left = self.width;
+        let mut right = 0;
+
+        for row in self.pixels.chunks(self.width.max(1)) {
+            if let Some(first) = row.iter().position(|&pixel| pixel >= minimum) {
+                left = left.min(first);
+                right = right.max(row.iter().rposition(|&pixel| pixel >= minimum).unwrap() + 1);
+            }
+        }
+
+        (left < right).then_some(left as i32..right as i32)
+    }
+
     pub fn resize(&mut self, width: usize, height: usize) {
         self.pixels.resize(width * height, 0);
         self.width = width;

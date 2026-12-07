@@ -62,6 +62,7 @@ pub struct Screen {
     pub expand: crate::drawer::Expand,
     /// Battery level and charging state shown in the dashboard header.
     pub battery: Option<(u8, bool)>,
+    pub usage: stilra_os::usage::Usage,
     pub detail: Option<crate::popup::Detail>,
     /// Live capture sessions, shown on the LIVE chip.
     pub live_count: u16,
@@ -115,6 +116,7 @@ impl Default for Screen {
             session_actions: crate::drawer::Header::default(),
             expand: Default::default(),
             battery: None,
+            usage: Default::default(),
             detail: None,
             live_count: 0,
             popup: None,

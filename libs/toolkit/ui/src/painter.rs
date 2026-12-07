@@ -313,6 +313,16 @@ impl<'a> Painter<'a> {
         );
     }
 
+    pub(crate) fn glyph_ink_span(
+        &mut self,
+        slot: usize,
+        kind: IconKind,
+        size: u32,
+        minimum: u8,
+    ) -> std::ops::Range<i32> {
+        self.shapes.glyph(slot, kind).ink_span(kind, size, minimum)
+    }
+
     /// File or place icon with optional theme artwork and a built-in fallback.
     pub fn file_symbol(&mut self, kind: IconKind, rect: Rect, size: i32, rgba: Rgba) {
         #[cfg(feature = "icons")]
