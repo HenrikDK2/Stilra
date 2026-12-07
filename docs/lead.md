@@ -56,7 +56,7 @@ Update per merge wave; current only.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
 - Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone HUD 88f29632e51e held for visible frost on textured content, clean captures and a scrollable walkthrough.
+- Microphone frost-review gallery in private re-review for textured backdrops, clean captures and a scrollable walkthrough.
 - Owner accepts image viewer appearance. Revise standalone opening with Files and remove the centered Open Image button.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
