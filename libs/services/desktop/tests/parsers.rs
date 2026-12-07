@@ -59,22 +59,36 @@ fn editor_prefers_the_configured_id_and_reads_categories() {
         "[Desktop Entry]\nName=Chosen\nNoDisplay=true\nExec=chosen %f\n",
     )
     .unwrap();
-    std::fs::write(dir.join("noexec.desktop"), "[Desktop Entry]\nName=Plain\n").unwrap();
+    let plain = "[Desktop Entry]\nName=Plain\nCategories=TextEditor;\n";
+    std::fs::write(dir.join("noexec.desktop"), plain).unwrap();
+
+    for (id, name) in [("zed", "Zed"), ("alpha", "Alpha")] {
+        std::fs::write(
+            dir.join(format!("{id}.desktop")),
+            format!("[Desktop Entry]\nName={name}\nExec={id} %f\nCategories=TextEditor;\n"),
+        )
+        .unwrap();
+    }
+
     let applications = stilra_desktop::Applications::scan(std::slice::from_ref(&dir));
 
     for id in ["chosen.desktop", "chosen"] {
+        let found = stilra_desktop::editors(&applications, Some(id));
         assert_eq!(
-            stilra_desktop::editor(&applications, Some(id))
-                .unwrap()
-                .name,
-            "Chosen"
+            found
+                .iter()
+                .map(|app| app.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Chosen"]
         );
     }
 
-    // Without Exec the entry never qualifies, so the lookup moves on to discovery.
-    assert_ne!(
-        stilra_desktop::editor(&applications, Some("noexec")).map(|app| app.id.as_str()),
-        Some("noexec")
-    );
+    // Discovery lists launchable TextEditor entries; Exec-less ones never qualify.
+    let mut names: Vec<_> = stilra_desktop::editors(&applications, Some("noexec"))
+        .into_iter()
+        .map(|app| app.name.clone())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Alpha", "Zed"]);
     std::fs::remove_dir_all(dir).unwrap();
 }

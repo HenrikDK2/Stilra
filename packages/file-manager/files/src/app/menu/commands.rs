@@ -87,7 +87,11 @@ impl MenuData {
             }
             Choice::Open => Command::Open(path()?),
             Choice::OpenWith => Command::OpenWith(path()?),
-            Choice::Edit => Command::Editor(path()?),
+            Choice::Edit => match self.choices.as_ref()?.editors.as_slice() {
+                [editor] => Command::Launch(editor.clone(), path()?),
+                [] => return None,
+                _ => Command::Editors(path()?),
+            },
             Choice::Custom(index) => {
                 let folder = matches!(self.kind, MenuKind::Folder);
                 Command::Custom(self.actions.get(index)?.clone(), path(), folder)

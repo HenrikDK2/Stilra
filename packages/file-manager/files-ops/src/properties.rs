@@ -161,7 +161,7 @@ impl Properties {
             _ => None,
         };
 
-        let choices = regular.map(Choices::load);
+        let choices = regular.map(|path| Choices::load(path, None));
         let mime_description = choices
             .as_ref()
             .and_then(|choices| stilra_desktop::MimeGlobs::description(&choices.mime));

@@ -16,6 +16,7 @@ pub(super) struct Declaration<'a> {
     pub actions: &'a [super::Custom],
     pub choices: Option<&'a Choices>,
     pub default_label: &'a str,
+    pub editor_label: &'a str,
     pub paste: bool,
     pub hidden: bool,
 }
@@ -25,6 +26,7 @@ pub(super) struct Rows<'a> {
     count: usize,
     applications: Option<&'a Choices>,
     excluded: Option<usize>,
+    other: bool,
 }
 
 impl<'a> Rows<'a> {
@@ -37,7 +39,7 @@ impl<'a> Rows<'a> {
             return self.commands[index];
         };
 
-        if index + 1 == self.count {
+        if self.other && index + 1 == self.count {
             let mut row = PopupItem::new("Other application…").symbol(IconKind::GridLauncher);
             row.section = index > 0;
             return (Choice::OtherApplication, row);
@@ -54,6 +56,11 @@ impl<'a> Rows<'a> {
 }
 
 impl<'a> Declaration<'a> {
+    /// Installed editors found for the item; zero hides Open in editor.
+    pub(super) fn editor_count(&self) -> usize {
+        self.choices.map_or(0, |choices| choices.editors.len())
+    }
+
     pub fn rows(&self) -> Rows<'a> {
         let default = self.choices.and_then(|choices| choices.default.as_ref());
         let mut rows = Rows {
@@ -61,15 +68,17 @@ impl<'a> Declaration<'a> {
             count: 0,
             applications: None,
             excluded: None,
+            other: matches!(self.kind, MenuKind::Applications),
         };
 
-        if matches!(self.kind, MenuKind::Applications) {
+        if matches!(self.kind, MenuKind::Applications | MenuKind::Editors) {
             if let Some(choices) = self.choices {
                 rows.applications = Some(choices);
                 rows.excluded = default.and_then(|default| {
                     choices.handlers.iter().position(|app| app.id == default.id)
                 });
-                rows.count = choices.handlers.len() + 1 - usize::from(rows.excluded.is_some());
+                rows.count = choices.handlers.len() + usize::from(rows.other)
+                    - usize::from(rows.excluded.is_some());
             } else {
                 rows.commands[0] = (
                     Choice::OtherApplication,
@@ -115,7 +124,15 @@ impl<'a> Declaration<'a> {
                 }
             }
 
-            let row = if let Choice::Custom(index) = choice {
+            let row = if choice == Choice::Edit {
+                let row = PopupItem::new(self.editor_label).symbol(IconKind::Edit);
+
+                if self.editor_count() > 1 {
+                    row.submenu()
+                } else {
+                    row
+                }
+            } else if let Choice::Custom(index) = choice {
                 PopupItem::new(&self.actions[index].label).symbol(IconKind::Run)
             } else {
                 choice.decorate(item)
@@ -138,8 +155,7 @@ impl<'a> Declaration<'a> {
     }
 
     pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
-        let blank = (Choice::None, MenuItem::Row(""));
-        let mut items = [blank; 16];
+        let mut items = [(Choice::None, MenuItem::Row("")); 16];
 
         let [trash, delete] = self.removal;
         let extract = matches!(
@@ -191,6 +207,7 @@ impl<'a> Declaration<'a> {
                 Choice::NewFile.row(),
                 Choice::Paste.enabled_row(self.paste),
                 Choice::Terminal.row(),
+                Choice::Edit.row(),
                 Choice::BookmarkCurrent.row(),
                 Choice::NewWindow.row(),
                 (
@@ -198,7 +215,7 @@ impl<'a> Declaration<'a> {
                     MenuItem::Toggle(Choice::Hidden.label(), self.hidden),
                 ),
                 Choice::SortMenu.submenu(),
-            ][..7 + usize::from(show_sort)],
+            ][..8 + usize::from(show_sort)],
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
@@ -228,7 +245,7 @@ impl<'a> Declaration<'a> {
                 Choice::RenameBookmark.row(),
                 Choice::RemoveBookmark.row(),
             ][if available { 0 } else { 2 }..],
-            MenuKind::OpenWith | MenuKind::Applications => &[],
+            MenuKind::OpenWith | MenuKind::Applications | MenuKind::Editors => &[],
         };
 
         items[..values.len()].copy_from_slice(values);
@@ -248,14 +265,16 @@ impl<'a> Declaration<'a> {
     }
 
     /// Applies the configured order and visibility to the rows a menu offers.
-    /// Open in editor is on by default for files; folders and archives opt in.
+    /// Open in editor shows when an editor is installed: by default everywhere but archives,
+    /// and in a configured list wherever it is named.
     fn arrange(
         &self,
         mut items: [(Choice<'static>, MenuItem<'static>); 16],
         count: usize,
     ) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
         let Some(layout) = self.layout else {
-            let editor_default = matches!(self.kind, MenuKind::Context { .. });
+            let editor_default =
+                self.editor_count() > 0 && !matches!(self.kind, MenuKind::Archive { .. });
             let mut kept = 0;
 
             for index in 0..count {
@@ -279,10 +298,10 @@ impl<'a> Declaration<'a> {
             if matches!(wanted, Choice::Custom(_)) {
                 items[shown] = (wanted, MenuItem::Row(""));
                 shown += 1;
-            } else if let Some(&row) = pool[..count]
-                .iter()
-                .find(|(choice, _)| super::layout::same(*choice, wanted))
-            {
+            } else if let Some(&row) = pool[..count].iter().find(|(choice, _)| {
+                super::layout::same(*choice, wanted)
+                    && (*choice != Choice::Edit || self.editor_count() > 0)
+            }) {
                 items[shown] = row;
                 shown += 1;
             }

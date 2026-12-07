@@ -498,7 +498,7 @@ files {
     thumbnail-pixels = 50MP
     thumbnail-cache  = 256MB     # disk cache cap, LRU
     terminal         = inherit   # inherit: wm terminal resolution; or a command line
-    editor           = auto      # auto: text/plain default, then a TextEditor entry; or a desktop file ID such as code.desktop
+    editor           = auto      # auto: installed TextEditor entries; or one desktop file ID such as code.desktop
     extract-here     = smart     # smart | flat
     compress-format  = zip       # zip | tar.gz | tar.xz | tar; successful choice written back
     compress-level {             # unset: bsdtar defaults; no dialog control
@@ -529,7 +529,7 @@ files {
 }
 ```
 
-`menu` lists name actions, built in or a custom `action` ID (an action without a command or an unknown ID warns and is dropped; the command runs in the item folder with its path as one argument even with spaces): `open`, `open-with`, `edit`, `cut`, `copy`, `paste`, `rename`, `trash`, `delete`, `properties`, `compress`, `extract-here`, `extract-folder`, `flash`, `new-folder`, `new-file`, `terminal`, `bookmark`, `new-window`, `hidden` and `sort`. Names that do not apply to a menu are skipped, an unknown name or menu key warns and keeps the built-in menu, and separators follow each action's group with none above the first row. `programs.stilra.settings.files.menu.<menu>` takes the same names as a list. `edit` (Open in editor) is on by default in the file menu only; archives and folders opt in. It opens the item with the configured `editor` or the discovered editor through its desktop entry, passing the path as one argument with no shell. Without an editor, Files shows an error. Removed: the Keyboard shortcuts entry and F1 (a `shortcuts` key binding warns as an unknown action).
+`menu` lists name actions, built in or a custom `action` ID (an action without a command or an unknown ID warns and is dropped; the command runs in the item folder with its path as one argument even with spaces): `open`, `open-with`, `edit`, `cut`, `copy`, `paste`, `rename`, `trash`, `delete`, `properties`, `compress`, `extract-here`, `extract-folder`, `flash`, `new-folder`, `new-file`, `terminal`, `bookmark`, `new-window`, `hidden` and `sort`. Names that do not apply to a menu are skipped, an unknown name or menu key warns and keeps the built-in menu, and separators follow each action's group with none above the first row. `programs.stilra.settings.files.menu.<menu>` takes the same names as a list. `edit` (Open in editor) appears by default in the file, folder and background menus, never in archive menus, and only when an editor is installed. It opens a file or folder, or the current folder from the background menu, through the editor's desktop entry, passing the path as one argument with no shell. `editor` names one desktop file ID and then the row opens it directly as Open in NAME. With `auto`, the visible `TextEditor` entries qualify, the `text/plain` default first: one editor opens directly, several make Open in editor a submenu that lists them. With none, the row is absent. Removed: the Keyboard shortcuts entry and F1 (a `shortcuts` key binding warns as an unknown action).
 
 Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
 

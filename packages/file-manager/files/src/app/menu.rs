@@ -5,6 +5,7 @@ mod layout;
 mod paint;
 pub(super) mod rows;
 mod run;
+mod submenu;
 pub(super) use custom::Custom;
 pub(in crate::app) use kinds::{Command, MenuKind};
 pub(super) use layout::Layout;
@@ -55,6 +56,7 @@ pub(super) struct MenuData {
     pub target: Option<PathBuf>,
     pub choices: Option<Arc<Choices>>,
     default_label: String,
+    editor_label: String,
     paste: bool,
     removal: [MenuItem<'static>; 2],
     compress: Option<bool>,
@@ -68,6 +70,8 @@ pub(super) struct PendingMenu {
     pub generation: u64,
     pub kind: MenuKind,
     pub at: (i32, i32),
+    /// Serial of the press that asked for the menu; the popup grab needs it after the lookup.
+    pub serial: u32,
 }
 
 impl PopupMenu {
@@ -100,6 +104,11 @@ impl PopupMenu {
             .as_ref()
             .and_then(|choices| choices.default.as_ref())
             .map_or_else(String::new, |entry| format!("Open with {}", entry.name));
+        let editor_label = match choices.as_ref().map(|choices| choices.editors.as_slice()) {
+            Some([editor]) => format!("Open in {}", editor.name),
+            _ => "Open in editor".to_owned(),
+        };
+
         let paste = app.can_paste();
         let data = MenuData {
             kind,
@@ -111,6 +120,7 @@ impl PopupMenu {
             actions: app.settings.actions.clone(),
             choices,
             default_label,
+            editor_label,
             paste,
         };
 
@@ -125,8 +135,8 @@ impl PopupMenu {
                 press_serial: Some(press),
                 ..
             } => press,
-            MenuKind::Applications | MenuKind::Sort => app.seat.press_serial(),
-            _ => app.seat.serial(),
+            MenuKind::Applications | MenuKind::Editors | MenuKind::Sort => app.seat.press_serial(),
+            _ => app.menu_serial.take().unwrap_or_else(|| app.seat.serial()),
         };
 
         // Details can open from the keyboard or after a loader reply, with no pointer press.
@@ -134,11 +144,12 @@ impl PopupMenu {
             .seat
             .wl_seat()
             .filter(|_| !matches!(kind, MenuKind::OpenWith));
-        let popup = if let Some(parent) = app
-            .menu
-            .as_ref()
-            .filter(|_| matches!(kind, MenuKind::Applications | MenuKind::Sort))
-        {
+        let popup = if let Some(parent) = app.menu.as_ref().filter(|_| {
+            matches!(
+                kind,
+                MenuKind::Applications | MenuKind::Editors | MenuKind::Sort
+            )
+        }) {
             let builder = Popup::builder(parent.role.xdg_surface(), size)
                 .anchor_rect(0, at.1, Size::new(parent.area.width as u32, 1))
                 .anchor(Anchor::TopRight)
@@ -287,6 +298,7 @@ impl MenuData {
             actions: &self.actions,
             choices: self.choices.as_deref(),
             default_label: &self.default_label,
+            editor_label: &self.editor_label,
             paste: self.paste,
             hidden,
         }

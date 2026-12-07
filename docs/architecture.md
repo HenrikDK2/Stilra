@@ -88,7 +88,7 @@ packages/<component>/<crate>/
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/properties/actions/hit.rs  Properties action targets
       src/app/properties/tabs.rs  visible Properties tabs; Details hides without content
-      src/app/menu/{layout,custom,kinds,run}.rs  configured menu order and visibility, custom argv actions, menu kinds and commands, editor and action launches
+      src/app/menu/{layout,custom,kinds,run,submenu}.rs  configured menu order and visibility, custom argv actions, menu kinds and commands, custom action launch, application and editor submenus
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/dialog/pointer.rs  operation and archive action targets
       src/app/flash/pointer.rs  drive and image-writing action targets

@@ -117,6 +117,7 @@ pub(super) fn window(
         filter: Default::default(),
         menu: None,
         pending_menu: None,
+        menu_serial: None,
         menu_icons: Default::default(),
         properties: None,
         flash: Default::default(),

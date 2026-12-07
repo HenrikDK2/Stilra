@@ -23,40 +23,46 @@ pub struct MimeHandlers<'a> {
     pub apps: Vec<&'a DesktopEntry>,
 }
 
-/// The text editor to open files and folders with.
+/// The text editors a file manager offers for files and folders.
 ///
-/// `preferred` is a desktop file ID (with or without `.desktop`). Without a usable
-/// preference the `text/plain` default wins, then the first visible `TextEditor`
-/// entry by name. Entries without an `Exec` never match.
+/// A `preferred` desktop file ID (with or without `.desktop`) that names a launchable
+/// entry is the only result, even when the entry is hidden from menus. Otherwise the
+/// result lists visible `TextEditor` entries by name, with the `text/plain` default
+/// first when it is one of them. Entries without an `Exec` never qualify, so an empty
+/// result means there is nothing to open with.
 ///
 /// ```no_run
-/// use stilra_desktop::{Applications, editor};
+/// use stilra_desktop::{Applications, editors};
 /// let applications = Applications::installed();
-/// println!("{:?}", editor(&applications, None).map(|app| &app.name));
+/// println!("{}", editors(&applications, None).len());
 /// ```
-pub fn editor<'a>(
+pub fn editors<'a>(
     applications: &'a Applications,
     preferred: Option<&str>,
-) -> Option<&'a DesktopEntry> {
+) -> Vec<&'a DesktopEntry> {
     let launchable = |entry: &&DesktopEntry| entry.exec.is_some() && !entry.hidden;
-    let preferred = preferred
+
+    if let Some(entry) = preferred
         .map(|id| id.strip_suffix(".desktop").unwrap_or(id))
         .and_then(|id| applications.entry(id))
-        .filter(launchable);
+        .filter(launchable)
+    {
+        return vec![entry];
+    }
 
-    preferred
-        .or_else(|| {
-            MimeHandlers::installed(applications, "text/plain")
-                .default
-                .filter(launchable)
-        })
-        .or_else(|| {
-            applications
-                .visible()
-                .into_iter()
-                .filter(launchable)
-                .find(|entry| entry.categories.iter().any(|name| name == "TextEditor"))
-        })
+    let mut found: Vec<&DesktopEntry> = applications
+        .visible()
+        .into_iter()
+        .filter(launchable)
+        .filter(|entry| entry.categories.iter().any(|name| name == "TextEditor"))
+        .collect();
+    let default = MimeHandlers::installed(applications, "text/plain").default;
+
+    if let Some(index) = default.and_then(|default| found.iter().position(|e| e.id == default.id)) {
+        found[..=index].rotate_right(1);
+    }
+
+    found
 }
 
 impl<'a> MimeHandlers<'a> {
