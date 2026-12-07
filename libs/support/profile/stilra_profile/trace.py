@@ -6,6 +6,7 @@ from itertools import chain, pairwise
 
 from .resources import delta, gpu_memory, intervals
 from .gpu_clients import gpu_pass, observed
+from .evidence import clock_mismatch
 from .repaint import WORK
 
 REPAINT_EVENTS = WORK.keys() | {"repaint-wait", "surface-applied", "surface-buffer"}
@@ -87,17 +88,30 @@ def thread_counters(samples):
                 yield activity
 
 
-def exports(paths, dropped, overwritten, applied, attribution):
+def exports(paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds):
     for path in paths:
         data = json.loads(path.read_text())
-        dropped[path.name] = data.get("droppedEvents", 0)
+        provenance = data.get("profile", {})
+        producers[path.name] = {
+            "pid": data.get("processId"),
+            "process_start_ticks": data.get("processStartTicks"),
+            "profile": provenance,
+        }
+        dropped[path.name] = data.get("droppedEvents")
 
         if "overwrittenEvents" in data:
             overwritten[path.name] = data["overwrittenEvents"]
 
+        if clock_mismatch(capture, provenance):
+            continue
+
+        compositor = path.name == "wm.trace.json"
         gpu_lane = None
 
         for event in data["traceEvents"]:
+            if compositor and event.get("name") in analyzer_kinds:
+                attribution["analyzer_events"][event["name"]].append(event)
+
             if event.get("ph") == "C" and event.get("name", "").startswith("memory:"):
                 attribution["memory"].append(event)
 
@@ -139,14 +153,18 @@ def exports(paths, dropped, overwritten, applied, attribution):
             yield event
 
 
-def merge(directory, samples, ticks, target):
+def merge(directory, samples, ticks, target, capture, analyzer_kinds):
     paths = sorted(directory.glob("*.trace.json"))
     dropped = {}
     overwritten = {}
     applied = {}
     attribution = defaultdict(list)
+    attribution["analyzer_events"] = defaultdict(list)
+    producers = {}
     events = chain(
-        exports(paths, dropped, overwritten, applied, attribution),
+        exports(
+            paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds
+        ),
         counters(samples, ticks),
         thread_counters(samples),
     )
@@ -161,4 +179,4 @@ def merge(directory, samples, ticks, target):
 
         stream.write("]}")
 
-    return dropped, overwritten, applied, attribution
+    return dropped, overwritten, applied, attribution, producers

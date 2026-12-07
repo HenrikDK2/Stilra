@@ -9,6 +9,7 @@ import socket
 import time
 
 from .gpu_state import GpuState, INTERVAL_NS
+from .evidence import identity
 from .perf import Perf
 from .metadata import build_metadata
 from .proc import Sampler, TICKS
@@ -103,7 +104,7 @@ def run(sampler, output, listener, directory, deadline, ready, gpu, gpu_output):
     }
 
 
-def capture(session, duration, responses, *, ready, perf):
+def capture(session, duration, responses, *, ready, perf, workload):
     with ExitStack() as stack:
         session.acquire(stack)
         listener = stack.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_STREAM))
@@ -150,21 +151,27 @@ def capture(session, duration, responses, *, ready, perf):
         stacks.close()
         output.close()
         metadata.update(
+            identity(),
             wm_pid=pid,
             wayland_display=session.display,
             os_release=os.uname().release,
+            mode="timed",
+            deep_perf=perf,
+            workload=workload,
             diagnostics=build_metadata(sampler.sampled_pids),
             missing_component_dumps=session.finish_components(endpoints, directory),
         )
         (directory / "capture.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        report(directory)
+        report(directory, runtime=session.runtime)
         return directory, stop_client
 
 
-def record(session, duration, *, ready=False, perf=True):
+def record(session, duration, *, ready=False, perf=False, workload=None):
     """Record the selected desktop session and return the finished profile path."""
     with ExitStack() as responses:
-        directory, stop_client = capture(session, duration, responses, ready=ready, perf=perf)
+        directory, stop_client = capture(
+            session, duration, responses, ready=ready, perf=perf, workload=workload
+        )
 
         if stop_client is not None:
             try:

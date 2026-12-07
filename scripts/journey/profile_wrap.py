@@ -2,6 +2,8 @@
 
 import json
 import socket
+import subprocess
+import time
 from pathlib import Path
 
 KEY_ESC = 1  # Linux input event code used by the virtual keyboard.
@@ -58,6 +60,22 @@ def verify(desktop):
         for _ in range(24):
             desktop.key(*(("Escape",) * 128))
 
+    def verify_loss():
+        desktop.step("report the overwritten history from a rolling dump")
+        profiles = Path(desktop.env["XDG_STATE_HOME"]) / "stilra/profiles"
+        before = set(profiles.glob("*/report.json"))
+        subprocess.run(
+            ["stilra-profile", "_rolling", "manual", str(time.monotonic_ns() - 10_000_000_000)],
+            env=desktop.env,
+            check=True,
+            timeout=30,
+        )
+        (report,) = set(profiles.glob("*/report.json")) - before
+        data = json.loads(report.read_text())
+        assert data["frame_outcome"] == "inconclusive"
+        coverage = data["coverage"]["frames"]
+        assert coverage["status"] == "partial" and coverage["loss"]["overwritten"] > 0, coverage
+
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as control:
         control.bind(str(runtime / "profile-test"))
         assert command("start") == "ok"
@@ -71,6 +89,7 @@ def verify(desktop):
             assert new_count > old_count and new_time > old_time
             assert new_dispatch > old_dispatch
             assert new_rss <= old_rss + 4096, (old_rss, new_rss)
+            verify_loss()
             assert command("stop") == "ok"
             frozen = capture(stopped)[:3]
             desktop.key(*(("Escape",) * 32))

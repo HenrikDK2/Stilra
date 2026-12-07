@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 import os
 import select
+import shutil
 import subprocess
 import sys
+import time
 
 from directory_events import DirectoryEvents, MOVED_TO
 from visuals import BLUE, deadline
@@ -26,7 +28,7 @@ def terminal_profile(desktop):
     profiles.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     with DirectoryEvents(profiles, MOVED_TO) as events, ExitStack() as clients:
-        folder = Path(profile("start", "--no-perf"))
+        folder = Path(profile("start", "--workload", "terminal-interaction"))
 
         try:
             assert profile("status") == str(folder)
@@ -156,6 +158,7 @@ def terminal_profile(desktop):
         sys.path.pop(0)
 
     session = Session(env)
+    verify_gate(desktop, command, folder)
     desktop.step("verify the next injected stall stays inside the auto-dump cooldown")
     desktop.key("Super+2")
 
@@ -208,6 +211,76 @@ def terminal_profile(desktop):
     )
     timed = Path(proof.read_text().strip())
     assert timed.parent == profiles and (timed / "report.md").is_file(), timed
+
+    desktop.step("exhaust shared trace lanes and reject incomplete timing evidence")
+    session.request("start")
+    session.request("marker 0")
+    before = set(profiles.iterdir())
+    subprocess.run(
+        [*command, "_rolling", "manual", str(time.monotonic_ns() - 10_000_000_000)],
+        env=env,
+        check=True,
+        timeout=30,
+    )
+    (lost,) = set(profiles.iterdir()) - before
+    coverage = json.loads((lost / "report.json").read_text())["coverage"]["frames"]
+    assert coverage["status"] == "partial" and coverage["loss"]["lane_exhausted"] >= 1, coverage
+    session.request("stop")
+
+
+def verify_gate(desktop, command, baseline):
+    desktop.step("compare a clean profile pair and reject a known frame regression")
+    candidate = desktop.home / "candidate-profile"
+    shutil.copytree(baseline, candidate)
+
+    def gate(code):
+        run = subprocess.run(
+            [*command, "gate", baseline, candidate, "--min-frames", "1"],
+            env=desktop.env,
+            check=False,
+            capture_output=True,
+            timeout=30,
+        )
+        assert run.returncode == code, (run.stdout, run.stderr)
+
+        return json.loads(run.stdout)
+
+    def regenerate():
+        subprocess.run(
+            [*command, "report", candidate],
+            env=desktop.env,
+            check=True,
+            stdout=subprocess.DEVNULL,
+            timeout=30,
+        )
+
+    assert gate(0)["status"] == "pass"
+    frames = candidate / "frames.jsonl"
+    events = [json.loads(row) for row in frames.read_text().splitlines()]
+
+    for row in events:
+        row["duration_ns"] = 2 * (row.get("duration_ns") or row["stages_ns"].get("compose") or 1)
+
+    frames.write_text("".join(json.dumps(row) + "\n" for row in events))
+    regenerate()
+    assert gate(1)["status"] == "regression"
+
+    desktop.step("reject a different output scale and a foreign producer clock")
+    session_file = candidate / "session.json"
+    session = json.loads(session_file.read_text())
+    original = session_file.read_text()
+    session["outputs"][0]["scale"] = 1.0
+    session_file.write_text(json.dumps(session))
+    regenerate()
+    assert "incompatible session outputs" in gate(2)["reasons"]
+    session_file.write_text(original)
+
+    producer_file = candidate / "wm.trace.json"
+    producer = json.loads(producer_file.read_text())
+    producer["profile"]["clock_domain"] = "foreign-clock"
+    producer_file.write_text(json.dumps(producer))
+    regenerate()
+    assert any("clock or schema mismatch" in reason for reason in gate(2)["reasons"])
 
 
 def guided_run(command, env, mode, desktop, *, moves):

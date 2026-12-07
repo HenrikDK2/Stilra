@@ -13,6 +13,25 @@ pub(super) fn test_stall() -> Option<u64> {
     (ns > 0 && ns <= 250_000_000).then_some(ns)
 }
 
+pub(super) fn test_lanes(headless: bool, marker: u64) {
+    const PRODUCERS: usize = 17;
+
+    if !headless || marker != 0 || test_stall().is_none() {
+        return;
+    }
+
+    // Keep every claimed lane live until every test producer has written.
+    let written = std::sync::Barrier::new(PRODUCERS);
+    std::thread::scope(|scope| {
+        for _ in 0..PRODUCERS {
+            scope.spawn(|| {
+                stilra_trace::profile::instant!("profile-test-lane");
+                written.wait();
+            });
+        }
+    });
+}
+
 #[derive(Clone, Copy)]
 enum Trigger {
     Manual,
