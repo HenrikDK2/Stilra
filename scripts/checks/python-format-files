@@ -181,6 +181,7 @@ scripts/journey/files_folder_sizes.py
 scripts/journey/files_grid_caption.py
 scripts/journey/files_custom.py
 scripts/journey/files_launch.py
+scripts/journey/files_menu_restart.py
 scripts/journey/files_marquee.py
 scripts/journey/files_picker.py
 scripts/journey/files_removable.py
