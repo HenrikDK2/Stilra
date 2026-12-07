@@ -1,6 +1,6 @@
 //! `zwp_pointer_gestures_v1`: swipe, pinch and hold from touchpads.
 
-use crate::handlers::*;
+use crate::{handlers::*, render::animation::PreviewEnd};
 use stilra_input::Event as Input;
 use wayland_protocols::wp::pointer_gestures::zv1::server::{
     zwp_pointer_gesture_hold_v1 as hold, zwp_pointer_gesture_pinch_v1 as pinch,
@@ -150,7 +150,7 @@ impl State {
         if matches!(self.gestures.route, Swipe::Local(..)) {
             self.gestures.route = Swipe::Idle;
             self.gestures.device = None;
-            self.end_workspace_preview(false, false);
+            self.end_workspace_preview(PreviewEnd::Restore);
         }
     }
 
@@ -192,7 +192,7 @@ impl State {
                     if let Some(target) = self.swipe_target(travel.distance) {
                         self.preview_workspace(target, travel.distance);
                     } else {
-                        self.end_workspace_preview(false, false);
+                        self.end_workspace_preview(PreviewEnd::Restore);
                     }
                 }
 
@@ -245,7 +245,11 @@ impl State {
                     _ => None,
                 };
 
-                self.end_workspace_preview(action.is_some(), action.is_none());
+                self.end_workspace_preview(if action.is_some() {
+                    PreviewEnd::Commit
+                } else {
+                    PreviewEnd::AnimateBack
+                });
 
                 if let Some(action) = action {
                     self.execute(action);

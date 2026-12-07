@@ -5,6 +5,13 @@ use crate::render::Damage;
 use crate::state::State;
 use wm_core::layout::Rect;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PreviewEnd {
+    Commit,
+    Restore,
+    AnimateBack,
+}
+
 struct Tile {
     id: u32,
     base: Rect,
@@ -33,7 +40,7 @@ impl Preview {
 impl State {
     pub(crate) fn preview_workspace(&mut self, target: usize, delta: f64) {
         if self.model.monitor_of_workspace(target).is_some() {
-            self.end_workspace_preview(false, false);
+            self.end_workspace_preview(PreviewEnd::Restore);
             return;
         }
 
@@ -46,7 +53,7 @@ impl State {
         let preview = &self.anim.swipe;
 
         if preview.target != Some(target) || preview.clip != Some(clip) {
-            self.end_workspace_preview(false, false);
+            self.end_workspace_preview(PreviewEnd::Restore);
             self.restore_frame_image();
             let entrance = if target > current { clip.w } else { -clip.w };
             let preview = &mut self.anim.swipe;
@@ -112,15 +119,15 @@ impl State {
         }
     }
 
-    pub(crate) fn end_workspace_preview(&mut self, commit: bool, snap: bool) {
+    pub(crate) fn end_workspace_preview(&mut self, end: PreviewEnd) {
         let Some(clip) = self.anim.swipe.clip.take() else {
             return;
         };
 
         let offset = self.anim.swipe.offset;
-        self.anim.swipe.commit = commit.then_some((offset, clip));
+        self.anim.swipe.commit = (end == PreviewEnd::Commit).then_some((offset, clip));
         self.anim.swipe.target = None;
-        let clock = snap
+        let clock = (end == PreviewEnd::AnimateBack)
             .then(|| {
                 self.anim.clock(
                     self.anim.settings.workspace,

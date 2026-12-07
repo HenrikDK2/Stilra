@@ -10,6 +10,7 @@ mod hooks;
 mod path;
 mod preview;
 mod workspace_swipe;
+pub(crate) use workspace_swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
