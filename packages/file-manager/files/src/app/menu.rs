@@ -28,13 +28,26 @@ use super::{App, bindings::Action, open_with::OpenWith, window::Role};
 
 #[derive(Clone, Copy)]
 pub(super) enum MenuKind {
-    Empty(bool),
-    Context(u32, bool),
-    Archive(bool, u32),
+    Empty {
+        show_sort: bool,
+    },
+    Context {
+        press_serial: u32,
+        runnable: bool,
+    },
+    Archive {
+        extract_enabled: bool,
+        press_serial: u32,
+    },
     Folder,
-    Place(bool),
+    Place {
+        empty_trash: bool,
+    },
     Device,
-    Bookmark(bool, Option<u32>),
+    Bookmark {
+        available: bool,
+        press_serial: Option<u32>,
+    },
     Shortcuts,
     Sort,
     OpenWith,
@@ -53,7 +66,7 @@ pub(super) enum Command {
     Operation(Action),
     EmptyTrash,
     PasteInto(PathBuf),
-    Extract(PathBuf, bool),
+    Extract(PathBuf, commands::ExtractDestination),
     Compress(PathBuf),
     Flash(PathBuf),
     Bookmark(super::sidebar::bookmarks::MenuAction, PathBuf),
@@ -115,11 +128,11 @@ impl PopupMenu {
         let compress = (target.is_some()
             && matches!(
                 kind,
-                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Archive(..)
+                MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
             ))
         .then(|| app.archiver_available());
 
-        let flash = matches!(kind, MenuKind::Context(..) | MenuKind::Archive(..))
+        let flash = matches!(kind, MenuKind::Context { .. } | MenuKind::Archive { .. })
             && target
                 .as_deref()
                 .is_some_and(stilra_udisks::flash::supported);
@@ -145,8 +158,13 @@ impl PopupMenu {
         let window = &app.window;
 
         let serial = match kind {
-            MenuKind::Archive(_, press) | MenuKind::Context(press, _) => press,
-            MenuKind::Bookmark(_, Some(press)) => press,
+            MenuKind::Archive { press_serial, .. } | MenuKind::Context { press_serial, .. } => {
+                press_serial
+            }
+            MenuKind::Bookmark {
+                press_serial: Some(press),
+                ..
+            } => press,
             MenuKind::Applications | MenuKind::Sort => app.seat.press_serial(),
             _ => app.seat.serial(),
         };

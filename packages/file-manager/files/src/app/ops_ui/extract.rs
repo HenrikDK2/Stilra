@@ -15,7 +15,11 @@ use files_ops::{
 use stilra_app::{ui::TextEdit, wl::KeyEvent};
 
 use super::{
-    super::{bindings, layout::Layout, menu::MenuKind},
+    super::{
+        bindings,
+        layout::Layout,
+        menu::{MenuKind, commands::ExtractDestination},
+    },
     App, Operations,
 };
 
@@ -144,7 +148,7 @@ impl App {
                 self.open_with_default(path, action)
             }
             (ArchiveIntent::Folder, FileAction::ArchiveOnly(true)) => {
-                self.begin_extract(path, true);
+                self.begin_extract(path, ExtractDestination::ChooseFolder);
             }
             (ArchiveIntent::Menu(at, serial), action) => {
                 let enabled = self.ops.archive.available;
@@ -159,9 +163,9 @@ impl App {
                         ));
                     }
 
-                    MenuKind::Archive(enabled, serial)
+                    MenuKind::archive(serial, enabled)
                 } else {
-                    MenuKind::Context(serial, matches!(action, FileAction::Run))
+                    MenuKind::context(serial, matches!(action, FileAction::Run))
                 };
                 self.show_menu(kind, at, Some(path));
             }
@@ -169,13 +173,13 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, folder: bool) {
+    pub(in crate::app) fn begin_extract(&mut self, source: PathBuf, to: ExtractDestination) {
         if !self.ops.archive.available {
             self.report("Install libarchive (bsdtar)".into());
             return;
         }
 
-        if folder {
+        if matches!(to, ExtractDestination::ChooseFolder) {
             let name = stilra_os::archive::stem(&source)
                 .to_string_lossy()
                 .into_owned();

@@ -18,7 +18,10 @@ use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
     App,
-    menu::{Command, MenuKind, PopupMenu, commands::Choice},
+    menu::{
+        Command, MenuKind, PopupMenu,
+        commands::{Choice, ExtractDestination},
+    },
 };
 
 #[derive(Default)]
@@ -171,7 +174,7 @@ impl App {
             if let Some(app) = &choices.default {
                 self.launch_file(app, &path);
             } else if matches!(intent, ApplicationIntent::OpenArchive) {
-                self.begin_extract(path, false);
+                self.begin_extract(path, ExtractDestination::Here);
             } else {
                 self.show_application_chooser(path, Arc::new(choices));
             }

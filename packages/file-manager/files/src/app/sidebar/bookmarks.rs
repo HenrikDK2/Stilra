@@ -161,7 +161,10 @@ impl App {
 
         if !self.sidebar.can_empty_trash()
             && self.menu.as_ref().is_some_and(|menu| {
-                matches!(menu.data.kind, super::super::menu::MenuKind::Place(true))
+                matches!(
+                    menu.data.kind,
+                    super::super::menu::MenuKind::Place { empty_trash: true }
+                )
             })
         {
             self.hide_menu();

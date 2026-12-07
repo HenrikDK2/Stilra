@@ -107,7 +107,7 @@ impl App {
 
         if let Some(path) = target
             .as_ref()
-            .filter(|_| matches!(kind, MenuKind::Context(..) | MenuKind::Archive(..)))
+            .filter(|_| matches!(kind, MenuKind::Context { .. } | MenuKind::Archive { .. }))
         {
             let token = PopupMenu::next_token();
 
@@ -238,7 +238,7 @@ impl App {
             Some(Command::Operation(action)) => self.operation_action(action),
             Some(Command::EmptyTrash) => self.confirm_empty_trash(),
             Some(Command::PasteInto(path)) => self.paste_into(path),
-            Some(Command::Extract(path, folder)) => self.begin_extract(path, folder),
+            Some(Command::Extract(path, destination)) => self.begin_extract(path, destination),
             Some(Command::Compress(path)) => self.begin_compress(path),
             Some(Command::Flash(path)) => self.start_flash(path),
             Some(Command::Bookmark(action, path)) => self.bookmark_menu(action, path),

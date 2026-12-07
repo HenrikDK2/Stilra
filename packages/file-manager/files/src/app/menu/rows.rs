@@ -109,7 +109,7 @@ impl<'a> Declaration<'a> {
                 .shortcut("Enter")
         });
 
-        if matches!(self.kind, MenuKind::Archive(..)) {
+        if matches!(self.kind, MenuKind::Archive { .. }) {
             push(default_row.map_or(
                 (Choice::Open, PopupItem::new("Open").symbol(IconKind::File)),
                 |row| (Choice::DefaultApplication, row),
@@ -119,12 +119,17 @@ impl<'a> Declaration<'a> {
         }
 
         for &(choice, item) in &items[..count] {
-            if matches!(self.kind, MenuKind::Archive(..)) && choice == Choice::OpenWith {
+            if matches!(self.kind, MenuKind::Archive { .. }) && choice == Choice::OpenWith {
                 continue;
             }
 
-            if matches!(self.kind, MenuKind::Context(_, false))
-                && matches!(choice, Choice::Open | Choice::Run)
+            if matches!(
+                self.kind,
+                MenuKind::Context {
+                    runnable: false,
+                    ..
+                }
+            ) && matches!(choice, Choice::Open | Choice::Run)
                 && let Some(row) = default_row
             {
                 push((Choice::DefaultApplication, row));
@@ -134,7 +139,7 @@ impl<'a> Declaration<'a> {
             let row = choice.decorate(item);
             push((choice, row));
 
-            if matches!(self.kind, MenuKind::Context(_, true))
+            if matches!(self.kind, MenuKind::Context { runnable: true, .. })
                 && matches!(choice, Choice::Open | Choice::Run)
                 && let Some(row) = default_row
             {
@@ -150,16 +155,22 @@ impl<'a> Declaration<'a> {
         let mut items = [blank; 11];
 
         let [trash, delete] = self.removal;
-        let extract = matches!(self.kind, MenuKind::Archive(true, _));
+        let extract = matches!(
+            self.kind,
+            MenuKind::Archive {
+                extract_enabled: true,
+                ..
+            }
+        );
 
-        let primary = if matches!(self.kind, MenuKind::Context(_, true)) {
+        let primary = if matches!(self.kind, MenuKind::Context { runnable: true, .. }) {
             Choice::Run
         } else {
             Choice::Open
         };
 
         let values: &[(Choice<'static>, MenuItem<'static>)] = match self.kind {
-            MenuKind::Archive(..) => &[
+            MenuKind::Archive { .. } => &[
                 Choice::ExtractHere.enabled_row(extract),
                 Choice::ExtractFolder.enabled_row(extract),
                 Choice::Cut.row(),
@@ -175,7 +186,7 @@ impl<'a> Declaration<'a> {
                 Choice::Sort(Column::Modified).row(),
                 Choice::Sort(Column::Type).row(),
             ],
-            MenuKind::Context(..) => &[
+            MenuKind::Context { .. } => &[
                 primary.row(),
                 Choice::OpenWith.submenu(),
                 Choice::Cut.row(),
@@ -185,7 +196,7 @@ impl<'a> Declaration<'a> {
                 (Choice::Delete, delete),
                 Choice::Properties.row(),
             ],
-            MenuKind::Empty(grid) => &[
+            MenuKind::Empty { show_sort } => &[
                 Choice::NewFolder.row(),
                 Choice::Paste.enabled_row(self.paste),
                 Choice::Terminal.row(),
@@ -197,7 +208,7 @@ impl<'a> Declaration<'a> {
                 ),
                 Choice::Shortcuts.row(),
                 Choice::SortMenu.submenu(),
-            ][..7 + usize::from(grid)],
+            ][..7 + usize::from(show_sort)],
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
@@ -210,7 +221,7 @@ impl<'a> Declaration<'a> {
                 Choice::Bookmark.row(),
                 Choice::Properties.row(),
             ],
-            MenuKind::Place(empty_trash) => &[
+            MenuKind::Place { empty_trash } => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
                 Choice::EmptyTrash.row(),
@@ -220,7 +231,7 @@ impl<'a> Declaration<'a> {
                 Choice::Terminal.row(),
                 Choice::DeviceProperties.row(),
             ],
-            MenuKind::Bookmark(available, _) => &[
+            MenuKind::Bookmark { available, .. } => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
                 Choice::RenameBookmark.row(),

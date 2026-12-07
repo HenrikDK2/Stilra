@@ -5,7 +5,28 @@ use stilra_app::ui::{
 };
 
 use super::super::sidebar::bookmarks::MenuAction as Bookmark;
-use super::{Action, Command, MenuData};
+use super::{Action, Command, MenuData, MenuKind};
+
+pub(in crate::app) enum ExtractDestination {
+    Here,
+    ChooseFolder,
+}
+
+impl MenuKind {
+    pub fn archive(press_serial: u32, extract_enabled: bool) -> Self {
+        Self::Archive {
+            extract_enabled,
+            press_serial,
+        }
+    }
+
+    pub fn context(press_serial: u32, runnable: bool) -> Self {
+        Self::Context {
+            press_serial,
+            runnable,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::app) enum Choice<'a> {
@@ -72,8 +93,8 @@ impl MenuData {
             Choice::Trash => Command::Operation(Action::Trash),
             Choice::Delete => Command::Operation(Action::Delete),
             Choice::Compress => Command::Compress(path()?),
-            Choice::ExtractHere => Command::Extract(path()?, false),
-            Choice::ExtractFolder => Command::Extract(path()?, true),
+            Choice::ExtractHere => Command::Extract(path()?, ExtractDestination::Here),
+            Choice::ExtractFolder => Command::Extract(path()?, ExtractDestination::ChooseFolder),
             Choice::Flash => Command::Flash(path()?),
             Choice::NewFolder => Command::Operation(Action::NewFolder),
             Choice::Paste => Command::Operation(Action::Paste),

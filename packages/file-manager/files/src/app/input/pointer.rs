@@ -186,7 +186,9 @@ impl App {
             let kind = if self.sidebar.drive_at(self.layout.sidebar, (x, y)).is_some() {
                 MenuKind::Device
             } else {
-                MenuKind::Place(self.sidebar.offers_empty_trash(&path))
+                MenuKind::Place {
+                    empty_trash: self.sidebar.offers_empty_trash(&path),
+                }
             };
             (kind, Some(path))
         } else if self.layout.items.contains(x, y) {
@@ -207,22 +209,30 @@ impl App {
                 let menu = if kind.is_directory() {
                     MenuKind::Folder
                 } else {
-                    MenuKind::Context(self.seat.serial(), false)
+                    MenuKind::Context {
+                        press_serial: self.seat.serial(),
+                        runnable: false,
+                    }
                 };
                 (menu, Some(path))
             } else {
-                (MenuKind::Empty(self.settings.grid.active), None)
+                (
+                    MenuKind::Empty {
+                        show_sort: self.settings.grid.active,
+                    },
+                    None,
+                )
             }
         } else {
             return;
         };
 
-        if let MenuKind::Context(serial, _) = kind
+        if let MenuKind::Context { press_serial, .. } = kind
             && let Some(path) = target
         {
             self.probe_file_action(
                 path,
-                crate::app::ops_ui::ArchiveIntent::Menu((x, y), serial),
+                crate::app::ops_ui::ArchiveIntent::Menu((x, y), press_serial),
             );
         } else {
             self.show_menu(kind, (x, y), target);
