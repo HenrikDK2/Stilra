@@ -25,7 +25,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 ## Priorities
 
 - Follow the owner’s priorities and the current roadmap.
-- Broad performance work uses `.claude/skills/perf-phase/SKILL.md`, one agent per important area unless specified. Each profiles its own sandbox under [performance rules](coding-guidance.md#performance). Owner traces supplement discovery.
+- For broad performance work, follow the [performance phase](../.claude/skills/perf-phase/SKILL.md) for staffing, coordination and measurement.
 - Target frame and input-to-photon p50/p99 at 120 Hz with every feature enabled. Preserve FPS. Compare KWin, sway, Hyprland and niri. Budget permanent RAM and report growth. Sharing may trade latency for lower WM CPU.
 - For any tooling optimization, include `.claude/skills/tooling-speed/SKILL.md` as required first reading. Use requested staffing or ask. Use the matching token-phase skill. Fold lessons into skills.
 
