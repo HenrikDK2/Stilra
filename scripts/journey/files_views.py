@@ -5,6 +5,7 @@ import re
 from files_drag_trash import LIST_SOFT, click, open_path
 import files_feedback
 from files_fixture import FOLDER_RGB
+from files_marquee import inspect_marquee
 from shell_cases import changed
 from visuals import deadline
 
@@ -115,7 +116,7 @@ def view_segments(frame):
     return list_x, list_x + 37, y
 
 
-def inspect_views(desktop, trace):
+def inspect_views(desktop, trace, listed):
     def show_grid():
         click(desktop, grid_x, toggle_y)
         desktop.pointer("move 120 380")
@@ -215,6 +216,8 @@ def inspect_views(desktop, trace):
         ),
         trigger=show_details,
     )
+
+    inspect_marquee(desktop, listed)
 
 
 def row_pitch(frame):

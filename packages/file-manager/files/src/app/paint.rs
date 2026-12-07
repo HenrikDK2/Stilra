@@ -58,6 +58,7 @@ impl App {
         let background = Brush::solid_window_color(theme, self.settings.translucent);
         let drop_highlight = self.drop_highlight();
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
+        let marquee = self.marquee_rect();
         let picker_enabled = self.picker_enabled();
         let retained_rows = self.retained_rows_available();
         let view_toggle = &mut self.view_toggle;
@@ -76,6 +77,7 @@ impl App {
             settled: retained_rows
                 && item_animation.is_none()
                 && cut.is_none()
+                && marquee.is_none()
                 && drop_highlight.is_none(),
         };
 
@@ -83,7 +85,7 @@ impl App {
             view,
             text,
             &mut self.damage,
-            self.scroll_paint.copying(drop_highlight),
+            self.scroll_paint.copying(drop_highlight.or(marquee)),
         )?;
 
         let separate_dialog =
@@ -133,9 +135,7 @@ impl App {
                     paint_status(brush, layout, &list.entries, sidebar, current, state);
                 }
 
-                if let Some(area) = body_drop {
-                    stilra_app::ui::widgets::drop_highlight(brush, area);
-                }
+                paint_list_feedback(brush, body_drop, marquee);
 
                 self.ops
                     .paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
@@ -258,6 +258,16 @@ impl App {
             self.view_size.height,
             now - start
         ));
+    }
+}
+
+fn paint_list_feedback(brush: &mut Brush, drop: Option<Rect>, marquee: Option<Rect>) {
+    if let Some(area) = drop {
+        stilra_app::ui::widgets::drop_highlight(brush, area);
+    }
+
+    if let Some(area) = marquee {
+        stilra_app::ui::widgets::selection_marquee(brush, area);
     }
 }
 

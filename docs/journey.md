@@ -354,6 +354,7 @@ renderers must suppress the stripe energy inside each surface.
 | Grid row and column pitch at all four zoom levels, item selection pixels, and cached previews on the first zoom and reset frames at 1.15 | files-trash |
 | Grid artwork clearance above one- and two-line AppImage captions on hover, press and selection at two zoom levels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
+| Details and Grid rectangle selection, including Ctrl cancellation, Shift addition and release outside the viewport at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
 | Show hidden files, right-aligned sizes, full Modified date pixels and both Modified sort directions at 1.15 | files-trash |

@@ -44,7 +44,7 @@ impl App {
             return;
         }
 
-        if self.text_pointer(event) {
+        if self.text_pointer(event) || self.begin_marquee(event) {
             return;
         }
 

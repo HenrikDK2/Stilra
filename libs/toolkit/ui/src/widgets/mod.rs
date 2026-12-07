@@ -82,7 +82,7 @@ pub use disclosure::Disclosure;
 pub use dock_mark::DockMark;
 #[cfg(feature = "icons")]
 pub use drag_feedback::insert_ghost;
-pub use drag_feedback::{drag_icon, drop_highlight};
+pub use drag_feedback::{drag_icon, drop_highlight, selection_marquee};
 pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{
     ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row,

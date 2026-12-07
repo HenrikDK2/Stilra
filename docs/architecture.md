@@ -76,6 +76,7 @@ packages/<component>/<crate>/
       src/app/input/details.rs  Details heading clicks, divider grabs and resize damage
       src/app/input/feedback.rs  main surface cursor and enabled action feedback
       src/app/input/item_click.rs  pointer press and animation damage for file items
+      src/app/input/marquee.rs  blank-space rectangle selection and cancellation in Details and Grid
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/navigation/folder_sizes.rs  visible-first folder measurement and listing cancellation policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
@@ -244,6 +245,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
+    files_marquee.py Files gesture selection frames at fractional scale
     files_grid_caption.py  Files artwork backing and caption clearance at fractional scale
     files_details.py  Files Details text, sort and resize probes
     panel_tray.py    StatusNotifier registration, activation, menu and disappearance

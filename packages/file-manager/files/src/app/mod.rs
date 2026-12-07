@@ -126,6 +126,7 @@ impl App {
     }
 
     fn apply_filter(&mut self) {
+        self.cancel_marquee();
         self.thumbnails.replan();
         self.filter.apply(
             &mut self.list.entries,
@@ -150,6 +151,7 @@ impl App {
     }
 
     fn relayout(&mut self) {
+        self.cancel_marquee();
         let previous = self.layout;
         self.layout = Layout::new(
             self.view_size,

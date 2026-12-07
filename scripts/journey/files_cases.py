@@ -310,7 +310,7 @@ def files(desktop):
         expand_path_field(desktop, expansion, listed, trace)
         inspect_breadcrumb(desktop, listed)
         drag_files(desktop, listed, trace)
-        inspect_views(desktop, trace)
+        inspect_views(desktop, trace, listed)
         config.write_text(stable_options)
         trace(b"files-config-reloaded")
         open_path(desktop, folder, listed)

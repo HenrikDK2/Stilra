@@ -11,7 +11,7 @@ delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str = concat!(
     "pointer move X Y | button left|middle|right|CODE down|up | drag left|right X Y",
-    " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up",
+    " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up | modifiers MASK",
 );
 
 const BTN_LEFT: u32 = 272;
@@ -86,6 +86,7 @@ impl Injector {
                 self.keyboard
                     .key(time_ms, code.parse()?, u32::from(pressed));
             }
+            ["modifiers", mask] => self.keyboard.modifiers(mask.parse()?, 0, 0, 0),
             ["button", name, edge] => {
                 let button = button_code(name)?;
                 self.pointer.button(time_ms, button, button_state(edge)?);

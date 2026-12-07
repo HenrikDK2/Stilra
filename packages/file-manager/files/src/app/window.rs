@@ -240,7 +240,8 @@ impl SeatHandler for App {
         }
 
         match role {
-            Role::Main => self.pointer(event),
+            Role::Main if !self.update_marquee(event) => self.pointer(event),
+            Role::Main => {}
             Role::Menu(token) => self.popup_pointer(token, event),
             Role::Properties(id) => self.properties_pointer(id, event),
         }
@@ -301,6 +302,7 @@ impl SeatHandler for App {
         }
 
         if role == Role::Main {
+            self.cancel_marquee();
             self.input.keyboard_active = false;
 
             self.input.sidebar_action = false;

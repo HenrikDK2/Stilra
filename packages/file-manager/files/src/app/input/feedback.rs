@@ -263,6 +263,10 @@ impl App {
     }
 
     fn main_pointer_target(&mut self, x: i32, y: i32) -> PointerHit<Action> {
+        if self.input.marquee.is_some() {
+            return PointerHit::Crosshair;
+        }
+
         if self.seat.keyboard_focus() == Some(super::super::window::Role::Main)
             && self
                 .focused_text_edit()

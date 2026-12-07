@@ -94,6 +94,15 @@ pub fn drop_highlight(brush: &mut Brush, area: Rect) {
     }
 }
 
+/// Paint a selection rectangle inside its viewport.
+/// ```ignore
+/// stilra_ui::widgets::selection_marquee(brush, bounds);
+/// ```
+pub fn selection_marquee(brush: &mut Brush, area: Rect) {
+    brush.tint(area, 0, brush.theme.accent, 0.18);
+    brush.painter.ring(area, 0, 1, brush.theme.focus);
+}
+
 /// Paint an insertion ghost and its optional add badge within the bounds supplied by `InsertGap`.
 /// ```ignore
 /// stilra_ui::widgets::insert_ghost(brush, bounds, icons, app_id, pixels, true);

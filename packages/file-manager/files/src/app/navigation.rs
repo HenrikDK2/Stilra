@@ -98,6 +98,7 @@ impl App {
     }
 
     pub fn navigate(&mut self, path: PathBuf, direction: Direction) {
+        self.cancel_marquee();
         self.dismiss_name();
         let next = self.navigation.generation.wrapping_add(1).max(2);
         let device = self.mounts.device(&path);
@@ -183,6 +184,7 @@ impl App {
     }
 
     fn install_listing(&mut self, visit: Visit, entries: Entries, watch: Option<WatchId>) {
+        self.cancel_marquee();
         self.navigation.retired.extend(self.navigation.watch);
         self.navigation.watch = watch;
         self.navigation.rescan |=

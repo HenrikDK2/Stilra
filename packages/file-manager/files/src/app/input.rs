@@ -3,6 +3,7 @@ mod feedback;
 pub(super) use feedback::paint_header;
 mod item_click;
 mod keys;
+mod marquee;
 mod pointer;
 
 use std::path::PathBuf;
@@ -28,6 +29,7 @@ pub(super) struct Input {
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
     details_gesture: Option<details::Gesture>,
+    marquee: Option<marquee::Marquee>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
     pub(super) sidebar_action: bool,
