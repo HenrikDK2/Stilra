@@ -182,7 +182,7 @@ for more settings.
 | Files | Install `files` or `desktop`. It opens on demand. Leave the package out of a component-by-component install, or remove or change its shortcut in `keybinds`. |
 | Polkit agent | Install `polkit` or `desktop` for session authentication dialogs. See [Polkit setup](docs/behavior.md#polkit-agent). |
 | OSD | Install `osd` or `desktop`. Shortcuts start it on demand. Leave it out of a component-by-component install to disable the indicators and power menu. |
-| Lock | Install `lock` or `desktop` to enable the lock command and logind watcher. Leave it out of a component-by-component install to disable both. For password unlock, make sure your system provides the setuid `unix_chkpwd` helper before locking. |
+| Lock | Install `lock` or `desktop` to enable the lock command and logind watcher. The NixOS module configures the `stilra-lock` PAM service. On other systems configure its authentication and account stacks and install `pamtester` before locking. Press Enter with an empty field to start a PAM-configured fingerprint check. |
 
 ## Share your screen
 

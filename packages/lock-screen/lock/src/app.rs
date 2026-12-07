@@ -18,6 +18,8 @@ use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+const PASSWORD_CAPACITY: usize = 16 * 1024;
+
 /// Evdev codes of the editing keys.
 const KEY_ESCAPE: u32 = 1;
 const KEY_ENTER: u32 = 28;
@@ -104,8 +106,8 @@ impl App {
     fn submit(&mut self) {
         self.stage = Stage::Checking;
         self.note = Some("Checking…".into());
-        self.auth
-            .check(self.secret.value().to_owned(), self.verdicts.clone());
+        let password = std::mem::replace(&mut self.secret, Credential::field(PASSWORD_CAPACITY));
+        self.auth.check(password, self.verdicts.clone());
         self.redraw();
     }
 
@@ -247,7 +249,7 @@ pub fn run() -> Result<i32> {
         queue,
         clipboard,
         screens,
-        secret: Credential::field(16 * 1024),
+        secret: Credential::field(PASSWORD_CAPACITY),
         auth,
         verdicts: runtime.model_mailbox(App::verdict)?,
         identity,

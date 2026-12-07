@@ -1,10 +1,12 @@
 //! Run authentication and account validation in one system PAM transaction.
 
 use std::{
-    io::Write,
     path::PathBuf,
     process::{Command, Stdio},
 };
+
+use stilra_app::text_field::Credential;
+use stilra_ui::TextEdit;
 
 const SERVICE: &str = "stilra-lock";
 
@@ -24,7 +26,7 @@ pub struct Auth {
 }
 
 impl Auth {
-    /// The current user and the first helper found; `LOCK_USER` and `LOCK_HELPER` override both.
+    /// Resolve the session user and packaged helper, with overrides in private fixtures.
     pub fn from_env() -> Self {
         let helper = stilra_os::fixture_var("LOCK_HELPER")
             .map(PathBuf::from)
@@ -56,7 +58,7 @@ impl Auth {
     /// Checks `password` on a worker thread: the helper delays failures on purpose.
     ///
     /// The mailbox wakes the event loop when a verdict is ready.
-    pub fn check(&self, password: String, verdicts: stilra_app::Mailbox<Verdict>) {
+    pub fn check(&self, password: TextEdit<Credential>, verdicts: stilra_app::Mailbox<Verdict>) {
         let helper = self.helper.clone();
         let user = self.user.clone();
 
@@ -69,8 +71,8 @@ impl Auth {
     }
 }
 
-fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict {
-    if user.is_empty() || password.contains(['\0', '\n', '\r']) {
+fn run_helper(helper: Option<PathBuf>, user: &str, mut password: TextEdit<Credential>) -> Verdict {
+    if user.is_empty() || password.value().contains(['\0', '\n', '\r']) {
         return Verdict::Denied;
     }
 
@@ -90,19 +92,15 @@ fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict 
         Err(error) => return Verdict::Unavailable(format!("{}: {error}", helper.display())),
     };
 
-    if let Some(mut stdin) = child.stdin.take() {
-        let mut message = password.into_bytes();
-
-        if !message.is_empty() {
-            message.push(b'\n');
-        }
-
-        let _ = stdin.write_all(&message);
-        message.fill(0);
-    }
+    let submitted = child.stdin.take().is_some_and(|mut stdin| {
+        password.is_empty()
+            || password
+                .consume(|field| field.input().submit(&mut stdin))
+                .is_ok()
+    });
 
     match child.wait() {
-        Ok(status) if status.success() => Verdict::Granted,
+        Ok(status) if submitted && status.success() => Verdict::Granted,
         Ok(_) => Verdict::Denied,
         Err(error) => Verdict::Unavailable(error.to_string()),
     }
