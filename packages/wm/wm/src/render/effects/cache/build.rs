@@ -133,24 +133,37 @@ impl Cache {
                 above,
             )
         } else {
-            let mut layers: Vec<_> = sources
+            let footprint = input.clip(clamp);
+            let (bottom, upper) = sources.split_at(1);
+            let base = crate::effects::backdrop::Image::from_sources(bottom, input, clamp)
+                .map(|(_, image)| image);
+            let mut layers: Vec<_> = if base.is_some() { upper } else { &sources }
                 .iter()
-                .map(|&surface| (surface, Source::new(surface), RecentTile::default()))
+                .map(|&surface| {
+                    let source = Source::new(surface);
+                    let covers = source.covers_filtered(footprint);
+                    (surface, source, covers, RecentTile::default())
+                })
                 .collect();
-            if let Some(((_, top, _), covered)) = layers.split_last()
-                && top.covers_filtered(input.clip(clamp))
-                && covered.iter().all(|(_, source, _)| !source.filtered())
+            let base = if let Some(((_, _, true, _), covered)) = layers.split_last()
+                && covered.iter().all(|(_, source, _, _)| !source.filtered())
             {
                 layers.drain(..layers.len() - 1);
-            }
+                None
+            } else {
+                base
+            };
 
             let pixels = grid.tile((x, y), row_step, false, columns, |sx, sy| {
                 let sx = sx.clamp(clamp.x, clamp.x + clamp.w - 1);
                 let sy = sy.clamp(clamp.y, clamp.y + clamp.h - 1);
-                let mut out = scene.background;
+                let mut out = base.as_ref().map_or(scene.background, |image| {
+                    let [blue, green, red, _] = image.sample(sx, sy);
+                    [blue, green, red, 255]
+                });
 
-                for (surface, source, recent) in &mut layers {
-                    if !source.filters(sx, sy) {
+                for (surface, source, covers, recent) in &mut layers {
+                    if !*covers && !source.filters(sx, sy) {
                         source.sample(sx, sy, &mut out);
                         continue;
                     }

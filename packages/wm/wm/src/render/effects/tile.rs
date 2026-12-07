@@ -123,7 +123,8 @@ impl Entry {
             return ((y % 16) * TILE + x) as usize;
         }
 
-        ((y / self.row_step) * TILE + x) as usize
+        // Grid scales and TILE are powers of two. Tile-local rows are nonnegative.
+        ((y >> self.row_step.trailing_zeros()) * TILE + x) as usize
     }
 
     #[expect(
@@ -162,7 +163,8 @@ impl Entry {
         } else {
             src + TILE as usize
         };
-        let weight = (((row - y) % self.row_step) * 256 / self.row_step) as u8;
+        let fraction = (row - y) & (self.row_step - 1);
+        let weight = ((fraction * 256) >> self.row_step.trailing_zeros()) as u8;
         let solid;
 
         let color = surface
@@ -197,13 +199,15 @@ impl Entry {
         let offset = self.offset(x, y);
         let mut out = self.pixels[offset];
 
-        if self.row_step > 1 && self.pixels.len() > TILE as usize {
-            let frac = y % self.row_step;
+        let fraction = y & (self.row_step - 1);
+
+        if fraction != 0 && self.pixels.len() > TILE as usize {
+            let shift = self.row_step.trailing_zeros();
+            let round = self.row_step / 2;
 
             for (a, b) in out.iter_mut().zip(self.pixels[offset + TILE as usize]) {
-                *a = (i32::from(*a)
-                    + ((i32::from(b) - i32::from(*a)) * frac + self.row_step / 2)
-                        .div_euclid(self.row_step)) as u8;
+                let delta = (i32::from(b) - i32::from(*a)) * fraction + round;
+                *a = (i32::from(*a) + (delta >> shift)) as u8;
             }
         }
 
