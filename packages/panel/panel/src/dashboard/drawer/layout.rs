@@ -45,21 +45,6 @@ pub fn media_buttons(row: Rect) -> [Rect; 3] {
     })
 }
 
-/// Start of a slider track: right of the icon button.
-const TRACK_LEFT: i32 = 44;
-
-/// The draggable track of a slider row: after the icon, before the chevron if any.
-pub fn slider_track(row: Rect, chevron: bool) -> Rect {
-    let right = if chevron { CHEVRON_ZONE + 14 } else { 14 };
-
-    Rect::new(
-        row.x + TRACK_LEFT,
-        row.y + row.height / 2 - 3,
-        row.width - TRACK_LEFT - right,
-        6,
-    )
-}
-
 const PAD: i32 = 14;
 const GAP: i32 = 8;
 const HEADER_HEIGHT: i32 = 32;
@@ -187,7 +172,7 @@ impl Layout {
             return Zone::Body;
         }
 
-        let track = slider_track(rect, has_chevron(control));
+        let track = Slider::control_track(rect, has_chevron(control));
 
         if x < track.x {
             Zone::Icon

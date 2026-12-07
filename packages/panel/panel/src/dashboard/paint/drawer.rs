@@ -11,8 +11,6 @@ use stilra_ui::{
 mod header;
 
 const GLYPH: i32 = 18;
-/// Round icon and chevron buttons of the slider rows.
-const BUTTON: i32 = 32;
 
 /// Pointer, keyboard and expansion marks of the dashboard rows.
 #[derive(Clone, Copy)]
@@ -120,30 +118,6 @@ impl Painter<'_> {
         );
     }
 
-    /// Hover tint and keyboard focus ring of a dashboard row.
-    fn row_marks(&mut self, content: &Content, rect: Rect, radius: i32, state: State) {
-        let theme = &content.config.theme;
-
-        if state.hover {
-            self.ui.hover(rect, radius, theme);
-        }
-
-        if state.focus {
-            self.ui.focus_ring_gap(rect, radius, 2, theme);
-        }
-    }
-
-    /// Chevron that points down while the card is closed and up while it is open.
-    fn chevron(&mut self, slot: usize, cell: Rect, open: bool, color: stilra_ui::Rgba) {
-        let kind = if open {
-            IconKind::ChevronUp
-        } else {
-            IconKind::ChevronDown
-        };
-
-        self.icon(120 + slot, kind, cell, 14, color);
-    }
-
     fn tile(&mut self, content: &mut Content, row: Row) {
         let control = crate::drawer::CONTROLS[row.slot];
         let (title, _) = control.description(&content.services);
@@ -176,7 +150,8 @@ impl Painter<'_> {
             (value, title)
         };
         let media = control == Control::Media;
-        let mut setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot).wide(112);
+        let mut setting =
+            SettingsTile::new(row.rect, first, second, icon, 100 + row.slot).wide(112);
 
         if !media {
             setting = setting.expander(row.open, false, 120 + row.slot);
@@ -209,56 +184,21 @@ impl Painter<'_> {
         }
     }
 
-    /// Round icon button, full-width track with knob, and the chevron button of volume.
     fn slider_row(&mut self, content: &mut Content, row: Row) {
-        let Row {
-            slot, rect, state, ..
-        } = row;
-        let control = crate::drawer::CONTROLS[slot];
-        let theme = &content.config.theme;
+        let control = crate::drawer::CONTROLS[row.slot];
         let icon = row
             .indicator
             .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
         let level = row.indicator.and_then(|item| item.percent);
-        let middle = rect.y + rect.height / 2;
-        let button = Rect::new(rect.x + 4, middle - BUTTON / 2, BUTTON, BUTTON);
+        let mut slider = Slider::control(row.rect, icon, 100 + row.slot, level);
 
-        self.round(button, BUTTON / 2, theme.card, 0);
-        self.row_marks(
-            content,
-            button,
-            BUTTON / 2,
-            State {
-                focus: false,
-                ..state
-            },
-        );
-        self.icon(100 + slot, icon, button, GLYPH, theme.text1);
-
-        let chevron = crate::drawer::has_chevron(control);
-        let track = crate::drawer::slider_track(rect, chevron);
-
-        if let Some(level) = level {
-            Slider::new(track, level)
-                .knob(16)
-                .focused(state.focus)
-                .paint(&mut self.brush(&mut content.text, theme));
-        } else if state.focus {
-            self.ui.focus_ring_gap(button, BUTTON / 2, 2, theme);
+        if crate::drawer::has_chevron(control) {
+            slider = slider.expander(row.open, 120 + row.slot);
         }
 
-        if chevron {
-            let cell = Rect::new(
-                rect.x + rect.width - BUTTON - 4,
-                middle - BUTTON / 2,
-                BUTTON,
-                BUTTON,
-            );
-            let fill = if row.open { theme.soft } else { theme.card };
-
-            self.round(cell, BUTTON / 2, fill, 0);
-            self.chevron(slot, cell, row.open, theme.text1);
-        }
+        slider
+            .interaction(row.state)
+            .paint(&mut self.brush(&mut content.text, &content.config.theme));
     }
 }
 
