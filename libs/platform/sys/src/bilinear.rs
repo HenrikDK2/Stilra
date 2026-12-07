@@ -4,8 +4,8 @@ use core::arch::x86_64::*;
 
 type Pixel = [u8; 4];
 
-/// Horizontal taps prepared once for repeated rows. Every group of four
-/// output pixels must read from four adjacent source pixels.
+/// Horizontal taps prepared once for repeated rows. Each pair of output
+/// pixels must read from four adjacent source pixels.
 ///
 /// ```
 /// use stilra_sys::bilinear::HorizontalFilter;
@@ -21,22 +21,39 @@ pub struct HorizontalFilter<const CAPACITY: usize> {
     blocks: [Block; CAPACITY],
     len: usize,
     source_width: usize,
+    split_input: bool,
+    avx2: bool,
 }
 
 #[derive(Clone, Copy, Default)]
 struct Block {
-    start: usize,
+    starts: [u32; 2],
     masks: [[u8; 16]; 2],
-    weights: [[u8; 16]; 2],
+    weights: [[u8; 2]; 4],
 }
 
 impl Block {
     fn new(source_width: usize, taps: [(usize, usize, u8); 4]) -> Option<Self> {
-        let start = taps[0].0.min(source_width - 4);
+        let last_start = source_width - 4;
+        let first_start = taps[0].0.min(last_start);
+        let first_span = first_start..first_start + 4;
+        let shared = taps[2..].iter().all(|&(first, next, weight)| {
+            first_span.contains(&first) && (weight == 0 || first_span.contains(&next))
+        });
+
+        let second_start = if shared {
+            first_start
+        } else {
+            taps[2].0.min(last_start)
+        };
+        let starts = [first_start, second_start];
         let mut masks = [[0; 16]; 2];
-        let mut weights = [[0; 16]; 2];
+        let mut weights = [[0; 2]; 4];
 
         for (index, (first, next, weight)) in taps.into_iter().enumerate() {
+            let group = index / 2;
+            let start = starts[group];
+
             // Repeat the first sample when its full weight would need nine bits.
             let (next, weight) = if weight == 0 {
                 (first, 1)
@@ -48,18 +65,17 @@ impl Block {
                 return None;
             }
 
+            weights[index] = [weight.wrapping_neg(), weight];
+
             for channel in 0..4 {
-                let group = index / 2;
                 let lane = (index % 2 * 4 + channel) * 2;
                 masks[group][lane] = ((first - start) * 4 + channel) as u8;
                 masks[group][lane + 1] = ((next - start) * 4 + channel) as u8;
-                weights[group][lane] = weight.wrapping_neg();
-                weights[group][lane + 1] = weight;
             }
         }
 
         Some(Self {
-            start,
+            starts: starts.map(|start| start as u32),
             masks,
             weights,
         })
@@ -73,22 +89,39 @@ impl<const CAPACITY: usize> HorizontalFilter<CAPACITY> {
         source_width: usize,
         groups: impl IntoIterator<Item = [(usize, usize, u8); 4]>,
     ) -> Option<Self> {
-        if source_width < 4 || !std::is_x86_feature_detected!("ssse3") {
+        if !(4..=u32::MAX as usize).contains(&source_width)
+            || !std::is_x86_feature_detected!("ssse3")
+        {
             return None;
         }
 
         let mut blocks = [Block::default(); CAPACITY];
         let mut len = 0;
+        let mut split_input = false;
 
         for taps in groups {
-            *blocks.get_mut(len)? = Block::new(source_width, taps)?;
+            let block = Block::new(source_width, taps)?;
+            split_input |= block.starts[0] != block.starts[1];
+            *blocks.get_mut(len)? = block;
             len += 1;
+        }
+
+        let avx2 = std::is_x86_feature_detected!("avx2");
+
+        if avx2 {
+            // Each AVX2 vector uses one mask from each block. Interleave the
+            // masks once and leave an odd SSSE3 tail in its original order.
+            for [left, right] in blocks[..len].as_chunks_mut::<2>().0 {
+                core::mem::swap(&mut left.masks[1], &mut right.masks[0]);
+            }
         }
 
         Some(Self {
             blocks,
             len,
             source_width,
+            split_input,
+            avx2,
         })
     }
 
@@ -100,21 +133,14 @@ impl<const CAPACITY: usize> HorizontalFilter<CAPACITY> {
 
         let blocks = &self.blocks[..self.len];
 
-        if std::is_x86_feature_detected!("avx2") && blocks.len() >= 2 {
-            let (pairs, tail) = blocks.as_chunks::<2>();
-            let (out, out_tail) = target.as_chunks_mut::<2>();
-
-            // SAFETY: AVX2 was detected and construction validated the source
-            // span of each group. Each output pair holds 32 writable bytes.
-            unsafe {
-                filter_avx2(pairs, source, out);
-                filter_ssse3(tail, source, out_tail);
-            }
-        } else {
-            // SAFETY: construction verified SSSE3 support. Each block reads
-            // four pixels within source_width and each target has four pixels.
-            unsafe {
-                filter_ssse3(blocks, source, target);
+        // SAFETY: construction verified the instruction sets and each
+        // four-pixel source span, and interleaved pairs when AVX2 is enabled.
+        // The size checks cover every read and output block.
+        unsafe {
+            if self.split_input {
+                filter_blocks::<true>(blocks, source, target, self.avx2);
+            } else {
+                filter_blocks::<false>(blocks, source, target, self.avx2);
             }
         }
 
@@ -123,21 +149,65 @@ impl<const CAPACITY: usize> HorizontalFilter<CAPACITY> {
 }
 
 /// # Safety
-/// The CPU must support SSSE3 and every block must address four source pixels.
+/// The CPU must support SSSE3 and each start must address four source pixels.
+/// If `avx2` is true, the CPU must support AVX2 and paired masks must be interleaved.
+unsafe fn filter_blocks<const SPLIT_INPUT: bool>(
+    blocks: &[Block],
+    source: &[Pixel],
+    target: &mut [[Pixel; 4]],
+    avx2: bool,
+) {
+    // SAFETY: the caller checked source spans and the selected instruction set.
+    unsafe {
+        if avx2 && blocks.len() >= 2 {
+            let (pairs, tail) = blocks.as_chunks::<2>();
+            let (out, out_tail) = target.as_chunks_mut::<2>();
+            filter_avx2::<SPLIT_INPUT>(pairs, source, out);
+            filter_ssse3::<SPLIT_INPUT>(tail, source, out_tail);
+        } else {
+            filter_ssse3::<SPLIT_INPUT>(blocks, source, target);
+        }
+    }
+}
+
+/// # Safety
+/// The CPU must support SSSE3 and each start must address four source pixels.
 #[target_feature(enable = "ssse3")]
-unsafe fn filter_ssse3(blocks: &[Block], source: &[Pixel], target: &mut [[Pixel; 4]]) {
+unsafe fn filter_ssse3<const SPLIT_INPUT: bool>(
+    blocks: &[Block],
+    source: &[Pixel],
+    target: &mut [[Pixel; 4]],
+) {
     let bias = _mm_set1_epi8(i8::MIN);
+    // Repeat each coefficient pair for four channels.
+    let low_indices = _mm_setr_epi16(
+        0x0100, 0x0100, 0x0100, 0x0100, 0x0302, 0x0302, 0x0302, 0x0302,
+    );
+    let high_indices = _mm_add_epi8(low_indices, _mm_set1_epi8(4));
 
     for (block, out) in blocks.iter().zip(target) {
-        // SAFETY: every block has 16 bytes within source. Each other load or
-        // store uses 16 bytes of its own fixed-size array.
+        // SAFETY: the source spans, masks and output have 16 bytes each.
+        // The coefficient load reads eight bytes from the block's weights.
         unsafe {
-            let input = _mm_loadu_si128(source.as_ptr().add(block.start).cast());
-            let signed = _mm_xor_si128(input, bias);
-            let low = _mm_shuffle_epi8(signed, _mm_loadu_si128(block.masks[0].as_ptr().cast()));
-            let high = _mm_shuffle_epi8(signed, _mm_loadu_si128(block.masks[1].as_ptr().cast()));
-            let low = _mm_maddubs_epi16(_mm_loadu_si128(block.weights[0].as_ptr().cast()), low);
-            let high = _mm_maddubs_epi16(_mm_loadu_si128(block.weights[1].as_ptr().cast()), high);
+            let [first, second] = block.starts.map(|start| start as usize);
+            let low_input = _mm_loadu_si128(source.as_ptr().add(first).cast());
+
+            let high_input = if SPLIT_INPUT {
+                _mm_loadu_si128(source.as_ptr().add(second).cast())
+            } else {
+                low_input
+            };
+            let low = _mm_shuffle_epi8(
+                _mm_xor_si128(low_input, bias),
+                _mm_loadu_si128(block.masks[0].as_ptr().cast()),
+            );
+            let high = _mm_shuffle_epi8(
+                _mm_xor_si128(high_input, bias),
+                _mm_loadu_si128(block.masks[1].as_ptr().cast()),
+            );
+            let weights = _mm_loadl_epi64(block.weights.as_ptr().cast());
+            let low = _mm_maddubs_epi16(_mm_shuffle_epi8(weights, low_indices), low);
+            let high = _mm_maddubs_epi16(_mm_shuffle_epi8(weights, high_indices), high);
             let pixels = _mm_packs_epi16(_mm_srai_epi16::<8>(low), _mm_srai_epi16::<8>(high));
             _mm_storeu_si128(out.as_mut_ptr().cast(), _mm_xor_si128(pixels, bias));
         }
@@ -145,38 +215,50 @@ unsafe fn filter_ssse3(blocks: &[Block], source: &[Pixel], target: &mut [[Pixel;
 }
 
 /// # Safety
-/// The CPU must support AVX2 and every block must address four source pixels.
+/// The CPU must support AVX2 and each start must address four source pixels.
+/// Each block pair must have its masks interleaved across the blocks.
 #[target_feature(enable = "avx2")]
-unsafe fn filter_avx2(blocks: &[[Block; 2]], source: &[Pixel], target: &mut [[[Pixel; 4]; 2]]) {
+unsafe fn filter_avx2<const SPLIT_INPUT: bool>(
+    blocks: &[[Block; 2]],
+    source: &[Pixel],
+    target: &mut [[[Pixel; 4]; 2]],
+) {
     let bias = _mm256_set1_epi8(i8::MIN);
+    // Both lanes see all eight coefficient pairs. Select the left block's
+    // pairs in the low lane and the right block's pairs in the high lane.
+    let low_indices = _mm256_setr_epi16(
+        0x0100, 0x0100, 0x0100, 0x0100, 0x0302, 0x0302, 0x0302, 0x0302, 0x0908, 0x0908, 0x0908,
+        0x0908, 0x0b0a, 0x0b0a, 0x0b0a, 0x0b0a,
+    );
+    let high_indices = _mm256_add_epi8(low_indices, _mm256_set1_epi8(4));
 
     for ([left, right], out) in blocks.iter().zip(target) {
-        // SAFETY: both block spans are within source. Masks and weights each
-        // have 16 bytes, and the output pair has 32 writable bytes.
+        // SAFETY: both block spans are within source. Each mask array and
+        // output pair has 32 bytes. Each coefficient load reads eight bytes.
         unsafe {
-            let input = _mm256_set_m128i(
-                _mm_loadu_si128(source.as_ptr().add(right.start).cast()),
-                _mm_loadu_si128(source.as_ptr().add(left.start).cast()),
+            let low_input = _mm256_set_m128i(
+                _mm_loadu_si128(source.as_ptr().add(right.starts[0] as usize).cast()),
+                _mm_loadu_si128(source.as_ptr().add(left.starts[0] as usize).cast()),
             );
-            let low_mask = _mm256_set_m128i(
-                _mm_loadu_si128(right.masks[0].as_ptr().cast()),
-                _mm_loadu_si128(left.masks[0].as_ptr().cast()),
-            );
-            let high_mask = _mm256_set_m128i(
-                _mm_loadu_si128(right.masks[1].as_ptr().cast()),
-                _mm_loadu_si128(left.masks[1].as_ptr().cast()),
-            );
-            let low_weights = _mm256_set_m128i(
-                _mm_loadu_si128(right.weights[0].as_ptr().cast()),
-                _mm_loadu_si128(left.weights[0].as_ptr().cast()),
-            );
-            let high_weights = _mm256_set_m128i(
-                _mm_loadu_si128(right.weights[1].as_ptr().cast()),
-                _mm_loadu_si128(left.weights[1].as_ptr().cast()),
-            );
-            let signed = _mm256_xor_si256(input, bias);
-            let low = _mm256_shuffle_epi8(signed, low_mask);
-            let high = _mm256_shuffle_epi8(signed, high_mask);
+
+            let high_input = if SPLIT_INPUT {
+                _mm256_set_m128i(
+                    _mm_loadu_si128(source.as_ptr().add(right.starts[1] as usize).cast()),
+                    _mm_loadu_si128(source.as_ptr().add(left.starts[1] as usize).cast()),
+                )
+            } else {
+                low_input
+            };
+            let low_mask = _mm256_loadu_si256(left.masks.as_ptr().cast());
+            let high_mask = _mm256_loadu_si256(right.masks.as_ptr().cast());
+            let left_weights = _mm_loadl_epi64(left.weights.as_ptr().cast());
+            let right_weights = _mm_loadl_epi64(right.weights.as_ptr().cast());
+            let weights =
+                _mm256_broadcastsi128_si256(_mm_unpacklo_epi64(left_weights, right_weights));
+            let low_weights = _mm256_shuffle_epi8(weights, low_indices);
+            let high_weights = _mm256_shuffle_epi8(weights, high_indices);
+            let low = _mm256_shuffle_epi8(_mm256_xor_si256(low_input, bias), low_mask);
+            let high = _mm256_shuffle_epi8(_mm256_xor_si256(high_input, bias), high_mask);
             let out_pixels = mix_avx2(low, high, low_weights, high_weights);
             _mm256_storeu_si256(out.as_mut_ptr().cast(), out_pixels);
         }
