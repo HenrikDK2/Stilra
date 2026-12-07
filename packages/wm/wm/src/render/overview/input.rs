@@ -1,4 +1,4 @@
-use super::{Fade, Overview, Session};
+use super::{Cards, Fade, Session};
 use crate::handlers::cursor_shape::DEFAULT;
 use crate::state::State;
 use stilra_sys::time::monotonic_ns;
@@ -48,6 +48,18 @@ impl State {
         }
 
         let current = self.model.active_workspace();
+
+        let target = if self.holding_window_move() {
+            Some((current + 1) % WORKSPACES)
+        } else {
+            self.occupied_workspaces()
+                .min_by_key(|&workspace| (workspace <= current, workspace))
+        };
+        let Some(target) = target else {
+            self.sync_overview_cards();
+            return;
+        };
+
         let now = monotonic_ns();
 
         if self.anim.overview.session.is_none() {
@@ -56,12 +68,12 @@ impl State {
             self.cancel_tile_preview();
             let monitor = self.model.focused_monitor();
             let enabled = self.drag.is_none() && self.pointer_focus.buttons_held == 0;
-            let Some(output) = self.outputs.get(monitor) else {
+
+            if self.outputs.get(monitor).is_none() {
                 return;
-            };
+            }
 
             let overview = &mut self.anim.overview;
-            overview.grid = Some(Overview::grid(output.canvas, output.scale.factor()));
             overview.output = Some(monitor);
             overview.session = Some(Session {
                 origin: current,
@@ -72,13 +84,16 @@ impl State {
             overview.selection[current].target(1.0, now, 0);
             self.overview_fade(1.0, now);
             self.restore_frame_image();
+            self.advance_overview(now);
+            self.dirty.add(self.bounds());
 
             if enabled {
                 self.pointer_leave();
             }
         }
 
-        self.select_overview((current + 1) % WORKSPACES, now);
+        self.select_overview(target, now);
+        self.sync_overview_cards();
         self.overview_pointer();
     }
 
@@ -124,6 +139,9 @@ impl State {
             self.select_overview(session.origin, now);
         }
 
+        let monitor = self.model.focused_monitor();
+        self.anim.overview.cards = self.overview_cards(monitor);
+        self.anim.overview.output = Some(monitor);
         self.overview_fade(0.0, now);
         self.overview_hit(None);
         self.advance_overview(now);
@@ -179,6 +197,47 @@ impl State {
         }
     }
 
+    fn overview_cards(&self, monitor: usize) -> Option<Cards> {
+        self.outputs.get(monitor).and_then(|output| {
+            Cards::new(
+                output.canvas,
+                output.scale.factor(),
+                self.occupied_workspaces(),
+            )
+        })
+    }
+
+    pub(super) fn sync_overview_cards(&mut self) {
+        if self.anim.overview.session.is_none() {
+            return;
+        }
+
+        let monitor = self.model.focused_monitor();
+        let cards = self.overview_cards(monitor);
+        let overview = &mut self.anim.overview;
+
+        if overview.cards == cards && overview.output == Some(monitor) {
+            return;
+        }
+
+        overview.cards = cards;
+        overview.output = Some(monitor);
+
+        // A held click belongs to the layout that received the press.
+        self.overview_hit(None);
+        let pointer = &mut self.anim.overview.pointer;
+
+        if let Some(id) = pointer.pressed() {
+            pointer.forget(id);
+        }
+
+        if cards.is_none() {
+            self.finish_overview(false);
+        } else {
+            self.overview_pointer();
+        }
+    }
+
     pub(crate) fn overview_pointer(&mut self) -> bool {
         let overview = &self.anim.overview;
 
@@ -188,8 +247,8 @@ impl State {
 
         let (x, y) = self.host.position;
         let hit = overview
-            .grid
-            .and_then(|grid| grid.hit((x as i32, y as i32)));
+            .cards
+            .and_then(|cards| cards.hit((x as i32, y as i32)));
         self.overview_hit(hit);
 
         true
@@ -220,6 +279,7 @@ impl State {
     }
 
     pub(crate) fn overview_button(&mut self, button: u32, down: bool) -> bool {
+        self.sync_overview_cards();
         let mask = 1u16.checked_shl(button.wrapping_sub(LEFT)).unwrap_or(0);
         let duration = self.anim.overview_duration(90);
         let overview = &mut self.anim.overview;

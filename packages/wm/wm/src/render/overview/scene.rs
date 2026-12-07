@@ -5,8 +5,6 @@ use crate::{
     state::{State, Surface},
 };
 
-use wm_core::focus::WORKSPACES;
-
 /// A miniature of the desktop scene, assembled in compositor paint order.
 pub(crate) struct Scene<'a> {
     pub desktop: crate::effects::Scene<'a>,
@@ -30,11 +28,11 @@ impl<'a> Scene<'a> {
     }
 
     pub fn previews(&self) -> impl Iterator<Item = (usize, Rect)> {
-        self.overview.grid.into_iter().flat_map(|grid| {
-            (0..WORKSPACES).filter_map(move |workspace| {
-                let area = grid.preview(workspace);
+        self.overview.cards.into_iter().flat_map(|cards| {
+            (0..cards.count).filter_map(move |slot| {
+                let area = cards.grid.preview(slot);
                 (area.width > 0 && area.height > 0).then_some((
-                    workspace,
+                    cards.workspaces[slot],
                     Rect::new(area.x, area.y, area.width, area.height),
                 ))
             })

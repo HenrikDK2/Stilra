@@ -63,11 +63,24 @@ impl WorkspaceGrid {
 
     /// Union of the cards and the keyboard hints for a tightly packed atlas.
     pub fn bounds(self) -> Rect {
+        let footer = self.footer();
+
         Rect::new(
-            self.grid.x,
+            footer.x,
             self.grid.y,
-            self.grid.width,
-            (self.grid.height + self.text * 3).min(self.output.bottom() - self.grid.y),
+            footer.width,
+            footer.bottom().min(self.output.bottom()) - self.grid.y,
+        )
+    }
+
+    fn footer(self) -> Rect {
+        let width = self.grid.width.max((self.text * 32).min(self.output.width));
+
+        Rect::new(
+            self.output.x + (self.output.width - width) / 2,
+            self.grid.bottom() + self.text * 2 / 3,
+            width,
+            self.text * 2,
         )
     }
 
@@ -100,13 +113,18 @@ impl WorkspaceGrid {
     }
 
     /// Paints the neutral and animated card states around the scene rectangles.
-    pub fn paint(self, brush: &mut Brush, states: impl Fn(usize) -> [f32; 3], enabled: bool) {
+    pub fn paint(
+        self,
+        brush: &mut Brush,
+        state: impl Fn(usize) -> (usize, [f32; 3]),
+        enabled: bool,
+    ) {
         let theme = brush.theme;
 
         for index in 0..self.count {
             let card = self.card(index);
             let preview = self.preview(index);
-            let [active, hover, pressed] = states(index);
+            let (workspace, [active, hover, pressed]) = state(index);
             let body = theme
                 .popover
                 .lerp(theme.hover, hover)
@@ -132,7 +150,7 @@ impl WorkspaceGrid {
             );
             let label = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"];
             brush.label(
-                label.get(index).copied().unwrap_or(""),
+                label.get(workspace).copied().unwrap_or(""),
                 Style::new(self.text, 400),
                 caption,
                 theme.text1.lerp(theme.focus, active),
@@ -144,16 +162,10 @@ impl WorkspaceGrid {
         } else {
             "Tab  Next       Esc  Cancel       Release Shift  Switch"
         };
-        let footer = Rect::new(
-            self.grid.x,
-            self.grid.bottom() + self.text * 2 / 3,
-            self.grid.width,
-            self.text * 2,
-        );
         brush.label(
             hints,
             Style::new((self.text - 1).max(1), 400),
-            footer,
+            self.footer(),
             theme.text1,
         );
     }
