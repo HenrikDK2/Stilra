@@ -29,6 +29,8 @@ pub(super) enum BlockKind {
     Gestures,
     /// Read by the `files` process; the compositor skips the body, nested blocks included.
     Files,
+    /// Read by the `image-viewer` process; the compositor skips the body.
+    ImageViewer,
     Screenshare,
     /// Nested in `screenshare`: one exclude rule or preset.
     Exclude,
@@ -54,6 +56,7 @@ impl BlockKind {
             "input" => Self::Input,
             "gestures" => Self::Gestures,
             "files" => Self::Files,
+            "image-viewer" => Self::ImageViewer,
             "screenshare" => Self::Screenshare,
             "exclude" => Self::Exclude,
             _ => Self::Unknown,
@@ -77,6 +80,7 @@ impl BlockKind {
             Self::Input => "input",
             Self::Gestures => "gestures",
             Self::Files => "files",
+            Self::ImageViewer => "image-viewer",
             Self::Screenshare => "screenshare",
             Self::Exclude => "exclude",
             Self::Unknown => "unknown",

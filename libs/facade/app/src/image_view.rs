@@ -1,5 +1,6 @@
 //! Shared image navigation, loading and presentation for embedded and standalone views.
 
+mod motion;
 mod paint;
 mod read;
 
@@ -14,41 +15,15 @@ use std::{
 use stilra_image::Image;
 use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
 
+use motion::{Heading, Motion, Settings};
+
+pub use motion::TransitionStyle;
 pub use paint::Layout;
 pub use read::{FORMATS, neighbors, supported_path};
-
-const FADE_NS: u64 = 150_000_000;
 
 struct Frame {
     index: usize,
     image: Image,
-}
-
-struct Fade {
-    frame: Frame,
-    start: u64,
-    from: f64,
-    forward: bool,
-}
-
-impl Fade {
-    fn amount(&self, now: u64) -> f64 {
-        let progress = now.saturating_sub(self.start) as f64 / FADE_NS as f64;
-
-        if self.forward {
-            (self.from + progress).min(1.0)
-        } else {
-            (self.from - progress).max(0.0)
-        }
-    }
-
-    fn direct(&mut self, now: u64, forward: bool) {
-        if self.forward != forward {
-            self.from = self.amount(now);
-            self.start = now;
-            self.forward = forward;
-        }
-    }
 }
 
 /// One image sequence and its current view.
@@ -64,7 +39,9 @@ pub struct ImageView {
     selected: usize,
     request: Option<(u64, usize)>,
     base: Option<Frame>,
-    fade: Option<Fade>,
+    motion: Option<Motion>,
+    heading: Heading,
+    settings: Settings,
     pending: Option<Frame>,
     scroll: f64,
     failed: bool,
@@ -84,6 +61,7 @@ pub struct ImageLoader {
     replies: mpsc::Receiver<(u64, Option<Image>)>,
     ready: Arc<EventFd>,
     generation: u64,
+    settings: Settings,
 }
 
 impl ImageLoader {
@@ -113,6 +91,7 @@ impl ImageLoader {
             replies,
             ready,
             generation: 0,
+            settings: Settings::session(),
         })
     }
 
@@ -173,7 +152,9 @@ impl ImageView {
             selected,
             request,
             base: None,
-            fade: None,
+            motion: None,
+            heading: Heading::Next,
+            settings: loader.settings,
             pending: None,
             scroll: 0.0,
             failed: false,
@@ -199,16 +180,17 @@ impl ImageView {
         }
     }
 
-    fn select(&mut self, index: usize, loader: &mut ImageLoader) {
+    fn select(&mut self, index: usize, heading: Heading, loader: &mut ImageLoader) {
         self.selected = index;
+        self.heading = heading;
         self.pending = None;
         self.request = None;
         self.failed = false;
         let base = self.base.as_ref().is_some_and(|frame| frame.index == index);
 
-        if let Some(fade) = &mut self.fade {
-            if base || fade.frame.index == index {
-                fade.direct(monotonic_ns(), !base);
+        if let Some(motion) = &mut self.motion {
+            if base || motion.frame.index == index {
+                motion.direct(monotonic_ns(), !base);
                 return;
             }
         } else if base {
@@ -226,46 +208,43 @@ impl ImageView {
 
         let frame = Frame { index, image };
 
-        if self.base.is_none() {
+        // The opening image enters like any other, over the empty stage.
+        if self.settings.style == TransitionStyle::None {
             self.base = Some(frame);
-        } else if self.fade.is_some() {
+        } else if self.motion.is_some() {
             self.pending = Some(frame);
         } else {
-            self.begin_fade(frame, monotonic_ns());
+            self.begin_motion(frame, monotonic_ns());
         }
     }
 
-    fn begin_fade(&mut self, frame: Frame, now: u64) {
-        self.fade = Some(Fade {
+    fn begin_motion(&mut self, frame: Frame, now: u64) {
+        self.motion = Some(Motion::new(
             frame,
-            start: now,
-            from: 0.0,
-            forward: true,
-        });
+            self.heading,
+            now,
+            self.settings.duration,
+        ));
     }
 
     pub fn animating(&self) -> bool {
-        self.fade.is_some()
+        self.motion.is_some()
     }
 
     pub fn advance(&mut self, now: u64) {
-        if let Some(fade) = &self.fade {
-            let finished = if fade.forward {
-                fade.amount(now) == 1.0
-            } else {
-                fade.amount(now) == 0.0
-            };
+        if self
+            .motion
+            .as_ref()
+            .is_some_and(|motion| motion.finished(now))
+        {
+            let motion = self.motion.take().expect("active motion");
 
-            if finished {
-                let fade = self.fade.take().expect("active fade");
+            if motion.forward() {
+                self.base = Some(motion.frame);
+            }
 
-                if fade.forward {
-                    self.base = Some(fade.frame);
-                }
-
-                if let Some(frame) = self.pending.take() {
-                    self.begin_fade(frame, now);
-                }
+            if let Some(frame) = self.pending.take() {
+                self.begin_motion(frame, now);
             }
         }
     }

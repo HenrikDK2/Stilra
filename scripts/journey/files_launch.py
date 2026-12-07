@@ -11,6 +11,7 @@ from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
 from files_drag_trash import click, open_path
 from files_fixture import fixture_png, save_preview
+from files_viewer_motion import verify_slide
 from files_views import ACCENT, CARD
 from visuals import deadline
 
@@ -171,7 +172,24 @@ def verify_image_viewer_wrap(desktop, listed, trace):
 
     desktop.step("open the first of four images in Files")
     open_path(desktop, folder, listed)
-    first = show(colors[0], lambda: desktop.key("Home", "Return"))
+
+    def centered(frame):
+        # The opening image slides in; measure the stage once it has settled.
+        row = frame.row(frame.height // 2)
+        image = bytes(colors[0])
+        stage = bytes((24, 24, 24))
+        edges = (
+            row.find(stage),
+            row.find(image),
+            row.rfind(image) + 3,
+            row.rfind(stage) + 3,
+        )
+
+        return min(edges) >= 0 and abs((edges[1] - edges[0]) - (edges[3] - edges[2])) <= 9
+
+    with deadline("Files viewer did not settle the opening image"):
+        first = desktop.until_frame(centered, trigger=lambda: desktop.key("Home", "Return"))
+
     trace(b"files-viewer-image-ready")
     stage_color = (24, 24, 24)
     band = bytes(stage_color) * 60
@@ -208,6 +226,11 @@ def verify_image_viewer_wrap(desktop, listed, trace):
     desktop.step("click the viewer's right arrow at 4 / 4 to return to 1 / 4")
     show(colors[0], next_image, first_count)
     trace(b"files-viewer-image-ready")
+
+    def previous_image():
+        click(desktop, center - round(46 * scale), footer + round(24 * scale))
+
+    verify_slide(desktop, colors, (left, right), (next_image, previous_image), show)
     desktop.key("Escape")
     trace(b"files-viewer-closed")
 

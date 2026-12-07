@@ -53,6 +53,7 @@ Top level:
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
+- `image-viewer { }`: see Image Viewer. wm accepts the block and skips its body without diagnostics.
 - `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in. The built-in terminal is `alacritty` when found on `PATH`, otherwise `foot`. Use `terminal = foot` to select foot explicitly. The launcher defaults to `stilra-seek` when installed and enabled. A custom launcher works independently of Seek.
 - `bell`: command line started when a client rings `xdg_system_bell_v1` (quoted like `terminal`); none by default, a missing program means no bell. See Small protocols.
 - `bell-flash`: `on` flashes the output on a system bell. Default `off`. See Small protocols.
@@ -116,6 +117,7 @@ Tooling:
 | Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, and tray order and visibility. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, launch feedback and current media playback. |
 | Notifications | Shared config holds Do Not Disturb, sound and delivery preferences. | The session daemon owns a bounded history, live actions and toast expiry. |
 | Files | Shared config holds Details or Grid, sorting, hidden files, both zoom levels, and the last successful compression format. Bookmarks use the configured bookmark store. Default apps use system MIME associations. | Sidebar collapse, directory, navigation history, selection, scroll, clipboard, undo, and open menus and dialogs. |
+| Image Viewer | Shared config `image-viewer { transition = none\|fade\|slide }`, default slide, for the standalone and Files-embedded viewers. | Current image, position and any running transition. |
 | Wallpaper and Calibrate | Wallpaper reads image and placement from shared config. Calibrate saves output measurements there. | Image caches and unsaved calibration adjustments. |
 | Screen sharing and global shortcuts | Shared config holds capture policy. Portal grants, remembered shortcut assignments and direct capture answers use private stores. | Picker choices, temporary grants, streams, sharing pause and private mode. |
 | Greeter, lock, PolicyKit and OSD | Last successful greeter user and session are remembered in a private store. System services own authorization and power policy. | Credentials, auth prompts, lock state, overlays and pending power confirmations. |
@@ -577,6 +579,7 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 - With Image Viewer installed and discoverable, double-click or Enter opens a supported image in an embedded viewer if the image has no configured MIME default and Image Viewer is associated with its MIME type. An explicit default still opens its application. Escape closes the viewer and returns to the same selection and scroll position.
 - Search for Image Viewer in Seek to launch it. With Files installed, the standalone viewer starts with its single-file picker filtered to supported images. Open an image by path to use the standalone viewer without Files. Arrow keys and scrolling browse supported neighbors in directory order, using the current Files view order when embedded.
 - In both viewers, Next wraps from the last image to the first, including when clicking the right arrow. Previous stops at the first image. Both navigation arrows are disabled for a single image.
+- A new image replaces the current one only after it is decoded, so the stage never blanks or resizes. With `image-viewer { transition = slide }` (default) the image shown on opening slides in from the right over the empty stage, Next slides the new image in from the right while the old one leaves left, Previous mirrors it, and a wrap from the last image to the first also enters from the right. Motion is clipped to the stage and takes 220 ms. Navigating back to the image being replaced reverses the slide from its current position. Navigation while an image is still decoding drops that image. Navigation during a slide finishes it, then slides in the latest target. `fade` crossfades over the same time and `none` swaps at once. Disabled animations (`animations = off`) swap at once. The setting applies to the standalone viewer and the one embedded in Files.
 
 ## Backends
 

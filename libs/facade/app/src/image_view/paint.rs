@@ -8,7 +8,7 @@ use crate::{
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{Control, Frame, ImageLoader, ImageView};
+use super::{Control, Frame, Heading, ImageLoader, ImageView, TransitionStyle};
 
 const STAGE: Rgba = Rgba::new(24, 24, 24, 255);
 
@@ -169,7 +169,12 @@ impl ImageView {
         match control {
             Control::Previous | Control::Next => {
                 if let Some(index) = self.step_target(control) {
-                    self.select(index, loader);
+                    let heading = if control == Control::Next {
+                        Heading::Next
+                    } else {
+                        Heading::Previous
+                    };
+                    self.select(index, heading, loader);
                 }
 
                 None
@@ -191,14 +196,7 @@ impl ImageView {
         brush.painter.ring(card, 12, 1, brush.theme.border);
         brush.painter.fill(layout.stage, 0, STAGE);
 
-        if let Some(frame) = &self.base {
-            paint_frame(brush, layout.stage, frame, 255);
-        }
-
-        if let Some(fade) = &self.fade {
-            let alpha = (fade.amount(monotonic_ns()) * 255.0).round() as u8;
-            paint_frame(brush, layout.stage, &fade.frame, alpha);
-        }
+        self.paint_images(brush, layout.stage);
 
         let name = self
             .paths
@@ -261,6 +259,60 @@ impl ImageView {
                 },
             );
         }
+    }
+}
+
+impl ImageView {
+    /// Draw the settled image and any incoming one inside `stage`; nothing leaves it.
+    fn paint_images(&self, brush: &mut Brush, stage: Rect) {
+        let Some(motion) = &self.motion else {
+            if let Some(frame) = &self.base {
+                paint_frame(brush, stage, frame, 255);
+            }
+
+            return;
+        };
+
+        let now = monotonic_ns();
+
+        if self.settings.style != TransitionStyle::Slide {
+            if let Some(frame) = &self.base {
+                paint_frame(brush, stage, frame, 255);
+            }
+
+            let alpha = (motion.amount(now) * 255.0).round() as u8;
+            paint_frame(brush, stage, &motion.frame, alpha);
+            return;
+        }
+
+        let travelled = (motion.eased(now) * f64::from(stage.width)).round() as i32;
+
+        let sign = if motion.heading == Heading::Next {
+            1
+        } else {
+            -1
+        };
+        let outer = brush.painter.clip();
+        brush.painter.set_clip(stage);
+
+        if let Some(frame) = &self.base {
+            let outgoing = Rect::new(
+                stage.x - sign * travelled,
+                stage.y,
+                stage.width,
+                stage.height,
+            );
+            paint_frame(brush, outgoing, frame, 255);
+        }
+
+        let incoming = Rect::new(
+            stage.x + sign * (stage.width - travelled),
+            stage.y,
+            stage.width,
+            stage.height,
+        );
+        paint_frame(brush, incoming, &motion.frame, 255);
+        brush.painter.set_clip(outer);
     }
 }
 

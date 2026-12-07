@@ -11,6 +11,7 @@
   gaps = { inner = 8; outer = 12; };
   gestures.swipe-3-left = "layout next";
   idle = { dim = "4m"; lock = "5m"; suspend = false; };
+  image-viewer.transition = "fade";
   # Omit to use XKB_DEFAULT_LAYOUT (set from services.xserver.xkb.layout on NixOS).
   keyboard-layouts = [ "dk" "us" ];
   keybinds = { "Super+D" = null; "Super+Return" = "terminal"; };
