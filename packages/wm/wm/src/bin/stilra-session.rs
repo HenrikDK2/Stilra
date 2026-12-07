@@ -1,16 +1,20 @@
 use std::{
     env,
-    ffi::OsStr,
-    io,
-    os::unix::process::ExitStatusExt,
-    process::{Command, ExitCode, ExitStatus},
+    ffi::{OsStr, OsString},
+    io::{self, Write},
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::{ffi::OsStrExt, net::UnixDatagram, process::ExitStatusExt},
+    },
+    process::{Child, Command, ExitCode, ExitStatus, Stdio},
 };
 
 use stilra_login::Accounts;
-use stilra_sys::event::SignalWatch;
+use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 
 const SHUTDOWN_GRACE_NS: u64 = 3_000_000_000;
 const SESSION_TARGET: &str = "stilra-session.target";
+const X11_ENV: [&str; 2] = ["DISPLAY", "XAUTHORITY"];
 const PROFILE_ENV: &[&str] = &[
     "PATH",
     "XDG_RUNTIME_DIR",
@@ -128,6 +132,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
         .iter()
         .map(|&(name, _)| name)
         .chain(inherited)
+        .chain(X11_ENV)
         .collect();
     let result = run(&mut signals, backend, &display, &environment, &imported);
     teardown(&signals, &imported);
@@ -135,18 +140,18 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
     result
 }
 
-fn run(
+fn activate(
     signals: &mut SignalWatch,
-    backend: &str,
-    display: &str,
     environment: &[(&str, &OsStr)],
     imported: &[&str],
-) -> io::Result<ExitStatus> {
+    x11: &[OsString; 2],
+) -> io::Result<()> {
     let mut import = helper_command("dbus-update-activation-environment");
     import
         .arg("--systemd")
         .args(imported)
-        .envs(environment.iter().copied());
+        .envs(environment.iter().copied())
+        .envs(X11_ENV.into_iter().zip(x11));
     signals.restore_in_child(&mut import);
     let status = signals.wait_child(import.spawn()?, SHUTDOWN_GRACE_NS)?;
 
@@ -167,6 +172,17 @@ fn run(
         )));
     }
 
+    Ok(())
+}
+
+fn run(
+    signals: &mut SignalWatch,
+    backend: &str,
+    display: &str,
+    environment: &[(&str, &OsStr)],
+    imported: &[&str],
+) -> io::Result<ExitStatus> {
+    let (ready, notify) = UnixDatagram::pair()?;
     let wm = std::env::current_exe()?.with_file_name("wm");
     stilra_log::info!(
         "startup",
@@ -180,6 +196,8 @@ fn run(
     let mut compositor = Command::new(wm);
     compositor
         .args(["--backend", backend, "--socket", display])
+        .stdin(Stdio::from(OwnedFd::from(notify)))
+        .env("STILRA_SESSION_READY", "1")
         .envs(environment.iter().copied());
     if backend == "headless" {
         if let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER") {
@@ -211,7 +229,63 @@ fn run(
 
     signals.restore_in_child(&mut compositor);
 
-    signals.wait_child(compositor.spawn()?, SHUTDOWN_GRACE_NS)
+    let mut child = compositor.spawn()?;
+    drop(compositor);
+    let startup = receive_display(signals, &ready, &mut child).and_then(|x11| {
+        let Some(x11) = x11 else { return Ok(false) };
+        activate(signals, environment, imported, &x11)?;
+        writeln!(io::stdout().lock(), "{display}")?;
+
+        Ok(true)
+    });
+
+    match startup {
+        Ok(true) => signals.wait_child(child, SHUTDOWN_GRACE_NS),
+        Ok(false) => signals.stop_child(child, SHUTDOWN_GRACE_NS),
+        Err(error) => {
+            let _ = signals.stop_child(child, SHUTDOWN_GRACE_NS);
+            Err(error)
+        }
+    }
+}
+
+fn receive_display(
+    signals: &mut SignalWatch,
+    ready: &UnixDatagram,
+    child: &mut Child,
+) -> io::Result<Option<[OsString; 2]>> {
+    const SIGNAL: u64 = 0;
+    const READY: u64 = 1;
+    let poll = Poll::new()?;
+    poll.watch(signals.as_fd(), SIGNAL)?;
+    poll.watch(ready.as_fd(), READY)?;
+
+    while child.try_wait()?.is_none() {
+        if poll.wait()? == READY {
+            let mut buffer = [0; 8192];
+            let size = ready.recv(&mut buffer)?;
+
+            if size == 0 {
+                return Ok(Some(Default::default()));
+            }
+
+            if let Some(separator) = buffer[..size].iter().position(|&byte| byte == 0) {
+                let display = &buffer[..separator];
+                let auth = &buffer[separator + 1..size];
+                return Ok(Some(
+                    [display, auth].map(|value| OsStr::from_bytes(value).into()),
+                ));
+            }
+
+            return Err(io::Error::other("invalid compositor display notification"));
+        }
+
+        if signals.read()? == Some(SignalEvent::Stop) {
+            break;
+        }
+    }
+
+    Ok(None)
 }
 
 fn teardown(signals: &SignalWatch, imported: &[&str]) {

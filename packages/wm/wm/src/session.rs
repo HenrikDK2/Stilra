@@ -6,6 +6,7 @@ pub(crate) mod spawn;
 
 use std::{
     io::{self, Write},
+    os::{fd::AsFd, unix::net::UnixDatagram},
     path::Path,
 };
 
@@ -16,10 +17,30 @@ use wayland_server::{Display, DisplayHandle, ListeningSocket};
 use crate::State;
 use idle::screensaver::ScreenSaver;
 
-pub(crate) fn ready(socket_name: &str) -> io::Result<()> {
+pub(crate) fn ready(
+    socket_name: &str,
+    xserver: Option<&crate::xwayland::Server>,
+) -> io::Result<()> {
     let priority = stilra_dbus::LatencyPriority::request();
     stilra_log::info!("startup", priority = priority, "Latency thread scheduling");
     crate::backend::kms::frame_trace::latency_grant(priority);
+
+    if std::env::var_os("STILRA_SESSION_READY").is_some() {
+        // The launcher gives wm one end of a private datagram socket as stdin.
+        let channel = UnixDatagram::from(io::stdin().as_fd().try_clone_to_owned()?);
+        let mut message = Vec::new();
+
+        if let Some(xserver) = xserver {
+            message.extend_from_slice(xserver.display.as_bytes());
+            message.push(0);
+            message.extend_from_slice(xserver.authority().as_os_str().as_encoded_bytes());
+        }
+
+        channel.send(&message)?;
+
+        return Ok(());
+    }
+
     println!("{socket_name}");
 
     io::stdout().flush()

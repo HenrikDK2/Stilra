@@ -101,7 +101,21 @@ impl SignalWatch {
     /// Reap a child, forwarding shutdown as SIGTERM and bounding its grace period.
     /// Restore the signal mask in the child before spawning it.
     pub fn wait_child(&mut self, mut child: Child, grace_ns: u64) -> io::Result<ExitStatus> {
-        let result = self.wait_child_exit(&mut child, grace_ns);
+        self.finish_child(&mut child, grace_ns, false)
+    }
+
+    /// Request shutdown immediately, then reap the child within its grace period.
+    pub fn stop_child(&mut self, mut child: Child, grace_ns: u64) -> io::Result<ExitStatus> {
+        self.finish_child(&mut child, grace_ns, true)
+    }
+
+    fn finish_child(
+        &mut self,
+        child: &mut Child,
+        grace_ns: u64,
+        stop: bool,
+    ) -> io::Result<ExitStatus> {
+        let result = self.wait_child_exit(child, grace_ns, stop);
 
         if result.is_err() {
             let _ = child.kill();
@@ -111,7 +125,12 @@ impl SignalWatch {
         result
     }
 
-    fn wait_child_exit(&mut self, child: &mut Child, grace_ns: u64) -> io::Result<ExitStatus> {
+    fn wait_child_exit(
+        &mut self,
+        child: &mut Child,
+        grace_ns: u64,
+        mut stop: bool,
+    ) -> io::Result<ExitStatus> {
         let poll = Poll::new()?;
         poll.watch(self.as_fd(), SIGNAL)?;
         let deadline = Timer::registered(&poll, DEADLINE)?;
@@ -122,17 +141,19 @@ impl SignalWatch {
                 return Ok(status);
             }
 
-            if poll.wait()? == DEADLINE {
-                child.kill()?;
-                return child.wait();
-            }
-
-            if self.read()? == Some(SignalEvent::Stop) && !stopping {
+            if stop && !stopping {
                 // SAFETY: this PID belongs to our child until we reap it.
                 unsafe { kill(child.id() as i32, SIGTERM) };
                 deadline.set(grace_ns.max(1))?;
                 stopping = true;
             }
+
+            if poll.wait()? == DEADLINE {
+                child.kill()?;
+                return child.wait();
+            }
+
+            stop = self.read()? == Some(SignalEvent::Stop);
         }
     }
 }
