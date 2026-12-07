@@ -7,6 +7,29 @@ impl Surface {
     pub(crate) fn is_notification(&self) -> bool {
         self.layer.is_some() && self.layer_namespace == wm_core::config::NOTIFICATIONS_LAYER
     }
+
+    pub(super) fn arranged_layer_rect(&self) -> Rect {
+        let layout = self.layer_layout.to_physical(self.scale);
+        let mut rect = layout.rect(self.layer_bounds);
+
+        // Look's fixed-size overlay has internal padding above its query.
+        // A 56 px layer inset puts the visible query near 72 logical px.
+        if self.layer_namespace == "lookapp"
+            && layout.stack == 2
+            && layout.anchor.is_empty()
+            && layout.zone <= 0
+            && layout.size.0 > 0
+            && layout.size.1 > 0
+        {
+            let top = self
+                .layer_bounds
+                .y
+                .saturating_add(self.scale.to_physical(56));
+            rect.y = rect.y.min(top);
+        }
+
+        rect
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

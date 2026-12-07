@@ -87,7 +87,7 @@ impl State {
                 // Locked: only lock surfaces show. Unlocked: lock surfaces are gone.
                 lock_output
             } else if s.layer.is_some() {
-                Some(s.layer_layout.to_physical(s.scale).rect(s.layer_bounds))
+                Some(s.arranged_layer_rect())
             } else if let Some((id, area)) = full {
                 (s.id == id).then_some(area)
             } else {

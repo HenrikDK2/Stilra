@@ -301,6 +301,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 - Screenshot journey annotation interactions live in `scripts/journey/screenshot_annotations.py`.
 - Seek's folder search journey and native captures live in `scripts/journey/seek_folders.py` and `scripts/journey/seek_shot.py`.
+- External launcher placement journeys live in `scripts/journey/look_placement.py`.
 - Native host journey output variants live in `scripts/journey/output_variants.py`.
 - Files sidebar input lives in `sidebar/input.rs`. The Files journey checks disclosure and destination feedback in `scripts/journey/files_sidebar.py` and zoom continuity in `scripts/journey/files_zoom.py`.
 

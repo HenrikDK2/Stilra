@@ -256,6 +256,7 @@ def dmabuf_rgba(desktop):
 
 
 def launcher(desktop):
+    from look_placement import centered_launcher, look_placement
     from seek import journey, placement
 
     if "WM_SEEK_PLACEMENT_ONLY" in desktop.env:
@@ -266,6 +267,7 @@ def launcher(desktop):
             desktop, lambda text: text.replace("\npanel {", "\npanel {\n enabled = no", 1)
         ):
             placement(desktop)
+            look_placement(desktop)
 
         return
 
@@ -283,6 +285,9 @@ def launcher(desktop):
 
             with deadline("KDE request replaced the ext blur region"):
                 desktop.until_frame(lambda frame: edge_is_blurred(frame, 120, 4))
+
+    centered_launcher(desktop)
+    look_placement(desktop)
 
 
 def application_logs(desktop):

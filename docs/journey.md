@@ -167,6 +167,9 @@ It checks top placement, side clearance and keyboard dismissal on small and
 wide fractional-scale outputs. It opens Documents/Stilra and game folders from
 the default and a configured Steam library through the XDG folder handler,
 and checks that an unrelated hidden folder stays out of the results.
+Where Look is installed, it opens through an explicit launcher command at the
+expected height on each output and dismisses with Escape after pointer focus.
+An installed Fuzzel provides the centered control on the standard output.
 It searches by a parent path and confirms repeated folder visits in native
 Files raise an equally close folder match in a new Seek process.
 It corrects a transposed app name and launches the app, verifies desktop icons
