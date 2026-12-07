@@ -6,6 +6,7 @@ const CODE_KEY_PRESS: u8 = 2;
 const CODE_KEY_RELEASE: u8 = 3;
 const CODE_BUTTON_PRESS: u8 = 4;
 const CODE_BUTTON_RELEASE: u8 = 5;
+const CODE_MOTION_NOTIFY: u8 = 6;
 const CODE_FOCUS_IN: u8 = 9;
 const CODE_FOCUS_OUT: u8 = 10;
 const CODE_CREATE_NOTIFY: u8 = 16;
@@ -67,6 +68,11 @@ fn decode_event(code: u8, bytes: &[u8], fixes_event: Option<u8>) -> Event {
             pressed: code == CODE_BUTTON_PRESS,
             x: short(bytes, 24) as i16,
             y: short(bytes, 26) as i16,
+        },
+        CODE_MOTION_NOTIFY => Event::Motion {
+            window: word_at(12),
+            root_x: short(bytes, 20) as i16,
+            root_y: short(bytes, 22) as i16,
         },
         CODE_FOCUS_IN | CODE_FOCUS_OUT => Event::Focus {
             window: word_at(OFFSET_FIRST_WINDOW),

@@ -18,7 +18,7 @@ from desktop_core import EFFECTS
 from desktop_game import game_fixed_input
 from desktop_input import FLIP_WORKLOADS
 from desktop_zero_copy import game_latency
-from bench_xwayland import xwayland, xwayland_cadence
+from bench_xwayland import XWAYLAND_INPUT_WORKLOADS, mixed_xwayland, xwayland_cadence
 from bench_churn import churn
 from bench_energy import blink, cursor, typing, video
 from bench_energy_idle import idle_desktop, idle_slideshow
@@ -170,18 +170,6 @@ def video_scaled(count):
     return {"Client commit/frame (scale 1.5)": latency, "Scaled compose CPU/frame": [cpu]}
 
 
-def mixed_xwayland(count):
-    result = xwayland(count, count, 1, count, 2, bench.SIZE, raw=True)
-    return {
-        "Xwayland key": result["x_key"],
-        "Xwayland focus/frame": result["mixed_focus_frame"],
-        "Xwayland map/frame": result["map_frame"],
-        "Xwayland cold connect/frame": result["cold_connect_frame"],
-        "Xwayland configure": result["configure"],
-        "Xwayland property/configure CPU/event": result["property_configure_cpu"],
-    }
-
-
 def workload_area(scenario, effects):
     if scenario.__name__.startswith("game"):
         return "game"
@@ -197,6 +185,11 @@ def workload_area(scenario, effects):
 
 
 def scenario_names(area=None):
+    xwayland = {scenario.__name__ for scenario in XWAYLAND_INPUT_WORKLOADS}
+
+    if area == "xwayland":
+        return sorted(xwayland)
+
     if area == "shm-upload":
         return [scenario.__name__ for scenario in SHM_UPLOAD_WORKLOADS]
 
@@ -223,6 +216,7 @@ def scenario_names(area=None):
             set(COMPONENT_SCENARIOS)
             | set(scenario_names("energy-idle"))
             | set(scenario_names("shm-upload"))
+            | xwayland
             if area is None
             else set()
         )
@@ -243,6 +237,7 @@ def area_accepts_selection(area, names):
         "startup",
         "multimonitor",
         "shm-upload",
+        "xwayland",
     )
     return area in selectable and set(names).issubset(scenario_names(area))
 
@@ -281,7 +276,15 @@ def selected_workloads(size, renderer, full, area, only):
         if not full:
             return
 
+    if only and area in (None, "xwayland"):
+        for scenario in XWAYLAND_INPUT_WORKLOADS:
+            if scenario.__name__ in only:
+                yield scenario, "off", "xwayland"
+
     if area == "xwayland":
+        if only:
+            return
+
         yield mixed_xwayland, "off", area
         yield xwayland_idle, "off", area
 

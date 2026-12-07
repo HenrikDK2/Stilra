@@ -43,6 +43,12 @@ pub enum Event {
         code: u8,
         pressed: bool,
     },
+    Motion {
+        window: u32,
+        /// Position relative to the X root.
+        root_x: i16,
+        root_y: i16,
+    },
     Create {
         parent: u32,
         window: u32,

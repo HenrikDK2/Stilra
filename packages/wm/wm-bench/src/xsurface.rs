@@ -23,8 +23,9 @@ const OPCODE_CREATE_GC: u8 = 55;
 const OPCODE_PUT_IMAGE: u8 = 72;
 const IMAGE_FORMAT_ZPIXMAP: u8 = 2;
 
-/// Event mask bits: KeyPress, StructureNotify and FocusChange.
+/// Core X event mask bits.
 const EVENT_MASK_KEY_PRESS: u32 = 1;
+const EVENT_MASK_POINTER_MOTION: u32 = 1 << 6;
 const EVENT_MASK_STRUCTURE_NOTIFY: u32 = 1 << 17;
 const EVENT_MASK_FOCUS_CHANGE: u32 = 1 << 21;
 
@@ -46,6 +47,8 @@ const PROPERTY_FORMAT_WORDS: u8 = 32;
 enum Workload {
     /// Repaint a strip on every key press.
     Keys,
+    /// Timestamp pointer motion without repainting.
+    Motion,
     /// After a `start` stdin line, update WM_CLASS and wait for the WM's response
     /// `count` times.
     Properties,
@@ -56,6 +59,7 @@ enum Workload {
 impl Workload {
     fn parse(name: &str) -> Self {
         match name {
+            "motion" => Self::Motion,
             "properties" => Self::Properties,
             "urgency" => Self::Urgency,
             _ => Self::Keys,
@@ -145,9 +149,15 @@ impl Client {
         let (root, depth) = (screen.root, screen.depth);
         let window = conn.allocate_id().ok_or("XID exhausted")?;
         conn.create_window(window, root)?;
+
+        let input = match workload {
+            Workload::Motion => EVENT_MASK_POINTER_MOTION,
+            _ => EVENT_MASK_KEY_PRESS,
+        };
+
         conn.select_input(
             window,
-            EVENT_MASK_STRUCTURE_NOTIFY | EVENT_MASK_FOCUS_CHANGE | EVENT_MASK_KEY_PRESS,
+            EVENT_MASK_STRUCTURE_NOTIFY | EVENT_MASK_FOCUS_CHANGE | input,
         )?;
         conn.configure_window(
             window,
@@ -205,6 +215,11 @@ impl Client {
                 println!("key {}", monotonic_ns());
                 self.paint_key_strip()?;
             }
+            Event::Motion {
+                window: target,
+                root_x,
+                root_y,
+            } if target == window => println!("motion {} {root_x} {root_y}", monotonic_ns()),
             _ => {}
         }
 
@@ -214,7 +229,9 @@ impl Client {
     fn handle_focus_in(&mut self) -> super::Result<()> {
         println!("enter");
 
-        if self.workload != Workload::Keys && !self.properties_measured {
+        if matches!(self.workload, Workload::Properties | Workload::Urgency)
+            && !self.properties_measured
+        {
             self.properties_measured = true;
             self.run_property_updates()?;
         }

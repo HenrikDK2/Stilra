@@ -252,6 +252,7 @@ def parse_args():
             *scenario_names("energy-idle"),
             *scenario_names("multimonitor"),
             *scenario_names("shm-upload"),
+            *scenario_names("xwayland"),
         ),
         help="repeat to select workloads from the chosen area",
     )

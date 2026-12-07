@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from shutil import which
 import subprocess as sp
+import bench_session as bench
 from bench_session import TIMEOUT, WARMUP, descendants, receive, session, stats, stop
 
 SAMPLE_NAMES = (
@@ -209,3 +210,59 @@ def xwayland(n, maps, repeats, properties, windows, size, *, raw=False):
         size=size,
         samples_ns={name: stats(values) for name, values in samples.items()},
     )
+
+
+def mixed_xwayland(count):
+    result = xwayland(count, count, 1, count, 2, bench.SIZE, raw=True)
+    return {
+        "Xwayland key": result["x_key"],
+        "Xwayland focus/frame": result["mixed_focus_frame"],
+        "Xwayland map/frame": result["map_frame"],
+        "Xwayland cold connect/frame": result["cold_connect_frame"],
+        "Xwayland configure": result["configure"],
+        "Xwayland property/configure CPU/event": result["property_configure_cpu"],
+    }
+
+
+def xwayland_key_delivery(count):
+    """Time one virtual press through Xwayland to its client's KeyPress."""
+    with session() as s:
+        samples = {"Xwayland key delivery": []}
+        run = XWaylandRun(s, count, samples)
+        target, _ = run.x_client()
+        run.measure_keys(target, "Xwayland key delivery")
+        s.finish()
+
+    return samples
+
+
+def xwayland_motion_delivery(count):
+    """Time one virtual move through Xwayland to its client's MotionNotify."""
+    from bench_drag import PointerClient
+
+    with session() as s:
+        target, _ = XWaylandRun(s, count, {}).x_client("motion")
+        pointer = PointerClient(s)
+        width, height = map(int, bench.SIZE.split("x"))
+        center_x, y = width // 2, height // 2
+        pointer.command(f"move {center_x} {y}")
+        spans = []
+
+        for index in s.trials(count):
+            x = center_x + (8 if index % 2 == 0 else -8)
+            sent = pointer.command(f"move {x} {y}")
+
+            while True:
+                _, stamp, root_x, root_y = receive(target, "motion ", prefix=True).split()
+                received = int(stamp)
+
+                if received >= sent and (int(root_x), int(root_y)) == (x, y):
+                    spans.append(received - sent)
+                    break
+
+        s.finish()
+
+    return {"Xwayland pointer motion delivery": spans[WARMUP:]}
+
+
+XWAYLAND_INPUT_WORKLOADS = (mixed_xwayland, xwayland_key_delivery, xwayland_motion_delivery)
