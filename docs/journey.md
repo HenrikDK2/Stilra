@@ -130,7 +130,8 @@ checks the SHM path without readback.
 `logs` checks that the sandbox rejects a host log directory inside its
 writable build mount before starting the desktop.
 
-`launcher` opens Seek with stock Super+Space and a custom Alt+Space binding.
+`launcher` opens Seek with stock Super+Space, including after loading the old
+generated Look launcher stanza, and with a custom Alt+Space binding.
 It corrects a transposed app name and launches the app, verifies desktop icons
 and real aspect-fit image thumbnails, and opens an image with its XDG default app.
 It also scrolls results, navigates with the arrow keys, edits with a pointer drag,

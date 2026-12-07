@@ -151,6 +151,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 ## Seek
 
 - Super+Space opens Seek under the stock modifier. The `launcher` action also works from custom bindings. Seek starts on demand and exits when dismissed.
+- Config files from the old default generator use Seek when they still contain the original Look launcher stanza. Explicit launcher commands retain priority.
 - Type in the single search field to find XDG applications by name or files under the home directory by basename. Application matches come first. Longer names tolerate one typo, including adjacent transposed letters such as `friefox`. File matches append as they arrive. Hidden paths and symlinks are skipped.
 - The result list shows desktop-entry icons and aspect-fit thumbnails of supported local images when available. Up and Down change selection, Enter opens the selection in its default application or starts the selected app, and Escape dismisses Seek and returns focus.
 - Type arithmetic with numbers, parentheses and `+`, `-`, `*`, `/`, `%` and `^` to see the result. Enter or Copy copies it to the clipboard. Expressions run without a shell.

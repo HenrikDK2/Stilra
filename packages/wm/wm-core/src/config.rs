@@ -247,6 +247,8 @@ impl Config {
 
         let mut config = if source == DEFAULT_CONFIG {
             defaults
+        } else if let Some(migrated) = migrate_generated_launcher(source) {
+            parser::parse(&migrated, modifier, defaults)?
         } else {
             parser::parse(source, modifier, defaults)?
         };
@@ -273,4 +275,17 @@ impl Config {
 
         Ok(config)
     }
+}
+
+fn migrate_generated_launcher(source: &str) -> Option<String> {
+    const GENERATED_HEADER: &str =
+        "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n";
+    const LEGACY: &str =
+        "\n# Launcher shortcut command (program and optional arguments).\nlauncher = lookapp\n";
+    const MIGRATED: &str =
+        "\n# Launcher shortcut command (program and optional arguments).\n# launcher = lookapp\n";
+
+    // Keep diagnostics on their original lines and preserve any later override.
+    (source.starts_with(GENERATED_HEADER) && source.contains(LEGACY))
+        .then(|| source.replacen(LEGACY, MIGRATED, 1))
 }

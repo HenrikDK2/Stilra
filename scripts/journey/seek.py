@@ -176,7 +176,17 @@ def journey(desktop, app):
         desktop.key("Escape")
         desktop.golden((x, y, 16, 16), before.crop(x, y, 16, 16), tolerance=2)
 
-    desktop.step("configure the owner's Alt+Space binding")
+    desktop.step("open Seek from a legacy generated Look setting")
+    header = "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n"
+    legacy = "# Launcher shortcut command (program and optional arguments).\nlauncher = lookapp\n"
+
+    with config_edit(desktop, lambda config: header + legacy + config):
+        with deadline("Legacy generated launcher did not open Seek"):
+            open_seek(desktop, "Super+space")
+            desktop.key("Escape")
+            desktop.golden((x, y, 16, 16), before.crop(x, y, 16, 16), tolerance=2)
+
+    desktop.step("configure a custom Alt+Space binding")
     data = Path(desktop.env["XDG_DATA_HOME"])
     entries = data / "applications"
     associations = Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list"
