@@ -55,10 +55,10 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot gallery 6efa43e5 approved except destination dialog. Native Files destination gallery 499e9bb8 held for incorrect Files-unavailable behavior, inert navigation and focus jumps on folder changes. Reviewer routed fixes.
+- Screenshot gallery 6efa43e5 approved except destination dialog. Native Files destination gallery 499e9bb8 held for incorrect Files-unavailable behavior, inert navigation and focus jumps on folder changes. Go straight to Files with Save here; omit the destination preview.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Merged approved microphone HUD b97919b84 with confirmed mute state.
-- Owner accepts viewer appearance. Picker cc246de2 and gallery a922a5ce in private review for caller-selected single and multiple modes.
+- Owner accepts viewer appearance. Picker cc246de2 and gallery a922a5ce passed private review for single and multiple modes. Presented for owner decision.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
