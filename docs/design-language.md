@@ -23,6 +23,12 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 - **Pointer feedback**: every enabled button, including icon, toolbar and row actions, transitions smoothly on hover, press, release and exit. Use the pointing-hand cursor across its full hit area and restore the appropriate cursor on exit or disable. Disabled controls stay inert. Verify visible feedback and cursor changes with real pointer input.
 - **Pixel snapping**: outlines, rounded rects and insets snap to physical pixels at every scale, 1.15 included. Strokes stay uniform on all sides, and nothing clips.
 - **Content-fit sizing**: surfaces size to their content in whole units, such as whole rows of tiles. No big empty boxes, and no partly cut items in the initial view.
+- **Keyboard navigation**: give each action a keyboard path. Move focus in reading order, keep the focused control visible, and return focus to the opener when a dialog or popover closes.
+- **Accessible feedback**: pair meaningful color changes with a shape, icon or text cue. Keep text, controls and focus indicators legible over light, dark and textured content, including translucent surfaces.
+- **Responsive layout**: test with long names, larger text and the narrowest supported window. Let related controls wrap together and long lists scroll. Keep essential actions reachable and provide a way to read truncated names.
+- **Task states and recovery**: distinguish loading, empty results and failure. When recovery is possible, explain the next action near the affected content and preserve input and selection for retry.
+- **Destructive actions**: name the action and what it affects. Prefer undo for reversible changes. When an irreversible action needs confirmation, give initial focus to a safe choice.
+- **Motion and continuity**: use transitions to show where content went or which state changed. Rapid navigation should respond to the latest input. Respect reduced motion and keep the final state understandable with animation disabled.
 
 ## Review evidence
 
