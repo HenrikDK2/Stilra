@@ -27,7 +27,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Agents
 
-- Code agents: `codex/gpt-6.2-sol`, `{thinkingOptionId: medium, modeId: full-access}` (Claude: `claude-sonnet-5-5` medium, bypassPermissions). Manager only: Opus or `gpt-6.2-astra` medium.
+- Use the owner's requested model and reasoning level. Use `codex/gpt-6.2-astra` medium for the desktop security review and `codex/gpt-6.2-sol` medium for ordinary code agents, both in full-access mode. Ask before substituting a launch profile with a different model.
 - Spawn batched: `create_workspace` (worktree off main) then `create_agent` with its workspaceId and `notifyOnFinish: false`. One CPU pair each from 1,9 … 7,15; never 0,8.
 - Paseo pinned off CPUs 0,8: at session start and after Paseo restart check `taskset -pc <paseo pid>`; re-pin app.slice procs with `taskset -a -c -p 1-7,9-15 <pid>`.
 - Assign one agent per dash-separated owner block unless specified otherwise.
