@@ -43,13 +43,26 @@ impl TransitionStyle {
 }
 
 /// Style and duration shared by every view of a loader.
-#[derive(Clone, Copy)]
-pub(super) struct Settings {
-    pub style: TransitionStyle,
-    pub duration: u64,
+///
+/// ```
+/// use stilra_app::image_view::{ImageMotion, TransitionStyle};
+/// let motion = ImageMotion::from_config("image-viewer {\n transition = none\n}\n");
+/// assert_eq!(motion, ImageMotion::from_config("image-viewer {\n transition = none\n}\n"));
+/// let _ = TransitionStyle::Slide;
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ImageMotion {
+    pub(super) style: TransitionStyle,
+    pub(super) duration: u64,
 }
 
-impl Settings {
+impl ImageMotion {
+    /// The settings in a config text the host already read, such as an explicit `--config`.
+    pub fn from_config(source: &str) -> Self {
+        Self::from_source(source, &MotionPreference::from_sources([source]))
+    }
+
+    /// The session's config at the default path, for hosts without a config of their own.
     pub fn session() -> Self {
         let source = stilra_config::default_path()
             .and_then(|path| fs::read_to_string(path).ok())
@@ -158,7 +171,7 @@ mod tests {
     #[test]
     fn reduced_motion_is_instant() {
         let off = MotionPreference::from_sources(["animations = off"]);
-        let settings = Settings::from_source("image-viewer {\n transition = slide\n}\n", &off);
+        let settings = ImageMotion::from_source("image-viewer {\n transition = slide\n}\n", &off);
         assert_eq!(settings.style, TransitionStyle::None);
         assert_eq!(settings.duration, 0);
     }

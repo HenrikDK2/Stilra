@@ -63,9 +63,9 @@ from files_views import (
     inspect_grid_pitch,
     inspect_menu,
     inspect_views,
-    verify_view_restart,
     rename_text,
 )
+from files_viewer_restart import verify_restarts
 from files_zoom import inspect_zoom
 from shell_cases import changed
 
@@ -314,7 +314,7 @@ def files(desktop):
         config.write_text(stable_options)
         trace(b"files-config-reloaded")
         open_path(desktop, folder, listed)
-        verify_image_viewer(desktop, listed, trace)
+        verify_image_viewer(desktop, listed, trace, config, stable_options)
         open_path(desktop, desktop.home, listed)
         inspect_properties(desktop, target, sample, listed, trace, open_row)
         inspect_folder_sizes(desktop, listed, config, stable_options + theme, trace)
@@ -344,6 +344,6 @@ def files(desktop):
 
         keep_run_app(desktop, open_home_folder, listed, process)
 
-    verify_view_restart(desktop, env, config, options + theme, file_window)
+    verify_restarts(desktop, env, config, options + theme, file_window)
     resize_details(desktop, env, config, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)

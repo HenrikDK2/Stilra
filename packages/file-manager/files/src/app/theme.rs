@@ -9,7 +9,7 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_app::ui::Look;
+use stilra_app::{image_view::ImageMotion, ui::Look};
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
 
@@ -39,6 +39,7 @@ pub(super) struct Settings {
     pub menu: super::menu::Layout,
     pub editor: Option<String>,
     pub actions: Vec<super::menu::Custom>,
+    pub image_motion: ImageMotion,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,11 +96,11 @@ impl Settings {
             menu: Default::default(),
             editor: None,
             actions: Vec::new(),
+            image_motion: ImageMotion::from_config(source),
         };
 
         let mut blocks = Vec::new();
-        let mut terminal = None;
-        let mut inherited_terminal = None;
+        let (mut terminal, mut inherited_terminal) = (None, None);
 
         for (index, line) in source.lines().enumerate() {
             let line = uncomment(line).trim();
