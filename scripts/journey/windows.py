@@ -31,7 +31,7 @@ from window_focus import accent_outline, danish_text, focus_pixels, keyboard_foc
 from window_overview import carry_workspace_move, empty_workspace_overview, workspace_overview
 from window_overview_escape import carry_escape_origin
 from window_retile import retile_backdrop, retile_outline
-from window_reservations import tile_reservations
+from window_reservations import tile_reservations, x11_activation
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -245,6 +245,7 @@ gestures {
                 return
 
             tile_reservations(desktop)
+            x11_activation(desktop)
             focus_pixels(desktop)
             retile_outline(desktop)
             retile_backdrop(desktop)

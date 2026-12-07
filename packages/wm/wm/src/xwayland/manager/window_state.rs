@@ -116,9 +116,64 @@ pub(super) fn handle_visibility_request(
     }
 
     if kind == atoms.active {
-        state.activate_toplevel(id);
+        let focus = x11_may_activate(state, id);
+
+        stilra_log::info!(
+            "surface",
+            surface = id,
+            "x11 activation {}",
+            if focus { "focus" } else { "urgent" }
+        );
+
+        if focus {
+            state.activation.set_urgent(id, false);
+            state.activate_toplevel(id);
+        } else {
+            state.panel.dirty |= state.activation.set_urgent(id, true);
+        }
+
         return true;
     }
 
     false
+}
+
+/// Whether an X11 `_NET_ACTIVE_WINDOW` request may move focus. The screenshot
+/// overlay keeps focus regardless. A window under a `silent` app rule must
+/// not pull focus on its own, and X11 has no tokens, so like an untokened
+/// `xdg_activation` request it only counts when the target is focused already
+/// or its process owns the focused window. Other windows keep activating.
+fn x11_may_activate(state: &State, id: u32) -> bool {
+    if state.screenshot_overlay_active() {
+        return false;
+    }
+
+    let silent = state
+        .surfaces
+        .iter()
+        .find(|surface| surface.id == id)
+        .and_then(|surface| surface.placement(&state.apps))
+        .is_some_and(|rule| rule.silent);
+
+    if !silent {
+        return true;
+    }
+
+    let Some(focused) = state.focused.as_ref() else {
+        return false;
+    };
+
+    let Some(current) = state
+        .surfaces
+        .iter()
+        .find(|surface| surface.obj == *focused)
+    else {
+        return false;
+    };
+
+    let Some(target) = state.surfaces.iter().find(|surface| surface.id == id) else {
+        return false;
+    };
+
+    current.id == id || (target.xpid != 0 && current.xpid == target.xpid)
 }

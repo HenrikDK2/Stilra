@@ -270,7 +270,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     config_reload.py  visible managed config reloads and generation changes
     windows.py       window actions and drag frame observations
     window_retile.py  terminal outline checks during layout changes
-    window_reservations.py  silent app mapping and numbered tile checks
+    window_reservations.py  silent app mapping, numbered tile and X11 activation checks
+    x11_activate.py  raw X11 client that maps a window and requests its activation
   fixtures/          headless display and input helpers
     demo-wallpaper.png  default wallpaper for private demos and shots
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
