@@ -1,6 +1,6 @@
 //! Aggregate Linux CPU and physical memory usage.
 
-use std::{fs::File, io::Read, path::Path};
+use std::{fs::File, io::Read, os::unix::fs::FileExt, path::Path};
 
 /// One observation of the kernel counters. CPU use needs two observations.
 /// ```no_run
@@ -27,11 +27,33 @@ pub struct Usage {
     pub ram: Option<u8>,
 }
 
+/// Repeated observations of the system procfs with reusable read handles.
+/// ```no_run
+/// let mut sampler = stilra_os::usage::Sampler::default();
+/// let baseline = sampler.read();
+/// let _current = sampler.read().since(Some(baseline));
+/// ```
+#[derive(Default)]
+pub struct Sampler {
+    stat: Option<File>,
+    meminfo: Option<File>,
+}
+
+impl Sampler {
+    /// Read a new observation, reopening any failed handle on the next sample.
+    pub fn read(&mut self) -> Sample {
+        Sample {
+            cpu: cached_prefix(&mut self.stat, "/proc/stat", aggregate_cpu),
+            ram: cached_prefix(&mut self.meminfo, "/proc/meminfo", ram),
+        }
+    }
+}
+
 impl Sample {
     /// Read the aggregate line of `stat` and the memory totals in `meminfo`.
     pub fn read(proc: &Path) -> Self {
         Self {
-            cpu: read_prefix(proc, "stat", |text| cpu(text.lines().next()?)),
+            cpu: read_prefix(proc, "stat", aggregate_cpu),
             ram: read_prefix(proc, "meminfo", ram),
         }
     }
@@ -54,6 +76,28 @@ impl Sample {
     pub fn same_cpu(self, before: Self) -> bool {
         self.cpu.is_some() && self.cpu == before.cpu
     }
+}
+
+fn cached_prefix<T>(
+    cached: &mut Option<File>,
+    path: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Option<T> {
+    if cached.is_none() {
+        *cached = File::open(path).ok();
+    }
+
+    let mut buffer = [0; 1024];
+    let Ok(count) = cached.as_ref()?.read_at(&mut buffer, 0) else {
+        *cached = None;
+        return None;
+    };
+
+    parse(std::str::from_utf8(&buffer[..count]).ok()?)
+}
+
+fn aggregate_cpu(text: &str) -> Option<Cpu> {
+    cpu(text.lines().next()?)
 }
 
 fn read_prefix<T>(proc: &Path, file: &str, parse: impl FnOnce(&str) -> Option<T>) -> Option<T> {

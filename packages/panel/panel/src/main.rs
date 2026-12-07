@@ -80,7 +80,7 @@ fn run() -> Result<()> {
     let (mut runtime, globals) = Runtime::connect_profiled(sample_memory)?;
     let handle = runtime.queue();
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
-    let resource_jobs = resources::Resources::watch(&mut runtime)?;
+    let resource_view = resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
@@ -138,18 +138,13 @@ fn run() -> Result<()> {
             state.sync_desktop(&mut content, &icon_worker);
             state.sync_toasts(&mut content, &handle)?;
             let caret = state.reply_caret_deadline(monotonic_now_ns);
-            let resources = state.refresh_resources(monotonic_now_ns, &resource_jobs)?;
+            state.refresh_resources(&resource_view)?;
             state.sync_screens(&mut content, &handle)?;
             state.report_icons_idle(&mut content);
             state.desktop.changed = false;
             state.live.changed = false;
 
-            let monotonic_deadline_ns = preview
-                .into_iter()
-                .chain(drop)
-                .chain(caret)
-                .chain(resources)
-                .min();
+            let monotonic_deadline_ns = preview.into_iter().chain(drop).chain(caret).min();
             let save_preferences = config_path.is_some() && config::DoNotDisturb::pending(&content);
             Ok((
                 monotonic_deadline_ns,
