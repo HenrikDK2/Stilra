@@ -151,6 +151,42 @@ impl Desktop {
         }
     }
 
+    /// Focuses the player's window when its app ID or track title identifies it.
+    pub fn focus_player(&self, app_id: &str, title: &str) -> bool {
+        let app_id = app_id.strip_suffix(".desktop").unwrap_or(app_id);
+
+        if app_id.is_empty() {
+            return false;
+        }
+
+        let mut windows = self
+            .windows
+            .values()
+            .filter(|window| window.app.eq_ignore_ascii_case(app_id));
+        let Some(first) = windows.next() else {
+            return false;
+        };
+
+        let target = if let Some(second) = windows.next() {
+            let mut matching = [first, second]
+                .into_iter()
+                .chain(windows)
+                .filter(|window| !title.is_empty() && window.title.contains(title));
+            matching.next().filter(|_| matching.next().is_none())
+        } else {
+            Some(first)
+        };
+
+        let Some(handle) = target.and_then(|window| window.handle.as_ref()) else {
+            return false;
+        };
+
+        let Some(seat) = &self.seat else { return false };
+        handle.activate(seat);
+
+        true
+    }
+
     /// Windows whose app ID is in `ids`, in opening order.
     fn matching(&self, ids: &[String]) -> Vec<&Toplevel> {
         let mut windows: Vec<&Toplevel> = self

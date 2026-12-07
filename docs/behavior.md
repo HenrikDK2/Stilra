@@ -312,6 +312,8 @@ panel {
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 See [Panel behavior](design/panel/README.md#panel-behavior).
 
+- Click the rail media indicator to open Quick Settings with focus on the active player's media card. Use the card's transport buttons to control playback. Click the rest of the card to switch to the player's workspace and focus its window when the panel can identify it.
+
 ## OSD
 
 The optional `osd` component shows a bottom-center indicator for volume, brightness, microphone mute, Caps Lock and keyboard layout. The indicator updates in place and hides 1.5 s after the last change. Switching the configured layout by shortcut or through the panel shows its name. Caps Lock reports the seat's locked modifier after the press. The native backend seeds it from the keyboard or console LED, and the nested backend receives the host modifier state. Initial state sync opens no popup. Both indicators stay silent when `osd` is absent.

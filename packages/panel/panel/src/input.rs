@@ -252,10 +252,7 @@ impl State {
 
             if screen.drawer.is_some()
                 || screen.app_menu.is_some()
-                || matches!(
-                    screen.detail,
-                    Some(Detail::Calendar | Detail::Live | Detail::Status(Control::Media))
-                )
+                || matches!(screen.detail, Some(Detail::Calendar | Detail::Live))
             {
                 return;
             }
@@ -315,12 +312,7 @@ fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
         }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
             if let Some(control) = Control::from_icon(indicator.icon) {
-                if control == Control::Media {
-                    screen.set_drawer(None);
-                    screen.detail = Some(Detail::Status(control));
-                } else {
-                    screen.open_from_rail(control);
-                }
+                screen.open_from_rail(control);
             }
 
             return;

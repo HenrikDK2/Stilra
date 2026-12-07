@@ -240,8 +240,13 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
             ("Quick Settings", "Open system controls")
         }
         Kind::Status(indicator) => {
-            let (name, description) =
-                Control::from_icon(indicator.icon)?.description(&content.services);
+            let control = Control::from_icon(indicator.icon)?;
+
+            if control == Control::Media {
+                return None;
+            }
+
+            let (name, description) = control.description(&content.services);
 
             if indicator.icon == IconKind::VolumeMute {
                 return Some((name.into(), "Muted".into()));

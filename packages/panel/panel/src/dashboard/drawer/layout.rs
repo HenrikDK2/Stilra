@@ -159,8 +159,8 @@ impl Layout {
         self.controls.iter().position(|rect| rect.contains(x, y))
     }
 
-    /// The part of control `index` that a click at column `x` lands on.
-    pub fn zone(&self, index: usize, x: i32) -> Zone {
+    /// The part of control `index` that a click at `(x, y)` lands on.
+    pub fn zone(&self, index: usize, x: i32, y: i32) -> Zone {
         let rect = self.controls[index];
         let control = CONTROLS[index];
         let right_end = x >= rect.x + rect.width - CHEVRON_ZONE;
@@ -174,14 +174,13 @@ impl Layout {
         }
 
         if control == Control::Media {
-            let [previous, toggle, next] = media_buttons(rect);
-
-            return match x {
-                x if x >= next.x => Zone::Transport(Transport::Next),
-                x if x >= toggle.x => Zone::Transport(Transport::PlayPause),
-                x if x >= previous.x => Zone::Transport(Transport::Previous),
-                _ => Zone::Body,
-            };
+            return media_buttons(rect)
+                .into_iter()
+                .zip([Transport::Previous, Transport::PlayPause, Transport::Next])
+                .find_map(|(button, action)| {
+                    button.contains(x, y).then_some(Zone::Transport(action))
+                })
+                .unwrap_or(Zone::Body);
         }
 
         if !SLIDERS.contains(&index) {
