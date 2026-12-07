@@ -52,7 +52,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Awaiting revision: center the Shift+Tab grid, visibly blur the scene, enlarge previews for fewer workspaces, support click and show smooth transitions. Prior clip: `/tmp/workspace-switch-preview-mockup/shift-tab-overview-review.mp4`.
+- Queued for review: revised Shift+Tab overview, `/tmp/workspace-switch-preview-mockup/shift-tab-centered-overview.mp4`. Check centering, blur, card sizing, click and transitions before presentation.
 - Awaiting owner decision: Region, Fullscreen and Window capture flow, `/tmp/stilra-shot/screenshot-redesign-review.html` (scrollable presentation of screenshot-redesign-storyboard.png).
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
