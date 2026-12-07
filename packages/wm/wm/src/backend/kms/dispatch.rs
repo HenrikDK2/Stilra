@@ -39,7 +39,11 @@ impl Session<'_> {
             for e in self.plan.card.read_events(&mut [0; 4096])? {
                 let e = e?;
 
-                if self.pending == Some(e.user_data) {
+                if !e.page_flip && self.callback_vblank == Some(e.user_data) {
+                    self.callback_vblank = None;
+                    self.timing.observe_callback(super::timing::timestamp(&e));
+                    super::timing::complete_callback_vblank(s, &e);
+                } else if self.pending == Some(e.user_data) {
                     super::timing::note_flip_event(&e);
                     self.pending = None;
                     s.finish_dma_release();

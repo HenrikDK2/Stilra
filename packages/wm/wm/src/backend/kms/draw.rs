@@ -36,76 +36,6 @@ impl super::FlipMode {
 }
 
 impl Session<'_> {
-    pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
-        stilra_trace::profile::span!("repaint-wait", [self.wait_reason(state), 0, 0, 0])
-    }
-
-    fn wait_reason(&self, state: &State) -> u64 {
-        // Trace contract: unknown, no demand, pending flip/vblank, timer pacing.
-        if self.phase != super::Phase::Active {
-            0
-        } else if self.pending.is_some() {
-            2
-        } else if self.deadline.is_some() {
-            3
-        } else if state.dirty.is_empty() && !self.cursor_moved && !state.pending_callbacks() {
-            1
-        } else {
-            0
-        }
-    }
-
-    pub(super) fn cancel_repaint(&mut self) -> std::io::Result<()> {
-        self.due = false;
-
-        if self.deadline.take().is_some() {
-            self.timer.set_at(0)?;
-        }
-
-        Ok(())
-    }
-
-    fn wait_for_repaint(&mut self, sequence: u64) -> std::io::Result<bool> {
-        if self.due {
-            return Ok(false);
-        }
-
-        let Some(deadline) = self.timing.deadline(stilra_sys::time::monotonic_ns()) else {
-            return Ok(false);
-        };
-
-        if self.deadline.is_none() {
-            self.timer.set_at(deadline)?;
-            self.deadline = Some(deadline);
-            frame_trace::scheduled(sequence, deadline);
-            stilra_trace::profile::instant!("repaint-scheduled", [deadline, 0, 0, 0]);
-        }
-
-        Ok(true)
-    }
-
-    fn queue_vblank(&mut self, state: &mut State) -> std::io::Result<bool> {
-        let Some(cookie) = self.vblank_cookie else {
-            return Ok(false);
-        };
-
-        match self.plan.card.next_vblank(self.plan.pipe, cookie) {
-            Ok(()) => {
-                self.pending = Some(cookie);
-                self.vblank_cookie = Some(cookie.wrapping_sub(1));
-                super::timing::submit(state);
-                Ok(true)
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
-                // Some drivers deliver flip events but do not expose standalone vblank events.
-                self.vblank_cookie = None;
-                stilra_log::info!("kms", "using page flips for callbacks without damage");
-                Ok(false)
-            }
-            Err(error) => Err(error),
-        }
-    }
-
     fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
         if state.presented.is_some() || state.output_color.is_none() {
             for r in state.dirty.iter() {
@@ -145,6 +75,13 @@ impl Session<'_> {
 
         let enabled = self.plan.vrr.enabled(s);
         let changed = enabled != self.enabled;
+
+        if self.callback_vblank.is_some()
+            && (s.dirty.is_empty() || changed || super::pacing::may_tear(s))
+        {
+            return Ok(());
+        }
+
         // The seat also moves on pointer warps and survives a VT switch.
         let position = (s.host.position.0 as i32, s.host.position.1 as i32);
 

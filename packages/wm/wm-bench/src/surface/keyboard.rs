@@ -7,10 +7,30 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Surface {
         _: &wl_keyboard::WlKeyboard,
         event: wl_keyboard::Event,
         _: &(),
-        _: &Connection,
+        connection: &Connection,
         queue_handle: &QueueHandle<Self>,
     ) {
         match event {
+            wl_keyboard::Event::Key {
+                key,
+                state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
+                ..
+            } if state.mode == Mode::PacingFrames => {
+                match key {
+                    // Linux input keycodes as delivered by wl_keyboard.
+                    30 | 48 => {
+                        if key == 30 {
+                            state.surface.frame(queue_handle, ());
+                        }
+
+                        state.surface.commit();
+                        connection.roundtrip().expect("sync pacing commit");
+                        println!("synced");
+                    }
+                    46 => state.input_frame(queue_handle),
+                    _ => {}
+                }
+            }
             wl_keyboard::Event::Key {
                 state: wayland_client::WEnum::Value(wl_keyboard::KeyState::Pressed),
                 ..

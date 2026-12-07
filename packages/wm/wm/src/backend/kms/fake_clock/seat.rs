@@ -63,6 +63,7 @@ impl Fixture {
                     self.output.take();
                     clock.phase = super::Phase::Paused;
                     clock.wake = None;
+                    clock.cancel_callback_vblank(state)?;
                     timer.set_at(0)?;
                     state.reset_input();
                     super::note_pause(state);

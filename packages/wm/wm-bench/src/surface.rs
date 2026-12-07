@@ -75,7 +75,7 @@ impl Surface {
 
         let commit_stamp = matches!(
             self.mode,
-            Mode::Commits | Mode::KeyFrames | Mode::ClickFrames
+            Mode::Commits | Mode::KeyFrames | Mode::PacingFrames | Mode::ClickFrames
         )
         .then(stilra_sys::time::monotonic_ns);
         self.surface.commit();

@@ -38,6 +38,8 @@ pub(crate) enum Mode {
     ReadyMotion,
     /// Redraw on each key press and report the resulting frame callback.
     KeyFrames,
+    /// Request a callback with A, perform a control sync with B, or redraw with C.
+    PacingFrames,
     /// Redraw on each pointer press and report the resulting frame callback.
     ClickFrames,
     /// Ask for a frame callback on motion without attaching a new buffer.
@@ -60,12 +62,19 @@ impl Mode {
     pub(crate) fn report_driven_frame(self) -> bool {
         if !matches!(
             self,
-            Self::ResizeFrames | Self::KeyFrames | Self::ClickFrames | Self::CursorFrames
+            Self::ResizeFrames
+                | Self::KeyFrames
+                | Self::PacingFrames
+                | Self::ClickFrames
+                | Self::CursorFrames
         ) {
             return false;
         }
 
-        if matches!(self, Self::KeyFrames | Self::ClickFrames) {
+        if matches!(
+            self,
+            Self::KeyFrames | Self::PacingFrames | Self::ClickFrames
+        ) {
             println!("callback {}", stilra_sys::time::monotonic_ns());
         }
 
@@ -86,6 +95,7 @@ impl Mode {
             Some("ready-keys") => Self::ReadyKeys,
             Some("ready-motion") => Self::ReadyMotion,
             Some("key-frames") => Self::KeyFrames,
+            Some("pacing-frames") => Self::PacingFrames,
             Some("click-frames") => Self::ClickFrames,
             Some("cursor-frames") => Self::CursorFrames,
             _ => Self::Still,
@@ -101,6 +111,7 @@ impl Mode {
                 | Self::Commits
                 | Self::Step
                 | Self::KeyFrames
+                | Self::PacingFrames
                 | Self::ClickFrames
         )
     }

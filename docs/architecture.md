@@ -13,6 +13,8 @@ packages/<component>/<crate>/
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher and activation environment import
       src/diagnostics.rs and diagnostics/  renderer, output, client, surface and frame diagnostics
+      src/backend/kms/pacing.rs  fixed-refresh repaint and standalone vblank scheduling
+      src/backend/kms/fake_clock/refresh.rs  headless callback and flip completion clock
       src/profile/memory.rs  compositor owner counters for the profile collector
       src/profile/retention.rs  priority events for the compositor profile ring
       src/xwayland/manager/window_state.rs  X11 window geometry and visibility state exchange
