@@ -47,6 +47,7 @@ Prefix `nix develop -c`.
 - Visual/design change: first send lead mockup screenshots (crop ≤1000 px), then wait. Owner approval precedes build-out, polish and handoff.
 - Follow [design language](docs/design-language.md) for every design, mockup and crop. Before any visual handoff, research real DEs, inspect own crops at 2× against each named principle, fix violations, click every visible control in a journey, and report the measured audit.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
+- Save every user-controlled setting intended to survive restart in the owning component's config. Restore it on startup, preserve unrelated config on save and cover the round trip in the journey. Keep service-owned settings with their service.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.
 - End feature report with optimization handoff before roadmap line, max 15 handoff lines: files, entry points, repo run/measure commands, known slow spots.

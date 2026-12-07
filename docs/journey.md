@@ -240,6 +240,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
+| Files restart restores the clicked Grid view and both zoom levels. Sort and hidden files save. First write from a system default preserves unrelated lines and the system source. | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels at 1.15 | files-trash |
@@ -291,6 +292,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dock-drag` | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
+| Do Not Disturb survives a panel restart and preserves unrelated config. | panel-dashboard |
 | `panel/launch-feedback` | panel-dashboard |
 | `panel/media` | panel-dashboard |
 | `panel/network` | panel-dashboard |
