@@ -162,7 +162,6 @@ def environment(
         WM_BENCH_SIZE="1920x1080",
         XDG_PICTURES_DIR=str(root / ("Pictures % #" if "portal" in cases else "Pictures")),
         QT_QPA_PLATFORM="wayland",
-        WM_LAUNCHER="lookapp",
         WM_PANEL_BACKLIGHT_ROOT=str(root / "backlight"),
     )
 

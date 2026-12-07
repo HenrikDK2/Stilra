@@ -230,7 +230,7 @@ impl Programs {
         self.start(&words, &socket, None)
     }
 
-    pub fn launch(&mut self, terminal: bool) -> std::io::Result<StartedProgram> {
+    pub fn launch(&mut self, terminal: bool, motion_speed: f32) -> std::io::Result<StartedProgram> {
         let launch = if terminal {
             &mut self.terminal
         } else {
@@ -238,6 +238,13 @@ impl Programs {
         };
 
         let launch = launch.as_mut().ok_or(std::io::ErrorKind::NotFound)?;
+
+        if !terminal && launch.id() == "stilra-seek" {
+            launch
+                .command_mut()
+                .env("STILRA_MOTION_SPEED", motion_speed.to_string());
+        }
+
         let token = pass_token(&mut self.activation_token, launch);
 
         let pid = self.children.spawn(launch)?;

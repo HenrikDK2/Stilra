@@ -253,8 +253,20 @@ pub fn commands(
             .as_ref()
             .or(c.launcher.as_ref())
             .cloned()
-            .unwrap_or_else(|| "lookapp".into()),
+            .unwrap_or_else(default_launcher),
     )
+}
+
+fn default_launcher() -> String {
+    const SEEK: &str = "stilra-seek";
+
+    if std::env::var("STILRA_SEEK").as_deref() != Ok("off")
+        && stilra_desktop::executable(SEEK).is_some()
+    {
+        SEEK.into()
+    } else {
+        String::new()
+    }
 }
 
 /// Flows set `WM_TEST_COMPANIONS=off` so default-started companions stay away.

@@ -51,6 +51,8 @@ packages/<component>/<crate>/
       examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
+  launcher/
+    stilra-seek/     bin `stilra-seek`: applications, file names and arithmetic in a keyboard-first overlay
   polkit-auth/
     stilra-polkit/   PolicyKit challenge, NetworkManager secret dialog and standalone SSH askpass
       src/network/view.rs        Network credential card rendering
@@ -151,6 +153,8 @@ libs/                shared libraries
       src/appimage.rs  type 2 AppImage icon provider over unsquashfs
       src/pin.rs       dropped desktop entry resolution and launcher installation
       src/launch/independent.rs and src/scope.rs  independent desktop app launches and systemd scopes
+      src/search.rs and src/search/  cancellable application and incremental file-name search
+      src/arithmetic.rs  bounded arithmetic evaluation and display formatting
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
     tray/            lib `stilra-tray`: session-scoped StatusNotifier watcher, host, item snapshots and activation
@@ -176,9 +180,14 @@ libs/                shared libraries
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/overlay.rs   Shared layer menu and window dialog presentation
       src/overlay/draw.rs  Buffered overlay painting and frost regions
+      src/overlay/activation.rs  fresh activation tokens on menu confirmation
+      src/overlay/clipboard.rs  clipboard dispatch for overlays
+      src/overlay/menu/input.rs  menu input dispatch and editable fields
       src/overlay/menu/pointer.rs  required overlay hit routing and feedback invalidation
       src/pointer.rs  Wayland cursor mapping and pointer frame pacing
       src/animations.rs  shared animation preference
+      src/motion.rs  motion preferences and finite transitions
+      src/result_artwork.rs  worker-loaded desktop icons and fitted image thumbnails
       src/named/region.rs  named surface painting over a uniform backdrop
       src/text_field/  Wayland clipboard transfers for toolkit text fields
       src/text_field.rs  Wayland editing input and credential storage
@@ -216,6 +225,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     dock_drag_fixture.py  Files drag input and dock app artwork fixtures
     dock_preview_grid.py  live overflow thumbnails, keyboard focus and scrolling
     apps.py          terminal, launcher, browser and application logs
+    seek.py          XDG apps, image thumbnails, default handlers, clipboard and focus restoration
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_feedback.py  Files pointer action and cancellation assertions
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer

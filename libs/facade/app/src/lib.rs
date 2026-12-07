@@ -23,10 +23,15 @@ pub use frost::{Frost, FrostRegion};
 pub mod keymap;
 mod lane;
 pub mod priority_lanes;
+#[cfg(feature = "result-artwork")]
+pub mod result_artwork;
 #[cfg(feature = "ui")]
 mod scroll_viewport;
 #[cfg(feature = "ui")]
 pub mod text_field;
+
+#[cfg(feature = "ui")]
+pub mod motion;
 mod watch_file;
 #[cfg(feature = "ui")]
 mod widget_surface;

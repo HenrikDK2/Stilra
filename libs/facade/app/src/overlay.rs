@@ -74,6 +74,8 @@ pub struct Overlay {
     input: Vec<Input>,
     clipboard: Option<crate::text_field::Clipboard>,
     pasted: Option<crate::text_field::Paste>,
+    activation: Option<activation::Protocol>,
+    activation_reply: Option<String>,
     dialog: Option<WindowDialog>,
 }
 
@@ -210,10 +212,11 @@ impl OverlaySession<'_> {
     }
 }
 
+mod activation;
 mod clipboard;
 mod draw;
 mod menu;
-pub use menu::{Menu, PointerPaint};
+pub use menu::{Menu, MenuExit, PointerPaint};
 
 impl Overlay {
     pub(crate) fn open<'a>(
@@ -221,18 +224,18 @@ impl Overlay {
         with_seat: bool,
         solid: Option<u32>,
     ) -> Result<OverlaySession<'a>> {
-        Self::open_with_wake(Role::Layer(role), with_seat, solid, None, false, false)
+        Self::open_with_wake(Role::Layer(role), with_seat, solid, &[], false, false)
     }
 
     fn open_with_wake<'a>(
         role: Role<'_>,
         with_seat: bool,
         solid: Option<u32>,
-        wake: Option<std::os::fd::BorrowedFd<'a>>,
+        wake: &[std::os::fd::BorrowedFd<'a>],
         fractional: bool,
         clipboard: bool,
     ) -> Result<OverlaySession<'a>> {
-        let signals = if wake.is_none() {
+        let signals = if wake.is_empty() {
             Some(Signals::new()?)
         } else {
             None
@@ -254,7 +257,7 @@ impl Overlay {
             runtime.on_readable(signals.termination.try_clone()?, |_, _| Ok(false))?;
         }
 
-        if let Some(fd) = wake {
+        for &fd in wake {
             runtime.on_readable(fd, |_, _| Ok(true))?;
         }
 
@@ -294,6 +297,8 @@ impl Overlay {
             input: Vec::new(),
             clipboard: None,
             pasted: None,
+            activation: None,
+            activation_reply: None,
             dialog: None,
         };
 
@@ -302,6 +307,7 @@ impl Overlay {
 
             if clipboard {
                 app.clipboard = crate::text_field::Clipboard::bind(&globals, &queue, &seat)?;
+                app.activation = activation::Protocol::bind(&globals, &queue);
             }
 
             app.seat.attach(seat);

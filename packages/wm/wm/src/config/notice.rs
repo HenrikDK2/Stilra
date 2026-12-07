@@ -48,9 +48,16 @@ impl Notice {
 
 impl State {
     pub fn launch_program(&mut self, terminal: bool) {
+        if !terminal && self.notice.programs[0].is_empty() {
+            return;
+        }
+
         self.pass_activation_token();
 
-        match self.programs.launch(terminal) {
+        match self
+            .programs
+            .launch(terminal, self.anim.shell_motion_speed())
+        {
             Ok(app) => {
                 let token = if terminal { app.token.as_deref() } else { None };
                 self.scoped_program(app.pid, &app.app_id, token);

@@ -44,7 +44,7 @@ Top level:
 - `allow-tearing = on|off`: see Tearing control. `focus-follows-mouse = yes|no`: see Behavior.
 - `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `input NAME { }`, `gestures { }`: see Input devices.
 - `files { }`: see Files. wm accepts the block and skips its body, nested blocks included, without diagnostics.
-- `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in. The built-in terminal is `alacritty` when found on `PATH`, otherwise `foot`. Use `terminal = foot` to select foot explicitly.
+- `terminal`, `launcher`: command lines with flags, quoted like `start`. CLI beats environment beats config beats built-in. The built-in terminal is `alacritty` when found on `PATH`, otherwise `foot`. Use `terminal = foot` to select foot explicitly. The launcher defaults to `stilra-seek` when installed and enabled. A custom launcher works independently of Seek.
 - `bell`: command line started when a client rings `xdg_system_bell_v1` (quoted like `terminal`); none by default, a missing program means no bell. See Small protocols.
 - `bell-flash`: `on` flashes the output on a system bell. Default `off`. See Small protocols.
 - `nested-host-key = <key>`: key that releases input capture when nested (default `Right Ctrl`); key names as in `keybinds` plus `left-|right-ctrl|shift|alt|super`, `menu`, `scroll-lock`, `pause`; spaces count as `-`. See Backends.
@@ -94,7 +94,7 @@ Tooling:
 - Invalid file at startup: wm starts with the embedded default file. Validation mode exits with a failure.
 - Invalid file on save: the running config stays; wm shows an on-screen banner (in-house bitmap font) and prints the same text to stderr. The banner lists each error in plain words: line number, the offending line with the word marked, what is wrong, and the fix or nearest valid name. It shows up to eight errors and a remaining count. Every save updates it; a valid file clears it.
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
-- Missing launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors.
+- Missing configured launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors. An unavailable built-in launcher is silent.
 - Diagnostics use setting names and suggested fixes.
 
 ### State across restarts
@@ -117,7 +117,7 @@ Tooling:
 | Keys | Action |
 | --- | --- |
 | Mod+Return | terminal (`alacritty`, then `foot`; `--terminal`, `WM_TERMINAL`) |
-| Mod+Space | launcher (`lookapp`; `--launcher`, `WM_LAUNCHER`, e.g. `wofi --show drun`) |
+| Mod+Space (Super+Space by default) | launcher (`stilra-seek`; `--launcher`, `WM_LAUNCHER`, `launcher`) |
 | Mod+E | spawn files (see Files) |
 | Mod+L | spawn lock (see Session lock) |
 | Mod+Escape | spawn `osd power` (see OSD) |
@@ -147,6 +147,14 @@ When the dump shortcut cannot find `stilra-profile`, its banner names the comman
 `profile toggle` starts or stops the rolling compositor and component
 recording. Bind it under `keybinds` to enable it. It has no default shortcut.
 Set `STILRA_PROFILE=1` before starting the session to enable recording from startup. The dump shortcut shows how to enable recording when it is off.
+
+## Seek
+
+- Super+Space opens Seek under the stock modifier. The `launcher` action also works from custom bindings. Seek starts on demand and exits when dismissed.
+- Type in the single search field to find XDG applications by name or files under the home directory by basename. Application matches come first. Longer names tolerate one typo, including adjacent transposed letters such as `friefox`. File matches append as they arrive. Hidden paths and symlinks are skipped.
+- The result list shows desktop-entry icons and aspect-fit thumbnails of supported local images when available. Up and Down change selection, Enter opens the selection in its default application or starts the selected app, and Escape dismisses Seek and returns focus.
+- Type arithmetic with numbers, parentheses and `+`, `-`, `*`, `/`, `%` and `^` to see the result. Enter or Copy copies it to the clipboard. Expressions run without a shell.
+- Seek follows the session's reduced-motion setting. To install it separately, use the `stilra-seek` flake package. Set `programs.stilra.components.stilra-seek = false` to omit the module component, or use `desktop.override { enableSeek = false; }` for a bundle without Seek.
 
 ## XWayland
 

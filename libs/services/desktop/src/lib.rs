@@ -37,6 +37,9 @@ pub mod scope;
 mod sessions;
 pub use sessions::wayland_sessions;
 
+pub mod arithmetic;
+pub mod search;
+
 pub use app_child::AppChild;
 pub use appimage::read_app_image_icon;
 pub use applications::Applications;

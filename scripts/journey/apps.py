@@ -256,35 +256,13 @@ def dmabuf_rgba(desktop):
 
 
 def launcher(desktop):
+    from seek import journey
+
+    journey(desktop, application)
+
     with blur_backdrop(desktop):
-        area = (710, 310, 500, 380)
-        baseline = desktop.until_frame(lambda _: True).crop(*area)
-
-        def contents(frame):
-            return frame.crop(*area).max_difference(baseline) > 60 and any(
-                edge_is_blurred(frame, y, 4)
-                for y in range(frame.height // 4, frame.height * 3 // 4, 8)
-            )
-
-        for action in ("open", "reopen"):
-            desktop.step(f"{action} LookApp and inspect content over blurred wallpaper")
-            started = time.monotonic_ns()
-            desktop.key("Super+space")
-
-            with deadline("LookApp never mapped after Super+Space"):
-                first_map(desktop, rb'namespace="lookapp"', started)
-
-            try:
-                with deadline("LookApp mapped without visible content over blurred wallpaper"):
-                    desktop.until_frame(contents)
-            finally:
-                desktop.key("Super+space")
-
-            with deadline("Super+Space did not dismiss LookApp"):
-                desktop.golden(area, baseline, tolerance=2)
-
         desktop.step("verify the ext blur region when a launcher requests both blur protocols")
-        # The pinned headless LookApp does not reproduce the live client's KDE request.
+        # Seek only makes the ext request. The fixture makes both requests.
         fixture = Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
         argv = [fixture, "dual-blur"]
 

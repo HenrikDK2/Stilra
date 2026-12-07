@@ -8,6 +8,53 @@ use super::{
 };
 
 use std::path::{Path, PathBuf};
+
+/// Resolves installed application or theme icons on a background worker.
+///
+/// ```no_run
+/// let mut icons = stilra_icons::IconLookup::new();
+/// let icon = icons.app("firefox", Some("firefox"), 24, 2);
+/// ```
+pub struct IconLookup(Resolver);
+
+impl IconLookup {
+    pub fn new() -> Self {
+        Self(Resolver::build(&[crate::DEFAULT_THEME, "Papirus"]))
+    }
+
+    pub fn app(&mut self, id: &str, icon: Option<&str>, size: u32, scale: u32) -> Option<Raster> {
+        let load = self.0.start(id, icon, size, scale);
+        self.finish(load)
+    }
+
+    pub fn named(&mut self, name: &str, size: u32, scale: u32) -> Option<Raster> {
+        self.finish(Load {
+            names: vec![name.to_owned()],
+            appimage: usize::MAX,
+            name: 0,
+            size,
+            scale,
+            search: None,
+        })
+    }
+
+    fn finish(&mut self, mut load: Load) -> Option<Raster> {
+        loop {
+            match self.0.advance(&mut load, None, &mut 128) {
+                LoadStep::Pending => (),
+                LoadStep::Missing => return None,
+                LoadStep::Decoded(raster) => return Some(raster),
+            }
+        }
+    }
+}
+
+impl Default for IconLookup {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 use stilra_desktop::Applications;
 
 /// Everything read from disk once, when the first icon is wanted.

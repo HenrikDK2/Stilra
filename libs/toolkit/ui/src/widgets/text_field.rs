@@ -2,6 +2,12 @@ use crate::{Brush, Rect, TextEdit, TextStorage, text::Style};
 
 mod mask;
 
+enum Background {
+    Popover,
+    Card,
+    Unframed,
+}
+
 /// A themed single-line field. Text, password dots, caret and selection share
 /// the same edit state.
 ///
@@ -16,7 +22,7 @@ pub struct TextField<'a> {
     radius: i32,
     padding: i32,
     reserved: i32,
-    card: bool,
+    background: Background,
     password: bool,
     error: bool,
     dot: i32,
@@ -31,7 +37,7 @@ impl<'a> TextField<'a> {
             radius: 6,
             padding: 6,
             reserved: 0,
-            card: false,
+            background: Background::Popover,
             password: false,
             error: false,
             dot: 8,
@@ -65,7 +71,14 @@ impl<'a> TextField<'a> {
     }
 
     pub fn card(mut self) -> Self {
-        self.card = true;
+        self.background = Background::Card;
+        self
+    }
+
+    /// Use the enclosing surface as the field background. The active caret
+    /// and text selection still indicate where keyboard input goes.
+    pub fn unframed(mut self) -> Self {
+        self.background = Background::Unframed;
         self
     }
 
@@ -96,7 +109,12 @@ impl<'a> TextField<'a> {
     pub fn paint_value(self, brush: &mut Brush, value: &str, focused: bool) {
         let theme = brush.theme;
         let border = if focused { theme.focus } else { theme.border };
-        let fill = if self.card { theme.card } else { theme.popover };
+
+        let fill = match self.background {
+            Background::Card => theme.card,
+            Background::Popover | Background::Unframed => theme.popover,
+        };
+
         brush.painter.fill(self.bounds, self.radius, border);
         brush
             .painter
@@ -128,7 +146,11 @@ impl<'a> TextField<'a> {
 
     pub fn paint(self, brush: &mut Brush, edit: &TextEdit<impl TextStorage>, focused: bool) {
         let theme = brush.theme;
-        let fill = if self.card { theme.card } else { theme.popover };
+
+        let fill = match self.background {
+            Background::Card => theme.card,
+            Background::Popover | Background::Unframed => theme.popover,
+        };
 
         let border = if self.error {
             theme.danger
@@ -137,7 +159,10 @@ impl<'a> TextField<'a> {
         } else {
             theme.border
         };
-        brush.frame(self.bounds, self.radius, fill, Some(border));
+
+        if !matches!(self.background, Background::Unframed) || self.error {
+            brush.frame(self.bounds, self.radius, fill, Some(border));
+        }
 
         let area = Rect::new(
             self.bounds.x + self.padding,

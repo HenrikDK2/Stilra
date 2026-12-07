@@ -1,4 +1,4 @@
-//! Cover-cropped, premultiplied thumbnails.
+//! Cover-cropped and aspect-fit premultiplied thumbnails.
 
 use crate::{Error, Image, JPEG_SOI, JpegScale, jpeg, webp};
 
@@ -35,6 +35,27 @@ impl Tile {
             return tile;
         }
 
+        Self::decode_raster(bytes, size, limit, false)
+    }
+
+    /// Decode a raster image without cropping, within the given bounds.
+    ///
+    /// ```
+    /// use stilra_image::thumbnail::Tile;
+    /// let tile = Tile::decode_fit(b"P3 2 1 255 255 0 0 0 0 255", (8, 8), 32)?;
+    /// assert_eq!(tile.size, (8, 4));
+    /// # Ok::<(), stilra_image::Error>(())
+    /// ```
+    pub fn decode_fit(bytes: &[u8], bounds: (usize, usize), limit: usize) -> Result<Self, Error> {
+        Self::decode_raster(bytes, bounds, limit, true)
+    }
+
+    fn decode_raster(
+        bytes: &[u8],
+        mut size: (usize, usize),
+        limit: usize,
+        fit: bool,
+    ) -> Result<Self, Error> {
         let is_jpeg = bytes.starts_with(JPEG_SOI);
         let webp = webp::matches(bytes)
             .then(|| webp::Frame::parse(bytes))
@@ -54,6 +75,18 @@ impl Tile {
 
         crate::dimensions(size.0, size.1)?;
 
+        if fit {
+            let orientation = is_jpeg
+                .then(|| crate::jpeg_metadata(bytes).and_then(|exif| exif.orientation))
+                .flatten();
+            let (width, height) = oriented((width, height), orientation);
+            let scale = (size.0 as f64 / width as f64).min(size.1 as f64 / height as f64);
+            size = (
+                ((width as f64 * scale).round() as usize).clamp(1, size.0),
+                ((height as f64 * scale).round() as usize).clamp(1, size.1),
+            );
+        }
+
         let image = if is_jpeg {
             decode_jpeg(bytes, (width, height), size, limit)?
         } else if let Some(frame) = webp {
@@ -64,7 +97,7 @@ impl Tile {
 
         Ok(Self {
             size,
-            pixels: cover(&image, size),
+            pixels: resize(&image, size, !fit),
             source_pixels,
         })
     }
@@ -132,9 +165,15 @@ fn embedded_preview(
     jpeg::decode_oriented(source, JpegScale::Full, 1, orientation).ok()
 }
 
-fn cover(image: &Image, (width, height): (usize, usize)) -> Box<[u32]> {
-    let crop_width = image.width.min(image.height * width / height).max(1);
-    let crop_height = image.height.min(image.width * height / width).max(1);
+fn resize(image: &Image, (width, height): (usize, usize), crop: bool) -> Box<[u32]> {
+    let (crop_width, crop_height) = if crop {
+        (
+            image.width.min(image.height * width / height).max(1),
+            image.height.min(image.width * height / width).max(1),
+        )
+    } else {
+        (image.width, image.height)
+    };
     let left = (image.width - crop_width) / 2;
     let top = (image.height - crop_height) / 2;
     let mut pixels = Vec::with_capacity(width * height);

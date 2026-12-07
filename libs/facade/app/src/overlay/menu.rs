@@ -1,10 +1,28 @@
 use super::{ControlFlow, Input, Overlay, Result, Role, Size, WindowDialog};
-use crate::{text_field::Credential, ui::TextEdit};
+use crate::{
+    text_field::Credential,
+    ui::{TextEdit, TextStorage},
+};
+
 use stilra_ui::interact::{PointerFeedback, PointerHit};
 
+mod entrypoints;
+mod input;
 mod pointer;
 
-type ActiveField<'a> = (&'a mut TextEdit<Credential>, bool, bool);
+type ActiveField<'a, B = Credential> = (&'a mut TextEdit<B>, bool, bool);
+type Frame = ControlFlow<MenuExit, (bool, Option<u64>)>;
+
+/// How to close a timed menu.
+///
+/// ```
+/// use stilra_app::overlay::MenuExit;
+/// let exit = MenuExit::Activate("org.example.Editor".to_owned());
+/// ```
+pub enum MenuExit {
+    Dismiss,
+    Activate(String),
+}
 
 /// Shared menu feedback sampled at the frame's presentation time.
 /// ```
@@ -30,7 +48,7 @@ impl Overlay {
             name,
             background: |_| stilra_ui::Rgba::TRANSPARENT,
             bounds: None,
-            wake: None,
+            wake: Vec::new(),
             size: None,
             window: None,
         }
@@ -57,7 +75,7 @@ impl Overlay {
 /// let menu = Overlay::menu("actions").background(|theme| theme.overlay_scrim);
 /// ```
 pub struct Menu<'a> {
-    wake: Option<std::os::fd::BorrowedFd<'a>>,
+    wake: Vec<std::os::fd::BorrowedFd<'a>>,
     name: &'a str,
     background: fn(&stilra_ui::Theme) -> stilra_ui::Rgba,
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
@@ -81,7 +99,7 @@ impl<'a> Menu<'a> {
 
     /// Wake the update callback on external readiness. The caller handles shutdown signals.
     pub fn wake_on(mut self, fd: std::os::fd::BorrowedFd<'a>) -> Self {
-        self.wake = Some(fd);
+        self.wake.push(fd);
         self
     }
 
@@ -100,49 +118,6 @@ impl<'a> Menu<'a> {
     pub fn bounds(mut self, bounds: fn(Size) -> stilra_ui::Rect) -> Self {
         self.bounds = Some(bounds);
         self
-    }
-
-    /// Return a handle to the connected compositor after the menu closes.
-    pub fn run<M, L>(
-        self,
-        model: &mut M,
-        layout: impl Fn(Size) -> L,
-        input: (
-            impl FnMut(&mut M, Input, &L),
-            impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
-        ),
-        update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
-        mut paint: impl FnMut(&M, &mut stilra_ui::Brush, &L, PointerPaint<'_>),
-    ) -> Result<Option<stilra_sys::peercred::PeerProcess>> {
-        self.run_inner(
-            model,
-            layout,
-            input,
-            update,
-            (
-                |model, brush, layout, _, pointer| paint(model, brush, layout, pointer),
-                None::<fn(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
-            ),
-        )
-    }
-
-    /// Run a dialog with credential fields. The accessor can move focus on pointer
-    /// input before returning an edit, its focus state and its clipboard export policy.
-    pub fn run_edit<M, L>(
-        self,
-        model: &mut M,
-        layout: impl Fn(Size) -> L,
-        input: (
-            impl FnMut(&mut M, Input, &L),
-            impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
-        ),
-        update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
-        (paint, field): (
-            impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
-            impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>,
-        ),
-    ) -> Result<Option<stilra_sys::peercred::PeerProcess>> {
-        self.run_inner(model, layout, input, update, (paint, Some(field)))
     }
 
     fn role(&self) -> Role<'a> {
@@ -166,7 +141,7 @@ impl<'a> Menu<'a> {
         }
     }
 
-    fn run_inner<M, L>(
+    fn run_inner<M, L, B: TextStorage>(
         self,
         model: &mut M,
         layout: impl Fn(Size) -> L,
@@ -174,19 +149,19 @@ impl<'a> Menu<'a> {
             impl FnMut(&mut M, Input, &L),
             impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
         ),
-        mut update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
+        mut update: impl FnMut(&mut M) -> Frame,
         (mut paint, mut field): (
             impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
-            Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
+            Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_, B>>>,
         ),
-    ) -> Result<Option<stilra_sys::peercred::PeerProcess>> {
+    ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
         let look = stilra_ui::Look::load();
         let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
             self.role(),
             true,
             self.bounds.map(|_| background),
-            self.wake,
+            &self.wake,
             self.size.is_some(),
             field.is_some(),
         )?;
@@ -196,46 +171,31 @@ impl<'a> Menu<'a> {
         let mut text = stilra_ui::Text::from_look(&look);
         let mut had_focus = false;
         let mut feedback = PointerFeedback::default();
+        let mut token_deadline = None;
+        let mut token = None;
         session.run(|window| {
-            let layout = layout(window.size());
-            let mut field_changed = false;
-
-            for slot in &mut window.input {
-                let mut event = stilra_sys::secret::take_input(
-                    slot,
-                    Input::Pointer(stilra_wlclient::PointerEvent::Leave),
-                );
-
-                if let Input::Pointer(event) = &mut event
-                    && pointer::route(event, &mut feedback, &mut field_changed, |x, y| {
-                        let dragging =
-                            pointer::dragging(field.as_mut().and_then(|field| field(model, None)));
-                        pointer::hit(dragging, || hit(model, &layout, x, y))
-                    })
-                {
-                    continue;
+            if let Some(deadline) = token_deadline {
+                if let Some(reply) = window.activation_reply.take() {
+                    token = Some(reply).filter(|reply| !reply.is_empty());
+                    return Ok(ControlFlow::Break(()));
                 }
 
-                if let Some(field) = field.as_mut().and_then(|field| field(model, Some(event))) {
-                    let (handled, editing) = edit_event(
-                        field,
-                        &mut window.clipboard,
-                        &window.queue,
-                        window.seat.serial(),
-                        &mut text,
-                        event,
-                    );
-                    field_changed |= handled;
-
-                    if handled && editing {
-                        continue;
-                    }
+                if stilra_wlclient::monotonic_ns() >= deadline {
+                    return Ok(ControlFlow::Break(()));
                 }
 
-                input(model, event, &layout);
+                return Ok(ControlFlow::Continue(Some(deadline)));
             }
 
-            window.input.clear();
+            let layout = layout(window.size());
+            let mut field_changed = input::dispatch(
+                window,
+                model,
+                &layout,
+                &mut feedback,
+                &mut text,
+                (&mut input, &hit, &mut field),
+            );
             let focused = window.seat.keyboard_focus().is_some();
 
             if let Some(field) = &mut field
@@ -250,8 +210,16 @@ impl<'a> Menu<'a> {
 
             window.pasted = None;
 
-            let ControlFlow::Continue(dirty) = update(model) else {
-                return Ok(ControlFlow::Break(()));
+            let (dirty, model_deadline) = match update(model) {
+                ControlFlow::Continue(frame) => frame,
+                ControlFlow::Break(MenuExit::Dismiss) => return Ok(ControlFlow::Break(())),
+                ControlFlow::Break(MenuExit::Activate(app_id)) => {
+                    token_deadline = window.request_activation(&app_id);
+                    return Ok(match token_deadline {
+                        Some(deadline) => ControlFlow::Continue(Some(deadline)),
+                        None => ControlFlow::Break(()),
+                    });
+                }
             };
 
             let now = stilra_wlclient::monotonic_ns();
@@ -291,27 +259,10 @@ impl<'a> Menu<'a> {
                     },
                 )
             })?;
-            Ok(ControlFlow::Continue(deadline))
+            Ok(ControlFlow::Continue(
+                deadline.into_iter().chain(model_deadline).min(),
+            ))
         })?;
-        Ok(compositor)
+        Ok((compositor, token))
     }
-}
-
-fn edit_event(
-    (edit, editing, export): ActiveField<'_>,
-    clipboard: &mut Option<crate::text_field::Clipboard>,
-    queue: &stilra_wlclient::wayland_client::QueueHandle<Overlay>,
-    serial: u32,
-    text: &mut stilra_ui::Text,
-    event: Input,
-) -> (bool, bool) {
-    let handled = match event {
-        Input::Key(key) if editing => clipboard
-            .as_mut()
-            .is_some_and(|clipboard| clipboard.key(queue, serial, edit, key, export)),
-        Input::Key(_) => false,
-        Input::Pointer(event) => crate::text_field::pointer(edit, text, event),
-    };
-
-    (handled, editing)
 }

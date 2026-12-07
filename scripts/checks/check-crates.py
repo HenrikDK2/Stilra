@@ -22,6 +22,7 @@ LIBS = "libs"
 COMPONENTS = {
     "file-manager",
     "greeter",
+    "launcher",
     "lock-screen",
     "on-screen-display",
     "panel",

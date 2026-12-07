@@ -29,6 +29,7 @@ STARTUP_BINARIES = (
     "panel",
     "screenshot",
     "stilra-session",
+    "stilra-seek",
     "stilra-greeter",
     "wm-portal",
     "stilra-polkit",

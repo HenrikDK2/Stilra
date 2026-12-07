@@ -7,9 +7,10 @@ in {
   imports = [ ./options.nix ];
   config = lib.mkIf cfg.enable {
     # home.pointerCursor exports the same variables (size as an integer); it owns them when enabled.
-    home.sessionVariables = lib.mkIf (!pointerCursorEnabled) {
-      XCURSOR_THEME = lib.mkDefault cfg.cursor.theme;
-      XCURSOR_SIZE = lib.mkDefault cfg.cursor.size;
+    home.sessionVariables = {
+      XCURSOR_THEME = lib.mkIf (!pointerCursorEnabled) (lib.mkDefault cfg.cursor.theme);
+      XCURSOR_SIZE = lib.mkIf (!pointerCursorEnabled) (lib.mkDefault cfg.cursor.size);
+      STILRA_SEEK = lib.mkIf (!cfg.components.stilra-seek) "off";
     };
     home.packages = [ stilraPackages.compositor stilraPackages.stilra-profile pkgs.inter ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
