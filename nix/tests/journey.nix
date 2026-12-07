@@ -32,6 +32,7 @@ let
     root = ../../.;
     fileset = pkgs.lib.fileset.unions [
       ../../scripts ../../packages/wm/wm-portal/data ../../packages/file-manager/files/data
+      ../../packages/image-viewer/image-viewer/data/image-viewer.desktop
       ../../packages/wm/stilra-profile ../../libs/support/profile
     ];
   };
