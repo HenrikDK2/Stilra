@@ -14,6 +14,8 @@ use super::{
 pub(super) struct NameEdit {
     path: PathBuf,
     row: Option<usize>,
+    /// `Rename` for an existing row, otherwise the item kind to create.
+    create: Kind,
     pub(super) edit: TextEdit,
 }
 
@@ -61,17 +63,27 @@ impl App {
         self.ops.name = Some(NameEdit {
             path,
             row: Some(row),
+            create: Kind::Rename,
             edit: TextEdit::new(name, prefix),
         });
         self.operation_damage();
     }
 
     pub(super) fn begin_folder(&mut self) {
-        let name = "New folder".to_owned();
+        self.begin_create(Kind::Folder, "New folder");
+    }
+
+    pub(super) fn begin_file(&mut self) {
+        self.begin_create(Kind::File, "New file");
+    }
+
+    fn begin_create(&mut self, kind: Kind, name: &str) {
+        let name = name.to_owned();
         let prefix = name.len();
         self.ops.name = Some(NameEdit {
             path: self.current().to_owned(),
             row: None,
+            create: kind,
             edit: TextEdit::new(name, prefix),
         });
         self.operation_damage();
@@ -132,7 +144,7 @@ impl App {
                 )
             })
         } else {
-            Some(Job::new(Kind::Folder, vec![name.path.join(value)], None))
+            Some(Job::new(name.create, vec![name.path.join(value)], None))
         };
         self.dismiss_name();
 

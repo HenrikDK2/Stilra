@@ -100,6 +100,7 @@ impl App {
             Action::Paste => self.paste_into(self.current().to_owned()),
             Action::Rename => self.begin_rename(),
             Action::NewFolder => self.begin_folder(),
+            Action::NewFile => self.begin_file(),
             Action::Trash | Action::Delete => {
                 let sources = self.selected_paths();
 

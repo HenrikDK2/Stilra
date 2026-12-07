@@ -415,6 +415,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `files/properties-open-containing-folder` | files-trash |
 | `files/properties-window-close-and-middle-ellipsis` | files-trash |
 | `files/removable` including sidebar section and drive controls, and private mount and unmount | files-trash |
+| `files/new-file` including empty folder background menu, cancel, exclusive create and duplicate name | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |
 | `files/run-survives-close` | files-trash |

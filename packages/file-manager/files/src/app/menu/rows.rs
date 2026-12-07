@@ -188,6 +188,7 @@ impl<'a> Declaration<'a> {
             ],
             MenuKind::Empty { show_sort } => &[
                 Choice::NewFolder.row(),
+                Choice::NewFile.row(),
                 Choice::Paste.enabled_row(self.paste),
                 Choice::Terminal.row(),
                 Choice::BookmarkCurrent.row(),
@@ -197,7 +198,7 @@ impl<'a> Declaration<'a> {
                     MenuItem::Toggle(Choice::Hidden.label(), self.hidden),
                 ),
                 Choice::SortMenu.submenu(),
-            ][..6 + usize::from(show_sort)],
+            ][..7 + usize::from(show_sort)],
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),

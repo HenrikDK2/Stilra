@@ -19,7 +19,7 @@ use crate::compress::Compression;
 use extract::Extraction;
 use stilra_os::file_tree::Stage;
 use transfer::{Conflict, Transfer};
-use undo::{Change, History};
+use undo::{Change, Created, History};
 
 pub use progress::Progress;
 pub use transfer::Details;
@@ -35,6 +35,7 @@ pub enum Kind {
     Delete,
     Rename,
     Folder,
+    File,
     Extract,
     Compress,
     Undo,
@@ -52,6 +53,7 @@ impl Kind {
             Self::Delete => "delete",
             Self::Rename => "rename",
             Self::Folder => "new-folder",
+            Self::File => "new-file",
             Self::Extract => "extract",
             Self::Compress => "compress",
             Self::Undo => "undo",
@@ -172,6 +174,9 @@ impl Job {
             Kind::Folder => {
                 fs::create_dir(source)?;
                 self.changes.push(Change::Directory(source.clone(), true));
+            }
+            Kind::File => {
+                self.changes.push(Change::File(Created::new(source)?));
             }
             Kind::Trash => self
                 .changes

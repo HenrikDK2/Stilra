@@ -524,12 +524,12 @@ files {
     menu {                           # optional; a list shows only these actions, in this order
         file       = open open-with edit open-code cut copy rename trash delete properties compress
         folder     = open terminal cut copy paste rename trash delete bookmark edit properties compress
-        background = new-folder paste terminal bookmark new-window hidden sort   # `none` hides every entry
+        background = new-folder new-file paste terminal bookmark new-window hidden sort   # `none` hides every entry
     }
 }
 ```
 
-`menu` lists name actions, built in or a custom `action` ID (an action without a command or an unknown ID warns and is dropped; the command runs in the item folder with its path as one argument even with spaces): `open`, `open-with`, `edit`, `cut`, `copy`, `paste`, `rename`, `trash`, `delete`, `properties`, `compress`, `extract-here`, `extract-folder`, `flash`, `new-folder`, `terminal`, `bookmark`, `new-window`, `hidden` and `sort`. Names that do not apply to a menu are skipped, an unknown name or menu key warns and keeps the built-in menu, and separators follow each action's group with none above the first row. `programs.stilra.settings.files.menu.<menu>` takes the same names as a list. `edit` (Open in editor) is on by default in the file menu only; archives and folders opt in. It opens the item with the configured `editor` or the discovered editor through its desktop entry, passing the path as one argument with no shell. Without an editor, Files shows an error. Removed: the Keyboard shortcuts entry and F1 (a `shortcuts` key binding warns as an unknown action).
+`menu` lists name actions, built in or a custom `action` ID (an action without a command or an unknown ID warns and is dropped; the command runs in the item folder with its path as one argument even with spaces): `open`, `open-with`, `edit`, `cut`, `copy`, `paste`, `rename`, `trash`, `delete`, `properties`, `compress`, `extract-here`, `extract-folder`, `flash`, `new-folder`, `new-file`, `terminal`, `bookmark`, `new-window`, `hidden` and `sort`. Names that do not apply to a menu are skipped, an unknown name or menu key warns and keeps the built-in menu, and separators follow each action's group with none above the first row. `programs.stilra.settings.files.menu.<menu>` takes the same names as a list. `edit` (Open in editor) is on by default in the file menu only; archives and folders opt in. It opens the item with the configured `editor` or the discovered editor through its desktop entry, passing the path as one argument with no shell. Without an editor, Files shows an error. Removed: the Keyboard shortcuts entry and F1 (a `shortcuts` key binding warns as an unknown action).
 
 Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
 
@@ -545,7 +545,8 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 - In Details view, Name, Size, Modified and Type share one left inset within their respective columns. Each row’s text starts directly under its heading, including filenames and file sizes. Sorting shows a chevron and preserves text alignment. Rows have separators and full-width hover. Labels use Inter with system font fallback. Size and date use tabular digits.
 - In Details view, folder Size shows recursive logical bytes in the same units as files. A worker measures visible folders first without following symbolic links and cancels work on navigation. Empty folders show 0 B. Sizes that are pending or could not be read stay blank. Size sorting updates as totals arrive and keeps the configured folder grouping. A newly measured size fades in over 150 ms inside its fixed column, with no layout shift, and appears instantly when animations are disabled. Reload (F5 or Ctrl+R) and automatic rescans keep the last measured sizes and row order visible until each folder is measured again. Unchanged metadata does not re-sort the list.
 - Drag the right edge of any Details heading, including Type, to resize it live. The hand over sortable headings changes to a horizontal resize cursor on a divider and stays through the drag. Release over the same heading to sort. Divider drags leave the sort order in place. Widths carry across views and are saved on exit. In a narrow window columns fit the pane and restore their preferred widths when space returns. The native picker uses the same Details controls.
-- Right-click empty space for New window and Show hidden files, also available with Ctrl+N and Ctrl+H. The grid's empty-area menu also offers Sort by.
+- New folder (Ctrl+Shift+N) and New file ask for a name in the list, then create it in the current folder. New file makes an empty file with exactly the name typed, extension included, using exclusive creation: an existing item with that name is never replaced and Files reports the error. Escape cancels without creating anything. Undo removes the file only while it is still empty.
+- Right-click empty space for New folder, New file, New window and Show hidden files, also available with Ctrl+N and Ctrl+H. The grid's empty-area menu also offers Sort by.
 - The header groups Details and Grid in one control. Its selection highlight slides over 150 ms and switches instantly when animations are disabled.
 - Ctrl+scroll, Ctrl+=, and Ctrl+- change item size. Ctrl+0 restores the default size for the current view. Grid icons use 48, 64, 96, or 128 logical pixels, with 96 as the default. Details rows use 34, 38, 42, or 52 logical pixels, with 42 as the default. Each view remembers its level across mode switches and after Files exits.
 - Grid zoom scales cached previews immediately and replaces them as previews for the new size arrive.
@@ -577,7 +578,7 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 | `files-trash label=Trash (<count>)` | sidebar places updated |
 | `files-listed n=<entries>` | listing of the shown folder complete |
 | `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
-| `files-op-done kind=<copy\|move\|link\|trash\|empty-trash\|delete\|rename\|new-folder\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
+| `files-op-done kind=<copy\|move\|link\|trash\|empty-trash\|delete\|rename\|new-folder\|new-file\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
 | `files-compress-dialog` | archive name and format dialog opened |
 | `files-menu-ready` | context popup configured |
