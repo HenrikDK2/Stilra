@@ -115,6 +115,22 @@ def inspect_folder_sizes(desktop, listed, config, theme, trace):
             )
         )
 
+    desktop.step("round trip Details to Grid and back keeps size order")
+    desktop.key("Ctrl+2")
+    desktop.key("Ctrl+1")
+
+    with deadline("Details view switch changed the sorted size rows"):
+        desktop.until_frame(
+            lambda shot: (
+                size_area(shot) == area
+                and all(
+                    same_glyphs(actual, target)
+                    for actual, target in zip(sizes(shot, area), [large, zero, large, zero])
+                )
+                and same_glyphs(glyphs(shot, left + 44, top, 100), name)
+            )
+        )
+
     click(desktop, left + 65, 77)
     desktop.step("navigate to a folder with the same names but different nested bytes")
     open_path(desktop, second, listed)
@@ -123,6 +139,17 @@ def inspect_folder_sizes(desktop, listed, config, theme, trace):
         desktop.until_frame(
             lambda shot: matching_sizes(shot) and not same_glyphs(sizes(shot, area)[0], large)
         )
+
+    desktop.step("animated size fade ends on the final text")
+    config.write_text(theme.replace("animations = off", "animations = on"))
+    trace(b"files-config-reloaded")
+    open_path(desktop, first, listed)
+
+    with deadline("Animated folder sizes did not settle on their final text"):
+        desktop.until_frame(matching_sizes)
+
+    config.write_text(theme)
+    trace(b"files-config-reloaded")
 
     desktop.key("Alt+Home")
     listed(desktop.home)
