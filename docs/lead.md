@@ -44,6 +44,6 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Running: portal-redesign `ddc19319` (whole-row mockups, owner approval before build), widgets-consolidate `0792196c`, drop-design-docs `6dea8f0f`, profiler slices off profile-audit `c72acf4c4` (prof-collector `d73f40a6` integrates stacks/frames/gpu/services).
+- Running: drop-design-docs `6dea8f0f` (rebasing docs conflicts); profiler slices stacks `abc38efc`, frames `d6c589a3`, gpu `7a220345`, services `feba8b5d` rebasing onto collector on main, each adding one ANALYZERS line; collector `d73f40a6` kept for final integration.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
 - Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
