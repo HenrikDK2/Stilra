@@ -33,6 +33,13 @@ impl crate::State {
             content.services.set_tray(next.tray);
         }
 
+        if next.do_not_disturb != content.config.do_not_disturb {
+            content
+                .services
+                .media
+                .set_dnd(next.do_not_disturb.enabled());
+        }
+
         content.services.toast_dirty = true;
         content.config = next;
     }
@@ -60,17 +67,32 @@ pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
 
 pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {
     let path = explicit.map(Path::to_path_buf).or_else(default_path);
-    let source = stilra_config::load_block(explicit, "panel", DEFAULT)
-        .and_then(|_| stilra_ui::Look::load_theme(path.as_deref()))
+    let source_path = path.as_deref().map(read_path);
+    let source = stilra_config::load_block(explicit.and(source_path.as_deref()), "panel", DEFAULT)
+        .and_then(|_| stilra_ui::Look::load_theme(source_path.as_deref()))
         .unwrap_or_else(|error| {
             stilra_log::warn!("config", "panel: cannot load defaults: {error}");
 
-            path.as_deref()
+            source_path
+                .as_deref()
                 .and_then(|path| fs::read_to_string(path).ok())
                 .unwrap_or_else(|| DEFAULT.to_owned())
         });
 
-    (path, parse(&source))
+    let config = parse(&source);
+
+    (path, config)
+}
+
+fn read_path(path: &Path) -> std::borrow::Cow<'_, Path> {
+    let target = stilra_config::edit_path(path);
+    let metadata = target.symlink_metadata();
+
+    if matches!(metadata, Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+        return std::borrow::Cow::Borrowed(path);
+    }
+
+    target
 }
 
 #[derive(PartialEq)]
@@ -81,6 +103,7 @@ pub struct Config {
     pub dock_motion: DockMotion,
     pub icon_theme: String,
     pub tray: bool,
+    pub do_not_disturb: DoNotDisturb,
     pub tray_hidden: Vec<String>,
     pub font: String,
     pub mono: String,
@@ -94,9 +117,44 @@ pub(crate) enum DockMotion {
     Immediate,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum DoNotDisturb {
+    Off,
+    On,
+}
+
+impl DoNotDisturb {
+    pub fn enabled(self) -> bool {
+        self == Self::On
+    }
+
+    pub fn pending(content: &crate::Content) -> bool {
+        content.services.media.notifications().dnd() != content.config.do_not_disturb.enabled()
+    }
+
+    pub fn save(path: Option<&Path>, content: &mut crate::Content) {
+        if let Some(path) = path
+            && Self::pending(content)
+        {
+            let (value, setting) = if content.services.media.notifications().dnd() {
+                ("yes", Self::On)
+            } else {
+                ("no", Self::Off)
+            };
+            let result = stilra_config::edit_file(path, "panel", &[("do-not-disturb", value)]);
+
+            if let Err(error) = result {
+                stilra_log::warn!("config", "panel: could not save Do Not Disturb: {error}");
+            }
+
+            content.config.do_not_disturb = setting;
+        }
+    }
+}
+
 pub fn load(path: Option<&Path>) -> Config {
     let source = path
-        .and_then(|p| match fs::read_to_string(p) {
+        .and_then(|p| match fs::read_to_string(read_path(p)) {
             Ok(s) => Some(s),
             Err(e) => {
                 if e.kind() != std::io::ErrorKind::NotFound {
@@ -127,6 +185,7 @@ fn parse(source: &str) -> Config {
         },
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         tray: true,
+        do_not_disturb: DoNotDisturb::Off,
         tray_hidden: Vec::new(),
         font: DEFAULT_FONT.into(),
         mono: DEFAULT_MONO.into(),
@@ -187,6 +246,8 @@ fn parse(source: &str) -> Config {
             ("enabled", "yes" | "no" | "@default") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
             ("tray", "yes" | "no") => config.tray = v == "yes",
+            ("do-not-disturb", "no") => config.do_not_disturb = DoNotDisturb::Off,
+            ("do-not-disturb", "yes") => config.do_not_disturb = DoNotDisturb::On,
             ("tray-hidden", v) => {
                 config.tray_hidden = v
                     .trim_matches('"')

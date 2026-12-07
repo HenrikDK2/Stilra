@@ -11,6 +11,7 @@ const PANEL: &[&str] = &[
     "dock",
     "icon-theme",
     "enabled",
+    "do-not-disturb",
 ];
 
 /// Returns `source` without its comment. Color values begin with `#`, so a leading

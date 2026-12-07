@@ -58,8 +58,8 @@ mod widgets;
 use content::Content;
 use protocol::State;
 use screen::Screen;
-use std::{cell::RefCell, error::Error, time::Duration};
-use stilra_app::{MinuteClock, Runtime};
+use std::{cell::RefCell, error::Error, path::Path, time::Duration};
+use stilra_app::{MinuteClock, Runtime, ServiceHandle};
 use stilra_sys::event::Signals;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -67,18 +67,16 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn run() -> Result<()> {
     let explicit = config::explicit_path()?;
     let (path, config) = config::startup(explicit.as_deref());
+    let config_path = path.as_deref();
+    let watched_path = config_path.map(stilra_config::edit_path);
     stilra_log::info!("startup", config = path, "panel configuration");
     let timer = MinuteClock::new()?;
     let content = RefCell::new(Content::new(config, &timer)?);
 
     let signals = Signals::new()?;
     let icon_worker = stilra_icons::ProcessIcons::new()?;
-    let (mut runtime, globals) = Runtime::connect_profiled(|_: &State| {
-        let content = content.borrow();
-        let icon_bytes = content.icons.retained_bytes();
-        stilra_app::profiling::memory("memory:Icon cache", icon_bytes, 0, (0, 0));
-        stilra_app::profiling::text(&content.text);
-    })?;
+    let sample_memory = |_: &State| content.borrow().sample_memory();
+    let (mut runtime, globals) = Runtime::connect_profiled(sample_memory)?;
     let handle = runtime.queue();
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
@@ -121,17 +119,12 @@ fn run() -> Result<()> {
     })?;
     tooltip.cancel()?;
 
-    let config_events = events.clone();
-    runtime.watch_file(path.as_deref(), move |state, path| {
-        config_events.command(|source| {
-            let mut content = source.0.borrow_mut();
-            state.apply_config(&mut content, config::load(Some(path)));
-            state.sync_tray(&content);
-            Ok(())
-        })?;
-        Ok(())
-    })?;
-
+    watch_config(
+        &mut runtime,
+        config_path,
+        watched_path.as_deref(),
+        events.clone(),
+    )?;
     watch_applications(&mut runtime, &content)?;
 
     runtime.run_with_idle(
@@ -166,13 +159,38 @@ fn run() -> Result<()> {
             state.live.changed = false;
 
             let deadline = preview.into_iter().chain(drop).chain(caret).min();
-            Ok((deadline, content.icons.has_pending()))
+            let save_preferences = config_path.is_some() && config::DoNotDisturb::pending(&content);
+            Ok((deadline, content.icons.has_pending() || save_preferences))
         },
         |state| {
-            state.load_icon(&mut content.borrow_mut());
+            let mut content = content.borrow_mut();
+            config::DoNotDisturb::save(config_path, &mut content);
+            state.load_icon(&mut content);
             Ok(())
         },
-    )
+    )?;
+
+    config::DoNotDisturb::save(config_path, &mut content.borrow_mut());
+
+    Ok(())
+}
+
+fn watch_config<'a>(
+    runtime: &mut Runtime<'a, State>,
+    path: Option<&'a Path>,
+    watched_path: Option<&'a Path>,
+    events: ServiceHandle<services::ServiceEvents<'a>>,
+) -> Result<()> {
+    runtime.watch_file(watched_path, move |state, _| {
+        events.command(|source| {
+            let mut content = source.0.borrow_mut();
+            state.apply_config(&mut content, config::load(path));
+            state.sync_tray(&content);
+            Ok(())
+        })?;
+        Ok(())
+    })?;
+    Ok(())
 }
 
 fn watch_applications<'a>(

@@ -2,19 +2,24 @@
 
 import os
 import re
+import select
 import shlex
 import shutil
 import socket
 import sys
+import time
 from contextlib import closing
 from pathlib import Path
 
 if __name__ != "__main__":
+    from directory_events import MOVED_TO, DirectoryEvents
     from files_cases import appearance, click
     from files_fixture import APPIMAGE_RGB, fixture_appimages, fixture_png
     from frame_pixels import Frame
+    from launch_survival import launched_foot
     from session_io import recorded_frames
-    from visuals import config_edit, deadline
+    from shell_cases import changed
+    from visuals import config_edit, deadline, first_map
 
 
 FOOT = (22, 119)
@@ -169,6 +174,69 @@ def dock_launch(desktop):
     icon.unlink()
     foot.unlink()
     no_window.unlink()
+
+
+def keep_dock_app(desktop, dock_area, open_drawer):
+    desktop.step("launch foot from the dock and keep Do Not Disturb after panel restart")
+    panel_log = desktop.log.with_name("panel.log")
+    config = Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra/config"
+    startup = re.findall(r"\bpid=(\d+) .*msg=panel configuration", panel_log.read_text())
+    fd = os.pidfd_open(int(startup[-1]))
+    dock = appearance(desktop, dock_area)
+
+    try:
+        with config_edit(
+            desktop, lambda config: config.replace("dock = files", "dock = journey-foot")
+        ):
+            changed(desktop, dock_area, dock)
+
+            with launched_foot(desktop, "dock-launch-survivor", lambda: click(desktop, 50, 126)):
+                switch = (384, 972, 44, 18)
+                drawer = (96, 530, 365, 550)
+                closed = appearance(desktop, drawer)
+                open_drawer(desktop)
+                changed(desktop, drawer, closed)
+                click(desktop, 271, 1035)
+                accent = bytes((245, 165, 36)) * 6
+                desktop.region(switch, lambda crop: accent in crop.data)
+                source = config.read_text()
+
+                with DirectoryEvents(config.parent, MOVED_TO) as events:
+                    click(desktop, 407, 981)
+                    assert b"config" in events.names(timeout=5), "Panel did not save Do Not Disturb"
+
+                saved = config.read_text()
+                assert "do-not-disturb = yes" in saved
+                assert all(line in saved for line in source.splitlines())
+                desktop.key("Escape", "Escape")
+
+                temporary = config.with_suffix(".journey")
+                temporary.write_text(
+                    saved.replace("dock = journey-foot", "dock = journey-foot\n enabled = no")
+                )
+                temporary.replace(config)
+                assert select.select([fd], [], [], 5)[0], "Panel did not stop"
+                temporary.write_text(saved)
+                restarted = time.monotonic_ns()
+                temporary.replace(config)
+
+                with deadline("Panel did not restart"):
+                    first_map(desktop, rb'namespace="panel"', restarted)
+
+                closed = appearance(desktop, drawer)
+                desktop.key("Super+s")
+                opened = changed(desktop, drawer, closed)
+                click(desktop, 271, 1035)
+                changed(desktop, drawer, opened)
+
+                with DirectoryEvents(config.parent, MOVED_TO) as events:
+                    click(desktop, 407, 981)
+                    assert b"config" in events.names(timeout=5), "Panel did not save new state"
+
+                assert "do-not-disturb = no" in config.read_text(), "Panel did not restore DND"
+                desktop.key("Escape", "Escape")
+    finally:
+        os.close(fd)
 
 
 def appimage_launch(desktop):
