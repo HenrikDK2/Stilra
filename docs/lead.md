@@ -16,7 +16,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Review
 
-- At the end of every agent session, including reviews, failed runs and replacements, the lead reviews the transcript before workspace cleanup. Start with the brief, result and verification. Inspect the turns that explain missed requirements, useful decisions, avoidable retries or high token use. Check what improved output and what slowed iteration. Use recorded usage when available and label estimates.
+- Before workspace cleanup, review every agent session, including reviews, failures and replacements. Compare the first implementation with the brief and final result. For avoidable rework, identify the earliest decision where available evidence could have prevented it: an unclear brief, a missed caller, a wrong implementation assumption or an unreliable test fixture. Distinguish necessary verification from speculative reruns. Check output quality, time and recorded token use; label estimates.
 - Record one short finding with a turn or time window in the existing handoff or runtime notes. When an instruction would have changed the outcome, revise the rule at its source or enforce it in tooling, then check its effect on the next comparable assignment. Keep effective rules when the evidence supports them. Preserve verification coverage when reducing cost.
 - For a requested multi-session audit, reconcile these findings with the full roster, including archived and successor agents. Disclose missing transcripts.
 - Keep one ordered review queue in runtime coordination and update it before replying. Replacements restart review.

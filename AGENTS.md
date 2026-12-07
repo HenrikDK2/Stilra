@@ -78,10 +78,10 @@ Prefix `nix develop -c`.
 
 Brief fields: base SHA, owned paths, exact spec headings, caller entry points, journey steps or docs check, baseline and target if measured, lead contact.
 Default 60 calls per slice: 40 planning/review, 10 edits/handoff, 10 verification. Extend and explain when needed to finish the brief.
-1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
+1. Plan: read the relevant spec and code (`outline`/`show`). In the file-by-file plan, connect each requested outcome to its real entry point, state owner, and observable result. For a bug, identify where actual behavior first diverges and why the proposed change fixes it. Resolve material unknowns with source inspection or a focused base reproduction.
 2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
-3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify with `just lint` and touched journeys in one dev shell per round. Reproduce bugs on base first. Fix in-scope failures and rerun affected checks until green, without a cap or permission request. Fix faulty probes while preserving the visible assertion. Escalate only external blockers, scope decisions or unclear intent.
+3. Review: use `just review`. Walk each requested interaction through the diff and its assertion before running the gate. Check callers, event order, error and teardown paths, code style and performance. Derive test inputs from the fixture’s actual state, geometry and readiness. Fix omissions in this pass.
+4. Verify with `just lint` and touched journeys in one dev shell per round. Reproduce bugs on base first. After failure, inspect the first unexpected event or frame; distinguish a product defect from a faulty probe or environment. Before rerunning, identify the evidence for the correction and the result it should change. Rerun affected checks until green, preserving visible assertions and required coverage. Escalate only external blockers, scope decisions or unclear intent.
 5. Commit, rebase, hand off with SHA.
 Record call counts, verification runs and wall time with results.
 
