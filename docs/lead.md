@@ -9,7 +9,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
-- Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Separate symptoms from hypotheses, label assumptions and ask only when the answer changes scope or outcome. Check for omissions and invented work.
+- Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Apply whole-surface feedback to every affected control group in the brief. Separate symptoms from hypotheses, label assumptions and ask only when the answer changes scope or outcome. Check for omissions and invented work.
 - When the owner rejects one or all designs, mark each affected draft superseded, keep its feature active and send its agent a revision brief in the same turn. Preserve approved details. Pause or cancel a feature only on explicit owner direction. Approval applies to the named draft and stage.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - Route every internal tool optimization request, including a single slow command, with the exact path `.claude/skills/tooling-speed/SKILL.md` and require the agent to read it first. Use the specified agent count or ask. For perf and token phases use their matching skills. Fold lessons back into the skill.
@@ -54,8 +54,8 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
-- Presented, awaiting owner decision: compact screenshot walkthrough, `/tmp/stilra-shot/screenshot-compact-walkthrough.html`.
-- Queued after screenshot decision: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v4/index.html`. Lead visual review pending.
+- In revision: owner requests a cleaner icon-led design across the whole screenshot interface, including annotation, options and export. Preserve capture modes and direct Save.
+- Held for glyph correction: CPU/RAM v4. RAM percentage has a stray vertical stroke in native 2× detail.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
