@@ -55,10 +55,10 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot gallery 6efa43e5 passed private review for row-fitting backgrounds. Presented for owner decision.
+- Screenshot gallery 6efa43e5 approved except destination dialog. Use native Files for destination selection.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Owner approved microphone red-review 588b19b6 for implementation.
-- Owner accepts viewer appearance. Picker 48592af6 and gallery 59de0c61 passed private review for selector spacing and footer removal. Queued behind the pending screenshot decision.
+- Owner accepts viewer appearance. Picker 48592af6 and gallery 59de0c61 passed private review for selector spacing and footer removal. Presented for owner decision.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
