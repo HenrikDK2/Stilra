@@ -88,7 +88,7 @@ Budget per slice: 60 tool calls by default (40 for planning and review, 10 for e
 1. Plan: read brief's spec sections and code (`outline`/`show`), trace callers, state ownership, event order and teardown. Write file-by-file plan before editing.
 2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: `just review`, then check diff against brief, spec, code style, performance rules, error/teardown paths. Fix all findings before running anything.
-4. Verify, max 3 rounds: `just lint` fixes changed-file spacing and Rust format and runs scoped Clippy. Use `cargo clippy -p <crate>` for explicit crate-only checks. Run touched journey cases once (bug fix: new case or step fails on base first). Share one dev shell per round. Read failures once, fix all, rerun failed items or checks with changed inputs. Report round 3 blockers.
+4. Verify with `just lint` and touched journeys (bug fix: the new step fails on base first). Share one dev shell per round. Diagnose failures, fix in-scope causes and rerun affected checks autonomously until they pass. This includes correcting a faulty test assumption while preserving the user-visible assertion. Verification has no round cap or approval step. Escalate only when progress needs an external fix, a scope decision or clarification of intended behavior.
 5. Commit, rebase, hand off with SHA.
 Track runs; handoff gives planning/review, edit/handoff and verify call counts, build/test runs, and verification wall time.
 
