@@ -9,7 +9,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
 - Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Separate symptoms from hypotheses, label assumptions and ask only when the answer changes scope or outcome. Check for omissions and invented work.
-- On rejection, record the specific treatment withdrawn and retain the underlying feature request. Preserve details the owner liked. Approval applies only to the named mockup and stage.
+- When the owner rejects one or all designs, mark each affected draft superseded, keep its feature active and send its agent a revision brief in the same turn. Preserve approved details. Pause or cancel a feature only on explicit owner direction. Approval applies to the named draft and stage.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - Route every internal tool optimization request, including a single slow command, with the exact path `.claude/skills/tooling-speed/SKILL.md` and require the agent to read it first. Use the specified agent count or ask. For perf and token phases use their matching skills. Fold lessons back into the skill.
 - Owner trials via `~/nixos`: `nix flake update stilra && nix-switch`. Never commit owner `flake.lock`/`settings.nix`. Show images with `setsid xdg-open`.
@@ -51,7 +51,9 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
+- Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
+- In revision with tray agent: CPU/RAM usage beside battery, preserving dashboard layout.
+- In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Awaiting revision: Shift+Tab fades the entire desktop, including the panel, from sharp to blurred on entry and back on exit. Early release or cancel reverses from the current blur strength. Keep the centered overview sharp. Show both transitions at normal speed.
 - Awaiting revision: screenshot capture must open with the complete existing annotation toolbar, Copy and Save split button alongside Region, Window, Fullscreen and capture settings. Multiple rows are welcome. Owner rejected the separate Edit step in `/tmp/stilra-shot/screenshot-redesign-review.html`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
