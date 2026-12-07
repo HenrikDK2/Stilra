@@ -21,7 +21,7 @@ Apply these principles to every surface. Cite them by name in reviews. Visual re
 - **Gesture cancellation** lets users press a button, move outside and release without activating it. Once a drag starts, suppress the underlying click. Clear pressed state when the gesture ends or is interrupted.
 - **Selection and focus** keep the current selection visible as the pointer moves. Distinguish hover, keyboard focus and selection when they coincide.
 - **Outlines and pixel snapping** use the same theme color and stroke weight for equivalent edges. Table header dividers meet the top and bottom rules without gaps or doubled strokes, including at 1.15×.
-- **Table alignment** applies to every table. Start all headings at the same left inset within their columns and align each column’s values directly beneath its heading, including numbers. Icons, sorting and resizing preserve these text edges.
+- **Table alignment** uses a compact leading inset for headings and aligns values directly beneath them, including numbers. Reserve icon space only where icons appear. Sorting and resizing preserve these text edges.
 - **Content-fit sizing** fits surfaces to whole rows or tiles and avoids excess empty space.
 - **Keyboard navigation** reaches every action in reading order. Keep focus visible and restore it to the opener after dismissal.
 - **Accessible feedback** pairs meaningful color changes with shape, icon or text. Check contrast on light, dark and textured backdrops, including translucent surfaces.
